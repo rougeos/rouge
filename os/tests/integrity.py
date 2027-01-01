@@ -61,6 +61,7 @@ import integrity_questions  # noqa: E402
 import integrity_dev  # noqa: E402
 import integrity_memory  # noqa: E402
 import integrity_credentials  # noqa: E402
+import integrity_dialogs  # noqa: E402
 from integrity_lib import *  # noqa: E402,F401,F403
 from integrity_boot import *  # noqa: E402,F401,F403
 from integrity_sleep import *  # noqa: E402,F401,F403
@@ -72,12 +73,14 @@ from integrity_questions import *  # noqa: E402,F401,F403
 from integrity_dev import *  # noqa: E402,F401,F403
 from integrity_memory import *  # noqa: E402,F401,F403
 from integrity_credentials import *  # noqa: E402,F401,F403
+from integrity_dialogs import *  # noqa: E402,F401,F403
 from integrity_lib import _login_and_check  # noqa: E402
 
 # The files that share() reaches.
 MODULES = (
     integrity_lib, integrity_boot, integrity_sleep, integrity_machine, integrity_network,
-    integrity_session, integrity_links, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_credentials)
+    integrity_session, integrity_links, integrity_play, integrity_questions, integrity_dev, integrity_memory, integrity_credentials,
+    integrity_dialogs)
 
 
 def share(name, value):
@@ -107,11 +110,14 @@ TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec
 TESTS["G42"] = t_desktop_watch  # a desktop that hangs is ended by its unit's watch and starts again locked (task T2442)
 TESTS["G44"] = t_sign_in_look  # the sign-in screen's look over its plain cover (task T2398)
 TESTS["G45"] = t_two_desktops  # from one person's locked screen to the other's, with two real desktops (task T1940)
+TESTS["G53"] = t_file_dialogs  # an app's Open and Save, answered by Files (task T2950)
+TESTS["G50"] = t_screen_voice  # sound and voice at first setup and the sign-in screen, only while asked (task T2650)
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
 TESTS["G29"] = t_external_disks  # external disks through the service rouge-disks (task T2034)
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G30"] = t_first_account  # the setup's own operation against the account service (task T1817)
+TESTS["G52"] = t_setup_walk  # the setup program walked by the keyboard (task T2944)
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G49"] = t_reauth  # a sandboxed app asks whether it is you (task T2530)
 TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)
@@ -123,6 +129,7 @@ TESTS["G37"] = t_typing  # what the image holds of fcitx5, and Korean typed with
 TESTS["G43"] = t_system_menu  # the system menu, by the keys and by the pointer (task T2200)
 TESTS["G40"] = t_translate_32  # the translator for 32-bit programs: off until its unit is started (task T2408)
 TESTS["IW1"] = t_idle_wakes  # services that look for a missing folder every 4 s (task T2279)
+TESTS["IW2"] = t_idle_wakes_person  # how often our services wake with a person signed in (task T2279)
 TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675), G12 (what an app of the image starts, T657), G14 (the picture of the song that plays, T882) G21 (what the compositor offers, T611) G22 (our services' locks, T1692) G34 (the image's own apps, T515) and G46 (a web link from a sandboxed app, T2055)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)

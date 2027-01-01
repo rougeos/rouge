@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""The list of cities has its form (os/docs/cities.md). Run by rouge/cities.bst.
+
+    python3 -I os/files/cities/check FILE [ZONEINFO]
+
+FILE is cities.tsv or cities.tsv.xz. ZONEINFO is the folder of the tz database that every zone
+must be in (a link counts), /usr/share/zoneinfo when not given; in the element, the image's own.
+"""
+import lzma
+import os
+import re
+import sys
+import unicodedata
+
+COLUMNS = "number name de fr es pt it zh ko local country region latitude longitude zone population".split()
+NAMES = range(1, 10)
+# One city for each language of the first release (D262), by what its people call it.
+LOCAL = (("GB", "London"), ("DE", "München"), ("CH", "Genève"), ("ES", "Sevilla"), ("BR", "São Paulo"),
+         ("IT", "Firenze"), ("CN", "北京"), ("KR", "서울"))
+
+
+def fold(text):
+    """How a search compares: no case, no accents (os/docs/cities.md)."""
+    text = unicodedata.normalize("NFD", text.casefold()).translate(str.maketrans("łøđ’", "lod'"))
+    return "".join(c for c in text if unicodedata.category(c) != "Mn")
+
+
+def wrong(text, zoneinfo):
+    """What is wrong in the file, a line each."""
+    lines = text.split("\n")
+    if lines.pop() != "":
+        yield "the file does not end with a new line"
+    head = lines[0].split("\t")
+    if head[:2] != ["#rouge-cities", "1"] or not re.fullmatch(r"\d{4}-\d\d-\d\d", head[2]) or head[3:] != COLUMNS:
+        yield f"line 1: not the header: {lines[0]!r}"
+    seen, before = set(), None
+    for n, line in enumerate(lines[1:], 2):
+        f = line.split("\t")
+        if len(f) != len(COLUMNS):
+            yield f"line {n}: {len(f)} columns"
+            continue
+        if not (re.fullmatch(r"[1-9]\d*", f[0]) and int(f[0]) < 2**53):
+            yield f"line {n}: number {f[0]!r}"
+            continue
+        if f[0] in seen:
+            yield f"line {n}: number {f[0]} is there twice"
+        seen.add(f[0])
+        for i in NAMES:
+            if (i == 1 and not f[i]) or len(f[i]) > 128 or f[i] != f[i].strip() or any(
+                    c in ':"\\' or unicodedata.category(c) == "Cc" for c in f[i]):
+                yield f"line {n}: {COLUMNS[i]} {f[i]!r}"
+        if not re.fullmatch(r"[A-Z]{2}", f[10]):
+            yield f"line {n}: country {f[10]!r}"
+        for i, most in ((12, 90), (13, 180)):
+            if not (re.fullmatch(r"-?\d{1,3}\.\d\d", f[i]) and abs(float(f[i])) <= most):
+                yield f"line {n}: {COLUMNS[i]} {f[i]!r}"
+        if f[14] and not (re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)+", f[14])
+                          and os.path.isfile(os.path.join(zoneinfo, f[14]))):
+            yield f"line {n}: zone {f[14]!r} is not in the tz database"
+        if not re.fullmatch(r"\d+", f[15]):
+            yield f"line {n}: population {f[15]!r}"
+            continue
+        order = (-int(f[15]), int(f[0]))
+        if before and order <= before:
+            yield f"line {n}: not in order (most people first, then by number)"
+        before = order
+    rows = [l.split("\t") for l in lines[1:]]
+    for country, name in LOCAL:
+        if not any(len(f) == len(COLUMNS) and f[10] == country and any(fold(f[i]).startswith(fold(name)) for i in NAMES if f[i])
+                   for f in rows):
+            yield f"{name} ({country}) is not found"
+
+
+def main():
+    opener = lzma.open if sys.argv[1].endswith(".xz") else open
+    with opener(sys.argv[1], "rt", encoding="utf-8", newline="\n") as f:
+        text = f.read()
+    found = 0
+    zoneinfo = sys.argv[2] if len(sys.argv) > 2 else "/usr/share/zoneinfo"
+    for found, what in enumerate(wrong(text, zoneinfo), 1):
+        if found <= 20:
+            print(f"cities: {what}", file=sys.stderr)
+    if found:
+        sys.exit(f"cities: {found} things are wrong")
+    print(f"cities: {text.count(chr(10)) - 1} cities, form as it must be")
+
+
+if __name__ == "__main__":
+    main()

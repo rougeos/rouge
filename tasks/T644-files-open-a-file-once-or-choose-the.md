@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-27T05:30Z
-blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.
+updated: 2026-12-31T10:52Z
+blocked: In the Open With dialog in Files, can you tell which app each icon belongs to as you scan the results? Try selecting Browser under Other Apps to see how opening a PDF once differs from changing its default app.
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-file-types: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app lists this type; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -172,3 +172,15 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-27T04:49Z Reviewed local design ecb4ae0ab with the current canvas from 81a04aeba. Scoped types and all seven drawings passed in light and dark. The three actions fit at 680 × 360. Each outcome has its own icon just after its title. Suggested and Other Apps still use sample declarations. No file was actually opened.
 - 2026-12-27T04:50Z blocked: Waiting for feedback on the wording and result icons in iteration 6. T1953 tracks the separate scrolling example.
 - 2026-12-27T05:30Z The current iteration on kit/t644-file-types already includes the keyboard padding change from T1628. Kit T1953 covers the padding after a click.
+- 2026-12-30T22:37Z Kit is drawing one desktop Open With dialog in T2658, based on this example. Files will call it and keep the folder and selection. The wording and outcome icons in iteration 6 still need feedback.
+  - Asked Kit to preserve the exact file name, distinguish a saved default from a fallback, report opening and saving separately, and distinguish an uncertain delivery. See Opening documents in the Files spec.
+- 2026-12-30T22:40Z I reviewed Kit’s proposed call. The desktop handles the case with no app and offers Find Apps in Store with just the file type. Files presents the separate outcomes for opening and saving, without repeating an explanation already shown. Asked for the app name, file type, and a way to tell when the desktop already handled the outcome. The call is still a proposal.
+- 2026-12-31T00:54Z The owner, 2026-12-30, on T1953
+  - “For the table, 3 is good. For the Files list, 4 is good. Can we standardize the larger list as a kit component too?”
+  - Kit is moving the large list into the library in T2834. Files will call the shared Open With dialog in T2658. The list in this preview is only a prototype. The placement of result icons is still open.
+- 2026-12-31T00:54Z blocked: Waiting for feedback on the result icons in iteration 6 and the shared Open With dialog in T2658. The scrolling margin is settled at 4 pt for the app list.
+- 2026-12-31T00:55Z Kit confirmed that T625 supplies the call to Open With. It returns separate results for opening the file and saving the default. T1290 covers a change to the chosen app while the dialog is open.
+- 2026-12-31T03:49Z Kit’s shared Open With dialog landed in desktop 83. Asked Kit to schedule the call from Files in T625. Keep the file selected on Cancel and show the outcome of opening separately from any change of default.
+- 2026-12-31T03:49Z blocked: Waiting for feedback on the result icons in iteration 6 and for the Files entry point in T625. The shared dialog landed with desktop 83.
+- 2026-12-31T07:05Z blocked: In the Open With dialog in Files, can you tell which app each icon belongs to as you scan the results? Try selecting Browser under Other Apps to see how opening a PDF once differs from changing its default app.
+- 2026-12-31T10:52Z Kit completed T2834 in desktop 84. I read the framed list entry. Files will use the shared Open With dialog through T625. Leave the sample list in the preview only. Result icons still await review.

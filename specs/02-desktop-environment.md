@@ -758,6 +758,7 @@ The first real machines are a MacBook Air M5 and a Mac mini M6 on aarch64, and a
 - The two x86_64 machines have native GPU drivers on Linux, so they are where the frameworks' GPU rendering can first be measured (Q66).
 - Touchpad quality is a planned workstream (Q111) that belongs with the compositor's input handling. It has not started.
 - **Decided, D200 (owner, 2026-12-21):** trackpad feel and scrolling are the compositor's, the same for every app: pointer acceleration, scroll distance, the glide after the fingers lift, gestures and palm rejection are decided there and by no app or toolkit, aiming at the feel of macOS or better. It starts after window frames and the desktop's first pieces are on the image. Open: how it is built (the owner leans to a library of our own from the trackpad's raw contacts, inspired clean-room by others), how other toolkits are kept from adding their own glide, and how parity is measured.
+- **Decided, D487 (owner, 2026-12-30):** every app may hold the mouse pointer and read the mouse's own movement, as 3D games and drawing programs need: only the window in front, and only after a click in it. Every key that leads out of an app still works and gives the pointer back, as does another window coming to the front. The first time an app does it, a short line says how to get the pointer back; no question is asked. To be built (T1672). Record: [D487](../decisions/D487-an-app-may-hold-the-pointer.md).
 - **Decided, D202 (owner, 2026-12-21):** stuck windows, minimize and not answering. No key chord moves any window. A window whose app has stopped answering (3 seconds without an answer) is darkened and shows a spinner, and can be dragged from anywhere in it unless it is fullscreen; our own apps' declared drag region is handled by the compositor and works when the app has hung; the dock and the window overview will be able to move any window. Minimize waits for the dock.
 - **Decided, D205 (owner, 2026-12-21, as trials):** display scale between 1x and 2x. An app that can draw at any scale, ours among them, draws at the exact scale and the compositor shows its pixels one for one ("Let's go with a for now. We'll see how it feels."); a 1 pt line is the nearest whole number of device pixels, a half rounded down: one at 1.25 and 1.5, two at 1.75 ("Let's try b."). Open: which scales are offered and how the default is picked, X11 apps, and whether both hold once felt. The analysis is `desktop/compositor/docs/proposals/display-scale.md` (T268); examples in the canvas, T289.
 - **Decided, D208 (owner, 2026-12-21):** the display scales offered are steps of 25 percent, each nudged so the screen divides into whole points, shown as the size each looks like; the default is picked from the screen's density (about 125 points per inch on a laptop's panel, 110 on a desktop screen); X11 apps scale themselves from the hints the desktop sets, and a switch per app in the system's menu (X11 apps only) has the compositor scale it by 2 instead. Not decided: D205's exact drawing against everything drawn at 2 and shrunk ("I haven't fully decided"); the compositor offers both with a switch to compare on a real screen (T292). Refines D205.
@@ -1570,6 +1571,7 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 - Fast user switching: more than one user session alive at once, with the display handed between them, and a lock screen per session. It is in the first version (D252).
 - Accessibility must work at the sign-in screen before anyone has signed in: a screen-reader shortcut, large text and high contrast. Orca and a speech synthesizer are not in the base SDK (section 11).
   - The first release has a screen reader: Orca with the voice eSpeak NG, as a part of the system (D478, the owner, 2026-12-29; T2423). Command+F5 turns it on, and Command+Option+S too.
+  - Without a voice in version 1, as a known gap: the question for a recovery key at start-up, the text sign-in for emergencies, and the installer's "cannot start" screen (D478, T2650).
   - Only that service of ours gets keys and other apps' controls. The setup, sign-in and locked screens speak for themselves, with no reader running there, and it is stopped while the screen is locked.
 
 **Added by D106 and D111 to D114 (2026-12-11)**
@@ -1582,14 +1584,14 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 
 **Folder layout (D25)**
 
-- A user's folder holds exactly `apps`, `config` and `user`. Nothing writes to the folder's root.
-- The file manager presents `user` as Home.
+- A user's Home holds exactly `files`, `apps`, `config` and `trash` (D577). Nothing adds, renames or removes anything in Home itself.
+- The file manager presents `files` as Files, and Home, one level up, is in the Go menu.
 - The session's XDG locations live under `~/config/xdg/`. The shell and first-party apps keep their own state under `config` or `apps`, never elsewhere.
 
 **Apps and agents (D21, D23, D24, D26)**
 
-- Apps are Flatpaks with read-write access to `~/user`, and no access to other apps or to settings.
-- Agents get `~/user` only, not `config` or `apps`, unless granted. The agent manager's interface must make those grants visible and revocable.
+- Apps are Flatpaks with read-write access to `~/files`, and no access to other apps or to settings.
+- Agents get `~/files` only, not `config` or `apps`, unless granted. The agent manager's interface must make those grants visible and revocable.
 
 **Settings (D30, D31)**
 
@@ -1641,13 +1643,17 @@ pixman is its default on a software device, because this stage only copies buffe
 
 **Decided (2026-12-28, D268): Bluetooth's menu.** It has a switch first and the paired devices below, where a press connects or disconnects. No row adds a device: pairing is only in Settings. Before the only keyboard stops working, the menu asks. The record: [D268](../decisions/D268-bluetooths-menu-connects-what-is-paired.md).
 
-**Decided (2026-12-28, D270): the look of the dock.** Icons of 48 points with 12 between them and on every side; it can hide by itself; the name over an icon is always the app's; a pinned folder opens as a card as wide as its files, two to four, or as a standard menu. A prototype, not built (T780). The record: [D270](../decisions/D270-the-docks-look.md).
+**Decided (2026-12-28, D270): the look of the dock.** Icons of 48 points with 12 between them and on every side; it can hide by itself; the name over an icon is always the app's; a pinned folder opens as a card as wide as its files, two to four, or as a standard menu. A prototype, not built (T780). The record: [D270](../decisions/D270-the-docks-look.md). A maximized window ends on the dock's drawn edge, one point over it, where a dragged window lines up too, and not over the room of its shadow (the owner, 2026-12-30, T2892).
+
+**The dock by keyboard (T2613).** Control-F3 brings the keyboard to the dock; on a keyboard whose F3 sends its picture's key without Fn, Control with that key. Left and Right go along it, Home and End to its ends, a letter to the next item of that name; Return and Space open, Up and the menu key open the item's menu. Escape, the key again or a press elsewhere gives the keyboard back. No window is ever sent the key, and an app's declared menus cannot take it. It does nothing where the dock cannot be seen (over a fullscreen window), behind the lock and under a question for an administrator.
 
 **Decided (2026-12-28, D271): the desktop's corners.** The area under the menu bar has rounded corners, 18 points with continuous curvature, on by default. Full screen is to have them too; until that is built (T1639) a window that fills the screen is whole. The lock's cover and the sign-in screen are drawn whole. The record: [D271](../decisions/D271-the-desktops-corners-are-rounded.md).
 
 **Decided (2026-12-28, D272): the offer to open the apps again.** When the apps did not come back by themselves (D242), a notification like any other offers them, with Open and Not Now. The record: [D272](../decisions/D272-the-offer-to-open-apps-again-is-a-notification.md).
 
 **Decided (2026-12-28, D276): how apps' menus reach the desktop.** By DBusMenu, for our apps and others; no protocol of our own. No app reads or presses another's menu, and a menu changes while its window is open. Designed, not built (T741). The record: [D276](../decisions/D276-apps-menus-go-one-common-way.md).
+
+**Decided (2026-12-30, D489): every app shows its menus with no question.** In the bar and in the launcher, from its first start, while it is in front. The record: [D489](../decisions/D489-every-app-shows-its-menus-without-asking.md).
 
 **Decided (2026-12-28, D277): Command in other makers' apps.** A new computer starts by its keyboard and the setup asks nothing. With Command chosen, the desktop hands other apps the Control form, unless the app's package says that it follows the choice. Our Terminal always copies and pastes with Control-C (with a selection) and Control-V. No list of exceptions for now. The record: [D277](../decisions/D277-command-works-in-other-makers-apps.md).
 

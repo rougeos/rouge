@@ -4,8 +4,10 @@
 //!
 //! Everything about the requests is in one place, changed by one task, in the order the bus has it.
 //! That task waits for nothing but the next event: what a disk is asked is on threads of its own.
-mod entry;
+pub(crate) mod entry;
+mod failed;
 mod look;
+mod parent;
 mod request;
 
 use std::collections::HashMap;
@@ -15,14 +17,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rouge_bus::{BUS, is_from_bus, send};
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
+use tokio::task::AbortHandle;
 use zbus::message::{Builder, Flags, Type};
 use zbus::names::OwnedUniqueName;
 use zbus::zvariant::{DynamicType, Value};
 use zbus::{Connection, Message};
 
 use self::entry::Entry;
+use self::failed::{Case, Told};
 use self::look::{Answer, Choice, Found, Progress};
+use self::parent::Parent;
 use self::request::{Kind, Request};
 use crate::disks;
 use crate::{PATH, say};
@@ -98,6 +103,8 @@ pub enum Event {
     Looked(u64, Result<Found, &'static str>),
     /// The entry of a request's app has been read.
     Entry(u64, Entry),
+    /// The compositor has been asked which window a request's dialog goes over.
+    Over(u64, Option<Parent>),
     /// What was chosen is held: these are the addresses to answer with, and the ticket of the hold. None:
     /// its drive was closed meanwhile and could not be had again.
     Held(u64, Option<(Vec<String>, Option<u64>)>),
@@ -234,6 +241,25 @@ enum About {
     Known(Entry),
 }
 
+/// The window that the compositor is asked for where the app named none.
+#[derive(Debug)]
+enum Over {
+    /// Until then, and no longer than the request is there: whatever ends this ends the lookup.
+    Asking { until: Instant, _lookup: Lookup },
+    /// What it said, kept until the request ends: then the handle is withdrawn.
+    Known { _held: Option<Parent> },
+}
+
+/// The task that asks, stopped when this goes.
+#[derive(Debug)]
+struct Lookup(AbortHandle);
+
+impl Drop for Lookup {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// A thread that looks at a disk, also when nobody waits for it any more.
 #[derive(Debug)]
 struct Look {
@@ -284,6 +310,8 @@ struct Asked {
     until: Instant,
     /// Files has been asked for the last time.
     is_last: bool,
+    /// Files has said that the person confirmed.
+    has_chosen: bool,
 }
 
 #[derive(Debug)]
@@ -296,6 +324,7 @@ struct Open {
     /// has said it is ending. The next one is asked then.
     old_files: Option<String>,
     about: About,
+    over: Over,
     stage: Stage,
     /// The filter that was in use, and whether the app may save what was chosen: once Files has
     /// answered.
@@ -323,11 +352,15 @@ pub struct Dialogs {
     /// One more for each that is being read.
     entries_read: Arc<()>,
     /// What the person sees as Home: one folder in the account's own (D25).
-    home: PathBuf,
+    files_folder: PathBuf,
     /// What was said a moment ago, and of which app.
     said: HashMap<(&'static str, String), Instant>,
+    /// The turns of the lookups of windows (parent.rs).
+    lookups: Arc<Semaphore>,
     /// Told what an app is given, so that a drive is held for it at once (disks.rs).
     disks: mpsc::Sender<disks::Event>,
+    /// What the desktop is told of a dialog that failed.
+    told: Told,
 }
 
 type Failure = Box<dyn std::error::Error>;
@@ -336,7 +369,9 @@ impl Dialogs {
     /// Ready to be asked: it knows who the front end is, and who Files.
     pub async fn new(
         connection: Connection, gate: Gate, events: mpsc::Receiver<Event>, tell: mpsc::Sender<Event>, disks: mpsc::Sender<disks::Event>,
+        told: Option<PathBuf>,
     ) -> Result<Self, Failure> {
+        let run = RandomState::new().hash_one(0);
         let mut dialogs = Self {
             connection,
             events,
@@ -345,16 +380,18 @@ impl Dialogs {
             files: Files::default(),
             requests: HashMap::new(),
             last: 0,
-            run: RandomState::new().hash_one(0),
+            run,
             gate,
             out: Vec::new(),
             apps: Apps::default(),
             looks: HashMap::new(),
             entries: entry::folders(),
             entries_read: Arc::new(()),
-            home: entry::account().join("user"),
+            files_folder: entry::account().join(kit_core::opens::FILES_FOLDER),
             said: HashMap::new(),
+            lookups: Arc::new(Semaphore::new(parent::LOOKUPS)),
             disks,
+            told: Told::new(told, run),
         };
         for name in [FRONT_END, FILES] {
             // First followed and then asked for: a change between the two is told.
@@ -404,6 +441,7 @@ impl Dialogs {
             Event::Answered(call, serial, message) => self.answered(call, serial, &message, now)?,
             Event::Looked(id, found) => self.looked(id, found, now)?,
             Event::Entry(id, entry) => self.learned(id, entry, now),
+            Event::Over(id, parent) => self.parent_told(id, parent, now),
             Event::Held(id, uris) => self.held(id, uris, now)?,
         }
         self.go_on(now)
@@ -434,7 +472,7 @@ impl Dialogs {
         };
         match Request::read(kind, call) {
             Err(reason) => self.turn_away(call, "", reason, now),
-            Ok(request) if !self.apps.may_ask(&request.app, now) => self.turn_away(call, &request.app, "it asks too often", now),
+            Ok(request) if !self.apps.may_ask(&request.asker(), now) => self.turn_away(call, &request.app, "it asks too often", now),
             Ok(request) if self.is_full(&request) => self.turn_away(call, &request.app, "too many dialogs at the same time", now),
             Ok(request) => {
                 self.begin(request, Message::method_return(&header)?, now);
@@ -458,7 +496,18 @@ impl Dialogs {
         let is_asked = request.kind != Kind::Save && !request.app.is_empty();
         let about = if is_asked { About::Nothing } else { About::Known(Entry::Free) };
         let old_files = self.files.owner.clone();
-        self.requests.insert(id, Open { request, answer, started: now, old_files, about, stage: Stage::Waiting, filter: None, may_save: false });
+        // At once: the person is still where they asked from.
+        let over = if request.needs_parent() {
+            let (bus, turns, tell, app, caller) = (self.connection.clone(), self.lookups.clone(), self.tell.clone(), request.app.clone(), request.caller());
+            let lookup = tokio::spawn(async move {
+                let parent = parent::ask(&bus, &turns, &app, caller.as_deref()).await;
+                let _ = tell.send(Event::Over(id, parent)).await;
+            });
+            Over::Asking { until: after(now, parent::ASK_WITHIN), _lookup: Lookup(lookup.abort_handle()) }
+        } else {
+            Over::Known { _held: None }
+        };
+        self.requests.insert(id, Open { request, answer, started: now, old_files, about, over, stage: Stage::Waiting, filter: None, may_save: false });
     }
 
     /// Reads the entries that wait for it, the oldest request's first. One that is not read in time is
@@ -476,10 +525,10 @@ impl Dialogs {
                 continue;
             }
             open.about = About::BeingRead;
-            let (tell, folders, home, under_way, app) = (self.tell.clone(), self.entries.clone(), self.home.clone(), self.entries_read.clone(), open.request.app.clone());
+            let (tell, folders, files, under_way, app) = (self.tell.clone(), self.entries.clone(), self.files_folder.clone(), self.entries_read.clone(), open.request.app.clone());
             let until = after(open.started, UNTIL_ENTRY);
             let begun = thread("entry").spawn(move || {
-                let entry = entry::read(&app, &folders, &home, until);
+                let entry = entry::read(&app, &folders, &files, until);
                 drop(under_way);
                 let _ = tell.blocking_send(Event::Entry(id, entry));
             });
@@ -500,6 +549,28 @@ impl Dialogs {
                 self.say_once(("neither its installed entry nor Flatpak says in time what it may do: it can only read what is chosen", app.clone()), &app, now);
             }
             Entry::Shows | Entry::Free => {}
+        }
+    }
+
+    /// Which window the dialog goes over, or none. For a request that has ended meanwhile, or waits no
+    /// longer, the answer is dropped, and with it the handle.
+    fn parent_told(&mut self, id: u64, parent: Option<Parent>, now: Instant) {
+        let Some(open) = self.requests.get_mut(&id) else { return };
+        if !matches!(&open.over, Over::Asking { until, .. } if now < *until) {
+            return;
+        }
+        if let Some(parent) = &parent {
+            open.request.set_parent(&parent.handle);
+        }
+        open.over = Over::Known { _held: parent };
+    }
+
+    /// Those that have waited long enough for the compositor go on with no parent.
+    fn stop_asking(&mut self, now: Instant) {
+        for open in self.requests.values_mut() {
+            if matches!(&open.over, Over::Asking { until, .. } if *until <= now) {
+                open.over = Over::Known { _held: None };
+            }
         }
     }
 
@@ -561,6 +632,7 @@ impl Dialogs {
                     if at == At::HandingOver && asked.at != at {
                         (asked.until, asked.is_last) = (after(now, UNTIL_HANDED_OVER), false);
                     }
+                    asked.has_chosen |= at == At::HandingOver;
                     (asked.listed, asked.at) = (now, at);
                 }
                 None if after(asked.listed, SILENCE) <= now => lost.push(*id),
@@ -605,8 +677,13 @@ impl Dialogs {
                 }
                 return Ok(());
             }
+            // Nothing for the desktop to say: Files is well, and either does not serve what the app
+            // asks or was quit by the person.
+            if error == ENDING || error.ends_with(".NotSupported") {
+                self.log(id, "Files does not show this kind of dialog, or was quit", now);
+                return self.finish(id, ENDED, HashMap::new());
+            }
             let reason = match error.rsplit('.').next() {
-                Some("NotSupported") => "Files does not show this kind of dialog",
                 Some("NoReply") => "Files ended",
                 _ => "Files could not show the dialog, or hand over the choice",
             };
@@ -616,7 +693,11 @@ impl Dialogs {
             return self.drop_with(id, "Files' answer is not as agreed", now);
         };
         match outcome.as_str() {
-            "chosen" => {}
+            "chosen" => {
+                if let Stage::Asked(asked) = &mut open.stage {
+                    asked.has_chosen = true;
+                }
+            }
             "canceled" => return self.finish(id, CANCELED, HashMap::new()),
             _ => return self.drop_with(id, "Files' answer is not as agreed", now),
         }
@@ -727,6 +808,7 @@ impl Dialogs {
 
     fn go_on(&mut self, now: Instant) -> Result<(), Failure> {
         self.read_entries(now);
+        self.stop_asking(now);
         self.begin_looks(now)?;
         self.begin_dialogs(now)?;
         Ok(())
@@ -741,7 +823,7 @@ impl Dialogs {
             let Some(Open { stage: Stage::Looking { choice: slot, .. }, .. }) = self.requests.get_mut(&id) else { continue };
             let Some(choice) = slot.take_if(|choice| self.looks.len() < MAX_LOOKS && !self.looks.values().any(|look| look.mount == choice.mount)) else { continue };
             let look = Look { mount: choice.mount, progress: Arc::default(), done: 0, since: now };
-            match look_at(id, choice, look.progress.clone(), self.home.clone(), self.tell.clone()) {
+            match look_at(id, choice, look.progress.clone(), self.files_folder.clone(), self.tell.clone()) {
                 Ok(()) => drop(self.looks.insert(id, look)),
                 Err(_) => self.drop_with(id, "there is no thread for the look", now)?,
             }
@@ -767,7 +849,7 @@ impl Dialogs {
         }
         self.files.ending = None;
         if self.files.is_ready && !self.files.hangs(now) {
-            waiting.retain(|id| self.requests.get(id).is_some_and(|open| matches!(open.about, About::Known(_))));
+            waiting.retain(|id| self.requests.get(id).is_some_and(|open| matches!(open.about, About::Known(_)) && matches!(open.over, Over::Known { .. })));
             if waiting.is_empty() {
                 return Ok(());
             }
@@ -777,7 +859,7 @@ impl Dialogs {
                 let (kind, details) = open.request.for_files();
                 let message = to_files(&owner, "Choose", false, &(name(self.run, id), kind, details))?;
                 let until = after(open.started, UNTIL_SHOWN);
-                open.stage = Stage::Asked(Asked { owner: owner.clone(), listed: now, at: At::Preparing, until, is_last: false });
+                open.stage = Stage::Asked(Asked { owner: owner.clone(), listed: now, at: At::Preparing, until, is_last: false, has_chosen: false });
                 self.gate.expect(message.primary_header().serial_num().get(), Call::Choose(id), &owner);
                 self.out.push(message);
             }
@@ -810,6 +892,9 @@ impl Dialogs {
         let mut next: Vec<Instant> = [self.files.silent_at(), ending].into_iter().flatten().filter(|at| *at > now).collect();
         for open in self.requests.values() {
             next.extend((!matches!(open.about, About::Known(_))).then_some(after(open.started, UNTIL_ENTRY)));
+            if let Over::Asking { until, .. } = &open.over {
+                next.push(*until);
+            }
             match &open.stage {
                 Stage::Waiting => next.push(self.waits_until(open, now)),
                 Stage::Asked(asked) => {
@@ -877,13 +962,32 @@ impl Dialogs {
     /// It failed, and Files does not know: it is told.
     fn fail(&mut self, id: u64, reason: &'static str, now: Instant) -> zbus::Result<()> {
         self.log(id, reason, now);
+        self.tell_desktop(id, now);
         self.end(id, ENDED)
     }
 
     /// It failed, and Files has ended it already.
     fn drop_with(&mut self, id: u64, reason: &'static str, now: Instant) -> zbus::Result<()> {
         self.log(id, reason, now);
+        self.tell_desktop(id, now);
         self.finish(id, ENDED, HashMap::new())
+    }
+
+    /// Has the desktop say on the screen that a request got nothing through a fault of Files or of the
+    /// handing over. Not for a cancel, and not for what the app brought about: those do not come here.
+    fn tell_desktop(&mut self, id: u64, now: Instant) {
+        let Some(open) = self.requests.get(&id) else { return };
+        let has_chosen = match &open.stage {
+            Stage::Waiting => false,
+            Stage::Asked(asked) => asked.has_chosen,
+            Stage::Looking { .. } | Stage::Holding { .. } => true,
+        };
+        let app = open.request.app.clone();
+        if let Err(error) = self.told.say(&app, Case::of(open.request.kind == Kind::Save, has_chosen))
+            && self.said.insert(("the desktop cannot be told", String::new()), now).is_none()
+        {
+            say(format_args!("the desktop cannot be told of a dialog that failed: {error}"));
+        }
     }
 
     /// Ends what waits for Files, and what this one has. An earlier one still has its moment for what
@@ -987,9 +1091,9 @@ fn thread(name: &str) -> std::thread::Builder {
     std::thread::Builder::new().name(name.into()).stack_size(256 * 1024)
 }
 
-fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, home: PathBuf, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
+fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, files: PathBuf, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
     thread("look").spawn(move || {
-        let found = choice.look(&progress, &home);
+        let found = choice.look(&progress, &files);
         let _ = tell.blocking_send(Event::Looked(id, found));
     })?;
     Ok(())
@@ -1007,7 +1111,8 @@ fn after(start: Instant, time: Duration) -> Instant {
     start.checked_add(time).unwrap_or(start)
 }
 
-/// How often each app has asked. All apps without an id are one.
+/// How often each app has asked. A program without an id is counted by its connection to the bus
+/// (`Request::asker`).
 #[derive(Debug, Default)]
 struct Apps(HashMap<String, Instant>);
 
@@ -1015,8 +1120,9 @@ impl Apps {
     /// Each request moves an app's time on by one step. It may be some steps ahead, and no more.
     fn may_ask(&mut self, app: &str, now: Instant) -> bool {
         self.0.retain(|_, time| *time > now);
-        // Only a program outside a sandbox can make up ids. When it has made up this many, all new
-        // ones count as one, under what is no app's id, and those that were there keep their own.
+        // Only a program outside a sandbox can make up ids, or connect again and again. When so many
+        // are counted, all new ones count as one, under what is no app's id, and those that were there
+        // keep their own.
         let app = if self.0.contains_key(app) || self.0.len() < MAX_APPS { app } else { "/" };
         let time = self.0.get(app).copied().unwrap_or(now);
         if time > after(now, ONE_IN.saturating_mul(AT_A_STROKE.saturating_sub(1))) {

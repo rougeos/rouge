@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds what is stale for running the canvas natively on macOS, in place on this checkout:
-#   - the JavaScript workspace, at the repository's root: `npm ci` when its package-lock.json
+#   - the JavaScript workspace, at the repository's root: `yarn install` when its yarn.lock
 #     changed since the last install;
-#   - the fonts (Inter, Fira Code): fetched once, if missing;
+#   - the fonts (Inter, Commit Mono): fetched once, if missing;
 #   - the native module, for macOS: cargo decides what is stale (a no-op build takes a second or two).
 # Everything it downloads or builds goes under the main checkout's build/ (dev/mac-env.sh).
 #   kit/apps/canvas/dev/build-mac
@@ -15,7 +15,7 @@ cd "$KIT"
 # that exists already need no other worktree's build to end.
 top=$(git rev-parse --show-toplevel)
 packages=../node_modules/.lock-hash-darwin
-packages_want=$(shasum -a 256 ../package-lock.json | cut -c1-64)
+packages_want=$(shasum -a 256 ../yarn.lock | cut -c1-64)
 packages_current() { [[ ! -d node_modules && $(cat "$packages" 2>/dev/null) == "$packages_want" ]]; }
 # A preview or a picture asks for a module built already from the same Rust inputs (dev/addon-inputs)
 # instead of a build. Not with a renderer of its own, which no stamp describes.
@@ -42,8 +42,8 @@ if [[ -d node_modules ]]; then
   rm -rf node_modules
 fi
 if ! packages_current; then
-  mlog "npm ci at the repository's root (the lock file changed, or first run)"
-  (cd .. && npm ci --no-audit --no-fund --loglevel=error)
+  mlog "yarn install at the repository's root (the lock file changed, or first run)"
+  (cd .. && tools/yarn install --immutable)
   echo "$packages_want" > "$packages"
 fi
 
@@ -91,6 +91,11 @@ if [[ ${KIT_ADDON_NOBUILD:-} == 1 ]]; then
     here_only=()
   fi
   mdie "no kept native module matches this checkout, and none is compiled unasked: $("$CANVAS_DEV/addon-inputs" why "$top" ${here_only[@]+"${here_only[@]}"} "${kept[@]}"). --build compiles one (minutes, and gigabytes)"
+fi
+
+# The terminal's engine is a library that is not built on a Mac: such a module is fetched.
+if [[ ${KIT_ADDON_FEATURES:-} == *terminal-engine* && -z ${KIT_VT_PREFIX:-} ]]; then
+  mdie "no kept module with the terminal engine matches, and none is compiled here: after a push, kit/tests/tools/ci module --branch $(git rev-parse --abbrev-ref HEAD) --features terminal-engine"
 fi
 
 # 3. A compile. One build-and-copy at a time per target folder: the worktrees share release/, and
@@ -170,7 +175,7 @@ last=$CARGO_TARGET_DIR/.last-checkout
 here=$(git rev-parse --show-toplevel)
 if [[ -f $last && $(cat "$last") != "$here" ]]; then
   mlog "another checkout built last: building the workspace's own crates again"
-  cargo clean --release -p kit-core -p kit-autocorrect -p kit-backend-rune -p kit-node-host -p kit-style-resolve -p kit-macros >/dev/null 2>&1 || true
+  cargo clean --release -p kit-core -p kit-autocorrect -p kit-backend-rune -p kit-node-host -p kit-style-resolve -p kit-macros -p kit-terminal-engine >/dev/null 2>&1 || true
 fi
 echo "$here" > "$last"
 

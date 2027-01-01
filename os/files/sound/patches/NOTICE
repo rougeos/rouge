@@ -1,5 +1,5 @@
 The patch in this folder changes WirePlumber (https://gitlab.freedesktop.org/pipewire/wireplumber,
-version 0.5.19), which is under the MIT licence. Our change is under the same one.
+version 0.5.21), which is under the MIT licence. Our change is under the same one.
 
 What it changes, and why, is written at its head. In short:
 

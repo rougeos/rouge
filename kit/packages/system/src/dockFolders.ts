@@ -10,7 +10,7 @@ import type { FolderPath, StandardFolders } from "./standardFolders.ts";
 // Types.
 //
 
-/** A folder in the dock: a standard one, wherever it is, or the one at a path from Home. */
+/** A folder in the dock: a standard one, wherever it is, or the one at a path from Files. */
 export type DockFolder =
   | { readonly word: keyof StandardFolders }
   | { readonly path: FolderPath };
@@ -18,7 +18,7 @@ export type DockFolder =
 /** What came of `keepInDock`.
  *
  *  - `full`: the dock holds as many folders as it may, and this one was not added.
- *  - `notAllowed`: no folder of Home's own disk, or Home itself.
+ *  - `notAllowed`: no folder of Files's own disk, or Files itself.
  *  - `notThere`: it is gone, or is no folder any more.
  *  - `noDock`: there is no dock to ask.
  *  - `unknown`: it did not say. `dockFolders` has what is so. */
@@ -90,7 +90,7 @@ export function isInDock(folders: readonly DockFolder[], standard: StandardFolde
   });
 }
 
-/** Keeps the folder at `path`, from Home as `folders.standard` has it, or lets it go. A standard folder is
+/** Keeps the folder at `path`, from Files as `folders.standard` has it, or lets it go. A standard folder is
  *  given by its path too. */
 export async function keepInDock(path: FolderPath, isKept: boolean): Promise<KeepInDockResult> {
   const result = await callService(KEEP_FOLDER, { path: Buffer.from(path).toString("base64"), isKept });

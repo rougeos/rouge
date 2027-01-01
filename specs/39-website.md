@@ -20,14 +20,14 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 - **Runtime & deployment:** Cloudflare Workers (`wrangler`, `@cloudflare/vite-plugin`), deployed from `web/`.
 - **Framework:** TanStack Start + TanStack Router on Vite and React 19.
 - **Styling & interactive primitives:** Tailwind CSS v4 + Tiwi (`tiwi`) + **Base UI (`@base-ui/react`)** for accessible interactive primitives (buttons, menus, popovers, dialogs, tabs, tooltips, collapsibles), wrapped in our own narrow typed component interfaces styled with `tiwi(BaseUI...)` following the repository's `// Props.`, `// Style.`, `// Component.` structure ([kit/docs/component-style.md](../kit/docs/component-style.md), matching the pattern of the reference app) with no class strings in JSX.
-- **Workspace isolation:** `web/` keeps its own `package.json`, `package-lock.json`, and `.github/workflows/web.yml` outside the root npm workspace, so website changes never disrupt `kit/`'s lock-check, native reconciler, or OS/Kit CI builds.
+- **Workspace isolation ([D567](../decisions/D567-yarn-package-manager.md)).** The website and its Electron preview runtime have separate Yarn lockfiles under `web/`. Both use the website’s vendored Yarn in `node_modules` mode, outside the root workspace. The web workflow checks both immutable installs for warnings and exact dependency versions. Vite+ manages Node through `web/.node-version`, checks formatting, lint and types, and runs the TypeScript tests with Vitest.
 - **Rename readiness (`Q79`):** All brand names, taglines, repository URLs, and domain strings come from one module (`web/src/brand.ts`) until final naming and domains are settled.
 
 ## 3. Visual, editorial, and motion direction (decided 2026-12-26)
 
 - **Feature showcase inspiration — Apple 2022–2023 WWDC OS preview pages (Ventura / Sonoma era):**
   - The owner, 2026-12-26: "I think because of our OS design, we'll take inspiration from the pages Apple uses to list new OS features when they announce the betas at WWDC" and "(I like the Apple's web design from 3-4 years ago more than the latest crop, to be clear)."
-  - Calm, airy editorial pacing; strong high-contrast typography (`Inter` and `Fira Code`); neutral light and dark surfaces and hairlines sourced directly from [kit/design/tokens.md](../kit/design/tokens.md) and [kit/design/theme.css](../kit/design/theme.css); bento highlight cards with generous continuous corners and real app/OS screenshots; scannable multi-column "All features" breakdowns linked to real decision records and guide pages.
+  - Calm, airy editorial pacing; strong high-contrast typography (`Inter` and `Commit Mono`); neutral light and dark surfaces and hairlines sourced directly from [kit/design/tokens.md](../kit/design/tokens.md) and [kit/design/theme.css](../kit/design/theme.css); bento highlight cards with generous continuous corners and real app/OS screenshots; scannable multi-column "All features" breakdowns linked to real decision records and guide pages.
   - Matches [D63](../decisions/D063-the-classic-macos-guidelines-are-the-ux-reference.md): classic clarity and usability before visual effect — no Liquid Glass gimmicks.
 - **Motion and interaction — modern and futuristic, never heavy:**
   - The owner, 2026-12-26: "modern, futuristic, but not too heavy: I don't want full scroll hacking with 3D visuals. I prefer a straightforward scrolling page with delightful touches everywhere (except maybe for the user guide)."
@@ -52,13 +52,37 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
   - The owner, 2026-12-26: "For the public RFD portal: we'll make sure to cleanup each and present them in a way that's easily digestible by an external audience. Not just the internal text as-is."
   - `decisions/D*.md` remains strictly read-only (owned by each area coordinator and validated by `tools/decisions`).
   - `web/` layers an editorial curation system (`T1669`) on top: per-record visibility (`featured` / `public` / `internal`, keeping internal operational records such as GitHub billing plans, agent delegation, and raw process logs off the public portal by default), a scannable **At a Glance / TL;DR** header card, cleaned-up prose stripped of internal task IDs (`T###`), orchestrator jargon, and "reference app" phrasing, transparent links to the raw git records, and build-time source-hash drift detection whenever a decision is refined or superseded.
-- **Branded signature features and matching icons (`T1675`, owner picks 2026-12-27):**
-  - The owner, 2026-12-26: "Also: we can brand more parts of the system. Just like Apple does with TimeMachine/Spotlight/Airdrop/etc. That gives them more personality, and matching icons."
-  - **Approved names (2026-12-27):** **Cosmos** (standalone browser, `D69`), **Rewind** (snapshots & encrypted backup, `D38`/`D100`/`D116`), **Launcher** (plain, no branding for now, `D99`/`D174`), **Peek** (instant file preview, `D168`/`D508`), **Keystone** (verified boot, encryption & sandboxing, `D102`/`D120`/`D184`), **Workbench** (container dev environments, `D400`/`D409`/`D420`), **Agents** (plain for the app for now, `D6`/`D512`), **Keyring** (synchronized passwords & autofill, `D148`/`D196`), and **Tether** (cross-device / Apple ecosystem bridge, `T1663`).
-  - **Not a Rouge brand name:** "SkyDive" in `D89` was an external reference placeholder only (owner, 2026-12-27: *"Skydive is an OpenAI name. I called it that so that we know what we're trying to match, but we'll need a different name."*) — never use it in public copy or UI; its original replacement name and per-locale translation rule are being finalized in `T1675` alongside icon briefs coordinated with `kit-coordinator` (`kit/design/`) and `apps-coordinator`.
 - **Honest pre-release discipline:**
   - Never publish vaporware claims or unverified hardware metrics.
   - Respect cross-area disclosure rules: no unpublished test-PC GPU or laptop timing/power numbers before OS clearance; no open security issues before fixes land on `main`; no Apple wire-protocol or MMIO notes (`D195`); no other makers' icons, assets, or comparison UI screenshots; distinguish planned app roles (`D537`, `Q536`) from shipped features.
+
+### Feature names and icons
+
+The owner chose the names in T1675 and the language rule in [D600](../decisions/D600-feature-names-across-languages.md). Use the same labels on the desktop, in Settings, in the guide and on the website. Translate the surrounding sentence in every case.
+
+The owner on December 26, 2026
+
+> Also: we can brand more parts of the system. Just like Apple does with TimeMachine/Spotlight/Airdrop/etc. That gives them more personality, and matching icons.
+
+| English name | What it means | In other languages | Icon brief for review in T2374 |
+| --- | --- | --- | --- |
+| Cosmos | Standalone browser (D69) | Keep in English | Use the app icon |
+| Rewind | File history and encrypted backup (D38, D100, D116) | Keep in English | Two separate backward arrows cut into a coral disc |
+| Keystone | Verified startup, encryption and sandboxing (D102, D120, D184) | Keep in English | A central stone supporting an indigo arch |
+| Tether | Sharing and continuity across devices (T1663) | Keep in English | Two ends of a link joined by a short bar |
+| Launcher | App grid and search (D99, D174) | Translate | Keep the existing treatment |
+| Agents | App for managing agents (D6, D512) | Translate | Keep the app icon |
+| Keyring | Synchronized passwords and autofill (D148, D196) | Translate | A key with a large loop, distinct from the Passwords app icon |
+| Peek | Instant file preview (D168, D508) | Translate | Two eyes looking over a window sill |
+| Workbench | Development environments in containers (D400, D409, D420) | Translate | A trestle bench with a low crossbar |
+
+**Artwork under review.** T2374 compares the six new drawings at website and Settings sizes. Kit and Apps agreed on one SVG per feature under `kit/design/feature-icons/` once approved. Keep the filename stable and supply localized labels and accessible names outside the SVG.
+
+**Name still open.** The focused agent mode (D89) will have its own English name in every language. Q600 and T2828 cover that choice. Keep “SkyDive” out of interface and marketing copy.
+
+The owner on December 27, 2026
+
+> Skydive is an OpenAI name. I called it that so that we know what we're trying to match, but we'll need a different name.
 
 ## 4. One-click design-round preview workflow
 
@@ -92,10 +116,10 @@ The owner, 2026-12-26: "Also: we'll publish some apps standalone. One will be th
 
 - **First standalone sub-sites (`T1663`):**
   - **Cosmos:** Our standalone Chromium-based browser (Arc-style and Chrome-style layouts, cross-platform for Rouge, macOS, and Windows per `D69`).
-  - **Apple ecosystem support:** Standalone compatibility app/package (final product name and trademark-safe copy reviewed before public launch).
+  - **Tether:** Cross-device sharing and continuity. Review the standalone package name and compatibility wording before public launch.
   - **Future standalone apps:** Designed as a reusable sub-site pattern so additional standalone first-party apps (`D92`, such as Mail/Calendar) plug in cleanly.
 - **Shared family identity, distinct product accent:**
-  - Inherits the full Rouge foundation (`Inter`, `Fira Code`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
+  - Inherits the full Rouge foundation (`Inter`, `Commit Mono`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
   - Scopes each standalone product's own accent palette (`--color-accent`, `--color-accent-hover`, `--color-accent-active`, `--color-accent-tint`, `--color-focus-ring`, `--color-selection`, `--color-accent-ink`, `--color-on-accent`) via `data-product="<id>"` so each product has its own unmistakable visual character without breaking visual harmony with the OS site.
 - **Easy discovery of the main OS page:**
   - Quiet family header linking back to the main OS site (`Rouge / Cosmos`) and consistent cross-links in the hero and footer ("Built by Rouge — also included in Rouge OS").
@@ -130,7 +154,9 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
 - **Apps (`apps-coordinator`):**
   - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
   - Google OAuth verification (`T1951` under `T405`, `specs/19-adapters.md`, `D500`/`D503`): once `Q79` settles the permanent domain, `web/` publishes the verified domain, live public homepage, Privacy Policy (including Google API Services User Data Policy / Limited Use wording), and Terms of Service early so Apps can submit free Google OAuth verification ahead of launch.
-  - Cosmos video DRM / Google Widevine outreach (`T1959`, `D69`/`D145`/`D159`, `T503`/`T1658`): trigger-gated on settled domain + live `/cosmos` page (`Q79`, `T1663`) and the first runnable signed Cosmos Chromium preview build so the founder can submit the Widevine browser agreement (WMLA) and parallel 3PL/CWIP VMP certification scoping for macOS/Windows 4–6 months ahead of Cosmos launch; zero public DRM/streaming claims on `/cosmos` until verified.
+  - **Protected video in Cosmos** (T1959, D69, D145). Under [D159](../decisions/D159-drm-launch-bar-and-first-steps.md), the owner applies to Google for a Widevine browser agreement once there is a public browser build. A copy running inside a signed development image alone does not meet that condition.
+    - Branding confirms that `/cosmos` is live on the chosen domain (T1663). Apps confirms that a runnable signed preview using Kit’s Chromium engine is available to the public (T503, T1658).
+    - Tell the owner when both are ready, aiming for four to six months before public beta. The owner can then apply and ask about certification for macOS and Windows. Keep playback claims off the page until the agreement is in place and the features have been tested.
 - **Mac (`mac-coordinator`):**
   - Source Apple Silicon hardware status from `hardware/apple/hil/SUPPORT.md` and `D300`–`D399`; keep all hardware wire-protocol notes out of public pages (`D195`).
 

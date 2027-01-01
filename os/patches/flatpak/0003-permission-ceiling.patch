@@ -138,7 +138,7 @@ index 878f305..41465cb 100644
          {
            if (!sandboxed)
              {
-@@ -4623,3 +4630,813 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+@@ -4623,3 +4630,817 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
                                                flatpak_context_features,
                                                evaluator);
  }
@@ -187,6 +187,8 @@ index 878f305..41465cb 100644
 + * and its bus proxies' sockets. What stands here checks for itself who calls. */
 +static const char *ceiling_run_names[] = {
 +  "xdg-run/rouge-apps", /* the apps service */
++  "xdg-run/rouge-media", /* the video and sound decoder (os/services/media) */
++  "xdg-run/rouge-environments", /* the sessions of the dev environments */
 +  NULL
 +};
 +/* The same directory by its path, and what holds it: other ways to it. */
@@ -196,6 +198,8 @@ index 878f305..41465cb 100644
 +static const char *ceiling_reserved_names[] = {
 +  "org.freedesktop.portal", "org.freedesktop.impl.portal", "org.freedesktop.Flatpak",
 +  "org.freedesktop.DBus", "org.freedesktop.systemd1", "org.freedesktop.login1", "org.a11y",
++  /* The compositor's, for screen readers: it hears each key before its app */
++  "org.freedesktop.a11y",
 +  /* Owned by the sound system, which has no service file for them */
 +  "org.pulseaudio.Server", "org.pipewire.Telephony", "org.freedesktop.ReserveDevice1",
 +  /* The desktop's to answer, and with no service file until it does */

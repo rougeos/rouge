@@ -2,7 +2,7 @@
 """A window without its title bar on macOS (T175; docs/protocol.md, "The window's title bar"):
 macOS's own three buttons against the boxes of the tree, real presses and drags in the bar.
 macOS only, with a display (the macOS test VM); the native module built (crates/node-host/
-build-addon.sh) and `npm ci` run in kit/.
+build-addon.sh) and `tools/yarn install` run.
 
     [MAC_WINDOW_WORK=DIR] python3 ../tools/tasks/test/mac_window.py [--full-screen] [--double-click]
 

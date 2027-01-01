@@ -50,6 +50,11 @@ pub struct Opened {
 }
 
 impl Opened {
+    /// Whether anything is open over a window: a menu, a popover, a dialog.
+    pub(crate) fn is_any_open(&self) -> bool {
+        !self.order.is_empty()
+    }
+
     /// A batch is applied.
     pub(crate) fn batch(&mut self) {
         self.closes_at_once.retain(|_, is_drawn| !*is_drawn);
@@ -60,6 +65,7 @@ impl Opened {
         // Back to the start with nothing open, long before the numbers run out.
         self.last = if self.order.is_empty() && self.last > i16::MAX / 2 { 1 } else { self.last.saturating_add(1) };
         self.order.insert(id, (self.last, root));
+        crate::surface::overlays_changed();
         if matches!(p.role, Some(Role::Menu | Role::ListBox)) {
             self.closes_at_once.insert(root, false);
         }
@@ -69,6 +75,9 @@ impl Opened {
     /// its menu, an overlay itself, and keeps its exit.
     pub(crate) fn deleted(&mut self, gone: &[NodeId]) {
         let is_overlay = gone.first().is_some_and(|id| self.order.contains_key(id));
+        if gone.iter().any(|id| self.order.contains_key(id)) {
+            crate::surface::overlays_changed();
+        }
         for id in gone {
             if let Some((_, root)) = self.order.remove(id) && !is_overlay {
                 self.closes_at_once.insert(root, false);
@@ -149,12 +158,22 @@ pub(crate) fn closes_outside(h: &crate::Host) -> bool {
     !closed_outside(h).is_empty()
 }
 
+/// A list shortened to `height` ends on a whole row: the largest `fixed + n * step` it holds, for
+/// `[fixed, step]` (a step of zero: any height).
+pub(crate) fn step_down(height: f32, [fixed, step]: [f32; 2]) -> f32 {
+    if step <= 0.0 || height < fixed {
+        return height;
+    }
+    fixed + ((height - fixed) / step).floor() * step
+}
+
 /// Attaches `content`, the overlay node `id` built as usual, to `owner` (its parent in the tree)
 /// as a portal into the overlay layer, placed and behaving as `o` says, and drawn at `place` among
 /// the other overlays ([`Opened::place`]). Closing, it gives the focus back to `field`, the text field
 /// a menu opened over, or to what it is placed against. `hears_dismiss`: its owner listens for the
 /// dismissal.
-pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, field: Option<String>, place: i16, hears_dismiss: bool) -> El {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, field: Option<String>, place: i16, hears_dismiss: bool, list: Option<(f32, [f32; 2])>) -> El {
     // What it is placed against: a node, a point (through a zero-size stand-in at that point in
     // the layer, so the placement flips and shifts at the window's edges as for a node), or
     // nothing (laid out by its own style).
@@ -182,11 +201,16 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
         // in one commit against the same anchor would take the old watch's place and be told
         // nothing (a submenu the pointer opened, handed to the keyboard).
         let watch = el().key(format!("kit-watch-{id}")).w(0.0).h(0.0).anchored(key.clone(), side(o.side), align(o.align), o.gap);
-        return owner.portal(LAYER, crate::popups::want(id, o, key, content, watch));
+        return owner.portal(LAYER, crate::popups::want(id, o, key, content, watch, list.map(|(_, step)| step)));
     }
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::note_in_window(id);
     content = content.paint_order(place);
+    // A list placed to fit is shortened by the placement itself, which knows where its rows end.
+    let fits_rows = o.fit && anchor.is_some() && list.is_some_and(|(_, [_, step])| step > 0.0);
+    if let Some((room, step)) = list.filter(|_| !fits_rows) {
+        content = content.max_h(step_down(room, step));
+    }
     if o.passive {
         content = content.inert()
     }
@@ -209,7 +233,7 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
             tx.live_only();
         });
     }
-    if let Some(key) = field.or_else(|| o.anchor.clone()).filter(|_| o.restore) {
+    if let Some(key) = field.or_else(|| o.opener.clone()).or_else(|| o.anchor.clone()).filter(|_| o.restore) {
         content = content.focus_return(key)
     }
     match anchor {
@@ -219,6 +243,10 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, fi
             content = content.anchored_margin(o.margin);
             if let Some(room) = &o.within {
                 content = content.anchored_in(room.clone());
+            }
+            if let Some((_, [fixed, step])) = list.filter(|_| fits_rows) {
+                // Below the last row: the strip, a row high, the padding and the border.
+                content = content.anchored_fit_to_snap_areas(step + fixed / 2.0);
             }
             owner.portal(LAYER, content)
         }

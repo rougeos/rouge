@@ -69,6 +69,8 @@ pub struct Source {
 pub struct Kept {
     /// The address the account must have.
     pub url: String,
+    /// The collection that the account must have for it, or none.
+    pub collection: Option<String>,
     /// The file that the account's own key file must equal. None, for one of
     /// ours: it must have none, and the keys are the image's folder (D406).
     pub keys: Option<PathBuf>,
@@ -154,7 +156,7 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
     let mut sources = Vec::new();
     for (name, text) in described(&folders.ours, ".source") {
         match (value(&text, "title"), value(&text, "url")) {
-            (Some(title), Some(url)) => sources.push(Source { title: title.into(), is_ours: true, is_confirmed: false, is_apps_only: false, kept: Some(Kept { url: url.into(), keys: None }), name }),
+            (Some(title), Some(url)) => sources.push(Source { title: title.into(), is_ours: true, is_confirmed: false, is_apps_only: false, kept: Some(Kept { url: url.into(), collection: None, keys: None }), name }),
             _ => rouge_peer::log!("rouge-apps: the image's source {name} has no title or no address"),
         }
     }
@@ -171,7 +173,7 @@ pub fn of_image(folders: &Folders) -> Vec<Source> {
                 continue;
             }
             (Ok(0), _) => continue,
-            (Ok(_), Some(url)) => Some(Kept { url: url.into(), keys: Some(keys) }),
+            (Ok(_), Some(url)) => Some(Kept { url: url.into(), collection: value(&text, "CollectionID").map(Into::into), keys: Some(keys) }),
             (Ok(_), None) => {
                 rouge_peer::log!("rouge-apps: the image's source {name} has no address");
                 continue;
@@ -194,7 +196,8 @@ pub fn is_confirmed(folders: &Folders, source: &str, id: &str) -> bool {
 
 /// Whether the account's own copy of a source is still checked: every list
 /// and every commit against a key. For one that the image keeps, also that it
-/// is at the image's address, which its own list cannot change, and trusts the
+/// is at the image's address, which its own list cannot change, is bound to the
+/// image's collection or to none, and trusts the
 /// image's keys for it and no other (D406, T1600). The account's configuration
 /// is a file of the person's: a program of theirs may have changed it since the
 /// sign-in put it right, and a new image's keys are there only once it did. The
@@ -218,6 +221,10 @@ pub fn check(source: &Source, installation: &Path) -> Result<(), String> {
         }
         if has("url-is-set").as_deref() != Some("true") {
             return Err("its own list can give it another address".into());
+        }
+        // Empty is none, as Flatpak reads it.
+        if has("collection-id").filter(|c| !c.is_empty()) != kept.collection {
+            return Err("its collection is not the image's".into());
         }
         let own = note(&repo.join(format!("{}.trustedkeys.gpg", source.name)), KEYS_MAX)?;
         if has("gpgkeypath").is_some() || !kept.has(own.as_deref()) {
@@ -257,7 +264,7 @@ mod tests {
         write(&folders.others, "b.flatpakrepo", "[Flatpak Repo]\nTitle=Not ours\n");
         write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=Flatport\nUrl=https://p.example/\n");
         let source = |name: &str, title: &str| Source { name: name.into(), title: title.into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None };
-        let b = Source { is_ours: true, kept: Some(Kept { url: "https://b.example/".into(), keys: None }), ..source("b", "B") };
+        let b = Source { is_ours: true, kept: Some(Kept { url: "https://b.example/".into(), collection: None, keys: None }), ..source("b", "B") };
         let (flathub, flatport) = (source("flathub", "Flathub"), source("flatport", "Flatport"));
         assert_eq!(of_image(&folders), [b.clone(), flathub.clone(), flatport.clone()], "none in the order: ours first, then by name");
         // With a fault in it nothing is known of the others: no word is passed
@@ -280,8 +287,11 @@ mod tests {
         write(&folders.keys, "flatport.gpg", "keys");
         write(&folders.keys, "gone.gpg", "keys");
         order("# x\n\nrouge\nflatport confirmed apps-only\nflathub\n");
-        let kept = Some(Kept { url: "https://p.example/".into(), keys: Some(folders.keys.join("flatport.gpg")) });
+        let kept = Some(Kept { url: "https://p.example/".into(), collection: None, keys: Some(folders.keys.join("flatport.gpg")) });
         let flatport = Source { is_confirmed: true, is_apps_only: true, kept, ..flatport };
+        write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=Flatport\nUrl=https://p.example/\nCollectionID=org.example.P\n");
+        assert_eq!(of_image(&folders).iter().find(|s| s.name == "flatport").and_then(|s| s.kept.as_ref()?.collection.as_deref()), Some("org.example.P"));
+        write(&folders.others, "flatport.flatpakrepo", "[Flatpak Repo]\nTitle=Flatport\nUrl=https://p.example/\n");
         assert_eq!(of_image(&folders), [flatport.clone(), flathub.clone(), b.clone()], "one that is not in the order comes after");
         order("b confirmed apps-only\nflatport apps-only confirmed\nflathub\n");
         assert_eq!(of_image(&folders), [b.clone(), flatport.clone(), flathub.clone()], "ours needs no word");
@@ -346,7 +356,7 @@ mod tests {
         std::fs::create_dir(d.join("repo")).unwrap();
         let of = |name: &str, kept| Source { name: name.into(), title: "T".into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept };
         let theirs = of("flathub", None);
-        let ours = of("ours", Some(Kept { url: "https://o.example/".into(), keys: None }));
+        let ours = of("ours", Some(Kept { url: "https://o.example/".into(), collection: None, keys: None }));
         assert!(check(&ours, &d).is_err(), "no configuration");
         let good = "[core]\nmode=bare-user-only\n\n[remote \"flathub\"]\nurl=https://f.example/\ngpg-verify=true\ngpg-verify-summary=true\n\n\
                     [remote \"ours\"]\nurl=https://o.example/\nurl-is-set=true\ngpg-verify=true\ngpg-verify-summary=true\n";
@@ -377,7 +387,7 @@ mod tests {
 
         // One of others' that the image keeps: its keys are the image's, whole.
         let (image, own) = (d.join("keys"), d.join("repo/ours.trustedkeys.gpg"));
-        let kept = of("ours", Some(Kept { url: "https://o.example/".into(), keys: Some(image.clone()) }));
+        let kept = of("ours", Some(Kept { url: "https://o.example/".into(), collection: None, keys: Some(image.clone()) }));
         let is_checked = || check(&kept, &d).is_ok();
         assert!(!is_checked(), "no file in the image");
         std::fs::write(&image, "two keys").unwrap();
@@ -392,6 +402,17 @@ mod tests {
         assert!(!is_checked());
         with(good);
         assert!(is_checked());
+        // Its collection is the image's: that one and no other, and none where
+        // the image names none.
+        let bound = of("ours", Some(Kept { url: "https://o.example/".into(), collection: Some("org.example.O".into()), keys: Some(image.clone()) }));
+        for (line, is_bound, is_unbound) in [
+            ("", false, true), ("collection-id=\n", false, true),
+            ("collection-id=org.example.O\n", true, false), ("collection-id=org.example.Other\n", false, false),
+        ] {
+            with(&format!("{good}{line}"));
+            assert_eq!((check(&bound, &d).is_ok(), check(&kept, &d).is_ok()), (is_bound, is_unbound), "{line:?}");
+        }
+        with(good);
         std::fs::remove_file(&own).unwrap();
         assert!(!is_checked(), "no file: ostree would take our keys for it");
         std::os::unix::fs::symlink(&image, &own).unwrap();

@@ -17,7 +17,7 @@
 # person's own font cache and makes its own (task T1176); 0010, the sound
 # permission gives the server's socket and no device (task T1740); 0011, a
 # running app's build can be set aside a second time (task T1916); 0012, an
-# app that is given ~/user is told where the standard folders are (task
+# app that is given ~/files is told where the standard folders are (task
 # T1958); 0013, an app that may use the graphics card is given the video
 # decoder's files too (task T1737, decision D442); 0014, a start waits for the
 # person's answer about what the app may do, where the image's ceiling asks for
@@ -28,7 +28,17 @@
 # network started through a program that a file names (os/person-net); 0018,
 # an app may ask whether it is the person, after their yes, and do nothing
 # else with polkit (os/docs/flatpak-ceiling.md, task T2530, D475); 0019, an
-# app's /tmp is its tmp folder (task T2546, decision D474). Replaces
+# app's /tmp is its tmp folder (task T2546, decision D474); 0020, an app that
+# may use X11 gets an X server of its own at each start (os/docs/x11-apps.md,
+# task T919, decision D196); 0021, on an account with dev mode an app may ask
+# for host commands, and a linked one is given its environments' folders
+# (os/services/environments/README.md, task T2356); 0022, before an app's first
+# copy starts, lock files that an ended one left in its /tmp are removed (task
+# T2802); 0023, an app that names folders of the person's is asked about each
+# and given those alone (task T2882); 0024, a linked app is given a SHELL that
+# is the environment's at a terminal (task T2970); 0025, an app whose package
+# says that it only shows files is forwarded a document for reading alone
+# (task T3003, decision D239). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).
@@ -71,8 +81,9 @@ depends:
 - freedesktop-sdk.bst:components/libxml2.bst
 - freedesktop-sdk.bst:components/ostree.bst
 - freedesktop-sdk.bst:components/systemd-libs.bst
-- freedesktop-sdk.bst:components/xdg-dbus-proxy.bst
 - freedesktop-sdk.bst:components/xorg-lib-xau.bst
+# Ours in place of freedesktop-sdk's (T2619).
+- rouge/xdg-dbus-proxy.bst
 
 sources:
 # freedesktop-sdk's own pin (its elements/include/flatpak.yml).

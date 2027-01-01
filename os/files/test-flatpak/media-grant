@@ -1,0 +1,6 @@
+rouge-flatpak-grant 1
+# What the video player (com.rougeos.Videos) may have beyond every app's
+# ceiling (os/docs/flatpak-ceiling.md): the one socket on which rouge-media, the
+# system's video and AAC decoder, answers (T2628). Not its folder. TEST image
+# only, as the decoder is (test/flatpak-ceiling.bst).
+filesystem xdg-run/rouge-media/decode:ro

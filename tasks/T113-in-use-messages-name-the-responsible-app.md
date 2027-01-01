@@ -1,11 +1,11 @@
 ---
 id: T113
 title: In-use messages name the responsible app, across the whole system (D88)
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-29T01:39Z
+updated: 2026-12-29T19:34Z
 ---
 
 ## Goal
@@ -31,8 +31,8 @@ Kit's part stays T111: the framework's interface for asking and its standard err
 ## Done when
 
 - [x] The principle is in the OS specs where it belongs, and D88 and Q203 point there.
-- [ ] A design for how any part of the system finds who holds a file, a port, a device or a lock and names it as an app, including what is said when there is no app to name (Q203).
-- [ ] Checked by the coordinator and on main.
+- [x] A design for how any part of the system finds who holds a file, a port, a device or a lock and names it as an app, including what is said when there is no app to name (Q203).
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -190,3 +190,8 @@ Kit's part stays T111: the framework's interface for asking and its standard err
 - 2026-12-29T01:34Z The workflow's first run was red by a test that needed a newer Python than the runner has. The test is corrected, passes in the build machine and still fails when mappings are not looked at. Ready for the coordinator to push.
 - 2026-12-29T01:39Z The library's own workflow is green (run 52426303954), with the tests that mount a disk: one that does not answer, one behind a list of more than a megabyte of mounts, one seen at another place.
   - Next is the desktop's side, which builds on it.
+- 2026-12-29T19:22Z Spec 32 now says what is built (the os/who library, folders on a disk) and that the service was given up; a file, a port, a lock and a device are not built. On base/papers 6aabb7ea92, for the coordinator's reading.
+- 2026-12-29T19:34Z Coordinator: the spec's text on who holds a thing is read and on main. The service is given up, a library does it; a file, a port, a lock and a device wait for a dialog that needs them.
+- 2026-12-29T19:34Z checked: A design for how any part of the system finds who holds a file, a port, a device or a lock and names it as an app, including what is said when there is no app to name (Q203).
+- 2026-12-29T19:34Z checked: Checked by the coordinator and on main.
+- 2026-12-29T19:34Z done

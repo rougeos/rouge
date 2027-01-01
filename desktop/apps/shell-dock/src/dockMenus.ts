@@ -70,14 +70,16 @@ function lineOfWindow({ title, isMinimized }: ToldWindow, name: string): Text {
   return isMinimized ? t`${label} (minimized)` : label;
 }
 
-/** On a folder: its values are `files` and a view. `remove` comes once Files can put a folder back into the
- *  dock (T2417); what it does is there already. */
+/** On a folder: its values are `files`, a view and `remove`, which takes it out of the dock and leaves the
+ *  folder as it is. Files can put one back (T2417). */
 export function folderMenu(view: FolderView): MenuEntry[] {
   return [
     { value: "files", label: t`Open Folder` },
     { separator: true },
     { value: "grid", label: t`Show as Grid`, isChecked: view === "grid" },
     { value: "list", label: t`Show as List`, isChecked: view === "list" },
+    { separator: true },
+    { value: "remove", label: t`Remove from Dock` },
   ];
 }
 

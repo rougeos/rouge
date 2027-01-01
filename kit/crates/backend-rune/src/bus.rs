@@ -85,7 +85,9 @@ use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Inter
 
 use crate::start::{self, NotStarted, Program};
 
+pub(crate) mod chooser;
 mod dialogs;
+mod documents;
 pub(crate) mod menus;
 mod show;
 
@@ -1697,7 +1699,8 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         let answer: Result<(), _> = match own {
             // (A start has none of its own to hand on: it is made in the running app.)
             Launch::Activate | Launch::Restore { .. } => conn.call(Some(&owner), &path, Some(APPLICATION), "Activate", &(platform_data.clone(),), FORWARD_WITHIN),
-            Launch::Open { paths } => {
+            // (A start's own has no window to ask a new one beside.)
+            Launch::Open { paths, .. } => {
                 let uris: Vec<String> = paths.iter().map(|p| launch::file_uri(p)).collect();
                 let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());
                 conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(uris, platform_data.clone()), within)
@@ -1944,6 +1947,9 @@ fn reach_owner<T>(id: &str, is_image: bool, handing: &Handing, times: Times, mut
     if handing.is_without_press() {
         platform_data.insert(launch::WITHOUT_PRESS_IN_CALL.into(), Value::Bool(true));
     }
+    if handing.is_in_new_window() {
+        platform_data.insert(launch::NEW_WINDOW_IN_CALL.into(), Value::Bool(true));
+    }
     let began = Instant::now();
     let name_by = times.until.and_then(|until| until.checked_sub(show_requests::START_WITHIN + show_requests::ANSWER_WITHIN));
     let capped = |at: Instant| name_by.map_or(at, |by| at.min(by));
@@ -2068,6 +2074,10 @@ impl Deliver for Apps {
             Err(Unreached::GivenUp) => Shown::NoAnswer,
             Err(Unreached::Failed(why) | Unreached::Unseen(why)) => not_shown(&why),
         }
+    }
+
+    fn give_to_read(&self, app: &str, files: Vec<(std::fs::File, bool)>, handing: &Handing) -> Vec<Option<PathBuf>> {
+        documents::give_to_read(app, files, handing)
     }
 
     /// By the person's service manager, as a service of its own: a process of the manager's, with the
@@ -2556,7 +2566,7 @@ impl Deferred {
             if gate.is_shut || is_unowned {
                 return false;
             }
-            crate::launches::deliver(launch, token(&platform_data));
+            crate::launches::deliver(launch.as_called(is_in_new_window(&platform_data)), token(&platform_data));
             true
         });
         let (reply, answer) = match judged {
@@ -2744,7 +2754,7 @@ impl Interface for Application {
         if launch == Launch::Activate && token.is_none() && is_without_press(&platform_data) && (gate.has_given || !self.shared.is_for_a_call) {
             crate::launches::ask_for_windows();
         } else {
-            crate::launches::deliver(launch, token);
+            crate::launches::deliver(launch.as_called(is_in_new_window(&platform_data)), token);
         }
         gate.has_given = true;
         // While the app's code loads, the reply is deferred, and answered once that is settled.
@@ -2768,6 +2778,11 @@ fn platform_data(token: Option<String>) -> VarDict {
         data.extend(launch::TOKENS_IN_CALL.map(|name| (name.into(), Value::Str(token.clone()))));
     }
     data
+}
+
+/// Whether an open's platform data asks for a new window.
+fn is_in_new_window(platform_data: &VarDict) -> bool {
+    matches!(platform_data.get(launch::NEW_WINDOW_IN_CALL).cloned().map(Value::into_unwrapped), Some(Value::Bool(true)))
 }
 
 /// Whether a call's platform data says that nobody pressed for it.

@@ -19,7 +19,7 @@
 //! - **Not now**: when the menu's key does nothing either (menu_key.rs), or with no piece that has
 //!   banners. The key then goes where keys go.
 
-use smithay::{desktop::layer_map_for_output, input::keyboard::Keycode, reexports::wayland_server::protocol::wl_surface::WlSurface};
+use smithay::{desktop::{LayerSurface, layer_map_for_output}, input::keyboard::Keycode, reexports::wayland_server::protocol::wl_surface::WlSurface};
 
 use crate::state::{Comp, has_buffer};
 
@@ -38,10 +38,15 @@ impl Comp {
     /// (lock.rs). None: it is another key, or goes where keys go. (Asked before the key is
     /// routed: the seat's keyboard is held then.)
     pub fn waiting_key_goes(&mut self, code: Keycode) -> Option<Goes> {
+        if self.is_waiting_key(code) { self.waiting_place() } else { None }
+    }
+
+    /// Whether `code`, pressed now, is Control-Command-N, wherever it may go.
+    pub fn is_waiting_key(&mut self, code: Keycode) -> bool {
         let keyboard = self.seat.get_keyboard().unwrap();
         let held = keyboard.modifier_state();
         if !(held.ctrl && held.logo) || held.alt || held.shift {
-            return None;
+            return false;
         }
         let letter = keyboard.with_xkb_state(self, |context| {
             let xkb = context.xkb().lock().unwrap();
@@ -49,7 +54,7 @@ impl Comp {
             let (keymap, state) = unsafe { (xkb.keymap(), xkb.state()) };
             crate::layout::latin_letter(keymap, state.key_get_layout(code), code)
         });
-        if letter == Some('n') { self.waiting_place() } else { None }
+        letter == Some('n')
     }
 
     /// Whether `surface` is that of the banners, on the screen.
@@ -57,12 +62,16 @@ impl Comp {
         self.banners().as_ref() == Some(surface)
     }
 
+    /// Whether `layer` is one the banners' piece shows them on: the running process of the piece
+    /// whose file names it. (The column is the same program's, under the file's other name.)
+    pub(crate) fn is_banners_layer(&self, layer: &LayerSurface) -> bool {
+        self.shell.iter().position(|p| p.banners.is_some()).is_some_and(|i| crate::launcher::is_of(self, layer, i, self.shell[i].banners.as_deref()) == Some(true))
+    }
+
     fn banners(&self) -> Option<WlSurface> {
-        let i = self.shell.iter().position(|p| p.banners.is_some())?;
-        let namespace = self.shell[i].banners.as_deref();
         self.screens.ids().find_map(|s| {
             let map = layer_map_for_output(&self.screens[s].output);
-            map.layers().find(|l| crate::launcher::is_of(self, l, i, namespace) == Some(true) && has_buffer(l.wl_surface())).map(|l| l.wl_surface().clone())
+            map.layers().find(|l| self.is_banners_layer(l) && has_buffer(l.wl_surface())).map(|l| l.wl_surface().clone())
         })
     }
 

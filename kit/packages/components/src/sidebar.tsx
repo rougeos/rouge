@@ -36,6 +36,12 @@
 //
 // With no row selected (none matches, or its row is folded away) the keyboard stands on the first
 // row that can be chosen: that row draws the ring, and Down, Return or Space choose it (T2560).
+//
+// A row with a `tooltip` shows it as the pointer rests on the row (sidebar-tooltip.tsx), and a screen
+// reader has it as the row's description.
+//
+// With `onReorder`, a movable row is dragged into another place in its section, or moved there by
+// Option-Up and Option-Down (Alt) on the keyboard's row (T2060). Nothing of the keys is drawn.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronRight } from "@rouge-kit/icons";
 import { native, TemplateList, when, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
@@ -45,10 +51,12 @@ import { useForced, type ForcedState } from "./preview.tsx";
 import { MENU_KEY, useRowMenu } from "./row-menu.ts";
 import { useKeepInView } from "./selectable.ts";
 import { useOnMaterial } from "./material-context.ts";
+import { Spinner } from "./spinner.tsx";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import { useSidebarEnds } from "./sidebar-ends.ts";
+import { useSidebarTooltip } from "./sidebar-tooltip.tsx";
 import { PaneMarginContext } from "./window-context.ts";
-import { t, type Text } from "@rouge-kit/intl";
+import { currentLanguage, t, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -62,9 +70,18 @@ export interface SidebarItem {
    *  (anything not written in digits) is drawn only where it fits whole beside the whole name; it is
    *  in the row's name for a screen reader either way (T1974). */
   readonly badge?: string | number;
+  /** A shorter word badge, drawn where the whole `badge` does not fit whole beside the name and this
+   *  one does (T2631). A screen reader is told the whole one, or `badgeLabel`, at any width. Without a
+   *  `badge`, or beside a count, it means nothing. */
+  readonly shortBadge?: string;
   /** What the badge says to a screen reader: announced after the label ("Disk 2"), in the row's name
    *  and its disclosure button's. Without it a word is announced as it is and a count not at all. */
   readonly badgeLabel?: Text;
+  /** What more there is to say of the row ("This disk is not connected"): a tooltip as the pointer
+   *  rests on it, not over its actions, and the row's description to a screen reader, never part of
+   *  its name. Where the name is drawn cut, the tooltip says the name before it. The keyboard alone
+   *  shows none, as with every tooltip. */
+  readonly tooltip?: Text;
   readonly children?: SidebarItem[];
   /** A disabled row: dimmed, never selected, no menu, and the keyboard passes it over. */
   readonly isDisabled?: boolean;
@@ -73,10 +90,13 @@ export interface SidebarItem {
   readonly isMovable?: boolean;
   /** `false` for a row that opens nothing for now (a disk that is away): dimmed and never selected,
    *  but it has its menu and its actions, and the keyboard stops on it. A screen reader is not
-   *  told that it opens nothing: `badgeLabel` is what says why, and without one nothing does. */
+   *  told that it opens nothing: `tooltip` (or `badgeLabel`) is what says why, and without one
+   *  nothing does. */
   readonly isOpenable?: boolean;
   /** Which of the sidebar's `actions` this row offers (all of them when not given). */
   readonly actions?: string[];
+  /** The one of them that is at work: a spinner stands in its button, which takes no press. */
+  readonly busyAction?: string;
 }
 
 export interface SidebarSection {
@@ -112,13 +132,20 @@ interface Rec {
   label: string;
   /** The row's accessible name: the label, and what the badge says. */
   name: string;
+  /** The row's `tooltip`; a row without one sends no field. */
+  description: string | undefined;
   glyph: IconData | null;
   badge: string;
   /** A badge that is a number: it never gives way. */
   hasCount: boolean;
-  /** A badge in words: it is left out where it does not fit whole beside the name (T1974). */
+  /** A badge in words, with no shorter one: it is left out where it does not fit whole beside the name
+   *  (T1974). */
   hasWord: boolean;
-  /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word. */
+  /** A badge in words with a shorter one to draw where it does not fit (`shortBadge`, or empty). */
+  hasPair: boolean;
+  shortBadge: string;
+  /** How the name takes its room: `grow`, all that is left; `word`, its own width, beside a word;
+   *  `pair`, its own width, beside a word and its shorter one. */
   fit: Fit;
   depth: Depth;
   isExpandable: boolean;
@@ -144,6 +171,11 @@ interface Rec {
   hasAction1: boolean;
   hasAction2: boolean;
   hasAction3: boolean;
+  /** The action is at work (`busyAction`): its button has a spinner, and `hasAction` is false. */
+  hasBusy0: boolean;
+  hasBusy1: boolean;
+  hasBusy2: boolean;
+  hasBusy3: boolean;
   /** Each action's accessible name on this row; empty where the row does not offer it. */
   actionName0: string;
   actionName1: string;
@@ -162,7 +194,7 @@ export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
 /** Nested rows step in this far per level (AppKit's outline view: 13 pt, measured). */
 const INDENT = 13;
 const TYPEAHEAD_MS = 1000;
-const FITS = ["grow", "word"] as const;
+const FITS = ["grow", "word", "pair"] as const;
 /** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
 const COUNT = /^\p{Nd}[\p{Nd}.,\s]*\+?$/u;
 const DEPTHS = ["d0", "d1", "d2", "d3", "d4"] as const;
@@ -248,12 +280,20 @@ export interface SidebarProps {
   /** Previews only: draw the chevrons as shown (as with the pointer over every row). */
   readonly shouldRevealChevrons?: boolean;
   readonly onSelect?: (id: string) => void;
+  /** The row that is selected already was pressed on purpose: by the pointer (on the row, not on its
+   *  chevron or an action, and not a drag), by Return or Space, or by assistive technology's press.
+   *  For a way back to the top of a section, as on a Mac. A double press calls it once, or not at all
+   *  when its first press selected the row. Arrows, typing, the focus, a secondary press and a
+   *  selection the app sets call nothing. With it, Return is the sidebar's while it has the focus on
+   *  the selected row, not the window's default button's. */
+  readonly onPressSelected?: (id: string) => void;
   readonly onExpandedChange?: (ids: string[]) => void;
   readonly onAction?: (row: string, action: string) => void;
   /** With it, a first-level row with `isMovable` is dragged into another place among its section's
    *  movable rows: `before` the row with that id, or after the last of them (`null`). The app gives the
-   *  sections in the new order. For a keyboard and a screen reader, give the same in the row's menu
-   *  (Move Up, Move Down). */
+   *  sections in the new order. Option-Up and Option-Down on a movable row that has the keyboard ask
+   *  for the place above or below in the same way, and nothing at the ends; the selection stays. A
+   *  screen reader is told the new place. The app adds no menu items for it. */
   readonly onReorder?: (id: string, before: string | null) => void;
 }
 
@@ -495,6 +535,7 @@ const Middle = tiwi.view`
         flex-wrap
         h-4
       `,
+      pair: "h-4",
     },
   }}
 `;
@@ -510,6 +551,7 @@ const Name = tiwi.view`
     fit: {
       grow: "grow",
       word: "shrink",
+      pair: "shrink",
     },
   }}
 `;
@@ -517,6 +559,45 @@ const Name = tiwi.view`
 // Between a name and a word, so that the word is at the row's end.
 const Room = tiwi.view`
   grow
+`;
+
+// The room left beside a name whose word has a shorter one (T2631), one line high, with two layers
+// over each other. The whole word is in the first, as in `Middle`: it wraps out of sight where it does
+// not fit. The second holds the shorter one two lines up, out of sight, unless the unseen copy of the
+// whole word above it wraps and so takes those two lines.
+const Slot = tiwi.view`
+  relative
+  grow
+  min-w-0
+  h-4
+  overflow-hidden
+`;
+
+const Layer = tiwi.view`
+  absolute
+  inset-0
+  flex
+  flex-col
+  overflow-hidden
+`;
+
+// A word at the end of a line that it leaves for the next where it does not fit whole.
+const Line = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  justify-end
+  shrink-0
+
+  ${{
+    raised: "-mt-8",
+  }}
+`;
+
+// Holds the first line, so that a word too long for it goes to the second.
+const Strut = tiwi.view`
+  w-0
+  h-4
 `;
 
 // On the accent (the `accent` look, focused) the count and the actions take the row's ink.
@@ -566,6 +647,12 @@ const Action = tiwi.view`
   }}
 `;
 
+// Around an action at work. Its button takes no press, so the press comes here and not to the row's
+// pill, where it would be one on the row.
+const Busy = tiwi.view`
+  shrink-0
+`;
+
 const Header = tiwi.view`
   flex
   flex-row
@@ -599,7 +686,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
     topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
-    onSelect, onExpandedChange, onAction, onReorder,
+    onSelect, onPressSelected, onExpandedChange, onAction, onReorder,
   } = props;
   const forced = useForced(forceState);
   const [selOwn, setSelOwn] = useState<string | null>(defaultSelected);
@@ -611,7 +698,9 @@ export const Sidebar: FC<SidebarProps> = props => {
   const sel = selectedProp !== undefined ? selectedProp : selOwn;
   const openIds = expandedProp ?? openOwn;
   const open = useMemo(() => new Set(openIds), [openIds]);
-  const flat = useMemo(() => flatten(sections, open), [sections, open]);
+  // The rows hold finished text: in another language they are made again.
+  const { language } = useLocale();
+  const flat = useMemo(() => flatten(sections, open), [sections, open, language]);
   const order = useMemo(() => flat.filter((f) => f.item).map((f) => f.key), [flat]);
   const disabled = useMemo(() => new Set(flat.filter((f) => f.item?.isDisabled).map((f) => f.key)), [flat]);
   const shut = useMemo(() => new Set(flat.filter((f) => f.item?.isOpenable === false).map((f) => f.key)), [flat]);
@@ -619,10 +708,17 @@ export const Sidebar: FC<SidebarProps> = props => {
   const [away, setAway] = useState<string | null>(null);
   const ringRow = away !== null && shut.has(away) && !disabled.has(away) ? away : null;
   const cursor = ringRow ?? sel;
-  const first = useMemo(() => order.find((id) => !disabled.has(id) && !shut.has(id)) ?? null, [order, disabled, shut]);
+  // With no row selected, the row the keys moved (Option-Up, Option-Down) keeps the keyboard.
+  const [stood, setStood] = useState<string | null>(null);
+  const first = useMemo(() => {
+    const canStand = (id: string) => !disabled.has(id) && !shut.has(id);
+    return stood !== null && order.includes(stood) && canStand(stood) ? stood : order.find(canStand) ?? null;
+  }, [stood, order, disabled, shut]);
   const isUnplaced = ringRow === null && (sel === null || !order.includes(sel) || disabled.has(sel));
   // The row the keyboard is on: the cursor's, or the first one while the cursor has no row.
   const spot = isUnplaced ? first : cursor;
+  // Whether Return and Space are for the selected row, the one the keyboard is on.
+  const canPressSelected = onPressSelected !== undefined && !isUnplaced && ringRow === null;
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
@@ -652,7 +748,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // A row the user moved, or may move from its menu: once it has another place, a screen reader is
   // told which, once.
   const places = useRef(placesOf(sections));
-  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number } | undefined>(undefined);
+  const [said, setSaid] = useState<{ readonly text: string; readonly turn: number; readonly language: string } | undefined>(undefined);
   useEffect(() => {
     const key = moving.current;
     const was = key === null ? undefined : places.current.get(key);
@@ -660,7 +756,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     const is = key === null ? undefined : places.current.get(key);
     if (onReorder && was && is && was.at !== is.at) {
       moving.current = null;
-      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1 }));
+      setSaid((old) => ({ text: t.string`${is.name}, ${is.at} of ${is.of}`, turn: (old?.turn ?? 0) + 1, language: currentLanguage() }));
     }
   }, [sections]);
   // The one row an open menu is about, when the selection does not show it.
@@ -669,7 +765,10 @@ export const Sidebar: FC<SidebarProps> = props => {
   // opens again, and when the sidebar gets back a focus it had lost. A menu takes the focus and
   // gives it back: that is no loss.
   const isLeft = useRef(false);
-  useEffect(() => setAway(null), [sel]);
+  useEffect(() => {
+    setAway(null);
+    setStood(null);
+  }, [sel]);
   useEffect(() => {
     if (away !== null && ringRow === null) {
       setAway(null);
@@ -688,8 +787,10 @@ export const Sidebar: FC<SidebarProps> = props => {
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
       const hasBadge = it?.badge != null && it.badge !== "";
       const badge = hasBadge ? String(it.badge) : "";
-      const hasWord = hasBadge && typeof it.badge === "string" && !COUNT.test(badge);
-      const said = hasBadge ? it.badgeLabel ?? (hasWord ? badge : undefined) : undefined;
+      const isWord = hasBadge && typeof it.badge === "string" && !COUNT.test(badge);
+      const shortBadge = isWord ? it.shortBadge ?? "" : "";
+      const hasPair = shortBadge !== "";
+      const said = hasBadge ? it.badgeLabel ?? (isWord ? badge : undefined) : undefined;
       const name = said !== undefined ? `${it!.label}, ${said}` : String(it?.label ?? "");
       const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
       const actionName = (i: number): string => {
@@ -697,6 +798,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         const { label: named } = actions[i]!;
         return String(typeof named === "function" ? named(it) : named);
       };
+      const busy = actions.map((a, i) => !!acts[i] && it?.busyAction === a.id);
       // The ring the row would have: the menu's on the row it is about, else the keyboard's on the
       // row it stands on. While a menu is open there is no other.
       const isMenuRow = f.key === outlined;
@@ -707,8 +809,10 @@ export const Sidebar: FC<SidebarProps> = props => {
         : look === "tint" ? (isRinged ? "tintKeys" : "tint")
         : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
-        key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name, glyph: it?.icon ?? null,
-        badge, hasCount: hasBadge && !hasWord, hasWord, fit: hasWord ? "word" : "grow",
+        key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name,
+        description: it?.tooltip === undefined ? undefined : String(it.tooltip), glyph: it?.icon ?? null,
+        badge, hasCount: hasBadge && !isWord, hasWord: isWord && !hasPair, hasPair, shortBadge,
+        fit: hasPair ? "pair" : isWord ? "word" : "grow",
         block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
         depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
         isExpanded: it?.children?.length ? open.has(it.id) : null,
@@ -717,7 +821,8 @@ export const Sidebar: FC<SidebarProps> = props => {
         tone,
         isShut: it?.isOpenable === false && !it.isDisabled,
         ink: !it || !isSel ? "none" : look === "tint" ? "primary" : hasAccent ? "contrast" : "none",
-        hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
+        hasAction0: !!acts[0] && !busy[0], hasAction1: !!acts[1] && !busy[1], hasAction2: !!acts[2] && !busy[2], hasAction3: !!acts[3] && !busy[3],
+        hasBusy0: !!busy[0], hasBusy1: !!busy[1], hasBusy2: !!busy[2], hasBusy3: !!busy[3],
         actionName0: actionName(0), actionName1: actionName(1), actionName2: actionName(2), actionName3: actionName(3),
       };
       // An app may write its actions or sections anew at each render. A record equal to the one the
@@ -729,11 +834,27 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined]);
+  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined, language]);
+
+  // Only a sidebar with a tooltip to show listens for the pointer.
+  const hasTooltips = useMemo(() => flat.some((f) => f.item?.tooltip !== undefined), [flat]);
+  const hasPaneMargin = useContext(PaneMarginContext);
+  const tooltip = useSidebarTooltip({
+    list: listRef, holder: wrapRef, hasPaneMargin, rowHeight, topInset, isOff: !!menu?.isOpen, testID,
+    rowAt: (index) => {
+      const f = flat[index];
+      const it = f?.item;
+      const row = records[index];
+      return it?.tooltip === undefined || !row ? undefined : {
+        key: row.key, name: row.label, tooltip: String(it.tooltip), indent: Math.min(f!.depth, 4) * INDENT,
+        buttons: [row.hasAction0, row.hasAction1, row.hasAction2, row.hasAction3, row.hasBusy0, row.hasBusy1, row.hasBusy2, row.hasBusy3].filter(Boolean).length,
+      };
+    },
+  });
 
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef({
-    select: (_k: string) => {}, toggle: (_k: string) => {}, action: (_k: string, _a: string) => {},
+    press: (_k: string, _isAgainOk: boolean) => {}, toggle: (_k: string) => {}, action: (_k: string, _a: string) => {},
     menu: (_k: string, _at: { x: number; y: number }) => {},
   });
 
@@ -760,16 +881,26 @@ export const Sidebar: FC<SidebarProps> = props => {
     return sections.some((s) => find(s.items, false));
   };
   live.current = {
-    select: (k) => {
+    // `isAgainOk`: a press on the row itself, the first of a run of quick ones.
+    press: (k, isAgainOk) => {
+      tooltip.hide();
       if (!disabled.has(k) && !shut.has(k)) {
         setAway(null);
-        select(k);
+        if (k !== sel) {
+          select(k);
+        } else if (isAgainOk) {
+          onPressSelected?.(k);
+        }
       }
       if (wrapRef.current) native.focus(wrapRef.current);
     },
     toggle: (k) => toggle(k),
-    action: (k, a) => onAction?.(k, a),
+    action: (k, a) => {
+      tooltip.hide();
+      onAction?.(k, a);
+    },
     menu: (k, at) => {
+      tooltip.hide();
       moving.current = k;
       menu?.onPress(k, at);
     },
@@ -788,18 +919,44 @@ export const Sidebar: FC<SidebarProps> = props => {
 
   const typed = useRef({ text: "", at: 0 });
   const onKey = (e: KeyDownEvent) => {
+    tooltip.hide();
     if (menu && e.key === MENU_KEY) {
       moving.current = cursor;
       menu.openForSelection();
       return;
     }
+    // Option-Up and Option-Down move a movable row among its section's, as a drop does: it is not
+    // chosen or opened by it. On any other row they are the arrows.
+    if (onReorder && e.alt && !e.shift && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      const movable = flat.filter((f) => f.depth === 0 && f.item?.isMovable && !f.item.isDisabled);
+      const row = movable.find((f) => f.key === spot);
+      if (row) {
+        const peers = movable.filter((f) => f.section === row.section);
+        const at = peers.indexOf(row);
+        const to = at + (e.key === "ArrowUp" ? -1 : 1);
+        keep(row.key);
+        if (to < 0 || to >= peers.length) return;
+        moving.current = row.key;
+        if (isUnplaced) setStood(row.key);
+        // Before the row above, or before the one after the row below.
+        onReorder(row.key, peers[e.key === "ArrowUp" ? to : to + 1]?.key ?? null);
+        return;
+      }
+    }
     const rows = flat.filter((f) => f.item && !f.item.isDisabled);
     if (!rows.length) return;
     const at = rows.findIndex((f) => f.key === cursor);
     const cur = at >= 0 ? rows[at]! : undefined;
-    // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
+    // A space that does not go on a typed name chooses the row the keyboard came to; Return does where
+    // no default button takes it (`onUnusedKey`).
     const isSpace = e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS;
-    if (isUnplaced && first !== null && (e.key === "Enter" || isSpace)) return go(first);
+    if (isUnplaced && first !== null && isSpace) return go(first);
+    if (canPressSelected && (e.key === "Enter" || isSpace)) {
+      keep(sel!);
+      // A held key presses once.
+      if (!e.repeat) onPressSelected!(sel!);
+      return;
+    }
     switch (e.key) {
       case "ArrowDown": return go(isUnplaced && first !== null ? first : rows[at < 0 ? 0 : Math.min(rows.length - 1, at + 1)]!.key);
       case "ArrowUp": return go(rows[at < 0 ? rows.length - 1 : Math.max(0, at - 1)]!.key);
@@ -829,7 +986,6 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
   // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
   const ends = useSidebarEnds();
-  const hasPaneMargin = useContext(PaneMarginContext);
   const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
   const n = Math.min(actions.length, 4);
@@ -847,9 +1003,16 @@ export const Sidebar: FC<SidebarProps> = props => {
       testID={testID}
       focusable
       forceState={forced.forceState}
-      // Return is the window's, but while there is a row here for it to choose.
-      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(isUnplaced && first !== null ? ["Enter", " "] : []), ...(menu ? [MENU_KEY] : [])]}
+      // Return is the window's, but while there is a row here for it to press again.
+      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(canPressSelected ? ["Enter", " "] : isUnplaced && first !== null ? [" "] : []), ...(menu ? [MENU_KEY] : [])]}
       onKeyDown={onKey}
+      onUnusedKey={e => {
+        if (!isUnplaced || first === null || e.key !== "Enter" || e.cmd || e.ctrl) return false;
+        if (!e.repeat) go(first);
+        return true;
+      }}
+      onPointerMove={hasTooltips ? tooltip.move : undefined}
+      onHoverChange={hasTooltips ? tooltip.hoverChange : undefined}
       onFocus={(e) => {
         setIsFocused(true);
         // The row the keyboard comes to may be scrolled out of sight (T2571). Above the first of all
@@ -860,6 +1023,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         if (isLeft.current) {
           isLeft.current = false;
           setAway(null);
+          setStood(null);
         }
       }}
       onBlur={() => {
@@ -910,10 +1074,11 @@ export const Sidebar: FC<SidebarProps> = props => {
                   role="treeitem"
                   testID={`${testID}-${r.key}`}
                   aria-label={r.name}
+                  aria-description={r.description}
                   aria-selected={r.isSelected}
                   aria-expanded={r.isExpanded}
                   focusable={false}
-                  onPress={() => live.current.select(String(r.key))}
+                  onPress={(e?: { count?: number }) => live.current.press(String(r.key), (e?.count ?? 1) <= 1)}
                   // On the row a screen reader is on, too: its command for a menu (T2195).
                   onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}
                 >
@@ -939,6 +1104,26 @@ export const Sidebar: FC<SidebarProps> = props => {
                     {/* The row's name says the word, and here it may be clipped away: a screen reader
                         is not told of it twice. */}
                     {when(r.hasWord, <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
+                    {when(r.hasPair, (
+                      <Slot role="none">
+                        <Layer role="none">
+                          <Line role="none">
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                          </Line>
+                        </Layer>
+                        <Layer role="none">
+                          <Line role="none" $raised>
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>
+                          </Line>
+                          <Line role="none">
+                            <Strut role="none" />
+                            <Badge aria-hidden $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.shortBadge}</Badge>
+                          </Line>
+                        </Layer>
+                      </Slot>
+                    ))}
                   </Middle>
                   {when(r.hasCount, <Badge $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)}>{r.badge}</Badge>)}
                   {acts.map((a, i) => when((r as any)[`hasAction${i}`], (
@@ -947,6 +1132,13 @@ export const Sidebar: FC<SidebarProps> = props => {
                       <icon glyph={a.icon} stroke={1.75} style={ACTION_ICON} />
                     </Action>
                   )))}
+                  {acts.map((a, i) => when((r as any)[`hasBusy${i}`], (
+                    <Busy key={`${a.id}-busy`} role="none" focusable={false} onPress={() => live.current.press(String(r.key), false)}>
+                      <Action $material={isOnMaterial} $ink={r.ink.is(...ROW_INKS)} role="button" aria-label={(r as any)[`actionName${i}`]} disabled focusable={false} testID={`${testID}-${r.key}-${a.id}-busy`}>
+                        <Spinner size={16} isImmediate />
+                      </Action>
+                    </Busy>
+                  )))}
                 </Pill>
               </Outer>
             ))}
@@ -954,7 +1146,8 @@ export const Sidebar: FC<SidebarProps> = props => {
           );
         }}
       />
-      {said ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
+      {tooltip.panel}
+      {said?.language === language ? <Said key={said.turn} role="status" aria-label={said.text} /> : undefined}
     </List>
   );
 };

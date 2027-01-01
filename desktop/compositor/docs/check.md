@@ -546,7 +546,9 @@ the bar still moves it. A rounded one: its corners darkened as the rest. Maximiz
 takes it out; fullscreen: nothing moves. With no painter, a still ring drawn in code; with
 `ROUGE_REDUCED_MOTION=1`, one phase held. Then the outside reading's points on it (S1 to S8, in
 [docs/window-frames.md](window-frames.md)), and two hundred stuck windows of one client: one
-copy of the spinner's cell a frame, and the frame time. Then the second pass's: the first press
+copy of the spinner's cell a frame, and the frame time. That time's bound is the frame's, or, on a runner that drew the same two hundred
+windows slowly while they answered, three times what they took then (p95, both), so that a slow machine
+slows both and the marks' own cost still shows (T2600). Then the second pass's: the first press
 after the timeout is the frame's (a popup grab, a drag and drop), the keyboard back on the popup's
 toplevel, a popup made while stuck dismissed, a move asked while stuck refused, a ping whose bind
 is destroyed, a client gone before its timeout, a stuck shaped window's close under its popup. Then a
@@ -675,12 +677,19 @@ the shrink way:
 - `"top"` rounds the top two only; bad values are refused and change nothing;
 - at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
-  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false; the
-  lock's cover is whole, and the desktop it opens onto has them.
+  1.2 ms more with them on (MEASURE); a full-screen window has them over it too (T1639), and `drawn`
+  says true; the lock's cover is whole, and the desktop it opens onto has them.
 
 The other steps have the corners too, as the desktop does. The ones that judge what a window, a layer or
 the wallpaper itself has in the screen's corners start without them (`start`'s `corners=False`, and
 `no_corners`, which says why): the corners' black lies over just those pixels.
+
+The menu bar over a full screen app (T1639, `test/steps/full_screen_bar.py`), on both renderers: the wait and
+a press before it, the crop with the app unmoved, presses on the bar and on a strip it takes none on, going,
+a press in the app, a drag to the top, a menu, an app that holds a grab or leaves full screen and comes back,
+the lock, the menu's key, two screens and Reduce Motion. That game mode has no corners over the game, and
+that the key brings the bar there, is `game_mode`'s (pixman); that the app's picture is the screen's again
+once the bar has gone is `scanout-check.py`'s.
 
 Then the wallpaper (T810, `wallpaper`), on both renderers at 1, at 1.75 and at 1.75 the shrink
 way. The other steps run with `--wallpaper none`, so that one known color is behind their windows.
@@ -702,10 +711,16 @@ the picture helper's place whose pictures say in each pixel where in the origina
   there is, then its own, which goes with the screen, also while a picture for another size is made. A
   size whose picture fails keeps the one it had. A material's blur is of the picture, also after a
   change.
-- A change is seen whole: with the parts 60 ms apart, no look at the screen finds two pictures.
-  With no pause made, no frame of a window that draws waits for it.
-- Nine answers and copies that are not to be shown give the gradient and its tint, one line in the
-  log each, and are asked for once. A file that names no copy changes nothing. A helper that hangs
+- A change is a fade (T2930): with the parts 60 ms apart, the old picture is untouched until the new
+  one is all there, then each look has one blue all the way down, from the old to the new. With no
+  pause made, no frame of a window that draws waits for it.
+- Held in its middle, each screen is a mix of both pictures, and so are the tint and a material's
+  blur; two more chosen then move nothing, and the last alone fades in after. Its last step is what is
+  there after it, the blur too, within one level. From the gradient and back to it the same.
+- With reduced motion, locked, under a window over the whole screen and for the session's first
+  choice there is no fade. After one nothing is drawn, and no picture but the renderer's is held.
+- Nine answers and copies that are not to be shown change nothing, one line in the log each, and are
+  asked for once. A file that names no copy changes nothing. A helper that hangs
   is ended by the next choice. A choice that fails while the file names another, of which nobody hears,
   is made when the file is back at it.
 - Locked, the picture is made and changes no pixel, and it is there in the opening's first frame. The opening

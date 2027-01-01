@@ -4,7 +4,7 @@ test a service brings"; task T213). Run as root by os/tests/accounts.py,
 part SV, on the TEST image, which carries rouge-example.
 
     service-guest.py before USER OTHER OUT NEVER
-        SV1 to SV7, SV9, SV10, SV12 and SV16. USER and OTHER signed in; OUT signed in
+        SV1 to SV7, SV9, SV10, SV12, SV16, SV17 and SV18. USER and OTHER signed in; OUT signed in
         once and out again; NEVER never signed in.
     service-guest.py after USER SECRET_SHA256 NEXT
         after a reboot: SV8, SV15 (the room of the partition's metadata,
@@ -26,6 +26,7 @@ reached, a command that failed, or an exception fails it. A result whose
 positive control failed fails too.
 """
 import fcntl
+import glob
 import hashlib
 import hmac
 import json
@@ -366,6 +367,8 @@ def before(user, other, out_user, never_user):
         "SV9": ["repo", "install", "scope", "default", "granted", "granted-log", "host", "host-log", "removed"],
         "SV12": ["churn", "root", "threads", "limit"],
         "SV16": ["ran", "seen", "none"],
+        "SV17": ["control", "broken", "called", "starts", "cost", "mended", "socket"],
+        "SV18": ["area"] + [f"{k}-{c}" for k in ("assert", "required") for c in ("broken", "tries", "cost", "mended", "socket")],
         "SV10": [f"{k}-{c}" for k in ("out", "never") for c in ("before", "manager", "fails", "238", "nothing")] + ["stops", "quick-stops"]
                 + ["person-env", "root-env", "edge-999", "edge-60000", "edge-60001", "unit-path", "folder-dropin", "runtime-dropin"],
     })
@@ -490,7 +493,7 @@ def before(user, other, out_user, never_user):
         umac = hmac.new(f.read(), text, hashlib.sha256).hexdigest()
     V.note("SV5", "user-mac", last.get("user_mac") == umac, f"{last.get('user_mac')} == {umac}")
     top = sorted(os.listdir(home))
-    V.note("SV5", "root", top == ["apps", "config", "user"], f"the folder's root: {top}")
+    V.note("SV5", "root", top == ["apps", "config", "files", "trash"], f"the folder's root: {top}")
     rc, props, _ = sh(f"systemctl -M {user}@ --user show -p LimitCORE -p SystemCallFilter -p After {UUNIT}")
     p5 = dict(line.split("=", 1) for line in props.splitlines() if "=" in line)
     V.note("SV5", "core", rc == 0 and p5.get("LimitCORE") == "0", f"LimitCORE={p5.get('LimitCORE')}")
@@ -544,14 +547,164 @@ def before(user, other, out_user, never_user):
     V.note("SV7", "again", counted(c4, 0, n1 + 8, "root"), f"next Count (activated again): {c4}")
     sv9(V, user, uid)
     sv10(V, user, out_user, never_user)
+    sv17(V)
+    sv18(V)
     # Last: its flood of connections must not hide the others' log lines.
     last_root = sv12(V, user)
     sv16(V, user)
     carry["secret"] = secret_sha()
     carry["next"] = (last_root or 0) + 1
-    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16"],
+    res = V.results(["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12", "SV16", "SV17", "SV18"],
                     needs={"SV3": ["SV2"], "SV4": ["SV2"], "SV10": ["SV5"], "SV12": ["SV2"]})
     return res, carry
+
+
+# SV17: how long the caller goes on, and what is allowed in that time: the
+# starts that waits of 1 to 5 s give are about 15, one a second 60.
+SV17_SECONDS = 60
+SV17_STARTS = 30
+SV17_COST = 10.0  # seconds of processor time over an idle machine's
+SV17_DROPIN = f"/run/systemd/system/{UNIT}.d/sv17.conf"
+SV17_MENDED = "/run/sv17-mended"
+
+
+def busy_seconds():
+    """The processor time all of the machine has spent, but for idling."""
+    with open("/proc/stat") as f:
+        t = [int(x) for x in f.readline().split()[1:9]]
+    return (sum(t) - t[3] - t[4]) / os.sysconf("SC_CLK_TCK")
+
+
+def sv17(V):
+    """SV17 (T2574): a service whose start fails each time is called without
+    pause, then its reason is taken away. A drop-in makes the start fail while
+    a file is absent. Only the service is touched, never its socket."""
+    def starts(mark):
+        rc, out, _ = sh(f"journalctl -b -o cat --no-pager --after-cursor='{mark}' UNIT={UNIT} "
+                        "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5", 30)
+        return len(out.splitlines()) if rc == 0 else -1
+
+    def once():
+        try:
+            r = call("Count")
+        except OSError as e:
+            return type(e).__name__, None
+        return ("closed" if r == {"closed": True} else "answered"), r
+
+    since = prop("rouge-example.socket", "ActiveEnterTimestampMonotonic")
+    how, r = once()
+    V.note("SV17", "control", how == "answered", f"before: {how} {r}")
+    try:
+        os.makedirs(os.path.dirname(SV17_DROPIN), exist_ok=True)
+        with open(SV17_DROPIN, "w") as f:
+            f.write(f"[Service]\nExecStartPre=/usr/bin/test -e {SV17_MENDED}\n")
+        rc1 = sh("systemctl daemon-reload")[0]
+        rc2 = sh(f"systemctl stop {UNIT}")[0]
+        V.note("SV17", "broken", rc1 == 0 and rc2 == 0, f"drop-in loaded rc={rc1}, stopped rc={rc2}")
+        idle0 = busy_seconds()
+        time.sleep(5)
+        idle = (busy_seconds() - idle0) / 5
+        mark = journal_mark()
+        got, busy0, own0, t0 = {}, busy_seconds(), time.process_time(), time.monotonic()
+        while time.monotonic() - t0 < SV17_SECONDS:
+            how, _ = once()
+            got[how] = got.get(how, 0) + 1
+        took = time.monotonic() - t0
+        busy, own = busy_seconds() - busy0, time.process_time() - own0
+        n = starts(mark) if mark else -1
+        cost = busy - own - idle * took
+        V.note("SV17", "called", sum(got.values()) > 0 and "answered" not in got, f"in {took:.0f} s the caller got {got}")
+        V.note("SV17", "starts", 2 <= n <= SV17_STARTS, f"{n} starts in {took:.0f} s (at most {SV17_STARTS})")
+        V.note("SV17", "cost", cost <= SV17_COST,
+               f"{cost:.1f} s of processor time (at most {SV17_COST}): the machine {busy:.1f} s, the caller itself "
+               f"{own:.1f} s, idle before {idle:.3f} s a second")
+        open(SV17_MENDED, "w").close()
+        t0 = time.monotonic()
+        how, r = once()
+        count = (r or {}).get("parameters", {}).get("count")
+        V.note("SV17", "mended", how == "answered" and counted(r, 0, count, "root"),
+               f"one call after the reason was gone: {how} after {time.monotonic() - t0:.1f} s {r}")
+        now = prop("rouge-example.socket", "ActiveEnterTimestampMonotonic")
+        V.note("SV17", "socket", since not in (None, "", "0") and now == since and prop("rouge-example.socket", "ActiveState") == "active",
+               f"the socket never stopped: active since {since} then {now}")
+    finally:
+        for path in (SV17_DROPIN, SV17_MENDED):
+            if os.path.exists(path):
+                os.unlink(path)
+        sh("systemctl daemon-reload")
+
+
+# SV18: a start that fails before the program runs. The waits of
+# rouge-start-gate@ give about one try a second.
+SV18_SECONDS = 20
+SV18_TRIES = 40
+SV18_COST = 5.0  # seconds of processor time over an idle machine's
+SV18_NEEDED = "sv18-needed.service"
+
+
+def sv18(V):
+    """SV18 (T2574): the service's start is stopped before its program, by an
+    assert and then by a required unit that fails, while the socket is called
+    without pause. The required unit is made here and paced as
+    rouge-machine-area.service is, which is looked at too: the area itself is
+    not broken under the other parts."""
+    gate = "rouge-start-gate@rouge-machine-area.service"
+    after = sh("systemctl show -p After --value rouge-machine-area.service")[1]
+    V.note("SV18", "area", gate in after.split(), f"the machine area's unit waits for {gate}: After={after.strip()}")
+    needed = f"/run/systemd/system/{SV18_NEEDED}"
+    for kind, lines in (("assert", f"AssertPathExists={SV17_MENDED}"),
+                        ("required", f"Requires={SV18_NEEDED}\nAfter={SV18_NEEDED}")):
+        since = prop("rouge-example.socket", "ActiveEnterTimestampMonotonic")
+        try:
+            os.makedirs(os.path.dirname(SV17_DROPIN), exist_ok=True)
+            with open(SV17_DROPIN, "w") as f:
+                f.write(f"[Unit]\n{lines}\n")
+            with open(needed, "w") as f:
+                f.write("[Unit]\nWants=rouge-start-gate@sv18-needed.service\nAfter=rouge-start-gate@sv18-needed.service\n"
+                        f"[Service]\nType=oneshot\nExecStart=/usr/bin/test -e {SV17_MENDED}\n")
+            rc1 = sh("systemctl daemon-reload")[0]
+            rc2 = sh(f"systemctl stop {UNIT} {SV18_NEEDED}")[0]
+            V.note("SV18", f"{kind}-broken", rc1 == 0 and rc2 == 0, f"drop-in loaded rc={rc1}, stopped rc={rc2}")
+            idle0 = busy_seconds()
+            time.sleep(5)
+            idle = (busy_seconds() - idle0) / 5
+            mark = journal_mark()
+            got, busy0, own0, t0 = {}, busy_seconds(), time.process_time(), time.monotonic()
+            while time.monotonic() - t0 < SV18_SECONDS:
+                try:
+                    how = "closed" if call("Count") == {"closed": True} else "answered"
+                except OSError as e:
+                    how = type(e).__name__
+                got[how] = got.get(how, 0) + 1
+            took = time.monotonic() - t0
+            cost = busy_seconds() - busy0 - (time.process_time() - own0) - idle * took
+            rc, out, _ = sh(f"journalctl -b -o cat --no-pager --after-cursor='{mark}' UNIT={UNIT}", 120)
+            n = sum(1 for line in out.splitlines() if line.startswith(("Assertion failed", "Dependency failed")))
+            n = n if mark and rc == 0 else -1
+            V.note("SV18", f"{kind}-tries", 2 <= n <= SV18_TRIES and "answered" not in got,
+                   f"{n} failed starts in {took:.0f} s (at most {SV18_TRIES}), the caller got {got}")
+            V.note("SV18", f"{kind}-cost", cost <= SV18_COST,
+                   f"{cost:.1f} s of processor time (at most {SV18_COST}), idle before {idle:.3f} s a second")
+            open(SV17_MENDED, "w").close()
+            how, r = "", None
+            t0 = time.monotonic()
+            # A try that was under way when the reason went can still close one call.
+            while how != "answered" and time.monotonic() - t0 < 10:
+                try:
+                    r = call("Count")
+                    how = "closed" if r == {"closed": True} else "answered"
+                except OSError as e:
+                    how = type(e).__name__
+            V.note("SV18", f"{kind}-mended", how == "answered",
+                   f"after the reason was gone: {how} after {time.monotonic() - t0:.1f} s {r}")
+            now = prop("rouge-example.socket", "ActiveEnterTimestampMonotonic")
+            V.note("SV18", f"{kind}-socket", since not in (None, "", "0") and now == since,
+                   f"the socket never stopped: active since {since} then {now}")
+        finally:
+            for path in (SV17_DROPIN, SV17_MENDED, needed):
+                if os.path.exists(path):
+                    os.unlink(path)
+            sh("systemctl daemon-reload")
 
 
 # The service's threads: the accepting one and PER_UID + TOTAL that serve
@@ -904,7 +1057,11 @@ def sv15(V):
 # The size limits of the machine area's folders (os/files/machine-area, task
 # T916): the folder, and its limit in bytes. Parents before what is in them.
 MIB = 1024 * 1024
-LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB, "services": 6 * MIB,
+# services/ has the sum of what the image declares inside it, and 1 MiB (T2653).
+DECLARED = [m for f in glob.glob("/usr/lib/rouge/area.d/*.conf")
+            for m in re.findall(r"(?m)^services/\S+ (\d+)([KM])$", open(f).read())]
+LIMITS = {"shared": 4 * MIB, "crash": 6 * MIB,
+          "services": MIB + sum(int(n) * (1024 if u == "K" else MIB) for n, u in DECLARED),
           "shared/bluetooth": 2 * MIB, "shared/networkmanager": MIB,
           "shared/networkmanager-state": MIB // 4, "services/rouge-example": MIB}
 AREA_SCRIPT = "/usr/libexec/rouge/machine-area"

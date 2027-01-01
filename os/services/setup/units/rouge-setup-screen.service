@@ -29,6 +29,8 @@ RuntimeDirectoryMode=0700
 Environment=XDG_SESSION_TYPE=wayland XDG_SESSION_CLASS=user-light XDG_SESSION_DESKTOP=rouge XDG_CURRENT_DESKTOP=Rouge XDG_SEAT=seat0 XDG_VTNR=1
 Environment=XCURSOR_THEME=rouge XCURSOR_SIZE=24
 Environment=ROUGE_SETUP=stick
+# Where the voice listens on the stick (task T2650; rouge-voice.socket): a connection starts it.
+Environment=ROUGE_VOICE_SOCKET=/run/rouge-voice/speech-dispatcher/speechd.sock
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 RestrictSUIDSGID=yes

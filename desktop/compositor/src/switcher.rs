@@ -55,6 +55,13 @@ pub struct Switcher {
     used: i64,
 }
 
+impl Switcher {
+    /// Whether an app is being chosen (taken.rs).
+    pub fn is_choosing(&self) -> bool {
+        self.gesture.is_some()
+    }
+}
+
 struct Gesture {
     /// The apps as they were when it began, the one used last first.
     order: Vec<Which>,
@@ -458,7 +465,7 @@ impl Comp {
     }
 }
 
-fn used(w: &Window) -> i64 {
+pub(crate) fn used(w: &Window) -> i64 {
     w.user_data().get::<std::cell::RefCell<WinData>>().map_or(0, |d| d.borrow().used)
 }
 

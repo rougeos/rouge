@@ -21,6 +21,19 @@ def kv(out):
 M1_PROBE_WORST_MS = 500      # the session's stand-in: worst delay of one 50 ms wake
 M1_SHELL_WORST_S = 10        # the root shell on the serial console: worst answer
 M1_HOG_END_S = 180           # the hog's scope is ended within this many seconds
+# What a web browser needs in one app's scope (T2808): 400 pages at about 27
+# processes and threads each, on a computer of 8 GB (about 7600 MiB usable).
+M1_BROWSER_TASKS = 400 * 27
+M1_BROWSER_MEMORY_MIB = 7600
+
+
+def tasks_limits_ok(limit, app_slice, peak, memtotal_mib):
+    """M1's judgement of an app's tasks limit, as read in this machine: the
+    bomb reached it, all apps together have more (so another app still starts),
+    and, being a share of a limit that grows with memory, it holds the browser
+    on an 8 GB computer."""
+    return (0 < limit < app_slice and 0.9 * limit <= peak <= limit
+            and limit * M1_BROWSER_MEMORY_MIB >= M1_BROWSER_TASKS * memtotal_mib)
 
 
 def probe_beside(pk, answers):
@@ -45,7 +58,8 @@ def t_memory():
             "the scope, the user's manager logs that systemd-oomd killed its processes, result oom-kill) within {M1_HOG_END_S} s, two smaller app scopes and the stand-in in session.slice keep "
             f"running, the stand-in's worst delay stays under {M1_PROBE_WORST_MS} ms and the root shell answers "
             f"every command within {M1_SHELL_WORST_S} s; a fork bomb in an app scope stops at the scope's tasks "
-            "limit and the session can still start a process")
+            "limit, which is below all apps' together and, scaled to an 8 GB computer, at least a browser's "
+            f"{M1_BROWSER_TASKS} tasks, and the session can still start a process")
     d = overlay("M1")
     ev, ok = [], True
     with vm(d, "M1", memory=4096) as v:
@@ -113,9 +127,12 @@ def t_memory():
 
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
         fk = kv(f)
-        f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+        app_slice = re.search(r"^app\.slice:.*\bTasksMax=(\d+)", s, re.M)
+        f_ok = (fk.get("bomb_tasks_max", "").isdigit()
                 and fk.get("service_tasks_max") == fk.get("bomb_tasks_max")
-                and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
+                and app_slice is not None
+                and tasks_limits_ok(int(fk["bomb_tasks_max"]), int(app_slice[1]),
+                                    int(fk.get("bomb_tasks_peak", 0)), mem)
                 and fk.get("session_can_start") == "yes"
                 and fk.get("bomb_left") == "0"
                 and float(fk.get("probe_worst_ms", 1e9)) < M1_PROBE_WORST_MS)
@@ -459,7 +476,9 @@ def t_delivery():
                 "from, and started as it does (flatpak-spawn, a sandbox for the one file, no network) gives the pixels of a "
                 "JPEG and a PNG; started without that sandbox it refuses (T1017). The framework's own call for each, from inside the app, "
                 "gives the file's size and then its pixels, within 5 and 10 s; both times are recorded (T1016). The app's own appHelper() names the compiled program its package "
-                "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Its command started "
+                "holds, which reads the source's catalogue and lists the TEST app, and refuses it cut short (T2068). Started to show the "
+                "framework's terminal control, the app takes what the keyboard types to a real program in its sandbox, and the "
+                "program's answer, escape codes that fill the screen red, is what the screen then shows (T2811). Its command started "
                 "again while it is open ends with 0, and there is still one window of it (T661). The image's Flatpak fetches the "
                 "source's catalogue and finds in it the TEST app's name, summary, description, release and both icons (T669)"),
         "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
@@ -476,10 +495,10 @@ def t_delivery():
                 "not added; the only key files in the account are Flathub's and Flatport's"),
         "DL4": ("An app of ours that needs no folder does not get the person's, and reads the one file it is given",
                 "The image links an override of its own for the TEST app (os/files/flatpak/no-folders.list): from inside it, "
-                "~/user is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
+                "~/files is not there and nothing can be written to it, and its seven folders in ~/apps/<id> (data, config, "
                 ".local/state, sandbox, cache, tmp, reserved: T756, T2062) are each a mount of its own, where its variables lead, and take a "
                 "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
-                "same seven and still reads and writes ~/user. Files, given a program that crashes before it has the app's name, "
+                "same seven and still reads and writes ~/files. Files, given a program that crashes before it has the app's name, "
                 "answers a launch of it within 10 s with an error whose message is its id (DidNotStart's), and starts again once it has its own program "
                 "(T714). The TEST app, open, refuses as not a copy of it a launch from the ordinary app's sandbox, which the bus "
                 "proxy lets through (T661). A text file given to the TEST app "
@@ -505,7 +524,7 @@ def t_delivery():
     # Written to by the test, for the room: QEMU throws the changes away.
     v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
                        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-device", "qemu-xhci",
-                       "-device", "usb-tablet", "-qmp", f"unix:{qsock},server=on,wait=off"])
+                       "-device", "usb-tablet", "-device", "usb-kbd", "-qmp", f"unix:{qsock},server=on,wait=off"])
     guest = "python3 -I /run/apprepo/app-delivery-guest.py"
     done, place = set(), {}
 
@@ -520,12 +539,41 @@ def t_delivery():
             _, out = v.run("tail -c 3000 /run/dl.out")
             r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
         place["close"] = r.get("close")
+        place["window"] = r.get("window")
         return r["checks"], f"{r['evidence']}\n({cmd.split()[0]}, from outside: {time.time() - t0:.0f} s)"
 
     def judge(tid, checks, ev):
         done.add(tid)
         record(tid, *crits[tid], bool(checks) and all(checks.values()),
                "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + ev)
+
+    def red(rect):
+        """How much of the window's place on the screen is red, from 0 to 1."""
+        w, _, px = screendump(qsock, "DL1-terminal")
+        x0, y0, wide, high = rect
+        n = 0
+        for y in range(y0, y0 + high):
+            row = px[(y * w + x0) * 3:(y * w + x0 + wide) * 3]
+            n += sum(r > 120 and r > 2 * g and r > 2 * b for r, g, b in zip(row[::3], row[1::3], row[2::3]))
+        return n / (wide * high)
+
+    def terminal():
+        """The terminal control of the installed app (T2811): open, typed into from the machine's keyboard, read."""
+        checks, ev = phase(f"terminal {user} open", 300)
+        rect = place["window"]
+        if not rect:
+            return checks, ev
+        time.sleep(2)
+        before = red(rect)
+        press(qsock, rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+        keys(qsock, *strokes(["r", "o", "u", "g", "e", "ret"]))
+        end, after = time.time() + 20, 0
+        while after < 0.5 and time.time() < end:
+            time.sleep(1)
+            after = red(rect)
+        checks["the program's answer changes the screen"] = before < 0.05 and after >= 0.5
+        c, e = phase(f"terminal {user} read", 120)
+        return {**checks, **c}, f"{ev}\nred part of the window: {before:.2f} before the keys, {after:.2f} after\n{e}"
 
     try:
         v.start()
@@ -543,7 +591,8 @@ def t_delivery():
         c, e = phase(f"install {user}", 3600 if stock else 900)
         with contextlib.suppress(Exception):
             screendump(qsock, "DL1-window")
-        judge("DL1", {**checks, **c}, ev + "\n" + e)
+        t, et = terminal()
+        judge("DL1", {**checks, **c, **{f"terminal: {n}": ok for n, ok in t.items()}}, ev + "\n" + e + "\n=== the terminal\n" + et)
         judge("DL2", *phase(f"update {user}", 900))
         judge("DL3", *phase(f"repair {user}", 900))
         judge("DL4", *phase(f"folder {user}", 600))
@@ -577,7 +626,7 @@ def t_delivery():
 
 
 def t_web_delivery():
-    """DL6 to DL8 (task T1662; os/docs/web-engine-delivery.md): the web engine as an extension of its own, from
+    """DL6 to DL8 (task T1662) and DL10 (task T2378; os/docs/web-engine-delivery.md): the web engine as an extension of its own, from
     the same signed source as t_delivery's. The machine's side is os/tests/web-delivery-guest.py, on the disk
     with both repositories. The engine's files are not our build: for tests only."""
     import random
@@ -598,6 +647,10 @@ def t_web_delivery():
                 "no app is replaced; the open app still reads the old program and library and finds .updated beside them; "
                 "the next start reads the new program and draws the page; after the next operation nothing waits to be "
                 "removed. Recorded: the disk that each of two accounts takes"),
+        "DL10": ("The apps service updates the web engine by itself",
+                 "A newer engine is published in the source and no command of Flatpak's asks for it. With the app open "
+                 "and somebody at the computer the service's own round puts it off (D540); once nobody is there the service "
+                 "fetches it, the app still open with its old files; no app is replaced, and the next start has the new engine"),
     }
     user, other, pw = "dl", "dl2", f"dl-{random.getrandbits(32):08x}"
     qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
@@ -678,6 +731,16 @@ def t_web_delivery():
         checks.update(c2)
         ev += f"\n=== a second account\n{e}\n{e2}\n" + phase(f"sizes {user} {other}", 600)[1]
         judge("DL8", checks, ev)
+        # The first person again, for the service of theirs.
+        c, e = {}, ""
+        for title, cmd in (("the second person's session ends", f"rouge-session stop {other}"),
+                           ("and the first is signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
+                           ("with a session", f"rouge-session start {user}")):
+            c[title] = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)[0] == 0
+            if not c[title]:
+                e += f"\n--- {title}\n" + v.run("tail -5 /run/dl.cmd")[1]
+        c2, e2 = phase(f"itself {user}", 1800)
+        judge("DL10", {**c, **c2}, e + "\n" + e2)
         v.poweroff()
     finally:
         with contextlib.suppress(Exception):
@@ -706,6 +769,8 @@ F1_SCRIPTS = {"ar": ("627", "Noto Sans Arabic", "Noto Naskh Arabic"),
 # fontconfig's own 65-nonlatin.conf puts the Korean variant first; T251),
 # and an emoji with no family.
 F1_RECORDED = [":charset=76f4", ":charset=1f600"]
+# The sans families with a SemiBold file of their own (rouge/noto-semibold.bst, T374).
+F1_SEMIBOLD = 51
 F1_CONF = "/etc/fonts/conf.d/52-rouge-fonts.conf"
 F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
 
@@ -713,7 +778,11 @@ F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
 def f1_cases(families):
     """(pattern, the family it must give)."""
     ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
-    cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
+    # The code font (D492) where the image has it; what it lacks is Noto Sans
+    # Mono's, and what that lacks too DejaVu Sans Mono's.
+    code = "CommitMonoV143" if "CommitMonoV143" in families else "Noto Sans Mono"
+    cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", code), ("Commit Mono", code),
+             ("monospace:charset=436", "Noto Sans Mono"), ("monospace:charset=276f", "DejaVu Sans Mono"),
              # A bare hyphen starts a size in a pattern: `system-ui` asks for
              # the family "system", and any fallback answers (T341).
              ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
@@ -740,8 +809,9 @@ def t_fonts():
     image carries are valid, so that no program builds its own; and a cache
     made under an older image, with other fonts, hides none of this image's
     and names none that is gone (T1147)."""
-    crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
-            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
+    crit = ("fc-match gives Noto Sans, Noto Serif, Commit Mono (if fontconfig has it) or Noto Sans Mono, and Noto Color "
+            "Emoji for sans-serif, serif, monospace and emoji, Noto Sans Mono and DejaVu Sans Mono in turn for what the "
+            "code font lacks, and Inter (if fontconfig has it) or Noto Sans for system-ui; a Thai letter, a Korean "
             "one and a Han one in Japanese and in Chinese give Rouge System Thai, Rouge System Korean and the Noto CJK "
             "variant by system-ui and by Rouge System, and a program that is not ours (pango-view) draws Latin, Thai "
             "and Korean in system-ui with the desktop's own files, by their sha256; the file fc-match gives for emoji "
@@ -758,6 +828,7 @@ def t_fonts():
             "one font has every character of a text in each language of the first release (D262), Traditional Chinese "
             "and Japanese, for sans-serif, serif and monospace, with the language's own Han shapes, and the C library "
             "has each language's regions (T172); "
+            "at weight 600 fc-match gives each of the sans families' own SemiBold files (T374); "
             "no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
             "listed")
     d = overlay("F1")
@@ -858,6 +929,11 @@ def f1_verdict(out, cases, families):
     for name, good in checks.items():
         ok &= good
         ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    semi = next((r[1:] for r in rows if r[0] == "semibold" and len(r) > 2), ["0", "0"])
+    good = semi[0] == semi[1] == str(F1_SEMIBOLD)
+    ok &= good
+    ev.append(f"{'ok ' if good else 'BAD'} fc-match gives the SemiBold file at 600 for {semi[1]} of {semi[0]} "
+              f"sans families, want {F1_SEMIBOLD}" + "".join(f"; not: {n.strip()}" for n in semi[2:3] if n.strip()))
     emoji = next((tuple(r[1:]) for r in rows if r[0] == "emoji"), ())
     good = emoji == (EMOJI_FILE, EMOJI_VERSION, emoji_sum())
     ok &= good

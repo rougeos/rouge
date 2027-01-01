@@ -2,8 +2,9 @@
 """The dock (T780) as it ships, in the desktop's one program under our compositor:
 
 - the piece's file names it among the surfaces that keep room, which it asks for with the menu bar's and
-  not after the first frame (T2434), and the windows' area ends 88 points over the screen's bottom, 76
-  with the small size; its tiles, gaps and place are the settled ones, on whole points;
+  not after the first frame (T2434), and the windows' area ends 81 points over the screen's bottom, 69
+  with the small size, a point over the dock's drawn edge (T2892), also with a maximized window at the scales 1,
+  1.75 and 2; its tiles, gaps and place are the settled ones, on whole points;
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
@@ -30,6 +31,8 @@
 - one that the question of its first start kept closed says why, and nothing where the person closed that;
 - the name is over an icon at once, and away while the menu is there, which opens over the icon, also while
   an app opens;
+- the name, press and secondary press start at the dock's top edge and take in the padding under the
+  tile too, without taking the gap between two items (T2790);
 - the strip between the dock and the screen's edge is the item's above it, for its name, a press and a
   secondary press, and between two items and beside the row's ends it is the window's under it, for a dock
   that is always there and for one that hides (T2469); as that one comes to a pointer that rests at the
@@ -53,7 +56,7 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 ../desktop/apps/shell-dock/test/dock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time
+import glob, json, math, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -74,8 +77,10 @@ KEPT = [FILES, MAIL, NOTES, SETTINGS]
 RIGHT = 0x111
 # In the title of a window here: no log may have it.
 PRIVATE = "Quarterly"
-# How far the surface goes over what the dock keeps, less the 8 points over a window's edge.
-OVER = 36 - 8
+# How far the surface goes over what the dock keeps: the room for a name, less the point over a window's edge.
+OVER = 36 - 1
+# What the dock keeps, and how tall its surface is, at 48.
+KEEPS, TALL = 81, 116
 # AT-SPI's states, and a role, by number.
 SHOWING, VISIBLE = 25, 30
 TOOL_BAR = "63"
@@ -132,7 +137,7 @@ class Dock(Desktop):
                 os.makedirs(desktop.downloads())
                 more["env"].update(XDG_CONFIG_HOME=desktop.at("home", "config"))
                 with open(desktop.at("home", "config", "user-dirs.dirs"), "w") as f:
-                    f.write('XDG_DOWNLOAD_DIR="$HOME/user/Downloads"\n')
+                    f.write('XDG_DOWNLOAD_DIR="$HOME/files/Downloads"\n')
                 downloads(desktop)
             if file is not None:
                 with open(desktop.file(), "wb") as f:
@@ -157,7 +162,7 @@ class Dock(Desktop):
         return self.at("home", "config", "desktop", "desktop.db")
 
     def downloads(self):
-        return self.at("home", "user", "Downloads")
+        return self.at("home", "files", "Downloads")
 
     def kept_file(self):
         """What the desktop's file holds now, from a copy: the program has the file for itself."""
@@ -223,8 +228,8 @@ class Dock(Desktop):
         assert node, f"{id} is not in the dock: {self.row()}"
         x, y, w, h = node["bounds"]
         surface = self.height or self.usable() + OVER
-        # (An item's area goes on under its tile, which is square.)
-        return x + w / 2, SCREEN[1] - surface + y + min(w, h) / 2
+        # A dock button includes the 8 points under the bar. Menu rows are wider than tall.
+        return x + w / 2, SCREEN[1] - surface + y + (h - 8 if h > w else h) / 2
 
     def still(self, id):
         """An item, once the bar has made room for it and nothing in it moves."""
@@ -242,6 +247,14 @@ class Dock(Desktop):
         rows = self.picture()
         # (Above its middle, which is between the four squares of the sign.)
         return any(not near(pixel(rows, x + off, y - 6), pixel(rows, x - 20, y - 6)) for off in range(-18, 20))
+
+    def has_come(self):
+        """That it comes, and has come to rest: a press while it is on its way goes past it."""
+        def rests():
+            was = self.picture()
+            time.sleep(0.05)
+            return self.is_seen() and self.picture() == was
+        return bool(wait_for(rests, 3, 0.01))
 
     def on_mark(self, id):
         """A point of the red mark at a tile's corner, which is drawn and not in the tree, beside its sign."""
@@ -322,7 +335,7 @@ def as_it_ships():
         zones = next((l.split("=", 1)[1].split() for l in d.piece if l.startswith("zones")), None)
         check("dock.piece", zones == ["com.rougeos.Shell.menu-bar", "com.rougeos.Shell.dock"], {"zones": zones})
         is_there = d.is_there()
-        check("dock.keeps-88-points", is_there and d.usable() == 88, {"there": is_there, "kept": d.usable()})
+        check("dock.keeps-its-room", is_there and d.usable() == KEEPS, {"there": is_there, "kept": d.usable()})
         together = d.asked_together()
         check("dock.keeps-its-room-with-the-bar", {"menu-bar", "dock"} <= set(together or []), {"asked_for_together": together})
         if not is_there:
@@ -334,8 +347,8 @@ def as_it_ships():
         tiles = [d.node(f"dock-{id}")["bounds"] for id in ("launcher", *KEPT)]
         lefts = [round(t[0] - bar[0], 1) for t in tiles]
         under = d.usable() + OVER - (bar[1] + bar[3])
-        check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[2:4] == [48, 48 + 12 + 8] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
-              and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5 and bar[0] == int(bar[0]), {"bar": bar, "tiles_from_its_edge": lefts, "under_it": under})
+        check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[1:4] == [bar[1], 48, bar[3] + 8] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
+              and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5 and bar[0] == int(bar[0]), {"bar": bar, "tiles_from_its_edge": lefts, "buttons": tiles, "under_it": under})
         rows = d.picture()
         x, y = round(bar[0] + bar[2] / 2), SCREEN[1] - 8 - 4
         check("dock.is-on-the-screen", not near(pixel(rows, x, y), pixel(rows, 20, y)), {"in_it": pixel(rows, x, y), "beside_it": pixel(rows, 20, y)})
@@ -461,6 +474,19 @@ def as_it_ships():
         check("dock.a-press-on-it-brings-it-back", bool(item and came), {"front": focused(), "meant": first})
         gone = wait_for(lambda: not told(), 3)
         check("dock.and-its-picture-goes-with-its-place", bool(gone), {"told": told()})
+        # While the window is on its way and far, the dock draws no icon for it (T1941): none of the white of
+        # the icon's tile at the place's corner. It is there once the window has arrived.
+        d.over(x, 200)
+        white = lambda: sum(min(pixel(rows, x + dx, y + dy)[:3]) > 245 for rows in [d.picture()] for dx in range(8, 25) for dy in range(4, 23))  # noqa: E731
+        ask(d.ctl, {"cmd": "hold_ways", "ms": 40})
+        on_way = minimize()
+        time.sleep(0.6)
+        far = white()
+        ask(d.ctl, {"cmd": "hold_ways"})
+        there = wait_for(lambda: white() > 40, 3)
+        check("dock.a-window-on-its-way-has-no-icon-yet", bool(on_way) and far == 0 and bool(there), {"white far": far, "white there": white()})
+        d.press(f"window-{first}")
+        wait_for(back, 5)
         again = minimize()
         d.press(NOTES)
         came = wait_for(back, 5)
@@ -615,11 +641,11 @@ def small():
         wait_for(lambda: d.row() == KEPT, 10)
         seen.add(d.usable())
         bar, tile = d.bar()["bounds"], d.node(f"dock-{FILES}")["bounds"]
-        check("dock.small", d.usable() == 76 and bar[3] == 60 and tile[2:4] == [40, 40 + 10 + 8], {"kept": d.usable(), "bar": bar, "tile": tile})
+        check("dock.small", d.usable() == 69 and bar[3] == 60 and tile[1:4] == [bar[1], 40, bar[3] + 8], {"kept": d.usable(), "bar": bar, "tile": tile})
         # Each area the windows had, from the log: a wrong one is over before it can be asked for.
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
         together = d.asked_together()
-        check("dock.the-room-is-right-from-the-first", seen <= {0, 76} and set(areas) <= {"772", "696"} and "dock" in (together or []),
+        check("dock.the-room-is-right-from-the-first", seen <= {0, 69} and set(areas) <= {"772", "703"} and "dock" in (together or []),
               {"kept_meanwhile": sorted(seen), "areas": areas, "asked_for_together": together})
 
         # A menu while an app opens: the press on it ends that, and gives the keyboard back to a window.
@@ -657,7 +683,7 @@ def hides():
         return
     manager, d = Manager(FAKE_UNITS), None
     gone = lambda: bool(wait_for(lambda: not d.is_seen(), 3, 0.05))  # noqa: E731
-    came = lambda: bool(wait_for(lambda: d.is_seen(), 3, 0.05))  # noqa: E731
+    came = lambda: d.has_come()  # noqa: E731
     top = "dock-launcher-place-menu"
     try:
         d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
@@ -678,7 +704,7 @@ def hides():
         whole = wait_for(lambda: d.usable() == 0 and notes.say("frame 100") and ends() == 0, 5, 0.02)
         went = gone()
         x, y = d.place("launcher")
-        check("dock.hides", before == 88 and line.get("label") == "Hide the Dock Automatically" and there and bool(whole) and went,
+        check("dock.hides", before == KEEPS and line.get("label") == "Hide the Dock Automatically" and there and bool(whole) and went,
               {"window_ends_over_the_edge": [before, ends()], "kept": d.usable(), "menu": menu, "line": {k: line.get(k) for k in ("label", "states")}, "seen_before": there, "gone_after": went})
         d.over(x, SCREEN[1] - 1)
         comes = came()
@@ -714,7 +740,7 @@ def hides():
         d.stop("hides")
         assistive(True)
         d = Dock(file=file, env={"KIT_SHELL_TRACE": "1"})
-        d.height, d.sign = 88 + OVER, (x, y)
+        d.height, d.sign = TALL, (x, y)
         wait_for(lambda: d.row() == KEPT, 30)
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
         seen = d.is_seen()
@@ -840,23 +866,55 @@ def comes_at_once(d):
 
 
 def strip():
-    """The strip between the dock and the screen's edge, with a window under all of it."""
+    """From the dock's top to the screen's edge, with a window under all of it."""
     d, edge = Dock(), SCREEN[1] - 1
     tip = lambda: next((n["id"] for n in within(d.tree() or {}) if (n.get("id") or "").endswith("-name-tip")), None)  # noqa: E731
     try:
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
         d.height = d.usable() + OVER
+        running = {}
+        for id in (NOTES, SETTINGS):
+            d.open(id)
+            running[id] = d.comes(id, "Running")
         d.names("under")
         under = Tall(d, "under")
         d.windows.append(under)
-        at = lambda: next((w["x"], w["x"] + w["width"], w["y"] + w["height"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"])  # noqa: E731
+        at = lambda: next((w["x"], w["x"] + w["width"], w["y"] + w["height"]) for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "under")  # noqa: E731
         pressed = lambda: int(under.say("pointer").split()[3])  # noqa: E731
         shows = lambda id: bool(wait_for(lambda: tip() == f"dock-{id}-name-tip", 1, 0.01))  # noqa: E731
 
         def looks(kind, starts):
             window, was = at(), pressed()
             places = {id: d.place(id)[0] for id in KEPT}
+            # Aim from the bar itself: in T2469 the button began one inset too low.
+            x, y, width, height = d.bar()["bounds"]
+            top = SCREEN[1] - d.height + y
+            gap = (places[NOTES] + places[SETTINGS]) / 2
+            d.over(gap, top)
+            ready = wait_for(lambda: tip() is None and d.front() == "under", 3, 0.02)
+            d.press(None, at=(gap, top))
+            d.press(None, RIGHT, at=(gap, top))
+            # Neither neighbor should answer either button.
+            taken = wait_for(lambda: tip() or d.front() in (NOTES, SETTINGS) or any(d.node(f"dock-{id}-place-menu") for id in (NOTES, SETTINGS)), 0.3, 0.02)
+            leaked = pressed() - was
+            check(f"dock.the-gap-at-the-top-takes-neither-item{kind}", ready and not taken and d.front() == "under" and leaked == 0,
+                  {"ready": ready, "name": tip(), "front": d.front(), "taken": bool(taken), "heard_by_the_window": leaked})
+
+            for where, id, line in (("top", NOTES, top), ("bottom", SETTINGS, top + height - 1)):
+                point = places[id], line
+                d.over(*point)
+                named = shows(id)
+                before = d.front()
+                d.press(id, at=point)
+                came = bool(wait_for(lambda: d.front() == id, 3, 0.02))
+                d.press(id, RIGHT, at=point)
+                menu = bool(wait_for(lambda: d.node(f"dock-{id}-place-menu"), 3, 0.02))
+                closed = d.away(id)
+                leaked = pressed() - was
+                check(f"dock.both-buttons-at-the-{where}{kind}", running[id] and named and before != id and came and menu and closed and leaked == 0,
+                      {"point": point, "running": running[id], "named": named, "before": before, "came": came, "menu": menu, "closed": closed, "heard_by_the_window": leaked})
+
             d.over(places[NOTES], edge)
             named = shows(NOTES)
             d.press(starts, at=(places[starts], edge))
@@ -867,7 +925,6 @@ def strip():
             leaked = pressed() - was
             check(f"dock.under-an-item-the-edge-is-its-own{kind}", window[2] >= SCREEN[1] and named and bool(token) and menu and leaked == 0,
                   {"window": window, "named": named, "started": bool(token), "menu": menu, "heard_by_the_window": leaked})
-            x, _, width, _ = d.bar()["bounds"]
             got = {}
             for where, point in (("before_the_first", x + 5), ("between_two", (places[MAIL] + places[NOTES]) / 2), ("after_the_last", x + width - 5)):
                 was = pressed()
@@ -875,7 +932,9 @@ def strip():
                 time.sleep(0.3)
                 name = tip()
                 d.press(None, at=(point, edge))
-                got[where] = name, bool(wait_for(lambda: pressed() > was, 1, 0.02))
+                d.press(None, RIGHT, at=(point, edge))
+                # Both buttons, down and up, reach the window.
+                got[where] = name, bool(wait_for(lambda: pressed() - was == 4, 1, 0.02))
             check(f"dock.beside-the-items-the-edge-is-the-window-s{kind}", window[0] < x and x + width < window[1] and set(got.values()) == {(None, True)},
                   {"window": window, "dock": [x, x + width], "name_and_heard_by_the_window": got})
         looks("", FILES)
@@ -1097,7 +1156,8 @@ def another_id(manager, d, groups):
         manager.tells(NOTES, start, "inactive" if says is None else "failed", result, code, status)
         # (Its launch may be told for 10 s yet: a mark takes its place at once, and none leaves it.)
         told = d.comes(NOTES, says, 12) if says else not wait_for(lambda: d.is_marked(NOTES), 2, 0.05)
-        marked = d.is_marked(NOTES)
+        # (The tree says how it is before the picture need have the mark.)
+        marked = bool(wait_for(lambda: d.is_marked(NOTES), 2, 0.02)) if says else d.is_marked(NOTES)
         check(f"dock.{name}", asked and is_counted and bool(told) and marked == (says is not None),
               {"asked": asked, "window_counted": is_counted, "said": d.said(NOTES), "marked": marked})
         if says is None:
@@ -1363,12 +1423,62 @@ def forces():
         manager.stop()
 
 
+def meets():
+    """A maximized window ends where a dragged one lines up: a point over the dock's drawn edge, not over the
+    room for its shadow (T2892). Both sizes, both renderers, the scales 1, 1.75 and 2."""
+    for renderer in ("pixman", "gles"):
+        for size in ("regular", "small"):
+            d = Dock(rows=[("size", size)], renderer=renderer)
+            try:
+                d.is_there()
+                wait_for(lambda: d.row() == KEPT, 30)
+                window = d.open(NOTES)
+                window.say("maximize")
+                for scale in (1, 1.75, 2):
+                    ask(d.ctl, {"cmd": "set_scale", "scale": scale})
+
+                    seen = {}
+
+                    def look():
+                        window.say("frame 100")
+                        output = ask(d.ctl, {"cmd": "scale"})["outputs"][0]
+                        rows = d.picture()
+                        # In pixels, up from the screen's bottom in its middle, where the dock is: the window's
+                        # own color, and over its rows the first that is the dock's, which is light.
+                        column = len(rows[0]) // 8
+                        colors = [pixel(rows, column, y) for y in range(len(rows))]
+                        # (Blue, not its one color: the dock's shadow falls on its last rows.)
+                        ends = next((y + 1 for y in reversed(range(len(colors))) if colors[y][2] - colors[y][0] > 60), None)
+                        starts = next((y for y in range(ends, len(colors)) if min(colors[y]) > 150), None) if ends else None
+                        if starts is None:
+                            return False
+                        scale = output["scale"]
+                        seen.update(scale=scale, window_ends_px=ends, dock_drawn_from_px=starts, gap_px=starts - ends, gap=round((starts - ends) / scale, 2))
+                        # A point, to the whole pixel on either side.
+                        return int(scale) <= seen["gap_px"] <= math.ceil(scale)
+
+                    meets_it = bool(wait_for(look, 5, 0.1))
+                    check(f"dock.a-maximized-window-meets-it.{renderer}.{size}.{scale}", meets_it, seen)
+                    print(f"MEASURE dock meets {renderer} {size} {scale}: {seen}", flush=True)
+                    if (files := os.environ.get("KIT_JOB_FILES")) and renderer == "pixman" and size == "regular":
+                        for look_as in ("light", "dark"):
+                            d.app.call("appearance", dark=look_as == "dark")
+                            time.sleep(1.5)
+                            window.say("frame 100")
+                            with open(os.path.join(files, f"{os.environ.get('MEETS_NAME', 'after')}-{scale}-{look_as}.png"), "wb") as f:
+                                f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+                        d.app.call("appearance", dark=False)
+                window.close()
+            finally:
+                d.stop("meets")
+
+
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces):
+    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces, meets):
         part()
     return len(failures)
 

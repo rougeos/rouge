@@ -93,7 +93,15 @@ TriggerLimitIntervalSec=0
 
 and, in its service, where it has a `Restart=`, `RestartSteps=` and `RestartMaxDelaySec=` as above (at most 10 seconds). The build checks both (`check_socket_starts` in `os/tools/service-check`).
 
-Two kinds of failure are different. A program that fails is tried again by `Restart=`, and the steps make those tries rare. A start that fails before the program runs (a unit it `Requires=` failed, an `Assert...=` did not hold) is not a failure that `Restart=` knows: the caller still waits at the socket, so systemd starts the service again at once. `FlushPending=yes` closes the waiting connections when a start fails, so each call costs one try. The caller sees its connection closed and calls again when it needs to; the first call after the reason has gone starts the service. No call is nothing tried. A connection that waited while the service failed, or while it was restarted, is closed too, so a client treats a closed connection as "not now".
+Two kinds of failure are different. A program that fails is tried again by `Restart=`, and the steps make those tries rare. A start that fails before the program runs (a unit it `Requires=` failed, an `Assert...=` did not hold) is not a failure that `Restart=` knows: the caller still waits at the socket, so systemd starts the service again at once. `FlushPending=yes` closes the waiting connections when a start fails, so each call costs one try, and nothing bounds how often one comes. So such a unit, and each unit of ours that it requires, waits for a pause:
+
+```ini
+[Unit]
+Wants=rouge-start-gate@<unit>.service
+After=rouge-start-gate@<unit>.service
+```
+
+A start within a second of the last one waits a second, any other passes at once, so callers cause one try a second at most (the build checks it). A `Condition...=` that does not hold skips the start and is tried again the same way (73,000 calls and 80 s of processor time a minute), so the socket has the same line, or the service waits for the gate. A person's service has no gate: its socket carries the same condition, and it needs no assert and no required unit of ours. `RequiresMountsFor=` is not covered. A socket's `PollLimit*=` does not do this: its count starts anew at each failure. The caller sees its connection closed and calls again when it needs to; the first call after the reason has gone starts the service. No call is nothing tried. A connection that waited while the service failed, or while it was restarted, is closed too, so a client treats a closed connection as "not now".
 
 **Your service must not exit by itself** (to save memory when idle, say): a call that arrives while it is ending is closed with it. In a trial of 200 calls to a service that exits after each, 29 to 75 were lost with `FlushPending=yes`, none without. None of ours does. One that must needs another form: ask.
 
@@ -112,6 +120,10 @@ Measured with the image's systemd 261.5 in a container, one minute each, a calle
 | **The form above** | 1.1 s, 14 starts | 0.8 s, 59 calls | 0.2 s, 60 calls | yes, at the next call |
 
 With the skeleton's own hardened unit and a program that fails, a minute of tries costs 3.2 s (45 starts) at one a second and 1.2 s (13 starts) with the steps.
+
+On the TEST image (row `SV17`, a hosted x86_64 virtual machine, the skeleton's start made to fail by a drop-in's `ExecStartPre=`), called without pause for 64 s: 15 starts and 1.7 s of processor time, every call closed unanswered; with the cause gone one call was answered after 5.3 s, the socket never stopped. With `RestartSec=0` and `RestartSteps=0`: 757 starts and 67 s in a minute.
+
+Stopped before the program (image 28, an aarch64 virtual machine with 2 processors, called without pause for 60 s): an unmet assert 71,000 tries, 71 s of processor time and 74 MB of journal; a failing required unit 190,000 calls, 97 s and 182 MB. With the pause: 59 and 89 tries, under 1 s and 0.7 MB.
 
 A socket with `Accept=yes` needs only `TriggerLimitIntervalSec=0`: a failed start takes its connection with it. A socket that is meant to start once (`rouge-x11@.socket`) keeps its own limit.
 
@@ -198,6 +210,13 @@ What it **cannot** tell, and what you must therefore never build on:
 
 Test 8 of the crate's table below is that case; `SV4` in the skeleton's test shows it on a running image.
 
+**The user ID alone.** `rouge_peer::peer_uid` reads the number the socket has and judges nothing. It is not a caller check: what it gives is an `UncheckedUid`, which does not pass where a checked caller's user ID is asked, and a socket with no peer recorded gives none. Two places of the account service use it on purpose, neither of which the whole check can replace without changing who is let in (T309):
+
+- **The user database** (`/run/systemd/userdb/com.rougeos.Accounts`) answers every user, and its records hold nothing secret. Whatever looks up a user asks there: `nobody`, a container's processes under a subordinate ID, and processes early in the start in a control group no rule knows, all of which the check refuses (a person's own rootless container that runs as the person, it takes). The number only counts connections, per user.
+- **`room`, on root's socket**, which only root can open. It asks for user ID 0 once more, so that a changed mode cannot open it to others. It does not ask where that root process runs: root can claim anything, and the check would refuse root in a group it does not know.
+
+Anything that answers by who calls uses `caller` or `serve`.
+
 One exception. The installer's service on the stick (`rouge-installer`, task T1561) is Python, like the engine it drives, and checks only the caller's user ID (`SO_PEERCRED`) against its screens' user. That is accepted there because the stick runs no sandboxed app and no other person's program; a service on an installed system uses `rouge-peer`.
 
 ### An app of ours, by its id
@@ -230,10 +249,10 @@ On Rouge, `/var` and `/etc` are in memory and are new at every start. The machin
 | Folder | Limit | |
 | --- | --- | --- |
 | `shared/` | 4 MiB | `shared/bluetooth/` takes at most 2 MiB of it, `shared/networkmanager/` 1 MiB, `shared/networkmanager-state/` 256 KiB |
-| `services/` | 6 MiB | every service's folder together |
+| `services/` | what is declared inside it, and 1 MiB | every service's folder together; computed at each start (T2653) |
 | `services/<service>/` | what you declare, at most 4 MiB | ask for what you need: the example takes 1 MiB |
 | `crash/` | 6 MiB | |
-| everything else, the accounts first | none | at least 16 MiB stay theirs |
+| everything else, the accounts first | none | at least 8 MiB stay theirs; the source checks fail when the limits above would leave less (`os/tests/test_area_limits.py`) |
 
 Declare it in a file your element installs, `/usr/lib/rouge/area.d/<service>.conf`, one line, and list that path in your `allowed-paths`:
 
@@ -258,6 +277,8 @@ Use `rouge_peer::state` for these files; each helper is there because a first ve
 
 Change memory only after a save: the skeleton builds the new counters apart, saves them, then takes them (a user who had no counter still has none after a failed save).
 
+Add your service's row to [What the computer's services keep](what-services-keep.md): what it keeps, how large at most, who may change it and whether it goes into a backup. The computer's services keep small files, and no database ([D281](../../decisions/D281-the-computers-services-keep-small-files.md)).
+
 Never write: anything under `/usr`; `/etc`; `/var` outside the machine area; the boot partition; the root of a person's folder; a file outside your `StateDirectory=`.
 
 ## The test you bring
@@ -274,6 +295,7 @@ A part of the accounts test (`os/tests/accounts.py`, as part `SV` runs `os/tests
 8. A per-user half: nothing written when the person's folder is not mounted, the folder seen whole before and after (`SV10`).
 9. No machine area, no service, and nothing written on `/var`: each case's socket, start job, process and folder proven (`SV11`).
 10. One user's flood of connections does not keep root out, and the service's tasks stay at its fixed number (`SV12`).
+11. A start that fails costs next to nothing and the service comes back by itself: made to fail by a drop-in, called without pause for a minute, then mended and called once, the socket never touched (`SV17`); the same for an assert and a required unit that fails (`SV18`).
 
 Every command's status is read before its output, and a check that cannot run fails.
 
@@ -319,7 +341,6 @@ Your element installs the licence text of every crate in your binaries under `/u
 ## Not yet
 
 - A grant to a named app: it needs apps started by a launcher the OS controls (portals); not in this brick.
-- All of the account service on `rouge-peer`. Its socket for a person's own programs is (`/run/rouge/accounts-ask`, T1813), and those of the lock and the sign-in screen take from the crate who leads a session. Root's own socket and the user database's still read the caller's user ID themselves.
 - A contract for changing a state file's format: the skeleton's strict loading stops the service on a format it does not know, which is the safe default, not a migration.
 - Retries: `Count()` changes state, so a client whose connection breaks after it sent the call cannot know whether it counted; the skeleton's client does not retry. A service whose calls change state says in its interface which calls are safe to repeat.
 - A machine without a TPM has no machine area, so no persistent state for services; a person's state is not affected.

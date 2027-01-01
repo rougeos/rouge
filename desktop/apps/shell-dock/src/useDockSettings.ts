@@ -6,7 +6,7 @@ import { giveTables, rowsAtStart, type Store } from "@rouge-kit/shell-db";
 import type { FolderPath, StandardFolders } from "@rouge-kit/system";
 import type { DockSize } from "./dockGeometry.ts";
 import {
-  DOCK_TABLES, foldersNow, foldersOf, isHidingOf, keptOf, setFolderKept, setFolderView, setHiding, setKept, sizeOf,
+  DOCK_SETTINGS, DOCK_TABLES, foldersNow, foldersOf, isHidingOf, keptOf, setFolderKept, setFolderView, setHiding, setKept, sizeOf,
   type FolderRow, type FolderView, type KeepOutcome, type KeptFolder, type KeptRow, type SettingRow,
 } from "./tables.ts";
 
@@ -31,7 +31,7 @@ export interface DockSettingsController {
   readonly onHide: (isHiding: boolean) => void;
   readonly onKeep: (id: string, isKept: boolean) => void;
   readonly onFolderView: (id: string, view: FolderView) => void;
-  /** Of the folder at a path from Home, with where the standard ones are. */
+  /** Of the folder at a path from Files, with where the standard ones are. */
   readonly onFolderKeep: (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => Promise<KeepOutcome>;
 }
 
@@ -49,7 +49,7 @@ let atStart: readonly SettingRow[] | undefined;
 function dockStore(): Promise<Store> {
   if (!given) {
     // First: from the next line on the file is the store's.
-    atStart = rowsAtStart("desktop", "dockSettings");
+    atStart = rowsAtStart(DOCK_SETTINGS);
     given = giveTables(DOCK_TABLES);
     void given.then(store => {
       opened = store;

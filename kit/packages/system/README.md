@@ -11,7 +11,8 @@ D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system
 
 Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), `appHelper()`,
 the path of [the app's own compiled program](../../docs/app-helper.md), and
-`callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
+`callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems), and
+`openServiceStream`, [a call that becomes a stream](#a-call-that-becomes-a-stream).
 
 ```ts
 // src/useBatteryStatus.ts
@@ -114,19 +115,29 @@ What the person has set for how the system looks and moves, read and written
 | --- | --- |
 | `colorScheme` | `dark` or `light`; `undefined` is no preference |
 | `accentColor` | `#rrggbb` |
+| `accentFollowsWallpaper` | the accent takes the wallpaper's color; `undefined` is nobody has chosen, as `false` |
 | `contrast` | `high` or `normal` |
 | `isMotionReduced` | |
 | `isColoringOtherApps` | our colors in the apps built on libadwaita, for those opened from then on |
 
 A write changes one of them (`set({ contrast: "high" })`), and `undefined` puts it back to the default.
+
+While `accentFollowsWallpaper` is true, the computer gives the accent its color with each picture
+chosen, by any app, and turning it on matches the present picture at once. Turning it off keeps the
+color. **Any write of `accentColor` turns it off**, also of the color there is. A picture with no
+clear color, and the gradient, leave the accent as it is
+([how a picture's color is found](../../../desktop/system/README.md#the-accent-that-follows-the-wallpaper)).
 An app needs none of this to look right: the settings portal tells it. It is `noService` where there
-is no helper: in a sandbox, and on a Mac.
+is no helper: in a sandbox, and on a Mac. A stand-in for this source and the next comes with
+`startFakeComputer` (`@rouge-kit/system/testing`): `appearance`, `wallpaper`, and `pictureAccents`,
+the color of each picture's path.
 
 ### `wallpaper.settings`
 
 The picture behind everything, read and written
 ([the file and its rules](../../../desktop/system/README.md#wallpaper)). `picture` is the path of the desktop's own
-copy, to show it with `Image`; `undefined` is the desktop's gradient.
+copy, to show it with `Image`; `undefined` is the desktop's gradient. `choice` is `picture`,
+`gradient` where the person has chosen it, or `undefined` where nobody has chosen.
 
 `set({ picture: "/home/ann/Lake.jpg" })` takes a picture, by its path or by the path's bytes
 (`Uint8Array`), and `undefined` goes back to the gradient. It is `done` once the desktop has its copy
@@ -144,7 +155,7 @@ The machine's battery, as the power service sums it up (`Battery`):
 | `isPresent` | false on a machine with no battery. The service runs and says so: not `noService` |
 | `percentage` | 0 to 100 |
 | `state` | `charging`, `discharging`, `empty`, `full`, `notCharging` (on power, not charging: a charge limit) |
-| `timeToEmpty`, `timeToFull` | seconds |
+| `timeToEmpty`, `timeToFull` | seconds, in whole minutes |
 | `health` | the battery's capacity now against its design, 0 to 100, where the hardware says it |
 | `chargeCycles` | where the hardware says it |
 | `warning` | how low the power service says it is: `none`, `low`, `critical`, or `action` (it is about to suspend or shut down) |
@@ -171,8 +182,11 @@ more outputs than the helper keeps (256) and the default is one it did not keep.
 The outputs and inputs there are (`SoundDevices`: `outputs` and `inputs`), each with its `id`,
 `name`, `kind`, `number` and `isDefault`. `useSystemWrite` chooses one, `{ output: id }` or `{ input: id }`; the
 session manager keeps the choice, over a restart too, and returns to a device that comes back. A
-device that comes or goes shows at once. A socket with nothing connected is not listed, unless it is
-the default; plugging it in shows it at once. Served only while watched.
+device that comes or goes shows at once. A socket with nothing connected is not in `outputs` or
+`inputs`, unless it is the default; it is in `disconnectedOutputs` or `disconnectedInputs`, to show
+gray (it cannot be chosen: the write is `unavailable`). Plugging it in moves it over at once, with its
+`id` and `number`. Both lists are left out where the system's helper does not name them: that is not
+"none". For a canvas or a test, `fakeSoundDevices` (`@rouge-kit/system/testing`). Served only while watched.
 
 **The name to show is `soundDeviceName(device)`**, the same in every app and in the person's
 language; undefined where a device has no name. The base system gives a socket of the computer its
@@ -276,8 +290,9 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
   it, `file`, and a `stamp` that is another when the file is. An app with no icon is not in it. Draw it
   with `<AppIcon>` of `@rouge-kit/components`. The file comes from the app: nothing else may open it
   but by `openRegularFile`, or decode it but by `readPicture`.
-- `apps` has each app once, by its own id: `isSystem` for one of the image, and `isUnlisted` for one
-  that a list of apps to start leaves out. The two maps above have the other ids of its windows too, so never make a list of
+- `apps` has each app once, by its own id: `isSystem` for one of the image, `isUnlisted` for one
+  that a list of apps to start leaves out, and `staysWithoutWindow` for one of ours that declares
+  `kit.runsWithoutWindow`. The two maps above have the other ids of its windows too, so never make a list of
   them.
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another
@@ -296,14 +311,14 @@ settings name them (`user-dirs.dirs` in `XDG_CONFIG_HOME`, the file every toolki
 
 | Field | |
 | --- | --- |
-| `documents`, `downloads`, `projects` | the folder's path from Home (`$HOME/user`), exactly as on disk: `"Documents"`, `"Work/Incoming"`; `undefined` for none |
+| `documents`, `downloads`, `projects` | the folder's path from Files (`$HOME/files`, exported as `FILES_FOLDER`), exactly as on disk: `"Documents"`, `"Work/Incoming"`; `undefined` for none |
 
-A path is given only for a directory that is there now, strictly inside Home. None is: no file, no
-line for it, a folder missing or that is not one, Home itself, a place outside Home. A folder is
-never guessed by its name: an older account with no file has none, whatever its Home holds.
+A path is given only for a directory that is there now, strictly inside Files. None is: no file, no
+line for it, a folder missing or that is not one, Files itself, a place outside Files. A folder is
+never guessed by its name: an older account with no file has none, whatever its Files holds.
 
 - **Links are followed**, and the path is the real folder's: with `Downloads` a link to
-  `Work/Incoming`, it is `"Work/Incoming"`. A link leading outside Home is none.
+  `Work/Incoming`, it is `"Work/Incoming"`. A link leading outside Files is none.
 - **A name that is not UTF-8** makes the path a `Uint8Array` of its bytes, not a string: a string
   with replacement characters would name another folder. `typeof path === "string"` tells them
   apart.
@@ -361,6 +376,8 @@ second and only while it is watched. It changes nothing, and names no process an
 - **An app that ends is gone at the next reading;** started again, it is counted from nothing.
 - **An id may have no desktop entry:** a program that was removed as it ran, or that no entry names.
   Names and icons are not here.
+- **An app that has not started is not here** (T2649): while the desktop still asks the person what it may
+  do, only Flatpak's own program runs. That launch adds nothing, also beside another copy of the app.
 - **For showing only.** A program outside a sandbox can take any app's name (D183): decide nothing by it.
 - What an app runs outside a unit of its own (the desktop's parts, a service) is not listed.
 - `noService` where the session's units cannot be read: in a sandbox, and on a Mac.
@@ -411,7 +428,7 @@ says of an app that it quit unexpectedly or could not open.
 | --- | --- |
 | `id` | the app's id, as in `apps.names` |
 | `start` | the manager's own id of this start, which no other ever has |
-| `state` (in `runs`) | `starting`, `running` or `ending` |
+| `state` (in `runs`) | `starting`, `running` or `ending`. A Flatpak's start stays `starting` until its sandbox is there, however long the person takes to answer what it may do |
 | `isSandboxed` (in `runs`) | it is Flatpak's sandbox that runs, by its unit's name |
 | `sandbox` (in both) | of a start from a desktop entry: the Flatpak app whose sandbox it runs, whose windows are told under that id |
 | `how` (in `ends`) | `fault`: it crashed, or was ended for the memory it held. `exited`: it went by itself |
@@ -446,8 +463,11 @@ still ask about what is not saved. For the system's Task Manager: the desktop ta
 and only at the person's press.
 
 ```ts
-quit<C extends Pick<AppCopy, "starts">>(copies: readonly C[], onKept?: (copy: C) => void): Promise<readonly QuitAnswer[]>
+quit<C extends Pick<AppCopy, "starts">>(
+  copies: readonly C[], onKept?: (copy: C, answering: QuitAnswering) => void,
+): Promise<readonly QuitAnswer[]>
 type QuitAnswer = "asked" | "gone" | "noWindow" | "refused";
+type QuitAnswering = "answering" | "notAnswering" | "unknown";
 ```
 
 Give the copies as `apps.copies` has them. Each is named by `starts`, the units of its launch that run; never by
@@ -461,13 +481,25 @@ Give the copies as `apps.copies` has them. Each is named by `starts`, the units 
 | `noWindow` | It runs with no window that could ask. Only `forceQuit` ends it. |
 | `refused` | No press, the screen is locked, the session is ending, or the caller is not Task Manager. |
 
-`onKept` is called for a copy whose window stays some seconds with no question up: the person said no, or the app
-is still saving. Say so, and leave Force Quit to the person. The next call takes the place of this one: nothing
-more is said of the copies of this one.
+`onKept` is called for a copy that stays open: its window stands some seconds with no question up (the person
+said no, or the app is still saving), or its app does not answer. Its second argument is about that copy alone,
+never about another copy of the app:
+
+| `answering` | What it means |
+| --- | --- |
+| `answering` | It runs as it should: it may wait for the person, or be saving. |
+| `notAnswering` | It hangs. Said within seconds, not after the wait above. Point to Force Quit; never do it for the person. |
+| `unknown` | The desktop does not say (an older one). Say only that it is still open. |
+
+It is called again when this changes, while the desktop still has the order: the app hangs after it was asked, or
+goes on. So show the last call. Do not guess it from the time that has passed. An app that is paused as memory
+runs out is not one that hangs. A hang is noticed when the desktop next asks the app: at the quit itself and at
+the person's presses on it, so one that begins later and that nobody touches is not told. A call of `quit` for
+another copy leaves this one's `onKept` as it is.
 
 ```tsx
 const quitCopies = async (chosen: readonly AppCopy[]) => {
-  const answers = await quit(chosen, copy => setStays(copy.start));
+  const answers = await quit(chosen, (copy, answering) => setStays({ start: copy.start, answering }));
   setWithoutWindow(chosen.filter((_, at) => answers[at] === "noWindow"));
 };
 ```
@@ -493,6 +525,7 @@ launch. To read only: nothing is written to it.
   makes. They are one only where the first one's process is in the second or started what is in it, never
   by their names or times. Flatpak's portal starts sandboxes for running apps and for themselves, and
   whose those are cannot be told.
+- **A launch whose app has not started is no copy** (T2649), as above for `apps.running`.
 - **Where any copy of an app has `isLaunchUnsure`, show the app's total** (`apps.running`) and count no
   copies.
 - **What is not known is `undefined`,** never 0 and never a share of the total. A new copy has no
@@ -561,7 +594,7 @@ process, and one watch serves every window.
 
 | Field | |
 | --- | --- |
-| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor` |
+| `own` | the reader's account with `id`, `revision`, `signInName`, `displayName`, `isAdministrator`, `isSignedIn`, `hasAppDataChanges`, `maySwitchAppDataChanges`, `may`, and `language`, `moreLanguages`, `formats`, `keyboard`, `hasAdvancedProtection`, `hasDevMode`, `events`, `eventCounts`, `resetWaitsFor`, `privacy`, `isPersonalSetupDue` |
 | `others` | everybody else, by sign-in name, with the fields through `may`, and `needsSignIn` |
 | `isComplete` | false: somebody may be missing, and the screen says so |
 | `canAdd` | whether the reader may add an account |
@@ -571,7 +604,9 @@ process, and one watch serves every window.
 it and nothing else. A missing `resetPassword` says nothing about that person's advanced protection.
 
 `events`, `eventCounts` and `hasAdvancedProtection` are the reader's own: shown nowhere but on that person's
-page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`.
+page, and in no log or notice that others see. An event's `what` that this package does not know is `unknown`:
+say that something about their account changed, not their password or recovery key. `privacyChanged` is a
+line in the list of what happened and never an alert or a notice: its `isNew` is always false.
 
 The saved languages and formats take effect at the next sign-in. `own.language` is the first
 language, or `undefined` for the computer's. `own.moreLanguages` lists the rest in order.
@@ -594,6 +629,34 @@ If the reading goes away, discard the old row.
   log none.
 
 A test takes `startFakeAccounts` (`@rouge-kit/system/testing`); a canvas entry fakes the controller.
+
+### Privacy answers and the personal setup
+
+`own.privacy` is the person's own `isLocationOn`, `isUsageDataOn`, `areErrorReportsOn` and `place`, the city
+they chose by hand (`city`, `name`, `latitude`, `longitude`). Each answer is true, false, or `undefined`:
+never answered. **Whoever reads it treats `undefined` as off**; it stays apart so that a page can tell what
+was asked. There is never a `place` with location on. All of it is private: no log line, error or notice
+takes any of it. On a system from before these answers all four are `undefined`.
+
+`own.isPersonalSetupDue`: the system made this account and its person has not finished their personal
+setup. A word there that this package does not know is false. **A list that could not be read is `unknown`,
+which is not false**: neither end the setup nor skip it then.
+
+```ts
+await accountsService.change({ revision, privacy: { isLocationOn: false, place }, isPersonalSetupDue: false });
+```
+
+- In `privacy`, name the answers to change. None goes back to never answered.
+- `isLocationOn: true` takes the saved city away, so no `place` goes with it (the types refuse one).
+  `place: "none"` takes the city away alone.
+- A city while location is saved as on is refused as `locationOn`: give `isLocationOn: false` in the same
+  call. A city of a wrong form is `value`, field `privacy`, and is not sent.
+- `isPersonalSetupDue: false` ends the setup. Nothing makes it due again.
+- On a system from before them a call that names `privacy` or `isPersonalSetupDue` is `notYet`, and nothing
+  in it was done.
+- After `notKnown`, read `accounts.list` before saying what happened. A stale revision is `changed`.
+
+In a test, `startFakeAccounts(list, onCall, { isWithoutPrivacy: true })` is a system from before them.
 
 ### Checking the account before a file change
 
@@ -677,17 +740,19 @@ const isKept = isShown && isInDock(kept.value, standard.kind === "value" ? stand
 const result = await keepInDock(path, !isKept);
 ```
 
-- `path` is a `FolderPath` as `folders.standard` has it: from Home, the real path with every link followed,
+- `path` is a `FolderPath` as `folders.standard` has it: from Files, the real path with every link followed,
   and its bytes where it is no text. A standard folder is given by its path too. The dock keeps it by its
   word, so that it follows the account's setting.
 - `dockFolders` holds the list, in the dock's order, and tells each change. `noService` and `unknown` are no
   list: draw no line then. The check mark comes from it, not from the press.
 - `isInDock` is right for two standard folders at one path, and for a folder that was kept before it became
   Downloads. Letting it go takes away both.
-- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Home itself, outside it, on
+- `keepInDock` ends as `kept`, `letGo`, `full` (the dock holds 32), `notAllowed` (Files itself, outside it, on
   something mounted in it, or a path of more than 2,900 bytes), `notThere`, `noDock`, or `unknown`: it did not
   say, and the list has what is so. The dock tells the new list first and answers then, each over a connection
   of its own.
+- A folder's menu in the dock has Remove from Dock, which lets it go as `keepInDock(path, false)` does;
+  `dockFolders` tells that too.
 - What is told is what the person keeps. A folder that is moved or renamed stays in it, and is out of the dock
   until there is one at its path again. Two changes close together may be told as one.
 - The desktop's own program serves it, over a socket of its own in the person's runtime folder
@@ -927,10 +992,154 @@ The service is not on any image yet.
   `@rouge-kit/system/testing` puts the same behind a real file and socket.
 - On a built system: `test/bluetoothTrial.mjs`.
 
+## Development environments (`@rouge-kit/system/environments`)
+
+The client of the base's environments service (spec 43; T2357, T2871), in two parts: the environments
+themselves, for Terminal and Settings, and [their links to apps](#apps-linked-to-development-environments).
+
+The service answers the person's programs outside a sandbox, and Terminal. Terminal may call `read`,
+`newSession` and `waitForSetup`, and follow `developmentEnvironments.list`; all else is refused to it
+(`notAllowed`), links too.
+
+### What there is
+
+- `developmentEnvironments.list` (`useSystemValue`): `{ kind: "read", environments }` or
+  `{ kind: "refused", reason }`; `noService` and `unknown` are the source's own.
+  `developmentEnvironmentsService.read()` reads it once, and can also say `noService` or `notRead`.
+- Each environment has its `id`, `name`, `color`, `image`, `folders`, `state` (`stopped`, `running`),
+  `sessions`, `ended` and `setup`. `color` and `image` can be left out: see
+  [images, colors and apps](#images-colors-and-the-apps-that-can-be-linked).
+- `setup` is its image, which is downloaded at its first use and not before, about 400 MB: `waiting`,
+  `fetching` with `received` and `total` in bytes (either can be left out, and `total` can grow),
+  `ready`, or `failed` with `noNetwork`, `diskFull`, `notFound`, `broken` or `failed`. A service that
+  says nothing of it reads as `ready`.
+- The followed list is read at each change the service tells of, and about once a second while something
+  is `fetching`. Nothing is asked while nothing watches it.
+- **In a sandbox** (Terminal) the service's file of changes is not there. The list still follows a
+  download; for other changes call `developmentEnvironments.refresh()`, as when the window becomes active.
+
+### A session, and the first download
+
+```ts
+const open = () => developmentEnvironmentsService.newSession(id, { rows: 24, columns: 80 }, { signal });
+let start = await open();
+if (start.kind === "preparing") {
+  // The download has begun. onSetup hears { kind: "fetching", received, total } as it goes.
+  const end = await developmentEnvironmentsService.waitForSetup(id, { signal, onSetup: showSetup });
+  if (end.kind !== "ready") return showEnd(end);
+  start = await open();
+}
+```
+
+- `newSession` ends as `started` (attach to `session`), `preparing`, `refused` (certainly not done;
+  `noEnvironment`, `notInDevMode`, `notAllowed`, `failed`, `busy`, `notStarted`, `restartNeeded`,
+  `noService`, `notSent`, `other`) or `notKnown`.
+- **`preparing` is no fault.** Show the download, and ask again once when it is ready. Should it say
+  `preparing` once more, leave the next try to a press.
+- **`notKnown` is a lost reply:** a session may have been made. Read the list and let the person choose.
+  Never ask for a second one by itself.
+- `waitForSetup` ends as `ready`, `failed` with its reason, `waiting` (the download was stopped from
+  elsewhere), `noEnvironment` (it was removed), `unavailable` or `aborted`. The download has no limit.
+  Readings that fail for 15 seconds in a row end it as `unavailable`, with the last one's reason.
+- **Ending the wait never stops the download,** whether by its `signal` or by itself.
+- **Retry** after `failed`: `newSession` again, which starts the download anew and says `preparing`.
+  Settings uses `fetch`.
+
+### Changes, for Settings
+
+`create(name, folders, { image })` (`done` has the new `environment`), `rename`, `setColor`, `setFolders` (`done` has
+`isRestartNeeded`: it runs with the old folders until stopped and started), `stop`, `remove` (the folders
+stay) and `fetch`. Each ends as `done`, `refused` (certainly not done) or `notKnown` (read the list; never
+send it again by itself). The refusals are `name`, `image`, `color`, `folder`, `noEnvironment`,
+`notInDevMode`, `notAllowed`, `failed`, `unsupported`, `noService`, `notSent` and `other`. `folder` has the path that cannot be an
+environment's in `folder`, and none when no folder was given. The words for the person are the app's.
+
+### Images, colors and the apps that can be linked
+
+These came with image 37 (T2937, T2951). The person's own programs may call them; to Terminal they are
+refused, and it sees the color and the image in the list.
+
+```ts
+const images = await developmentEnvironmentsService.images({ signal });   // Settings, as a page opens
+const made = await developmentEnvironmentsService.create(name, folders, { image: chosen });
+await developmentEnvironmentsService.setColor(id, "teal");
+const apps = await environmentLinksService.linkableApps({ signal });
+```
+
+- `images` reads `{ kind: "read", images }`, in the order to show, exactly one with `isDefault`. Each has
+  `id` (for `create`), `name` (to show, with its version) and `image` (the full name). Without
+  `{ image }`, `create` takes the default. An id that the service does not have is refused `image`, and
+  nothing is made.
+- **An environment's image never changes.** Its `image` in the list is the full name. Show the `name` of
+  the image of `images` with the same `image`, and else the full name.
+- `color` is one of `ENVIRONMENT_COLORS` (`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`,
+  `pink`), words alone: the shades are the app's. It is **left out** by an older service and for a word
+  that is none of these: draw no color then, and guess none. Every environment that the lists and the
+  requests name has it, also those of a linked app. `setColor` touches no session, link or folder;
+  another word is refused `color`.
+- `linkableApps` reads `{ kind: "read", apps }`, the ids, sorted, of the installed apps whose package
+  asks to run commands. An app that was given the right by hand is not among them, though `link` takes it.
+  The service asks about each installed app, which takes a moment: call it when a page opens, never in a
+  loop or at each change of the list.
+- `images` and `linkableApps` can also say `refused` (with its `reason`), `noService`, `notRead`, and
+  `unsupported`: the service is from before the call. **`unsupported` is not an empty list.** `setColor`
+  says `refused` with `unsupported` then.
+- An older service passes over `create`'s `{ image }` and takes its own. Offer the choice only where
+  `images` was read.
+- After `notKnown` from `create` or `setColor`, read the list before you say what happened.
+
+### In a test
+
+`startFakeEnvironments()` of `@rouge-kit/system/testing` plays the service. Give the app its
+`developmentEnvironmentsService`, or set `XDG_RUNTIME_DIR` to its `folder` and use the package's own.
+
+```ts
+const fake = await startFakeEnvironments({
+  environments: [{ id: "0123456789ab", name: "Development", folders: ["/p"], setup: { kind: "waiting" } }],
+});
+// newSession now says "preparing", and the setup is fetching, 0 of 400000000.
+fake.setSetup("0123456789ab", { kind: "fetching", received: 120_000_000, total: 400_000_000 });
+fake.setSetup("0123456789ab", { kind: "failed", reason: "noNetwork" }); // newSession starts it again
+fake.setSetup("0123456789ab", { kind: "ready" });                       // newSession starts a session
+```
+
+The stand-in gives each environment a `color` that no other has and the default `image`, where left out.
+`images` and `linkableApps` set what those calls say, `isOlder: true` is a service from before image 37,
+and a canvas entry has `fakeEnvironmentImages` and `fakeEnvironmentLinks.linkableApps`.
+
+`refusedFolders` names paths that are refused; `onCall` gives any call another end (`call.close()` is a
+lost reply). A canvas entry fakes the controller with `fakeDevelopmentEnvironments`.
+
+## Apps linked to development environments
+
+The same entry point and service (T2357), for Settings and Software, and for the desktop's question. Dev
+mode is per account.
+
+- `environmentLinks.list` (`useSystemValue`): `{ kind: "read", apps, environments }`, or
+  `{ kind: "refused", reason }` (`notInDevMode`, `notAllowed`, `failed`, `other`). `noService` and
+  `unknown` are the source's own. **None of the three is "nothing is linked".** Each app has its `id`,
+  `isRefused` (the person said "Don't Link") and its `environments` in the order linked: the first is
+  where its commands run. An environment is its stable `id` and the `name` the person sees;
+  `environments` has each with all of [the above](#what-there-is), its setup kept current. It is read
+  again at each change, also one made elsewhere; `environmentLinks.refresh()` reads it at a press of
+  "Try Again".
+- `environmentLinksService.link(app, environment)` and `unlink(app, environment?)`: each ends as
+  `done`, `refused` (certainly not done; `notInstalled`, `noEnvironment`, `notInDevMode`, `notAllowed`,
+  `failed`, `noService`, `notSent`, `other`) or `notKnown`. Nothing is sent again by itself. Draw what
+  the list says, never what a call said: it has been read again when the call ends.
+- `unlink` ends what the app started in that environment, and nothing new begins there. What a program
+  left inside the environment stays there: promise no more than this in your text. Without an
+  environment it takes all of the app's links away and forgets a "Don't Link". The app has the folders
+  until it closes, and a new link's folders from its next start: say so.
+- Take the app's name and icon from `apps.names`, never from the app.
+- A test plays the service with `startFakeEnvironments()` of `@rouge-kit/system/testing`; a canvas
+  entry fakes the controller with `fakeEnvironmentLinks`.
+- `environments` (`watchRequests`, `link`, `refuse`, `dismiss`) is the desktop's question alone.
+
 ## What the computer remembers
 
-For setup and Settings (T1780): the computer's own keyboard, language and time zone, `computer.keyboard`,
-`computer.language` and `computer.timeZone`. A person's own keyboard is not one of them. Each is what is **in
+For setup and Settings (T1780, T2947): the computer's own keyboard, language, time zone and name,
+`computer.keyboard`, `computer.language`, `computer.timeZone` and `computer.name`. A person's own keyboard is not one of them. Each is what is **in
 force** and what is **kept** on the disk, and the two can differ: the system's service says yes to a change
 that it could not write, and then repeats it.
 
@@ -970,11 +1179,62 @@ export const useKeyboardChoice = controller(function useKeyboardChoice(): Keyboa
 - **One change goes at a time.** A choice made while one is under way waits, and a newer one replaces it. The
   replaced one ends `superseded`, which is "not sent": `useSystemWrite` shows the end of the newest choice
   only, so a page never sees it.
-- **The time zone:** offer and send `Etc/UTC`, never `UTC`, which the service takes without writing.
+- **The time zone:** see [the zones to choose from](#the-time-zones-to-choose-from).
 - **Who may:** a session asks for an administrator's password, as the system decides. The first setup, before
   there is an account, needs the right from the base (T1757); without it the writes end `refused`.
-- **Not here:** the computer's name, and the lists of languages, keyboards and zones to choose from
+- **A lost answer:** the helper reads the service again before it ends the write `unknown`, so `inForce` is
+  fresh by then. It still proves nothing: only `kept` says saved.
+- **Not here:** the lists of languages and keyboards to choose from
   ([the base's document](../../../os/docs/computer-answers.md) says where they are).
+
+### The time zones to choose from
+
+`computer.timeZones` (T2961) is what the computer itself accepts, before sign-in and after. It is read, never
+written: the choice is written to `computer.timeZone`. Never offer the runtime's own list
+(`Intl.supportedValuesOf`): under Node it has no `Etc/UTC` and says `Asia/Calcutta` for `Asia/Kolkata`.
+
+```ts
+import { computer, useSystemValue, type SystemValue, type TimeZoneList } from "@rouge-kit/system";
+
+export const useTimeZones = controller(function useTimeZones(): SystemValue<TimeZoneList> {
+  return useSystemValue(computer.timeZones);
+});
+```
+
+| What it says | Meaning |
+| --- | --- |
+| `{ kind: "unknown" }` | no answer yet |
+| `{ kind: "noService" }` | nothing to ask: no time service, no helper (a sandbox, a Mac) |
+| `{ kind: "value", value: { kind: "failed" } }` | asked, and no list came: refused, no answer in 10 s, or no zone in it |
+| `{ kind: "value", value: { kind: "listed", zones } }` | at least one identifier |
+
+- The list is asked for when something first reads it, not at a start and not again while the helper runs.
+  After `failed` or `noService`, stop reading it (`useSystemValue(undefined)`) and read again: that asks once more.
+- `zones` is in the system's spelling and order, about 600 of them. Older spellings are in it beside the newer
+  ones (`Asia/Calcutta` and `Asia/Kolkata`), and names that are no place (`Factory`, `Zulu`).
+- At most 2048 names of at most 128 characters each are taken. A name that has not the form of a zone's is
+  left out, alone.
+
+**UTC.** Two rules, both from [the base's document](../../../os/docs/computer-answers.md):
+
+1. Offer and send `Etc/UTC`, never `UTC`, which the service may take without writing. So `zones` leaves out
+   the bare `UTC` where it has `Etc/UTC`.
+2. `computer.timeZone` in force as `UTC` with `kept` `unanswered` is a new computer where nobody chose: ask,
+   and do not show UTC as chosen.
+
+**The name a person reads.** Keep the identifier as the value, and make the words from it only to draw them.
+`Intl` does that for most, but knows some zones by another spelling: never write back what
+`resolvedOptions().timeZone` says, and catch what it throws (it refuses `Factory`). Run under Node 26.15.1:
+
+```ts
+const words = (zone: string, style: "longGeneric" | "long") =>
+  new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: style }).formatToParts().find((p) => p.type === "timeZoneName")?.value;
+words("Asia/Kolkata", "longGeneric"); // "India Standard Time"; the city, "Kolkata", is the identifier's last part
+words("Etc/UTC", "long");             // "Coordinated Universal Time" ("longGeneric" says "GMT+00:00")
+```
+
+A test or a canvas entry gets a short list from `FAKE_TIME_ZONES`, and `startFakeComputer({ timeZones })` says
+any of the four (`@rouge-kit/system/testing`).
 
 ### After `unknown`
 
@@ -1030,6 +1290,150 @@ const fake = await startFakeComputer({
 // … watch and write as the app does; `fake.writes()` says what came …
 await fake.stop();
 ```
+
+### The computer's name
+
+`computer.name` is the **static** name, read and written like the others. The pretty name ("Anna's laptop") is
+neither read nor written: the computer does not keep it over a restart.
+
+- **`inForce`** is `""` on a computer that was never named. That is no error. `undefined` means that the service
+  does not say.
+- **`defaultName`** is what the system calls such a computer (`rouge-d60f`, the same after every restart): offer
+  it in the field. Saving it unchanged keeps it like any other name.
+- **What can be a name:** 1 to 64 characters in all, `A`–`Z`, `a`–`z`, digits and `-`, in parts split by dots.
+  A part has 1 to 63, and no `-` at either end. systemd's hostname1 also takes `?` (it puts digits there) and a
+  part of 64; the computer does not keep those, so they end `invalid`, unsent, like a space or an apostrophe.
+- **`checkComputerName(typed)`** says `isUsable`, and gives `suggestion`, a usable form: "Anna's laptop" gives
+  `Annas-laptop`. `suggestion` is `undefined` where nothing can be made of it (empty, or other letters).
+- **Who may:** the first setup may. A person in a session may not yet, administrator or not: the system would
+  ask for a password, and the desktop's question does not cover this action, so the write ends `refused`. The
+  keyboard, language and time zone end the same way.
+
+The field, in Onboarding and in Settings. What the person types is theirs: nothing that comes later, a late
+value or a failed write, goes over it.
+
+```ts
+import { useState } from "react";
+import { checkComputerName, computer, useSystemValue, useSystemWrite, type SystemRefusal } from "@rouge-kit/system";
+
+export interface ComputerNameField {
+  readonly name: string;
+  /** Offered beside the field where `name` cannot be used. */
+  readonly suggestion: string | undefined;
+  readonly canSave: boolean;
+  /** This very name is on the disk. */
+  readonly isSaved: boolean;
+  readonly refusal: SystemRefusal | undefined;
+  readonly onType: (name: string) => void;
+  readonly onSave: () => void;
+}
+
+export const useComputerName = controller(function useComputerName(): ComputerNameField {
+  const value = useSystemValue(computer.name);
+  const { set, isPending, refusal } = useSystemWrite(computer.name);
+  // Undefined until the person types; from then on the field shows this alone.
+  const [draft, setDraft] = useState<string | undefined>(undefined);
+  const now = value.kind === "value" ? value.value : undefined;
+  const kept = now?.kept.kind === "answered" ? now.kept.value : undefined;
+  const name = draft ?? (kept || now?.inForce || now?.defaultName || "");
+  const check = checkComputerName(name);
+  return {
+    name,
+    suggestion: check.isUsable ? undefined : check.suggestion,
+    canSave: check.isUsable && !isPending,
+    isSaved: kept === name,
+    refusal,
+    onType: setDraft,
+    onSave: () => set(name),
+  };
+});
+```
+
+- **Onboarding** calls `onSave` when the person goes on, also with the offered name untouched, and goes past the
+  computer's part only on `isSaved`. It keeps the draft where setup keeps its progress, as `useState` is lost
+  with the program.
+- **Settings** says on `refused` that the name cannot be changed here, and on `notKept` that it was not saved.
+- **On `unknown`**, say that the change is not confirmed, keep the draft, and let `isSaved` turn true by
+  itself (below, "After `unknown`").
+
+A test, with the app's code as it is. `unavailable` is a service that is not there:
+
+```ts
+const unnamed = { inForce: "", defaultName: "rouge-d60f", kept: { kind: "unanswered" } } as const;
+
+const fake = await startFakeComputer({ name: unnamed, result: "refused" });
+await write(computer.name, "Annas-laptop");     // { kind: "refused", … }
+await fake.set({ result: "unavailable" });
+await write(computer.name, "Annas-laptop");     // { kind: "unavailable" }
+await write(computer.name, "Anna's laptop");    // { kind: "invalid" }, whatever `result` says
+await fake.stop();
+```
+
+A canvas entry fakes the controller: `<Fakes fakes={[fake(useComputerName, …)]}>`.
+
+## Choosing a folder
+
+`chooseFolder` asks the person for one folder with the desktop's standard dialog, and `folderChooser` says
+whether there is one here. It is the request that every app makes (`org.freedesktop.portal.FileChooser`,
+[the dialogs' page](../../../desktop/portal/docs/file-dialogs.md)): no other app is given access to
+anything. An app of the system is in no sandbox, so what it gets is the folder's real path.
+
+```ts
+// src/useAddFolder.ts
+export const useAddFolder = controller(function useAddFolder(environment: string): AddFolderController {
+  const chooser = useSystemValue(folderChooser);
+  const isAddOn = chooser.kind === "value" && chooser.value.isAvailable;   // off until known
+
+  const add = async () => {
+    const chosen = await chooseFolder({ title: t.string`Add a Folder` });
+    if (chosen.kind === "chosen" && typeof chosen.folder === "string") {
+      // Ask the service. It checks the folder again, and has the last word.
+    }
+  };
+  return { isAddOn, add };
+});
+```
+
+### Whether there is a dialog
+
+| `useSystemValue(folderChooser)` | |
+| --- | --- |
+| `unknown` | not known yet: keep the button off |
+| `value`, `isAvailable: true` | the desktop has file dialogs set up |
+| `value`, `isAvailable: false` | it has none, there is no portal, or the app is in a sandbox. On a Mac too |
+
+It is never `noService`. It opens no dialog and starts no app. The question is the portal's: the version of
+its file chooser, which it has only where a service for file dialogs is set up. **It starts the portal** if
+that does not run, which the desktop's session has done for any app that follows its colors; it is asked when
+something watches the value, never at the app's start by itself. It is asked again when the portal is started
+anew, and not otherwise.
+
+**It cannot say that Files will show the dialog.** Where the desktop has dialogs set up and Files is missing,
+does not start or serves none, only a request finds out, and it says `unavailable`: at once, or after up to 30
+seconds where Files starts and never shows a dialog.
+
+### Asking
+
+`chooseFolder({ title, folder?, signal? })` settles when the person is done. There is no time limit.
+
+| Answer | |
+| --- | --- |
+| `chosen`, `folder` | the real path: text, or the bytes where the name is not text. A service of the system takes text only, so say that it cannot use such a folder |
+| `canceled` | by the person, by the `signal`, or as the window it was asked over closed |
+| `unavailable` | no dialog could be had, or it ended with no choice. Also where the dialogs' service ended while the person was looking: the app may be asked again. Not an error: show nothing in red (the desktop says by itself what failed) |
+| `busy` | a dialog from this process is open already. This call did nothing |
+| `sandboxed` | the app is in a sandbox, where the portal gives a path of its own that no service can use. It is not handed out. A caller who looked at `folderChooser` never gets this |
+
+**Which window it belongs to.** The one that has the keyboard at the call, else the one used last. It is over
+that window and holds it. With no window open, or on a display server that gives no handle, the dialog is
+asked for without one, and the desktop places it. A window that closes while the dialog is up takes it along
+(`canceled`). A window that the app removes in the same press as it asks may still be picked: the request is then
+answered `canceled` as that window goes, or the dialog is over a window of the app's that stays. Both were
+seen (`choice.same-tick`), and neither leaves a request open. Keep the window that asks.
+
+A folder that the answer names may be refused by the service that is to use it (Files as a whole, a hidden
+folder): `chooseFolder` promises nothing about that. For a canvas entry: `fakeFolderChooser` and
+`fakeChooseFolder` of `@rouge-kit/system/testing`.
 
 ## The app's own folders
 
@@ -1141,10 +1545,73 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service, for every app that asks it: it reads (`list`, `look`, `access`, `about`,
+`appsService` is the apps service, for every app that asks it: it reads (`list`, `read`, `look`, `access`, `about`,
 `refresh`), changes apps by jobs (`install`, `update`, `updateAll`, `remove`, `cancel`, `watch`) and has the
 switch for updates (`setUpdates`). `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
+
+**No catalogue yet.** A source's `catalogueFetch` says why its catalogue is not here, or is not a newer
+one: `fetching`, `offline`, `failed` (tried again later), `metered` (the connection costs: not fetched by
+itself) or `not-known` (a later word). It can stand beside an old catalogue, which is still shown.
+`undefined` says nothing, as an older service does. `list` starts the fetch itself and answers at once;
+when the word changes, `watch` says another `sourcesMark`. Call `refresh` on a `metered` source only
+when the person asks, since it fetches all the same.
+
+**What Software may call** (from image 32): `list`, `watch`, `look`, `access`, `refresh`, `install`,
+`update`, `updateAll`, `remove`, `cancel`, the text and the pictures. `read`, `about` and `setUpdates`
+answer `NotAllowed`, as do the service's `Links` and `Settings`.
+
+- `cancel` stops only a job that Software asked for, else `NotAllowed`.
+- With ten of its jobs not ended, another one is `Busy`. A job fails with `NoRoom` when space is short.
+- `install` takes `id`, `source` and `commit` as `look` answered them. On `Changed`, `look` again.
+- A `refresh` of a source within 5 minutes of the last one answers as that one did.
+- `access` does not tell Software what the person answered: see below.
+
+**Installed apps and kept ones.** `list` answers the installed apps in `apps`, and in `kept` those that were
+removed with their data kept. Unknown is never empty, and never "no":
+
+- `kept` is missing when the service does not tell (an older one), or could not read its index and has
+  none to show. With `keptApps: "not-known"` what is there may not be all. `keptLeftOut` counts those
+  beyond the ones given.
+- A kept app has its `name` and `icon` (the file in its folder), `removedAt`, and in `branches` each
+  branch with its `source` and `installation`.
+- `hasData`, on both, is `true`, `false`, or `undefined` for "cannot be told".
+- `isRunning`, on both, is `false` only when what is open was read; else it is `true` or `undefined`.
+  An older build of a removed app can still be open.
+- Names and versions that an app gave itself come on one line, without the characters that turn the
+  direction of writing, and cut to 200 characters. Draw them as text, never as markup.
+
+**One app, read now.** `readApp(id)` answers one of four:
+
+| `kind` | |
+| --- | --- |
+| `installed`, `kept` | `app`, and `incomplete`: what this reading could not see (`image-apps`, `kept-apps`, `open-apps`). With anything there, do not offer to remove the app or erase its data as if that were known to be safe |
+| `neither` | in neither list. The service says so only when it read both. It does not say that data was erased |
+| `failed` | no reading, and nothing is known, not even that the app is gone. `result` says why |
+
+**When a reading stops holding.** A removal and a reinstall of the same build change neither the desktop
+entry nor the commit, only the `installation`. `followAppChanges` tells which app may have changed, from the
+jobs of `watch`, as the service pushes them; nothing is polled.
+
+```ts
+// In a controller hook.
+const changes = followAppChanges((id) => {
+  retire(id); // At once, before anything is drawn from it; `undefined` is every app.
+  void readAgain(id);
+});
+const holds = changes.mark(); // Before the read.
+const reading = await readApp(id, { signal });
+if (holds(id)) show(reading); // Else it was on its way while the app changed: a newer read follows.
+// Later, before acting on it: holds(id). And at the end: changes.stop().
+```
+
+- One mark serves a whole `list`: ask `holds` for each row, and the other apps stay usable.
+- The first answer of the service and the loss of it call with `undefined`. While it is not being watched,
+  `holds` is false: a reading may be shown as of then, and nothing is done by it. Read once at the start
+  without waiting for a call.
+- **Not told:** a change made with the `flatpak` command, and a kept app's folder that the person deleted.
+  No job says either. So `readApp` again right before acting, and pass `installations` to `remove`, which
+  the service holds against what is installed. Opening or copying a kept app's data has no such check yet.
 
 **The first permission question for an installed app.** `appsService.access` gives three independent readings.
 
@@ -1154,6 +1621,9 @@ not give is a `Given`: its value, or the reason there is none.
   skip questions, and an image that never asks always gives false.
 - `asks` lists the permission names declared for that question, in order. An empty list means none.
   An older service can leave either new reading unknown.
+- **Software** is not told: `isFirstStart` is always `not-known` to it, which is neither a yes nor a no,
+  and `access` is what the build gets before any answer. Do not show a refusal there of something under
+  `asks` as refused by the person.
 
 Show a pending question only for a known true `isFirstStart` and a known, nonempty `asks`. While
 the reading is pending or unknown, keep earlier answers out of the switches. When `watch` prompts a new `list`
@@ -1223,7 +1693,8 @@ answers, with `imageApps: "not-known"`. `known` with no such app is a system tha
 Look goes by what the machine says when it is asked, so a page keeps no answer of `list` beside it. A
 service older than the field gives `not-known` for every machine, as it cannot say that it saw them all.
 
-**What the person said each app may do** (today, notifications) is `answers.list`, read with
+**What the person said each app may do** (notifications, the microphone, confirming that it is you,
+and being reached from another device at home: `AnswerWordName`) is `answers.list`, read with
 `useSystemValue` and kept current, and `answersService`, which saves. Both are for Settings and the
 desktop alone: the list names every app with an answer, so put it in no log. A switch, in a
 controller:
@@ -1266,7 +1737,8 @@ press again) or `notKnown` (it may have been kept). Neither is saved again by it
 ### Changing an account
 
 `accountsService.change` takes the revision of [one's own account](#accountslist) and at least one of
-`displayName`, `language`, `moreLanguages`, `formats` or `keyboard`. It takes no password.
+`displayName`, `language`, `moreLanguages`, `formats`, `keyboard`, `privacy` or `isPersonalSetupDue`
+([above](#privacy-answers-and-the-personal-setup)). It takes no password.
 Omit a field to keep its value.
 
 ```ts
@@ -1390,6 +1862,96 @@ each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_D
 `startFakeAnswers` there stands in for the answers service (`answers` and `service` are `answers` and
 `answersService` asked of it; `forget` and `restart` are changes made elsewhere), and `fakeAnswers` has what it answers, for the fake controller of a canvas entry.
 
+## A call that becomes a stream
+
+Some methods of a service turn the connection into a stream of bytes both ways (Varlink's `upgrade`):
+`openServiceStream(method, parameters, { signal })` (T2723). The method is declared as for `callService`,
+and the answer is a call's: `failed`, `notSent` and `unknown` as above, or `open`, with `value` (the reply's
+parameters) and `stream`.
+
+| `stream` | |
+| --- | --- |
+| `read()` | waits for the next bytes: `{ kind: "bytes", bytes }`, a `Uint8Array` cut wherever the connection cut it, the ones that came with the reply first. Then the end, each time it is asked: `ended`, `lost` or `closed`. One read at a time |
+| `write(bytes)` | `written`: the system has taken a copy, which does not say that the service has read it. `full`: none of it was taken, since 1 MiB waits already. `over`: the stream has ended, and how much got there is not known |
+| `close()` | closes at once. What was not written or not read is dropped |
+
+- **What the bytes mean is the app's.** A read may hold half a message, or several.
+- **The end.** `ended`: the service closed the connection, and all it sent has been read. A service that
+  was killed can look the same, so only the protocol's own last message says that something finished as
+  it should. `lost`: the connection broke. `closed`: you closed it, or `signal` was aborted.
+- **Read to keep it moving.** About 256 KiB is read ahead of you; after that the service is held back
+  until you read. A service may drop a reader that stays behind for long.
+- **Await each `write` of much data** (a paste, a file), so that it goes at the service's pace. Short
+  ones, such as keys, need no wait; `full` then means that the service has stopped reading.
+- **A service that refuses** answers with its error and closes: `openServiceStream` gives `failed`.
+- **The reply has the call's limits** (`timeoutMs`, `maxBytes`); the stream has none of time.
+
+### Example: a session of a development environment (Terminal)
+
+The method is `Attach` of `com.rougeos.Environments`, and the frames are Terminal's own to read and write
+(`sessionFrames.ts`, T507). The packaged app also declares
+[`usesEnvironmentSessions`](../../docs/making-an-app.md#terminal-and-the-environments-sessions).
+
+```ts
+// src/attachSession.ts
+import { openServiceStream, type ServiceMethod } from "@rouge-kit/system";
+import { inputFrames, resizeFrame, sessionReader, type SessionEvent } from "./sessionFrames.ts";
+
+interface AttachParameters {
+  readonly environment: string;
+  readonly session: string;
+  readonly rows: number;
+  readonly columns: number;
+}
+
+const attach: ServiceMethod<AttachParameters, undefined> = {
+  service: { interface: "com.rougeos.Environments", socket: { perPerson: "rouge-environments/sessions.sock" } },
+  method: "Attach",
+  read: () => undefined,
+};
+
+export async function attachSession(parameters: AttachParameters, onEvent: (event: SessionEvent) => void, signal: AbortSignal) {
+  const result = await openServiceStream(attach, parameters, { signal });
+  if (result.kind !== "open") return result;
+  const { stream } = result;
+  const frames = sessionReader(onEvent);
+  void (async () => {
+    for (;;) {
+      const read = await stream.read();
+      if (read.kind === "bytes") {
+        frames.push(read.bytes);
+        continue;
+      }
+      // Nothing to say of a window that closed it itself. After the frame of the program's end this does
+      // nothing; without that frame, the session may still run.
+      if (read.kind !== "closed") frames.disconnect();
+      return stream.close();
+    }
+  })();
+  return {
+    kind: "open" as const,
+    type: async (input: Uint8Array) => {
+      for (const frame of inputFrames(input)) {
+        if ((await stream.write(frame)) !== "written") return false;
+      }
+      return true;
+    },
+    resize: (rows: number, columns: number) => stream.write(resizeFrame(rows, columns)),
+    /** Closing the window: the session goes on. */
+    detach: stream.close,
+  };
+}
+```
+
+- **The replay** is everything up to the frame that says it is over (`replayed`): the control draws it and
+  answers nothing, and from then on acts as usual.
+- **Exit or lost.** Only the frame of the program's end (`ended`) says that the program ended. A stream that
+  stops without it is `disconnected`: list the sessions again and attach the same pair if it is there. Do
+  not start a new one by itself.
+- **A refusal** is `failed`, with `error` `com.rougeos.Environments.Refused` and `parameters.reason`
+  (`not_allowed`, `no_session`, ...).
+- **Before Terminal is signed**, run it outside a sandbox (`kit-react dev`) on an image that has the service.
+
 ## The end of a session, and sleep
 
 For the desktop's program (T2200). `leave(leaveService.restart, { onBegun })`, and `signOut` and
@@ -1401,6 +1963,71 @@ The names and texts in an answer are other people's words: plain text, in no log
 `suspendComputer()` puts the computer to sleep; `refused` says which apps hold it. It locks nothing:
 the menu bar's `sleepComputer` does that first. `loginSession.unfinishedWork` is the apps of this
 person that have work under way (`setUnfinishedWork`), read before the calls above.
+
+## Cities (`useCitySearch`, `useCity`)
+
+Who keeps location services off types a city instead (T2962). The system carries a list of about 65,000
+cities, `/usr/share/rouge-cities/cities.tsv`, and these two look in it. Nothing that is typed leaves the
+computer, and nothing of it is written to a log, an error or a file. An app calls them in a controller hook
+of its own, which a canvas entry fakes with `fakeCities`.
+
+```ts
+const search = useCitySearch(typed);
+const saved = useCity(account.place?.city);
+// To save a choice: privacy: { place: city.place }
+```
+
+| `useCitySearch(typed)` | |
+| --- | --- |
+| `idle` | nothing is typed |
+| `unknown` | the first answer is on its way |
+| `noList`, with `why` | there is no list to look in: `missing`, `version` (a form that this library does not know) or `broken` |
+| `value` | `cities`, at most 24 (`CITIES_AT_MOST`), the largest first; none is no match. `hasMore`: there are more, so ask for more letters. `isOutdated`: these are of an earlier text, and the answer is on its way |
+
+| A `City` | |
+| --- | --- |
+| `number` | its lasting number in the list |
+| `name` | in the app's language (`de`, `fr`, `es`, `pt`, `it`, `zh`, `ko`), else in English |
+| `region` | in English, `""` where the list has none |
+| `country`, `countryName` | two letters, and the name in the app's language |
+| `zone` | a time zone's name, or `undefined` where the list is not sure: the city can still be chosen, so ask for the zone |
+| `place` | `{ city, name, latitude, longitude }`: what to save, exactly (`AccountPlace`) |
+
+Show the region and the country with every name: thousands of names are there more than once.
+
+`useCity(number)` is `idle` with no number, then `unknown`, then `city`, `notInList` (a newer list no longer
+has it) or `noList`. For anything but `city`, keep and show the saved name, and replace nothing.
+
+### What finds a city
+
+- The start of its name, or of a later word of it ("Francisco"), in English, in any of the seven other
+  languages or in the country's own, whatever language the app is in.
+- Case, accents and dots do not count: "washington dc" finds "Washington D.C.". Nor does the difference
+  between `ł` and `l`, `ø` and `o`, `đ` and `d`, `ß` and `ss`.
+- A space, a hyphen, a slash, a bracket and an apostrophe count the same: "winston salem", "aix en
+  provence". A name with an apostrophe is also found written as one word: "laquila", "ndjamena".
+- A name with the word "Saint" is also found with "St": "st petersburg" finds Saint Petersburg and St.
+  Petersburg.
+- A German name with ä, ö or ü is also found with ae, oe or ue: "muenchen", "koeln", "zuerich".
+- A second part narrows, after a comma or a space: the start of a word of the region or of the country's name
+  in the app's language, or the country's two letters, and also "USA" and "UK". "Springfield Illinois",
+  "Santa Cruz, US", "Cambridge UK".
+- The cities whose name starts with all that was typed come first ("New York"), and then those that the
+  narrowed readings find, each group the largest first.
+
+A region has an English name only, and a country's name is matched in the app's language only. A person with a
+German app finds "Springfield Illinois", since the region is written so, and "Springfield Vereinigte Staaten"
+or "Springfield USA"; not "München Bayern" (the list says Bavaria) or "Springfield United States". A name that
+the list does not have is not found: an old one ("Bombay"), or "Saint" for a city that it writes only "St".
+
+### When it is read
+
+The file is read at the first letter typed or the first number looked up, not when the app starts, and let go
+ten seconds after no search holds it. A search holds it while its field has text. Reading it takes a fraction
+of a second, off the app's main thread or in short turns of it; each search after that a few milliseconds.
+
+In a test, `startFakeCities()` of `@rouge-kit/system/testing` gives this process a small made list, or a text
+of the test's own, until `stop()`.
 
 ## The first account, for the setup program
 
@@ -1414,6 +2041,10 @@ design, with every way it can end, is
 in `ready`, `leave` while the folder is made, `confirm` and `leave` while the key is shown, `askAgain` in
 `notKnown`. A move of a state that has passed does nothing. Read it in a controller of the app's own.
 
+- `create`'s answers may have `privacy`, as for [a change](#privacy-answers-and-the-personal-setup) but
+  with no `"none"`: give what was answered and leave the rest out. The account is made with them or not at
+  all. With location on there is no `place`. A system from before them refuses a `create` that has any, as
+  `request`; the stand-in does so with `isWithoutPrivacy`.
 - It belongs to the program and not to a page: a page that goes away ends nothing.
 - Keep the password in a ref, never in state, a draft or a saved answer, and draw the key from the state.
   Neither is wiped from memory before the program ends.
@@ -1627,7 +2258,7 @@ standard error says why, once.
 
 ## Checks
 
-`npm test -w @rouge-kit/system`: first the package's typecheck (the node tests run with type
+`tools/yarn workspace @rouge-kit/system run test`: first the package's typecheck (the node tests run with type
 stripping, which checks no type), then the helper's processes as the package runs them, with a stand-in
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of

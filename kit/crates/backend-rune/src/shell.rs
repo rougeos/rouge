@@ -190,6 +190,11 @@ pub(crate) fn requested() -> Vec<OverlayHandle<Host>> {
     table().surfaces.iter().filter(|s| s.is_requested()).map(|s| s.handle.clone()).collect()
 }
 
+/// Whether the surface `slot` is asked to be shown.
+pub(crate) fn is_requested(slot: Slot) -> bool {
+    table().of_slot(slot).is_some_and(|s| s.is_requested())
+}
+
 /// The surface drawn by the overlay of this name.
 pub(crate) fn slot_of(overlay: &str) -> Option<Slot> {
     table().surfaces.iter().find(|s| s.overlay == overlay).map(|s| s.slot)
@@ -375,6 +380,7 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
             crate::view::keys_drawn(rt);
             crate::rows::frame_drawn(rt);
             crate::material::frame_drawn(slot);
+            crate::capture::frame_drawn(slot);
             #[cfg(target_os = "linux")]
             tell_opaque(slot);
             #[cfg(target_os = "linux")]
@@ -458,7 +464,10 @@ fn show(s: &mut Surface, show: u32) {
         });
         // A surface whose display goes is hidden by the renderer, which says no more of it.
         if let Some(o) = handle {
-            o.after_hidden(move |_h: &mut Host, _tx: &mut Tx| taken_away(slot, Some(show)));
+            o.after_hidden(move |h: &mut Host, _tx: &mut Tx| {
+                crate::signals::surface_hidden(h);
+                taken_away(slot, Some(show));
+            });
         }
         if p.is_presented() {
             // Told as they are dropped, with nothing borrowed.
@@ -630,7 +639,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Left) {
             let Some(s) = s else { continue };
             share.is_animated = batch.is_animated && share.is_changed;
             share.landing.push(batch.landing.clone());
-            share.lost.push(batch.lost.clone());
+            share.gone.push(batch.gone.clone());
             if share.is_changed && share.closes.is_none() && s.is_requested() && let Some(p) = &batch.presenting {
                 share.presenting.push(p.clone());
                 is_shown_by_one = true;

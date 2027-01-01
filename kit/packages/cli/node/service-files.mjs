@@ -39,6 +39,8 @@
 //   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus,
 //   BusName= the app's id: it follows the app's name (T579).
 //
+// `kit.usesNetwork` writes nothing here either: it too is a request to a package's sandbox.
+//
 // `kit.usesAppsService` writes nothing here. It is a request to a package's sandbox, and an app of
 // the image runs outside any: it reaches the service's socket as any program of the person does
 // (os/docs/apps-service.md). It is not refused, so that one declaration serves both.
@@ -64,7 +66,8 @@ export function mimeTypes(decl) {
 }
 
 /** The desktop entry's line of an app that only shows files (`kit.opensReadOnly`, D239), none for any
- *  other. Who gives such an app a file reads it there, and gives it for reading alone. The base
+ *  other. It is for an app of the image and one outside Flatpak; an installed Flatpak's entry loses it,
+ *  and says the same by a tag (package.mjs, `metadata`). Who gives such an app a file reads it there, and gives it for reading alone. The base
  *  system's check of the image's entries knows the key and refuses a misspelt one
  *  (os/tools/desktop-entries-check, OWN_KEYS). */
 export const opensReadOnly = (decl) => (decl.opensReadOnly ? ["X-Rouge-OpensReadOnly=true"] : []);

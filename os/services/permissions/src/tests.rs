@@ -87,7 +87,9 @@ fn answers(known: &Mutex<Known>, method: &str, p: &Value) -> Value {
             let (words, asked) = known.answers.get(&app).cloned().unwrap_or_default();
             let state = |w: &str| words.get(w).map_or("unanswered", |yes| if *yes { "yes" } else { "no" });
             let may_ask = |w: &str| !known.alone.contains(&(app.clone(), w.to_string()));
-            let words: Vec<Value> = ["notifications", "files", "microphone", "reauthentication"].iter().map(|w| json!({"word": w, "state": state(w), "may_ask": may_ask(w)})).collect();
+            let mut folders: Vec<&str> = words.keys().map(String::as_str).filter(|w| w.starts_with("folder:")).collect();
+            folders.sort();
+            let words: Vec<Value> = ["notifications", "files", "microphone", "reauthentication"].into_iter().chain(folders).map(|w| json!({"word": w, "state": state(w), "may_ask": may_ask(w)})).collect();
             let mut said = json!({"id": app, "words": words});
             if let Some(asked) = asked {
                 said["asked"] = asked;
@@ -142,11 +144,11 @@ impl World {
         });
         let service = Service {
             questions: Mutex::new(Questions::new(times, "1".into(), Instant::now())),
-            changed: Condvar::new(),
+            changed: Bell::default(),
             others,
             starts: AtomicUsize::new(0),
             uses: Mutex::default(),
-            told: Condvar::new(),
+            told: Bell::default(),
             teller: Mutex::default(),
             watchers: AtomicUsize::new(0),
             repeat: 100 * MS,
@@ -364,6 +366,90 @@ fn whether_it_is_you() {
     w.show(&q);
     assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": [{"word": "reauthentication", "yes": true}]})), done());
     start.goes();
+}
+
+const DOWN: &str = "folder:rw:xdg-download";
+const DOCS: &str = "folder:rw:xdg-documents";
+const MUSIC: &str = "folder:ro:xdg-music";
+
+fn row(word: &str, folders: &[(&str, &str)], on: bool) -> Value {
+    let folders: Vec<Value> = folders.iter().map(|(name, level)| json!({"name": name, "level": level})).collect();
+    json!({"word": word, "on": on, "folders": folders})
+}
+
+/// Starts with these words and answers the question, which has to be of this
+/// kind and these rows, with a yes or a no to all. The words that are saved.
+fn asked_and_answered(w: &World, dialog: &Caller, build: usize, words: &[&str], want: (&str, Value), yes: bool) -> Value {
+    let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+    let start = w.start(move |s| {
+        s.words = words.clone();
+        s.asked.commit = commit(build);
+    });
+    let q = World::question(dialog);
+    assert_eq!((q["kind"].as_str().unwrap(), &q["permissions"]), (want.0, &want.1), "build {build}");
+    w.show(&q);
+    let answers: Vec<Value> = q["permissions"].as_array().unwrap().iter().map(|p| json!({"word": p["word"], "yes": yes})).collect();
+    assert_eq!(w.one("Answer", json!({"number": q["number"], "answers": answers})), done());
+    start.goes();
+    assert_eq!(World::question(dialog), Value::Null);
+    w.saved().last().unwrap()["answers"].clone()
+}
+
+/// A build that asks nothing: it goes, and no question stands.
+fn goes_unasked(w: &World, build: usize, words: &[&str]) {
+    let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+    w.start(move |s| {
+        s.words = words.clone();
+        s.asked.commit = commit(build);
+    })
+    .goes();
+    assert_eq!(w.saved().last().unwrap()["answers"], json!([]), "build {build}");
+}
+
+fn kept(words: &[(&str, bool)]) -> Value {
+    words.iter().map(|(word, yes)| json!({"word": word, "yes": yes})).collect()
+}
+
+/// An app that names folders starts the first time: one row, one Save, a word
+/// for each folder. A later build is asked about what is new alone.
+#[test]
+fn folders_are_one_row_and_a_word_each() {
+    let w = World::calm("folders");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    let first = ("first", json!([row("files", &[("xdg-download", "write"), ("xdg-music", "read")], true), {"word": "notifications", "on": true}]));
+    let said = asked_and_answered(&w, &dialog, 1, &[DOWN, MUSIC, "notifications"], first, true);
+    assert_eq!(said, kept(&[(DOWN, true), (MUSIC, true), ("notifications", true)]));
+    assert_eq!(w.saved().len(), 1);
+    // One new folder.
+    let said = asked_and_answered(&w, &dialog, 2, &[DOCS, DOWN, MUSIC], ("update", json!([row("files", &[("xdg-documents", "write")], true)])), false);
+    assert_eq!(said, kept(&[(DOCS, false)]));
+    // One that was read now to be written, and one below a folder that has a
+    // yes, or to be read only where writing has one: held already.
+    goes_unasked(&w, 3, &[DOCS, "folder:ro:xdg-download", "folder:rw:xdg-download/x", MUSIC]);
+    let said = asked_and_answered(&w, &dialog, 4, &["folder:rw:xdg-music"], ("update", json!([row("files", &[("xdg-music", "write")], true)])), true);
+    assert_eq!(said, kept(&[("folder:rw:xdg-music", true)]));
+    // All of them, after some: asked as `files`.
+    let said = asked_and_answered(&w, &dialog, 5, &["files"], ("update", json!([{"word": "files", "on": true}])), true);
+    assert_eq!(said, kept(&[("files", true)]));
+    goes_unasked(&w, 6, &["folder:rw:xdg-pictures"]);
+}
+
+/// A no to all the folders from before they had words stays one. Narrowed in
+/// Settings (`files` no, a folder yes), a new folder is asked.
+#[test]
+fn an_old_no_and_a_narrowed_yes() {
+    let w = World::calm("folders-no");
+    let dialog = w.call("Watch", json!({}), true);
+    World::question(&dialog);
+    w.was_asked(&[("files", false)], "1f-2");
+    goes_unasked(&w, 1, &[DOWN, DOCS]);
+    w.was_asked(&[("files", false), (DOWN, true)], "1f-2");
+    let said = asked_and_answered(&w, &dialog, 2, &[DOCS, DOWN], ("update", json!([row("files", &[("xdg-documents", "write")], true)])), true);
+    assert_eq!(said, kept(&[(DOCS, true)]));
+    // Another install of the app: all of it anew.
+    w.was_asked(&[("files", false)], "1f-1");
+    asked_and_answered(&w, &dialog, 3, &[DOWN], ("first", json!([row("files", &[("xdg-download", "write")], true)])), true);
 }
 
 #[test]
@@ -861,6 +947,30 @@ fn a_word_alone_waits_for_the_screen() {
     assert_eq!(w.saved()[0]["answers"], json!([{"word": "microphone", "yes": false}]));
 }
 
+/// Whose turn it is, of several that wait.
+#[test]
+fn the_app_asked_about_longest_ago_is_next() {
+    let program = |app: &str| Program { app: Some(app.into()), name: "x".into(), word: "microphone".into() };
+    let start = Instant::now();
+    let waiting: Vec<_> = (0..).zip(["a.b.A", "a.b.B", "a.b.C"]).map(|(n, app)| (program(app), start + n * MS)).collect();
+    let mut tried = BTreeMap::new();
+    let mut asked = Vec::new();
+    for round in 1..=4 {
+        let now = start + round * 100 * MS;
+        let next = first_due(&waiting, &tried, now).unwrap();
+        tried.insert(next.clone(), Tried { at: now, again: now });
+        asked.push(next.app.unwrap());
+    }
+    assert_eq!(asked, ["a.b.A", "a.b.B", "a.b.C", "a.b.A"]);
+    // One that is put off is passed over, and alone it says when it may be.
+    let put_off = Tried { at: start, again: start + 900 * MS };
+    let tried = BTreeMap::from([(program("a.b.A"), put_off)]);
+    let now = start + 500 * MS;
+    assert_eq!(first_due(&waiting[..2], &tried, now), Ok(program("a.b.B")));
+    assert_eq!(first_due(&waiting[..1], &tried, now), Err(Some(start + 900 * MS)));
+    assert_eq!(first_due(&[], &tried, now), Err(None));
+}
+
 /// One that nobody saw makes room for the next app that waits.
 #[test]
 fn several_apps_wait_for_a_word() {
@@ -870,16 +980,16 @@ fn several_apps_wait_for_a_word() {
     let dialog = w.call("Watch", json!({}), true);
     World::question(&dialog);
     let mut rule = Rule::new(&w);
-    let mut asked = Vec::new();
-    // They always begin together, in this order; the one asked about goes.
+    // All begin and the one asked about goes, over and over. Which one it is
+    // depends on the machine here: they are told of one after the other.
     for round in 0..4 {
         (1..).zip(apps).for_each(|(n, app)| rule.of(app, 10 * round + n, "waiting"));
-        asked.push(World::question(&dialog)["id"].as_str().unwrap().to_string());
+        let q = World::question(&dialog);
+        assert!(apps.contains(&q["id"].as_str().unwrap()));
         // The next one of the others would come at once.
         (1..4).for_each(|n| rule.ends(10 * round + n));
         while World::question(&dialog) != Value::Null {}
     }
-    assert_eq!(asked, ["a.b.A", "a.b.B", "a.b.C", "a.b.A"]);
 }
 
 /// The rule begins anew: a question on the screen does not go for that.
@@ -929,4 +1039,100 @@ fn as_many_starts_as_there_is_room_for() {
     assert_eq!(heard, b"");
     waits.into_iter().for_each(Caller::leave);
     w.no_starts();
+}
+
+/// A thread of this process, by how often it went to sleep.
+fn sleeps(tid: i32) -> u64 {
+    let status = std::fs::read_to_string(format!("/proc/self/task/{tid}/status")).unwrap();
+    status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:")).unwrap().trim().parse().unwrap()
+}
+
+/// A call that stays, on a thread whose wakes can be counted.
+fn staying(w: &World, method: &str) -> (Caller, i32, std::thread::JoinHandle<()>) {
+    let (mut ours, mut its) = UnixStream::pair().unwrap();
+    ours.write_all(format!("{}\0", json!({"method": format!("com.rougeos.Permissions.{method}"), "parameters": {}, "more": true})).as_bytes()).unwrap();
+    let (service, (say_tid, tid)) = (w.service.clone(), channel());
+    let thread = std::thread::spawn(move || {
+        // SAFETY: no arguments, and it cannot fail.
+        say_tid.send(unsafe { libc::gettid() }).unwrap();
+        service.answer(&mut its);
+    });
+    let (say, heard) = channel();
+    let reader = BufReader::new(ours.try_clone().unwrap());
+    std::thread::spawn(move || {
+        for m in reader.split(0).map_while(Result::ok) {
+            if say.send(serde_json::from_slice(&m).unwrap()).is_err() {
+                return;
+            }
+        }
+    });
+    (Caller { s: ours, heard }, tid.recv().unwrap(), thread)
+}
+
+/// At rest the dialog and the sign hold their connections: neither is woken,
+/// each hears of a change at once, and each is let go at once when it leaves.
+#[test]
+fn a_dialog_and_a_sign_at_rest_are_not_woken() {
+    let w = World::calm("rest");
+    let mut rule = Rule::new(&w);
+    let (dialog, dialog_tid, dialog_thread) = staying(&w, "Watch");
+    assert_eq!(World::question(&dialog), Value::Null);
+    let (sign, sign_tid, sign_thread) = loop {
+        let (sign, tid, thread) = staying(&w, "Uses");
+        if let Ok(first) = sign.heard.recv_timeout(LONG) {
+            assert_eq!(first["parameters"]["uses"], json!([]));
+            break (sign, tid, thread);
+        }
+    };
+    std::thread::sleep(500 * MS);
+    let before = (sleeps(dialog_tid), sleeps(sign_tid));
+    std::thread::sleep(10_000 * MS);
+    assert_eq!((sleeps(dialog_tid), sleeps(sign_tid)), before, "woken with nothing to hear");
+
+    let begun = Instant::now();
+    rule.app(1, "open");
+    assert_eq!(states(&sign), ["open"]);
+    let start = w.start(|_| {});
+    assert_eq!(World::question(&dialog)["kind"], "first");
+    assert!(begun.elapsed() < 500 * MS, "{:?}", begun.elapsed());
+    start.leave();
+    assert_eq!(World::question(&dialog), Value::Null);
+
+    // A refused one goes from the list at its time, which nobody tells.
+    rule.ends(1);
+    assert_eq!(states(&sign), Vec::<String>::new());
+    let refused = Instant::now();
+    rule.app(2, "refused");
+    assert_eq!(states(&sign), ["refused"]);
+    assert_eq!(states(&sign), Vec::<String>::new());
+    assert!((9500 * MS..11_500 * MS).contains(&refused.elapsed()), "{:?}", refused.elapsed());
+
+    let left = Instant::now();
+    dialog.leave();
+    sign.leave();
+    dialog_thread.join().unwrap();
+    sign_thread.join().unwrap();
+    assert!(left.elapsed() < 500 * MS, "{:?}", left.elapsed());
+}
+
+/// Nothing rings while a list stands still: those that left are taken away by
+/// the next that listens.
+#[test]
+fn one_that_left_leaves_no_entry() {
+    let bell = Bell::default();
+    (0..5).for_each(|_| drop(bell.listen().unwrap()));
+    let _there = bell.listen().unwrap();
+    assert_eq!(bell.entries(), 1);
+}
+
+#[test]
+fn one_that_asks_once_for_the_list_listens_for_nothing() {
+    let w = World::calm("once");
+    let _teller = Rule::new(&w);
+    // Until it is heard.
+    let end = Instant::now() + LONG;
+    while w.call("Uses", json!({}), false).heard.recv_timeout(100 * MS).is_err() {
+        assert!(Instant::now() < end);
+    }
+    assert_eq!(w.service.told.entries(), 0);
 }

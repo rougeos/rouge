@@ -1618,8 +1618,9 @@ impl Comp {
         {
             return;
         }
-        // A new monitor waits while one is held and the screens are dark (held_screens.rs).
-        let is_waiting_lit = self.unused.is_off() && self.is_holding();
+        // A new monitor waits while one is held and the screens are dark (held_screens.rs), and
+        // while they are dark for a sleep, which only the person ends: its lighting would light it.
+        let is_waiting_lit = self.unused.is_off() && (self.is_holding() || self.unused.is_for_sleep());
         for info in connected.iter().filter(|_| !is_waiting_lit) {
             let Backend::Udev(u) = &mut self.backend else { return };
             // One at a time: the next when the thread is done with this one.
@@ -1871,6 +1872,7 @@ impl Comp {
             let _ = self.set_scale(id, 1.0, None);
         }
         self.start_way(id, self.scale_way(main));
+        self.apply_kept_size(id);
         if let Some(d) = dark {
             // The head first: `remove_screen` asks the new one to draw.
             if let Err(e) = self.remove_screen(d) {
@@ -2304,6 +2306,7 @@ impl Comp {
                 }
                 self.typing_settles();
                 self.release_comes();
+                self.hold_leaves();
                 // Held keys and grabs end with the pause: their releases
                 // would never come.
                 self.switcher_cancel();
@@ -2320,6 +2323,7 @@ impl Comp {
                 }
                 self.translate_sync();
                 self.key_fates.clear();
+                self.reader.keys_up();
                 self.key_repeat_stop();
                 self.activation.presses.all_up(std::time::Instant::now());
                 // Caps Lock as the keyboard holds it after those releases.
@@ -2623,7 +2627,7 @@ impl Comp {
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
         if of_the_person(&event) {
-            self.person_input();
+            self.person_input(matches!(event, InputEvent::Keyboard { .. }));
         }
         match event {
             InputEvent::Keyboard { event } => {
@@ -2639,14 +2643,13 @@ impl Comp {
             // (A screen that was dark is only lit: the pointer stays.)
             InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if self.unused.only_lights => {}
             InputEvent::PointerMotion { event } => {
-                let pointer = self.seat.get_pointer().unwrap();
-                let from = self.typing.pointer_goes_to().unwrap_or(pointer.current_location());
-                let pos = self.in_screens(from + event.delta());
-                self.pointer_to(pos, event.time());
+                self.pointer_moves(event.delta(), event.delta_unaccel(), event.time());
             }
             InputEvent::PointerMotionAbsolute { event } => {
                 let out = self.output_rect(self.main_screen());
                 let pos = event.position_transformed(out.size) + out.loc.to_f64();
+                // (What waits to be held is, before this motion, as before one by an amount.)
+                self.hold_follow();
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerButton { event } => {
@@ -2690,7 +2693,7 @@ impl Comp {
             InputEvent::GestureSwipeBegin { event } => self.swipe_begins(event.device().sysname(), event.fingers()),
             InputEvent::GestureSwipeUpdate { event } => {
                 use smithay::reexports::input::event::gesture::GestureEventCoordinates;
-                let by = [event.dx_unaccelerated(), event.dy_unaccelerated()].map(|v| v / crate::swipe::UNITS);
+                let by = [event.dx_unaccelerated(), event.dy_unaccelerated()].map(|v| v / crate::touchpad::UNITS_PER_MM);
                 self.swipe_moves(event.device().sysname(), by, event.time());
             }
             InputEvent::GestureSwipeEnd { event } => self.swipe_lifts(event.device().sysname(), event.cancelled(), event.time()),

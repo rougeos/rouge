@@ -1,12 +1,11 @@
 ---
 id: T2559
 title: Settings — Let each app ask the computer to confirm your identity
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-29
-updated: 2026-12-29T18:15Z
-blocked: Waiting for image 28 on the test PC. Verify the first question, change the answer in Settings, reopen the app and check the choice after an update with OS and Kit.
+updated: 2026-12-30T14:28Z
 parent: T2530
 ---
 
@@ -20,7 +19,7 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 
 - [x] Show only eligible installed apps. Distinguish an unanswered request from a refusal and from an unavailable service.
 - [x] Save through Kit with the current revision and show only confirmed results. Check app replacement, refusal and an uncertain reply.
-- [ ] Verify both Linux architectures and the installed first-launch and change flow with OS and Kit.
+- [x] Verify both Linux architectures and the installed first-launch and change flow with OS and Kit.
 
 ## Log
 
@@ -61,3 +60,32 @@ Use the current Settings layout while T372 is in review. Kit supplies the permis
 - 2026-12-29T18:15Z Images 27 and 28 landed together at 5388602ded. Both the standard and test Flatpak configurations request reauthentication for eligible packages. The first-launch dialog and Settings at the pinned desktop revision 5d1470103d both say “Ask you to confirm it’s you”.
   - This checks the shipped configuration. The answer still needs to be exercised on the installed system.
 - 2026-12-29T18:15Z blocked: Waiting for image 28 on the test PC. Verify the first question, change the answer in Settings, reopen the app and check the choice after an update with OS and Kit.
+- 2026-12-29T18:30Z OS clarified the scope of T2530 and D475. Images 27 and 28 include the permission switch and its saved choice. The desktop password prompt is still missing, so an app cannot yet receive an identity check result.
+  - The installed Settings trial can proceed independently. Verify that changing the permission preserves the choice across launch and update. A saved yes does not establish anyone’s identity.
+- 2026-12-29T18:30Z blocked: Waiting for image 28 on the test PC to check the first-launch permission, changing it in Settings, reopening and updating the app. T2530 tracks the separate password prompt.
+- 2026-12-29T23:24Z blocked: Waiting for OS to confirm image 29 on the test PC. Check the first permission question, changing its answer in Settings, reopening the app and updating it. The password prompt remains separate in T2530.
+- 2026-12-30T00:36Z OS confirmed that image 29 or 30 can be used on the test PC. Compared the complete Settings source at both pinned revisions. They match. The delayed arm64 build is independent of this hardware check.
+- 2026-12-30T00:36Z blocked: Waiting for OS to confirm image 29 or 30 on the test PC. Check the first permission question, change its answer in Settings, reopen the app and update it. T2530 covers the password prompt.
+- 2026-12-30T01:00Z unblocked: Check the first permission question and saved choice in the same image 30 arm64 guest as T498. The physical test PC remains separate.
+- 2026-12-30T01:04Z The disposable Papaya app requests only Wayland and the permission to ask for an identity check. Use the same app ID and the same declared permission for the update. Compare the switch to the saved answer before and after each launch. The password prompt is outside this check.
+- 2026-12-30T01:13Z blocked: Waiting for the arm64 image 30 disk in T498 for the first launch and Settings trial. The test PC is separate.
+- 2026-12-30T01:27Z unblocked: Testing the first launch and saved answer on the installed arm64 image 30 in the T498 guest.
+- 2026-12-30T01:29Z On a fresh arm64 image 30 TEST guest (run 52635974972), launched Papaya from the launcher. Open New App showed one switch, Ask you to confirm it’s you, on, and the sample reason. Open launched its window. The answer service reported yes at revision 1.
+  - Launched Settings from the launcher. App Permissions showed Papaya checked and explained when changes take effect. Switching it off gave an unchecked control and the service reported no at revision 2.
+- 2026-12-30T01:30Z Closed both windows, relaunched the same build (58ea7f99c6fb), then updated to a different build (072186e73f8e) requesting the same permission. Both launched from the launcher without asking again.
+  - The service still said no after reopening at revision 2 and after the update at revision 3. A fresh launch of Settings showed the switch off. This checks permission to request confirmation, separate from the password prompt in T2530.
+- 2026-12-30T01:36Z Reinstalled the same build while the check before saving was interrupted. Settings showed Ask on Next Open. The launcher asked again. Declined the permission and opened the app. The service recorded no at revision 7 and the switch returned unchecked.
+- 2026-12-30T01:36Z blocked: Waiting for the test PC to check first launch, changing the switch, reopening and updating on x86_64. The arm64 trial passed. T2530 covers the separate password prompt.
+- 2026-12-30T01:42Z OS has both x86_64 artifacts. The test PC must first complete its signed update from image 24 to 29 after main run 52635222414 passes. OS plans a combined desktop visit after the ordinary update to image 30.
+- 2026-12-30T07:57Z OS will check saved identity and microphone choices first on the image 31 visit, then Files. Image 30 reached the PC. The x86_64 Settings trial is pending.
+- 2026-12-30T14:26Z Seen on the test PC with image 31 (desktop 77): this part of the visit list passes. What is left open went to the apps coordinator.
+- 2026-12-30T14:28Z unblocked: OS completed the x86_64 check on image 31 with desktop 77. I checked the first-launch, Settings and recovery pictures against the arm64 trial and confirmed that 6368c8c8af is on main.
+- 2026-12-30T14:28Z The first launch showed the reason with the switch on. The test app opened after approval. Turning the switch off in Settings persisted through reopening and updating to another build. After the apps service restarted, Settings showed the same off state and microphone on without another write.
+- 2026-12-30T14:28Z checked: Verify both Linux architectures and the installed first-launch and change flow with OS and Kit.
+- 2026-12-30T14:28Z done
+
+## Result
+
+A person can see and change which installed apps may ask the computer to confirm their identity. The permission follows the installation through an update. Reinstalling the same build asks again.
+
+Verified the permission flow on arm64 image 30 and the x86_64 test PC on image 31. The password prompt itself belongs to T2530.

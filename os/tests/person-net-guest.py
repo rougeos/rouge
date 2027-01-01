@@ -5,7 +5,7 @@ outside this computer (a network namespace behind a veth pair), looks from
 apps' sandboxes and from containers, and takes things away to see that what is
 left is no network, never an open one.
 
-    person-net-guest.py setup | look | broken | containers | ipv6 | home
+    person-net-guest.py setup | look | broken | containers | ipv6 | home | reached
 
 Prints `check NAME: True|False ...` and `fact NAME: ...`, and at its end
 `end PART`.
@@ -617,6 +617,17 @@ def broken():
                   f"{status} {said} {o[-200:]}")
 
 
+# Says `refused` where the mark that leads back to the forwarder cannot be set.
+MARK = """
+import socket
+try:
+    socket.socket().setsockopt(socket.SOL_SOCKET, 36, 0x4545)
+    print("set")
+except PermissionError:
+    print("refused")
+"""
+
+
 def containers():
     """A container that Podman's service runs is in the person's network."""
     root = f"{RUN}/root"
@@ -640,15 +651,20 @@ def containers():
     check("two apps listen", wait(lambda: "listening" in lines(out) and "listening" in lines(out_all), 30))
     for label, network in (("Podman's usual network", ""), ("a network of its own", "--network g35net")):
         if network:
-            rc, o = remote("network create g35net")
+            rc, o = remote("network create --ignore g35net")
             check("a network is made", rc == 0, o[-200:])
         rc, o = remote(f"run -d --name g35box {network} -p {BOX_PORT}:{BOX_PORT} {box} -m http.server {BOX_PORT}", 300)
         check(f"{label}: a container starts", rc == 0, o[-300:])
         # Podman gives the thread that makes a container's network mounts of its
         # own; versions before 6.2 use it again for other work, which then fails.
+        # Since then that thread is ended, but Go cannot end a process's first
+        # thread: where it was the one, it stays, asleep, and runs nothing again
+        # (runtime/proc.go, mexit). So every other thread is judged.
         pid = sh(f"{person(A)} systemctl --user show -P MainPID podman.service")[1]
-        views = sh(f"for t in /proc/{pid}/task/*; do readlink $t/ns/mnt; done | sort | uniq -c")[1].splitlines()
-        check(f"{label}: no thread of Podman's service is left with other mounts", len(views) == 1, views)
+        views = sh(f"for t in /proc/{pid}/task/*; do echo \"${{t##*/}} $(readlink $t/ns/mnt)\"; done")[1].splitlines()
+        others = {line.split()[1] for line in views if len(line.split()) == 2 and line.split()[0] != pid}
+        check(f"{label}: no thread of Podman's service that runs again is left with other mounts", len(others) == 1,
+              [f"first thread {pid}", *views])
         check(f"{label}: an app of the person reaches what it publishes",
               wait(lambda: reaches(A, "127.0.0.1", BOX_PORT)[0] == "ok", 30))
         check(f"{label}: the computer and the other person do not",
@@ -664,6 +680,16 @@ def containers():
         check(f"{label}: and by name one that listens on every address", "reached" in o, o[-300:])
         rc, o = remote(f"exec g35box /usr/bin/python3 -I /tmp/reach.py {FAR4} {FAR_PORT}")
         check(f"{label}: and outside", "reached" in o, o[-300:])
+        with open(f"{root}/tmp/mark.py", "w") as f:
+            f.write(MARK)
+        os.chmod(f"{root}/tmp/mark.py", 0o644)
+        rc, o = remote(f"exec g35box /usr/bin/python3 -I /tmp/mark.py")
+        check(f"{label}: the container cannot put our mark on a socket", o.endswith("refused"), o[-300:])
+        rc, o = remote(f"run --rm --network host {box} /tmp/mark.py", 300)
+        check(f"{label}: nor one in the network itself", o.endswith("refused"), o[-300:])
+        if network:
+            rc, o = remote("exec g35box /usr/bin/cat /proc/sys/net/ipv4/tcp_fwmark_accept")
+            check("a container with a network of its own has the kernel's usual settings there", o.strip() == "0", o[-200:])
         shutil.copy(f"{RUN}/person-net-probe.py", f"{root}/tmp/probe.py")
         os.chmod(f"{root}/tmp/probe.py", 0o644)
         rc, o = remote(f"exec g35box /usr/bin/python3 -I /tmp/probe.py ping {FAR4}")
@@ -863,7 +889,509 @@ def home():
     fact("its restrictions, in systemd's count", sh(f"systemd-analyze security --no-pager {relay(A)} | tail -1")[1])
 
 
+# Another subnet than G41's: both parts may run in one machine.
+REACH4, REACH6, DEVICE4, DEVICE6 = "192.168.42.1", "fd42::1", "192.168.42.50", "fd42::50"
+DEVICE_TOO, DEVICE6_TOO = "192.168.42.51", "fd42::51"
+# A routed address beyond the home network, and a network that is no cable or
+# Wi-Fi (a pair of virtual cards, as a VPN's interface is one of a program's).
+BEYOND, VPN, OVER_VPN = "203.0.113.9", "10.66.0.1", "10.66.0.2"
+OTHER = "org.rouge.Other"
+SERVE = """
+import os, select, socket, sys, threading, time
+s = socket.socket(socket.AF_INET6)
+s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+s.bind(("::", int(sys.argv[1])))
+if sys.argv[2] == "full":
+    # Never takes a connection: its queue is soon full.
+    s.listen(0)
+    time.sleep(600)
+s.listen()
+def talk(c, who):
+    try:
+        c.sendall((sys.argv[2] + " " + who + chr(10)).encode())
+        while True:
+            d = c.recv(65536)
+            if not d:
+                c.close()
+                return
+            c.sendall(d)
+    except OSError:
+        pass
+quit = sys.argv[3] if len(sys.argv) > 3 else ""
+while True:
+    if quit:
+        if os.path.exists(quit):
+            s.close()
+            time.sleep(600)
+        if not select.select([s], [], [], 0.02)[0]:
+            continue
+    c, who = s.accept()
+    threading.Thread(target=talk, args=(c, who[0].removeprefix("::ffff:")), daemon=True).start()
+"""
+DIAL = """
+import socket, sys, time
+try:
+    c = socket.create_connection((sys.argv[1], int(sys.argv[2])), 3, (sys.argv[3], 0) if sys.argv[3] else None)
+    c.settimeout(3)
+    said = c.makefile().readline().strip()
+except OSError as e:
+    said = ""
+print(said or "refused", flush=True)
+if said and len(sys.argv) > 4:
+    began = time.time()
+    try:
+        while time.time() - began < 120:
+            c.sendall(b"x")
+            if not c.recv(1):
+                break
+            time.sleep(0.2)
+    except OSError:
+        pass
+    print("ended", time.time(), flush=True)
+"""
+# Opens COUNT connections and keeps them, saying how many were answered.
+HOLD = """
+import socket, sys, time
+kept, answered = [], 0
+for _ in range(int(sys.argv[3])):
+    try:
+        c = socket.create_connection((sys.argv[1], int(sys.argv[2])), 3, (sys.argv[4], 0))
+        kept.append(c)
+        if c.makefile().readline():
+            answered += 1
+    except OSError:
+        pass
+print("answered", answered, flush=True)
+time.sleep(120)
+"""
+# Sends much and reads it all back; or (`stall`) sends and never reads.
+PUMP = """
+import hashlib, socket, sys, threading, time
+c = socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)
+c.settimeout(60)
+while c.recv(1) != bytes([10]):
+    pass
+much = bytes(range(251)) * (int(sys.argv[3]) * 4096)
+def say():
+    c.sendall(much)
+    c.shutdown(socket.SHUT_WR)
+if sys.argv[4:] == ["stall"]:
+    c.settimeout(None)
+    threading.Thread(target=say, daemon=True).start()
+    time.sleep(120)
+    sys.exit()
+threading.Thread(target=say).start()
+heard = hashlib.sha256()
+while True:
+    d = c.recv(65536)
+    if not d:
+        break
+    heard.update(d)
+print("whole" if heard.digest() == hashlib.sha256(much).digest() else "not whole", flush=True)
+"""
+# How long a connection that is not taken inside stays open for the device.
+WAIT = """
+import socket, sys, time
+began = time.time()
+try:
+    c = socket.create_connection((sys.argv[1], int(sys.argv[2])), 10)
+    c.settimeout(10)
+    c.recv(1)
+except OSError:
+    pass
+print(time.time() - began, time.time(), flush=True)
+"""
+# A second server, not an app with a yes: once the file is there it takes the
+# port, and writes down whoever it gets.
+TAKE = """
+import os, socket, sys, time
+while not os.path.exists(sys.argv[2]):
+    time.sleep(0.01)
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+s.bind(("0.0.0.0", int(sys.argv[1])))
+s.listen()
+while True:
+    c, who = s.accept()
+    with open(sys.argv[3], "a") as f:
+        f.write(who[0] + chr(10))
+"""
+# A connection out from a port of one's own choosing.
+OUT = """
+import socket, sys
+s = socket.socket(socket.AF_INET6 if ":" in sys.argv[1] else socket.AF_INET)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+s.bind(("", int(sys.argv[3])))
+s.settimeout(3)
+try:
+    s.connect((sys.argv[1], int(sys.argv[2])))
+    print("out")
+except OSError as e:
+    print(e)
+"""
+SAVE = """
+import json, socket, sys
+def call(method, **parameters):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect("/run/rouge-answers/answers")
+    s.sendall(json.dumps({"method": "com.rougeos.Answers." + method, "parameters": parameters}).encode() + bytes(1))
+    got = b""
+    while not got.endswith(bytes(1)):
+        more = s.recv(65536)
+        if not more:
+            break
+        got += more
+    return json.loads(got[:-1])
+app, what = sys.argv[1:]
+revision = call("Read", app=app)["parameters"]["revision"]
+print(call("Save", app=app, origin="settings", revision=revision, answers=[{"word": "reached", "yes": what == "yes"}]))
+"""
+
+
+def say(user, app, what):
+    rc, o = managed(user, f"/usr/bin/python3 -I {RUN}/save.py {app} {what}")
+    check(f"{user}: {what} for {app} is kept", rc == 0 and "error" not in o, o[-300:])
+
+
+def dial(address, port, source="", netns="t2334"):
+    """What the other device hears: whom it reached and as whom it was seen, or `refused`."""
+    where = f"ip netns exec {netns} " if netns else ""
+    return sh(f"{where}/usr/bin/python3 -I {RUN}/dial.py {address} {port} '{source}'")[1].strip()
+
+
+def service(user, what="ActiveState"):
+    return sh(f"{person(user)} systemctl --user show -P {what} rouge-person-reached.service")[1]
+
+
+def inside(user, cmd):
+    """CMD as the person, in their network."""
+    return sh(f"{person(user)} /usr/libexec/rouge-person-net/enter {cmd}")[1]
+
+
+def marks(user):
+    """The rules and the settings that lead what is marked back."""
+    rules = inside(user, "ip rule; " + f"{person(user)} /usr/libexec/rouge-person-net/enter ip -6 rule")
+    said = inside(user, "cat /proc/sys/net/ipv4/tcp_fwmark_accept /proc/sys/net/ipv4/fwmark_reflect /proc/sys/net/ipv6/fwmark_reflect")
+    return [l for l in rules.splitlines() if "4545" in l or "sport" in l], said.split()
+
+
+def on_computer(words):
+    return sh(f"ss -Htn {words}")[1]
+
+
+def serve(user, unit, port, name, more=""):
+    with open(f"{data(user)}/serve.py", "w") as f:
+        f.write(SERVE)
+    os.chmod(f"{data(user)}/serve.py", 0o644)
+    sh(f"{person(user)} systemd-run --user --quiet --collect --unit={unit} -- /usr/bin/flatpak run --share=network "
+       f"--command=python3 {APP} {data(user)}/serve.py {port} {name} {more}")
+
+
+def other(port):
+    """A second app of A's: a program in the network, in a scope as Flatpak names an app's."""
+    sh(f"{person(A)} systemd-run --user --quiet --collect --scope --slice=app.slice --unit=app-flatpak-{OTHER}-1 -- "
+       f"/usr/libexec/rouge-person-net/enter /usr/bin/python3 -I {RUN}/serve.py {port} other >/dev/null 2>&1 &")
+
+
+def listens(user, port):
+    return wait(lambda: f":{port} " in sh(f"{person(user)} /usr/libexec/rouge-person-net/enter ss -Hltn")[1], 30)
+
+
+def reached():
+    """T2334: another device at home reaches a server in an app after the person's yes, and not before."""
+    # What an earlier run may have left, when it ended early or what it tried was at fault.
+    # The home part's device holds its network, and with it the other card.
+    # Two commands: in one, pkill would find and end the shell that runs it.
+    sh(f"pkill -f {RUN}/dial.py")
+    sh("systemctl stop t2334-wire t2334-far g41-device g41-here")
+    for user in (A, B):
+        sh(f"{person(user)} systemctl --user stop rouge-person-reached.service t2334-a t2334-b app-flatpak-{OTHER}-1.scope")
+        managed(user, f"/usr/bin/flatpak kill {APP}")
+    sh("ip netns del g41 2>/dev/null; ip netns del t2334 2>/dev/null; ip netns del t2334v 2>/dev/null; ip link del t2334a 2>/dev/null")
+    time.sleep(2)
+    cable, far = card(CABLE), card(FAR_END)
+    for name, text in (("serve.py", SERVE), ("dial.py", DIAL), ("save.py", SAVE), ("hold.py", HOLD), ("pump.py", PUMP),
+                       ("wait.py", WAIT), ("take.py", TAKE), ("out.py", OUT)):
+        with open(f"{RUN}/{name}", "w") as f:
+            f.write(text)
+        os.chmod(f"{RUN}/{name}", 0o644)
+    sh(f"ip netns add t2334; ip link set {far} netns t2334; ip -n t2334 link set lo up; ip -n t2334 link set {far} up")
+    sh(f"ip -n t2334 addr add {DEVICE4}/24 dev {far}; ip -n t2334 addr add {DEVICE6}/64 dev {far} nodad; "
+       f"ip -n t2334 addr add {BEYOND}/32 dev {far}; ip -n t2334 addr add {DEVICE_TOO}/24 dev {far}; "
+       f"ip -n t2334 addr add {DEVICE6_TOO}/64 dev {far} nodad")
+    sh(f"ip link set {cable} up; ip addr replace {REACH4}/24 dev {cable}; ip addr replace {REACH6}/64 dev {cable} nodad; "
+       f"ip route replace {BEYOND}/32 dev {cable}")
+    sh(f"ip -n t2334 route replace default via {REACH4}")
+    sh(f"ip netns add t2334v; ip link add t2334a type veth peer name t2334b; ip link set t2334b netns t2334v; "
+       f"ip addr add {VPN}/24 dev t2334a; ip link set t2334a up; ip -n t2334v addr add {OVER_VPN}/24 dev t2334b; "
+       f"ip -n t2334v link set t2334b up")
+    time.sleep(3)
+    sh(f"systemd-run --quiet --collect --unit=t2334-wire -- /usr/bin/python3 -I -m http.server 7999 --bind {REACH4} --directory /var/empty")
+    there = lambda: sh(f"ip netns exec t2334 bash -c '</dev/tcp/{REACH4}/7999' 2>&1")
+    check("the device is on the wire", wait(lambda: there()[0] == 0, 10), there()[1])
+    # Not Forget: that would drop the yes for the files too, which setup gave, and
+    # the app's next start would wait for its question.
+    for user in (A, B):
+        for app in (APP, OTHER):
+            say(user, app, "no")
+
+    serve(A, "t2334-a", 6000, "first")
+    other(6001)
+    serve(B, "t2334-b", 6002, "bs")
+    up = [listens(A, 6000), listens(A, 6001), listens(B, 6002)]
+    check("three servers listen inside", all(up),
+          f"{up} {managed(A, '/usr/bin/journalctl --user -u t2334-a -o cat -n 5 --no-pager')[1][-200:]}")
+    time.sleep(2)
+    got = [dial(a, 6000) for a in (REACH4, REACH6)]
+    check("before the yes the app is not reached", got == ["refused"] * 2, got)
+    check("and nothing runs for it", [service(u) for u in (A, B)] == ["inactive"] * 2, [service(u) for u in (A, B)])
+    check("nor is anything set in the network", marks(A) == ([], ["0", "0", "0"]), marks(A))
+
+    say(A, APP, "yes")
+    wait(lambda: dial(REACH4, 6000) != "refused", 20)
+    got = [dial(REACH4, 6000, DEVICE4), dial(REACH6, 6000, DEVICE6)]
+    check("after the yes it is answered, over IPv4", got[0].startswith("first "), got)
+    check("and over IPv6", got[1].startswith("first "), got)
+    check("the app sees the other device's IPv4 address", got[0] == f"first {DEVICE4}", got)
+    check("the app sees the other device's IPv6 address", got[1] == f"first {DEVICE6}", got)
+    got = [dial(a, 6001) for a in (REACH4, REACH6)]
+    check("a second app of the same person is not reached by it", got == ["refused"] * 2, got)
+    got = [dial(a, 6002) for a in (REACH4, REACH6)]
+    check("nor a second person's app", got == ["refused"] * 2, got)
+    got = dial(REACH4, 6000, BEYOND)
+    check("nor the first from beyond the home network", got == "refused", got)
+    got = dial(VPN, 6000, netns="t2334v")
+    check("nor over a network that is no cable or Wi-Fi", got == "refused", got)
+    got = dial(REACH4, 6000, netns="")
+    check("nor from this computer", got == "refused", got)
+
+    # An address that the cable gets after a port is offered there is of that
+    # network too.
+    here, there_too = "10.99.40.1", "10.99.40.2"
+    sh(f"ip -n t2334 addr add {there_too}/24 dev {far}")
+    sh(f"ip addr add {here}/24 dev {cable}")
+    got = wait(lambda: dial(REACH4, 6000, there_too) == f"first {there_too}", 10)
+    check("a subnet that the home network gets later is at home at every address", got, dial(REACH4, 6000, there_too))
+    sh(f"ip addr del {here}/24 dev {cable}; ip -n t2334 addr del {there_too}/24 dev {far}")
+
+    set_up = marks(A)
+    check("one rule for each family leads what is marked back, whatever its port",
+          len(set_up[0]) == 2 and all("fwmark 0x4545 lookup 4545" in r for r in set_up[0]) and set_up[1] == ["1"] * 3, set_up)
+    sh("systemd-run --quiet --collect --unit=t2334-far -p NetworkNamespacePath=/run/netns/t2334 -- "
+       "/usr/bin/python3 -I -m http.server 7998 --bind :: --directory /var/empty")
+    time.sleep(2)
+    got = [inside(A, f"/usr/bin/python3 -I {RUN}/out.py {a} 7998 6000") for a in (DEVICE4, DEVICE6)]
+    check("a connection out from a port that is offered goes out as before", got == ["out"] * 2, got)
+    rc, o = managed(A, f"/usr/bin/flatpak run --share=network --command=python3 {APP} -c 'import socket; "
+                       f"socket.socket().setsockopt(socket.SOL_SOCKET, 36, 0x4545)'")
+    check("a sandbox cannot put our mark on a socket", rc != 0 and "PermissionError" in o, o[-200:])
+    sh(f"{person(A)} systemctl --user restart rouge-person-reached.service")
+    check("a second start sets nothing differently", wait(lambda: dial(REACH4, 6000) != "refused", 20) and marks(A) == set_up, marks(A))
+
+    pid = service(A, "MainPID")
+    sh(f"pkill -KILL -P {pid}")
+    back = wait(lambda: service(A, "MainPID") not in (pid, "0") and dial(REACH4, 6000) == f"first {DEVICE4}", 20)
+    check("when the child inside is gone the service starts again", back, f"{pid} {service(A, 'MainPID')} {dial(REACH4, 6000)}")
+
+    bound = " ".join(line.split()[3] for line in sh("ss -Hltn 'sport = :6000'")[1].splitlines())
+    check("it listens on the computer's addresses at home, not on all",
+          f"{REACH4}%" in bound and f"[{REACH6}]" in bound and "0.0.0.0" not in bound and "[::]" not in bound, bound)
+    rc, o = sh("/usr/bin/python3 -I -c \"import socket; a = socket.socket(); a.bind(('127.0.0.1', 6000)); "
+               "b = socket.socket(socket.AF_INET6); b.bind(('::1', 6000))\"")
+    check("a program of the computer's still gets the port on the loopback", rc == 0, o[-200:])
+
+    def hold(count):
+        out = f"{RUN}/held"
+        sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/hold.py {REACH4} 6000 {count} {DEVICE4} >{out} 2>&1 &")
+        wait(lambda: "answered" in open(out).read(), 60)
+        return open(out).read().strip()
+
+    said = hold(32)
+    check("one device holds as many connections as its share", said == "answered 32", said)
+    pid = sh(f"{person(A)} systemctl --user show -P MainPID rouge-person-reached.service")[1]
+    threads = sh(f"grep Threads /proc/{pid}/status")[1].split()[-1]
+    check("one thread passes them all", threads == "1", threads)
+    child = sh(f"pgrep -P {pid}")[1].split()
+    files = sh(f"ls -l /proc/{child[0] if child else 0}/fd | tail -n +2")[1].splitlines()
+    check("the child inside holds no file it does not need", len(files) == 4, files)
+    kept = on_computer("-o state established 'sport = :6000'").splitlines()
+    check("a device that says nothing is asked within a minute",
+          len(kept) == 32 and all(re.search(r"keepalive,(\d+sec|1min)", k) for k in kept), kept[:2])
+    got = dial(REACH4, 6000, DEVICE4)
+    check("and no more", got == "refused", got)
+    got = dial(REACH4, 6000, DEVICE_TOO)
+    check("while another device is answered", got == f"first {DEVICE_TOO}", got)
+    sh(f"pkill -f {RUN}/hold.py")
+    time.sleep(3)
+
+    out = f"{RUN}/held6"
+    sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/hold.py {REACH6} 6000 32 {DEVICE6} >{out} 2>&1 &")
+    wait(lambda: "answered" in open(out).read(), 60)
+    got = dial(REACH6, 6000, DEVICE6_TOO)
+    check("another IPv6 address of the same /64 is the same device", open(out).read().strip() == "answered 32" and got == "refused",
+          f"{open(out).read().strip()} {got}")
+    sh(f"pkill -f {RUN}/hold.py")
+    time.sleep(3)
+
+    pump = f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/pump.py"
+    got = sh(f"{pump} {REACH4} 6000 32")[1]
+    check("32 MiB go there and come back whole", got == "whole", got[-200:])
+    sh(f"{pump} {REACH4} 6000 32 stall >/dev/null 2>&1 &")
+    time.sleep(1)
+    got = sh(f"{pump} {REACH6} 6000 4", 30)[1]
+    check("a device that reads nothing holds up no other connection", got == "whole", got[-200:])
+    sh(f"pkill -f {RUN}/pump.py")
+
+    # An address that the person's network has is no device's.
+    theirs = net(A)
+    server = next((p for p in sh(f"pgrep -u {uid(A)} -f 'serve.py 6000'")[1].split()
+                   if sh(f"readlink /proc/{p}/ns/net")[1] == theirs), "0")
+    sh(f"nsenter -t {server} -n ip addr add {DEVICE_TOO}/32 dev lo")
+    got = dial(REACH4, 6000, DEVICE_TOO)
+    sh(f"nsenter -t {server} -n ip addr del {DEVICE_TOO}/32 dev lo")
+    after = dial(REACH4, 6000, DEVICE_TOO)
+    check("an address that is one inside is taken for no device", got == "refused" and after == f"first {DEVICE_TOO}", f"{got} {after}")
+
+    # A port that changes hands between two looks.
+    other_scope = f"app-flatpak-{OTHER}-2"
+    takes = []
+    for turn in range(3):
+        flags = [f"{data(A)}/quit{turn}", f"{data(A)}/take{turn}", f"{data(A)}/got{turn}"]
+        port = 6010 + turn
+        serve(A, f"t2334-q{turn}", port, "going", flags[0])
+        sh(f"{person(A)} systemd-run --user --quiet --collect --scope --slice=app.slice --unit={other_scope}{turn} -- "
+           f"/usr/libexec/rouge-person-net/enter /usr/bin/python3 -I {RUN}/take.py {port} {flags[1]} {flags[2]} >/dev/null 2>&1 &")
+        offered = wait(lambda: dial(REACH4, port) == f"going {DEVICE4}", 30)
+        sh(f"touch {flags[0]}")
+        wait(lambda: f":{port} " not in inside(A, "ss -Hltn"), 5)
+        sh(f"touch {flags[1]}")
+        wait(lambda: f":{port} " in inside(A, "ss -Hltn"), 5)
+        dial(REACH4, port)
+        time.sleep(0.3)
+        takes.append((offered, os.path.exists(flags[2])))
+        sh(f"{person(A)} systemctl --user stop {other_scope}{turn}.scope t2334-q{turn}; pkill -f 'serve.py {port}'")
+    check("an app that takes a port between two looks gets no connection", takes == [(True, False)] * 3, takes)
+
+    serve(A, "t2334-full", 6003, "full")
+    check("an app that takes no connection listens", listens(A, 6003))
+    time.sleep(2)
+    sh(f"for i in $(seq 8); do ip netns exec t2334 /usr/bin/python3 -I {RUN}/dial.py {REACH4} 6003 {DEVICE_TOO} >/dev/null 2>&1 & done")
+    time.sleep(0.5)
+    began = time.time()
+    got = dial(REACH4, 6000)
+    took = time.time() - began
+    check("an app that takes no connection holds up no other", got == f"first {DEVICE4}" and took < 1, f"{got} {took:.1f} s")
+    time.sleep(5)
+    say(A, APP, "yes")
+    # Another app's yes stays, so that the service goes on.
+    say(A, OTHER, "yes")
+    out = f"{RUN}/waited"
+    sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/wait.py {REACH4} 6003 >{out} 2>&1 &")
+    time.sleep(0.2)
+    say(A, APP, "no")
+    wait(lambda: open(out).read().strip(), 15)
+    said = open(out).read().split()
+    check("turned off, a connection being made is ended too", said and float(said[0]) < 2.5, said)
+    say(A, OTHER, "no")
+    say(A, APP, "yes")
+    wait(lambda: dial(REACH4, 6000) != "refused", 20)
+    sh(f"{person(A)} systemctl --user stop t2334-full")
+    # Its sandbox is in a scope of its own: the process in it is ended by name.
+    sh("pkill -f 'serve.py 6003'")
+    time.sleep(3)
+
+    long = f"{RUN}/long"
+    sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/dial.py {REACH4} 6000 '' stay >{long} 2>&1 &")
+    wait(lambda: "first" in open(long).read(), 10)
+    time.sleep(2)
+    check("a connection stays open", "ended" not in open(long).read(), open(long).read())
+    gone = f"{RUN}/gone"
+    sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/dial.py {REACH4} 6000 '' stay >{gone} 2>&1 &")
+    wait(lambda: "first" in open(gone).read(), 10)
+    there4 = lambda: on_computer(f"state established 'src {REACH4} and sport = :6000'").splitlines()
+    before = len(there4())
+    sh(f"ip addr del {REACH4}/24 dev {cable}")
+    ended = wait(lambda: not there4(), 5)
+    sh(f"ip addr replace {REACH4}/24 dev {cable}; ip route replace {BEYOND}/32 dev {cable}")
+    check("when the home address it came to is gone, its connections end", before == 2 and ended, f"{before} {there4()}")
+    sh(f"pkill -f '{RUN}/dial.py {REACH4} 6000 .*stay'")
+    time.sleep(3)
+    sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/dial.py {REACH4} 6000 '' stay >{long} 2>&1 &")
+    wait(lambda: "first" in open(long).read(), 10)
+    time.sleep(2)
+
+    no = time.time()
+    say(A, APP, "no")
+    ended = wait(lambda: "ended" in open(long).read(), 10)
+    check("turned off, the open connection ends at once", ended and float(open(long).read().split()[-1]) - no < 5, open(long).read())
+    got = [dial(a, 6000) for a in (REACH4, REACH6)]
+    check("and the app is refused again", got == ["refused"] * 2, got)
+    check("and nothing runs for it again", wait(lambda: service(A) == "inactive", 10), service(A))
+    check("and what leads back stays as it was, saying nothing of any app", marks(A) == set_up, marks(A))
+
+    # The same port taken by another app, and held by both.
+    say(A, APP, "yes")
+    wait(lambda: dial(REACH4, 6000) != "refused", 20)
+    sh(f"{person(A)} systemctl --user stop app-flatpak-{OTHER}-1.scope")
+    other(6000)
+    time.sleep(3)
+    got = [dial(REACH4, 6000) for _ in range(6)]
+    check("a port that two apps hold, one without a yes, is not offered", got == ["refused"] * 6, got)
+    # Its sandbox is in a scope of its own, which the unit's end does not reach.
+    managed(A, f"/usr/bin/flatpak kill {APP}")
+    held = lambda: sh(f"{person(A)} /usr/libexec/rouge-person-net/enter ss -Hltn 'sport = :6000' | wc -l")[1]
+    check("the other app alone listens on the port", wait(lambda: held() == "1", 15), held())
+    time.sleep(2)
+    got = dial(REACH4, 6000)
+    check("an app that takes the port of one with a yes is not reached", got == "refused", got)
+
+    # What would have shown the two that were refused, if they had not been.
+    say(B, APP, "yes")
+    wait(lambda: dial(REACH4, 6002) != "refused", 20)
+    got = dial(REACH4, 6002)
+    check("the second person's app is reached after their own yes", got == f"bs {DEVICE4}", got)
+    say(A, OTHER, "yes")
+    wait(lambda: dial(REACH4, 6000) != "refused", 20)
+    got = dial(REACH4, 6000)
+    check("the second app is reached after a yes of its own", got == f"other {DEVICE4}", got)
+
+    # The second person's holder is away for a while: what passes goes on at its pace.
+    sh(f"{person(B)} systemctl --user stop rouge-person-net.socket rouge-person-net.service")
+    time.sleep(2)
+    began = time.time()
+    got = sh(f"ip netns exec t2334 /usr/bin/python3 -I {RUN}/pump.py {REACH4} 6002 4", 120)[1]
+    took = time.time() - began
+    check("while the holder is away connections pass as fast as before", got == "whole" and took < 15, f"{got[-200:]} {took:.1f} s")
+    sh(f"{person(B)} systemctl --user start rouge-person-net.socket rouge-person-net.service")
+
+    # Nothing has been started in app.slice yet, as right after signing in.
+    managed(B, f"/usr/bin/flatpak kill {APP}")
+    sh(f"{person(B)} systemctl --user stop rouge-person-reached.service app.slice")
+    sh(f"{person(B)} systemctl --user start rouge-person-reached.service")
+    time.sleep(3)
+    said = [service(B), service(B, "NRestarts"), service(B, "Result")]
+    check("it starts before anything is in app.slice", said == ["active", "0", "success"], said)
+    # The person's bus went with the slice.
+    sh(f"systemctl restart user@{uid(B)}.service")
+    time.sleep(3)
+
+    fact("the units' lines", sh("journalctl -b -o cat --no-pager -t rouge-person-net | grep -v '^$' | tail -12")[1][-900:])
+    for user in (A, B):
+        for app in (APP, OTHER):
+            say(user, app, "no")
+    for user in (A, B):
+        managed(user, f"/usr/bin/flatpak kill {APP}")
+    sh(f"{person(A)} systemctl --user stop app-flatpak-{OTHER}-1.scope")
+    sh("systemctl stop t2334-wire t2334-far")
+    sh(f"pkill -f {RUN}/dial.py")
+    sh(f"ip netns del t2334; ip netns del t2334v; ip link del t2334a; ip addr flush dev {cable}; rm -f {long}")
+
+
 if __name__ == "__main__":
     part = sys.argv[1]
-    {"setup": setup, "look": look, "broken": broken, "containers": containers, "ipv6": ipv6, "home": home}[part]()
+    {"setup": setup, "look": look, "broken": broken, "containers": containers, "ipv6": ipv6, "home": home, "reached": reached}[part]()
     print(f"end {part}", flush=True)

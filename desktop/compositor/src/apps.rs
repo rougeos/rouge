@@ -247,6 +247,8 @@ pub enum Asker {
     Dock,
     /// The menu under the app's name in the bar.
     Bar,
+    /// The offer to start an app again once it is linked to a development environment.
+    Link,
 }
 
 #[derive(serde::Deserialize)]
@@ -466,6 +468,11 @@ impl Comp {
         let Which::App(package) = who else { return Some(who.clone()) };
         let part = self.part_of(w, package).map(Which::App);
         Some(part.filter(|part| !of.values().any(|other| other == part)).unwrap_or_else(|| who.clone()))
+    }
+
+    /// What the piece is told a window as: its app, its part of a package, or its program.
+    pub fn shown_who(&self, w: &Window) -> Option<Which> {
+        self.shown_as(w, &self.seen().of)
     }
 
     /// Who each connected program with a window is (switcher.rs).
@@ -936,6 +943,7 @@ mod tests {
         assert_eq!(said(r#"{"apps":"end","program":3}"#), Some(Say::End(3)));
         assert_eq!(said(r#"{"apps":"quit","by":"disk","ids":["org.example.Film"]}"#), Some(Say::Quit(Asker::Disk, vec![FILM.into()])));
         assert_eq!(said(r#"{"apps":"quit","by":"dock","ids":[]}"#), Some(Say::Quit(Asker::Dock, Vec::new())));
+        assert_eq!(said(r#"{"apps":"quit","by":"link","ids":[]}"#), Some(Say::Quit(Asker::Link, Vec::new())));
         let many = |n: usize| format!(r#"{{"apps":"quit","by":"disk","ids":[{}]}}"#, vec![r#""a""#; n].join(","));
         assert!(said(&many(QUIT)).is_some() && said(&many(QUIT + 1)).is_none());
         for bad in [

@@ -95,6 +95,11 @@ the framework (T935) is not needed.
 Every app runs in a unit named after it. The manager says when a unit starts, that it is still starting,
 and how it ended **(S)**.
 
+- **For a Flatpak "started" is more than the unit being up** (T2649). Its unit runs `flatpak run`, which may wait
+  for the person's answer about what the app may do. The start is `starting` until the sandbox's scope is there,
+  and is in neither `apps.running` nor `apps.copies` before
+  ([how it is told](../../../desktop/system/README.md#units)). The dock and the menus go by the compositor, and
+  show the launch as before.
 - **It says so before it removes the unit,** also for the ones we make for a start, which go the moment they
   fail. A crash and a status are told apart. Tried on the image.
 - **Only to who listens at that moment,** on a connection that stays open. So the desktop's one program
@@ -103,7 +108,7 @@ and how it ended **(S)**.
 | It ended by | Said |
 | --- | --- |
 | a signal other than a normal stop, a crash, the memory killer, after it had a window | quit unexpectedly |
-| any of these, or a status, 0 too, with no window shown in a start that a launch asked for | could not open |
+| any of these, or a status that is not 0, with no window shown in a start that a launch asked for | could not open, and a dialog says so ([below](#an-app-that-does-not-open-is-said-in-a-dialog-t2794)) |
 | a status after it had a window | nothing: many programs end with one that is not 0 when all is well |
 | SIGTERM, a stop that was asked for, the session's end | nothing |
 
@@ -138,6 +143,40 @@ the same table later.
   ([README](../../packages/system/README.md#appsruns-and-forcequit)): each start of an app that is not over, and
   each that ended by itself, by a fault or with a status. The hook says what it means, since only it knows both
   whether a launch asked for the start and whether a window came.
+
+## An app that does not open is said in a dialog (T2794)
+
+A dock mark alone leaves a person wondering whether to wait or press again. So where the person opened an app
+and it ended with a fault (a signal, or a status that is not 0) before it showed any window, a dialog in the
+middle of the screen says it, with the app's installed name and two buttons, **Close** and **Try Again**.
+Try Again opens the app alone: how a start ended says nothing of what it was given to open. The owner chose this
+over a notice (2026-12-30); "Details" is left out of the first version.
+
+| It is said | It is not |
+| --- | --- |
+| a fault or a status that is not 0, with no window of this start ever shown, and a launch asked for it | a status of 0, and then the app has no mark either |
+| also where it worked for minutes first, up to 10 minutes from its start; a question of the system that held the start does not count | after 10 minutes: what ran was working out of sight |
+| | a start that hands over to a copy that ran before it |
+| | an end that somebody asked for (Quit, Force Quit, a sign-out, a restart), which the service manager never tells |
+| | an app that had a window: a fault is "quit unexpectedly", as before |
+| | a start that no press asked for; a fault is still a notice |
+| | a question of its first start that the person closed, or that could not be asked (the mark says that) |
+
+- **One end, one telling.** The notices get the ends from the same place that decides the dialog
+  (`joinAppStates.ts`), so no notice says an end that the dialog has. A fault that nobody asked for is given to
+  them a second late, so that a launch told after its end is still the dialog's.
+- **One at a time, one for an app, the newest.** It is put as the system's other questions are
+  (`startFailFlow.ts`): it takes no keyboard by itself (Control-Command-N goes to it), it is not drawn behind
+  the lock, a press counts only half a second after it is in sight, and it waits for the question of an app's
+  permissions, of a disk and of a link. Answering it takes the dock's mark away.
+- **One telling from the launcher too.** The launcher's "could not be opened" is for an app that was never
+  started. One that had started and closed before it was loaded is answered "failed" as well: the launcher
+  then leaves it to the dialog. A program that could not begin (the service manager's statuses 200 to 243)
+  has no dialog and no notice.
+- **Not covered.** A start that only has a scope (one that Flatpak's portal started) has no status, so nothing
+  is said of it. A window is told under the app of its unit; an app installed outside `/usr` and outside a
+  sandbox has windows that the compositor names by no app, which count only where they are the start's own
+  process's.
 
 ## Times
 
@@ -253,18 +292,20 @@ How a unit is ended:
 It gives no program a new power: any program of the person's outside a sandbox can ask the manager this,
 and none inside one can. "Quit unexpectedly" does not follow, since the desktop knows that it asked.
 
-## Until there is a dock
+## The menu bar
 
-The menu bar shows it, in two places:
+As the owner settled it in three rounds (2026-12-26 to 2026-12-31). Only an app that does not answer is said there; the
+other states are the dock's.
 
-- **The app in front does not answer:** its name says so, and a press on it offers Force Quit. The name
-  takes no press today.
-- **An app with no window in front** that has been opening for 1 s, takes long, does not answer (Files, with no
-  window open), or quit unexpectedly: an item of its own beside the status items, where its coming and going
-  moves nothing. It has the app's icon and the state in words, and the same menu. With several, one item, and
-  the menu has a row for each.
-
-When the dock comes, the second goes. The look of both is a design round, in T780 or beside it.
+- **The app in front does not answer:** its name and its menus are gray and take no press, and a menu of theirs that was
+  open closes. No words. They come back as soon as it answers. ("We can just gray out the menus or something".)
+- **One button for all apps that do not answer,** before what stands at the bar's end, so that nothing else moves as it
+  comes and goes: their icons side by side, the one in front first. ("Two icons side by side, one button with a dropdown
+  with sections. The app in front also has an icon.") Its menu has a section for each: "Photos is not answering" and
+  Force Quit, which ends it at once. While the menu is open nothing in it changes its place: an app that answers again
+  or ends keeps its section, with Force Quit disabled.
+- A press on the name or a menu's title of the app in front has it asked whether it answers.
+- An app that quit by a fault is a notification (desktop/apps/shell-notices).
 
 ## How it is built
 
@@ -278,8 +319,7 @@ Each step has its checks, and each check is seen to fail once.
    it lands.
 3. **`@rouge-kit/system`, built:** how units start and end, and `forceQuit(start)`, one function by the id of a start,
    for the Task Manager too. And the app's id in the token of a launch, which needs a line in the renderer.
-4. **The desktop's program:** the hook that joins them, built (`@rouge-kit/shell-app-states`), and the bar's two places. From here an app of ours
-   that hangs before its window can be seen and ended, which is what the task asks for.
+4. **The desktop's program:** the hook that joins them (`@rouge-kit/shell-app-states`) and the menu bar's part, built.
 5. **The dock** reads the same hook (T780), built: all five states. An app that ended has a red mark at its
    icon's corner; a press on the icon opens it again.
 

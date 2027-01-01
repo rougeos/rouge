@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T16:34Z
+updated: 2026-12-31T04:34Z
+blocked: Waits for the desktop's words for the question and the switch in Settings.
 parent: T2143
 ---
 
@@ -22,7 +23,7 @@ With UDP, which many games use, an app that waits looks like one that only sends
 ## Done when
 
 - [x] Tried with ten common apps which of them listen everywhere, so that it is known how often a person would be asked
-- [ ] On an image, a second device reaches the app after the yes and not before
+- [x] On an image, a second device reaches the app after the yes and not before
 - [ ] Kit has the question's words, and Settings the switch
 
 ## Log
@@ -46,3 +47,17 @@ With UDP, which many games use, an app that waits looks like one that only sends
 - 2026-12-29T15:55Z The outside readings are in. Review points are being repaired; the piece goes into an image after that.
 - 2026-12-29T15:56Z Second round of the first part started: review points being judged and repaired, checked locally.
 - 2026-12-29T16:34Z Review points repaired on the work branch; unit tests pass (39). The local check in a virtual machine is next.
+- 2026-12-29T18:15Z Review points repaired and committed on the local work branch; unit tests and the whole guest part pass in a local virtual machine. A further run on the newer image is only a confirmation and is not waited for; the report follows within a few minutes.
+- 2026-12-29T18:16Z The review points of the first reading are repaired and tried in a virtual machine. A second outside reading follows, because much was rewritten; then image 30.
+- 2026-12-29T18:17Z A second reading is under way.
+- 2026-12-29T18:56Z Review points are being repaired.
+- 2026-12-29T18:56Z The second outside reading is judged, and its review points are repaired. The coordinator has read the service whole and accepts it.
+  - Another device at home reaches an app only after the person's yes for that app. Taking the yes back ends what is open at once.
+  - A server that waits for data before it takes a connection, or that writes and closes at once, is not reached: who took the connection could not be told.
+  - In image 30, which follows image 29.
+- 2026-12-29T20:36Z Nobody is at work on it now: it is finished as far as it can be without an image. It waits for image 30, which is run once image 29 is on main; the two open points are read there.
+- 2026-12-29T21:36Z blocked: Built and read; in image 30, which goes out after image 29.
+- 2026-12-30T04:22Z checked: On an image, a second device reaches the app after the yes and not before
+- 2026-12-30T04:22Z On main with image 30: a second device reaches the app after the yes and not before, shown in the full run. Left: the desktop's question and the switch in Settings.
+- 2026-12-30T07:04Z On the test PC with image 30. Left: Kit's half, the words of the question and the switch in Settings.
+- 2026-12-31T04:34Z blocked: Waits for the desktop's words for the question and the switch in Settings.

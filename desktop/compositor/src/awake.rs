@@ -35,7 +35,7 @@ use std::{
     io::Read,
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::{ffi::OsStringExt, net::UnixStream},
+        unix::net::UnixStream,
     },
     path::PathBuf,
     sync::atomic::Ordering,
@@ -59,6 +59,7 @@ use smithay::{
 
 use crate::{
     lock::since_boot,
+    sandbox::App,
     state::{ClientState, Comp},
 };
 
@@ -108,13 +109,15 @@ pub struct Places {
     pub entries: PathBuf,
     /// The control group every program that connects is taken to be in.
     pub group: Option<String>,
-    /// Where the control groups are.
-    pub cgroups: PathBuf,
+    /// Where the person's service manager keeps the id of each start (`start_of`).
+    pub starts: PathBuf,
 }
 
 impl Default for Places {
     fn default() -> Self {
-        Places { entries: "/usr/share/applications".into(), group: None, cgroups: "/sys/fs/cgroup".into() }
+        // (Without the folder, which main.rs asks for, no start is known.)
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_default();
+        Places { entries: "/usr/share/applications".into(), group: None, starts: runtime.join("systemd/units") }
     }
 }
 
@@ -262,18 +265,32 @@ pub fn app_by_unit(group: &str, places: &Places) -> Option<String> {
     app_of_group(group).filter(|id| places.entries.join(format!("{id}.desktop")).is_file())
 }
 
-/// The service manager's id of the start of the unit that the control group `group` is, or is in, 32
-/// hex digits: what it writes on the unit's folder. None where it wrote none.
-pub fn start_of(group: &str, places: &Places) -> Option<String> {
-    // A program may run in a group below its unit, which has no id of its own.
-    let folder = crate::paused::unit_of(group).map_or(group, |unit| &group[..unit.as_ptr() as usize - group.as_ptr() as usize + unit.len()]);
-    let path = places.cgroups.join(folder.trim_start_matches('/'));
-    let path = std::ffi::CString::new(path.into_os_string().into_vec()).ok()?;
-    let mut id = [0u8; 33];
-    // SAFETY: two C strings and a buffer of the length given.
-    let n = unsafe { libc::getxattr(path.as_ptr(), c"user.invocation_id".as_ptr(), id.as_mut_ptr().cast(), id.len()) };
-    let id = std::str::from_utf8(id.get(..usize::try_from(n).ok()?)?).ok()?;
-    (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| id.to_string())
+/// Which copy of an app a connection is of, as the unit of that copy: the one place that says so. It is
+/// `unit`, which the connection came from (paused.rs, `unit_of`), but for the X server of an app of X11
+/// (os/docs/x11-apps.md), which draws the app's windows from a unit of its own: then it is the app's
+/// scope, `app-flatpak-K.scope`. Only for one that came through Flatpak's security context of that very
+/// start and runs in its server's unit, `rouge-x11@K.service` (or `rouge-x11-nocard@`), K being the app's
+/// id and the instance, escaped as Flatpak does. Nothing that a window says of itself counts.
+pub fn copy_unit(app: Option<&App>, unit: Option<&str>) -> Option<String> {
+    let unit = unit?;
+    let server_of = || {
+        let app = app.filter(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK))?;
+        let id = app.id.as_deref().filter(|id| is_app_id(id))?;
+        let instance = app.instance.as_deref().filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?;
+        // (Of an id, only `-` is escaped.)
+        let k = format!("{}-{instance}", id.replace('-', "\\x2d"));
+        let is_server = ["rouge-x11@", "rouge-x11-nocard@"].iter().any(|of| unit.strip_prefix(of).and_then(|rest| rest.strip_suffix(".service")) == Some(k.as_str()));
+        is_server.then(|| format!("app-flatpak-{k}.scope"))
+    };
+    Some(server_of().unwrap_or_else(|| unit.to_string()))
+}
+
+/// The service manager's id of the start of the unit `unit`, 32 hex digits. A person's own manager keeps
+/// it as a link beside its units, `invocation:UNIT`, for as long as the unit is started. (On the unit's
+/// control group only the system's manager writes it.) None: none that is started.
+pub fn start_of(unit: &str, places: &Places) -> Option<String> {
+    let id = std::fs::read_link(places.starts.join(format!("invocation:{unit}"))).ok()?.into_os_string().into_string().ok()?;
+    (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some(id)
 }
 
 /// The control group of who connects, whose number is `pid`, read when it does. The process is held
@@ -439,9 +456,10 @@ pub fn id_of(client: &ClientState) -> Option<&str> {
 }
 
 /// Whether the client is in Flatpak's sandbox and `id` is the one the sandbox gave. A unit's name
-/// says nothing here: a program in no sandbox may run in a unit of any name.
+/// says nothing here: a program in no sandbox may run in a unit of any name. An empty id is nobody's.
 pub fn is_flatpak_app(client: &ClientState, id: &str) -> bool {
-    client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
+    !id.is_empty()
+        && client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
 }
 
 impl Comp {
@@ -473,7 +491,7 @@ impl Comp {
     /// another session, nor with the screens dark (unused.rs) or all gone.
     /// Whatever the last frame showed then: there may be none after it.
     pub fn is_desktop_seen(&self) -> bool {
-        !(self.is_behind() || self.lock.is_shut() || self.unused.is_off() || self.screens.ids().all(|s| self.screens[s].is_dark))
+        !(self.is_behind() || self.desktop_is_covered() || self.unused.is_off() || self.screens.ids().all(|s| self.screens[s].is_dark))
     }
 
     /// Whether something on the screen keeps it on, looked at again: right
@@ -658,36 +676,60 @@ mod tests {
             assert!(!is_portal_unit(&format!("{MANAGER}/{other}")), "{other}");
         }
         assert!(!is_portal_unit("/system.slice/rouge-portal.service"));
+        // What stands below a development environment's unit is not the person's own unit of that name.
+        let engine = format!("{MANAGER}/app.slice/rouge-environments-engine@dev.service");
+        for other in [format!("{engine}/libpod-1.scope/container"), format!("{engine}/user@1000.service/session.slice/rouge-portal.service")] {
+            assert!(!is_portal_unit(&other), "{other}");
+        }
     }
 
     #[test]
-    fn a_start_is_what_the_service_manager_wrote_on_the_units_group() {
-        let root = std::env::temp_dir().join(format!("rouge-start-{}", std::process::id()));
-        let places = Places { cgroups: root.clone(), ..Places::default() };
-        std::fs::create_dir_all(root.join("app.slice/app-a@1.service")).unwrap();
-        let folder = std::ffi::CString::new(root.join("app.slice/app-a@1.service").into_os_string().into_vec()).unwrap();
-        let write = |value: &str| {
-            // SAFETY: two C strings and a buffer of the length given.
-            let done = unsafe { libc::setxattr(folder.as_ptr(), c"user.invocation_id".as_ptr(), value.as_ptr().cast(), value.len(), 0) };
-            assert_eq!(done, 0, "no extended attributes here: {}", std::io::Error::last_os_error());
+    fn a_start_is_what_the_persons_manager_keeps_beside_its_units() {
+        let starts = std::env::temp_dir().join(format!("rouge-start-{}", std::process::id()));
+        let places = Places { starts: starts.clone(), ..Places::default() };
+        std::fs::create_dir_all(&starts).unwrap();
+        let writes = |unit: &str, id: &str| {
+            let link = starts.join(format!("invocation:{unit}"));
+            _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(id, link).unwrap();
         };
-        let read = || start_of("/app.slice/app-a@1.service", &places);
-        assert_eq!(read(), None);
-        write("0123456789abcdef0123456789abcdef");
-        assert_eq!(read().as_deref(), Some("0123456789abcdef0123456789abcdef"));
+        const APPS: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice";
+        let read = |unit: &str| start_of(crate::paused::unit_of(&format!("{APPS}/{unit}"))?, &places);
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(read("app-a@1.service"), None);
+        writes("app-a@1.service", id);
+        assert_eq!(read("app-a@1.service").as_deref(), Some(id));
+        // A group below a unit has the unit's start, and a slice above it says nothing.
+        assert_eq!(read("app-a@1.service/below").as_deref(), Some(id));
+        assert_eq!(read("app-a.slice/app-a@1.service").as_deref(), Some(id));
+        assert_eq!(read("app-a@2.service"), None);
         for bad in ["0123", "0123456789abcdef0123456789abcdeg", "0123456789abcdef0123456789abcdef0"] {
-            write(bad);
-            assert_eq!(read(), None, "{bad}");
+            writes("app-a@1.service", bad);
+            assert_eq!(read("app-a@1.service"), None, "{bad}");
         }
-        // A group below a unit has the unit's start.
-        let unit = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-a@2.service";
-        std::fs::create_dir_all(root.join(&unit[1..]).join("below")).unwrap();
-        let folder = std::ffi::CString::new(root.join(&unit[1..]).into_os_string().into_vec()).unwrap();
-        let id = "fedcba9876543210fedcba9876543210";
-        // SAFETY: two C strings and a buffer of the length given.
-        assert_eq!(unsafe { libc::setxattr(folder.as_ptr(), c"user.invocation_id".as_ptr(), id.as_ptr().cast(), id.len(), 0) }, 0);
-        assert_eq!(start_of(&format!("{unit}/below"), &places).as_deref(), Some(id));
-        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(starts).unwrap();
+    }
+
+    #[test]
+    fn an_x_servers_copy_is_its_apps_scope() {
+        let app = |engine: &str, id: &str, instance: Option<&str>| App { engine: Some(engine.into()), id: Some(id.into()), instance: instance.map(str::to_string), context: 1 };
+        let game = app("org.flatpak", "org.example.A-Game", Some("7"));
+        let scope = r"app-flatpak-org.example.A\x2dGame-7.scope";
+        for server in [r"rouge-x11@org.example.A\x2dGame-7.service", r"rouge-x11-nocard@org.example.A\x2dGame-7.service"] {
+            assert_eq!(copy_unit(Some(&game), Some(server)).as_deref(), Some(scope), "{server}");
+            // Not through a context, another engine's, or one that says less: its own unit and no other's.
+            for other in [None, Some(app("org.example.Box", "org.example.A-Game", Some("7"))), Some(app("org.flatpak", "org.example.A-Game", None))] {
+                assert_eq!(copy_unit(other.as_ref(), Some(server)).as_deref(), Some(server), "{other:?}");
+            }
+        }
+        // Another start's server, another app's, one not escaped, no service, and a unit of the app's.
+        for unit in [
+            r"rouge-x11@org.example.A\x2dGame-8.service", r"rouge-x11@org.example.A\x2dGame-77.service", "rouge-x11@org.example.Other-7.service",
+            "rouge-x11@org.example.A-Game-7.service", r"rouge-x11@org.example.A\x2dGame-7.socket", r"rouge-x11-other@org.example.A\x2dGame-7.service", scope,
+        ] {
+            assert_eq!(copy_unit(Some(&game), Some(unit)).as_deref(), Some(unit), "{unit}");
+        }
+        assert_eq!(copy_unit(Some(&game), None), None);
     }
 
     #[test]
@@ -726,6 +768,16 @@ mod tests {
             assert_eq!(app_of_group(path), None, "{path}");
         }
         assert!(is_app_id(&format!("a.{}", "b".repeat(253))) && !is_app_id(&format!("a.{}", "b".repeat(254))));
+    }
+
+    #[test]
+    fn an_empty_id_is_no_apps() {
+        let of = |id: &str| {
+            let app = crate::sandbox::App { engine: Some(crate::translate::FLATPAK.into()), id: Some(id.into()), instance: None, context: 1 };
+            ClientState { app: Some(std::sync::Arc::new(app)), ..ClientState::default() }
+        };
+        assert!(is_flatpak_app(&of("org.example.Mail"), "org.example.Mail"));
+        assert!(!is_flatpak_app(&of(""), ""));
     }
 
     #[test]

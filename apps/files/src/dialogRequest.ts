@@ -1,4 +1,4 @@
-import { MAX_NAMES, matchFilters, type FileFilter, type FilterMatches, type FilePath } from "@rouge-kit/apps";
+import { MAX_NAMES, matchFilters, type FileAccess, type FileFilter, type FilterMatches, type FilePath } from "@rouge-kit/apps";
 import type { DirectoryIdentities, identifyEntries } from "@rouge-kit/fs";
 import { isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
@@ -15,13 +15,15 @@ export type Dialog = {
   readonly filter?: number;
 } & (
   | { readonly kind: "open"; readonly picks?: undefined; readonly allowsSeveral?: undefined }
-  | { readonly kind: "open"; readonly picks: "files"; readonly allowsSeveral: boolean }
+  | { readonly kind: "open"; readonly picks: "files"; readonly allowsSeveral: boolean; readonly access?: FileAccess }
+  | { readonly kind: "open"; readonly picks: "folders"; readonly allowsSeveral: boolean; readonly access?: FileAccess; readonly allowsCurrentFolder: true }
+  // A local transfer always needs one selected child.
   | { readonly kind: "open"; readonly picks: "folders"; readonly allowsSeveral: false }
   | { readonly kind: "save"; readonly name?: string; readonly file?: FilePath }
 );
 
 // Reject malformed requests before acquiring a listing. A well-formed
-// absolute hint can still be unavailable or outside Home.
+// absolute hint can still be unavailable or outside the Files folder.
 function isPath(value: unknown) {
   if (value === undefined) return true;
   if (typeof value !== "string" && !(value instanceof Uint8Array)) return false;
@@ -31,7 +33,8 @@ function isPath(value: unknown) {
 }
 
 function supported(dialog: Dialog) {
-  const fields = dialog.kind === "save" ? ["kind", "name", "file"] : ["kind", "picks", "allowsSeveral"];
+  const fields = dialog.kind === "save" ? ["kind", "name", "file"] : ["kind", "picks", "allowsSeveral", "access"];
+  if (dialog.kind === "open" && dialog.picks === "folders") fields.push("allowsCurrentFolder");
   if (Object.keys(dialog).some(key => key !== "folder" && key !== "filters" && key !== "filter"
     && !fields.includes(key))) return false;
   const strings = (items: unknown) => Array.isArray(items) && items.every(item => typeof item === "string");
@@ -41,13 +44,21 @@ function supported(dialog: Dialog) {
   if (dialog.kind === "save") return isPath(dialog.file) && (dialog.name === undefined || dialog.name === ""
     || (typeof dialog.name === "string" && isTextName(dialog.name) && Buffer.byteLength(dialog.name) <= 255));
   if (dialog.kind !== "open") return false;
-  if (dialog.picks === undefined) return dialog.allowsSeveral === undefined;
-  if (dialog.picks === "folders") return dialog.allowsSeveral === false;
-  return dialog.picks === "files" && typeof dialog.allowsSeveral === "boolean";
+  if (dialog.picks === undefined) return dialog.allowsSeveral === undefined && !("access" in dialog);
+  if (dialog.picks === "folders" && !("allowsCurrentFolder" in dialog)) {
+    return dialog.allowsSeveral === false && !("access" in dialog);
+  }
+  if ("access" in dialog && dialog.access !== undefined && dialog.access !== "save" && dialog.access !== "read") {
+    return false;
+  }
+  return typeof dialog.allowsSeveral === "boolean" && (dialog.picks === "files"
+    || (dialog.picks === "folders" && "allowsCurrentFolder" in dialog && dialog.allowsCurrentFolder === true));
 }
 
 export interface DialogState extends WindowState {
   readonly name?: string;
+  readonly access?: FileAccess;
+  readonly picksFolders?: boolean;
   readonly filters: readonly FileFilter[];
   readonly filter: number | undefined;
   // Keep the shared snapshot intact for revalidation and Save conflicts.
@@ -57,8 +68,8 @@ export interface DialogState extends WindowState {
 }
 
 export type DialogResult =
-  | { readonly kind: "confirmed"; readonly target: string; readonly filter?: number }
-  | { readonly kind: "confirmed"; readonly targets: readonly string[]; readonly filter?: number }
+  | { readonly kind: "confirmed"; readonly target: string; readonly filter?: number; readonly access?: FileAccess }
+  | { readonly kind: "confirmed"; readonly targets: readonly string[]; readonly filter?: number; readonly access?: FileAccess }
   | { readonly kind: "cancelled" }
   | { readonly kind: "unsupported" }
   | { readonly kind: "failed" };
@@ -88,6 +99,12 @@ export function hasNavigationSelection({ selected, snapshot }: DialogState) {
   return selected.some(key => !snapshot || folderIndex(snapshot).get(key)?.kind !== "file");
 }
 
+// Double-click browses a directory. Confirm chooses it, but a link
+// to a directory is only ever a way to navigate.
+export function isFolderChoice({ picksFolders, selected, snapshot }: DialogState) {
+  return !!picksFolders && !!snapshot && selected.every(key => folderIndex(snapshot).get(key)?.kind === "directory");
+}
+
 // One transient view of the shared cache. The Files view owns its own Back,
 // Forward and search. Dialogs never acquire a saved browser window key.
 export function dialogRequest(
@@ -96,6 +113,7 @@ export function dialogRequest(
   const isSaving = dialog.kind === "save";
   const allowsSeveral = !isSaving && dialog.allowsSeveral === true;
   const expected = !isSaving && dialog.picks === "folders" ? "directory" : "file";
+  const allowsCurrentFolder = "allowsCurrentFolder" in dialog && dialog.allowsCurrentFolder;
   const listeners = new Set<() => void>();
   let resolve!: (outcome: DialogResult) => void;
   const result = new Promise<DialogResult>(done => { resolve = done; });
@@ -165,9 +183,19 @@ export function dialogRequest(
     else void read();
   }
 
-  function choiceKind({ selected, visible }: DialogState) {
-    if (!visible || visible.error || !selected.length
-      || (!allowsSeveral && selected.length !== 1) || new Set(selected).size !== selected.length) return;
+  function choiceKind({ path, selected, visible }: DialogState) {
+    if (!visible || visible.error) return;
+    // Kit checks the actual folder. Here only the first name under the Files folder
+    // matters, so Work/.git is eligible but .hidden/Work is not.
+    if (allowsCurrentFolder) {
+      const top = path ? path.split("/", 1) : selected;
+      if (top.some(name => !isNameKey(name)
+        || (name.startsWith("\0") ? nameBytes(name)[0] === 0x2e : name.startsWith(".")))) {
+        return;
+      }
+    }
+    if (!selected.length) return allowsCurrentFolder && path ? "eligible" : undefined;
+    if ((!allowsSeveral && selected.length !== 1) || new Set(selected).size !== selected.length) return;
     const rows = folderIndex(visible);
     if (!selected.every(name => rows.get(name)?.kind === expected)) return;
     return selected.length > MAX_CHOICES ? "tooMany" : "eligible";
@@ -223,10 +251,11 @@ export function dialogRequest(
     if (observer && isSaving) observeDraft(next, previous, observer);
     // A refresh or a filter switch must never take new evidence for an
     // existing name. Only an explicit selection in the shown list can.
-    if (observer && !isSaving && (didSelect || !next?.selected.length || next.snapshot !== previous?.snapshot)) {
+    const clearedSelection = !!previous?.selected.length && !next?.selected.length;
+    if (observer && !isSaving && (didSelect || clearedSelection || !next || next.snapshot !== previous?.snapshot)) {
       selection?.controller.abort();
       selection = undefined;
-      if (didSelect && next?.snapshot && choiceKind(next) === "eligible") {
+      if (next?.snapshot && (didSelect || !next.selected.length) && choiceKind(next) === "eligible") {
         const controller = new AbortController();
         const read = cache.observeChoice(next, next.snapshot, controller.signal, observer.identify).catch(() => undefined);
         selection = { controller, read };
@@ -416,7 +445,11 @@ export function dialogRequest(
   const filter = hint !== undefined && Number.isInteger(hint) && hint >= 0 && hint < filters.length
     ? hint : filters.length ? 0 : undefined;
   const initial = { path: "", selected: Object.freeze([]), direction: "ascending", filters, filter, isMatching: false } as const;
-  state = Object.freeze(isSaving ? { ...initial, name: dialog.name ?? "" } : initial);
+  state = Object.freeze(isSaving ? { ...initial, name: dialog.name ?? "" } : {
+    ...initial,
+    ...("access" in dialog && dialog.access ? { access: dialog.access } : {}),
+    ...(dialog.picks === "folders" ? { picksFolders: true } : {}),
+  });
   if (caller.aborted) {
     cancel();
   } else if (!supported(dialog)) {
@@ -446,6 +479,13 @@ export function dialogRequest(
       if (!state || shown !== state || state.filter === filter) return;
       if (filter !== undefined && (!Number.isInteger(filter) || filter < 0 || filter >= filters.length)) return;
       applyFilter(state, filter);
+    },
+    // Changing the answer retires an in-flight pin but keeps the evidence
+    // from when these files were selected.
+    setAccess(shown: DialogState, access: FileAccess) {
+      if (state === shown && shown.access && access !== shown.access && (access === "save" || access === "read")) {
+        publish({ ...shown, access });
+      }
     },
     update(shown: DialogState, change: Partial<WindowState> & { readonly name?: string }) {
       if (!state || state !== shown) {
@@ -493,15 +533,16 @@ export function dialogRequest(
     },
     // Only a checked Save can ask the caller to offer Replace. The answer
     // must refer to this same view, even if the next view looks identical.
-    async confirm(shown: DialogState, replace?: "replace"): Promise<"askReplace" | undefined> {
+    async confirm(shown: DialogState, action?: "replace" | "read"): Promise<"askReplace" | undefined> {
       if (creating || !state || state !== shown || shown.isMatching || !shown.snapshot || shown.snapshot.error) {
         return;
       }
       const snapshot = shown.snapshot;
-      const target = (name: string) => shown.path ? `${shown.path}/${name}` : name;
+      const target = (name: string) => !name ? shown.path : shown.path ? `${shown.path}/${name}` : name;
       let choice: DialogResult;
       let names = shown.selected;
       let existingFile = false;
+      const replace = action === "replace";
       if (isSaving) {
         if ((observer && !draft) || hasNavigationSelection(shown)) return;
         const { name } = shown;
@@ -517,10 +558,17 @@ export function dialogRequest(
         choice = { kind: "confirmed", target: target(name) };
       } else {
         if (openChoice(shown)?.kind !== "eligible") return;
-        const { selected } = shown;
+        // Kit represents the shown folder by one empty name, with
+        // the identity observed when its listing became the choice.
+        if (!names.length) names = [""];
         choice = allowsSeveral
-          ? { kind: "confirmed", targets: selected.map(target) }
-          : { kind: "confirmed", target: target(selected[0]) };
+          ? { kind: "confirmed", targets: names.map(target) }
+          : { kind: "confirmed", target: target(names[0]) };
+        if (shown.access) {
+          // A disabled, unchecked box can only narrow the answer. The
+          // desktop still decides which originals can be changed.
+          choice = { ...choice, access: action === "read" ? "read" : shown.access };
+        }
       }
       // The watch may not have delivered a change yet. A changed choice
       // or listing invalidates an outstanding confirmation, including Replace.

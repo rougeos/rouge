@@ -38,6 +38,11 @@ workflow, where a missing one is a FAIL. Linux:
 
     python3 ../desktop/apps/lock/test/lock.py
 
+What is drawn here is what changed, as the program draws without a graphics card: the background is then one
+still picture (kit/crates/backend-rune/src/scene.rs). With one it moves for a minute after the last thing done,
+on battery too (T2837; lockScreen.test.mjs holds that rule). No check here waits that minute out: with no input for
+it the compositor turns a locked screen dark and drops what was typed (unused.rs, lock.rs).
+
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import base64, collections, contextlib, glob, json, os, platform, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
@@ -206,8 +211,7 @@ def run(work, built):
     folder, credentials, keyboard = (os.path.join(work, n) for n in ("shell.d", "credentials", "keyboard"))
     for made in (folder, credentials, keyboard):
         os.makedirs(made)
-    # On battery the background stands still, so that what is drawn is what changed. The stand-in of the power
-    # service starts so: on battery.
+    # The stand-in of the power service starts on battery.
     upower = UPower()
     upower.start()
     with open(os.path.join(folder, "lock.shell"), "w") as f:

@@ -17,7 +17,7 @@ Today the framework, and so every app on it, is in the TEST/dev image only (`os/
 
 Copy `os/elements/apps/files.bst`. What it does, in order:
 
-1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now ten elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `lock`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
+1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now twelve elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `lock`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst`, `delivery/app-store.bst`, `delivery/cosmos.bst`, `apps/onboarding.bst` and each app's), moved together in one commit.
 2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
 3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
 4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
@@ -94,6 +94,28 @@ A program of the system that ends an app (a task manager, the dialog for a full 
 Not `flatpak kill`: with Chromium it left a helper process and its scope behind each of the three times it was tried on the test PC on 2026-12-25 (about 25 MB, no window, and `flatpak ps` does not list it), so the app still looks as if it ran. Stopping the units left nothing.
 
 A stop of a scope sends SIGTERM to all its processes at once. The one that carries a Flatpak app's bus messages (`xdg-dbus-proxy`, with the `bwrap` around it) ignores it (patch `os/patches/flatpak/0015`, T2292): the app can still use the bus while it ends, and the proxy goes by itself once the app has gone.
+
+## What an app may have on the message bus
+
+A Flatpak app's programs reach the session bus and the system bus through one `xdg-dbus-proxy` for each start of the app. The bus's own limits are for one connection ([session-bus.md](session-bus.md)); the proxy has a limit for each app, over all its connections to both buses and to the accessibility bus (patch `os/patches/xdg-dbus-proxy/0001`, T2619):
+
+| What an app may have at the same time | Limit | At the limit |
+| --- | --- | --- |
+| Connections | 64 | The new connection is closed |
+| Match rules | 2048 | `org.freedesktop.DBus.Error.LimitsExceeded` |
+| Bus names owned or waited for, without the connections' own | 64 | the same |
+| Calls waiting for a reply | 1024 | the same |
+
+A call that wants no reply is dropped instead of answered. One line in the journal at the first refusal of a start names the app: `xdg-dbus-proxy: <app id> reached its limit of 64 connections; refused`.
+
+- A rule is given back by a `RemoveMatch` with the very text it was added with. The bus also takes the same rule written another way; the proxy then goes on counting it.
+- A rule or a name that the bus refuses to a call that wants no reply stays counted.
+- A name asked for without `DO_NOT_QUEUE`, or by a call that wants no reply, stays counted until it is released, also when another program takes it.
+- An app that is given the whole of a bus (`--socket=session-bus`, `--socket=system-bus`), which the image's ceiling does not give, has no proxy for it and no such limit, and a program outside a sandbox has none.
+- A call to a program that hangs counts until that program answers or ends. A time limit of the app's own gives nothing back: it sends nothing to the bus, and neither bus ends a waiting call by itself. So an app that asks a hung service again and again without end reaches the 1024, and then every call of it that wants a reply is refused; an app that gives up after a few tries stays far below.
+- Each start of an app has its own limits.
+
+Test F34 checks it on an image.
 
 ## Where its windows were
 
@@ -174,7 +196,8 @@ An app's files are in `~/apps/<id>/` (T756, [D513](../../decisions/D513-app-data
 - **A Flatpak's `/tmp` (T2546, [D474](../../decisions/D474-temporary-files-in-one-folder-for-ten-days.md); patch `os/patches/flatpak/0019`)** is `tmp/` too. It is 0700 and the person's, as the `/tmp` it had before was, and `nosuid,nodev` as the person's folder is; programs can be run from it.
   - Copies of the app that run at once, and what it starts through the portal, share it, as they shared the one before. A copy started with `--sandbox` has a `/tmp` of its own in memory. An app given the host's `/tmp` (`--filesystem=/tmp`, which the image's ceiling gives to none) has that one. `--filesystem=host` does not take in `/tmp`.
   - Flatpak mounts over `/tmp/.X11-unix` at each start. A link or a file left there is removed first.
-  - A program's lock files and sockets of an earlier run are there when it starts again, as they are in an ordinary `/tmp`.
+  - **What an ended app left that says it is running goes before its next first start (T2802; patch `0022`).** In its sandbox an app has the same process number each time, so an old lock would name a living process. When no copy runs, the top of `tmp/` loses its sockets, and the files named `*.lock`, `*-lock`, `*lockfile` or `*.pid` that are empty or begin with a line that is a number. Other files, a `Cargo.lock` among them, subfolders and links stay. A second copy, started while one runs, removes nothing, and a start waits about 3 s at most for another's clearing.
+    - Not covered: a lock in a subfolder, one that is a folder or a link, one with other words in it, and one outside `tmp/`.
   - A socket's path has 108 bytes at most; inside the app it is the short `/tmp/…`.
   - A player's picture that an app names by a path in `/tmp` is read from this folder (`desktop/system/artwork`).
 - **When `tmp/` is emptied (D474).** Closing an app, a crash, or signing out and in again deletes nothing.
@@ -243,12 +266,12 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
 - **In a running session**, integrity G8 (recorded by `t_play`, with G7, in the `play` group, x86_64), for Files:
   - before the session, as root: the image's own copy of the framework's command, given the app's declaration and its installed icon, writes the four files byte for byte as installed; modes and owners; the link and the drop-in; the list; `desktop-file-validate` on the entry;
   - after sign-in: the unit active in `app.slice`, ordered after and part of `graphical-session.target` and wanted by it, its main process started `--windowless`, owning the app's name on the session bus, with no window;
-  - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/user`), is refused: `gio` prints "this app opens only what is in Home" and exits 2 (Files declares `kit.opensWithin`, T630, T631), and no window opens for 10 s, the same process still running;
+  - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/files`), is refused: `gio` prints "this app opens only what is in Files" and exits 2 (Files declares `kit.opensWithin`, T630, T631), and no window opens for 10 s, the same process still running;
   - an `Activate` on `org.freedesktop.Application` (busctl, as the user) opens one window in that same process; a second `Activate`, and the strip's opener (a start from outside the unit), reach the same process and leave the one window;
   - the app's data folder under `~/apps/<id>/` is the person's, mode 700;
   - every running app has its own temporary folder, named in `TMPDIR`, the person's, mode 700; one in memory is gone when the app stops;
   - after `rouge-session stop`, the app is no longer running and its unit is neither active nor failed;
-  - in the next session, with Files started again with no window: `gio open` of a folder made for the check under `$HOME/user` opens one window in the same process, and Files' database (`windows.sqlite`, table `open_windows`, read-only as the user) gains one row whose path is that folder. The window's title is recorded, not judged.
+  - in the next session, with Files started again with no window: `gio open` of a folder made for the check under `$HOME/files` opens one window in the same process, and Files' database (`windows.sqlite`, table `open_windows`, read-only as the user) gains one row whose path is that folder. The window's title is recorded, not judged.
   - then the folders of an app of the image (T756), by `os/tests/app-folders-guest.py`, in two parts:
     - the launcher alone, in a home made for the check and with a program in node's place that says what it was started with: two ids, a piece of the desktop, a second start, twenty first starts at once, a snapshot and a start in the restored one, plain folders, a start that was cut off, no subvolume to be had, links, no `~/apps`, a font the person added;
     - the apps that run (Files, the demo, Messages as from a terminal): their variables and folders, Files' cache after it is started again, a snapshot of `~/apps`, what sign-in empties, and a folder that the framework's opener, with Files' own variables, opens in the program the person chose, which must have the session's values;
@@ -287,13 +310,13 @@ An app gets the pixels of a picture, or of a page of a PDF, from the base's pict
 
 ## Moving the pin
 
-Everything built from our repository moves together: the elements of point 1 above, the three of `delivery/` that have the source with them, `framework.bst`, `test-app.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `desktop/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
+Everything built from our repository moves together: the elements of point 1 above, those of `delivery/` that have the source with them, `framework.bst`, `test-app.bst`, `app-store.bst`, `notes.bst`, `terminal.bst`, `preview.bst`, `cosmos.bst`, `web-engine.bst`, `app-store-catalog-reader.bst` and `files-trial.bst` ([app-delivery.md](app-delivery.md)), the portal's service (`services/portal/portal.bst`, T1292) and `rouge/desktop-fonts.bst`. `os/tools/own-elements check`, which every run does, refuses two commits among them. `os/tools/bst source fetch --deps none kit/node-host.bst kit/system.bst rouge/compositor.bst services/portal/portal.bst` after moving the refs vendors each of the four elements with Cargo sources again at the new commit, and fails with the new digest where a workspace's lock changed: write that digest as the `cargo-vendor` ref and fetch once more ([cargo-source.md](cargo-source.md), "When the ref is checked"). A change of `desktop/system/Cargo.lock` comes with a change of its README's list, which the helper's build holds it to. Then read `kit/docs/changes.md` since the old pin for what the image's tests read (app ids, window flags now in package files, colours), and the app's README for a changed build command.
 
 ## Asking whether it is you
 
 An app, such as a password manager, can ask polkit whether the person at the screen is who they say (task T2530). **Only the test image answers for now** (spec 26, section 18.6): in every other image polkit refuses the names to every caller but root, which it refuses nothing.
 
-A sandboxed app needs the person's yes to ask at all: the permission `reauthentication`, with its switch on, in the dialog at the app's first start ([flatpak-ceiling.md](flatpak-ceiling.md#whether-it-is-you), D475). Its package declares `org.freedesktop.PolicyKit1=talk` in `[System Bus Policy]`; it may give a reason in `[X-Rouge-Permissions]` (`reauthentication=...`). The service that answers reads that answer at each question too, so that a no given while the app runs shows no prompt.
+A sandboxed app needs the person's yes to ask at all: the permission `reauthentication`, with its switch on, in the dialog at the app's first start ([flatpak-ceiling.md](flatpak-ceiling.md#whether-it-is-you), D475). Its package declares `org.freedesktop.PolicyKit1=talk` in `[System Bus Policy]`; it may give a reason in `[X-Sandbox-Permissions]` (`reauthentication=...`). The service that answers reads that answer at each question too, so that a no given while the app runs shows no prompt.
 
 The names are in `os/files/auth-actions/auth-actions.list`, one a line: the action, the app ids that may use it, and a word for what is asked (`reauthenticate`, `unlock`, `command_line`, `ssh_agent`). The image holds the list at `/usr/share/rouge/auth-actions/`, and `rouge/auth-actions.bst` makes the polkit file from it. An app cannot add a name of its own.
 

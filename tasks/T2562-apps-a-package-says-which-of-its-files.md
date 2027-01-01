@@ -5,7 +5,8 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T08:55Z
+updated: 2026-12-29T19:01Z
+blocked: Waits for the owner's answer, Q148
 ---
 
 ## Goal
@@ -39,3 +40,4 @@ Nothing is decided about sync yet (Q148), and nothing in the system reads the fi
   - Four entries are being checked again by the Flatpak coordinator.
 - 2026-12-29T08:55Z The four entries are checked in the games' own sources by the Flatpak coordinator. Three files did hold a sign-in and are off the lists; one was missing from a list and is on it now.
   - One case that a list of files cannot solve: a racing game keeps its story progress and its online sign-in in the same file, so that progress stays on one computer.
+- 2026-12-29T19:01Z blocked: Waits for the owner's answer, Q148

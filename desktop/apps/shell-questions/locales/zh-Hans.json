@@ -69,7 +69,7 @@
       "source": "“{$reason}”",
       "where": [
         "src/askedList.tsx:58",
-        "src/questionNotice.tsx:113"
+        "src/questionNotice.tsx:114"
       ],
       "state": "draft",
       "translation": "“{$reason}”"
@@ -106,18 +106,10 @@
       "state": "draft",
       "translation": "仍要推出"
     },
-    "SdiDA-Pw": {
-      "source": "A program that calls itself “{$name}”",
-      "where": [
-        "src/diskHolderRow.tsx:41"
-      ],
-      "state": "draft",
-      "translation": "一个自称“{$name}”的程序"
-    },
     "nep_L9nZ": {
       "source": "A development environment",
       "where": [
-        "src/diskHolderRow.tsx:43"
+        "src/diskHolderRow.tsx:44"
       ],
       "state": "draft",
       "translation": "一个开发环境"
@@ -125,7 +117,7 @@
     "9ry9oYcG": {
       "source": "Show {$name}",
       "where": [
-        "src/diskHolderRow.tsx:54"
+        "src/diskHolderRow.tsx:55"
       ],
       "state": "draft",
       "translation": "显示{$name}"
@@ -133,17 +125,37 @@
     "8vETh9N9": {
       "source": "Show",
       "where": [
-        "src/diskHolderRow.tsx:54"
+        "src/diskHolderRow.tsx:55"
       ],
       "state": "draft",
       "translation": "显示"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/diskHolders.ts:64"
+      ],
+      "state": "draft",
+      "translation": "没有名称的程序"
+    },
+    "SdiDA-Pw": {
+      "source": "A program that calls itself “{$name}”",
+      "where": [
+        "src/diskHolders.ts:64"
+      ],
+      "state": "draft",
+      "translation": "一个自称“{$name}”的程序"
     },
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
       "where": [
         "src/diskQuestion.tsx:60",
+        "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:54"
+        "src/questions.tsx:58",
+        "src/startFailQuestion.tsx:51",
+        "src/stuckQuestion.tsx:51",
+        "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
       "translation": "请用 Tab 键移到该项，然后按空格键。"
@@ -231,7 +243,8 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/diskQuestionDialog.tsx:84"
+        "src/diskQuestionDialog.tsx:84",
+        "src/startFailDialog.tsx:27"
       ],
       "state": "draft",
       "translation": "重试"
@@ -272,7 +285,8 @@
       "source": "Not Now",
       "where": [
         "src/diskQuestionDialog.tsx:96",
-        "src/questionCard.tsx:225"
+        "src/linkCard.tsx:184",
+        "src/questionCard.tsx:234"
       ],
       "state": "draft",
       "translation": "以后再说"
@@ -324,6 +338,153 @@
       ],
       "state": "draft",
       "translation": "取消"
+    },
+    "jyIicIAj": {
+      "source": "Linked",
+      "where": [
+        "src/linkCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "已关联"
+    },
+    "PYhis0EL": {
+      "source": "Link to an Environment?",
+      "where": [
+        "src/linkCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "要关联到环境吗？"
+    },
+    "hj_Zkwq-": {
+      "source": "Run the command again.",
+      "where": [
+        "src/linkCard.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "请再次运行该命令。"
+    },
+    "qv4sbkI1": {
+      "source": "{$appName} gets the folders of {$environment} when it starts again.",
+      "where": [
+        "src/linkCard.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "{$appName} 重新启动后即可使用 {$environment} 的文件夹。"
+    },
+    "7ZSkRwKa": {
+      "source": "{$appName} can read and change everything in {$environment}, including what you type in its terminals.",
+      "where": [
+        "src/linkCard.tsx:149"
+      ],
+      "state": "draft",
+      "translation": "{$appName} 可以读取和更改 {$environment} 中的所有内容，包括你在其终端中输入的内容。"
+    },
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
+      "where": [
+        "src/linkCard.tsx:151",
+        "src/questionCard.tsx:183",
+        "src/questionNotice.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "未能存储。请重试。"
+    },
+    "mb6RaIUD": {
+      "source": "It could not be linked.",
+      "where": [
+        "src/linkCard.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "无法关联。"
+    },
+    "5QsMHzBT": {
+      "source": "It may not have been saved. Try again.",
+      "where": [
+        "src/linkCard.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "可能未存储。请重试。"
+    },
+    "9iz3Bqod": {
+      "source": "That environment is no longer there.",
+      "where": [
+        "src/linkCard.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "该环境已不存在。"
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/linkCard.tsx:165",
+        "src/startFailDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "关闭"
+    },
+    "AVlZoM4N": {
+      "source": "Environment",
+      "where": [
+        "src/linkCard.tsx:175"
+      ],
+      "state": "draft",
+      "translation": "环境"
+    },
+    "VLs54zvv": {
+      "source": "Start Again",
+      "where": [
+        "src/linkCard.tsx:185"
+      ],
+      "state": "draft",
+      "translation": "重新启动"
+    },
+    "DPfwMqDW": {
+      "source": "Done",
+      "where": [
+        "src/linkCard.tsx:187",
+        "src/questionCard.tsx:238"
+      ],
+      "state": "draft",
+      "translation": "完成"
+    },
+    "yZnsqij0": {
+      "source": "Don’t Link",
+      "where": [
+        "src/linkCard.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "不关联"
+    },
+    "yzF66jOb": {
+      "source": "Link",
+      "where": [
+        "src/linkCard.tsx:191"
+      ],
+      "state": "draft",
+      "translation": "关联"
+    },
+    "Pd7ae_5z": {
+      "source": "Control-Command-N goes to it.",
+      "where": [
+        "src/linkQuestion.tsx:39",
+        "src/questions.tsx:58",
+        "src/startFailQuestion.tsx:51",
+        "src/stuckQuestion.tsx:51",
+        "src/webLinkQuestion.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "按 Control-Command-N 可前往。"
+    },
+    "S_KTj4jO": {
+      "source": "A question is waiting. Control-Command-N goes to it.",
+      "where": [
+        "src/linkQuestion.tsx:43",
+        "src/questions.tsx:65",
+        "src/stuckQuestion.tsx:59",
+        "src/webLinkQuestion.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "有一个问题等待回答。按 Control-Command-N 可前往。"
     },
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
@@ -459,7 +620,8 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/pausedAppRow.tsx:49"
+        "src/pausedAppRow.tsx:49",
+        "src/stuckDialog.tsx:28"
       ],
       "state": "draft",
       "translation": "强制退出"
@@ -480,19 +642,10 @@
       "state": "draft",
       "translation": "后台任务"
     },
-    "qbBDg1Zo": {
-      "source": "Not saved. Try again.",
-      "where": [
-        "src/questionCard.tsx:182",
-        "src/questionNotice.tsx:98"
-      ],
-      "state": "draft",
-      "translation": "未能存储。请重试。"
-    },
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "由 {$source} 打包。"
@@ -500,7 +653,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "来自 {$source}。"
@@ -508,7 +661,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:191"
+        "src/questionCard.tsx:194"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）。"
@@ -516,7 +669,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:192"
+        "src/questionCard.tsx:195"
       ],
       "state": "draft",
       "translation": "未请求任何权限。"
@@ -524,24 +677,18 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:196",
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "其 ID 为 {$appId}。"
     },
-    "vkQaoOdi": {
-      "source": "This app can use your files the next time you open it.",
-      "where": [
-        "src/questionCard.tsx:194"
-      ],
-      "state": "draft",
-      "translation": "下次打开此应用时，它可以使用你的文件。"
-    },
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:195",
-        "src/questionNotice.tsx:105"
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "该应用自称 {$name}。"
@@ -549,7 +696,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:197"
+        "src/questionCard.tsx:199"
       ],
       "state": "draft",
       "translation": "此应用请求更多权限"
@@ -557,15 +704,23 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:197"
+        "src/questionCard.tsx:199"
       ],
       "state": "draft",
       "translation": "打开新应用"
     },
+    "vkQaoOdi": {
+      "source": "This app can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:203"
+      ],
+      "state": "draft",
+      "translation": "下次打开此应用时，它可以使用你的文件。"
+    },
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:210"
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "由 {$source} 打包"
@@ -573,7 +728,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:210"
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "来自 {$source}"
@@ -581,7 +736,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:211"
+        "src/questionCard.tsx:220"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）"
@@ -589,7 +744,7 @@
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:228"
       ],
       "state": "draft",
       "translation": "下次打开时，{$name}即可使用你的文件。"
@@ -597,7 +752,7 @@
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:230"
       ],
       "state": "draft",
       "translation": "未请求任何权限"
@@ -605,23 +760,15 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:225"
+        "src/questionCard.tsx:234"
       ],
       "state": "draft",
       "translation": "不打开"
     },
-    "DPfwMqDW": {
-      "source": "Done",
-      "where": [
-        "src/questionCard.tsx:229"
-      ],
-      "state": "draft",
-      "translation": "完成"
-    },
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:229"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "打开"
@@ -629,7 +776,7 @@
     "8Cmm9mQB": {
       "source": "{$name} wants to record sound with the microphone",
       "where": [
-        "src/questionNotice.tsx:97"
+        "src/questionNotice.tsx:98"
       ],
       "state": "draft",
       "translation": "{$name}想用麦克风录音"
@@ -637,7 +784,7 @@
     "IkoRH5if": {
       "source": "An app wants to record sound with the microphone.",
       "where": [
-        "src/questionNotice.tsx:104"
+        "src/questionNotice.tsx:105"
       ],
       "state": "draft",
       "translation": "一个应用想用麦克风录音。"
@@ -645,7 +792,7 @@
     "lF04j7GP": {
       "source": "The app’s own words, its name and its reason: {$name}. {$why}",
       "where": [
-        "src/questionNotice.tsx:105"
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "以下是该应用自己的说法，名称和理由：{$name}。{$why}"
@@ -653,7 +800,7 @@
     "gvAbNgDS": {
       "source": "Allow the Microphone?",
       "where": [
-        "src/questionNotice.tsx:109"
+        "src/questionNotice.tsx:110"
       ],
       "state": "draft",
       "translation": "允许使用麦克风？"
@@ -661,7 +808,7 @@
     "OaGi8B66": {
       "source": "Don’t Allow",
       "where": [
-        "src/questionNotice.tsx:117"
+        "src/questionNotice.tsx:118"
       ],
       "state": "draft",
       "translation": "不允许"
@@ -669,26 +816,10 @@
     "h7peZQWL": {
       "source": "Allow",
       "where": [
-        "src/questionNotice.tsx:118"
+        "src/questionNotice.tsx:119"
       ],
       "state": "draft",
       "translation": "允许"
-    },
-    "Pd7ae_5z": {
-      "source": "Control-Command-N goes to it.",
-      "where": [
-        "src/questions.tsx:54"
-      ],
-      "state": "draft",
-      "translation": "按 Control-Command-N 可前往。"
-    },
-    "S_KTj4jO": {
-      "source": "A question is waiting. Control-Command-N goes to it.",
-      "where": [
-        "src/questions.tsx:60"
-      ],
-      "state": "draft",
-      "translation": "有一个问题等待回答。按 Control-Command-N 可前往。"
     },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
@@ -721,6 +852,62 @@
       ],
       "state": "draft",
       "translation": "仅在信任此应用时打开。"
+    },
+    "5UO1afTO": {
+      "source": "This App Couldn’t Open",
+      "where": [
+        "src/startFailDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "无法打开此应用"
+    },
+    "vrTcvFnk": {
+      "source": "“{$appName}” closed before showing a window.",
+      "where": [
+        "src/startFailDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "“{$appName}”在显示窗口之前已关闭。"
+    },
+    "d4oavSUz": {
+      "source": "An app couldn’t open. Control-Command-N goes to the message.",
+      "where": [
+        "src/startFailQuestion.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "有应用无法打开。按 Control-Command-N 前往该消息。"
+    },
+    "n6PpTGCj": {
+      "source": "Not Answering",
+      "where": [
+        "src/stuckDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "没有响应"
+    },
+    "k0WKIrQ7": {
+      "source": "{$appName} is not answering. You can wait for it, or force it to quit. What it has not saved is then lost.",
+      "where": [
+        "src/stuckDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "{$appName}没有响应。你可以等待，也可以强制退出。强制退出后，未存储的内容将会丢失。"
+    },
+    "hQOBwUd5": {
+      "source": "Wait",
+      "where": [
+        "src/stuckDialog.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "等待"
+    },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/useStuckQuestion.ts:88"
+      ],
+      "state": "draft",
+      "translation": "窗口"
     }
   }
 }

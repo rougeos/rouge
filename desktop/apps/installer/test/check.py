@@ -6,7 +6,8 @@ call, can say of the disks what the stand-in does not, and can end.
 - only the stick's own start draws anything;
 - the first page, then the disks with what is on each; a disk that cannot be used has no button;
 - each disk's button is told to a screen reader with the disk's name and what is on it, and a new page's
-  title is announced;
+  title is announced; with it, once, what the page says: what the last question erases, what the progress
+  asks of the person and how it ended (T2644);
 - the last question names the disk, and Return alone starts nothing;
 - a disk that comes or goes asks the choice again, before the question is answered and as it is;
 - Start is sent once; a program that was killed and started again shows the run and sends none;
@@ -32,7 +33,8 @@ BUNDLE = os.path.join(APP, "dist", "app.mjs")
 
 class Relay:
     """The service's socket as the program has it. `calls` are the methods asked, `heard` what each was
-    answered and when, `hides` the disks left out of Probe's answers. `start_after` takes the next Start
+    answered and when, `hides` the disks left out of Probe's answers, `ends` what an installation's good end
+    says otherwise than the stand-in. `start_after` takes the next Start
     from the program unanswered, and gives it to the service that many seconds later, or never (inf). A caller that leaves is passed on:
     the service holds a place for each connection, and has eight."""
 
@@ -40,7 +42,7 @@ class Relay:
         self.path, self.upstream = path, upstream
         self.calls, self.heard, self.hides, self.open = [], [], set(), []
         self.since = time.monotonic()
-        self.start_after = None
+        self.start_after, self.ends = None, {}
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(path)
         self.listener.listen(8)
@@ -87,6 +89,8 @@ class Relay:
                     disks = answer.get("parameters", {}).get("disks")
                     if method == "Probe" and disks is not None:
                         answer["parameters"]["disks"] = [d for d in disks if d["id"] not in self.hides]
+                    if method == "Watch" and answer.get("parameters", {}).get("state") == "installed":
+                        answer["parameters"].update(self.ends)
                     said.append(answer.get("error") or answer.get("parameters", {}).get("state") or "answered")
                     caller.sendall(json.dumps(answer).encode() + b"\0")
         except OSError:
@@ -180,13 +184,15 @@ def heard():
     assistive(True)
     s = None
     try:
-        s = Stick()
+        s = Stick(seconds=8)
         reader = Client(s.a.p.pid)
         with reader.events() as events:
             s.press("installer-continue")
-            wait_for(lambda: "Where should Rouge go?" in said(events.lines), 60)
+            wait_for(lambda: any(w.startswith("Where should Rouge go?") for w in said(events.lines)), 60)
         told = said(events.lines)
-        check("installer.heard.a-new-page-says-its-title", "Where should Rouge go?" in told, {"told": told})
+        # With the title, the disks that no key reaches, each with why it cannot be chosen.
+        check("installer.heard.a-new-page-says-its-title",
+              any(w.startswith("Where should Rouge go?") and "too small" in w and "STANDIN14" in w and "STANDIN11" not in w for w in told), {"told": told})
         nodes = {d: find(s.a.tree(), f"installer-choose-{d}") or {} for d in (11, 12)}
         names = {d: str(n.get("label")) for d, n in nodes.items()}
         about = str(nodes[12].get("description"))
@@ -194,6 +200,25 @@ def heard():
               names[11].startswith("Choose ") and "Empty disk" in names[11] and "Disk with other systems" in names[12]
               and all(w in about for w in ("Has Windows on it", "Has a Linux system on it", "STANDIN12")),
               {"names": names, "about": about})
+
+        def once(event, title, words):
+            """The announcements that `event` brings: one of them begins with the title and has all the words,
+            and no other has any of them."""
+            with reader.events() as events:
+                event()
+                wait_for(lambda: any(words[-1] in w for w in said(events.lines)), 200)
+                time.sleep(0.5)
+            told = said(events.lines)
+            having = [w for w in told if any(x in w for x in words)]
+            return len(having) == 1 and having[0].startswith(title) and all(x in having[0] for x in words), {"told": told}
+
+        check("installer.heard.the-last-question-says-what-it-erases",
+              *once(lambda: s.press("installer-choose-11"), "Erase this disk?",
+                    ["Empty disk", "STANDIN11", "will be deleted", "start-up keys will be set"]))
+        check("installer.heard.the-progress-says-what-not-to-do",
+              *once(lambda: s.press("installer-erase"), "Installing Rouge", ["take the stick out"]))
+        check("installer.heard.the-end-says-how-it-went",
+              *once(lambda: None, "Rouge is installed", ["Take the stick out, then restart", "start-up keys are set"]))
     finally:
         if s:
             s.stop()
@@ -264,6 +289,24 @@ def ending(name, ending, words):
         s.stop()
 
 
+def start_up_keys():
+    """Said before the disk is erased, and how it went at the end: a reason that has words of its own, and one
+    that has none."""
+    others = {"windows_would_not_start": "Windows would not start with Secure Boot", "of_another_day": "Rouge works all the same"}
+    for code, words in [(None, "start-up keys are set."), *others.items()]:
+        s = Stick(seconds=2)
+        try:
+            if code:
+                s.relay.ends = {"protection": "failed", "protection_note": {"code": code, "names": {}, "sentence": "Not to be shown."}}
+            before = s.to_the_question() and "start-up keys will be set" in s.says()
+            s.press("installer-erase")
+            done = s.comes("installer-installed", 200)
+            check(f"installer.start-up-keys.{code or 'set'}", before and done and words in s.says() and "factory keys" not in s.says() and "Not to be shown" not in s.says(),
+                  {"before": before, "done": done, "says": s.says()})
+        finally:
+            s.stop()
+
+
 def swallowed_start():
     s = Stick(seconds=15)
     try:
@@ -326,6 +369,7 @@ def main():
     heard()
     ending("installer.failed-before-anything-was-written", "failed_early", ["failed before anything was changed", "Nothing on the disk was changed"])
     ending("installer.failed-after", "failed_late", ["could not be copied", "may be lost"])
+    start_up_keys()
     swallowed_start()
     late_start()
     lost()

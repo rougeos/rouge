@@ -82,6 +82,7 @@ const LONG: SidebarSection[] = Array.from({ length: 20 }, (_, s) => ({
 }));
 
 const MOVABLE: readonly SidebarItem[] = [
+  { id: "home", label: "Home", icon: house, isMovable: true },
   { id: "documents", label: "Documents", icon: fileText, isMovable: true, children: [
     { id: "invoices", label: "Invoices", icon: folder },
     { id: "letters", label: "Letters", icon: folder },
@@ -127,9 +128,9 @@ const listedKey = (one: Listed) => one.id;
 // that removes it (T1974).
 const REMOVE: SidebarAction[] = [{ id: "remove", label: "Remove", icon: minusCircle }];
 const BADGE_WORDS = [
-  { language: "English", title: "Favorites", home: "Home", long: "Quarterly Reports and Budgets", photos: "Photos from the Old Drive", downloads: "Downloads", away: "Unavailable" },
-  { language: "German", title: "Favoriten", home: "Persönlicher Ordner", long: "Quartalsberichte und Budgets", photos: "Fotos vom alten Laufwerk", downloads: "Downloads", away: "Nicht verfügbar" },
-  { language: "Korean", title: "즐겨찾기", home: "홈", long: "분기별 보고서 및 예산 검토 자료", photos: "예전 드라이브의 사진 모음", downloads: "다운로드", away: "사용할 수 없음" },
+  { language: "English", title: "Favorites", home: "Home", long: "Quarterly Reports and Budgets", photos: "Photos from the Old Drive", downloads: "Downloads", away: "Unavailable", why: "This disk is not connected" },
+  { language: "German", title: "Favoriten", home: "Persönlicher Ordner", long: "Quartalsberichte und Budgets", photos: "Fotos vom alten Laufwerk", downloads: "Downloads", away: "Nicht verfügbar", why: "Dieses Laufwerk ist nicht verbunden" },
+  { language: "Korean", title: "즐겨찾기", home: "홈", long: "분기별 보고서 및 예산 검토 자료", photos: "예전 드라이브의 사진 모음", downloads: "다운로드", away: "사용할 수 없음", why: "이 디스크가 연결되어 있지 않습니다" },
 ] as const;
 const BADGE_WIDTHS = [160, 200, 240] as const;
 
@@ -140,10 +141,27 @@ function awaySections(words: (typeof BADGE_WORDS)[number]): SidebarSection[] {
     { id: "long", label: words.long, icon: folderX, badge: words.away },
     { id: "photos", label: words.photos, icon: folder, badge: words.away, actions: [] },
     { id: "downloads", label: words.downloads, icon: download, badge: 12 },
+    // A folder that is away, as the owner settled it (T1974): no word, its icon and its button, and a
+    // tooltip that says why.
+    { id: "away", label: "Vault", icon: folderX, tooltip: words.why, isOpenable: false },
     // As Files draws it once removal is in the row's menu: no button, and nothing to open.
     { id: "gone", label: "Vault", icon: folderX, badge: words.away, actions: [], isDisabled: true },
   ] }];
 }
+
+// Two volumes of one drive, and two disks under one name: the whole word where it fits, else the
+// shorter one, else none (T2631).
+const SHORT_WIDTHS = [296, 320] as const;
+const EJECT_VOLUME: SidebarAction[] = [{ id: "eject", label: (item: SidebarItem) => t`Eject ${item.label}`, icon: eject }];
+const VOLUMES: SidebarSection[] = [{ id: "volumes", title: "Disks", items: [
+  { id: "studio", label: "Studio", icon: hardDrive, badge: "QEMU HARDDISK · Safe to unplug", shortBadge: "Safe to unplug" },
+  { id: "archive", label: "Archive", icon: hardDrive, badge: "QEMU HARDDISK · Safe to unplug", shortBadge: "Safe to unplug" },
+  { id: "first", label: "Untitled", icon: hardDrive, badge: "SanDisk Ultra USB 3.0 · Disk 1", shortBadge: "Disk 1" },
+  { id: "second", label: "Untitled", icon: hardDrive, badge: "SanDisk Ultra USB 3.0 · Disk 2", shortBadge: "Disk 2" },
+  { id: "photos", label: "Fotos", icon: hardDrive, badge: "Kann jetzt sicher entfernt werden, alle Dateien sind geschrieben", shortBadge: "Sicher entfernbar" },
+  { id: "long", label: "Quarterly Reports and Budgets", icon: hardDrive, badge: "QEMU HARDDISK · Safe to unplug", shortBadge: "Safe to unplug" },
+  { id: "none", label: "Scratch", icon: hardDrive, badge: "QEMU HARDDISK · Safe to unplug", shortBadge: "Safe to unplug", actions: [] },
+] }];
 
 //
 // Style.
@@ -163,9 +181,13 @@ const Widths = tiwi(Row)`
 const AwayPane = tiwi.view`
   flex
   flex-col
-  h-[220px]
+  h-[248px]
   border-hairline
   border-line-1
+`;
+
+const ShortPane = tiwi(AwayPane)`
+  h-[228px]
 `;
 
 const Note = tiwi.text`
@@ -273,25 +295,10 @@ const ReorderSide = tiwi.view`
 
 const Reorderable: FC = () => {
   const [items, setItems] = useState(MOVABLE);
-  const entries = (rows: readonly string[]): MenuEntry[] => {
-    const at = items.findIndex(one => one.id === rows[0]);
-
-    return at < 0 ? [] : [
-      { value: "remove", label: t`Remove from Favorites` },
-      { separator: true },
-      { value: "up", label: t`Move Up`, isDisabled: at === 0 },
-      { value: "down", label: t`Move Down`, isDisabled: at === items.length - 1 },
-    ];
-  };
-  const act = (value: string, rows: readonly string[]) => {
-    if (value === "remove") {
-      setItems(all => all.filter(one => one.id !== rows[0]));
-      return;
-    }
-    const at = items.findIndex(one => one.id === rows[0]);
-    const before = value === "up" ? items[at - 1]?.id : items[at + 2]?.id;
-    setItems(all => moved(all, rows[0]!, before ?? null));
-  };
+  // Home can be moved, not removed: with no entries, its menu does not open.
+  const entries = (rows: readonly string[]): MenuEntry[] =>
+    rows[0] !== "home" && items.some(one => one.id === rows[0]) ? [{ value: "remove", label: t`Remove from Favorites` }] : [];
+  const act = (_value: string, rows: readonly string[]) => setItems(all => all.filter(one => one.id !== rows[0]));
 
   return (
     <WindowFrame title="Home" width={760} height={480} layout="unified" toolbar={<Toolbar label="Home"><ToolbarTitle title="Home" /></Toolbar>}>
@@ -299,7 +306,7 @@ const Reorderable: FC = () => {
         <ReorderSide>
           <ContextMenu label="Favorite" entries={entries} onAction={act} shouldFill testID="sb-reorder-menu">
             <Sidebar label="Places" testID="sb-reorder" defaultSelected="home" defaultExpanded={["documents"]}
-              sections={[{ id: "favorites", title: "Favorites", items: [{ id: "home", label: "Home", icon: house }, ...items] }, FIXED]}
+              sections={[{ id: "favorites", title: "Favorites", items: [...items] }, FIXED]}
               onReorder={(id, before) => setItems(all => moved(all, id, before))} />
           </ContextMenu>
         </ReorderSide>
@@ -427,6 +434,13 @@ export const SidebarLongBadge = entry("Sidebar: a long badge", () => (
           ))}
         </Widths>
       ))}
+      <Widths>
+        {SHORT_WIDTHS.map(width => (
+          <ShortPane key={width} style={{ w: width }}>
+            <Sidebar label="Disks" sections={VOLUMES} selected="studio" actions={EJECT_VOLUME} actionsShown="always" testID={`badge-short-${width}`} />
+          </ShortPane>
+        ))}
+      </Widths>
     </Sheet>
   </Preview>
-), { group: "Components/Sidebar", size: [700, 784] });
+), { group: "Components/Sidebar", size: [700, 1120] });

@@ -222,7 +222,7 @@ E2
     echo "signout-later $(mountpoint -q /home/ann && echo open || echo closed)"; undrop rouge-leave-signout@.service
     PASSWORD=$pw rouge-accounts signin ann >/dev/null; echo "signin-again $?"; session ann 9
     # A sign-out that works, and a sign-in that comes while it is under way.
-    as ann "head -c 100M /dev/urandom > /home/ann/user/big; sha256sum /home/ann/user/big > /home/ann/user/big.sum" >/dev/null
+    as ann "head -c 100M /dev/urandom > /home/ann/files/big; sha256sum /home/ann/files/big > /home/ann/files/big.sum" >/dev/null
     : > /run/lv2/out-ann; t0=$(date +%s%3N); echo "$c SignOut" > /run/lv2/ask-ann
     # Under way once her programs are told to end: a sign-in before that finds
     # the folder open, and the sign-out then closes it.
@@ -239,7 +239,7 @@ E2
     session rouge-greeter 7 rouge-greeter greeter lv2-leader
     systemctl mask --runtime -q reboot.target; echo "greeter-beside-alone $(as rouge-greeter "$c Restart")"; echo "greeter-alone $(as rouge-greeter "itself Restart")"; systemctl unmask --runtime -q reboot.target
     systemctl stop lv2-rouge-greeter
-    echo "big $(sha256sum -c --status /home/ann/user/big.sum 2>/dev/null && echo whole || echo NOT)"
+    echo "big $(sha256sum -c --status /home/ann/files/big.sum 2>/dev/null && echo whole || echo NOT)"
     session ann 9; line ann; listed Files ann
     echo "service-is $(systemctl show rouge-leave.service -P ActiveState -P NRestarts -P TasksCurrent -P MemoryPeak | tr '\n' ' ')"
     echo "score $(systemd-analyze security rouge-leave.service --no-pager | tail -1)"
@@ -249,7 +249,7 @@ restart)
     logger -t lv2 "asked $(date +%s%3N)"
     # For the check that times every restart (os/tests/person_times.py).
     echo "person-times: order restart"
-    : > /run/lv2/out-ann; echo "$c Restart | tee /home/ann/user/last" > /run/lv2/ask-ann
+    : > /run/lv2/out-ann; echo "$c Restart | tee /home/ann/files/last" > /run/lv2/ask-ann
     ;;
 after)
     j() { journalctl -b -1 -o cat --no-pager "$@"; }

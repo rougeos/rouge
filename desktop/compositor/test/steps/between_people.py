@@ -117,7 +117,7 @@ def person(hc, renderer, target, rt, say):
         a.start()
         ok = known()
         first = a.words[0][1] if a.words else None
-        say(ok and first == {"op": "people", "version": 1, "shown": True}, f"it says `people` first, and that it is in front with a frame: {first}, after {time.monotonic() - began:.1f} s")
+        say(ok and first == {"op": "people", "version": 2, "shown": True}, f"it says `people` first, and that it is in front with a frame: {first}, after {time.monotonic() - began:.1f} s")
 
         # In front, open.
         say(l.says([("no", 1), ("no", 1)], l.word("get_ready", 1, picked=True), l.word("open", 1)) and c.stage() == "open", f"in front neither `get_ready` nor `open` fits: {l.got}")
@@ -496,7 +496,8 @@ def request(hc, renderer, target, rt, say):
         came, n = a.came, d.told()["n"]
         ok, since = asks(), time.monotonic()
         a.say(step="changing", change=20)
-        waits = until(lambda t: t["check"] == "wait")
+        # (Its own: the last state told can still be that of the password's check before.)
+        waits = until(lambda t: t["change"] and t["check"] == "wait")
         took = time.monotonic() - since
         checks = [t["check"] for t in d.lines() if t.get("n", 0) > n and t.get("change")]
         say(ok and waits and took > LIMIT_S / 2 - 0.1 and checks[0] == "ready" and checks[-1] == "wait", f"it is taken: only after a moment ({took:.1f} s) there is a sign to wait: {checks}")

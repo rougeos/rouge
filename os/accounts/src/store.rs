@@ -314,6 +314,9 @@ pub struct Note {
     pub signin: Option<u64>,
     pub unsaved: bool,
     pub lost: Option<bool>,
+    /// What is wrong with an administrator's key to the machine area
+    /// (area_key.rs): `does_not_open` or `no_room`.
+    pub area_key: Option<String>,
 }
 
 /// The account service's part of the machine area.
@@ -418,19 +421,42 @@ impl Area {
     /// where there is none, or where it cannot be read: nothing depends on it
     /// but what the screen says.
     pub fn read_note(&self, name: &str) -> Note {
-        let v = read_json(&self.note_path(name)).unwrap_or_else(|e| {
+        self.try_read_note(name).unwrap_or_else(|e| {
             rouge_peer::log!("{name}: the note: {e}");
-            Some(Value::Null)
-        });
-        match v {
+            Note::default()
+        })
+    }
+
+    /// The same, saying when the note could not be read. One that is read and is
+    /// no note is the empty note.
+    fn try_read_note(&self, name: &str) -> Res<Note> {
+        let v = match fs::read(self.note_path(name)) {
+            Ok(b) => Some(serde_json::from_slice(&b).unwrap_or(Value::Null)),
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("read the note: {e}")),
+        };
+        Ok(match v {
             None => Note { lost: Some(false), ..Note::default() },
             Some(Value::Object(v)) => Note {
                 signin: v.get("signin").and_then(Value::as_u64),
                 unsaved: v.get("unsaved") == Some(&Value::Bool(true)),
                 lost: v.get("lost").map_or(Some(false), Value::as_bool),
+                area_key: v.get("areaKey").and_then(Value::as_str).filter(|s| ["does_not_open", "no_room"].contains(s)).map(String::from),
             },
             Some(_) => Note::default(),
+        })
+    }
+
+    /// The note with `change` made to it, written where that differs. A note
+    /// that cannot be read is left as it is.
+    pub fn change_note(&self, name: &str, change: impl FnOnce(&mut Note)) -> Res<()> {
+        let was = self.try_read_note(name)?;
+        let mut note = was.clone();
+        change(&mut note);
+        if note == was {
+            return Ok(());
         }
+        self.write_note(name, &note)
     }
 
     pub fn write_note(&self, name: &str, note: &Note) -> Res<()> {
@@ -441,15 +467,19 @@ impl Area {
         }
         // Also for one a killed service made and did not sync.
         fsync_dir(&self.root)?;
-        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost})).map_err(|e| e.to_string())?;
-        write_atomic(&self.note_path(name), &data, 0o600)
+        let data = serde_json::to_vec(&serde_json::json!({"signin": note.signin, "unsaved": note.unsaved, "lost": note.lost, "areaKey": note.area_key})).map_err(|e| e.to_string())?;
+        let written = write_atomic(&self.note_path(name), &data, 0o600);
+        crate::changed::ring();
+        written
     }
 
     pub fn remove_note(&self, name: &str) -> Res<bool> {
         if !self.note_path(name).exists() {
             return Ok(false);
         }
-        remove_durable(&self.note_path(name))
+        let removed = remove_durable(&self.note_path(name));
+        crate::changed::ring();
+        removed
     }
 
     fn events_path(&self, name: &str) -> PathBuf {
@@ -503,11 +533,15 @@ impl Area {
 
     pub fn write_record(&self, r: &Record) -> Res<()> {
         let data = serde_json::to_vec_pretty(&r.to_json()).map_err(|e| e.to_string())?;
-        write_atomic(&self.user_path(&r.user_name), &data, 0o600)
+        let written = write_atomic(&self.user_path(&r.user_name), &data, 0o600);
+        crate::changed::ring();
+        written
     }
 
     pub fn remove_record(&self, name: &str) -> Res<bool> {
-        remove_durable(&self.user_path(name))
+        let removed = remove_durable(&self.user_path(name));
+        crate::changed::ring();
+        removed
     }
 
     /// The names that have a record file, whether it parses or not.
@@ -527,6 +561,16 @@ impl Area {
                 Ok(None) => {}
                 Err(e) => rouge_peer::log!("record {name:?}: {e}"),
             }
+        }
+        Ok(out)
+    }
+
+    /// Every record, or an error where one of them cannot be read: the list and
+    /// whether it is whole from one reading.
+    pub fn all_records(&self) -> Res<Vec<Record>> {
+        let mut out = Vec::new();
+        for name in self.names("users")? {
+            out.extend(self.read_record(&name).map_err(|e| format!("a record cannot be read: {e}"))?);
         }
         Ok(out)
     }
@@ -675,9 +719,33 @@ pub mod fixed {
     }
 }
 
+/// A new folder for a test, in one folder of this run that goes when the run
+/// ends. What a run that was stopped left is removed by the next: on a machine
+/// whose /tmp is in memory they had filled 8 GB of it.
 #[cfg(test)]
 pub fn temp_dir(tag: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!("rouge-accounts-test-{tag}-{}-{}", std::process::id(), crate::util::now_ns()));
+    use std::sync::OnceLock;
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    const NAME: &str = "rouge-accounts-test-";
+    let root = ROOT.get_or_init(|| {
+        let all = std::env::temp_dir();
+        for entry in fs::read_dir(&all).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let of = name.to_str().and_then(|n| n.strip_prefix(NAME)).and_then(|n| n.parse::<u32>().ok());
+            if of.is_some_and(|run| !PathBuf::from(format!("/proc/{run}")).exists()) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+        extern "C" fn clear() {
+            if let Some(root) = ROOT.get() {
+                let _ = fs::remove_dir_all(root);
+            }
+        }
+        // SAFETY: a function that takes and returns nothing.
+        unsafe { libc::atexit(clear) };
+        all.join(format!("{NAME}{}", std::process::id()))
+    });
+    let p = root.join(format!("{tag}-{}", crate::util::now_ns()));
     fs::create_dir_all(&p).unwrap();
     p
 }
@@ -794,12 +862,54 @@ mod tests {
     }
 
     #[test]
+    fn a_note_that_cannot_be_read_is_not_written_over() {
+        let dir = temp_dir("note-unread");
+        let a = Area::open(&dir).unwrap();
+        a.write_note("u1", &Note { signin: Some(3), ..Note::default() }).unwrap();
+        // A read that fails while a write would not: a link to itself.
+        let at = a.note_path("u1");
+        fs::remove_file(&at).unwrap();
+        std::os::unix::fs::symlink(&at, &at).unwrap();
+        assert!(a.change_note("u1", |n| n.unsaved = true).is_err());
+        assert!(fs::symlink_metadata(&at).unwrap().is_symlink(), "written over");
+        // One that is read and is no note is replaced.
+        fs::remove_file(&at).unwrap();
+        fs::write(&at, "{").unwrap();
+        a.change_note("u1", |n| n.unsaved = true).unwrap();
+        assert!(a.read_note("u1").unsaved);
+    }
+
+    #[test]
+    fn every_record_or_none() {
+        let dir = temp_dir("all-records");
+        let a = Area::open(&dir).unwrap();
+        a.write_record(&crate::record::sample("u1")).unwrap();
+        assert_eq!(a.all_records().unwrap().len(), 1);
+        fs::write(dir.join("users/u2.json"), "{").unwrap();
+        assert!(a.all_records().is_err());
+    }
+
+    /// The sign-in screen's list is made of both (changed.rs).
+    #[test]
+    fn a_record_or_a_note_that_is_written_or_removed_rings_the_list() {
+        use crate::changed::tests::rings;
+        let d = temp_dir("rings");
+        let a = Area::open(&d).unwrap();
+        assert_eq!(rings(|| a.write_record(&crate::record::sample("u1")).unwrap()), 1);
+        assert_eq!(rings(|| a.write_note("u1", &Note { signin: Some(1), ..Note::default() }).unwrap()), 1);
+        assert_eq!(rings(|| a.change_note("u1", |_| {}).unwrap()), 0, "nothing differs");
+        assert_eq!(rings(|| assert!(a.remove_note("u1").unwrap())), 1);
+        assert_eq!(rings(|| assert!(a.remove_record("u1").unwrap())), 1);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn the_note_is_read_as_written_and_empty_where_there_is_none() {
         let d = temp_dir("note");
         let a = Area::open(&d).unwrap();
         assert_eq!(a.read_note("u1"), Note { lost: Some(false), ..Note::default() });
         assert!(!a.remove_note("u1").unwrap());
-        let note = Note { signin: Some(3), unsaved: true, lost: Some(true) };
+        let note = Note { signin: Some(3), unsaved: true, lost: Some(true), area_key: Some("no_room".into()) };
         a.write_note("u1", &note).unwrap();
         assert_eq!(a.read_note("u1"), note);
         std::fs::write(d.join("notes/u1.json"), b"{\"signin\": ").unwrap();

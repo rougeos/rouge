@@ -1,12 +1,11 @@
 ---
 id: T506
 title: Task Manager — Show running apps and their resource use
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T07:25Z
-blocked: Waiting for T2544 and T1151 in an installed image for the T853 checks with child processes, helpers and two accounts. Also verify reopening, search and sorting.
+updated: 2026-12-31T08:57Z
 parent: T118
 preview: canvas kit/t506-disclosure: Apps/Task Manager/Running apps
 ---
@@ -52,7 +51,7 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 ## Done when
 
 - [x] Compare live CPU and memory readings for a known app with the OS and remove its entry when it exits.
-- [ ] Check the running app from a clean installation on main.
+- [x] Check the running app from a clean installation on main.
 
 ## Log
 
@@ -288,3 +287,131 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-29T05:25Z blocked: Waiting for T2544 and T1151 in an installed image for the T853 checks with child processes, helpers and two accounts. Also verify reopening, search and sorting.
 - 2026-12-29T07:24Z Image 23 cannot sign in two people at once. The account separation check in T853 stays open for a supporting image. Quit and Force Quit require T1151 and T2544.
 - 2026-12-29T07:25Z OS T1940 reports switching between two desktops in run 52461192748. Check that each person sees only their own apps with T853 on an installed image carrying that change, planned for image 25.
+- 2026-12-29T19:23Z T853 finished on image 28. The two accounts saw separate lists. A helper contributed to the total without an extra launch. The last of 340 short-lived units disappeared. Force Quit worked, but Quit failed (T2648).
+  - OS observed CPU sorting move rows during selection. A first-start permission prompt also appeared as a running app. Checking the trial and what the desktop can distinguish.
+- 2026-12-29T19:24Z unblocked: Reviewing the two new observations in the image 28 logs and checking the row order before acting.
+- 2026-12-29T19:25Z On image 28 in run 52588356026, the scripted pointer waited 300 ms before pressing. Three attempts at Calculator selected Demo, Demo and Tasks. The last warning visibly named Tasks. The script confirmed anyway and Tasks exited, while Calculator stayed open. This was a test VM.
+  - Run 52592534972 used name order and correctly ended Calculator and its helper. Asked OS to check the selected identity in the trial. Check how to keep CPU and memory changes from moving a target during selection.
+- 2026-12-29T19:25Z Kit T2649 tracks the first-start prompt. Task Manager uses apps.running for membership and apps.copies for actions. Neither reports a starting state on main. Asked Kit to include both in the contract. Do not infer the state from memory use.
+- 2026-12-29T19:27Z The five displayed 0.0% rows in the image trial changed order at 620 to 632 seconds and back at 701 to 712 seconds. The comparator uses unrounded CPU. Checking stable ties at displayed precision for CPU and memory and a short pause in automatic reordering while aiming. Readings and launch checks must stay live.
+- 2026-12-29T19:28Z Kit confirmed the T2649 contract. A pending question contributes no rows or actionable launches to apps.running or apps.copies. Only apps.runs will say starting. Verify the first launch and a second launch beside an existing copy, allowing and declining each.
+- 2026-12-29T19:29Z The new sort and pointer tests failed on main. The proposed change keeps the order briefly while the pointer moves. It keeps current readings, launch identity and exits live.
+  - Review caught a boundary case. A CPU value of 0.5005 displays 50.1% but multiplying by 1000 and rounding loses the last tenth. Check the formatter’s actual tie at this boundary, and a missing reading becoming known under the pointer.
+- 2026-12-29T19:31Z All 21 Task Manager tests, the scoped type check and six structure checks pass. They cover ties at the displayed precision, a reading disappearing, pointer leave, the 500 ms idle limit and a changed launch. The first bundle attempt stopped at the Mac memory guard.
+  - Added a Linux check to the existing isolated session. It points to the middle row, changes that app’s memory, checks the updated number and original click target, then checks the new order when motion ends.
+- 2026-12-29T19:32Z Pushed 4340112137 to kit/t506-order. Run 52597306583 started. Hosted Linux pointer checks 52597336466 and 52597348664 use the matching modules from 52589163544.
+- 2026-12-29T19:32Z blocked: Waiting for Kit checks 52597306583 and the two hosted pointer trials. Source review follows the trials. The first-start permission case needs T2649 and the graceful exit check needs T2648.
+- 2026-12-29T19:33Z Local production bundle passed with zero warnings. Kit confirmed Apps can land this change after both architecture checks pass. The next desktop will then pick it up with the separate Quit fix.
+- 2026-12-29T19:34Z The first hosted arm64 pointer trial still saw 20 MB after the test replaced the counter file. The reader keeps its descriptor open. A replay must change that file in place as the kernel would. No selection verdict from that attempt.
+- 2026-12-29T19:35Z blocked: The corrected test is on 381fad09ba. Waiting for Kit run 52597790558 and Linux trials 52597796120 and 52597812105. Installed Quit and pending launches still need T2648 and T2649.
+- 2026-12-29T19:36Z The original counter fixture failed identically on x86_64 and arm64. Its replacement at 381fad09ba canceled the first branch run after about 2 minutes 40 seconds on each architecture. Only the new run can count.
+- 2026-12-29T19:38Z Both pointer trials at 381fad09ba passed. Each ran 21 tests and 43 Linux checks with zero skipped. The row showed 60 MB while still at y=104. Clicking the same coordinates selected Sketch, issued no command, and the row moved to y=128 after the pointer stopped.
+  - These used the real table and pointer with a disposable account and controlled counters. The OS trial still needs to repeat live selection on an installed desktop.
+- 2026-12-29T19:39Z blocked: Both pointer trials passed. Waiting on the four Apps jobs in 52597790558 at 381fad09ba. On an installed desktop check live selection, reopening, search and sorting, then repeat Quit after T2648 and the first-start question after T2649.
+- 2026-12-29T19:43Z unblocked: Read the Apps workflow 52597790558 for 381fad09ba. The four jobs passed, including the clean installation screen checks on both architectures in 5m04s and 5m08s. The two unit jobs took 7m35s and 7m17s. Reviewed the changes and both pointer trials before merging.
+- 2026-12-29T19:44Z Landed at 12143bf955 on main. Verified the app files match the tested branch. Equal displayed readings now use the name and launch ordering. Moving the pointer holds positions for 500 ms after the last motion. Numeric readings, exits and checks of the selected launches stay live.
+  - Sorting resumes on idle, pointer leave, search or an explicit sort. A press using a coordinate already stale before the pointer arrived can still miss. OS will check the actual selected identity before acting.
+- 2026-12-29T19:44Z blocked: Waiting for an installed image with the selection repair, graceful Quit in T2648 and pending launches in T2649. Verify CPU order while aiming, another copy pending at first start, search, sorting and reopening.
+- 2026-12-29T19:44Z Kit included 12143bf955 in its desktop 76 branch alongside T2648. The Task Manager source there matches main. Kit will report when the combined desktop lands.
+- 2026-12-29T19:44Z The full main workflow for the merge is 52599325838, pending behind the desktop 75 run. The branch passed the shorter Apps workflow. The worktree tool retained the clean branch folder while T506 remains open.
+- 2026-12-29T20:11Z Checked Kit’s desktop 76 branch at 79b9fa2bd1. It includes T2649 alongside the Quit and sorting fixes. The Task Manager source matches 12143bf955. Kit filters waiting launches from both the totals and the choices for Quit.
+  - Asked OS for three installed checks. Keep an existing copy visible while another waits. Close a first-start question and check for no row or fault. On the next attempt accept after 60 seconds and measure the delay to the row against two seconds.
+  - Record when the person answers, when the app starts and when Task Manager shows it. Submitting with every switch off still starts the app. Closing a question after an update can also start it with the earlier permissions.
+- 2026-12-29T20:11Z OS confirmed all three cases in the same trial as Quit. Image 30 has desktop 75. Image 31 can take desktop 76 if it lands in time. No run is scheduled yet. Apps will review the timed screen trees and launch IDs and send the readings to Kit.
+- 2026-12-29T20:32Z The full main workflow 52599325838 passed for 12143bf955, including both Linux builds and macOS. It covers the ordering change. T2648 and T2649 still need the desktop 76 image trial.
+- 2026-12-29T20:47Z In the arm64 T853 trial, both Calculator copies showed 8:35 PM. The row at 144.8 MB was selected and that launch ended. The one at 186.6 MB remained. The launch IDs distinguished the copies, but the time in the accessible button name was identical. Review this case with the next change to the running copies.
+- 2026-12-29T21:07Z Checked the T210 trial tool at 9019901082. OS measured about 30 seconds to switch the desktop programs in the arm64 VM. That version leaves Task Manager’s own bundle unchanged, so switching the helper alone cannot test the new first-launch reader.
+  - OS is looking at loading an app built from the same checkout. Keep the three T2649 cases on the first installed image with desktop 76.
+- 2026-12-29T21:16Z unblocked: The T210 tool at 5e24f33762 now supports Task Manager. Checking T2649 early on a disposable arm64 VM with a matching desktop helper and Task Manager bundle. OS confirmed the image 31 checks will still follow.
+- 2026-12-29T21:19Z The shared arm64 disk cache has run 52553532420. The trial needs run 52568480452, so the VM tool is preparing a new disk. About 1.7 GiB downloaded in three minutes. Preparing the launcher and timing checks meanwhile.
+- 2026-12-29T21:25Z Downloading and checking the image took 340 seconds. The disk build then waited 188 seconds for the single shared slot. It is running now. The VM tool keeps this disk for the next trial of the same image and size.
+- 2026-12-29T21:29Z The disposable arm64 VM is running image 28 from run 52568480452 with 2 GiB of RAM. The first disk took 742 seconds including the download and queue. Sign-in was available in 39 seconds. Using the image’s test account and the G38 Papaya Flatpak, first with Files and then with Notifications added.
+- 2026-12-29T21:32Z T210 loaded kit/joint-76 at 5c17a68ba9. The compositor from 52615291491 and helper from 52615287262 started. I opened Task Manager in the launcher and compared its mounted bundle with the build byte for byte.
+  - Papaya’s first question stayed up for about 20 seconds. Its launch was starting with waits=true. Task Manager held at four apps with no Papaya. Don’t Open ended it as exited 193 without an error, a row or a sandbox.
+- 2026-12-29T21:35Z The next first-launch question remained visible for over 62 seconds, with no Papaya row. I turned off the only switch and chose Open. The helper showed starting until the sandbox appeared. Four running apps became five.
+  - Guest UTC was 21:34:34.946 for button down and 21:34:35.016 for release. The permission service recorded Answered at .031, the sandbox started at .164 and the app wrote its first timestamp at .197. I first read its row at .828–.833, within 0.89 s of button down.
+  - On the previous cancellation the journal recorded Closed and systemd recorded exit 193 as failed. The helper reported exited, with no fault or message on screen. Its first recording connection reset, so I connected again while the question was still up. Task Manager’s tree was recorded throughout.
+- 2026-12-29T21:37Z Found a brief wrong count in desktop 76. I updated Papaya while it ran and opened it again. At 21:35:12.052 the new launch was starting without the waiting flag. At .135 the tree offered Expand Papaya · 2 processes. At .152 the flag arrived and at .261 only the first copy showed. The second sandbox started after Not Now, 34 seconds later.
+  - I quit just the second copy in Task Manager and repeated the launch with the list expanded. The pending launch appeared as a second child in one tree sample. Kit confirmed the first event needs a fix in T2649 for desktop 77.
+- 2026-12-29T21:38Z Controls from the launcher with no open copy showed no early row. Both the updated Papaya and a fresh Fennel launch had about 100 ms between starting and the waiting flag. I read the tree inside that interval in both cases. Fennel’s Don’t Open also exited 193. Sent Kit and OS the two reproductions and both controls.
+- 2026-12-29T21:39Z blocked: Waiting for OS to provide the first installed image with desktop 76 for the clean check on both processors. Kit is correcting the brief extra copy in T2649 for desktop 77. Recheck from the first change in the list with the group collapsed and expanded.
+- 2026-12-29T22:10Z Compared desktop 76 at cbe2a7b0b6 with the arm64 trial at 5c17a68ba9. Task Manager, the helper, the Kit system reader and the compositor sources match. T2649 still covers the first event with another copy open.
+  - Kit reproduced an empty command line at first observation in 24 of 300 starts. Its repair is on kit/t2649-first-event. Check both the row count and the expanded group from the first event.
+- 2026-12-29T22:10Z blocked: Waiting for image 31 with desktop 76 for installed launch checks on both processors. Repeat on desktop 77 with the T2649 first event repair.
+- 2026-12-29T22:48Z unblocked: The first desktop 77 run includes the first event repair from T2649. Repeating the two mistaken counts from desktop 76 in the same disposable arm64 setup before the installed check.
+- 2026-12-29T22:48Z Verified 958be9d6e6 includes 6ed56132ca and the reviewed Task Manager folder at ca70e4c5b0. Desktop 52630481003 and Kit 52630485417 are still building. The image 28 sealed disk remains cached. Preparing a fresh clone and the same Papaya launch sequence.
+- 2026-12-29T22:48Z The cached disk took one second to clone. The first trial took 742 seconds to download, queue and seal it. Using the same image and size avoids all three steps.
+- 2026-12-29T22:49Z The 2 GiB arm64 VM reached SSH in 19.9 seconds. Prepared the same test app on a fresh account. Recording the live desktop helper and sampling the Task Manager tree at a target interval of 20 ms.
+- 2026-12-29T22:51Z The 2 GiB TEST guest paused the Flatpak install together with Files, Demo and Tasks. The installer was still frozen after 130 seconds, with about 506 MiB available. Stopping the guest’s memory guard during this trial so its pauses cannot change what the launcher shows. This trial cannot check behavior under memory pressure.
+- 2026-12-29T22:52Z The test install completed after the guest memory guard released the four paused units. The guard restarted. Its log showed 1,016 MiB room and no full stall at sign-in. Told OS and Kit about the 140-second pause.
+  - At 22:51 UTC the compositor artifact was available but the matching helper was still building. Checking the bundle and timing probes meanwhile.
+- 2026-12-29T22:53Z OS confirmed T1542 affects TEST images 25 to 30. A 2 GiB VM cannot reach the automatic resume threshold above 2 GiB. OS is preparing a fix for image 31. Per OS guidance I stopped the guard and its two activation sockets in the disposable guest for the launch measurements. All times from this trial are with that guard off.
+- 2026-12-29T22:55Z Both arm64 artifacts for 958be9d6e6 are running on the image 28 guest. The mounted Task Manager bundle matches my local build byte for byte. Opened it from the launcher. The memory guard was inactive and no units remained paused.
+- 2026-12-29T22:56Z On the 2 GiB arm64 guest with memory guard off, Don’t Open left no row or warning and the service reported exited 193. In 524 tree samples before the press the count stayed right. The separate helper subscriber still sent starting without a waiting flag, then waits=true 102 ms later. Told Kit. Repeating with a copy open.
+- 2026-12-29T22:58Z On 958be9d6e6 the first launch stayed out of 3,154 tree samples for 64.96 seconds. With the only switch off, Open to the first row took at most 0.467 s. The VM was arm64 with 2 GiB and the memory guard off. The recording wrapper timed out after the result. The saved samples cover the full wait and a further 15 seconds after Open.
+  - Updated Papaya with one copy running. Before the answer the collapsed group showed two processes at 43, 63, 84 and 104 ms. After expanding, closing the new copy and repeating, the pending launch appeared as a second row at 20, 41, 61 and 83 ms. The T2649 repair has not fixed this case. Sent both recordings to Kit and OS.
+- 2026-12-29T22:59Z Recorded two test launches as the signed-in test account at Kit’s request. Both units had Type=exec. In each case the process was still starting under the session manager before Flatpak ran. The executable became readable at 30.72 and 19.50 ms. The first report still lacked the waiting flag. Shared the trace with OS and Kit.
+- 2026-12-29T23:00Z Aligned the first report with the test guest’s own clock. On two launches the helper sent its first report 6.39 and 13.13 ms after the unit appeared. The program was identifiable at 39.63 and 30.19 ms respectively. Kit confirmed the next repair will use the service manager’s starting state. The updated desktop 77 run will follow.
+- 2026-12-29T23:00Z blocked: Kit will send the next desktop 77 run to repeat the second-copy test in T2649. The clean launch check still needs the installed image on both architectures.
+- 2026-12-29T23:03Z Restored the image’s desktop and memory guard and shut down the test VM. The guest journal confirms the memory guard stayed off throughout the recorded launches.
+- 2026-12-29T23:21Z OS verified the desktop loop with the native Kit module on arm64 (T210, f425fa1d28). Use both desktop and Kit runs of the same commit, with the matching Task Manager checkout, on a 4 GiB guest (T1542). The trial module has test hooks.
+  - Kit tested the new waiting rule at 9000a46ca0. Repeat the two-copy case when the joint build includes that change. The installed checks on both processors remain separate.
+- 2026-12-29T23:41Z unblocked: Kit sent desktop 77 at 7e3426ed22. Verified that it includes 9000a46ca0 and that Task Manager matches the earlier trial. Preparing the arm64 repeat with T210 from desktop run 52638756449 and Kit run 52638760642.
+- 2026-12-29T23:43Z Built the matching Task Manager in 2 seconds. Cloned image 28 from the same cached disk as the earlier trial in 1 second. The 4 GiB shared VM allowance has 2 GiB occupied. Waiting for the two arm64 build artifacts before taking a VM slot.
+- 2026-12-29T23:44Z Replayed the earlier observations against the stricter check before trying the new helper. All four old first reports failed. With one copy open, four tree samples showed an extra copy in each view. The check distinguishes a wrong helper report from a wrong count on screen.
+- 2026-12-29T23:44Z blocked: Waiting for matching arm64 artifacts from 52638756449 and 52638760642. A single watcher checks both at two-minute intervals. The disk and comparison bundle are ready.
+- 2026-12-29T23:46Z unblocked: The arm64 Kit artifact is available. The full 4 GiB VM allowance is free. Starting the guest with its usual memory guard while the desktop artifact finishes.
+- 2026-12-29T23:49Z The 4 GiB image 28 guest reached SSH in 61.7 seconds. Papaya installed with the normal guard running and no pause in its log. Kit published its arm64 files at 23:45:59 UTC. At 23:48:40 the compositor was still outstanding.
+- 2026-12-29T23:49Z blocked: Waiting for desktop-bin-arm64 from 52638756449 for the 7e3426ed22 trial. The matching Kit build, test app and 4 GiB guest are ready.
+- 2026-12-29T23:53Z unblocked: The desktop and Kit runs now have matching arm64 builds of 7e3426ed22. Applying T210 with the native module and the Task Manager checkout.
+- 2026-12-29T23:54Z T210 verified the compositor, helper and native module from 7e3426ed22. Opened Task Manager through the launcher and matched its bundle to the checkout. Guard active, no frozen units.
+  - Don’t Open passed on arm64. The first report had waits=true. No early app row in 600 samples over 12.38 seconds. The launch ended with status 193 and left no row or warning.
+- 2026-12-29T23:59Z Passed the T2649 retest on arm64 with desktop 77 at 7e3426ed22, image 28 and the normal memory guard. The first report marked each of five starts as waiting. The same check failed all four earlier starts on 958be9d6e6.
+  - With the only switch off, the app stayed out of 3,141 samples over 64.13 seconds. After Open the helper reported the sandbox at 185 ms and the first row appeared within 1.136 seconds.
+  - With one copy running, no early count or row in 433 collapsed samples, 556 expanded samples or 516 in another launch. After Not Now the second copy appeared within 188, 177 and 161 ms. Quitting the selected child closed that launch with status 0 and kept the first copy.
+  - These are samples from the live tree, with one sample in the first 100 ms for the collapsed launch and four for the expanded one. Sent the readings to Kit and OS. T210 uses the trial module with test hooks.
+- 2026-12-29T23:59Z blocked: The early desktop 77 trial passed on arm64. Waiting for an installed main image with the T2649 fix on both architectures. Repeat the five launches, selection and sorting without replacing any part of the desktop.
+- 2026-12-29T23:59Z Confirmed no pause in the guest journal. Restored the original desktop and verified the test mounts were gone. Shut down the guest and removed its disposable clone.
+- 2026-12-30T00:35Z unblocked: Kit closed T2649. Compared the landing and the image 31 candidate with the arm64 trial.
+- 2026-12-30T00:35Z Apps, Kit and the desktop at 904a450a45 on main match the tested desktop 77 candidate at 7e3426ed22. Image 31 at 9ec3ddf13f pins Task Manager and the system helper to that landing.
+  - The earlier arm64 trial replaced desktop files on image 28. The installed test still needs both architectures.
+- 2026-12-30T00:35Z blocked: Waiting for a clean image 31 installation on both architectures. Repeat the five launches, selection and sorting with the shipped desktop and memory guard.
+- 2026-12-30T07:32Z Kit reproduced Quit doing nothing to Tasks on desktop 72. With the fix from desktop 76 on x86_64, the same request closes Tasks in both launch modes. On the Air, repeat this after image 31. Files’ handling of Quit is separate in T2754.
+- 2026-12-30T09:48Z unblocked: The desktop 81 branch now reports which apps stay ready after closing all windows. Correct the existing Quit status for that case. The image 31 checks for launch and sorting remain open.
+- 2026-12-30T09:50Z The local desktop 81 candidate at faf5ad2119 includes the app declaration from T2754. I checked Kit’s replies. A request can be accepted while a save question is open. The selected installation matters because an older copy may share the current app’s name.
+  - Before the change two regression cases failed on the existing Task Manager. Both showed a generic Quit message for a current copy that closes its windows and stays ready. The mixed reply and the other 23 cases passed.
+- 2026-12-30T09:52Z Task Manager now explains a request to close windows and why the app stays ready in the background. With no windows, it says there are none to close. It uses the declaration only for copies of the installed version, as of the press. The approved buttons, Force Quit confirmation, mixed answers and unresponsive warnings stay unchanged.
+  - On the Mac the app passed its type check, 33 tests and the six structure checks. The bundle built with zero warnings. Both translation catalogs have 50 draft messages with none missing, broken or stale.
+- 2026-12-30T09:56Z Published 75a85dac38 on kit/t506-windowless-quit, based on f4e0c39230. The focused Linux jobs 52725321670 on arm64 and 52725340831 on x86_64 passed the type check, all 33 tests, both catalogs and the 383 KiB bundle with no warnings. Each took four seconds to run after setup. Sent Kit the commit for the next group after 81.
+- 2026-12-30T09:56Z blocked: Waiting for Kit to include 75a85dac38 after desktop 81. Verify Quit with two Files windows, then none. The clean image 31 launch and sorting checks on both processors remain open.
+- 2026-12-30T10:01Z Kit confirmed the Task Manager change is scheduled for the desktop 82 group.
+- 2026-12-30T17:18Z I verified that Kit joined 75a85dac38 in desktop 82 at 75c0f1113a. The Task Manager tree at 771f99a111 still matches that branch. Image 33 carries desktop 81, so it cannot verify the new Quit status.
+- 2026-12-30T17:18Z blocked: Waiting for desktop 82 to land and reach an installed image. Verify Quit with two Files windows and then none. Verify clean launch and sorting on both processors.
+- 2026-12-30T18:55Z The early desktop 82 branch at 7748660cf8 contains both the Task Manager changes (75a85dac38) and the X11 fix for Quit (T2798). Kit and desktop runs 52817658088 and 52817662387 started. The installed checks still need the delivered build.
+- 2026-12-30T23:24Z What is built of this is on main with the desktop's 82nd build (3fe5ae3bbe), checked on both processors. It reaches a computer with the image that takes this build, which OS decides. Open for the points left under "Done when".
+- 2026-12-30T23:25Z Compared the complete Task Manager folder on main at 3fe5ae3bbe with 75a85dac38. They match. The two desktop 82 runs passed. Image 33 still uses desktop 81.
+- 2026-12-30T23:25Z blocked: Verify the installed launcher, sorting and Quit with two Files windows and then none. Check both processors once an image includes desktop 82.
+- 2026-12-31T04:22Z Image 34 landed at 7ce0fed8bb. The Task Manager folder at its c7b8a5e273 pin matches 75a85dac38. Check the installed launcher, sorting and Quit once the verified image is available on both processors.
+- 2026-12-31T06:03Z The first image with desktop 82 and the new Task Manager is published for both processors. OS is waiting for the image update repeat before the PC visit. The Air build starts from the published image.
+- 2026-12-31T07:04Z OS checked Task Manager on the x86_64 PC on image 34. Two VLC processes appeared as one group with a row for each start time. Quit removed only the chosen copy. The remaining window stayed open. Quit and Force Quit were available after changing rows.
+- 2026-12-31T07:04Z blocked: Check launcher, sorting and Quit with two Files windows and after both close. Include the arm64 repeat of the X11 check in T2544.
+- 2026-12-31T08:39Z unblocked: Use the same arm64 image 34 visit as T2544 to check launcher, sorting and Quit with two Files windows and after both close.
+- 2026-12-31T08:40Z The Task Manager source pinned in image 35 at c21330eeac matches 75a85dac38. Preparing an x86_64 check of the two Files windows and background row on the installed desktop. The arm64 visit uses image 34 with the same Task Manager.
+- 2026-12-31T08:42Z On a fresh arm64 installation of image 34 I read the Task Manager tree, process records and pictures. Files stayed selected through both memory orders and sorting by CPU and name. Quit closed both Files windows. Task Manager kept the keyboard and the same Files process stayed visible.
+  - A second Quit said Files had no windows to close. Selecting Demo cleared that message. Image 34 still shows the success line and mixed memory precision under review in T2895 and T2887.
+- 2026-12-31T08:44Z I verified the source of the launcher, Task Manager, Files and compositor for the x86_64 image 35 trial. The system tests match main at 72b3552de5. Hosted run 52933647243 started at 08:44 UTC on the artifact of 52922597388. A similar check took nine minutes. Ask once if it is still running at 09:03 UTC.
+- 2026-12-31T08:44Z blocked: Waiting for the installed x86_64 run 52933647243. Read the pictures, row order, keyboard focus and Files service before and after each Quit.
+- 2026-12-31T08:47Z I checked the x86_64 image 34 run from main (52900441777). The launcher gave Task Manager the keyboard and closing the window ended it. After reopening, two processes shared one row. Task Manager showed 40.2% CPU and 209 MB against 40.0% and 209 MB from the service manager.
+  - The two rows in that picture have the same start minute. Keep that case for the next design review. The separate Files check on image 35 is running.
+- 2026-12-31T08:47Z checked: Check the running app from a clean installation on main.
+- 2026-12-31T08:49Z The image 35 x86_64 check is still running at five minutes. Its setup installs a disposable system from the existing image. The last comparable check took nine minutes including setup.
+- 2026-12-31T08:56Z unblocked: Run 52933647243 passed. I checked the comparison report and all eight pictures from the x86_64 guest.
+- 2026-12-31T08:56Z On x86_64 image 35, App sorted four rows in both directions. Quit on Files closed both Home windows and left the original Files service and row. With no windows, a second press said so. The table retained the keyboard after both presses and selecting Task Manager cleared the message. This matches arm64.
+  - Preparing the runner took 49 seconds. The command took 597 seconds, including about 92 seconds for boot and interaction. The other time went mostly to installing the disposable image. The tests used the shipped app. T2887 and T2895 have separate previews.
+- 2026-12-31T08:57Z done
+
+## Result
+
+Task Manager is on main. It shows the signed-in person’s running apps, processor use and memory. Expanding an app shows its separate launches. I verified the installed app on both processors, including the launcher, sorting and Quit. Files stayed visible after its windows closed and the table kept keyboard focus.
+
+T2887 covers memory precision and T2895 covers the failure banner. The five launches that pause for permission were checked on a test desktop. Their repeat with the new folder questions belongs with T2891.

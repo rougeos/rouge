@@ -399,9 +399,34 @@ LISTENERS = {
 }
 
 
+# The UDP sockets that wait for anybody, in ss's columns. ss itself asks the
+# kernel's UDP_DIAG, which ours has not, and since iproute2 7.4 it no longer
+# reads /proc/net in its place.
+UDP_WAITING = r"""python3 -I - <<'END'
+import glob, os, socket, struct
+held = {}
+for fd in glob.glob("/proc/[0-9]*/fd/*"):
+    try:
+        held.setdefault(os.readlink(fd), open(fd.split("/fd/")[0] + "/comm").read().strip())
+    except OSError:
+        pass
+for name, family in (("udp", socket.AF_INET), ("udp6", socket.AF_INET6)):
+    for line in open("/proc/net/" + name).readlines()[1:]:
+        f = line.split()
+        if f[3] != "07":
+            continue
+        ip, port = f[1].split(":")
+        words = [int(ip[i:i + 8], 16) for i in range(0, len(ip), 8)]
+        ip = socket.inet_ntop(family, struct.pack(f"={len(words)}I", *words))
+        ip = f"[{ip}]" if name == "udp6" else ip
+        who = held.get(f"socket:[{f[9]}]", "?")
+        print(f'udp UNCONN 0 0 {ip}:{int(port, 16)} *:* users:(("{who}"))')
+END"""
+
+
 def listening_problems(out):
-    """What `ss -Hlntup` shows that LISTENERS does not allow. Output without
-    avahi's mDNS port was not read, and is a problem too."""
+    """What `ss -Hlntp` and UDP_WAITING show that LISTENERS does not allow.
+    Output without avahi's mDNS port was not read, and is a problem too."""
     problems, read = [], False
     for line in out.replace("\r", "").splitlines():
         f = line.split()
@@ -461,6 +486,13 @@ def udisks_problems(before, after):
     return bad
 
 
+# The users' and the machine's mounts are ordered after bootc's program that
+# makes /var/lib (rouge-data-mounts; task T3000), and that made no cycle.
+DATA_MOUNTS_ORDER = ("for u in homes machine; do echo \"after $u $(systemctl show -P After var-lib-rouge-$u.mount "
+                     "| tr ' ' '\\n' | grep -cx bootc-early-tmpfiles.service)\"; done; "
+                     "echo \"cycles $(journalctl -b -q -o cat _PID=1 | grep -ci 'ordering cycle')\"")
+
+
 def t_startup():
     """S1: nothing in the boot waits for the network; only our list of units
     is enabled; nothing redoes at boot what the image already holds;
@@ -480,7 +512,8 @@ def t_startup():
             "the systemd-analyze line, the top 15 of "
             "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold; "
             "no unit of the start wants udisks2, neither it nor our disk service ran before somebody signed in, and "
-            "whoever asks gets the USB disk of the machine (T322, T2034)")
+            "whoever asks gets the USB disk of the machine (T322, T2034); the users' and the machine's mounts are ordered "
+            "after bootc-early-tmpfiles.service and systemd found no ordering cycle (T3000)")
     d = overlay("S1")
     usb = os.path.join(A.work, "s1-usb.img")
     with open(usb, "wb") as f:
@@ -531,13 +564,15 @@ def t_startup():
             ("tpm nv indices", "echo \"nv indices $(tpm2_getcap handles-nv-index 2>/dev/null | grep -c '^-')\"; "
                                "tpm2_getcap handles-nv-index 2>&1 | tr '\\n' ' '"),
             # What listens on the network (task T247).
-            ("listening", "ss -Hlntup"),
+            ("listening", "ss -Hlntp | sed 's/^/tcp /'; " + UDP_WAITING),
             # T096: when each unit that touches the ESP (/boot, an automount of
             # systemd-gpt-auto-generator) and the TPM setup left the inactive
             # state and became active, and their own messages (spec 24
             # section 12.11: the ESP's mount waited for PID 1's limit on
             # reading the mount table).
             ("watched units", WATCHED_CMD),
+            # T3000: the two mounts below /var/lib come after who makes it.
+            ("data mounts' order", DATA_MOUNTS_ORDER),
             ("esp timeline", ESP_TIMELINE),
             ("switch-root timeline", SWITCH_TIMELINE),
             # What would wait for a graphics card's driver (T1495, spec 24
@@ -623,6 +658,8 @@ def t_startup():
           and measured and not slow and not waits)
     udisks = udisks_problems(out["udisks before"], out["udisks asked"])
     ok = ok and not udisks
+    order = [line.strip() for line in out["data mounts' order"].splitlines() if line.strip()]
+    ok = ok and order == ["after homes 1", "after machine 1", "cycles 0"]
     ev = (f"login after {secs:.0f} s\n"
           f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
           f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
@@ -631,6 +668,7 @@ def t_startup():
           + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
           f"journal catalog lines: {catalog}\n{named_ev}\n"
           f"udisks2 started on demand, not before a sign-in: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
+          f"the order of the users' and the machine's mounts: {'; '.join(order)}\n"
           f"what could wait for a graphics card's driver: {'; '.join(waits) if waits else 'nothing'} ({'; '.join(console)})\n"
           f"start-up per boot (s; userspace over {USERSPACE_LIMIT} s fails: {', '.join(slow) if slow else 'none'}):\n"
           + "".join(f"  boot {i + 1}: " + ", ".join(f"{k} {v}" for k, v in b.items() if k != "units")
@@ -1426,7 +1464,9 @@ def t_update_from_old():
             "run's image B and a restart: the system runs B, the area is open, key slot 1 is there (and slot 0 too, if "
             "main's image made the area before machine-secret), the marker is there, u3 signs in with its password "
             "(its folder opens); after one more restart, the same. After `bootc rollback` and a restart: main's "
-            "image runs, the area is open, the marker is there, u3 signs in")
+            "image runs, the area is open, the marker is there, u3 signs in. Where main's image still makes accounts of the "
+            "earlier layout (D577), B refuses u3 both times and says why, and that main's image opens it again after "
+            "the rollback shows that nothing in it was changed")
     if not (A.old_disk and A.image_b):
         record("U3", "Update from main's image: the machine area and an account kept", crit, False,
                f"no disk from main's image ({A.old_disk!r}) or no image B ({A.image_b})")
@@ -1441,9 +1481,13 @@ def t_update_from_old():
              "journalctl -b -o cat --no-pager -u rouge-machine-area.service | grep 'rouge-machine-area:' | tail -6")
 
     def judged(out, image_b=True):
-        return (("image B" in out) == image_b and re.search(rf"^slots {re.escape(slots_after)}$", out, re.M)
-                is not None and "area open" in out and "marker u3" in out and "before closed" in out
-                and re.search(r"^signin 0$", out, re.M) is not None and "folder open" in out)
+        if image_b and is_earlier:
+            account = (re.search(r"^signin 1$", out, re.M) is not None and "folder closed" in out
+                       and "was made by an earlier version of the system" in out)
+        else:
+            account = re.search(r"^signin 0$", out, re.M) is not None and "folder open" in out
+        return (account and ("image B" in out) == image_b and re.search(rf"^slots {re.escape(slots_after)}$", out, re.M)
+                is not None and "area open" in out and "marker u3" in out and "before closed" in out)
 
     def restart(v, what):
         m = v.mark()
@@ -1465,6 +1509,9 @@ def t_update_from_old():
                       "echo u3 > /var/lib/rouge/area/shared/rouge-u3-marker && sync && echo marker-written", timeout=300)
         ev.append(f"-- main's image:\n{s0}")
         ok &= "create 0" in s0 and "marker-written" in s0
+        is_earlier = '"root":["apps","config","user"]' in s0
+        ev.append("main's image makes accounts of the earlier layout: B has to refuse u3" if is_earlier else
+                  "main's image makes accounts of this layout: B has to open u3")
         # Main's image before machine-secret makes slot 0 (A), and the update
         # adds slot 1 and keeps 0; one with machine-secret makes slot 1.
         if re.search(r"^slots 0:$", s0, re.M):

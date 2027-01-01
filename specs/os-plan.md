@@ -22,24 +22,39 @@ One test decides what comes next: **does it unblock someone who builds on top of
 | 7 | Containers: rootless Podman, tested in every build ([37](37-containers.md)) | In place; dev environments come next. | T215, D400, D409 |
 | 8 | What the desktop's renderer needs from the Nvidia driver | Waits until the desktop needs it. | T129 |
 | 9 | App delivery: one shared framework, small Flatpaks, a signed source of ours ([app-delivery](../os/docs/app-delivery.md)) | Built and tested; a first publication waits for the owner. | T245, D402, D406 |
-| 10 | Agents use any app through one system interface ([38](38-agents-use-apps.md)) | Proposal with a trial; the owner's rules are decided. | T1613, T747, T1927, D437 |
+| 10 | Agents use any app through one system interface ([38](38-agents-use-apps.md)) | Proposal with a trial; the owner's rules are decided. | T1613, T1928, T3026, T747, T1927, D437 |
 
 ## Next, in order
 
+Brought up to 2027-01-01. What each image holds is in its task's list.
+
+**First: an M1 laptop with Rouge as the machine on which Rouge is developed** (owner, 2026-12-29, through the lead coordinator). It needs the desktop, the browser, Files, Software, Terminal and development environments, on aarch64 with memory pages of 16 KiB. What is not on that way waits behind it.
+
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The twenty-fifth joint branch, with the desktop's sixty-ninth version | Which app holds a disk (T113), our colors in GTK apps (T482), a full memory asks instead of ending an app (T1622), the newest copy of a core app runs (T515), an administrator's password (T878), changing between two people (T1940), and our boot loader beside another system (T2351, T1619, D463; offered to nobody before a trial on a real PC). |
-| 2 | The twenty-sixth, with the desktop's seventieth | A password or a fingerprint for apps in a sandbox (T2530, D475), one folder for temporary files on the disk (T2546, D474), a disk that is still in use is not ejected (T2321), outputs with names that people know (T2477). |
-| 3 | The twenty-seventh, with the desktop's seventy-first | The installer's own screens (T2512). |
-| 4 | New keys for the development image (T2294, D476) | Trust in what a test machine follows. Then the names (T2577; owner, 2026-12-29: "Naming is a problem here clearly. Please clean that up."): "dev" for what makes and signs the development version, "lab" for the test bench alone. Then the drill below, which also moves the keys to their new place at GitHub. |
-| 5 | A web link from a sandboxed app opens in the browser, right after a press (T2055, D255) | Signing in through the browser, in every app from a store. In the twenty-fifth; left is a trial with a real app. |
-| 6 | Folders on a server (T104) | Files on a NAS. |
+| 1 | The forty-second image on the M1 laptop, which takes each image as soon as the checks in a virtual Mac are green; then the forty-third, with the desktop's 93rd build | The laptop as the daily machine: documents open from Files (T2992), a quiet computer at rest (T2279, T3046), a terminal that says why it ends (T3082), Flatport's source with its own name (T3073). |
+| 2 | Real editors in an environment on aarch64 (T2358): Visual Studio Code is through on x86_64 | Daily work on the laptop. |
+| 3 | Paid apps and purchases inside apps: the outline is written, the questions are with the owner (T3078) | Developers can plan for it; nothing is built before the answers. |
+| 4 | The default environment with Homebrew and containers in it (T2939), after the owner's answer | Daily work in an environment. |
+| 5 | Swap files of our own: the service, then the measurement on the M1 (T2785) | A laptop with 8 GB keeps many more apps open. |
+| 6 | The next signing keys and the new names, after the owner's command (T2576, T2577) | The change of keys is tried before a first release. |
+| 7 | Hibernation of our own (T2713), after the swap files | A laptop that loses nothing in a week in a bag. |
+
+Behind it, in this order:
+
+| What | What it unblocks or repairs |
+| --- | --- |
+| One sitting at the test PC | What only real hardware shows: a stick pulled out, sound levels, a graphics card, X11 apps, Steam (T2701). |
+| 32-bit programs (D568): Steam on the test PC (T2701) | Games. |
+| When ready, in an image of their own | The screen reader in setup, in the installer and remembered (T2711, T2712), an empty battery (T2671), what a network lacks (T2345, T2329), changing between two people (T1940). |
+| Agents and the apps' own tools, brick 10: an app in Flatpak's format declares its MCP server, and one broker of the system offers all of them (T3026), designed together with the service that offers an app's actions (T1928) | The owner needs it "sooner rather than later" (2027-01-01). The design first; nothing is built before it is read and the owner has answered its choices. |
+| Folders on a server (T104) | Files on a NAS. Waits for one answer of the owner. |
 
 ## Before the first release
 
 What has to have happened once, for real, before anybody outside installs the system. The coordinator ticks a line with the run or the task that shows it.
 
-- [ ] The development image has moved to its new keys, and the old ones are gone (T2294).
+- [x] The development image has moved to its new keys, and the old ones are gone (T2294, 2026-12-29, on the test PC; the Mac follows).
 - [ ] **A change of the signing keys, from the first generation to the second, on the test PC** (T2576; owner, 2026-12-29: "Add to pre-release tasks: do a key rotation test."). It updates and starts under Secure Boot with its accounts and data, and what the old key signed is refused.
   - After T2294, and not in the same days as another change to how the computer starts.
   - The owner has one step: the root that issues new keys is in their password manager only.
@@ -79,7 +94,7 @@ Beside the bricks. Each line is one state.
 
 **Apps: store and sources**
 
-- The store as a sandboxed app, and the apps' read-only installation: in work (T516, T515).
+- The store as a sandboxed app: on `main` (T516). The apps' read-only installation: an update between two versions is left (T515).
 - Our apps' updates between releases: after that, and after a source of ours (T2312).
 - A download checked again when it is taken over: queued (T1241).
 - The framework's package says which steps it serves: on `main`; its last rule comes with installing (T1183, T516).
@@ -89,7 +104,7 @@ Beside the bricks. Each line is one state.
 **Desktop support in the base**
 
 - The portal's file dialogs, and our patch before sandboxed apps use them: in work (T1701).
-- X11 apps, a server each: in work (T919).
+- X11 apps, a server each: on `main` (T919).
 - Default apps: the base's part is on `main`, readings left (T576).
 - Media players' names: on `main`, a look at real apps left (T680).
 - A call for pictures, and the picture helper: in work (T681, T701, T1942); progressive photos wait (T907).
@@ -125,7 +140,7 @@ Beside the bricks. Each line is one state.
 - Pausing apps when memory runs out: the desktop's half is on `main`, ours is in work (T1622, T1308, T1542, T1485, T2487).
 - Sleep rules: on `main`, a trial on real hardware left (T090).
 - A closed lid with a monitor: a question for the owner (T1569). An address lost after sleeps: waits (T1547).
-- Swap and hibernation: a design and a trial, no code (T086).
+- Swap and hibernation of our own: trials in virtual machines hold (T2785, T2713, D571).
 - 120 frames a second: the base's part is done on `main`; the rest is the desktop's and the Mac's (T1565, T1566).
 - What wakes an idle computer: in work (T2279).
 
@@ -137,11 +152,11 @@ Beside the bricks. Each line is one state.
 **Services, networks and dev environments**
 
 - Dev environments: the switch first, then environments, links and editors (T2352, T2353, T2354, T2356, T2357, T2358, T2359).
-- Copy and paste in a terminal of an environment: the desktop's design (T1031).
+- Copy and paste in a terminal of an environment: on `main` (T1031).
 - Network shares: in work, nothing on `main` (T104).
 - VPN apps: after the kernel's options (T1114).
 - Bus limits, and the caller check: queued (T2443, T2503).
-- 32-bit programs: a trial with our own translator; goes on only with the owner's answer (T1954, T2408).
+- 32-bit programs: our own translator goes on (D568). Next: two outside reviews (T2700), then free programs and Steam on the test PC (T2701).
 
 **Build, test and routine**
 

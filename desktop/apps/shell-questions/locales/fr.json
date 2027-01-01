@@ -69,7 +69,7 @@
       "source": "“{$reason}”",
       "where": [
         "src/askedList.tsx:58",
-        "src/questionNotice.tsx:113"
+        "src/questionNotice.tsx:114"
       ],
       "state": "draft",
       "translation": "« {$reason} »"
@@ -106,18 +106,10 @@
       "state": "draft",
       "translation": "Éjecter quand même"
     },
-    "SdiDA-Pw": {
-      "source": "A program that calls itself “{$name}”",
-      "where": [
-        "src/diskHolderRow.tsx:41"
-      ],
-      "state": "draft",
-      "translation": "Un programme qui se nomme « {$name} »"
-    },
     "nep_L9nZ": {
       "source": "A development environment",
       "where": [
-        "src/diskHolderRow.tsx:43"
+        "src/diskHolderRow.tsx:44"
       ],
       "state": "draft",
       "translation": "Un environnement de développement"
@@ -125,7 +117,7 @@
     "9ry9oYcG": {
       "source": "Show {$name}",
       "where": [
-        "src/diskHolderRow.tsx:54"
+        "src/diskHolderRow.tsx:55"
       ],
       "state": "draft",
       "translation": "Afficher {$name}"
@@ -133,17 +125,37 @@
     "8vETh9N9": {
       "source": "Show",
       "where": [
-        "src/diskHolderRow.tsx:54"
+        "src/diskHolderRow.tsx:55"
       ],
       "state": "draft",
       "translation": "Afficher"
+    },
+    "Pep4gq7J": {
+      "source": "A program with no name",
+      "where": [
+        "src/diskHolders.ts:64"
+      ],
+      "state": "draft",
+      "translation": "Un programme sans nom"
+    },
+    "SdiDA-Pw": {
+      "source": "A program that calls itself “{$name}”",
+      "where": [
+        "src/diskHolders.ts:64"
+      ],
+      "state": "draft",
+      "translation": "Un programme qui se nomme « {$name} »"
     },
     "4M97H7Gj": {
       "source": "Go to it with Tab, then press Space.",
       "where": [
         "src/diskQuestion.tsx:60",
+        "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:54"
+        "src/questions.tsx:58",
+        "src/startFailQuestion.tsx:51",
+        "src/stuckQuestion.tsx:51",
+        "src/webLinkQuestion.tsx:41"
       ],
       "state": "draft",
       "translation": "Allez-y avec Tab, puis appuyez sur Espace."
@@ -231,7 +243,8 @@
     "qJb6G2Jg": {
       "source": "Try Again",
       "where": [
-        "src/diskQuestionDialog.tsx:84"
+        "src/diskQuestionDialog.tsx:84",
+        "src/startFailDialog.tsx:27"
       ],
       "state": "draft",
       "translation": "Réessayer"
@@ -272,7 +285,8 @@
       "source": "Not Now",
       "where": [
         "src/diskQuestionDialog.tsx:96",
-        "src/questionCard.tsx:225"
+        "src/linkCard.tsx:184",
+        "src/questionCard.tsx:234"
       ],
       "state": "draft",
       "translation": "Plus tard"
@@ -324,6 +338,153 @@
       ],
       "state": "draft",
       "translation": "Annuler"
+    },
+    "jyIicIAj": {
+      "source": "Linked",
+      "where": [
+        "src/linkCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "Liaison établie"
+    },
+    "PYhis0EL": {
+      "source": "Link to an Environment?",
+      "where": [
+        "src/linkCard.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "Relier à un environnement ?"
+    },
+    "hj_Zkwq-": {
+      "source": "Run the command again.",
+      "where": [
+        "src/linkCard.tsx:146"
+      ],
+      "state": "draft",
+      "translation": "Relancez la commande."
+    },
+    "qv4sbkI1": {
+      "source": "{$appName} gets the folders of {$environment} when it starts again.",
+      "where": [
+        "src/linkCard.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "{$appName} aura les dossiers de {$environment} à son prochain démarrage."
+    },
+    "7ZSkRwKa": {
+      "source": "{$appName} can read and change everything in {$environment}, including what you type in its terminals.",
+      "where": [
+        "src/linkCard.tsx:149"
+      ],
+      "state": "draft",
+      "translation": "{$appName} peut lire et modifier tout ce qui se trouve dans {$environment}, y compris ce que vous saisissez dans ses terminaux."
+    },
+    "qbBDg1Zo": {
+      "source": "Not saved. Try again.",
+      "where": [
+        "src/linkCard.tsx:151",
+        "src/questionCard.tsx:183",
+        "src/questionNotice.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "Non enregistré. Réessayez."
+    },
+    "mb6RaIUD": {
+      "source": "It could not be linked.",
+      "where": [
+        "src/linkCard.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "La liaison n’a pas pu être établie."
+    },
+    "5QsMHzBT": {
+      "source": "It may not have been saved. Try again.",
+      "where": [
+        "src/linkCard.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "L’enregistrement n’a peut-être pas été effectué. Réessayez."
+    },
+    "9iz3Bqod": {
+      "source": "That environment is no longer there.",
+      "where": [
+        "src/linkCard.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "Cet environnement n’existe plus."
+    },
+    "yz7wBucq": {
+      "source": "Close",
+      "where": [
+        "src/linkCard.tsx:165",
+        "src/startFailDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Fermer"
+    },
+    "AVlZoM4N": {
+      "source": "Environment",
+      "where": [
+        "src/linkCard.tsx:175"
+      ],
+      "state": "draft",
+      "translation": "Environnement"
+    },
+    "VLs54zvv": {
+      "source": "Start Again",
+      "where": [
+        "src/linkCard.tsx:185"
+      ],
+      "state": "draft",
+      "translation": "Redémarrer"
+    },
+    "DPfwMqDW": {
+      "source": "Done",
+      "where": [
+        "src/linkCard.tsx:187",
+        "src/questionCard.tsx:238"
+      ],
+      "state": "draft",
+      "translation": "Terminé"
+    },
+    "yZnsqij0": {
+      "source": "Don’t Link",
+      "where": [
+        "src/linkCard.tsx:190"
+      ],
+      "state": "draft",
+      "translation": "Ne pas relier"
+    },
+    "yzF66jOb": {
+      "source": "Link",
+      "where": [
+        "src/linkCard.tsx:191"
+      ],
+      "state": "draft",
+      "translation": "Relier"
+    },
+    "Pd7ae_5z": {
+      "source": "Control-Command-N goes to it.",
+      "where": [
+        "src/linkQuestion.tsx:39",
+        "src/questions.tsx:58",
+        "src/startFailQuestion.tsx:51",
+        "src/stuckQuestion.tsx:51",
+        "src/webLinkQuestion.tsx:41"
+      ],
+      "state": "draft",
+      "translation": "Control-Command-N y mène."
+    },
+    "S_KTj4jO": {
+      "source": "A question is waiting. Control-Command-N goes to it.",
+      "where": [
+        "src/linkQuestion.tsx:43",
+        "src/questions.tsx:65",
+        "src/stuckQuestion.tsx:59",
+        "src/webLinkQuestion.tsx:45"
+      ],
+      "state": "draft",
+      "translation": "Une question attend une réponse. Control-Command-N y mène."
     },
     "rgmciOxW": {
       "source": "Everything is paused, and nothing is lost. Only the other people who are signed in can quit what takes up the memory.",
@@ -461,7 +622,8 @@
     "h3wZdcxK": {
       "source": "Force Quit",
       "where": [
-        "src/pausedAppRow.tsx:49"
+        "src/pausedAppRow.tsx:49",
+        "src/stuckDialog.tsx:28"
       ],
       "state": "draft",
       "translation": "Forcer à quitter"
@@ -482,19 +644,10 @@
       "state": "draft",
       "translation": "Tâche en arrière-plan"
     },
-    "qbBDg1Zo": {
-      "source": "Not saved. Try again.",
-      "where": [
-        "src/questionCard.tsx:182",
-        "src/questionNotice.tsx:98"
-      ],
-      "state": "draft",
-      "translation": "Non enregistré. Réessayez."
-    },
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "Empaqueté par {$source}."
@@ -502,7 +655,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:190"
+        "src/questionCard.tsx:193"
       ],
       "state": "draft",
       "translation": "Depuis {$source}."
@@ -510,7 +663,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:191"
+        "src/questionCard.tsx:194"
       ],
       "state": "draft",
       "translation": "Publiée par {$publisher}, confirmé."
@@ -518,7 +671,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:192"
+        "src/questionCard.tsx:195"
       ],
       "state": "draft",
       "translation": "Ne demande aucune autorisation."
@@ -526,24 +679,18 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:196",
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "Son identifiant est {$appId}."
     },
-    "vkQaoOdi": {
-      "source": "This app can use your files the next time you open it.",
-      "where": [
-        "src/questionCard.tsx:194"
-      ],
-      "state": "draft",
-      "translation": "Cette app pourra utiliser vos fichiers à sa prochaine ouverture."
-    },
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:195",
-        "src/questionNotice.tsx:105"
+        "src/questionCard.tsx:197",
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "L’app se donne le nom {$name}."
@@ -551,7 +698,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:197"
+        "src/questionCard.tsx:199"
       ],
       "state": "draft",
       "translation": "Cette app demande davantage"
@@ -559,15 +706,23 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:197"
+        "src/questionCard.tsx:199"
       ],
       "state": "draft",
       "translation": "Ouvrir une nouvelle app"
     },
+    "vkQaoOdi": {
+      "source": "This app can use your files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:203"
+      ],
+      "state": "draft",
+      "translation": "Cette app pourra utiliser vos fichiers à sa prochaine ouverture."
+    },
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:210"
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "Empaqueté par {$source}"
@@ -575,7 +730,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:210"
+        "src/questionCard.tsx:219"
       ],
       "state": "draft",
       "translation": "Depuis {$source}"
@@ -583,7 +738,7 @@
     "n5SCNUEL": {
       "source": "Published by {$publisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:211"
+        "src/questionCard.tsx:220"
       ],
       "state": "draft",
       "translation": "Publiée par {$publisher}, confirmé"
@@ -591,7 +746,7 @@
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:228"
       ],
       "state": "draft",
       "translation": "{$name} pourra utiliser vos fichiers à sa prochaine ouverture."
@@ -599,7 +754,7 @@
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:221"
+        "src/questionCard.tsx:230"
       ],
       "state": "draft",
       "translation": "Ne demande aucune autorisation"
@@ -607,23 +762,15 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:225"
+        "src/questionCard.tsx:234"
       ],
       "state": "draft",
       "translation": "Ne pas ouvrir"
     },
-    "DPfwMqDW": {
-      "source": "Done",
-      "where": [
-        "src/questionCard.tsx:229"
-      ],
-      "state": "draft",
-      "translation": "Terminé"
-    },
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:229"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "Ouvrir"
@@ -631,7 +778,7 @@
     "8Cmm9mQB": {
       "source": "{$name} wants to record sound with the microphone",
       "where": [
-        "src/questionNotice.tsx:97"
+        "src/questionNotice.tsx:98"
       ],
       "state": "draft",
       "translation": "{$name} souhaite enregistrer du son avec le micro"
@@ -639,7 +786,7 @@
     "IkoRH5if": {
       "source": "An app wants to record sound with the microphone.",
       "where": [
-        "src/questionNotice.tsx:104"
+        "src/questionNotice.tsx:105"
       ],
       "state": "draft",
       "translation": "Une app veut enregistrer du son avec le micro."
@@ -647,7 +794,7 @@
     "lF04j7GP": {
       "source": "The app’s own words, its name and its reason: {$name}. {$why}",
       "where": [
-        "src/questionNotice.tsx:105"
+        "src/questionNotice.tsx:106"
       ],
       "state": "draft",
       "translation": "Selon l’app elle-même, son nom et sa raison : {$name}. {$why}"
@@ -655,7 +802,7 @@
     "gvAbNgDS": {
       "source": "Allow the Microphone?",
       "where": [
-        "src/questionNotice.tsx:109"
+        "src/questionNotice.tsx:110"
       ],
       "state": "draft",
       "translation": "Autoriser le micro ?"
@@ -663,7 +810,7 @@
     "OaGi8B66": {
       "source": "Don’t Allow",
       "where": [
-        "src/questionNotice.tsx:117"
+        "src/questionNotice.tsx:118"
       ],
       "state": "draft",
       "translation": "Refuser"
@@ -671,26 +818,10 @@
     "h7peZQWL": {
       "source": "Allow",
       "where": [
-        "src/questionNotice.tsx:118"
+        "src/questionNotice.tsx:119"
       ],
       "state": "draft",
       "translation": "Autoriser"
-    },
-    "Pd7ae_5z": {
-      "source": "Control-Command-N goes to it.",
-      "where": [
-        "src/questions.tsx:54"
-      ],
-      "state": "draft",
-      "translation": "Control-Command-N y mène."
-    },
-    "S_KTj4jO": {
-      "source": "A question is waiting. Control-Command-N goes to it.",
-      "where": [
-        "src/questions.tsx:60"
-      ],
-      "state": "draft",
-      "translation": "Une question attend une réponse. Control-Command-N y mène."
     },
     "WD58TDgr": {
       "source": "The publisher of this app isn’t confirmed.",
@@ -723,6 +854,62 @@
       ],
       "state": "draft",
       "translation": "N’ouvrez cette app que si vous lui faites confiance."
+    },
+    "5UO1afTO": {
+      "source": "This App Couldn’t Open",
+      "where": [
+        "src/startFailDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Impossible d’ouvrir cette app"
+    },
+    "vrTcvFnk": {
+      "source": "“{$appName}” closed before showing a window.",
+      "where": [
+        "src/startFailDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "« {$appName} » s’est fermée avant d’afficher une fenêtre."
+    },
+    "d4oavSUz": {
+      "source": "An app couldn’t open. Control-Command-N goes to the message.",
+      "where": [
+        "src/startFailQuestion.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "Une app n’a pas pu s’ouvrir. Control-Command-N mène au message."
+    },
+    "n6PpTGCj": {
+      "source": "Not Answering",
+      "where": [
+        "src/stuckDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Ne répond pas"
+    },
+    "k0WKIrQ7": {
+      "source": "{$appName} is not answering. You can wait for it, or force it to quit. What it has not saved is then lost.",
+      "where": [
+        "src/stuckDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "{$appName} ne répond pas. Vous pouvez attendre ou forcer l’app à quitter. Ce qu’elle n’a pas enregistré sera alors perdu."
+    },
+    "hQOBwUd5": {
+      "source": "Wait",
+      "where": [
+        "src/stuckDialog.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Attendre"
+    },
+    "T3Mld1qj": {
+      "source": "Window",
+      "where": [
+        "src/useStuckQuestion.ts:88"
+      ],
+      "state": "draft",
+      "translation": "Fenêtre"
     }
   }
 }

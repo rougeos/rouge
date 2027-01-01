@@ -32,8 +32,9 @@ use rouge_power::profiles::{
     load_profiles_from_dirs, load_profiles_strict, match_profile, resolve_profile_lenient,
 };
 use rouge_power::sensor::{
-    CLAIM_TIMEOUT, LightProperties, OwnerChange, ProxySignal, SensorEvent, SensorTransport,
-    ZbusSensorTransport, apply_owner_change, f64_lux_to_mlux, run_sensor_with_transport,
+    CLAIM_TIMEOUT, LightProperties, OwnerChange, ProxySignal, SensorClaim, SensorEvent,
+    SensorTransport, ZbusSensorTransport, apply_owner_change, f64_lux_to_mlux,
+    run_sensor_with_transport,
 };
 use rouge_power::service::{ServiceChannels, run_service_loop, sync_fade_deadline};
 use rouge_power::state::{
@@ -1029,7 +1030,7 @@ async fn point_01_nonblocking_main_loop_during_3s_save_and_3s_dbus_write() {
     let (desired_tx, desired_rx) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, state_rx) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _idle_timeout_rx) = watch::channel(30u32);
-    let (auto_claim_tx, _auto_claim_rx) = watch::channel(true);
+    let (auto_claim_tx, _auto_claim_rx) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(32);
     let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(32);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
@@ -1166,7 +1167,7 @@ async fn point_13_fade_deadline_does_not_reset_on_unrelated_events() {
     let (desired_tx, _desired_rx) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, state_rx) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(64);
     let (idle_tx, idle_rx) = mpsc::channel::<WaylandIdleEvent>(8);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
@@ -1230,7 +1231,7 @@ async fn point_26_unsure_flushes_failed_reply_before_exit_and_shutdown_unsure_fa
     let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, state_rx) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
     let (_shut_tx, shut_rx) = watch::channel(false);
@@ -1285,7 +1286,7 @@ async fn point_26_unsure_flushes_failed_reply_before_exit_and_shutdown_unsure_fa
     let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, _) = watch::channel(engine_b.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
@@ -2286,7 +2287,7 @@ async fn dbus_signal_sender_verification_rejects_broadcast_and_unicast_spoofs() 
     let sensor_conn = zbus::connection::Builder::address(bus.addr.as_str()).unwrap().build().await.unwrap();
     let sensor_unique = sensor_conn.unique_name().unwrap().to_string();
     let sensor_transport = ZbusSensorTransport::connect_with_conn(sensor_conn).await.unwrap();
-    let (_auto_tx, auto_rx) = watch::channel(true);
+    let (_auto_tx, auto_rx) = watch::channel(SensorClaim::from(true));
     let (sensor_tx, mut sensor_rx) = mpsc::channel(16);
     let sensor_task = tokio::spawn(run_sensor_with_transport(
         sensor_transport,
@@ -2430,7 +2431,7 @@ async fn point_16_18_19_20_sensor_keeps_claim_past_3s_auto_gate_no_shutdown_rele
         signals: sig_rx,
         stats: stats.clone(),
     };
-    let (auto_tx, auto_rx) = watch::channel(false);
+    let (auto_tx, auto_rx) = watch::channel(SensorClaim::from(false));
     let (ev_tx, mut ev_rx) = mpsc::channel(16);
     let (shut_tx, shut_rx) = watch::channel(false);
 
@@ -2443,7 +2444,7 @@ async fn point_16_18_19_20_sensor_keeps_claim_past_3s_auto_gate_no_shutdown_rele
     assert_eq!(stats.claim_calls.load(Ordering::SeqCst), 0, "no ClaimLight when auto_claim == false");
 
     // Flip auto_claim = true -> claims ONCE (without re-reading HasAmbientLight)!
-    auto_tx.send(true).unwrap();
+    auto_tx.send(SensorClaim::from(true)).unwrap();
 
     // Point 16: initial 0.0 lux waits 3 s, emits NoData ONCE, and KEEPS the claim alive!
     let start = tokio::time::Instant::now();
@@ -2527,7 +2528,7 @@ async fn point_17_duplicate_name_owner_changed_is_noop_and_restart_reclaims() {
 
     let client_conn = zbus::connection::Builder::address(bus.addr.as_str()).unwrap().build().await.unwrap();
     let transport = ZbusSensorTransport::connect_with_conn(client_conn).await.unwrap();
-    let (_auto_tx, auto_rx) = watch::channel(true);
+    let (_auto_tx, auto_rx) = watch::channel(SensorClaim::from(true));
     let (live_tx, mut live_rx) = mpsc::channel(16);
     let (live_shut_tx, live_shut_rx) = watch::channel(false);
     let live_task = tokio::spawn(run_sensor_with_transport(transport, auto_rx, live_tx, live_shut_rx));
@@ -2643,7 +2644,7 @@ async fn auto_brightness_false_reads_has_ambient_light_without_claiming_and_trac
     let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, mut state_rx) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, auto_claim_rx) = watch::channel(engine.wants_sensor_claim());
+    let (auto_claim_tx, auto_claim_rx) = watch::channel(SensorClaim::from(engine.wants_sensor_claim()));
     let (_cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (sensor_tx, sensor_rx) = mpsc::channel::<SensorEvent>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
@@ -3012,7 +3013,7 @@ async fn inflight_write_race_100_50_100_recovers_for_display_and_keyboard() {
     let (desired_tx, desired_rx) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, _state_rx) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(false);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(false));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(32);
     let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(32);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
@@ -3146,7 +3147,7 @@ async fn saver_a1_set_preferences_while_brightness_save_in_flight() {
     let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, state_rx) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
@@ -3226,7 +3227,7 @@ async fn saver_a2_set_brightness_while_preferences_save_in_flight() {
     let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, state_rx) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
@@ -3303,7 +3304,7 @@ async fn saver_a3_shutdown_flush_during_inflight_brightness_and_preference_saves
     let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, _) = watch::channel(engine1.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
@@ -3343,7 +3344,7 @@ async fn saver_a3_shutdown_flush_during_inflight_brightness_and_preference_saves
     let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, _) = watch::channel(engine2.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
@@ -3402,7 +3403,7 @@ async fn saver_a4_not_saved_replies_failed_and_keeps_preference_in_memory() {
     let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, state_rx) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
@@ -3541,7 +3542,7 @@ async fn c1_sensor_releases_light_on_claim_timeout_and_auto_off_during_claim() {
         signals: sig_rx1,
         stats: stats1.clone(),
     };
-    let (_auto_tx1, auto_rx1) = watch::channel(true);
+    let (_auto_tx1, auto_rx1) = watch::channel(SensorClaim::from(true));
     let (ev_tx1, mut ev_rx1) = mpsc::channel(8);
     let (shut_tx1, shut_rx1) = watch::channel(false);
     let t1 = tokio::spawn(run_sensor_with_transport(mock1, auto_rx1, ev_tx1, shut_rx1));
@@ -3561,14 +3562,14 @@ async fn c1_sensor_releases_light_on_claim_timeout_and_auto_off_during_claim() {
         signals: sig_rx2,
         stats: stats2.clone(),
     };
-    let (auto_tx2, auto_rx2) = watch::channel(true);
+    let (auto_tx2, auto_rx2) = watch::channel(SensorClaim::from(true));
     let (ev_tx2, mut ev_rx2) = mpsc::channel(8);
     let (shut_tx2, shut_rx2) = watch::channel(false);
     let t2 = tokio::spawn(run_sensor_with_transport(mock2, auto_rx2, ev_tx2, shut_rx2));
     assert_eq!(ev_rx2.recv().await, Some(SensorEvent::Present(true)));
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(stats2.claim_calls.load(Ordering::SeqCst), 1);
-    auto_tx2.send(false).unwrap();
+    auto_tx2.send(SensorClaim::from(false)).unwrap();
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(stats2.release_calls.load(Ordering::SeqCst), 1, "must call release_light when auto turns off during ClaimLight");
     let _ = shut_tx2.send(true);
@@ -3592,7 +3593,7 @@ async fn d_bus_disconnect_exits_service_loop_with_failure() {
     let (desired_tx, desired_rx) = watch::channel(DesiredHardwareTargets::default());
     let (state_tx, _) = watch::channel(engine.snapshot());
     let (idle_timeout_tx, _) = watch::channel(30u32);
-    let (auto_claim_tx, _) = watch::channel(true);
+    let (auto_claim_tx, _) = watch::channel(SensorClaim::from(true));
     let (_cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(8);
     let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(16);
     let (_stop_tx, stop_rx) = oneshot::channel::<()>();
@@ -3679,32 +3680,30 @@ async fn sensor_toggle_auto_off_and_on_retries_after_claim_failure() {
         has_als_calls: has_als_calls.clone(),
         signals: sig_rx,
     };
-    let (auto_tx, auto_rx) = watch::channel(true);
+    let (auto_tx, auto_rx) = watch::channel(SensorClaim::from(true));
     let (ev_tx, mut ev_rx) = mpsc::channel(16);
     let (shut_tx, shut_rx) = watch::channel(false);
 
     let task = tokio::spawn(run_sensor_with_transport(sensor, auto_rx, ev_tx, shut_rx));
 
-    // Initial claim fails -> emits Present(true), then NoData, and waits in wait_for_service_reappear.
+    // Initial claim fails -> emits Present(true), then NoData, and stays in watch mode without looping.
     assert_eq!(ev_rx.recv().await, Some(SensorEvent::Present(true)));
     assert_eq!(ev_rx.recv().await, Some(SensorEvent::NoData));
     assert_eq!(claim_calls.load(Ordering::SeqCst), 1);
 
-    // Toggling auto_brightness OFF then ON re-reads HasAmbientLight and retries ClaimLight!
-    auto_tx.send(false).unwrap();
-    assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), ev_rx.recv()).await.unwrap(),
-        Some(SensorEvent::Present(true))
-    );
+    // Toggling auto_brightness OFF clears the refusal; toggling ON retries ClaimLight
+    // without needlessly re-probing HasAmbientLight on the same SensorProxy owner!
+    auto_tx.send(SensorClaim::from(false)).unwrap();
+    tokio::time::sleep(Duration::from_millis(40)).await;
     assert_eq!(claim_calls.load(Ordering::SeqCst), 1);
 
-    auto_tx.send(true).unwrap();
+    auto_tx.send(SensorClaim::from(true)).unwrap();
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), ev_rx.recv()).await.unwrap(),
         Some(SensorEvent::LuxMlux(25_000))
     );
     assert_eq!(claim_calls.load(Ordering::SeqCst), 2);
-    assert!(has_als_calls.load(Ordering::SeqCst) >= 2);
+    assert_eq!(has_als_calls.load(Ordering::SeqCst), 1);
 
     // Subsequent readings stream cleanly!
     sig_tx
@@ -3809,5 +3808,291 @@ fn with_nobody_reading_its_log_it_goes_on_and_ends_with_its_state_saved() {
     assert_eq!(status.code(), Some(0), "{status:?}");
     assert!(!sock.exists(), "the socket is removed");
     assert!(saved.exists(), "the state is saved");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn t2880_refused_claim_retries_on_session_active_without_loop() {
+    struct SessionGatedSensor {
+        allow_claim: Arc<AtomicBool>,
+        claim_calls: Arc<AtomicUsize>,
+        release_calls: Arc<AtomicUsize>,
+        signals: mpsc::Receiver<ProxySignal>,
+    }
+    impl SensorTransport for SessionGatedSensor {
+        async fn has_ambient_light(&mut self) -> Result<bool, String> {
+            Ok(true)
+        }
+        async fn claim_light(&mut self) -> Result<(), String> {
+            self.claim_calls.fetch_add(1, Ordering::SeqCst);
+            if self.allow_claim.load(Ordering::SeqCst) {
+                Ok(())
+            } else {
+                Err("org.freedesktop.DBus.Error.AccessDenied: Not Authorized: Sensor claim not allowed".into())
+            }
+        }
+        async fn release_light(&mut self) -> Result<(), String> {
+            self.release_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+        async fn read_light_properties(&mut self) -> Result<LightProperties, String> {
+            Ok(LightProperties {
+                has_ambient_light: true,
+                unit: "lux".into(),
+                level: Some(150.0),
+            })
+        }
+        async fn next_signal(&mut self) -> Option<ProxySignal> {
+            self.signals.recv().await
+        }
+    }
+
+    let dir = unique_temp_dir("t2880-refused-then-active");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::with_save_fn(dir.clone(), init, rouge_peer::state::save).into_saver();
+    // Matches main.rs startup: engine begins before logind confirms Active=true.
+    let engine = j313_engine(true, false);
+
+    let allow_claim = Arc::new(AtomicBool::new(false));
+    let claim_calls = Arc::new(AtomicUsize::new(0));
+    let release_calls = Arc::new(AtomicUsize::new(0));
+    let (_sig_tx, sig_rx) = mpsc::channel(8);
+    let sensor = SessionGatedSensor {
+        allow_claim: allow_claim.clone(),
+        claim_calls: claim_calls.clone(),
+        release_calls: release_calls.clone(),
+        signals: sig_rx,
+    };
+
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, mut state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, auto_claim_rx) = watch::channel(SensorClaim::from(engine.wants_sensor_claim()));
+    let (_cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(16);
+    let (sensor_tx, sensor_rx) = mpsc::channel::<SensorEvent>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+    let (shut_tx, shut_rx) = watch::channel(false);
+
+    let sensor_task = tokio::spawn(run_sensor_with_transport(
+        sensor,
+        auto_claim_rx,
+        sensor_tx,
+        shut_rx,
+    ));
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: Some(logind_rx),
+            sensor_rx: Some(sensor_rx),
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    // 1. Early boot ClaimLight fails with AccessDenied -> sensor_state becomes NoData,
+    //    and refusal does NOT spin in a loop.
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().display.sensor_state == SensorState::NoData {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("initial refused ClaimLight must report NoData");
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert_eq!(claim_calls.load(Ordering::SeqCst), 1, "refusal must not loop");
+
+    // 2. Session becomes active on seat0 (even without a prior SessionActive(false)):
+    //    ClaimLight MUST be retried once without a timer or SensorProxy restart.
+    allow_claim.store(true, Ordering::SeqCst);
+    logind_tx.send(LogindEvent::SessionActive(true)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().display.sensor_state == SensorState::Ok {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("SessionActive(true) must retry refused ClaimLight and reach SensorState::Ok");
+    assert_eq!(claim_calls.load(Ordering::SeqCst), 2);
+    assert_eq!(release_calls.load(Ordering::SeqCst), 0);
+
+    let _ = stop_tx.send(());
+    let _ = shut_tx.send(true);
+    let _ = loop_task.await;
+    let _ = sensor_task.await;
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn t2880_account_switch_releases_and_reclaims_light_and_active_refusal_does_not_loop() {
+    struct SwitchSensor {
+        allow_claim: Arc<AtomicBool>,
+        claim_calls: Arc<AtomicUsize>,
+        release_calls: Arc<AtomicUsize>,
+        signals: mpsc::Receiver<ProxySignal>,
+    }
+    impl SensorTransport for SwitchSensor {
+        async fn has_ambient_light(&mut self) -> Result<bool, String> {
+            Ok(true)
+        }
+        async fn claim_light(&mut self) -> Result<(), String> {
+            self.claim_calls.fetch_add(1, Ordering::SeqCst);
+            if self.allow_claim.load(Ordering::SeqCst) {
+                Ok(())
+            } else {
+                Err("org.freedesktop.DBus.Error.AccessDenied: denied while active".into())
+            }
+        }
+        async fn release_light(&mut self) -> Result<(), String> {
+            self.release_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+        async fn read_light_properties(&mut self) -> Result<LightProperties, String> {
+            Ok(LightProperties {
+                has_ambient_light: true,
+                unit: "lux".into(),
+                level: Some(80.0),
+            })
+        }
+        async fn next_signal(&mut self) -> Option<ProxySignal> {
+            self.signals.recv().await
+        }
+    }
+
+    let dir = unique_temp_dir("t2880-account-switch");
+    let init = PersistedState::from_parts(Preferences::default(), 5_000, 4_000);
+    let saver = StateStore::with_save_fn(dir.clone(), init, rouge_peer::state::save).into_saver();
+    let engine = j313_engine(true, false);
+
+    let allow_claim = Arc::new(AtomicBool::new(true));
+    let claim_calls = Arc::new(AtomicUsize::new(0));
+    let release_calls = Arc::new(AtomicUsize::new(0));
+    let (sig_tx, sig_rx) = mpsc::channel(8);
+    let sensor = SwitchSensor {
+        allow_claim: allow_claim.clone(),
+        claim_calls: claim_calls.clone(),
+        release_calls: release_calls.clone(),
+        signals: sig_rx,
+    };
+
+    let (desired_tx, _) = watch::channel(DesiredHardwareTargets::default());
+    let (state_tx, mut state_rx) = watch::channel(engine.snapshot());
+    let (idle_timeout_tx, _) = watch::channel(30u32);
+    let (auto_claim_tx, auto_claim_rx) = watch::channel(SensorClaim::from(engine.wants_sensor_claim()));
+    let (_cmd_tx, cmd_rx) = mpsc::channel::<IncomingCommand>(16);
+    let (logind_tx, logind_rx) = mpsc::channel::<LogindEvent>(16);
+    let (sensor_tx, sensor_rx) = mpsc::channel::<SensorEvent>(16);
+    let (stop_tx, stop_rx) = oneshot::channel::<()>();
+    let (shut_tx, shut_rx) = watch::channel(false);
+
+    let sensor_task = tokio::spawn(run_sensor_with_transport(
+        sensor,
+        auto_claim_rx,
+        sensor_tx,
+        shut_rx,
+    ));
+    let loop_task = tokio::spawn(run_service_loop(
+        engine,
+        saver,
+        ServiceChannels {
+            desired_tx,
+            state_tx,
+            idle_timeout_tx,
+            auto_claim_tx,
+            cmd_rx,
+            logind_rx: Some(logind_rx),
+            sensor_rx: Some(sensor_rx),
+            idle_rx: None,
+            stop_rx,
+        },
+    ));
+
+    // 1. Active session claims light and reaches SensorState::Ok.
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().display.sensor_state == SensorState::Ok {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("active session must claim light");
+    assert_eq!(claim_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(release_calls.load(Ordering::SeqCst), 0);
+
+    // 2. Account switch away: SessionActive(false) MUST release the claim!
+    logind_tx.send(LogindEvent::SessionActive(false)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while release_calls.load(Ordering::SeqCst) < 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("SessionActive(false) must call ReleaseLight");
+    assert_eq!(claim_calls.load(Ordering::SeqCst), 1);
+
+    // 3. Switch back while ClaimLight is refused on an active session: tries ONCE,
+    //    reports NoData, and does NOT loop even as unrelated signals arrive.
+    allow_claim.store(false, Ordering::SeqCst);
+    logind_tx.send(LogindEvent::SessionActive(true)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().display.sensor_state == SensorState::NoData {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("refused ClaimLight on return must report NoData");
+    sig_tx
+        .send(ProxySignal::PropertiesChanged {
+            has_ambient_light: None,
+            unit: None,
+            level: Some(90.0),
+        })
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert_eq!(
+        claim_calls.load(Ordering::SeqCst),
+        2,
+        "refusal while active must NOT turn into a loop"
+    );
+
+    // 4. Switch away and back once sensor permits again -> reclaims cleanly!
+    logind_tx.send(LogindEvent::SessionActive(false)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    allow_claim.store(true, Ordering::SeqCst);
+    logind_tx.send(LogindEvent::SessionActive(true)).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if state_rx.borrow_and_update().display.sensor_state == SensorState::Ok {
+                break;
+            }
+            state_rx.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("returning to active session must reclaim light");
+    assert_eq!(claim_calls.load(Ordering::SeqCst), 3);
+
+    let _ = stop_tx.send(());
+    let _ = shut_tx.send(true);
+    let _ = loop_task.await;
+    let _ = sensor_task.await;
     let _ = fs::remove_dir_all(&dir);
 }

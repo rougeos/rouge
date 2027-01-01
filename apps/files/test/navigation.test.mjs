@@ -53,15 +53,17 @@ await build({
           import { useNavigation } from "./src/useNavigation.ts";
           import { useSidebar } from "./src/useSidebar.ts";
           import { useWindowState } from "./src/useWindowState.ts";
-          export { quit, setUnfinishedWork } from "@rouge-kit/react";
+          export { crashedRun, currentRun, forgetCrashedWindow, quit, setUnfinishedWork } from "@rouge-kit/react";
           export const host = {};
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const FileDialogs = () => null;
           export const isWindowlessStart = () => false;
+          export const bringForward = () => true;
           export const render = element => host.render(element);
           export const log = () => {};
           export const Window = ({ children }) => children;
+          export const useViewSize = () => undefined;
           export function Files({ onVisit }) {
             const view = useWindowState();
             const navigation = useNavigation(view, onVisit);

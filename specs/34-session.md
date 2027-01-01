@@ -66,6 +66,8 @@ What a person sees there first is the compositor's plain cover, with the chosen 
 
 After a wrong password the answer can have `password_set` ([26](26-account-service.md), section 18.5): how the password that counts now was set, for somebody who still types the one before. It is there only while that password counts, and only where it was not set with the one before. The lock's answer has it too.
 
+An account made by an earlier version is not opened ([26](26-account-service.md), section 2, D577): the list of people says `old_layout` for it, and a sign-in answers at once with that reason, before any password is checked.
+
 - `what` is `password_by_administrator`, `password_by_recovery_key` or `password_by_repair`. For a word that is not known here, the screen says that a new password was set.
 - `time` is in seconds since 1970. The screen shows the date.
 - `by` is who did it (`name`, `display_name`), for an administrator's alone.
@@ -176,7 +178,7 @@ The windows:
 4. It asks each window whether it answers, then sends `xdg_toplevel` close to every mapped window of an app that is asked. This is not the person closing it: the record keeps the window.
 5. **Who is not asked:** an app that has named its windows to the compositor (the restore protocol) keeps what it shows. Every other app is asked. Nothing is decided by a name or a unit: a program that claims this falsely is only ended without being asked, as every program is today.
 6. **Closed** means unmapped or destroyed. An app that hides its window and runs on counts as closed.
-7. **A dialog in the way** is not sent close, and neither is the window it holds: that would answer the app's question for the person. Both are brought forward, and the window is asked once the dialog goes.
+7. **A dialog in the way** is not sent close, and neither is the window it holds: that would answer the app's question for the person. Both are brought forward, and the window is asked once the dialog goes. **A question inside the window** (T2630): one that still stands a second after it was asked, with no dialog, comes forward once, unless the person has gone elsewhere since.
 8. A window that opens meanwhile is not asked. If its app was asked, it counts as remaining.
 9. **A window that does not answer** is named like the others, never passed over in silence.
 

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-27T23:20Z
+updated: 2027-01-01T06:26Z
 preview: page App icons: round 8
 ---
 
@@ -319,3 +319,4 @@ Lean: 1
 - 2026-12-27T21:40Z Can go on: Files' icon is in the image. Left: the prototype's dock, app grid and launcher use the set.
 - 2026-12-27T23:20Z assigned: kit-coordinator
 - 2026-12-27T23:20Z Back in the queue: it can go on since today, and nobody is at work on it yet.
+- 2027-01-01T06:26Z Preview needs an icon of the set. It comes into the image with desktop 90 (T2995) and shows a placeholder, a gray tile with a ring (apps/preview/icon.svg). It opens pictures and PDFs, for viewing. It is the only one of our apps in the image without a drawing of its own.

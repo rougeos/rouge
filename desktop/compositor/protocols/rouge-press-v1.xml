@@ -2,7 +2,7 @@
 <protocol name="rouge_press_v1">
   <copyright>SPDX-License-Identifier: MIT OR Apache-2.0</copyright>
 
-  <interface name="rouge_press_manager_v1" version="1">
+  <interface name="rouge_press_manager_v1" version="2">
     <description summary="whether the person has just pressed something in an app">
       For a service of the desktop's that does something for an app only right
       after the person's press in it: the portal service, which opens a web
@@ -19,12 +19,36 @@
         Answered at once, by one event of the new object: pressed or
         not_pressed. The answer is pressed when all of these hold, by the rules
         of an activation token (docs/activation.md): the person's last key or
-        button press went to a window client of that app, it is recent, it has
+        button press went to a window client of that app, it was no key that
+        types (Return, a shortcut and Space on a control that Tab went to are
+        presses, a letter is not), it is recent, it has
         not brought a window forward yet, the screen is not locked, the app has
         a window, and no earlier ask was answered pressed for this press. The
         app's clients are those in Flatpak's sandbox with that id.
       </description>
       <arg name="id" type="new_id" interface="rouge_press_v1"/>
+      <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it"/>
+    </request>
+    <request name="goes_to" since="2">
+      <description summary="what the press asked for is this app's to show">
+        Said once the service knows which app it hands the work to, before it
+        does: a web link's browser. The person's press asked for that app, so
+        its window comes forward as if it had shown the token, also when the
+        token cannot reach the window: an app that has a window is brought
+        forward at once, and of one with none the next window it shows. From
+        then on the press is that app's alone. The
+        token is one the compositor made, and counts by its own press: nothing
+        comes forward when the person has pressed something since, when the
+        press has brought a window forward, or when it is too old (for an app with no window: as long as a start
+        from the desktop). The app is
+        that of Flatpak's sandbox with that id, as in ask. Which of its windows
+        is brought is the compositor's guess: a token of the same press that
+        the app then uses for another of its windows brings that one, once:
+        a window that it names with a token of that press ends this. Where
+        the window brought forward could not be shown, naming it tries
+        once more.
+      </description>
+      <arg name="token" type="string"/>
       <arg name="app" type="string" summary="the app's id, as Flatpak's sandbox names it"/>
     </request>
   </interface>

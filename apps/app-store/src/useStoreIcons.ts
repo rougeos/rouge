@@ -77,7 +77,7 @@ export interface StoreIconsController {
 
 type Key = Listing | string;
 interface Job {
-  readonly listing: Listing;
+  listing: Listing;
   readonly offer: NonNullable<StoreInventoryController["page"]>["offered"];
   readonly read: ReadIcon;
   readonly request: AbortController;
@@ -92,6 +92,13 @@ function retire(job: Job) {
   job.image?.release();
 }
 
+function isSameCatalogue(old: Listing["origin"], next: Listing["origin"]) {
+  const before = catalogueOf(old);
+  const after = catalogueOf(next);
+  return !!before && old.name === next.name && before.sourceMark === after?.sourceMark &&
+    before.catalogueMark === after?.catalogueMark;
+}
+
 /** Pass the prepared visible rows, the selected catalog and a stable reader. */
 export const useStoreIcons = controller(function useStoreIcons(
   store: StoreInventoryController,
@@ -99,13 +106,17 @@ export const useStoreIcons = controller(function useStoreIcons(
   catalog: Pick<ReturnType<typeof prepareListings>, "offeredFor"> | undefined,
   read: ReadIcon = readCatalogIcon,
   readOnlyPage?: Listing,
+  /** A list shows its last rows while the next answer is read: their pictures stay. */
+  isHeld = false,
 ): StoreIconsController {
-  const queue = useRef({ jobs: new Map<Key, Job>(), active: 0, store, rechecked: new Map<string, CatalogueOf>() });
+  const queue = useRef({ jobs: new Map<Key, Job>(), active: 0, store, rechecked: new Map<string, CatalogueOf>(), wasHeld: false });
   const [shown, setShown] = useState(() => new Map<Key, Job>());
   const page = catalog?.offeredFor(store) ?? (!store.isStale && readOnlyPage?.origin === store.page?.source ? readOnlyPage : undefined);
   const wanted = new Map<Key, Listing>();
-  if (page?.artwork.length) wanted.set("page", page);
-  if (!store.isStale) {
+  if (isHeld) {
+    for (const [key, job] of queue.current.jobs) wanted.set(key, job.listing);
+  } else if (page?.artwork.length) wanted.set("page", page);
+  if (!isHeld && !store.isStale) {
     // If two visible rows claim a key, keep them separate by object identity.
     const unique = new Map<string, boolean>();
     for (const { indexKey } of visible) {
@@ -123,14 +134,19 @@ export const useStoreIcons = controller(function useStoreIcons(
     if (job.request.signal.aborted || job.read !== read) {
       return false;
     }
+    if (isHeld) {
+      return true;
+    }
     const old = job.listing;
     if (key === "page") {
       return old === row && job.offer === store.page?.offered;
     }
     // The index gives each view fresh press targets. Only a completed
-    // result image can follow its catalog and bundle into the next view.
-    return old === row || (job.image !== undefined && old.origin === row.origin && old.bundle === row.bundle &&
-      old.branch === row.branch && old.artwork.length === row.artwork.length &&
+    // result image can follow its catalog and bundle into the next view. The answer after
+    // held rows has new sources too, for the same catalogues.
+    return old === row || (job.image !== undefined &&
+      (queue.current.wasHeld ? isSameCatalogue(old.origin, row.origin) : old.origin === row.origin) &&
+      old.bundle === row.bundle && old.branch === row.branch && old.artwork.length === row.artwork.length &&
       old.artwork.every((icon, i) => icon.size === row.artwork[i].size && icon.name === row.artwork[i].name));
   };
 
@@ -148,7 +164,10 @@ export const useStoreIcons = controller(function useStoreIcons(
     const next = new Map<Key, Job>();
     for (const [key, listing] of wanted) {
       const old = work.jobs.get(key);
-      next.set(key, old && matches(old, key, listing) ? old : {
+      const isKept = old && matches(old, key, listing);
+      // A picture that followed into a new answer is that row's from here on.
+      if (isKept && !isHeld) old.listing = listing;
+      next.set(key, isKept ? old : {
         listing, read, offer: key === "page" ? store.page?.offered : undefined,
         request: new AbortController(), started: false, variant: 0,
       });
@@ -160,6 +179,7 @@ export const useStoreIcons = controller(function useStoreIcons(
       if (job.image) removed = true;
     }
     work.jobs = next;
+    work.wasHeld = isHeld;
     function publish() {
       setShown(new Map([...work.jobs].filter(([, job]) => job.image)));
     }
@@ -203,7 +223,7 @@ export const useStoreIcons = controller(function useStoreIcons(
             const now = catalogueOf(listing.origin);
             if (now && (before?.sourceMark !== now.sourceMark || before.catalogueMark !== now.catalogueMark)) {
               work.rechecked.set(listing.source, now);
-              work.store.rereadLocal();
+              work.store.recheckLocal();
             }
           }
           return;

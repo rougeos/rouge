@@ -40,6 +40,8 @@ pub struct Others {
 pub struct Kept {
     /// The words that they were asked about, whatever they said.
     pub answered: Vec<String>,
+    /// Those of them that have a yes.
+    pub yes: Vec<String>,
     /// The words that have no yes, and may be asked about alone.
     pub open: Vec<String>,
     /// The install that the last dialog at a start was about.
@@ -76,6 +78,7 @@ impl Others {
         let those = |is: fn(&Value) -> bool| words.iter().filter(|w| is(w)).filter_map(|w| w["word"].as_str().map(String::from)).collect();
         Ok(Kept {
             answered: those(|w| w["state"] != "unanswered"),
+            yes: those(|w| w["state"] == "yes"),
             open: those(|w| w["state"] != "yes" && w["may_ask"] == true),
             installation: app["asked"]["installation"].as_str().map(String::from),
         })

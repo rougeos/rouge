@@ -5,18 +5,29 @@
 //!
 //! - nothing: it loads, says one visit, and draws. Each press, key and turn of the wheel is a step,
 //!   and the picture's blue is the number of steps. The title is `PID STEPS`, with the pid of this program.
+//! - `keys`: the title ends in ` |` and each key's press and release with the code of its place.
 //! - `dies`, `dies-on-wheel`, `dies-on-press`: the program is gone while it loads, or then.
+//! - `refuses`: the address is not loaded, and the engine's page about it is shown, as the real engine does it: the
+//!   address stays the last document's, and that page loads once more.
+//! - `wheel`: the title ends in what it was given of the wheel, up and down, as ` FINGERS MOMENTUM ENDS`: the
+//!   points of the fingers' strokes, those of the momentum after them, and how often a momentum ended.
+//! - `frees`: it has no use for a sideways stroke that it is asked about. Without the word it keeps each.
 //! - `animates`: a step once it is loaded, and one for each picture that comes back: a surface gives
 //!   one back when the next has come.
 //! - `asks`, `asks-9`: asks for the camera, once or so many times. Every answer stays in the title, after
 //!   the steps.
-//! - `itself`: the title is what the program got from the app, and `folder`: where its files are.
+//! - Each address that is opened is a visit of its history, which back and forward walk.
+//! - `shown`: the title ends in `shown` or `hidden`, as the page was last told. A hidden page draws nothing.
+//! - `itself`: the title is what the program got from the app, `folder`: where its files are, and `profile`: the
+//!   page's profile.
 //! - `opens`, `opens-9`: a press opens a page, or so many. `schedule-0` to `schedule-4`: a press opens a page that opens one more
 //!   and closes at once, told in each order that the browser's tabs were proved with.
 //! - `lists`: a press opens a list of the page's own over its middle, and sets a cursor and a caret. The list's
 //!   blue is 200.
 //! - `writes`: a press in the upper half is one in a field, and in the lower half one in a password's. What is
-//!   written there and what is being composed are in the title, after the steps: `[WRITTEN|COMPOSED]`.
+//!   written there and what is being composed are in the title, after the steps: `[WRITTEN|COMPOSED]`. What is written
+//!   is what a copy or a cut gets, and a cut takes it away.
+//! - `copies-unasked`: once it is loaded it gives a text for the clipboard that nobody asked for.
 //! - `crashes`: a key ends the page's own process, and the engine goes on. A reload brings it back.
 //! - `hangs`: a press keeps the engine's thread for good.
 //! - What a page may do, and an engine stops before it is too much: `visits` a thousand addresses, `far`
@@ -55,22 +66,38 @@ mod stand_in {
     use std::sync::mpsc::sync_channel;
     use std::time::Duration;
 
-    use kit_core::surface::{Cursor, Input, Layer, SurfaceSize};
+    use kit_core::surface::{Cursor, Input, Layer, SurfaceSize, WheelPhase};
     use kit_web::folder::Folder;
-    use kit_web::line::message::{Answer, Asks, Cause, Command, Ended, Life, ToApp, ToEngine, Want};
+    use kit_web::line::message::{Answer, Asks, Cause, Command, Editing, Ended, Life, Profile, ToApp, ToEngine, Want};
     use kit_web::line::{Handle, Picture, Pixels, Put, Way};
-    use kit_web::serve::{Lender, Served, serve};
+    use kit_web::serve::{Lender, MOMENTUM_ENDS, Served, serve};
 
     struct Page {
+        profile: Profile,
         words: Vec<String>,
+        /// How many presses and releases of keys a `keys` page has noted.
+        steps_of_keys: u32,
         address: String,
+        /// The last document's address, and whether the page about a failure is over it.
+        document: Option<String>,
+        is_refused: bool,
         title: String,
         size: SurfaceSize,
         steps: u32,
+        /// What a `wheel` page was given: by the fingers, by momentum, and how often a momentum ended.
+        fingers: f32,
+        momentum: f32,
+        ends: u32,
         /// Those it got, each with a space before it.
         answers: String,
         written: String,
         composed: String,
+        /// Whether the last press was in the password's field.
+        is_secret: bool,
+        is_hidden: bool,
+        /// The addresses it went to, and where in them it is.
+        history: Vec<String>,
+        at: usize,
         lender: Lender,
         /// What an offered page did before anyone took it.
         later: Option<VecDeque<Later>>,
@@ -94,7 +121,7 @@ mod stand_in {
         let (wake, woken) = sync_channel(1);
         let Ok((served, folder)) = serve(move || _ = wake.try_send(())) else { return };
         std::thread::sleep(starts_in);
-        served.hello(vec![]);
+        served.hello(vec![MOMENTUM_ENDS.into()]);
         let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0, folder };
         for () in woken {
             for message in it.served.hear() {
@@ -114,11 +141,28 @@ mod stand_in {
         fn take(&mut self, message: ToEngine) {
             match message {
                 ToEngine::StillThere { mark } => _ = self.say(ToApp::Here { mark }),
-                ToEngine::NewPage { page, address, size, .. } => {
-                    self.pages.insert(page, Page::new(String::new(), size, None));
-                    self.load(page, address);
+                ToEngine::NewPage { page, address, size, profile, .. } => {
+                    self.pages.insert(page, Page { profile, ..Page::new(String::new(), size, None) });
+                    self.visit(page, address);
                 }
-                ToEngine::Go { page, address } => self.load(page, address),
+                ToEngine::Go { page, address } => self.visit(page, address),
+                ToEngine::Do { page, what: what @ (Command::Back | Command::Forward) } => {
+                    let Some(p) = self.pages.get_mut(&page) else { return };
+                    let to = if what == Command::Back { p.at.checked_sub(1) } else { Some(p.at + 1) };
+                    if let Some(address) = to.and_then(|at| p.history.get(at).cloned()) {
+                        p.at = to.unwrap_or_default();
+                        self.load(page, address);
+                    }
+                }
+                ToEngine::Show { page, on } => {
+                    if let Some(p) = self.pages.get_mut(&page) {
+                        p.is_hidden = !on;
+                        if p.has("shown") {
+                            self.state(page, None, Life::Live, false);
+                        }
+                        self.draw(page);
+                    }
+                }
                 ToEngine::Do { page, what: Command::Reload } => {
                     if let Some(address) = self.pages.get(&page).map(|p| p.address.clone()) {
                         self.load(page, address);
@@ -137,6 +181,13 @@ mod stand_in {
                     }
                 }
                 ToEngine::Input { page, input } => self.input(page, &input),
+                ToEngine::Edit { page, edit } => self.edit(page, edit),
+                ToEngine::Stroke { page, stroke, input } => {
+                    self.input(page, &input);
+                    let Some(p) = self.pages.get(&page) else { return };
+                    let free = p.has("frees");
+                    self.say(ToApp::Stroke { page, stroke, free });
+                }
                 ToEngine::PictureDone { page, picture } => {
                     let Some(p) = self.pages.get_mut(&page) else { return };
                     let is_behind = p.lender.done(picture).is_some();
@@ -165,22 +216,55 @@ mod stand_in {
             }
         }
 
+        /// Opens an address: what lay ahead in the history is gone.
+        fn visit(&mut self, page: u32, address: String) {
+            if let Some(p) = self.pages.get_mut(&page) {
+                p.history.truncate(p.at + 1);
+                p.history.push(address.clone());
+                p.at = p.history.len() - 1;
+            }
+            self.load(page, address);
+        }
+
         fn load(&mut self, page: u32, address: String) {
             let Some(p) = self.pages.get_mut(&page) else { return };
             p.words = address.trim_start_matches("stand-in:").split(',').map(String::from).collect();
             p.address = address.clone();
             let has = |word: &str| p.has(word);
+            let is_refused = has("refuses");
             let (dies, animates, is_itself, is_folder, fourth, large) = (has("dies"), has("animates"), has("itself"), has("folder"), has("a-fourth-picture"), has("a-large-picture"));
             let (far, far_unheard) = (has("far"), has("far-unheard"));
+            let unasked = has("copies-unasked");
+            let profile = has("profile").then(|| format!("{} {}", std::process::id(), p.profile.as_str()));
             let (visits, unheard, flips, long, asks) = (has("visits"), has("visits-unheard"), has("flips"), has("long"), p.times("asks"));
+            let asks_for = address.clone();
+            if !is_refused {
+                (p.document, p.is_refused) = (Some(asks_for), false);
+            }
             self.state(page, None, Life::Live, true);
             if dies {
                 std::process::abort();
             }
+            if is_refused {
+                self.say(ToApp::LoadFailed { page, address, reason: "REFUSED".into() });
+                if let Some(p) = self.pages.get_mut(&page) {
+                    p.is_refused = true;
+                }
+                // Apart in time, so that the app hears of each.
+                for (after, loading) in [(0, true), (0, false), (700, true), (300, false)] {
+                    std::thread::sleep(Duration::from_millis(after));
+                    self.state(page, None, Life::Live, loading);
+                }
+                return self.draw(page);
+            }
             self.say(ToApp::Visit { page, address: address.clone() });
-            let title = if is_itself { Some(itself()) } else { is_folder.then(|| format!("{} {}", std::process::id(), self.folder.path)) };
+            let title = if is_itself { Some(itself()) } else { is_folder.then(|| format!("{} {}", std::process::id(), self.folder.path)).or(profile) };
             self.state(page, title, Life::Live, false);
             self.draw(page);
+            // Nobody asked: whatever ticket it guesses, the app takes none.
+            if unasked {
+                (1..200).for_each(|ticket| _ = self.say(ToApp::Copied { page, ticket, text: "unasked".into(), more: false, too_long: false }));
+            }
             if animates {
                 self.step(page);
             }
@@ -209,7 +293,7 @@ mod stand_in {
                 self.say(ToApp::Visit { page, address: far.clone() });
                 self.say(ToApp::Download { page, download: 1, address: far.clone(), name: "../../a\nb".into() });
                 if let Some(p) = self.pages.get_mut(&page) {
-                    p.address = far;
+                    (p.address, p.document) = (far.clone(), Some(far));
                 }
                 self.state(page, Some(format!("{} 0 {}", std::process::id(), "\u{e9}".repeat(2000))), Life::Live, false);
             }
@@ -223,10 +307,20 @@ mod stand_in {
 
         fn state(&mut self, page: u32, title: Option<String>, life: Life, loading: bool) {
             let Some(p) = self.pages.get_mut(&page) else { return };
-            let text = if p.has("writes") { format!(" [{}|{}]", p.written, p.composed) } else { String::new() };
-            p.title = title.unwrap_or_else(|| format!("{} {}{}{text}", std::process::id(), p.steps, p.answers));
+            let text = if p.has("writes") {
+                format!(" [{}|{}]", p.written, p.composed)
+            } else if p.has("keys") {
+                format!(" |{}", p.written)
+            } else if p.has("wheel") {
+                format!(" {:.1} {:.1} {}", p.fingers, p.momentum, p.ends)
+            } else {
+                String::new()
+            };
+            let shown = if !p.has("shown") { "" } else if p.is_hidden { " hidden" } else { " shown" };
+            p.title = title.unwrap_or_else(|| format!("{} {}{}{text}{shown}", std::process::id(), p.steps, p.answers));
             let ended = (life == Life::Crashed).then_some(Ended { cause: Cause::Crashed, code: 11 });
-            let state = ToApp::State { page, life, address: Some(p.address.clone()), title: p.title.clone(), loading, can_back: false, can_forward: false, ended };
+            let (can_back, can_forward) = (p.at > 0, p.at + 1 < p.history.len());
+            let state = ToApp::State { page, life, address: p.document.clone(), title: p.title.clone(), loading, can_back, can_forward, ended, shows_error: p.is_refused };
             self.say(state);
         }
 
@@ -239,16 +333,36 @@ mod stand_in {
         }
 
         fn draw(&mut self, page: u32) {
-            let Some(p) = self.pages.get_mut(&page) else { return };
+            let Some(p) = self.pages.get_mut(&page).filter(|p| !p.is_hidden) else { return };
             let (size, blue) = (p.size.pixels(), p.steps as u8);
             p.lender.send(&self.served, page, Layer::Main, size, |_| Some(plain(size, blue)));
+        }
+
+        /// Each press and release of a key, in the title after ` |`: `d` or `u`, the key's own code, then its name,
+        /// `r` before that of a repeat.
+        fn note_key(&mut self, page: u32, input: &Input) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            let Input::Key { key, down, repeat, native, .. } = input else { return };
+            let name = match key {
+                kit_core::surface::Key::Text(t) => t.clone(),
+                other => format!("{other:?}"),
+            };
+            let kind = if !down { "u" } else if *repeat { "r" } else { "d" };
+            // Numbered, and only the newest kept: a title has a limit.
+            p.steps_of_keys += 1;
+            p.written.push_str(&format!("{}.{kind}{native}:{name};", p.steps_of_keys));
+            while p.written.matches(';').count() > 50 {
+                p.written.drain(..=p.written.find(';').unwrap_or_default());
+            }
+            self.state(page, None, Life::Live, false);
         }
 
         fn write(&mut self, page: u32, input: &Input) {
             let Some(p) = self.pages.get_mut(&page) else { return };
             match input {
                 Input::Button { x, y, down: true, .. } => {
-                    let is_secret = *y > p.size.height / 2.0;
+                    p.is_secret = *y > p.size.height / 2.0;
+                    let is_secret = p.is_secret;
                     self.say(ToApp::Caret { page, place: Some([*x, *y, 1.0, 16.0]), is_secret });
                     return;
                 }
@@ -261,6 +375,23 @@ mod stand_in {
                 _ => return,
             }
             self.state(page, None, Life::Live, false);
+        }
+
+        /// What is written is what is selected. It answers for a password's field too, as a careless engine would:
+        /// the app is to refuse that by itself.
+        fn edit(&mut self, page: u32, edit: Editing) {
+            let Some(p) = self.pages.get_mut(&page) else { return };
+            match edit {
+                Editing::Copy { ticket } | Editing::Cut { ticket } => {
+                    let text = if p.is_secret { "secret".into() } else { p.written.clone() };
+                    self.served.copied(page, ticket, &text);
+                }
+                Editing::Delete { .. } => {
+                    p.written.clear();
+                    self.state(page, None, Life::Live, false);
+                }
+                _ => {}
+            }
         }
 
         fn list(&mut self, page: u32) {
@@ -305,6 +436,16 @@ mod stand_in {
             if self.pages[&page].has("writes") {
                 self.write(page, input);
             }
+            if self.pages[&page].has("keys") {
+                self.note_key(page, input);
+            }
+            if let (Input::Wheel { dy, phase, .. }, Some(p)) = (input, self.pages.get_mut(&page)) {
+                match phase {
+                    WheelPhase::Began | WheelPhase::Moved | WheelPhase::Ended => p.fingers += dy,
+                    WheelPhase::MomentumBegan | WheelPhase::Momentum => p.momentum += dy,
+                    WheelPhase::MomentumEnded => p.ends += 1,
+                }
+            }
             if matches!(input, Input::Key { down: true, .. }) && self.pages[&page].has("crashes") {
                 return self.state(page, None, Life::Crashed, false);
             }
@@ -324,7 +465,8 @@ mod stand_in {
             self.offered += 2;
             let page = self.offered;
             let size = self.pages.get(&opener).map_or(SurfaceSize { width: 1.0, height: 1.0, scale: 1.0 }, |p| p.size);
-            self.pages.insert(page, Page::new(address.clone(), size, Some(later)));
+            let profile = self.pages.get(&opener).map_or_else(Profile::default, |p| p.profile.clone());
+            self.pages.insert(page, Page { profile, document: Some(address.clone()), ..Page::new(address.clone(), size, Some(later)) });
             if self.say(ToApp::Offered { page, opener, address, from_press: true }) {
                 self.state(page, None, life, false);
             } else {
@@ -356,7 +498,7 @@ mod stand_in {
                 if p.later.as_ref().is_some_and(VecDeque::is_empty) {
                     p.later = None;
                     let address = p.address.clone();
-                    return self.load(page, address);
+                    return self.visit(page, address);
                 }
             }
             // Whoever waited for this page goes on, and this page's own list begins.
@@ -395,7 +537,8 @@ mod stand_in {
 
     impl Page {
         fn new(address: String, size: SurfaceSize, later: Option<VecDeque<Later>>) -> Page {
-            Page { words: vec![], address, title: String::new(), size, steps: 0, answers: String::new(), written: String::new(), composed: String::new(), lender: Lender::default(), later }
+            let (history, at, is_hidden) = (Vec::new(), 0, false);
+            Page { profile: Profile::default(), words: vec![], address, document: None, is_refused: false, title: String::new(), size, steps: 0, fingers: 0.0, momentum: 0.0, ends: 0, steps_of_keys: 0, answers: String::new(), written: String::new(), composed: String::new(), is_secret: false, is_hidden, history, at, lender: Lender::default(), later }
         }
 
         fn has(&self, word: &str) -> bool {

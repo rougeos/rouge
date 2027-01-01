@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-24
-updated: 2026-12-27T04:27Z
-blocked: Waiting for OS T770 and Kit T1331 before checking a removal and reinstall with an authorized recovery copy.
+updated: 2027-01-01T15:02Z
+blocked: Waiting for OS T770 on an installed image to try removal and same-build reinstall during a real copy. T2655 tracks changes outside the service, including a manually deleted data folder.
 parent: T771
 ---
 
@@ -62,3 +62,11 @@ Lean: 1
 - 2026-12-27T04:24Z Kit T1865 landed in ac14b9de7. T1948 now compares the simulated handoff with the open file API using generated files. Real removal still depends on OS T770 and Kit T1331.
 - 2026-12-27T04:24Z blocked: Waiting for OS T770 and Kit T1331 before checking a removal and reinstall with an authorized recovery copy.
 - 2026-12-27T04:27Z T1948 reproduced the original file result with the actual Kit reader and a temporary change at the Files copy call. Only the app’s state was simulated. A name lookup after replacement correctly refused to copy the other file.
+- 2026-12-29T20:47Z Reviewed Kit’s fresh reading and change notices at a537b565bc. For a new copy, open the original file, read the installation again and compare its status and identity before passing that same open file to the copy. A changed or incomplete answer cannot authorize a new copy.
+  - The service watch misses a manual reinstall or a deleted retained folder. Kit has asked OS for a way to detect these changes. T1865 covers the file already open. The installed removal and reinstall trial remains pending.
+- 2026-12-29T22:10Z Kit T1331 landed in desktop 76 at 87ec495aa9. Compared the installed app reader and change notices with the version reviewed at a537b565bc. They match.
+  - Take the watch mark before reading. Discard pending authorizations on a changed installation or a lost watch. A fresh read must still match after opening the source. Preserve the already authorized open file through removal.
+- 2026-12-29T22:10Z blocked: Waiting for OS T770 on an installed image to try removal and same-build reinstall during a real copy. T2655 tracks changes outside the service, including a manually deleted data folder.
+- 2026-12-29T22:37Z OS accepted app records at f9c4cfdfea for image 31. The service may return an unknown data reading during installation or after 2,000 entries. An unknown answer must preserve the warning and cannot authorize a new copy. Waiting for that image.
+- 2026-12-29T22:40Z The data warning and authorization are separate. The data flag alone never authorizes a copy. Compare the current installation, app status and data root after opening the file, even when the service cannot count the data.
+- 2027-01-01T15:02Z Image 40: cannot be seen installed. Files has no recovery copy and no way to start any copy, so removal and reinstall during one cannot be tried.

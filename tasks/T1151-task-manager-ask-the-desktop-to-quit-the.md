@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-24
-updated: 2026-12-29T09:52Z
+updated: 2026-12-30T07:31Z
 blocked: T662: the common way in which the desktop asks an app to quit. T1148 is settled: D541 has both scopes.
 parent: T506
 ---
@@ -51,3 +51,11 @@ Example. Two copies are running. The person picks a target, then one copy exits 
 - 2026-12-29T07:15Z Joined into the 70th build, with the Task Manager's own buttons (T2544). The code was read; its quick checks are green on the joined tree. The whole runs follow.
 - 2026-12-29T07:22Z The joined tree of the 70th build compiles with it, and the unit tests of the compositor (716) and the portal (105) pass. The interface's written list has to be written again after the merge; that job runs.
 - 2026-12-29T09:52Z On main with the 70th build (321a7949e8), green in its checks. It stays open until it is seen on the test PC with image 26.
+- 2026-12-30T07:12Z The owner, 2026-12-29, using the M1 laptop (image 28, the desktop's 72nd build): "In Task manager, force quit worked, quit did not work (on task app)." To find out: whether a later build repairs it (T2656, T2544), or whether it still happens on main.
+- 2026-12-30T07:14Z started
+- 2026-12-30T07:14Z Looking at why Quit did nothing on the Tasks app on image 28, and whether it still happens on main. Image 28 had the fault of T2648 (Quit reached no app at all). Now trying main with the real Tasks app and a real service manager.
+- 2026-12-30T07:31Z Reproduced on a hosted machine (gh-52701451638): Fedora 44 with a real service manager, our compositor, the real Tasks app, the real quit.
+  - On main Quit ends Tasks, started either way (by the test image's opener, or as a unit of the app's own name): the answer is asked and the unit is gone.
+  - With the compositor of image 28 both ways answer noWindow and Tasks stays, though the service manager's start link is there: the old compositor read a mark that a person's manager does not write (T2648). Already repaired in desktop 76; no code change here.
+  - Task Manager did say something then: Couldn't ask to quit. Not looked at on the laptop itself.
+- 2026-12-30T07:31Z Task Manager does tell the person when Quit cannot be sent, and Force Quit stays ready beside the message. One gap, read from the code and not tried: Files runs on without a window, so Quit only closes its window and Task Manager keeps saying it asked; with no window it says it couldn't ask. The trial's script is on kit/t1151-quit-tasks (not for landing).

@@ -472,7 +472,8 @@ impl PointerTarget<Comp> for Under {
             return;
         }
         let k = of(&self.0);
-        let event = RelativeMotionEvent { delta: div(event.delta, k), delta_unaccel: div(event.delta_unaccel, k), ..event.clone() };
+        // (In its own points, as its pointer's places are; the device's own counts as they came.)
+        let event = RelativeMotionEvent { delta: div(event.delta, k), ..event.clone() };
         PointerTarget::<Comp>::relative_motion(&self.0, seat, data, &event)
     }
     fn axis(&self, seat: &Seat<Comp>, data: &mut Comp, frame: AxisFrame) {
@@ -696,7 +697,7 @@ mod tests {
 
     #[test]
     fn the_switch_names_the_toolkits_that_are_scaled() {
-        let all = [Toolkit::Unknown, Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::Wx, Toolkit::QtWidgets, Toolkit::QtQuick, Toolkit::Firefox, Toolkit::Chromium];
+        let all = [Toolkit::Unknown, Toolkit::Ours, Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::Wx, Toolkit::QtWidgets, Toolkit::QtQuick, Toolkit::Firefox, Toolkit::Chromium, Toolkit::Gpui];
         let scaled = |text: &str| all.into_iter().filter(|t| Raised::of(text).has(*t)).collect::<Vec<_>>();
         assert_eq!(scaled("gtk-3.0\ngtk-4.0\n"), [Toolkit::Gtk4, Toolkit::Gtk3, Toolkit::Wx]);
         assert_eq!(scaled("gtk-4.0\n"), [Toolkit::Gtk4]);

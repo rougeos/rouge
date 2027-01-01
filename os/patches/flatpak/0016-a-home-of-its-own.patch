@@ -16,7 +16,7 @@ its data directory (Rouge, decision D448):
   same. The directories that only lead there (apps and config on Rouge)
   are in memory, as they were: of them only the name is left in "home";
 - a name that a mount left there would be an ordinary directory at a start
-  without that mount: an app without the person's directory (user on
+  without that mount: an app without the person's directory (files on
   Rouge) would save in its own home what it says is in theirs. So an empty
   directory in memory, read only, is mounted on it. The name is not
   removed or renamed: that takes the mount from a copy of the app that runs
@@ -241,7 +241,7 @@ index 940af9c..6149113 100644
 +                                   GError         **error)
 +{
 +  /* The directories of a person's home */
-+  static const char * const person_dirs[] = { "apps", "config", "user" };
++  static const char * const person_dirs[] = { "apps", "config", "files" };
 +  g_autofree char *home = realpath (g_get_home_dir (), NULL);
 +  g_autoptr(GPtrArray) persistent = g_ptr_array_new_with_free_func (g_free);
 +  g_autoptr(GHashTable) persistent_names = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);

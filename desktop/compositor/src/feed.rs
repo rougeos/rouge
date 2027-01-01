@@ -119,6 +119,10 @@
 //!   without `keys = system` has neither. The names, and that `repeat`
 //!   comes on every key line, are the version's: a reader ignores a line
 //!   with keys it does not know.
+//! - **The dock's keyboard** (T2613, dock_keys.rs): the dock's line says `"dockKeys":2` while it has it,
+//!   and the piece with the launcher can say `{"toDock":true}` to give it to the dock.
+//! - **The screen reader** (T2603, reader_switch.rs): that piece's state line says `"reader": true` or
+//!   `false`, whether it is on, and it can say `{"reader":"on"}` or `{"reader":"off"}`.
 //! - **Another session in front** (T2489): the state line of that piece carries
 //!   `"behind":true` meanwhile, so that it can pause what plays (D265). It is not
 //!   there while the session is in front, locked or not.
@@ -127,7 +131,8 @@
 //!   what its own pill would show: `{"level":"volume","at":4375,"muted":false}`,
 //!   or `"brightness"` or `"keyboard"`, in hundredths of a percent. The program that
 //!   draws the locked screen is told it only just after such a key
-//!   (lock_program.rs, `Comp::lock_program_level`); nothing else is done with it.
+//!   (lock_program.rs, `Comp::lock_program_level`). The same while personal setup covers the desktop, for
+//!   its program (personal_setup.rs). Nothing else is done with it.
 //! - **What keeps the screen on** (T868, awake.rs): for a piece whose file also
 //!   says `awake = yes`, the state line carries
 //!   `"awake":[{"id":"org.example.Video","stopped":false}]`: every app whose
@@ -167,7 +172,7 @@
 //!   shows a list of them: whether they answer is looked at then. And
 //!   `{"apps":"end","program":3}` for a Force Quit: that program is ended. And
 //!   `{"apps":"quit","by":"disk","ids":["…"]}`, at a press, for those apps' windows to be
-//!   asked to close (closing.rs).
+//!   asked to close (closing.rs, with what is said back).
 //! - **The apps of the last session** (T426, restore.rs): for a piece whose file
 //!   also says `restores = yes`, the state line carries
 //!   `"restore":{"on":true,"start":["org.example.Mail"],"offer":[]}`: the
@@ -187,7 +192,10 @@
 //!   for an app in a sandbox
 //!   `"client":{"sandbox":{"engine":"org.flatpak","app":"…","instance":"…"}}`.
 //!   The address is the app's claim: whoever reads it asks the bus whether that
-//!   connection is this client's. `"window":12` is the window's number, and
+//!   connection is this client's. `"isFullScreen":true` while the window is in
+//!   front over the whole of the screen that has the bar. At a press the piece can
+//!   say `{"full_screen":"leave","window":12}`, and that window leaves it
+//!   (full_screen_bar.rs). `"window":12` is the window's number, and
 //!   `"isOnly"` whether it is its program's only one but for those above it
 //!   (dialogs, palettes): a menu that a program gives for itself, and for no window,
 //!   is this window's only then.
@@ -557,16 +565,17 @@ impl Conn {
                 let said = hear(&mut self.heard, &chunk[..n])?;
                 // What another piece may say is no word of this one's.
                 let is_its = |s: &Said| match s {
-                    Said::Level(_) => self.keys,
+                    Said::Level(_) | Said::Reader(_) => self.keys,
                     Said::Awake(_) | Said::Game(_) => self.awake,
                     Said::Launcher(_) | Said::LauncherDrawn(_) => self.launcher,
                     Said::Switcher(_) => self.switcher,
                     Said::Words(_) => self.words,
                     Said::Dock(_) => self.dock,
+                    Said::ToDock(_) => self.launcher,
                     Said::Apps(_) => self.apps,
                     Said::Restore(_) => self.restores,
                     Said::AppMenu(_) => self.app_menus,
-                    Said::Hide(_) => self.app_menus,
+                    Said::Hide(_) | Said::FullScreen(_) => self.app_menus,
                     Said::Lock(_) => self.may_lock,
                     Said::End(_) | Said::Leaves(_) | Said::Joins(_) => self.ends,
                     Said::Area(_) | Said::Motion(_) | Said::Desktop(_) | Said::Method(_) => self.area,
@@ -763,12 +772,28 @@ fn is_unread(stream: &UnixStream) -> bool {
 /// Why a piece is heard no more: it said what is none of its words.
 const NOT_KNOWN: &str = "a line that is not known";
 
+/// `{"reader":"on"}`, `{"reader":"off"}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReaderSay {
+    reader: OnOff,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum OnOff {
+    On,
+    Off,
+}
+
 /// One line of what a piece says back.
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(untagged)]
 enum Said {
     /// Of the piece with `keys = system` (lock_program.rs).
     Level(LevelIs),
+    /// Of the same: the screen reader on or off (reader_switch.rs).
+    Reader(ReaderSay),
     /// Of a piece with `awake = yes` (awake.rs).
     Awake(Say),
     /// Of the same (game.rs).
@@ -782,10 +807,15 @@ enum Said {
     Words(WordsSaid),
     /// Of the piece that shows the person's windows (dock.rs).
     Dock(crate::dock::Say),
+    /// Of the piece that has the launcher: the keyboard to the dock, from its list of shortcuts
+    /// (dock_keys.rs).
+    ToDock(ToDock),
     /// Of a piece with `apps = yes` (apps.rs).
     Apps(apps::Say),
     /// Of the piece that shows the apps' menus: an app to hide, or all to show (minimize.rs).
     Hide(crate::minimize::Say),
+    /// Of the same: the window under the bar to leave full screen (full_screen_bar.rs).
+    FullScreen(crate::full_screen_bar::Say),
     /// Of a piece with `restores = yes` (restore.rs).
     Restore(restore::Say),
     /// Of the piece that shows the apps' menus (app_menus.rs).
@@ -808,6 +838,14 @@ enum Said {
     Question(crate::questions::Say),
     /// Of the piece that asks about the paused apps (paused.rs).
     Memory(crate::paused::Say),
+}
+
+/// `{"toDock":true}`.
+#[derive(Debug, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToDock {
+    #[serde(rename = "toDock")]
+    _to_dock: bool,
 }
 
 /// `{"motion":"reduced"}`, `{"motion":"full"}`: whether the person wants less of it.
@@ -933,11 +971,16 @@ enum Drawn {
 /// then keeps the line not yet whole. Err: one is none of ours, or too long to
 /// be one; the others count for nothing then.
 pub fn hear<T: serde::de::DeserializeOwned>(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<T>, &'static str> {
+    hear_most(rest, chunk, HEARD_MAX)
+}
+
+/// The same for a line that may be of `most` bytes.
+pub fn hear_most<T: serde::de::DeserializeOwned>(rest: &mut Vec<u8>, chunk: &[u8], most: usize) -> Result<Vec<T>, &'static str> {
     rest.extend_from_slice(chunk);
     let mut said = Vec::new();
     while let Some(n) = rest.iter().position(|b| *b == b'\n') {
         let line: Vec<u8> = rest.drain(..=n).collect();
-        if n > HEARD_MAX {
+        if n > most {
             return Err("a line that is too long");
         }
         match serde_json::from_slice(&line) {
@@ -945,7 +988,7 @@ pub fn hear<T: serde::de::DeserializeOwned>(rest: &mut Vec<u8>, chunk: &[u8]) ->
             Err(_) => return Err(NOT_KNOWN),
         }
     }
-    if rest.len() > HEARD_MAX { Err("a line that is too long") } else { Ok(said) }
+    if rest.len() > most { Err("a line that is too long") } else { Ok(said) }
 }
 
 /// The piece closed its end, or shut it both ways. (Shut for writing alone,
@@ -1067,7 +1110,7 @@ impl Comp {
             self.memory_came();
         }
         let queue = Queue::new(self.feed_line(kind));
-        let levels = self.lock.is_shut();
+        let levels = self.desktop_is_covered();
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, restores, app_menus, may_lock, area, apps, ends, switcher, words, dock, questions, memory, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None, levels };
         self.feed.conns.insert(i, conn);
         if keys || awake || launcher || restores || app_menus || may_lock || area || apps || ends || switcher || words || dock || questions || memory {
@@ -1107,7 +1150,11 @@ impl Comp {
                 let (mut awake, mut apps, mut restore, mut locks) = (Vec::new(), BTreeSet::new(), Vec::new(), false);
                 for s in said {
                     match s {
-                        Said::Level(l) => self.lock_program_level(&l),
+                        Said::Level(l) => {
+                            self.lock_program_level(&l);
+                            self.personal_setup_level(&l);
+                        }
+                        Said::Reader(s) => self.reader_switch_set(s.reader == OnOff::On),
                         Said::Awake(s) => awake.push(s),
                         Said::Game(s) => self.game_said(s),
                         Said::Launcher(Ask { opening: Some(n), .. }) => self.launcher_asked(n),
@@ -1120,12 +1167,14 @@ impl Comp {
                         // (A word with what it does not take says nothing.)
                         Said::Switcher(_) | Said::Words(_) => {}
                         Said::Dock(s) => self.dock_said(i, s),
+                        Said::ToDock(_) => self.feed_to_dock(i),
                         // In the order said, as it is judged by the last press.
                         Said::Apps(crate::apps::Say::Quit(by, ids)) => self.quit_said(i, generation, by, &ids),
                         Said::Apps(s) => _ = apps.insert(s),
                         Said::Restore(s) => restore.push(s),
                         Said::AppMenu(s) => self.app_menu_said(i, generation, &s),
                         Said::Hide(s) => self.hide_said(i, s),
+                        Said::FullScreen(s) => self.full_screen_said(i, s),
                         Said::Lock(_) => locks = true,
                         Said::End(o) => ends.push(o),
                         Said::Leaves(l) => self.leave_said(crate::leave::Order { piece: i, generation, n: l.n }, l.leaves),
@@ -1175,10 +1224,13 @@ impl Comp {
     /// away.)
     fn feed_unheard(&self, i: usize) {
         if self.shell[i].questions.is_some() {
-            self.handle.insert_idle(|state| state.question_over());
+            self.soon(|state| {
+                state.stuck_forget();
+                state.question_over();
+            });
         }
         if self.shell[i].area.is_some() {
-            self.handle.insert_idle(|state| state.edge_back(edge::Why::Surface));
+            self.soon(|state| state.edge_back(edge::Why::Surface));
         }
     }
 
@@ -1282,7 +1334,8 @@ impl Comp {
             match s {
                 Said::Awake(s) => awake.push(s),
                 Said::Game(s) => self.game_said(s),
-                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
+                Said::Reader(s) => self.reader_switch_set(s.reader == OnOff::On),
+                Said::Level(_) | Said::Launcher(_) | Said::LauncherDrawn(_) | Said::Switcher(_) | Said::Words(_) | Said::Dock(_) | Said::ToDock(_) | Said::AppMenu(_) | Said::Hide(_) | Said::FullScreen(_) | Said::Area(_) | Said::Desktop(_) | Said::Method(_) | Said::Question(_) => {}
                 Said::Motion(m) => self.motion_said(m.motion == Motion::Reduced),
                 Said::Apps(s) => _ = apps.insert(s),
                 Said::Restore(s) => restore.push(s),
@@ -1327,13 +1380,22 @@ impl Comp {
         }
     }
 
+    /// The piece's order for the keyboard to go to the dock (the row in the list of shortcuts).
+    fn feed_to_dock(&mut self, i: usize) {
+        if self.feed_is_pressed(i, "the dock") {
+            // The panel's row was pressed: the panel goes first, and the keyboard with it.
+            self.launcher_close("the keyboard to the dock");
+            self.dock_keys_take();
+        }
+    }
+
     /// The piece's order to lock.
     fn feed_lock(&mut self, i: usize) {
         if self.feed_is_pressed(i, "the lock") {
             // The lock takes the keyboard, and a key may be in hand here (`feed_is_open`):
             // it goes where it was going, and the lock comes after it. The press is
             // taken now, as that key may be the next one. (Refused, it says so in the log.)
-            self.handle.insert_idle(|state| _ = state.lock_order("the shell's menu"));
+            self.soon(|state| _ = state.lock_order("the shell's menu"));
         }
     }
 
@@ -1383,7 +1445,7 @@ impl Comp {
     /// queued for an open feed.
     pub fn feed_key(&mut self, key: SystemKey, repeat: bool) -> bool {
         let line = serde_json::json!({"key": key.name(), "repeat": repeat}).to_string();
-        let is_shut = self.lock.is_shut();
+        let (is_shut, is_covered) = (self.lock.is_shut(), self.desktop_is_covered());
         self.feed.keys += 1;
         let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| i).collect();
         let (mut queued, mut waits) = (false, false);
@@ -1393,7 +1455,7 @@ impl Comp {
                 tracing::warn!("shell process `{}`: it does not read its feed: past {EVENTS_MAX} system keys not yet sent, the oldest are dropped", self.shell[i].name());
             }
             // Right after the lock: the piece hears first that it is asked for the levels.
-            if is_shut && !c.levels {
+            if is_covered && !c.levels {
                 (c.queue.is_state_first, waits) = (true, true);
             } else if c.watch.is_none() {
                 self.feed_flush(i);
@@ -1405,6 +1467,8 @@ impl Comp {
         }
         if queued && is_shut && !self.lock.rests() {
             self.lock_program.level_key(key);
+        } else if queued && !is_shut && is_covered {
+            self.personal_setup_level_key(key);
         }
         queued
     }
@@ -1421,9 +1485,6 @@ impl Comp {
     pub fn feed_restore(&mut self) {
         if self.feed.conns.values().any(|c| c.restores) {
             self.feed_update();
-            // (It is said after a turn of the loop, whose idle would only come with the
-            // next event.)
-            self.loop_signal.wakeup();
         }
     }
 
@@ -1552,7 +1613,7 @@ impl Comp {
     /// Caps Lock as the keyboard holds it now: a state line, to the pieces
     /// with the keys, when it changed.
     pub fn feed_caps_lock(&mut self, on: bool) {
-        if self.feed.caps_lock != on && !self.input_is_taken() {
+        if self.feed.caps_lock != on && !self.keys_are_taken() {
             self.feed.caps_lock = on;
             if self.feed.conns.values().any(|c| c.keys) {
                 self.feed_update();
@@ -1686,10 +1747,18 @@ impl Comp {
         main.next() == Some(window) && main.next().is_none()
     }
 
-    /// Where the menus of this window are is another place, or none (app_menus.rs).
+    /// Where the menus of this window are is another place, or none (app_menus.rs). By the titles' rule: at
+    /// once, and after that `LIST_EVERY` at most, whatever an app says, since each change has the menus looked up
+    /// and read again.
     pub fn feed_menus_changed(&mut self, surface: &WlSurface) {
         if self.feed.focus.as_ref() == Some(surface) {
-            self.feed_update();
+            // An address that is taken back is told at once: what was read there must not stay. (One that
+            // follows it waits by the clock all the same, so no more lines come of it.)
+            if crate::app_menus::menus_of(surface).is_none() {
+                self.feed_update();
+            } else {
+                self.feed_titled(0);
+            }
         }
     }
 
@@ -1747,7 +1816,7 @@ impl Comp {
                 })
                 .is_ok();
         if !timed {
-            self.handle.insert_idle(|state| state.feed_send());
+            self.soon(|state| state.feed_send());
         }
     }
 
@@ -1771,11 +1840,11 @@ impl Comp {
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
         let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
-        let is_shut = self.lock.is_shut();
+        let is_covered = self.desktop_is_covered();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
             let Some(line) = lines.get(&c.kind()) else { continue };
-            c.levels = is_shut;
+            c.levels = is_covered;
             c.queue.offer(line);
             if c.watch.is_none() {
                 self.feed_flush(i);
@@ -1809,6 +1878,10 @@ impl Comp {
             if !self.layouts.has().lacks.is_empty() {
                 v["focus"]["noKeys"] = serde_json::json!(self.layouts.has().lacks);
             }
+            // The bar's key opens the app's menu over a full screen window (full_screen_bar.rs).
+            if window.as_ref().is_some_and(|w| self.is_under_the_bar(w)) {
+                v["focus"]["isFullScreen"] = true.into();
+            }
             v["focus"]["isOnly"] = window.is_some_and(|w| self.is_only_main(&w, &client)).into();
             v["focus"]["client"] = client;
             if let Some(menus) = crate::app_menus::menus_of(s) {
@@ -1821,7 +1894,10 @@ impl Comp {
         if keys {
             v["capsLock"] = self.feed.caps_lock.into();
         }
-        if keys && self.lock.is_shut() {
+        if keys && self.reader_switch.is_enabled() {
+            v["reader"] = self.reader_switch.is_on().into();
+        }
+        if keys && self.desktop_is_covered() {
             v["levels"] = true.into();
         }
         if keys && self.is_behind() {
@@ -1852,6 +1928,9 @@ impl Comp {
         if dock && !self.lock.is_shut() && let Some(windows) = self.dock.told() {
             v["windows"] = windows;
         }
+        if dock && !self.lock.is_shut() && let Some(times) = self.dock_keys.told() {
+            v["dockKeys"] = times.into();
+        }
         if restores {
             v["restore"] = self.restore_told();
         }
@@ -1867,7 +1946,7 @@ impl Comp {
         if area {
             v["area"] = self.edge.told();
             // What lies beside the area shows nothing of the person's behind a lock.
-            v["locked"] = self.lock.is_shut().into();
+            v["locked"] = self.desktop_is_covered().into();
             v["wakes"] = self.feed.wakes.into();
             v["desktops"] = self.desktops_told();
             if let Some(typing) = &self.typing.told {
@@ -2019,7 +2098,8 @@ mod tests {
         // The dock's words.
         assert_eq!(heard(b"{\"bring\":3}\n{\"move\":3}\n", CHUNK), (2, Ok(())));
         assert_eq!(heard(b"{\"dock\":\"look\"}\n", CHUNK), (1, Ok(())));
-        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"move":3}"#, br#"{"move":-3}"#, br#"{"close":3}"#, br#"{"dock":"stay"}"#, br#"{"dock":"look","bring":3}"#] {
+        assert_eq!(heard(b"{\"starts\":3}\n{\"unopened\":3}\n", CHUNK), (2, Ok(())));
+        for bad in [&br#"{"bring":-3}"#[..], br#"{"bring":"3"}"#, br#"{"bring":3,"move":3}"#, br#"{"move":-3}"#, br#"{"close":3}"#, br#"{"dock":"stay"}"#, br#"{"starts":-1}"#, br#"{"unopened":"3"}"#, br#"{"starts":3,"unopened":3}"#, br#"{"dock":"look","bring":3}"#] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
         // The longest line, and one byte more, with and without its end.

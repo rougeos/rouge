@@ -1,0 +1,10 @@
+# The paid runners a build may ask for. A label that is not here starts no
+# paid build. One table for each label, as GitHub has it.
+
+# The most one job may cost if it runs to its time limit.
+max_dollars_per_job = 30.0
+
+# Linux x64, 64 processors, 256 GB (the owner, 2026-12-31).
+[runners.rouge-large-x64]
+processors = 64
+dollars_per_minute = 0.162

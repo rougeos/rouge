@@ -141,6 +141,13 @@ pub trait Inspector: Send + Sync {
     fn reduced_motion(&self, _on: Option<bool>) -> Result<(), String> {
         Err("this backend cannot override reduced motion".into())
     }
+    /// In the checks' build only: the window's animation clock runs at `scale` of real time
+    /// (`None`: at real time), so that a check sees more frames of a motion on a slow machine
+    /// (T2600).
+    #[cfg(feature = "test-hooks")]
+    fn motion_scale(&self, _scale: Option<f32>) -> Result<(), String> {
+        Err("this backend cannot slow its animation clock".into())
+    }
     /// Tests only: `set` stands in for the desktop's word on the accent (`Some(None)` follows the
     /// desktop again). Answers the accent in light as it is, and as it was in the program's first
     /// frame.
@@ -175,6 +182,21 @@ pub trait Inspector: Send + Sync {
     /// the minimum it states (kit.minSize; kit/docs/shell-surfaces.md).
     fn resize(&self, _width: f32, _height: f32, _surface: Option<&str>) -> Result<(f32, f32), String> {
         Err("this backend cannot resize its window".into())
+    }
+    /// The window's animation clock, for pictures of a movement at exact times (`kit-canvas
+    /// film`; off-screen only). With `advance_ms`, the clock stops following real time (from the
+    /// first such call), moves by that many milliseconds once the app has answered the input sent
+    /// before, and the frame of that time is drawn before the answer: the clock's seconds. With
+    /// 0, the frame is drawn and no time passes. Answers the animation time in seconds. Without it, the clock follows real time again.
+    /// The app's own timers go by real time throughout.
+    fn clock(&self, _advance_ms: Option<f32>, _surface: Option<&str>) -> Result<f64, String> {
+        Err("this backend cannot move its clock".into())
+    }
+    /// A pointer or key input as a person makes it, through the renderer's own input path
+    /// (off-screen only): the pointer put on a node, pressed, let go, or a key typed into what
+    /// has the focus.
+    fn input(&self, _input: &Input, _surface: Option<&str>) -> Result<(), String> {
+        Err("this backend cannot take input".into())
     }
     /// Virtual lists, for checks that no frame shows an empty row slot (D70). Without `record`,
     /// the current state: for each list, the rows the last presented frame showed and which of
@@ -225,6 +247,31 @@ pub trait Inspector: Send + Sync {
     /// open (null for one that has none), in the order they opened.
     fn window(&self, _surface: Option<&str>) -> Result<Value, String> {
         Err("this backend cannot report its window".into())
+    }
+}
+
+/// What `input` sends: at the node with this id, or a key by its name ("tab", "escape", "a").
+#[derive(Debug, PartialEq, Eq)]
+pub enum Input {
+    Hover(String),
+    Down(String),
+    Up(String),
+    Click(String),
+    Key(String),
+}
+
+impl Input {
+    /// The input of a request's `type`, with its `id` or `name`.
+    pub fn parse(kind: &str, id: Option<String>, name: Option<String>) -> Result<Input, String> {
+        let at = |id: Option<String>| id.ok_or_else(|| format!("input {kind} needs an id"));
+        match kind {
+            "hover" => Ok(Input::Hover(at(id)?)),
+            "down" => Ok(Input::Down(at(id)?)),
+            "up" => Ok(Input::Up(at(id)?)),
+            "click" | "press" => Ok(Input::Click(at(id)?)),
+            "key" => Ok(Input::Key(name.ok_or("input key needs a name")?)),
+            _ => Err(format!("unknown input type {kind:?}")),
+        }
     }
 }
 
@@ -307,6 +354,15 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 ins.reduced_motion(on)?;
                 Ok(json!(true))
             }
+            #[cfg(feature = "test-hooks")]
+            "motion_scale" => {
+                let scale = match v.get("scale") {
+                    None | Some(Value::Null) => None,
+                    Some(k) => Some(k.as_f64().filter(|k| (0.05..=1.0).contains(k)).ok_or("motion_scale: scale is from 0.05 to 1, or null")? as f32),
+                };
+                ins.motion_scale(scale)?;
+                Ok(json!(true))
+            }
             "accent" => {
                 let set = match v.get("color") {
                     None => None,
@@ -356,6 +412,18 @@ pub fn handle(ins: &dyn Inspector, line: &str) -> Value {
                 Ok(json!(true))
             }
             "unsettled" => ins.unsettled(surface),
+            "clock" => {
+                let advance = match v.get("advance") {
+                    None | Some(Value::Null) => None,
+                    Some(ms) => Some(ms.as_f64().filter(|ms| (0.0..=10_000.0).contains(ms)).ok_or("clock advances by 0 to 10000 ms")? as f32),
+                };
+                Ok(json!({"t": ins.clock(advance, surface)?}))
+            }
+            "input" => {
+                let kind = s("type").ok_or("input needs a type")?;
+                ins.input(&Input::parse(&kind, s("id"), s("name"))?, surface)?;
+                Ok(json!(true))
+            }
             "window" => ins.window(surface),
             o => crate::review::handle(ins, o, &v).unwrap_or_else(|| Err(format!("unknown inspect op {o:?}"))),
         }
@@ -385,7 +453,8 @@ pub fn serve(path: &str, ins: Arc<dyn Inspector>) -> std::io::Result<()> {
                         continue;
                     }
                     let reply = handle(ins.as_ref(), &line);
-                    if writeln!(out, "{reply}").is_err() {
+                    // In one piece: written by its parts, each bracket and name was a write of its own (T1394).
+                    if out.write_all(format!("{reply}\n").as_bytes()).is_err() {
                         break;
                     }
                 }

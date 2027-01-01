@@ -9,6 +9,8 @@
 #   /platform/usr/   the Platform's libraries that the engine links, for the
 #                    tests' stand-in for the Platform, which is made from the
 #                    image's own libraries and lacks some
+# The TEST app also has the framework's check that pages are shut in, at
+# /app/bin/walls (DL7).
 # License texts: none. It enters no image (a test of the delivery).
 kind: manual
 
@@ -37,7 +39,11 @@ config:
     mkdir bin
     printf '#!/bin/sh\necho "bwrap: No permissions to create a new namespace" >&2\nexit 1\n' > bin/bwrap
     chmod 755 bin/bwrap
-    for d in /delivery/web-engine /delivery/web-app; do
+    # The framework's check of shut-in pages goes with the TEST app's files:
+    # nothing in an app's data can be run.
+    cp -a /delivery/web-app web-app
+    install -Dm755 /delivery/web-engine/checks/walls web-app/files/bin/walls
+    for d in /delivery/web-engine "$PWD/web-app"; do
       PATH="$PWD/bin:$PATH" flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
         --timestamp=2011-11-11T11:11:11Z --subject="as built" web "$d" "$(cat "$d/branch")"
     done
@@ -63,13 +69,17 @@ config:
       to="%{install-root}/platform$(readlink -f "$(dirname "$1")")/$(basename "$1")"
       [ -e "$to" ] || install -Dm755 "$(readlink -f "$1")" "$to"
     }
-    for b in "$e/kit-web-engine" "$e/libcef.so"; do
+    # The engine's folder has its build's name; the helper's programs and
+    # libraries are in it.
+    for b in "$e"/*/kit-web-engine "$e"/*/libcef.so "$e"/*/zypak/* /delivery/web-engine/checks/walls; do
       "$ld" --list "$b" > linked
       while read -r n _ at _; do
         # The loader stays the image's. Everything else is here, libc's own
         # parts too (libdl.so.2): the stand-in Platform holds only what the
         # programs it was made for load, and what it has stays.
-        case "$n" in *ld-linux*|linux-vdso*) continue ;; esac
+        # A line that is an address alone is the kernel's vdso too, listed
+        # without a name (seen on the arm64 runner).
+        case "$n" in *ld-linux*|linux-vdso*|"("0x*) continue ;; esac
         case "$at" in "$e"/*) continue ;; /*) take "$at" ;; *) echo "$b needs $n: $at"; exit 1 ;; esac
       done < linked
     done

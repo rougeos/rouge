@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-28T19:56Z
+updated: 2027-01-01T10:01Z
 ---
 
 ## Goal
@@ -136,3 +136,4 @@ Smaller points you can answer in a note: whether the empty field shows nothing (
 - 2026-12-28T17:13Z Kit coordinator: the sums are read, looked at in pictures and accepted for the 65th build (01a362f93).
 - 2026-12-28T19:56Z checked: Arithmetic and unit conversion in the launcher
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). Sums and units in the launcher, after apps and files. Left: files, through the base's index.
+- 2027-01-01T10:01Z The owner, 2027-01-01: "Track ideas from this to possibly add to our launcher: https://anoma.ly/switchblade/" (tracked as child task).

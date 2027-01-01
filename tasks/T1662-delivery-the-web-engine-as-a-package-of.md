@@ -5,7 +5,7 @@ status: in-progress
 owner: t1662-web-engine
 area: os
 created: 2026-12-26
-updated: 2026-12-28T17:16Z
+updated: 2026-12-31T23:14Z
 blocked: No agent is on it tonight. It goes on when it is known why the engine sometimes ends by itself just after its first picture (T2435): the package for arm64 is built after that, and the service that fetches a newer engine by itself is T2378.
 parent: T1656
 ---
@@ -75,3 +75,15 @@ Its branch is the number of the interface between the framework and the engine, 
 - 2026-12-28T13:56Z The package and its tests are on main with the seventeenth joint branch: an app with a web view brings the engine, no other app does, and both accounts share nothing. Left: arm64, and the service that fetches a newer engine by itself (T2378).
 - 2026-12-28T15:36Z On main since the seventeenth. What is left is not being worked on tonight: the package for arm64, and the service that fetches a newer engine by itself (T2378).
 - 2026-12-28T17:16Z blocked: No agent is on it tonight. It goes on when it is known why the engine sometimes ends by itself just after its first picture (T2435): the package for arm64 is built after that, and the service that fetches a newer engine by itself is T2378.
+- 2026-12-30T02:12Z Work goes on: the engine's package for arm64 is being built. That a newer engine arrives by itself is shown and accepted for image 31 (T2378).
+- 2026-12-30T02:13Z started
+- 2026-12-30T02:16Z arm64 work started on base/web-engine-arm64. Found: the engine's program no longer builds on either processor (two lines missing since a video change); repaired on the branch for Kit to know.
+- 2026-12-30T02:42Z arm64 elements, workflow and test path pushed to base/web-engine-arm64 (3c48451709); run 52664923378 builds the package for both processors. The engine compile repair it uses is Kit's 822e53423c.
+- 2026-12-30T05:35Z Run 52664923378: x86_64 DL6 to DL8 pass; the arm64 package and app built, the step after them stopped on one line of the loader's output. Repaired (d976223cda), run again.
+- 2026-12-30T06:29Z arm64, run 52687871180: DL6, DL7 and DL8 pass in a virtual machine on the Mac (4 KiB pages). One account 720 MB, engine 379 MB. Now the same three on 16 KiB pages.
+- 2026-12-30T06:53Z arm64 done on base/web-engine-arm64: DL6 to DL8 pass with 4 KiB and with 16 KiB pages (virtual machines on the Mac), run 52687871180. Not there yet: the engine's own protection around pages is still off in our package.
+- 2026-12-30T06:54Z The ready-made engine works on the M1's kind of processor, in virtual machines with memory pages of 4 and of 16 KiB: install, a drawn page and the way back after a crash. The first picture takes 3.7 to 4.2 seconds at the first start, 1 to 2.4 later. Not tried: a real M1 and its graphics, and pages from the internet. In the branch of image 32.
+- 2026-12-31T23:14Z The web engine's tests on image 36 for arm64 with 16 KiB pages, in a virtual machine: all four pass (DL6, DL7, DL8, DL10; 331 s).
+  - The engine comes only with an app that shows web pages, and draws from its own package; a page that crashes leaves the app and its window.
+  - A newer engine arrives under an open app, which keeps its old files until it is closed; the apps service brings it by itself.
+  - GitHub's runs build the arm64 package but do not run these tests, so they are done by hand for each image that goes on the M1 Air.

@@ -17,7 +17,8 @@ function packagesOfProgram(dir, found = new Set()) {
   for (const name of Object.keys(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).dependencies ?? {})) {
     if (!name.startsWith("@rouge-kit/")) continue;
     const short = name.slice("@rouge-kit/".length);
-    packagesOfProgram(join(KIT, short.startsWith("shell-") ? "../desktop/apps" : "packages", short), found);
+    const ofFramework = join(KIT, "packages", short);
+    packagesOfProgram(existsSync(join(ofFramework, "package.json")) ? ofFramework : join(KIT, "../desktop/apps", short), found);
   }
   return found;
 }

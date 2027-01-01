@@ -11,8 +11,9 @@ much of the desktop is seen; this one holds the program, by where the password f
 - with no graphics card (our compositor's software renderer) it stays in its place;
 - on every screen its surface says that nothing is seen through it, which the compositor's part goes by.
 
-The compositor's part of the move is held at its end, where the program's picture alone is seen. It is on battery,
-so its background stands still but for the moves. Our compositor's binary as for the locked screen's check (lock.py).
+The compositor's part of the move is held at its end, where the program's picture alone is seen. The program
+draws without a graphics card, so its background is one still picture but for the moves
+(kit/crates/backend-rune/src/scene.rs), on battery, as here, as on the charger. Our compositor's binary as for the locked screen's check (lock.py).
 Linux:
 
     python3 ../desktop/apps/lock/test/moves.py

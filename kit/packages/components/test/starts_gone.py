@@ -80,7 +80,7 @@ def started(a_rt, variant, painter, n, lib):
         home = os.path.join(a_rt, "home")
         # Files keeps its database in its own folder, as the image's start names it.
         data = os.path.join(home, "apps", "com.rougeos.Files", "data")
-        os.makedirs(os.path.join(home, "user", "Pictures"))
+        os.makedirs(os.path.join(home, "files", "Pictures"))
         os.makedirs(data)
         env.update(HOME=home, XDG_DATA_HOME=data, XDG_CONFIG_HOME=os.path.join(home, "config"))
         bundle, cwd, size = os.path.join(FILES, "dist", "app.mjs"), FILES, None

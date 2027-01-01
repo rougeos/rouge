@@ -19,6 +19,13 @@ const WARM_MS = 400;
 // When a tooltip last closed, shared by every tooltip (the warm window above).
 let lastClosed = 0;
 
+/** How long the pointer rests before a tooltip opens now, and the note a tooltip leaves as it closes:
+ *  for what shows a tooltip over rows that are no React component's (sidebar-tooltip.tsx). */
+export const tooltipDelay = () => Date.now() - lastClosed < WARM_MS ? 0 : TOOLTIP_DELAY_MS;
+export const noteTooltipClosed = () => {
+  lastClosed = Date.now();
+};
+
 //
 // Props.
 //
@@ -32,6 +39,9 @@ export interface TooltipProps {
   /** At once, with no rest of the pointer: the name of an icon with no text by it, which nothing else
    *  says (the dock's). */
   readonly isImmediate?: boolean;
+  /** Shown for as long as this says, whatever the pointer does: the name of an icon that the keyboard is
+   *  on (the dock's). */
+  readonly isShown?: boolean;
   /** Previews only: shown. */
   readonly isInitiallyOpen?: boolean;
   readonly testID?: string;
@@ -54,7 +64,7 @@ const Anchor = tiwi.view`
 /** A short label shown after the pointer rests on its children. It closes when the pointer
  *  leaves or presses. The wrapper listens for the pointer, so a disabled control gets one too. */
 export const Tooltip: FC<TooltipProps> = props => {
-  const { label, shortcut, side = "top", isImmediate, isInitiallyOpen, testID, children } = props;
+  const { label, shortcut, side = "top", isImmediate, isShown, isInitiallyOpen, testID, children } = props;
   const [isOpen, setIsOpen] = useState(!!isInitiallyOpen);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const id = useId();
@@ -69,15 +79,15 @@ export const Tooltip: FC<TooltipProps> = props => {
   const hover = (isOver: boolean) => {
     clear();
     if (isOver) {
-      const isWarm = Date.now() - lastClosed < WARM_MS;
-      if (isImmediate || isWarm) {
+      const delay = tooltipDelay();
+      if (isImmediate || delay === 0) {
         setIsOpen(true);
       } else {
-        timer.current = setTimeout(() => setIsOpen(true), TOOLTIP_DELAY_MS);
+        timer.current = setTimeout(() => setIsOpen(true), delay);
       }
     } else {
       if (isOpen) {
-        lastClosed = Date.now();
+        noteTooltipClosed();
       }
       setIsOpen(false);
     }
@@ -85,7 +95,7 @@ export const Tooltip: FC<TooltipProps> = props => {
   return (
     <Anchor onHoverChange={hover} testID={key}>
       {children}
-      {isOpen ? (
+      {isOpen || isShown ? (
         <TooltipPanel label={label} shortcut={shortcut} place={{ anchor: key, side, align: "center" }} testID={`${key}-tip`} />
       ) : undefined}
     </Anchor>

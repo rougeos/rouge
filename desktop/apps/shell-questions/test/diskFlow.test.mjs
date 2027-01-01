@@ -18,7 +18,7 @@ const state = (entries, disks = ["a", "b"]) => ({ disks: disks.map((attachment) 
 
 /** The program's surroundings: what it asked of them, and a clock. */
 function desktop() {
-  const d = { calls: [], clock: 1000, timers: new Set(), held: { a: [], b: [] }, isNotWhole: false, ejects: [] };
+  const d = { calls: [], clock: 1000, timers: new Set(), held: { a: [], b: [] }, isNotWhole: false, ejects: [], logged: [] };
   const on = {};
   d.flow = diskFlow({
     watchDisks: (listener) => (on.disks = listener),
@@ -38,7 +38,7 @@ function desktop() {
       return () => d.timers.delete(timer);
     },
     now: () => d.clock,
-    log: () => {},
+    log: (text) => d.logged.push(text),
   });
   d.tell = async (what, value) => (on[what](value), await settled());
   /** Time goes by, and what waited for it happens. */
@@ -379,4 +379,10 @@ test("an order of which nothing went out is not waited for", async () => {
   d.fits = 0;
   await d.press("quitAndEject");
   assert.equal(d.kind(), "asking");
+});
+
+test("a press that is not taken writes a line with the reason", async () => {
+  const d = await asking([app(PHOTOS)]);
+  d.flow.quitAndEject({ at: d.clock, isRepeat: false });
+  assert.deepEqual(d.logged, ["[disk] a press was not taken: the card is not drawn yet"]);
 });

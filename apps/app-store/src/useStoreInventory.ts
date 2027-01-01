@@ -69,6 +69,9 @@ export interface StoreInventoryController {
   readonly refresh: (source: string) => void;
   /** Retire the offer and recheck local state after an operation. */
   readonly rereadLocal: () => void;
+  /** Recheck local state that changed behind the page. A Look that the page
+   *  asked for stays, pending or answered, while it still fits (T851). */
+  readonly recheckLocal: () => void;
   /** Explicitly reread the page, including the network Look if a source is selected. */
   readonly reload: () => void;
 }
@@ -120,6 +123,21 @@ export function lastListStarted() {
   return nextList;
 }
 
+/** The offer that the page's Look is about, and what has to stay for its answer to fit. */
+interface Looked {
+  readonly id: string;
+  readonly source: string;
+  readonly commit?: string;
+  readonly selectedMark?: string;
+  readonly mark?: string;
+  readonly catalog?: string;
+  readonly copy?: string;
+}
+
+function isSameOffer(a: Looked, b: Pick<Looked, "id" | "source" | "commit" | "selectedMark">) {
+  return a.id === b.id && a.source === b.source && a.commit === b.commit && a.selectedMark === b.selectedMark;
+}
+
 interface Read {
   readonly listOrder: number;
   readonly revision: number;
@@ -137,8 +155,14 @@ export const useStoreInventory = controller(function useStoreInventory(
   view?: CatalogView,
 ): StoreInventoryController {
   const canManage = mode === "manage";
+  // A local recheck or an interrupted List must not repeat an online Look.
+  const [isLocalOnly, setLocalOnly] = useState(false);
   const [revision, advance] = useReducer((n: number) => n + 1, 0);
   const [last, setLast] = useState<Read>();
+  /** The Look that the last commit was about, and the last one that was sent. */
+  const wanted = useRef<Looked | undefined>(undefined);
+  const looked = useRef<Looked | undefined>(undefined);
+  const isAsked = useCallback(() => !!wanted.current && !!looked.current && isSameOffer(looked.current, wanted.current), []);
   useEffect(() => {
     const reading = new AbortController();
     const retry = catalogRetry(reading.signal);
@@ -153,16 +177,15 @@ export const useStoreInventory = controller(function useStoreInventory(
         setLast(previous => ({
           listOrder, revision, call, inventory: previous?.call === call ? previous.inventory : undefined, failure: result,
         }));
-        // Only the browsing session can resume without also requesting
-        // permission reports or starting a source refresh.
-        if (!canManage && wasInterrupted(result)) {
-          retry(start);
+        // Standalone job checks already reconcile through Watch.
+        if ((!canManage || shared) && wasInterrupted(result) && retry(start) && !isAsked()) {
+          setLocalOnly(true);
         }
       }
     }
     start();
     return () => reading.abort();
-  }, [call, revision, canManage]);
+  }, [call, revision, canManage, shared]);
 
   const inventory = last?.call === call ? last.inventory : undefined;
   const [refreshState, setRefreshState] = useState<Refresh>();
@@ -208,17 +231,21 @@ export const useStoreInventory = controller(function useStoreInventory(
   const isCurrent = useCallback(() => currentVisit.current === visit && !!visit.read && !watch.current, [visit]);
   const isStale = inventory !== undefined && (isLoading || failure !== undefined || isFollowing);
 
-  // Look uses the network. A Refresh finishes with local reads only, until
-  // the person opens another page or explicitly asks for this one again.
-  const [isLocalOnly, setLocalOnly] = useState(false);
   // Reset before a returning page asks for a local reread in the same commit.
   useLayoutEffect(() => setLocalOnly(false), [id, sourceName, sourceMark]);
   const rereadLocal = useCallback(() => {
+    looked.current = undefined;
     setLocalOnly(true);
     reread();
   }, [reread]);
+  const recheckLocal = useCallback(() => {
+    // Without a Look to keep, what comes next stays on this machine.
+    if (!isAsked()) setLocalOnly(true);
+    reread();
+  }, [isAsked, reread]);
   const reload = () => {
     if (currentVisit.current !== visit) return;
+    looked.current = undefined;
     setLocalOnly(false);
     reread();
   };
@@ -228,6 +255,7 @@ export const useStoreInventory = controller(function useStoreInventory(
         !inventory?.sources.some(item => item.name === source && item.isOn)) return;
 
     watch.current?.request.abort();
+    looked.current = undefined;
     const request = new AbortController();
     watch.current = { source, request };
     setRefreshState({ source, status: { kind: "following" } });
@@ -273,11 +301,35 @@ export const useStoreInventory = controller(function useStoreInventory(
   // A job or return visit can retire this reading before either effect.
   // Only Look depends on the selected supplier. Access follows the installed
   // copy even when that supplier disappeared from the new List.
-  const details = useCallback<typeof callService>((method, parameters, options) =>
-    currentVisit.current?.read && !watch.current && (method === appsService.access || currentVisit.current.permitted())
-      ? call(method, parameters, options) : Promise.resolve({ kind: "notSent", reason: "stopped" }), [call]);
-  const { offered: report, installed: access } = useAppAccess(canManage && active ? {
-    id: active.id, offer: source?.isOn && !isLocalOnly ? active.offer : undefined, installed,
+  const details = useCallback<typeof callService>((method, parameters, options) => {
+    if (!currentVisit.current?.read || watch.current ||
+        (method !== appsService.access && !currentVisit.current.permitted())) {
+      return Promise.resolve({ kind: "notSent", reason: "stopped" });
+    }
+    if (method === appsService.look) looked.current = wanted.current;
+    return call(method, parameters, options);
+  }, [call]);
+  // A reread hides the page's source for a while. The Look asked for it goes
+  // on, and only another answer from List can take it away.
+  const held = wanted.current;
+  const kept = held && selection?.offer && isSameOffer(held,
+    { id: selection.id, source: selection.offer.source, commit: selection.offer.commit, selectedMark: sourceMark })
+    ? held : undefined;
+  const mark = listed?.mark.kind === "value" ? listed.mark.value : undefined;
+  const copy = installed && `${installed.source} ${installed.commit}`;
+  const catalog = listed && catalogMarks(listed)?.catalog;
+  const look: Looked | undefined = isLocalOnly || !selection?.offer ? undefined
+    : !active ? kept && looked.current && isSameOffer(looked.current, kept) && looked.current.catalog === kept.catalog
+      ? kept : undefined
+    : listed?.isOn && !retired && (source || (kept && kept.mark === mark && kept.copy === copy))
+      ? { id: selection.id, source: listed.name, commit: selection.offer.commit, selectedMark: sourceMark,
+        mark, catalog, copy }
+      : undefined;
+  useLayoutEffect(() => { wanted.current = look; });
+  const asked = active?.id ?? look?.id;
+  const { offered: report, installed: access } = useAppAccess(canManage && asked ? {
+    id: asked, installed,
+    offer: look && { source: look.source, commit: look.commit, edition: look.catalog },
   } : undefined, details);
   // Look may have selected another branch. Require its exact bundle,
   // independently of the preferred branch that matched the search.
@@ -307,6 +359,10 @@ export const useStoreInventory = controller(function useStoreInventory(
     } };
   }, [report, source, isAbsent]);
   const error = report?.kind === "failed" && appsServiceError(report.error);
+  // Older images let Software browse, but deny both permission reports
+  // and changes. Keep the listing and retire actions for this page.
+  const isReadOnly = error === "NotAllowed" ||
+    (access?.kind === "failed" && appsServiceError(access.error) === "NotAllowed");
   const lost = isAbsent || report?.kind === "changed" || error === "UnknownSource" || error === "SourceOff" ||
     error === "UnknownApp" || !listed?.isOn || (listed.mark.kind === "value" && listed.mark.value !== sourceMark) ||
     (!selected && !options?.unavailable.includes(listed));
@@ -334,7 +390,7 @@ export const useStoreInventory = controller(function useStoreInventory(
     installed, isLookDeferred: !!source?.isOn && isLocalOnly, offered, access, isCurrent: pageCurrent,
   } : undefined;
   return {
-    canManage, listOrder: order, permitsSource: shared?.permits, inventory, selectedId: id, restartCheckId,
-    isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, reload,
+    canManage: canManage && !isReadOnly, listOrder: order, permitsSource: shared?.permits, inventory, selectedId: id, restartCheckId,
+    isLoading, isStale, failure, page, refreshState, isCurrent, refresh, rereadLocal, recheckLocal, reload,
   };
 });

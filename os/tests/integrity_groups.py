@@ -199,7 +199,7 @@ GROUPS = {
         # changes the networks (G16, T897), rouge-power (G17, T601), a
         # sandboxed app that keeps the screen on (G18, T1119), and what our
         # compositor offers and keeps there (G19, T426), and what it offers against the list in the
-        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps (G34, T515);
+        # repository (G21, T611), and our services' locks against their unit files (G22, T1692); the image's own apps and their names (G34, T515, T2851);
         # a web link from a sandboxed app (G46, T2055).
         "G7",
         # The sign-in screen and its helper (T1306): two boots.
@@ -212,9 +212,15 @@ GROUPS = {
         # The same with the setup's own operation in the stand-in's place, and
         # the account service killed under it (T1817): four starts.
         "G30",
+        # Apps' setup program walked by the keyboard, with no network and with a cable
+        # (T2944): two computers, each started twice; not yet timed.
+        "G52",
         # The sign-in screen's look over its plain cover, and that all works without
         # the program that draws it (T2398): one start, three sign-ins.
         "G44",
+        # Sound and voice at first setup and the sign-in screen, only while asked
+        # (T2650): one start, two screens and a sign-in.
+        "G50",
     ],
     # External disks, plugged in and pulled out (T2034): a trial, one boot.
     "disks": [
@@ -227,6 +233,8 @@ GROUPS = {
         "G49",
         # What wakes a computer that does nothing (T2279): one boot, about 70 s of it waiting.
         "IW1",
+        # How often our services wake with a person signed in (T2279): one boot, about 3 minutes, waiting.
+        "IW2",
         # What an app of one of them can learn about the other's programs (T1983): one boot.
         "G28",
         # The network of a person's apps and containers (T2143): one boot.
@@ -248,6 +256,9 @@ GROUPS = {
         # From one person's locked screen to the other's, with two real desktops
         # (T1940): one start. Here and not in people, which G42 has made long.
         "G45",
+        # An app's Open and Save, answered by Files (T2950): one start, a session and
+        # about twenty dialogs.
+        "G53",
     ],
     "memory": [
         # The memory guarantees: one boot of a 4 GiB machine, a few minutes.
@@ -368,7 +379,7 @@ BY_NAME = {"NW0", "C1A", "C1B", "C1C", "C1D"}
 
 # The results a test must give, where one that is missing would otherwise go
 # unseen: the verdict fails without it (T1308).
-RECORDS = {"MG1": ("MG1",), "MG2": ("MG2",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8")}
+RECORDS = {"MG1": ("MG1",), "MG2": ("MG2",), "DL1": ("DL1", "DL2", "DL3", "DL4", "DL5"), "DL6": ("DL6", "DL7", "DL8", "DL10")}
 
 # Tests that boot no installed TEST disk of this run: those of the product
 # images (with P0, P1 and P2; task T084), and U3, which boots main's image and

@@ -100,6 +100,52 @@ test("two Save dialogs share only the listing and keep their own drafts during n
   assert.deepEqual((await readdir(home)).sort(), ["Work", "link", "photo"]);
 });
 
+test("an Open access edit keeps selection evidence but retires the old confirmation", async t => {
+  quietWatch(t);
+  const { cache } = await fixture(t);
+  const entered = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const item = { kind: "identified", identity: Uint8Array.of(1) };
+  const identify = t.mock.fn(async () => ({ directory: item, entries: [item] }));
+  const check = t.mock.fn(async () => true);
+  check.mock.mockImplementationOnce(async (_, signal) => {
+    entered.resolve(signal);
+    return finish.promise;
+  });
+  const first = dialogRequest(cache, { ...several, access: "save" }, new AbortController().signal, undefined, { identify, check });
+  const second = dialogRequest(cache, { ...several, access: "read" }, new AbortController().signal);
+  const [a, b] = await Promise.all([listed(first), listed(second)]);
+  assert.equal(a.snapshot, b.snapshot);
+  const selected = first.update(a, { selected: ["photo"] });
+  const pending = first.confirm(selected);
+  const signal = await entered.promise;
+  first.setAccess(selected, "read");
+  assert.equal(signal.aborted, true);
+  const edited = first.get();
+  first.setAccess(selected, "save");
+  second.setAccess(b, "save");
+  assert.equal(first.get(), edited);
+  assert.equal(edited.access, "read");
+  assert.equal(second.get().access, "save");
+  finish.resolve(true);
+  await pending;
+  assert.equal(first.get(), edited);
+  await first.confirm(edited);
+  assert.equal(identify.mock.callCount(), 1);
+  assert.deepEqual(await first.result, { kind: "confirmed", targets: ["photo"], access: "read" });
+  second.update(second.get(), { path: "Work" });
+  assert.equal((await listed(second)).access, "save");
+  second.cancel();
+  for (const mode of [open, several, folder, save]) {
+    const request = dialogRequest(cache, mode, new AbortController().signal);
+    const shown = await listed(request);
+    request.setAccess(shown, "save");
+    assert.equal(request.get(), shown);
+    assert.equal(shown.access, undefined);
+    request.cancel();
+  }
+});
+
 test("an aborted caller never sees the first listing and cannot stop another reader", async t => {
   const { cache } = await fixture(t);
   const subscribe = cache.subscribe.bind(cache);
@@ -281,6 +327,54 @@ test("Open validates every selected row in one listing without dropping or reord
   await Promise.all([files.confirm(files.get()), directory.confirm(directory.get())]);
   assert.deepEqual(await files.result, { kind: "confirmed", targets: ["photo", "other"] });
   assert.deepEqual(await directory.result, { kind: "confirmed", target: "Work" });
+});
+
+test("served folders exclude Home and hidden top-level trees while local transfers can select hidden folders", async t => {
+  quietWatch(t);
+  const { cache, home } = await fixture(t);
+  await mkdir(join(home, ".hidden", "Inside"), { recursive: true });
+  await mkdir(join(home, "Work", ".git"));
+  const request = dialogRequest(cache, { ...folder, allowsCurrentFolder: true, allowsSeveral: true }, new AbortController().signal);
+  for (const [path, selected] of [
+    ["", []], ["", [".hidden"]], ["", ["Work", ".hidden"]],
+    [".hidden", []], [".hidden", ["Inside"]], [".hidden/Inside", []],
+  ]) {
+    request.update(await listed(request), { path });
+    const shown = request.update(await listed(request), { selected });
+    assert.equal(shown.snapshot.error, undefined);
+    assert.equal(request.openChoice(shown), undefined);
+    await request.confirm(shown);
+    assert.equal(request.get(), shown);
+  }
+  request.update(request.get(), { path: "Work" });
+  request.update(await listed(request), { selected: [".git"] });
+  await request.confirm(request.get());
+  assert.deepEqual(await request.result, { kind: "confirmed", targets: ["Work/.git"] });
+
+  const local = dialogRequest(cache, folder, new AbortController().signal);
+  local.update(await listed(local), { selected: [".hidden"] });
+  await local.confirm(local.get());
+  assert.deepEqual(await local.result, { kind: "confirmed", target: ".hidden" });
+});
+
+test("served folders check the first byte of a raw Home child", { skip: process.platform !== "linux" }, async t => {
+  const { cache, home } = await fixture(t);
+  const raw = Buffer.concat([Buffer.from(home + "/."), Buffer.of(255)]);
+  await mkdir(raw);
+  await mkdir(Buffer.concat([raw, Buffer.from("/Inside")]));
+  await mkdir(Buffer.concat([Buffer.from(home + "/"), Buffer.of(255)]));
+  const request = dialogRequest(cache, { ...folder, allowsCurrentFolder: true }, new AbortController().signal);
+  const hidden = "\x002eff";
+  request.update(await listed(request), { selected: [hidden] });
+  assert.equal(request.openChoice(request.get()), undefined);
+  request.update(request.get(), { path: hidden + "/Inside" });
+  const inside = await listed(request);
+  assert.equal(inside.snapshot.error, undefined);
+  assert.equal(request.openChoice(inside), undefined);
+  request.update(request.get(), { path: "" });
+  request.update(await listed(request), { selected: ["\0ff"] });
+  await request.confirm(request.get());
+  assert.deepEqual(await request.result, { kind: "confirmed", target: "\0ff" });
 });
 
 test("a byte folder and its byte child keep their exact keys beside literal escapes", {
@@ -832,6 +926,7 @@ test("malformed paths and options are refused before a chooser visits any folder
     { ...open, folder: "relative" }, { ...open, file: home }, { ...open, folder: home + "/\0ff" },
     { ...save, folder: Buffer.from([47, 0]) }, { ...save, file: home + "/\ud800" },
     { ...save, name: null }, { ...save, file: 7 }, { ...save, folder: home, extra: "value" },
+    { ...save, access: "read" }, { ...folder, access: "save" }, { ...several, access: "invalid" },
     { ...save, filters: [{ name: "Images", patterns: ["*.png"] }] },
   ]) {
     const request = dialogRequest(cache, dialog, new AbortController().signal);

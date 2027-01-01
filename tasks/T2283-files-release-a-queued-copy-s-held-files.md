@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-28T02:51Z
+updated: 2027-01-01T15:02Z
 blocked: The generated volume opened but the trial timed out before a hold result. Check release, busy reuse and replacement with the installed Kit disk interface during T2031. No standalone replay is pending.
 parent: T2031
 ---
@@ -33,3 +33,4 @@ Use Kit T2035 with generated folders and the delayed copy from T2255. A copy can
   - Kept a private bounded replay for review. The queue still accepts identity bytes only. Files needs to associate live holds with the specific waiting action and retire it on either closing signal. Stopped additional checks at the coordinator’s request.
 - 2026-12-28T02:36Z blocked: The generated volume opened but the trial timed out before a hold result. Check release, busy reuse and replacement with the installed Kit disk interface during T2031. No standalone replay is pending.
 - 2026-12-28T02:51Z assigned: apps-coordinator
+- 2027-01-01T15:02Z Image 40: cannot be seen installed. Files has no way to start a copy yet, so there is no queued copy to close a volume under.

@@ -1,18 +1,18 @@
 # Checking the apps
 
 Run these commands from the repository root on a [Linux test machine](../kit/README.md#set-up)
-with Node 26. Run `npm ci` once, then `npm run typecheck` to check Kit and each app’s `src`.
+with Node 26. Run `tools/yarn install` once, then `tools/yarn run typecheck` to check Kit and each app’s `src`.
 
 | App | Run its tests | Examples |
 | --- | --- | --- |
-| Files | `npm test -w @rouge-apps/files` | Folder changes, selection, saved windows and transfers |
-| Preview | `npm test -w @rouge-apps/preview` | Document identity, page changes and cancelled reads |
-| Settings | `npm test -w @rouge-apps/settings` | Default apps, updates, storage and brightness |
-| Software | `npm test -w @rouge-apps/app-store` | Catalog search, refresh and installation progress |
-| Task Manager | `npm test -w @rouge-apps/task-manager` | App names and resource readings across restarts |
+| Files | `tools/yarn workspace @rouge-apps/files run test` | Folder changes, selection, saved windows and transfers |
+| Preview | `tools/yarn workspace @rouge-apps/preview run test` | Document identity, page changes and cancelled reads |
+| Settings | `tools/yarn workspace @rouge-apps/settings run test` | Default apps, updates, storage and brightness |
+| Software | `tools/yarn workspace @rouge-apps/app-store run test` | Catalog search, refresh and installation progress |
+| Task Manager | `tools/yarn workspace @rouge-apps/task-manager run test` | App names and resource readings across restarts |
 
 Each command runs only the app’s `test/*.test.mjs`. Files and Preview can skip cases
-without Kit’s native module. Kit’s Linux unit job runs the type check and `npm test`,
+without Kit’s native module. Kit’s Linux unit job runs the type check and `tools/yarn test`,
 which checks the lock file and runs all workspace test scripts.
 
 For Files and Settings window tests, [build Kit’s native module and vinput](../kit/README.md#build)
@@ -21,7 +21,7 @@ from `kit/`. Set `KIT_ADDON_FEATURES=test-hooks` when building the module.
 ## Files windows and the installed image
 
 `(cd kit && bash packages/components/test/behaviour.sh --only files-home)`
-runs Kit’s Linux checks for browsing a generated Home, reopening in the same
+runs Kit’s Linux checks for browsing a generated account, reopening in the same
 process and restoring after restart. For restore, point `KIT_COMPOSITOR` at the
 [compositor built with test hooks](../desktop/compositor/README.md#build).
 An `UNJUDGED` restore leaves that case untested.

@@ -492,7 +492,7 @@ test("saved names keep exact text and byte keys and reject an unpaired surrogate
   }
 });
 
-const newer = error => error instanceof NewerFilesDatabase && error.found === 8;
+const newer = error => error instanceof NewerFilesDatabase && error.found === 9;
 
 for (const mode of ["DELETE", "WAL"]) {
   test("Files refuses a newer database before changing its journal in " + mode, async t => {
@@ -506,7 +506,7 @@ for (const mode of ["DELETE", "WAL"]) {
     }
     const data = await provisionData(join(dir, "newer-" + mode));
     const path = join(data, "windows.sqlite");
-    // Stop the WAL writer after commit, before SQLite checkpoints version 8 on close.
+    // Stop the WAL writer after commit, before SQLite checkpoints version 9 on close.
     const child = spawnSync(process.execPath, ["--input-type=module"], {
       input: `
         import { openFilesDb, FilesWindows } from ${JSON.stringify(liveUrl)};
@@ -514,14 +514,14 @@ for (const mode of ["DELETE", "WAL"]) {
         const windows = new FilesWindows(db);
         db.raw.exec("PRAGMA journal_mode = ${mode}; PRAGMA wal_checkpoint(TRUNCATE)");
         windows.create("Saved");
-        db.raw.exec("PRAGMA user_version = 8");
+        db.raw.exec("PRAGMA user_version = 9");
         ${mode === "WAL" ? 'process.kill(process.pid, "SIGKILL")' : "db.raw.close()"};
       `,
       encoding: "utf8", timeout: 5000,
     });
     if (mode === "WAL") {
       assert.equal(child.signal, "SIGKILL", child.stderr);
-      assert.equal((await readFile(path)).readUInt32BE(60), 7, "only the log knows version 8");
+      assert.equal((await readFile(path)).readUInt32BE(60), 8, "only the log knows version 9");
       assert.ok((await stat(path + "-wal")).size > 0);
     } else {
       assert.equal(child.status, 0, child.stderr);
@@ -557,10 +557,10 @@ test("an interrupted migration rolls back and a newer version is left intact", a
   t.after(() => peer.raw.close());
   peer.raw.exec("PRAGMA user_version = -1");
   assert.throws(() => new FilesWindows(db), error => error.constructor === Error);
-  peer.raw.exec("PRAGMA user_version = 8");
+  peer.raw.exec("PRAGMA user_version = 9");
   assert.throws(() => new FilesWindows(db), newer);
   assert.throws(() => windows.save(key, right), newer);
-  assert.equal(db.get("PRAGMA user_version").user_version, 8);
+  assert.equal(db.get("PRAGMA user_version").user_version, 9);
   assert.deepEqual(windows.get(key), left);
 });
 
@@ -1203,6 +1203,49 @@ test("closing or ending a window during an edit cannot revive it or write to a r
   restored.finish("closed");
 });
 
+for (const action of ["Rename", "New Folder"]) {
+  test(action + " keeps its work report after the last browser closes and finishes before Quit", async t => {
+    const db = await LiveDb.open(":memory:");
+    const work = [];
+    const quit = t.mock.fn();
+    const cache = new FolderCache(dir, undefined, undefined, undefined, {
+      setUnfinishedWork(value) { work.push(value); return true; }, quit,
+    });
+    t.after(() => {
+      cache.close();
+      db.raw.close();
+    });
+    const windows = new FilesWindows(db);
+    const view = windows.open(undefined, undefined, cache);
+    view.update({ selected: ["private"] });
+    const started = Promise.withResolvers();
+    const pending = Promise.withResolvers();
+    const prepare = async () => async () => {
+      started.resolve(work.at(-1));
+      return pending.promise;
+    };
+    const edit = action === "Rename"
+      ? view.beginRename({ prepareRename: prepare }, {}, "private")
+      : view.beginCreateFolder({ prepareCreateFolder: prepare }, {});
+    await edit.ready;
+    assert.deepEqual(work, []);
+    const result = edit.confirm("new");
+    const report = await started.promise;
+    assert.equal(report.summary, "Saving 1 change");
+    view.finish("closed");
+    assert.equal(work.at(-1), report);
+    report.onQuitRequest();
+    report.onQuitRequest();
+    assert.equal(cache.transfers.snapshot().quit.phase, "finish");
+    assert.equal(quit.mock.callCount(), 0);
+    pending.resolve("confirmed");
+    assert.equal(await result, "superseded");
+    assert.deepEqual(windows.keys(), []);
+    assert.deepEqual(work, [report, undefined]);
+    assert.equal(quit.mock.callCount(), 1);
+  });
+}
+
 test("a new folder never retries an unproven creation or a failed check after creation", {
   skip: process.platform !== "linux",
 }, async t => {
@@ -1808,7 +1851,7 @@ test("a v1 upgrade preserves names, other windows and unrelated tables but resto
   }), /interrupt/);
   assert.equal(db.get("PRAGMA user_version").user_version, 1);
   const windows = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 7);
+  assert.equal(db.get("PRAGMA user_version").user_version, 8);
   assert.deepEqual(windows.keys(), ["a", "b"]);
   const observe = t.mock.fn();
   const window = windows.open("a", observe);
@@ -1838,7 +1881,7 @@ test("window sizes migrate from v3, survive restart by key and leave navigation 
   }), /interrupt/);
   assert.equal(db.get("PRAGMA user_version").user_version, 3);
   let windows = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 7);
+  assert.equal(db.get("PRAGMA user_version").user_version, 8);
   assert.equal(windows.size("a"), undefined);
   const view = windows.open("a");
   const state = view.get();
@@ -2091,7 +2134,7 @@ test("a legacy connection cannot carry proof through A to B to A or attach a lat
   assert.throws(() => old.raw.exec("INSERT INTO open_windows VALUES ('b', '', '[]', 'ascending')"));
   view.update(right);
   const before = proof(db, "a");
-  old.raw.exec("PRAGMA user_version = 8");
+  old.raw.exec("PRAGMA user_version = 9");
   pending.shift()(ids);
   await settled();
   assert.equal(proof(db, "a"), before);

@@ -1,17 +1,21 @@
 import { randomUUID, type UUID } from "node:crypto";
-import { Component, type ContextType, type ReactNode } from "react";
+import { cloneElement, Component, type ComponentProps, type ContextType, type ReactElement, type ReactNode } from "react";
 import type { serveFileRequests, serveShowRequests, ShowAnswer, ShownItem, ShowTurn } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
-import type { LiveDb } from "@rouge-kit/live-query";
+import { t } from "@rouge-kit/intl";
+import { isDiskFull, LiveDb } from "@rouge-kit/live-query";
+import type { keepInDock } from "@rouge-kit/system/dock-folders";
 import type { Disks } from "@rouge-kit/system/disks";
 import {
-  isWindowlessStart, log, onClosing, onLaunch, quit, render, setUnfinishedWork, Window,
-  type ClosingReason, type WindowSize,
+  bringForward, crashedRun, currentRun, forgetCrashedWindow, isWindowlessStart, log, onClosing, onLaunch, quit,
+  render, setUnfinishedWork, Window,
+  type ClosingReason, type CloseReason, type WindowSize,
 } from "@rouge-kit/react";
+import { destinationName } from "./byteNames.ts";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
 import { FileDialogs } from "./fileDialogs.tsx";
 import { fileRequestServer } from "./fileRequests.ts";
-import { Files } from "./files.tsx";
+import { Files, type VolumeRequest } from "./files.tsx";
 import { FilesWindow } from "./filesWindow.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -22,10 +26,13 @@ import type { VolumeLocation } from "./useExternalDisks.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
 import { VisibleDetails } from "./visibleDetails.ts";
-import { FilesWindows } from "./windowState.ts";
+import { FilesWindows, type SavedWindow } from "./windowState.ts";
+import { WindowStorageDialog } from "./windowStorageDialog.tsx";
+import { isBusy, requireFilesVersion } from "./writeFilesDb.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
-// browser retires its key. A dialog or transfer never answers for it.
+// browser retires its key. A Quit keeps it, and the next opening brings it
+// back. A dialog or transfer never answers for it.
 export async function startFiles(
   home: string, db: LiveDb, key?: string,
   identify = process.platform === "linux" ? identifyEntries : undefined,
@@ -33,6 +40,7 @@ export async function startFiles(
   thumbnails?: ReturnType<typeof thumbnailStore>,
   serveDialogs?: typeof serveFileRequests,
   disks?: Disks,
+  keepFolder?: typeof keepInDock,
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
@@ -40,22 +48,33 @@ export async function startFiles(
     new TransferRequests(db), { isHome: true, store: thumbnails });
   type Controller = ReturnType<FilesWindows["open"]>;
   type Answer = (window: string | false) => void;
-  type Saved = { readonly key: string; readonly id: string };
-  type Request = { readonly paths?: readonly (string | Buffer)[]; readonly answer?: Answer };
+  type Request = {
+    readonly paths?: readonly (string | Buffer)[];
+    readonly answer?: Answer;
+    readonly origin?: Browser;
+    readonly location?: VolumeRequest;
+  };
   interface Browser {
     // A placement may be reused. The record, React key and queue belong to this lifetime only.
     instance: number;
     id: string;
     saved?: string;
+    restored?: SavedWindow;
     reserved?: UUID;
     earlySize?: WindowSize;
+    shownSize: { current: WindowSize | undefined };
+    store: FilesWindows;
+    memory?: LiveDb;
     active?: Controller;
     source?: ContextType<typeof FolderCacheContext>;
     focused: number;
-    frame?: ReactNode;
+    isOnScreen?: boolean;
+    frame?: ReactElement<ComponentProps<typeof FilesWindow>>;
+    question?: ReactElement;
     requests: Request[];
     // A cold Open gets its own placement. Later offers wait for its result.
-    offers: { rows: Saved[]; answer: Answer }[];
+    // Kept windows go behind the window whose request they wait for.
+    offers: { rows: SavedWindow[]; answer: Answer; above?: readonly Browser[] }[];
     pending?: {
       pin: AbortController;
       opening?: VisibleDetails;
@@ -66,6 +85,19 @@ export async function startFiles(
   const browsers = new Set<Browser>();
   let instance = 0;
   let focus = 0;
+  // Front to back as it was when a Quit began. Closing one window can
+  // focus the next, which must not change the order being kept.
+  let quitOrder: readonly Browser[] | undefined;
+  // Front to back, while the windows of a reopening appear.
+  let stack: readonly Browser[] = [];
+  // Each folder loads on its own, so raise them again as each window shows.
+  const raise = (shown: Browser) => {
+    shown.isOnScreen = true;
+    if (!stack.includes(shown)) return;
+    for (const browser of stack.toReversed()) {
+      if (browser.isOnScreen && browsers.has(browser)) { bringForward(browser.id); }
+    }
+  };
   const target = () => {
     let last: Browser | undefined;
     for (const browser of browsers) {
@@ -109,11 +141,29 @@ export async function startFiles(
     browser.pending?.pin.abort();
     browser.pending = undefined;
   };
+  const orderAtQuit = () => {
+    quitOrder ??= Array.from(browsers).sort((a, b) => b.focused - a.focused);
+    return quitOrder;
+  };
+  // A window still loading has its row. One offered to a busy window has too.
+  const keep = (browser: Browser) => {
+    const position = orderAtQuit().indexOf(browser);
+    const own = browser.memory ? undefined : browser.active?.key ?? browser.saved;
+    const offered = browser.offers.flatMap(offer => offer.rows.map(row => row.key));
+    for (const key of own === undefined ? offered : [own, ...offered]) {
+      try {
+        browser.store.keepForQuit(key, position);
+      } catch {
+        log("[Files] Unable to keep a window for the next opening");
+      }
+    }
+  };
   const finish = (reason: ClosingReason) => {
     if (finished) {
       return;
     }
     finished = true;
+    if (reason === "quit") { browsers.forEach(keep); }
     // Stop admission before canceling visits or disposing dialogs can call back.
     cache.transfers.end();
     showing?.pin.abort();
@@ -133,14 +183,21 @@ export async function startFiles(
     void thumbnails?.close();
     cache.close();
     try {
-      browsers.forEach(browser => browser.active?.finish(reason));
+      browsers.forEach(browser => {
+        try {
+          browser.active?.finish(reason);
+        } finally {
+          browser.memory?.raw.close();
+        }
+      });
     } finally {
       db.raw.close();
     }
   };
 
   try {
-    const windows = new FilesWindows(db);
+    const run = currentRun();
+    const windows = new FilesWindows(db, run);
     dispose = onClosing(finish);
     const windowless = isWindowlessStart();
     // The production entry point must wait for an access selector. Otherwise
@@ -186,36 +243,52 @@ export async function startFiles(
       }
       const browser: Browser = {
         instance: ++instance,
-        id: saved === undefined ? windows.nextPlacement() ?? id : id,
+        store: windows,
+        id: saved === undefined && !browsers.size ? windows.nextPlacement() ?? id : id,
         saved,
         reserved,
+        shownSize: { current: undefined },
         requests: [],
         offers: [],
         focused: 0,
       };
       browsers.add(browser);
+      quitOrder = undefined;
       return browser;
     };
     const draw = () => {
-      const frames = Array.from(browsers, browser => browser.frame).filter(Boolean);
+      const frames = Array.from(browsers, ({ frame, question, active }) => {
+        if (!question) { return frame; }
+        return active && frame ? cloneElement(frame, { dialog: question }) : question;
+      }).filter(Boolean);
       render(choices || frames.length ? <FilesRoot>{frames.length ? frames : null}</FilesRoot> : null);
     };
     // A failed database write must not keep a closed browser alive.
-    const retire = (row: string | Controller | undefined, reason: "closed" | "failed" = "closed") => {
+    const retire = (row: string | Controller | undefined, reason: "closed" | "failed", saved?: SavedWindow) => {
       try {
         if (typeof row === "string") {
-          windows.retire(row, reason);
+          windows.retire(row, reason, saved);
         } else {
           row?.finish("closed");
         }
       } catch {
+        if (saved) {
+          try {
+            windows.rememberClose(saved);
+          } catch {
+            // The in-memory exclusion lasts through this run.
+          }
+        }
         log("[Files] Unable to remove the saved window");
       }
     };
-    const close = (browser: Browser, instance: number) => {
+    const close = (browser: Browser, instance: number, reason: CloseReason) => {
       if (finished || browser.instance !== instance) {
         return;
       }
+      const isQuit = reason === "quit";
+      // Before the window leaves the list that gives its place in the order.
+      if (isQuit && browsers.has(browser)) { keep(browser); }
       // A refused Open's temporary window is still visible until the saved
       // offer is ready. Closing it cancels the reads without retiring any row.
       if (browser === provisional) {
@@ -227,9 +300,22 @@ export async function startFiles(
           return;
         }
         cancel(browser);
-        retire(browser.active ?? browser.saved);
+        if (browser.memory) {
+          browser.active?.finish("ended");
+          browser.memory.raw.close();
+        } else if (isQuit) {
+          browser.active?.finish("ended");
+        } else {
+          const key = browser.active?.key ?? browser.saved;
+          const saved = key === undefined ? undefined : browser.restored ?? { key, id: browser.id, run: run ?? null };
+          retire(browser.active ?? browser.saved, "closed", saved);
+        }
       }
       draw();
+    };
+    const currentSize = (browser: Browser) => {
+      const row = browser.active?.key ?? browser.saved;
+      return browser.shownSize.current ?? (row === undefined ? browser.earlySize : browser.store.size(row));
     };
     const keepSize = (browser: Browser, size: WindowSize) => {
       const row = browser.active?.key ?? browser.saved;
@@ -238,7 +324,7 @@ export async function startFiles(
         return;
       }
       try {
-        windows.resize(row, size);
+        browser.store.resize(row, size);
       } catch {
         log("[Files] Unable to keep the window size");
       }
@@ -261,7 +347,7 @@ export async function startFiles(
             provisional = browser;
           }
         }
-        browser.offers.splice(0).forEach(({ rows, answer }) => restore(rows, answer));
+        browser.offers.splice(0).forEach(({ rows, answer, above }) => restore(rows, answer, above));
       }
     };
     const release = (browser: Browser, answer: string | false = false) => {
@@ -275,10 +361,20 @@ export async function startFiles(
     // A verified request holds its listing until this browser subscribes,
     // even when another browser is looking at the same folder.
     const source = (browser: Browser) => ({
+      keepInDock: keepFolder,
+      home,
       get opening() { return browser.pending?.opening; },
       edits: process.platform === "linux" ? {
         prepareCreateFolder: cache.prepareCreateFolder.bind(cache),
         prepareRename: cache.prepareRename.bind(cache),
+      } : undefined,
+      trash: process.platform === "linux" ? {
+        get: cache.get.bind(cache),
+        openHomeTrash: cache.openHomeTrash.bind(cache),
+        identifyForTrash: cache.identifyForTrash.bind(cache),
+        moveToTrash: cache.moveToTrash.bind(cache),
+        prepareForOpen: cache.prepareForOpen.bind(cache),
+        putBack: cache.putBack.bind(cache),
       } : undefined,
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
@@ -298,17 +394,20 @@ export async function startFiles(
       },
     });
     const openBrowser = (browser: Browser, row: string) => {
-      const active = windows.open(row, identify
+      const active = browser.store.open(row, identify
         ? (state, signal) => cache.observeSelection(state, signal, identify)
         : undefined, cache, () => { browser.focused = ++focus; });
       browser.active = active;
       browser.source = source(browser);
-      if ((browser.saved ?? browser.reserved) !== row || browser.id !== active.id) {
+      const hasSamePlace = (browser.saved ?? browser.reserved) === row && browser.id === active.id;
+      if (!hasSamePlace) {
         // A requested folder may supersede a saved row, or another row
         // may have taken the reserved placement during the read.
+        browser.restored = undefined;
         browser.instance = ++instance;
         browser.id = active.id;
-      } else if (browser.earlySize) {
+      }
+      if (browser.earlySize && (browser.memory || hasSamePlace)) {
         keepSize(browser, browser.earlySize);
       }
       active.subscribeVisit(() => {
@@ -335,11 +434,17 @@ export async function startFiles(
         <FilesWindow
           key={instance}
           id={id}
-          initialSize={row === undefined ? undefined : windows.size(row)}
+          isRestorable={!browser.memory}
+          initialSize={row === undefined ? undefined : browser.store.size(row)}
+          shownSize={browser.shownSize}
           onResizeEnd={size => {
-            if (current()) { keepSize(browser, size); }
+            if (current()) {
+              browser.shownSize.current = size;
+              keepSize(browser, size);
+            }
           }}
-          onClose={() => close(browser, instance)}
+          onShown={() => { if (current()) { raise(browser); } }}
+          onClose={reason => close(browser, instance, reason)}
         >
           {active && (
             <FilesWindowContext.Provider value={active}>
@@ -349,7 +454,7 @@ export async function startFiles(
                   disks={disks}
                   initialVolume={initialVolume}
                   testID="files"
-                  onNewWindow={location => newWindow(active, location)}
+                  onNewWindow={location => newWindow(browser, location)}
                   onVisit={deliver}
                   onSearch={() => cancelShow(browser)}
                 />
@@ -364,28 +469,111 @@ export async function startFiles(
       provisional = undefined;
       draw();
     };
-    const newWindow = (origin: Controller, location?: VolumeLocation) => {
-      if (finished || !origin.isOpen) {
+    const newWindow = (origin: Browser, location?: Request["location"]) => {
+      if (finished || !origin.active?.isOpen || origin.question) {
         return;
       }
-      // The invoking window already holds this listing. Give its neighbor
-      // a new row immediately, before the originating window can close.
-      let browser: Browser | undefined;
-      let row: string | undefined;
+      // The invoking window already holds the listing. A successful
+      // request still gets its own row before the caller can close.
       try {
-        row = windows.create(location ? "" : origin.get().path);
-        browser = reserve(row);
-        openBrowser(browser, row);
-        show(browser, undefined, location);
+        const size = currentSize(origin);
+        const browser = reserve();
+        browser.earlySize = size;
+        void visit(browser, { origin, location }).catch(() => log("[Files] Unable to open a window"));
       } catch {
-        if (browser) {
-          browsers.delete(browser);
-          browser.active?.finish("ended");
-        }
-        if (row) {
-          retire(row, "failed");
-        }
         log("[Files] Unable to open a window");
+      }
+    };
+
+    // Only a refused new row on a readable folder reaches the choice. Hold
+    // the original request, its listing and its desktop answer throughout.
+    const recover = async (
+      browser: Browser, { origin, location }: Request, path: string, pin: AbortController, error: unknown,
+    ) => {
+      const folders = location?.folders ?? cache;
+      const requested = location?.location.path ?? path;
+      const owner = origin ?? browser;
+      const caller = origin?.active;
+      const stop = new AbortController();
+      const signal = AbortSignal.any(caller ? [pin.signal, stop.signal, caller.closed] : [pin.signal, stop.signal]);
+      const readable = () => {
+        const listing = folders.get(requested);
+        return !signal.aborted && listing && !listing.error;
+      };
+      if (!readable()) { throw error; }
+      if (origin) {
+        pin.signal.addEventListener("abort", folders.subscribe(requested, () => {}), { once: true });
+      }
+      const folder = requested ? destinationName(requested.split("/").at(-1)!) : location?.name ?? t`Files`;
+      const id = randomUUID();
+      const cancelled = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+      let retry: "ready" | "failed" = "ready";
+      try {
+        while (true) {
+          const reason = isDiskFull(error) ? "noRoom" : isBusy(error) ? "inUse" : undefined;
+          if (!reason) { throw error; }
+          requireFilesVersion(db.get<{ user_version: number }>("PRAGMA user_version")?.user_version);
+          let isTemporary = false;
+          const choice = new Promise<void>(resolve => {
+            const ask = (step: "ready" | "failed" | "trying") => {
+              const current = () => !signal.aborted && owner.question === question;
+              const cancel = () => { if (current()) { stop.abort(); } };
+              const dialog = (
+                <WindowStorageDialog
+                  folder={folder}
+                  reason={reason}
+                  retry={step}
+                  testID="files-window-storage"
+                  onOpenTemporary={() => {
+                    if (!current()) { return; }
+                    isTemporary = true;
+                    resolve();
+                  }}
+                  onRetry={() => {
+                    if (!current() || step === "trying" || isTemporary) { return; }
+                    ask("trying");
+                    resolve();
+                  }}
+                  onCancel={cancel}
+                />
+              );
+              // With no invoking window the question needs its own place.
+              // Never show it under a saved or last-closed placement.
+              const question = origin ? dialog : (
+                <Window key={id} id={id} isRestorable={false} onClose={cancel}>{dialog}</Window>
+              );
+              owner.question = question;
+              draw();
+            };
+            ask(retry);
+          });
+          await Promise.race([choice, cancelled]);
+          if (signal.aborted) { return; }
+          await Promise.race([folders.prepareForOpen(requested), cancelled]);
+          if (!readable()) { return; }
+          if (isTemporary) {
+            const memory = await LiveDb.open(":memory:");
+            if (!readable()) {
+              memory.raw.close();
+              return;
+            }
+            browser.memory = memory;
+            // The writer may have finished an upgrade while the private
+            // database was opening. Refuse it before showing a browser.
+            requireFilesVersion(db.get<{ user_version: number }>("PRAGMA user_version")?.user_version);
+            browser.store = new FilesWindows(memory);
+            return browser.store.create(path);
+          }
+          try {
+            return windows.create(path, browser.reserved, browser.id);
+          } catch (failure) {
+            error = failure;
+            retry = "failed";
+          }
+        }
+      } finally {
+        owner.question = undefined;
+        if (!finished && browsers.has(owner) && (origin || !browser.frame)) { draw(); }
       }
     };
 
@@ -394,12 +582,13 @@ export async function startFiles(
     const showItem = async (request: ShownItem, turn: ShowTurn): Promise<ShowAnswer> => {
       let owner = target();
       if (finished || key || showing || turn.signal.aborted
-        || (owner && (!owner.active || owner.pending || owner.requests.length || owner.offers.length))) {
+        || (owner && (!owner.active || owner.question || owner.pending || owner.requests.length || owner.offers.length))) {
         return noAnswer;
       }
       if (!identify) { return { kind: "unconfirmed", reason: "noProof" }; }
       const pin = new AbortController();
       showing = { pin, owner };
+      let isNew = false;
       const signal = AbortSignal.any([pin.signal, turn.signal]);
       let resolve!: (answer: ShowAnswer) => void;
       const promise = new Promise<ShowAnswer>(answer => { resolve = answer; });
@@ -414,7 +603,7 @@ export async function startFiles(
         const current = () => !signal.aborted && cache.get(path) === listing;
         if (!current() || owner?.active?.visit !== before) { return noAnswer; }
 
-        const isNew = !owner;
+        isNew = !owner;
         if (!owner) {
           if (!turn.comeForward()) { return noAnswer; }
           const created = windows.create(path);
@@ -470,11 +659,14 @@ export async function startFiles(
         stop?.();
         showing = undefined;
         pin.abort();
+        // After a Quit the kept windows come back beside the one asked for.
+        if (isNew && owner && browsers.has(owner)) { restoreKept(owner); }
       }
     };
     if (serve) { stopShowing = serve(showItem); }
 
-    const visit = async (browser: Browser, { paths, answer }: Request, saved = paths ? undefined : browser.saved) => {
+    const visit = async (browser: Browser, request: Request, saved = request.paths ? undefined : browser.saved) => {
+      const { paths, answer, origin, location } = request;
       if (finished || !browsers.has(browser)) {
         answer?.(false);
         return;
@@ -492,7 +684,9 @@ export async function startFiles(
         const before = current?.visit;
         let path: string | undefined;
         let direction: "ascending" | "descending" = "ascending";
-        if (paths) {
+        if (origin) {
+          path = location ? "" : origin.active?.get().path;
+        } else if (paths) {
           path = await cache.prepareRequest(paths, pin.signal);
         } else {
           const state = saved === undefined ? undefined : windows.get(saved);
@@ -502,7 +696,7 @@ export async function startFiles(
           pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
           await cache.prepareForOpen(path);
         }
-        if (!current && path !== undefined && !pin.signal.aborted) {
+        if (!current && !origin && path !== undefined && !pin.signal.aborted) {
           const listing = cache.get(path);
           if (listing?.entries.length) {
             const opening = new VisibleDetails(cache, path, listing);
@@ -512,7 +706,8 @@ export async function startFiles(
           }
         }
         if (pin.signal.aborted || path === undefined || current?.visit !== before
-          || (saved !== undefined && windows.placement(saved) !== browser.id)) {
+          || (saved !== undefined && windows.placement(saved) !== browser.id)
+          || (browser.restored && !windows.matches(browser.restored))) {
           return;
         }
         if (current?.get().path === path) {
@@ -540,10 +735,17 @@ export async function startFiles(
             }
           });
         } else {
-          if (path !== "") { void cache.preload(""); }
-          if (saved === undefined) { created = windows.create(path, browser.reserved); }
+          if (!origin && path !== "") { void cache.preload(""); }
+          if (saved === undefined) {
+            try {
+              created = windows.create(path, browser.reserved, browser.id);
+            } catch (error) {
+              created = await recover(browser, request, path, pin, error);
+              if (!created || pin.signal.aborted) { return; }
+            }
+          }
           openBrowser(browser, saved ?? created!);
-          show(browser);
+          show(browser, undefined, location?.location);
         }
         shown = true;
       } catch (error) {
@@ -551,7 +753,13 @@ export async function startFiles(
           browser.active.finish("ended");
           browser.active = undefined;
         }
-        if (created) { retire(created, "failed"); }
+        if (!current && browser.memory) {
+          browser.memory.raw.close();
+          browser.memory = undefined;
+          browser.store = windows;
+        } else if (created) {
+          retire(created, "failed");
+        }
         throw error;
       } finally {
         if (browser.pending?.pin === pin && !shown) {
@@ -572,12 +780,50 @@ export async function startFiles(
       }
     };
 
+    // The desktop can bring back just one window of a crashed run. If
+    // SQLite refuses the new owner, Kit must exclude exactly that window
+    // before even its loading frame can be closed.
+    const claim = (row: SavedWindow) => {
+      const crash = crashedRun();
+      if (crash && crash.run === row.run && !crash.windows.includes(row.id)) { return; }
+      try {
+        return windows.claim(row);
+      } catch {
+        if (!crash || crash.run !== row.run || !windows.matches(row)
+          || !forgetCrashedWindow(crash.run, row.id)) {
+          return;
+        }
+        return row;
+      }
+    };
+    const hideInitial = () => {
+      if (!isStarted) {
+        isStarted = true;
+        const hidden = <Window isShown={false} onClose={() => {}} />;
+        render(choices ? <FilesRoot>{hidden}</FilesRoot> : hidden);
+      }
+    };
+    const reserveSaved = (row: SavedWindow) => {
+      try {
+        const restored = claim(row);
+        if (!restored || !windows.matches(restored)) { return; }
+        const browser = reserve(row.key, row.id);
+        browser.restored = restored;
+        return browser;
+      } catch {
+        log("[Files] Unable to verify the saved window");
+        return;
+      }
+    };
     // Reserve the whole desktop offer in stacking order. The first commit
     // names every placement, then each folder can finish independently.
-    const restore = (rows: Saved[], answer: Answer) => {
-      const added = rows.filter(row => windows.placement(row.key) === row.id)
-        .map(row => reserve(row.key, row.id));
+    // `above` is given for windows kept by a Quit: the desktop has no record
+    // of their order, so Files raises them, these ones in front.
+    const restore = (rows: SavedWindow[], answer: Answer, above?: readonly Browser[]) => {
+      const added = rows.map(reserveSaved).filter(browser => browser !== undefined);
+      if (above) { stack = [...above, ...added]; }
       if (!added.length) {
+        hideInitial();
         if (provisional && !browsers.size) {
           provisional = undefined;
           draw();
@@ -597,8 +843,35 @@ export async function startFiles(
         answer(ids.find((id, i) => id && added[i].active?.isOpen) || false);
       });
     };
+    const takeKept = () => {
+      try {
+        return windows.takeKept();
+      } catch {
+        log("[Files] Unable to read the saved windows");
+        return [];
+      }
+    };
+    const restoreKept = (asked: Browser) => {
+      const rows = takeKept();
+      if (rows.length) { restore(rows, () => {}, [asked]); }
+    };
     const start = (saved?: string) => {
-      const browser = target() ?? reserve(saved);
+      let browser = target();
+      // A choice applies only to its request. A new launch gets another
+      // chance to save, even while the question or its temporary window is up.
+      if (browser?.memory || (browser?.question && !browser.active)) { browser = undefined; }
+      if (!browser && saved !== undefined) {
+        const id = windows.placement(saved);
+        if (id !== undefined) {
+          const [row] = windows.restoreKeys([id]);
+          if (row?.key === saved) { browser = reserveSaved(row); }
+          if (!browser) {
+            hideInitial();
+            return;
+          }
+        }
+      }
+      browser ??= reserve(saved);
       if (!isStarted) {
         isStarted = true;
         show(browser);
@@ -613,13 +886,16 @@ export async function startFiles(
         const owner = target();
         const known = new Set(Array.from(browsers, browser => browser.id));
         owner?.offers.forEach(offer => offer.rows.forEach(row => known.add(row.id)));
-        const rows = windows.restoreKeys(launch.windows).filter(row => !known.has(row.id));
+        let rows: SavedWindow[];
+        try {
+          rows = windows.restoreKeys(launch.windows.filter(id => !known.has(id)));
+        } catch {
+          hideInitial();
+          log("[Files] Unable to read the saved windows");
+          return false;
+        }
         if (!rows.length) {
-          if (!isStarted) {
-            isStarted = true;
-            const hidden = <Window isShown={false} onClose={() => {}} />;
-            render(choices ? <FilesRoot>{hidden}</FilesRoot> : hidden);
-          }
+          hideInitial();
           return;
         }
         key = undefined;
@@ -631,12 +907,31 @@ export async function startFiles(
           }
         });
       }
-      const browser = start(key);
+      // The dock's Open Folder gets its own request queue, even while a
+      // previous window is still opening. The first launch claims Kit's window.
+      const isInNewWindow = launch.kind === "open" && launch.isInNewWindow === true;
+      const front = isInNewWindow && target();
+      const size = front ? currentSize(front) : undefined;
+      // With no window after a Quit, this opening brings the kept ones back.
+      const isAlone = !browsers.size;
+      if (isAlone && launch.kind === "activate") {
+        const rows = takeKept();
+        if (rows.length) {
+          key = undefined;
+          return new Promise<string | false>(answer => restore(rows, answer, []));
+        }
+      }
+      const browser = front ? reserve() : start(key);
       key = undefined;
-      if (finished || !browsers.has(browser)) {
+      if (finished || !browser || !browsers.has(browser)) {
         return false;
       }
+      if (front) { browser.earlySize = size; }
       if (launch.kind === "open") {
+        // What was asked for comes first, in its own window. The kept ones
+        // wait for it, as a desktop offer does.
+        const rows = isAlone ? takeKept() : [];
+        if (rows.length) { browser.offers.push({ rows, answer: () => {}, above: [browser] }); }
         return new Promise<string | false>(answer => {
           browser.requests.push({ paths: launch.paths, answer });
           advance(browser);
@@ -654,7 +949,7 @@ export async function startFiles(
       if (finished) { return; }
       const browser = start(restoreKey);
       key = undefined;
-      if (!browser.pending && (paths || !browser.active)) {
+      if (browser && !browser.pending && (paths || !browser.active)) {
         await visit(browser, { paths }, restoreKey);
       }
     };

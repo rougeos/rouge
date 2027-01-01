@@ -58,6 +58,12 @@ and failed in the workflow). Either check refuses a session whose output is not 
 
     python3 packages/components/test/assistive.py   # after building test/app
 
+- `assistive.choice.table`, `.list`, `.grid`: test/app/readerChoice.tsx (T2623). Shift with an arrow,
+  Command with a press and Select All say the row added or taken away and how many are chosen, once each.
+  A plain arrow and a press on another row say nothing: the reader says that row. But in a list and a table
+  the first arrow with nothing chosen says "1 chosen", as the reader stands on that row already, and the
+  keyboard coming to the control with several chosen says how many (T2644).
+
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
 import difflib, json, os, re, subprocess, sys, time
 
@@ -65,10 +71,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from atspi import Client  # noqa: E402
+from atspi import Client, said  # noqa: E402
 from kitapp import App, RUN  # noqa: E402
 from checks import check, failures  # noqa: E402
-from driving import click, key, typed, wait_for  # noqa: E402
+from driving import chord, click, key, modclick, typed, wait_for  # noqa: E402
 from reading import out  # noqa: E402
 
 DATA = os.path.join(KIT, "tests", "data", "a11y")
@@ -421,10 +427,44 @@ def count():
         a.stop()
 
 
+def choice():
+    for control in ("table", "list", "grid"):
+        a = App(bundle=os.path.join(HERE, "app", "dist", "readerChoice.mjs"), size="700x560", env={"KIT_CHOICE": control})
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            c = Client(a.p.pid)
+            time.sleep(1.0)
+            ahead, back = ("Right", "Left") if control == "grid" else ("Down", "Up")
+            # With nothing chosen a reader stands on a list's and a table's first row, and on none of a grid's.
+            steps = [("first", lambda: key(ahead), [] if control == "grid" else ["1 chosen"]),
+                     ("second", lambda: chord("shift", ahead), ["Study added, 2 chosen"]),
+                     ("third", lambda: chord("shift", ahead), ["Readme added, 3 chosen"]),
+                     ("back", lambda: chord("shift", back), ["Readme removed, 2 chosen"]),
+                     ("leaves", lambda: chord("shift", "Tab"), []),
+                     ("comes", lambda: key("Tab"), ["2 chosen"]),
+                     ("command-takes", lambda: modclick(a, "choice-change", "ctrl"), ["Change removed, 1 chosen"]),
+                     ("command-adds", lambda: modclick(a, "choice-change", "ctrl"), ["Change added, 2 chosen"]),
+                     ("all", lambda: chord("ctrl", "a"), ["Readme added, 3 chosen"]),
+                     ("press", lambda: click(a, "choice-study"), ["1 chosen"]),
+                     ("another", lambda: click(a, "choice-readme"), [])]
+            heard = []
+            for name, act, want in steps:
+                with c.events() as e:
+                    act()
+                    a.inspect.idle(5)
+                    time.sleep(0.3)
+                heard.append([name, said(e.lines), want])
+            check(f"assistive.choice.{control}", all(got == want for _, got, want in heard), {"step_said_wanted": heard})
+        finally:
+            a.stop()
+
+
 def main():
     assistive(True)
     try:
-        for part in (controls, tables, opens, rows, chosen, table, grid, count):
+        for part in (controls, tables, opens, rows, chosen, table, grid, count, choice):
             try:
                 part()
             except Exception as e:  # noqa: BLE001

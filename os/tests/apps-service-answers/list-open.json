@@ -18,7 +18,8 @@
           "installed": 1798027200,
           "others": [],
           "open": [],
-          "restart": false
+          "restart": false,
+          "has_data": "no"
         },
         {
           "id": "org.rouge.Test.Jobs.One",
@@ -43,7 +44,8 @@
               "count": 1
             }
           ],
-          "restart": true
+          "restart": true,
+          "has_data": "no"
         },
         {
           "id": "org.rouge.Test.Jobs.Two",
@@ -61,9 +63,13 @@
           "installed": 1798027200,
           "others": [],
           "open": [],
-          "restart": false
+          "restart": false,
+          "has_data": "no"
         }
       ],
+      "kept": [],
+      "kept_left_out": 0,
+      "kept_apps": "known",
       "image_apps": "known",
       "shared_disk": 32935936,
       "sources": [
@@ -73,7 +79,7 @@
           "ours": false,
           "state": "on",
           "branch_missing": "not-given",
-          "catalogue_missing": "never-fetched",
+          "catalogue_missing": "never-fetched","catalogue_fetch": "failed",
           "mark": "0123456789abcdef0123456789abcdef"
         },
         {
@@ -82,7 +88,7 @@
           "ours": false,
           "state": "on",
           "branch_missing": "not-given",
-          "catalogue_missing": "never-fetched",
+          "catalogue_missing": "never-fetched","catalogue_fetch": "failed",
           "mark": "0123456789abcdef0123456789abcdef"
         },
         {

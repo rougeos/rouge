@@ -3,7 +3,9 @@
 //!
 //! What the app is told, one line each time it changes, ten a second at most:
 //! - `runs`: each start of an app that is not over: the app's id, `start` (the manager's own id of
-//!   that start, which no other ever has), and `starting`, `running` or `ending`;
+//!   that start, which no other ever has), and `starting`, `running` or `ending`. A start of a
+//!   Flatpak whose sandbox is not there yet is `starting` too, and has `waits`, as has a service
+//!   whose program the manager has not run yet (`look_at_processes`, `is_not_started`);
 //! - `ends`: each start that ended by itself while this helper ran, until the app's next start:
 //!   by a `fault` (a crash, the memory guard, the watchdog), or `exited` with its `status`. An end
 //!   that somebody asked for is not there: a stop, or a signal that is a program's normal end or
@@ -13,11 +15,22 @@
 //! which it then does not start again, and what is left 2 s after it took that word is killed. It is
 //! `done` once it is over. What was asked for is seen through, even once the app has gone.
 //!
+//! With `"gently":true` the app is asked and no more: each process of its unit is sent the signal that
+//! ends a program in good order (SIGTERM), and nothing is stopped or killed, then or later. The
+//! sandbox's own processes are left out: one of them ending takes the app with it at once. `done` once
+//! it is over, `refused` where it goes on after 10 s. Not by the manager's `Kill` of the whole unit,
+//! which would reach those too.
+//!
 //! The manager says each change to whoever subscribed, with all that is read here in the one
 //! signal. Any program of the session can send a signal of that form, so only the manager's own
 //! connection is heard. A unit's name says whose it is; a program outside a sandbox can take any
 //! name (D183), so this is for showing.
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs::File;
+use std::io::ErrorKind;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -45,6 +58,7 @@ const UNITS: &str = "/org/freedesktop/systemd1/unit/";
 const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 const UNIT: &str = "org.freedesktop.systemd1.Unit";
 const SERVICE: &str = "org.freedesktop.systemd1.Service";
+const SCOPE_UNIT: &str = "org.freedesktop.systemd1.Scope";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 /// The most units kept, and the most ends.
@@ -55,6 +69,10 @@ const MAX_WRITES: usize = 64;
 /// How long an app has to end once the manager has taken the word, and then what was killed.
 const TO_END: Duration = Duration::from_secs(2);
 const TO_DIE: Duration = Duration::from_secs(3);
+/// How long one that was asked gently has to end: it may be saving.
+const TO_HEED: Duration = Duration::from_secs(10);
+/// A Flatpak's own processes in an app's unit.
+const SANDBOX_OWN: [&str; 2] = ["bwrap", "xdg-dbus-proxy"];
 /// How long the manager has to answer a word, and how often it is told one that it does not answer.
 const CALL_LIMIT: Duration = Duration::from_secs(2);
 const MAX_TRIES: u32 = 3;
@@ -66,6 +84,10 @@ const LINE_GAP: Duration = Duration::from_millis(100);
 const MAX_WAITING: usize = 64;
 /// The longest refusal passed on.
 const MAX_DETAIL: usize = 400;
+/// How often, and how far apart, a process of a unit that is up is looked at while it cannot be told
+/// what it runs: 50 ms at most, once a start.
+const EXEC_LOOKS: u32 = 50;
+const EXEC_LOOK_GAP: Duration = Duration::from_millis(1);
 /// The signals of a program's own fault: ILL, TRAP, ABRT, BUS, FPE, SEGV, XCPU, XFSZ, SYS.
 const FAULTS: [i32; 9] = [4, 5, 6, 7, 8, 11, 24, 25, 31];
 /// Those that end a program in good order, or are somebody's word: HUP, INT, KILL, PIPE, TERM.
@@ -74,6 +96,21 @@ const ASKED: [i32; 5] = [1, 2, 9, 13, 15];
 type Properties = HashMap<String, OwnedValue>;
 /// A process's control group, by its number (`Outside`).
 type GroupOf = fn(i32) -> Option<String>;
+/// Where the processes are read, and the folder that the image's programs are in.
+struct Programs {
+    proc: PathBuf,
+    usr: PathBuf,
+    cgroup: PathBuf,
+}
+
+impl Programs {
+    /// `KIT_SYSTEM_IMAGE` stands for `/usr`, for the checks, as for the other families, and
+    /// `KIT_SYSTEM_CGROUP` for the folder of the control groups.
+    fn of_the_session() -> Programs {
+        let folder = |name, default: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| default.into());
+        Programs { proc: "/proc".into(), usr: folder("KIT_SYSTEM_IMAGE", "/usr"), cgroup: folder("KIT_SYSTEM_CGROUP", "/sys/fs/cgroup") }
+    }
+}
 
 enum Event {
     /// A line of the app's; none once it has closed the input.
@@ -86,6 +123,8 @@ enum Event {
     There { list: u32, paths: Vec<String> },
     /// That list was read whole, or could not be.
     Listed(u32, Result<(), Failure>),
+    /// Whether the service at this path is of `Type=exec`; none where the manager did not say.
+    Type(String, Option<bool>),
     /// What came of a word.
     Told(ToSay, Answer),
     /// Another connection has the manager's name, or none.
@@ -108,7 +147,16 @@ pub async fn run(group_of: GroupOf) {
     loop {
         let failure = match connect().await {
             Ok((conn, mut owners)) => match on_bus(&conn, &mut owners, &mut input, &mut said, &mut tries, group_of).await {
-                Some(failure) => failure,
+                Some(failure) => {
+                    said.state(failure.state);
+                    // A step also fails because the bus has gone, before that was read anywhere else. It
+                    // ends the helper here too: trying again is for a bus that stays.
+                    let pause = tokio::time::sleep(tries.failed(failure));
+                    if without_a_manager(is_bus_ended(&mut owners, pause), &mut input).await {
+                        return;
+                    }
+                    continue;
+                }
                 None => return,
             },
             Err(failure) => failure,
@@ -141,6 +189,20 @@ async fn on_bus(
             }
         }
     }
+}
+
+/// Waits for `pause`, and says at once when the bus ends meanwhile.
+async fn is_bus_ended(owners: &mut MessageStream, pause: impl Future<Output = ()>) -> bool {
+    let ended = async {
+        // An error is the connection's last word.
+        while let Some(Ok(_)) = owners.next().await {}
+        true
+    };
+    future::or(ended, async {
+        pause.await;
+        false
+    })
+    .await
 }
 
 /// Does `work`, and answers the app meanwhile: with no manager, nothing can be ended. The process
@@ -196,7 +258,7 @@ async fn follow(
     let (tx, mut events) = channel(MAX_WAITING);
     let subscribed = Arc::new(OnceCell::new());
     // It wants the list, as after a reload.
-    let mut model = Model { group_of: Some(group_of), ..Model::default() };
+    let mut model = Model { group_of: Some(group_of), programs: Some(Programs::of_the_session()), ..Model::default() };
     model.reloading(false);
     // The number of the list asked for last, who reads it, and how long to wait before the next.
     let (mut asked, mut listing, mut pause) = (0, None::<JoinHandle<()>>, Duration::ZERO);
@@ -214,6 +276,9 @@ async fn follow(
                 before.abort();
             }
         }
+        for path in std::mem::take(&mut model.to_ask) {
+            spawn_ask(conn, manager, &tx, path);
+        }
         let now = Instant::now();
         endings.settle(&mut model);
         for word in endings.due(now) {
@@ -223,7 +288,11 @@ async fn follow(
             std::process::exit(0);
         }
         if is_known && last.is_none() {
-            said.value(&model, now);
+            // A run whose `Type` is asked for is not told before the answer, which is bounded.
+            match model.asking.is_empty() {
+                true => said.value(&model, now),
+                false => said.due = None,
+            }
         }
         let until = [said.due, endings.next(), last].into_iter().flatten().min();
         let Some(event) = next(input, last.is_some(), &mut signals, owners, manager, &mut events, until).await else { continue };
@@ -257,6 +326,7 @@ async fn follow(
                 pause = tries.failed(failure);
                 model.reloading(false);
             }
+            Event::Type(path, is_exec) => model.typed(&path, is_exec),
             Event::Told(word, answer) => {
                 if let Some(word) = endings.told(word, answer, &mut model, Instant::now()) {
                     spawn_word(conn, manager, &tx, word);
@@ -377,7 +447,7 @@ async fn read_list(conn: &Connection, manager: &str, tx: &Sender<Event>, subscri
                         };
                         let service = bus::step("read the units", service).await?;
                         if let Some(Ok(mut more)) = service.map(|reply| reply.body().deserialize::<Properties>()) {
-                            unit.extend(more.drain().filter(|(key, _)| key == "MainPID"));
+                            unit.extend(more.drain().filter(|(key, _)| key == "MainPID" || key == "Type"));
                         }
                     }
                     tx.send(Event::Read { list, path, at: reply.recv_position(), unit }).await.map_err(|_| bus::ended())?;
@@ -405,6 +475,20 @@ async fn subscribe(conn: &Connection, manager: &str) -> zbus::Result<()> {
 enum Word {
     Stop,
     Kill,
+    /// The gentle one, to the processes themselves.
+    Ask,
+}
+
+/// Asks whether the service at `path` is of `Type=exec`, within `CALL_LIMIT`.
+fn spawn_ask(conn: &Connection, manager: &str, tx: &Sender<Event>, path: String) {
+    let (conn, manager, tx) = (conn.clone(), manager.to_string(), tx.clone());
+    tokio::spawn(async move {
+        let call = conn.call_method(Some(manager.as_str()), path.as_str(), Some(PROPERTIES), "Get", &(SERVICE, "Type"));
+        let reply = tokio::time::timeout(CALL_LIMIT, call).await.ok().and_then(Result::ok);
+        let kind = reply.and_then(|reply| reply.body().deserialize::<OwnedValue>().ok());
+        let is_exec = kind.and_then(|kind| String::try_from(kind).ok()).map(|kind| kind == "exec");
+        let _ = tx.send(Event::Type(path, is_exec)).await;
+    });
 }
 
 /// A word about the start `start`, of the ending with this number.
@@ -447,21 +531,53 @@ async fn say_word(conn: &Connection, manager: &str, word: &ToSay) -> zbus::Resul
     let reply = conn.call_method(Some(manager), ROOT, Some(MANAGER), "GetUnitByInvocationID", &(id,)).await?;
     let path: OwnedObjectPath = reply.body().deserialize()?;
     match word.word {
-        Word::Stop => {
+        Word::Stop | Word::Ask => {
             // It may be asked for before the list was read, and is then not known to be an app's.
-            let reply = conn.call_method(Some(manager), path.as_str(), Some(PROPERTIES), "Get", &(UNIT, "Id")).await?;
-            let name = match &*reply.body().deserialize::<OwnedValue>()? {
-                Value::Str(name) => name.to_string(),
-                _ => String::new(),
-            };
+            let name = property(conn, manager, &path, UNIT, "Id").await?;
             if app_of(&name).is_none() {
                 return Ok(Answer::Refused("it is no app's".into()));
             }
-            conn.call_method(Some(manager), path.as_str(), Some(UNIT), "Stop", &("replace",)).await?;
+            if word.word == Word::Stop {
+                conn.call_method(Some(manager), path.as_str(), Some(UNIT), "Stop", &("replace",)).await?;
+            } else {
+                let kind = if name.ends_with(".scope") { SCOPE_UNIT } else { SERVICE };
+                let group = property(conn, manager, &path, kind, "ControlGroup").await?;
+                if ask_processes(&Programs::of_the_session(), &group) == 0 {
+                    return Ok(Answer::Refused("it has no process to ask".into()));
+                }
+            }
         }
         Word::Kill => drop(conn.call_method(Some(manager), path.as_str(), Some(UNIT), "Kill", &("all", 9i32)).await?),
     }
     Ok(Answer::Taken)
+}
+
+/// A property of a unit that is text; empty where it is none.
+async fn property(conn: &Connection, manager: &str, path: &OwnedObjectPath, interface: &str, name: &str) -> zbus::Result<String> {
+    let reply = conn.call_method(Some(manager), path.as_str(), Some(PROPERTIES), "Get", &(interface, name)).await?;
+    Ok(match &*reply.body().deserialize::<OwnedValue>()? {
+        Value::Str(text) => text.to_string(),
+        _ => String::new(),
+    })
+}
+
+/// Sends SIGTERM to the processes of the control group `group` but the sandbox's own; to how many.
+fn ask_processes(programs: &Programs, group: &str) -> usize {
+    if group.is_empty() || group.split('/').any(|part| part == "..") {
+        return 0;
+    }
+    let list = programs.cgroup.join(group.trim_start_matches('/')).join("cgroup.procs");
+    let pids = || std::fs::read_to_string(&list).unwrap_or_default().lines().filter_map(|line| line.parse::<i32>().ok()).collect::<HashSet<_>>();
+    pids()
+        .into_iter()
+        .filter(|&pid| {
+            let Some(pid_of) = rustix::process::Pid::from_raw(pid) else { return false };
+            let Ok(process) = rustix::process::pidfd_open(pid_of, rustix::process::PidfdFlags::empty()) else { return false };
+            let name = std::fs::read_to_string(programs.proc.join(pid.to_string()).join("comm")).unwrap_or_default();
+            // Its number may have been another's by now: it is signalled only while it is in the group.
+            !SANDBOX_OWN.contains(&name.trim_end()) && pids().contains(&pid) && rustix::process::pidfd_send_signal(&process, rustix::process::Signal::TERM).is_ok()
+        })
+        .count()
 }
 
 fn answer_of(error: zbus::Error) -> Answer {
@@ -523,6 +639,12 @@ struct Run {
     pid: u32,
     /// Of a service: the Flatpak app whose sandbox its main process was seen in.
     sandbox: Option<String>,
+    /// Of a service: what it is for has not been started.
+    waits: bool,
+    /// Its unit is `activating` and at `start`: not before, and not after its program.
+    is_at_start: bool,
+    /// Its process was waited for (`is_not_started`).
+    has_waited: bool,
 }
 
 struct End {
@@ -544,6 +666,8 @@ struct Unit {
     status: i32,
     /// The main process, as its last signal or reading had it.
     pid: u32,
+    /// Whether it is of `Type=exec`, once that was read.
+    is_exec: Option<bool>,
     /// The last start whose end was seen.
     ended: Option<String>,
 }
@@ -560,6 +684,7 @@ struct List {
 #[derive(Default)]
 struct Model {
     group_of: Option<GroupOf>,
+    programs: Option<Programs>,
     units: HashMap<String, Unit>,
     /// In the order they were seen.
     runs: Vec<Run>,
@@ -572,6 +697,9 @@ struct Model {
     is_reloading: bool,
     /// The starts that we are ending (`Endings`): how they end is nothing to tell.
     ours: HashSet<String>,
+    /// The paths whose `Type` was asked for and not answered, and those of them still to be asked.
+    asking: HashSet<String>,
+    to_ask: Vec<String>,
 }
 
 impl Model {
@@ -666,7 +794,7 @@ impl Model {
             let idle = self.units.keys().find(|path| !runs.contains(path.as_str()))?.clone();
             self.units.remove(&idle);
         }
-        let new = || Unit { at, result: String::new(), code: 0, status: 0, pid: 0, ended: None };
+        let new = || Unit { at, result: String::new(), code: 0, status: 0, pid: 0, ended: None, is_exec: None };
         Some(self.units.entry(path.to_string()).or_insert_with(new))
     }
 
@@ -681,6 +809,8 @@ impl Model {
         }
         unit.at = at;
         if interface == SERVICE {
+            // Constant, so no signal of the manager's has it: a reading does.
+            unit.is_exec = text(properties, "Type").map(|kind| kind == "exec").or(unit.is_exec);
             unit.result = text(properties, "Result").unwrap_or_default();
             unit.code = number(properties, "ExecMainCode").unwrap_or_default();
             unit.status = number(properties, "ExecMainStatus").unwrap_or_default();
@@ -708,6 +838,7 @@ impl Model {
         let Some(unit) = self.unit(path, at) else { return };
         unit.at = at;
         unit.pid = process(properties).unwrap_or(unit.pid);
+        unit.is_exec = text(properties, "Type").map(|kind| kind == "exec").or(unit.is_exec);
         if state(properties).is_some() {
             self.judge(path, app, properties);
         } else {
@@ -726,18 +857,29 @@ impl Model {
         let pid = self.units.get(path).map_or(0, |unit| unit.pid);
         if let Some(state) = state(properties) {
             let is_asked = state == "ending" && has_job;
+            let is_at_start = state == "starting" && text(properties, "SubState").as_deref() == Some("start");
+            let is_unread = self.units.get(path).is_some_and(|unit| unit.is_exec.is_none());
+            if is_at_start && is_unread && pid != 0 && path.ends_with("_2eservice") && self.asking.insert(path.to_string()) {
+                self.to_ask.push(path.to_string());
+            }
             match at {
                 Some(at) => {
+                    let has_come_up = self.runs[at].state == "starting" && state != "starting";
+                    let has_moved = self.runs[at].is_at_start != is_at_start;
+                    self.runs[at].is_at_start = is_at_start;
                     self.runs[at].state = state;
                     self.runs[at].is_asked |= is_asked;
                     if since != 0 {
                         self.runs[at].since = since;
                     }
+                    if has_come_up || has_moved {
+                        self.look_at_processes();
+                    }
                 }
                 None => {
                     self.ends.retain(|end| end.app != app);
-                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None });
-                    self.find_sandboxes();
+                    self.runs.push(Run { path: path.to_string(), app, start, state, is_asked, since, pid, sandbox: None, waits: false, is_at_start, has_waited: false });
+                    self.look_at_processes();
                 }
             }
             return;
@@ -766,15 +908,43 @@ impl Model {
         }
     }
 
-    /// Which starts run a Flatpak's sandbox (T2545). A start's unit is named after the desktop entry,
-    /// and what it runs shows its windows under the sandbox's id, which may be another. `flatpak run`
-    /// moves itself into a scope of its own before it starts the sandbox, and stays the unit's main
-    /// process: so it is there as the scope's unit appears, which is when a run is new.
-    fn find_sandboxes(&mut self) {
+    /// The manager's answer about a unit's `Type`.
+    fn typed(&mut self, path: &str, is_exec: Option<bool>) {
+        self.asking.remove(path);
+        if let Some(unit) = self.units.get_mut(path) {
+            unit.is_exec = is_exec.or(unit.is_exec);
+            self.look_at_processes();
+        }
+    }
+
+    /// Which starts run a Flatpak's sandbox (T2545), and which of the others have not started it yet
+    /// (T2649). A start's unit is named after the desktop entry, and what it runs shows its windows
+    /// under the sandbox's id, which may be another. `flatpak run` moves itself into a scope of its
+    /// own before it starts the sandbox, and stays the unit's main process: so it is there as the
+    /// scope's unit appears, which is when a run is new. Before that it may wait, for as long as the
+    /// person takes to answer what the app may do, with no signal of the manager's. So it is looked
+    /// at when a run is new, when it gets to `start` or past it, and when it comes up.
+    ///
+    /// A service of `Type=exec` that is at `start` has not run its program, by the manager's own
+    /// rule, and its process is not asked: on the image it has a right of the manager's until then
+    /// (`CAP_WAKE_ALARM`), and the helper may not read it. Of any other `Type` a unit can stay there
+    /// while its program runs.
+    fn look_at_processes(&mut self) {
         let Some(group_of) = self.group_of else { return };
         for run in self.runs.iter_mut().filter(|run| run.sandbox.is_none() && run.path.ends_with("_2eservice")) {
-            let pid = self.units.get(&run.path).map_or(0, |unit| unit.pid);
-            run.sandbox = i32::try_from(pid).ok().filter(|pid| *pid > 0).and_then(group_of).and_then(|group| sandbox_of(&group));
+            let unit = self.units.get(&run.path);
+            let pid = i32::try_from(unit.map_or(0, |unit| unit.pid)).ok().filter(|pid| *pid > 0);
+            run.sandbox = pid.and_then(group_of).and_then(|group| sandbox_of(&group));
+            let is_exec = unit.and_then(|unit| unit.is_exec);
+            let programs = self.programs.as_ref().filter(|_| run.sandbox.is_none());
+            run.waits = match pid {
+                Some(_) if run.is_at_start && is_exec == Some(true) => run.sandbox.is_none(),
+                Some(pid) => {
+                    let is_up = run.state != "starting";
+                    programs.is_some_and(|programs| is_not_started(programs, pid, is_up, &mut run.has_waited))
+                }
+                None => false,
+            };
         }
     }
 
@@ -785,7 +955,12 @@ impl Model {
     fn value(&self) -> Json {
         // `unit`, `since` and `pid` are for `apps.copies` (packages/system/src/appCopies.ts).
         let runs = self.runs.iter().map(|run| {
-            let mut row = json!({ "id": run.app, "start": run.start, "state": run.state });
+            // The manager calls a unit up whose program waits for the person.
+            let state = if run.waits && run.state == "running" { "starting" } else { run.state };
+            let mut row = json!({ "id": run.app, "start": run.start, "state": state });
+            if run.waits {
+                row["waits"] = true.into();
+            }
             if let Some(unit) = unit_of_path(&run.path) {
                 row["unit"] = unit.into();
             }
@@ -825,6 +1000,46 @@ fn how(result: &str, code: i32, status: i32) -> Option<(bool, i32)> {
         "exit-code" if status > 128 && ASKED.contains(&(status - 128)) => None,
         // The others (a limit of the manager's own, a program that is not there) end no better.
         _ => Some((false, status)),
+    }
+}
+
+/// Whether this main process has not started its app: the image's own `flatpak`, told to `run`,
+/// outside a sandbox's scope, where it asks the person and waits.
+///
+/// As a unit comes up its process may for a moment not be readable, or have the new program and not
+/// yet its arguments, and nothing follows: so then, of a unit that is up, it is looked at again,
+/// `EXEC_LOOKS` times at most, once for a start.
+///
+/// It goes by the program's file and never by what the process calls itself, which any program can
+/// write: one that is left out of the apps that run is one that the person cannot see or quit.
+/// Whatever cannot be told is no.
+fn is_not_started(programs: &Programs, pid: i32, is_up: bool, has_waited: &mut bool) -> bool {
+    // Held open, so that all that is read is of one process: once it is gone nothing is read
+    // through this, though its number is another's.
+    let Ok(process) = File::open(programs.proc.join(pid.to_string())) else { return false };
+    let process = PathBuf::from(format!("/proc/self/fd/{}", process.as_raw_fd()));
+    // The file a path leads to, whatever name it has where it is asked.
+    let file = |path: &Path| std::fs::metadata(path).map(|file| (file.dev(), file.ino()));
+    let mut looks = if is_up && !*has_waited { EXEC_LOOKS } else { 0 };
+    loop {
+        match file(&process.join("exe")) {
+            Ok(program) if file(&programs.usr.join("bin/flatpak")).is_ok_and(|flatpak| flatpak == program) => {
+                let command = std::fs::read(process.join("cmdline")).unwrap_or_default();
+                if !command.is_empty() {
+                    // It may have gone on to run another program in between.
+                    let is_run = command.split(|byte| *byte == 0).nth(1) == Some(b"run".as_slice());
+                    return is_run && file(&process.join("exe")).is_ok_and(|now| now == program);
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => {}
+            _ => return false,
+        }
+        if looks == 0 {
+            return false;
+        }
+        looks -= 1;
+        *has_waited = true;
+        std::thread::sleep(EXEC_LOOK_GAP);
     }
 }
 
@@ -949,12 +1164,12 @@ impl Endings {
         self.all.is_empty()
     }
 
-    fn begin(&mut self, start: String, write: u64, model: &mut Model) -> ToSay {
+    fn begin(&mut self, start: String, write: u64, word: Word, model: &mut Model) -> ToSay {
         self.count += 1;
-        let ending = Ending { number: self.count, writes: vec![write], word: Word::Stop, tries: 1, due: None, was_run: model.has(&start) };
+        let ending = Ending { number: self.count, writes: vec![write], word, tries: 1, due: None, was_run: model.has(&start) };
         self.all.insert(start.clone(), ending);
         model.ours.insert(start.clone());
-        ToSay { start, ending: self.count, word: Word::Stop }
+        ToSay { start, ending: self.count, word }
     }
 
     /// Those that are over are done.
@@ -978,8 +1193,10 @@ impl Endings {
             if ending.due.is_none_or(|due| due > now) {
                 return true;
             }
-            if ending.word == Word::Kill {
-                ending.tell(&json!({ "result": "refused", "detail": "it does not end" }));
+            // (One that was asked gently is never killed for it.)
+            if ending.word != Word::Stop {
+                let detail = if ending.word == Word::Ask { "it goes on" } else { "it does not end" };
+                ending.tell(&json!({ "result": "refused", "detail": detail }));
                 return false;
             }
             (ending.word, ending.tries, ending.due) = (Word::Kill, 1, None);
@@ -1001,7 +1218,11 @@ impl Endings {
         let ending = self.all.get_mut(&word.start).filter(|ending| ending.number == word.ending && ending.word == word.word)?;
         let result = match answer {
             Answer::Taken => {
-                ending.due = Some(now + if word.word == Word::Stop { TO_END } else { TO_DIE });
+                ending.due = Some(now + match word.word {
+                    Word::Stop => TO_END,
+                    Word::Kill => TO_DIE,
+                    Word::Ask => TO_HEED,
+                });
                 return None;
             }
             Answer::Late if ending.tries < MAX_TRIES => {
@@ -1042,15 +1263,22 @@ fn write(line: &[u8], model: &mut Model, endings: &mut Endings) -> Option<ToSay>
     let (id, result) = match parse(line) {
         Err((id, detail)) => (id, json!({ "result": "invalid", "detail": detail })),
         // It was shown, so it was there: it is over.
-        Ok((id, start)) if !model.has(&start) && model.is_complete() => (Some(id), json!({ "result": "done" })),
-        Ok((id, start)) => {
+        Ok((id, start, _)) if !model.has(&start) && model.is_complete() => (Some(id), json!({ "result": "done" })),
+        Ok((id, start, word)) => {
             let is_full = endings.all.len() >= MAX_WRITES;
             match endings.all.get_mut(&start) {
+                // The person's own word to end it takes the place of the gentle one.
+                Some(ending) if ending.word == Word::Ask && word == Word::Stop && ending.writes.len() < MAX_WRITES => {
+                    let writes = std::mem::take(&mut ending.writes);
+                    let said = endings.begin(start.clone(), id, word, model);
+                    endings.all.get_mut(&start).expect("just begun").writes.extend(writes);
+                    return Some(said);
+                }
                 Some(ending) if ending.writes.len() < MAX_WRITES => {
                     ending.writes.push(id);
                     return None;
                 }
-                None if !is_full => return Some(endings.begin(start, id, model)),
+                None if !is_full => return Some(endings.begin(start, id, word, model)),
                 _ => (Some(id), json!({ "result": "refused", "detail": "too many at once" })),
             }
         }
@@ -1059,14 +1287,15 @@ fn write(line: &[u8], model: &mut Model, endings: &mut Endings) -> Option<ToSay>
     None
 }
 
-fn parse(line: &[u8]) -> Result<(u64, String), (Option<u64>, &'static str)> {
+fn parse(line: &[u8]) -> Result<(u64, String, Word), (Option<u64>, &'static str)> {
     let o: Json = serde_json::from_slice(line).map_err(|_| (None, "not a line of JSON"))?;
     let id = o["id"].as_u64().ok_or((None, "a write needs a numeric id"))?;
     if o["write"] != json!(SOURCE) {
         return Err((Some(id), "no such source in this family"));
     }
     let start = o["value"]["end"].as_str().filter(|start| bytes_of(start).is_some());
-    Ok((id, start.ok_or((Some(id), "it names the start to end"))?.to_string()))
+    let word = if o["value"]["gently"] == json!(true) { Word::Ask } else { Word::Stop };
+    Ok((id, start.ok_or((Some(id), "it names the start to end"))?.to_string(), word))
 }
 
 fn answer(id: Option<u64>, mut result: Json) -> Json {
@@ -1078,6 +1307,8 @@ fn answer(id: Option<u64>, mut result: Json) -> Json {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::{AtomicBool, Ordering};
     use zbus::zvariant::ObjectPath;
 
@@ -1202,6 +1433,231 @@ mod tests {
         assert_eq!(value["runs"][1].get("sandbox"), None, "a scope has none: its id is the sandbox's");
         m.says(CALC, ("success", 1, 0), ("inactive", "dead", start, 0));
         assert_eq!(m.model.value()["ends"][0]["sandbox"], "org.example.Office");
+    }
+
+    /// What a start's main process is, at each step of a Flatpak's (T2649).
+    const FLATPAK_RUN: &[u8] = b"/usr/bin/flatpak\0run\0--branch=stable\0org.example.Office\0";
+    const FLATPAK: &str = "usr/bin/flatpak";
+
+    /// An image's programs and the processes, laid out as they are.
+    struct Computer(PathBuf);
+
+    impl Computer {
+        fn new(name: &str) -> Computer {
+            let root = std::env::temp_dir().join(format!("kit-units-{name}-{}", std::process::id()));
+            for program in [FLATPAK, "home/flatpak"] {
+                std::fs::create_dir_all(root.join(program).parent().unwrap()).unwrap();
+                std::fs::write(root.join(program), "").unwrap();
+            }
+            Computer(root)
+        }
+
+        fn programs(&self) -> Programs {
+            Programs { proc: self.0.join("proc"), usr: self.0.join("usr"), cgroup: self.0.join("cgroup") }
+        }
+
+        /// The process `pid` runs the file `program`, and calls itself `command`.
+        fn runs(&self, pid: u32, program: &str, command: &[u8]) {
+            let process = self.0.join("proc").join(pid.to_string());
+            std::fs::create_dir_all(&process).unwrap();
+            let _ = std::fs::remove_file(process.join("exe"));
+            std::os::unix::fs::symlink(self.0.join(program), process.join("exe")).unwrap();
+            std::fs::write(process.join("cmdline"), command).unwrap();
+        }
+
+        /// The process `pid` may not be read, as one with more rights than ours. Once it may be, it
+        /// runs `flatpak`.
+        fn hidden(&self, pid: u32) {
+            let shut = self.0.join("shut");
+            std::fs::create_dir_all(&shut).unwrap();
+            std::fs::set_permissions(&shut, Permissions::from_mode(0o700)).unwrap();
+            let _ = std::fs::hard_link(self.0.join(FLATPAK), shut.join("program"));
+            self.runs(pid, "shut/program", b"");
+            std::fs::set_permissions(shut, Permissions::from_mode(0o000)).unwrap();
+        }
+    }
+
+    impl Drop for Computer {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(self.0.join("shut"), Permissions::from_mode(0o700));
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn main_process(pid: u32) -> Properties {
+        Properties::from([("MainPID".into(), owned(Value::from(pid)))])
+    }
+
+    fn told(m: &Manager, at: usize) -> (&'static str, bool) {
+        let row = &m.model.value()["runs"][at];
+        let state = ["starting", "running", "ending"].into_iter().find(|state| row["state"] == *state).unwrap();
+        (state, row["waits"] == true)
+    }
+
+    #[test]
+    fn a_flatpak_start_is_starting_until_its_sandbox_has_its_scope() {
+        const SCOPE: &str = "app-flatpak-org.example.Photos-7.scope";
+        static HAS_MOVED: AtomicBool = AtomicBool::new(false);
+        let group_of: GroupOf = |_| HAS_MOVED.load(Ordering::Relaxed).then(|| format!("/user.slice/app.slice/{SCOPE}"));
+        let computer = Computer::new("scope");
+        computer.runs(42, FLATPAK, FLATPAK_RUN);
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        let start = m.starts(PHOTOS);
+        assert_eq!(told(&m, 0), ("starting", true), "up, and it waits for the answer");
+        // A copy of an app that is no Flatpak, meanwhile.
+        const NOTES: &str = "app-org.example.Notes@2.service";
+        m.model.changed(&path(NOTES), place(), SERVICE, &main_process(43));
+        m.says(NOTES, ("success", 0, 0), ("active", "running", 50, 0));
+        assert_eq!((told(&m, 0), told(&m, 1)), (("starting", true), ("running", false)), "still, however much else starts");
+        HAS_MOVED.store(true, Ordering::Relaxed);
+        m.says(SCOPE, ("success", 0, 0), ("active", "running", 100, 0));
+        assert_eq!(told(&m, 0), ("running", false));
+        m.says(PHOTOS, ("success", 1, 0), ("inactive", "dead", start, 0));
+        assert_eq!(m.runs().len(), 2);
+    }
+
+    /// The person said no, or closed the question: `flatpak run` ends with 193 and was never up.
+    #[test]
+    fn a_waiting_start_that_ends_was_never_running() {
+        let computer = Computer::new("ends");
+        computer.runs(42, FLATPAK, FLATPAK_RUN);
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        let start = m.starts(PHOTOS);
+        m.says(PHOTOS, ("success", 0, 0), ("deactivating", "stop-sigterm", start, 8));
+        assert_eq!(told(&m, 0), ("ending", true), "stopped while it waits, it is still not one that runs");
+        m.says(PHOTOS, ("exit-code", 1, 193), ("failed", "failed", start, 0));
+        assert!(m.runs().is_empty());
+        let start = m.starts(PHOTOS);
+        assert_eq!(told(&m, 0), ("starting", true));
+        m.says(PHOTOS, ("exit-code", 1, 193), ("failed", "failed", start, 0));
+        assert_eq!((m.runs(), m.ends()), (vec![], vec![(hex(start), false, 193)]), "a no is a status, and no fault");
+    }
+
+    #[test]
+    fn what_a_start_waits_in_is_the_images_flatpak_told_to_run() {
+        let computer = Computer::new("what");
+        let waits = |program: &str, command: &[u8]| {
+            computer.runs(7, program, command);
+            is_not_started(&computer.programs(), 7, false, &mut false)
+        };
+        assert!(waits(FLATPAK, FLATPAK_RUN));
+        assert!(waits(FLATPAK, b"flatpak\0run\0org.example.Office\0"));
+        for other in [&b"flatpak\0update\0"[..], b"flatpak\0", b""] {
+            assert!(!waits(FLATPAK, other), "{other:?}");
+        }
+        assert!(!waits("home/flatpak", FLATPAK_RUN), "what a program calls itself says nothing");
+        // What cannot be read: no such process, a program that is gone, an image with none.
+        assert!(!is_not_started(&computer.programs(), 8, true, &mut false));
+        assert!(!waits("home/nothing", FLATPAK_RUN));
+        let none = Programs { usr: computer.0.join("elsewhere"), ..computer.programs() };
+        computer.runs(7, "home/nothing", FLATPAK_RUN);
+        assert!(!is_not_started(&none, 7, false, &mut false), "two files that are not there are not one");
+    }
+
+    /// As a unit comes up, its arguments or the right to read it may come a moment later.
+    #[test]
+    fn a_process_that_cannot_be_told_yet_is_waited_for_once() {
+        let computer = Computer::new("later");
+        computer.runs(7, FLATPAK, b"");
+        let cmdline = computer.0.join("proc/7/cmdline");
+        let comes = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            std::fs::write(cmdline, FLATPAK_RUN).unwrap();
+        });
+        assert!(is_not_started(&computer.programs(), 7, true, &mut false), "the arguments come");
+        comes.join().unwrap();
+
+        computer.hidden(7);
+        let shut = computer.0.join("shut");
+        let opens = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5));
+            std::fs::set_permissions(shut, Permissions::from_mode(0o700)).unwrap();
+        });
+        std::fs::write(computer.0.join("proc/7/cmdline"), FLATPAK_RUN).unwrap();
+        assert!(is_not_started(&computer.programs(), 7, true, &mut false), "it can be read");
+        opens.join().unwrap();
+
+        // Never: one wait, and the next look has none.
+        computer.hidden(7);
+        let mut has_waited = false;
+        let look = |has_waited: &mut bool| {
+            let began = std::time::Instant::now();
+            assert!(!is_not_started(&computer.programs(), 7, true, has_waited));
+            began.elapsed()
+        };
+        assert!(look(&mut has_waited) >= EXEC_LOOKS * EXEC_LOOK_GAP && has_waited);
+        assert!(look(&mut has_waited) < EXEC_LOOKS * EXEC_LOOK_GAP);
+    }
+
+    /// Such a one would be left out of Task Manager for as long as it ran.
+    #[test]
+    fn a_program_that_calls_itself_flatpak_run_is_running_at_once() {
+        let computer = Computer::new("calls");
+        computer.runs(42, "home/flatpak", FLATPAK_RUN);
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        m.starts(PHOTOS);
+        assert_eq!(told(&m, 0), ("running", false));
+    }
+
+    /// The first that is told of a start, as recorded on the image (T2649): the unit is activating,
+    /// and its main process cannot be read.
+    fn first_told_of_an_exec_start(has_copy: bool) {
+        const COPY: &str = "app-org.example.Photos@2.service";
+        let group_of: GroupOf = |pid| (pid == 41).then(|| "/user.slice/app.slice/app-flatpak-org.example.Photos-7.scope".into());
+        let computer = Computer::new(if has_copy { "beside" } else { "first" });
+        computer.runs(41, FLATPAK, FLATPAK_RUN);
+        computer.hidden(42);
+        let mut m = Manager { model: Model { has_listed: true, group_of: Some(group_of), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+        if has_copy {
+            m.model.changed(&path(COPY), place(), SERVICE, &main_process(41));
+            m.starts(COPY);
+            m.model.asking.clear();
+            m.model.to_ask.clear();
+        }
+        let at = usize::from(has_copy);
+        m.model.changed(&path(PHOTOS), place(), SERVICE, &main_process(42));
+        m.says(PHOTOS, ("success", 0, 0), ("activating", "start", 9, 7));
+        assert_eq!(m.model.to_ask, [path(PHOTOS)], "its Type is not in a signal");
+        m.model.typed(&path(PHOTOS), Some(true));
+        assert!(m.model.asking.is_empty());
+        assert_eq!(told(&m, at), ("starting", true));
+        computer.runs(42, FLATPAK, FLATPAK_RUN);
+        m.says(PHOTOS, ("success", 0, 0), ("active", "running", 9, 0));
+        assert_eq!(told(&m, at), ("starting", true));
+        if has_copy {
+            assert_eq!(told(&m, 0), ("running", false));
+        }
+    }
+
+    #[test]
+    fn the_first_that_is_told_of_an_exec_start_is_that_it_waits() {
+        first_told_of_an_exec_start(false);
+    }
+
+    #[test]
+    fn the_first_that_is_told_is_so_beside_a_copy_that_runs() {
+        first_told_of_an_exec_start(true);
+    }
+
+    /// Past `start` the program runs, and of another `Type` it may run at `start` too: such a one is
+    /// not left out of the apps that run.
+    #[test]
+    fn a_unit_whose_program_may_run_is_not_left_out() {
+        let computer = Computer::new("may");
+        computer.hidden(42);
+        for (kind, sub, waits) in [("exec", "start", true), ("exec", "start-post", false), ("notify", "start", false), ("oneshot", "start", false)] {
+            let mut m = Manager { model: Model { has_listed: true, group_of: Some(|_| None), programs: Some(computer.programs()), ..Model::default() }, count: 0 };
+            let properties = Properties::from([("MainPID".into(), owned(Value::from(42u32))), ("Type".into(), owned(Value::from(kind)))]);
+            m.model.changed(&path(PHOTOS), place(), SERVICE, &properties);
+            m.says(PHOTOS, ("success", 0, 0), ("activating", sub, 1, 7));
+            assert_eq!(told(&m, 0), ("starting", waits), "{kind} {sub}");
+            // And an ordinary app runs, though its process is never readable.
+            m.says(PHOTOS, ("success", 0, 0), ("active", "running", 1, 0));
+            assert_eq!(told(&m, 0), ("running", false), "{kind} {sub}");
+        }
     }
 
     #[test]
@@ -1395,7 +1851,8 @@ mod tests {
     #[test]
     fn a_write_names_one_start() {
         let line = |value: Json| json!({ "write": SOURCE, "id": 7, "value": value }).to_string().into_bytes();
-        assert_eq!(parse(&line(json!({ "end": hex(3) }))), Ok((7, hex(3))));
+        assert_eq!(parse(&line(json!({ "end": hex(3) }))), Ok((7, hex(3), Word::Stop)));
+        assert_eq!(parse(&line(json!({ "end": hex(3), "gently": true }))), Ok((7, hex(3), Word::Ask)));
         for bad in [json!({}), json!({ "end": "org.example.Photos" }), json!({ "end": hex(3).to_uppercase().replace('0', "A") }), json!({ "end": "" }), json!(null)] {
             assert!(matches!(parse(&line(bad)), Err((Some(7), _))));
         }
@@ -1438,6 +1895,64 @@ mod tests {
         endings.settle(&mut m.model);
         assert!(endings.is_empty() && m.model.ours.is_empty());
         assert_eq!((m.runs(), m.ends()), (vec![], vec![]));
+    }
+
+    fn asks_gently(id: u64, start: u8) -> Vec<u8> {
+        json!({ "write": SOURCE, "id": id, "value": { "end": hex(start), "gently": true } }).to_string().into_bytes()
+    }
+
+    #[test]
+    fn one_asked_gently_is_never_killed() {
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        let mut endings = Endings::default();
+        let ask = write(&asks_gently(7, 1), &mut m.model, &mut endings).unwrap();
+        assert_eq!(ask, word(1, 1, Word::Ask));
+        let now = Instant::now();
+        assert_eq!(endings.told(ask, Answer::Taken, &mut m.model, now), None);
+        assert!(endings.due(now + TO_HEED - Duration::from_millis(1)).is_empty() && !endings.is_empty());
+        assert!(endings.due(now + TO_HEED).is_empty(), "nothing is said of it any more");
+        assert!(endings.is_empty());
+    }
+
+    #[test]
+    fn the_persons_own_word_takes_the_place_of_the_gentle_one() {
+        let mut m = Manager::default();
+        m.starts(PHOTOS);
+        let mut endings = Endings::default();
+        write(&asks_gently(7, 1), &mut m.model, &mut endings);
+        assert_eq!(write(&asks(8, 1), &mut m.model, &mut endings), Some(word(1, 2, Word::Stop)));
+        assert_eq!(endings.all[&hex(1)].writes, [8, 7]);
+        // A gentle one after it takes nothing back.
+        assert_eq!(write(&asks_gently(9, 1), &mut m.model, &mut endings), None);
+        assert_eq!(endings.all[&hex(1)].word, Word::Stop);
+    }
+
+    #[test]
+    fn the_gentle_signal_is_for_the_app_and_not_its_sandbox() {
+        use std::os::unix::process::ExitStatusExt;
+        let computer = Computer::new("gently");
+        let programs = computer.programs();
+        let mut processes: Vec<_> = ["app", "bwrap", "xdg-dbus-proxy", "another"]
+            .map(|name| (name, std::process::Command::new("sleep").arg("60").spawn().unwrap()))
+            .into();
+        for (name, process) in &processes {
+            let folder = programs.proc.join(process.id().to_string());
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("comm"), format!("{name}\n")).unwrap();
+        }
+        // (The last is in another group.)
+        std::fs::create_dir_all(programs.cgroup.join("chat")).unwrap();
+        let group: String = processes[..3].iter().map(|(_, process)| format!("{}\n", process.id())).collect();
+        std::fs::write(programs.cgroup.join("chat/cgroup.procs"), group).unwrap();
+        assert_eq!((ask_processes(&programs, ""), ask_processes(&programs, "/../cgroup/chat")), (0, 0));
+        assert_eq!(ask_processes(&programs, "/chat"), 1);
+        assert_eq!(processes[0].1.wait().unwrap().signal(), Some(15));
+        for (name, process) in &mut processes[1..] {
+            assert!(process.try_wait().unwrap().is_none(), "{name}");
+            process.kill().unwrap();
+            process.wait().unwrap();
+        }
     }
 
     #[test]

@@ -60,12 +60,13 @@ def music():
     try:
         lock = lambda event: ask_ok(b.d.ctl, {"cmd": "test_lock", "event": event})
         wait_for(lambda: (b.d.node("menu-bar-clock") or {}).get("label") == "Controls and Notifications", 40, 0.05)
+        bar = lambda: (b.d.node("bar-now-playing-item") or {}).get("label", "")
+        # One after the other is seen to start: of two that begin before they are followed, the bar takes the one that answers last.
         for name, status in (("paused", "Paused"), ("first", "Playing"), ("still", "Playing"), ("second", "Playing")):
             players.append(Player(b.address, name, status))
+            shown = status != "Playing" or wait_for(lambda: f"Song of {name}" in bar(), 10, 0.05)
+            assert shown, f"the bar does not show {name}, the last to start: {bar()!r}"
         paused, first, still, second = players
-        bar = lambda: (b.d.node("bar-now-playing-item") or {}).get("label", "")
-        shown = wait_for(lambda: "Song of second" in bar(), 10, 0.05)
-        assert shown, f"the bar does not show the last to start: {bar()!r}"
         for p in players:
             p.told()
 

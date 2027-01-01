@@ -180,7 +180,7 @@ def wait_for(what, limit_s=20):
 
 
 def agents_may(*names):
-    calls = "".join(f'<allow send_destination="org.freedesktop.PolicyKit1" send_member="{m}"/>'
+    calls = "".join(f'<allow send_destination="org.freedesktop.PolicyKit1" send_interface="org.freedesktop.PolicyKit1.Authority" send_member="{m}"/>'
                     for m in ("RegisterAuthenticationAgent", "UnregisterAuthenticationAgent"))
     os.makedirs(os.path.dirname(AGENTS_MAY), exist_ok=True)
     with open(AGENTS_MAY, "w") as f:

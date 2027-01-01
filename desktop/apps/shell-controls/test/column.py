@@ -11,12 +11,15 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
 - Dark Mode, and Reduce Motion by the Accessibility tile's menu, are written to the appearance file,
   one key each, and read back; Escape with the menu open closes the menu alone; the compositor is
   told of the motion, and from then on the edge is in or away with nothing between;
+- the arrow of a tile that has one reaches the tile's top, bottom and end edge (T2746);
 - the Keep Awake tile (T868): a press is the person's hour, told until when, and ends by itself; a window that
   asks is named as the launcher names its app, two are "2 apps", a press stops them and the next allows them,
   the menu stops one; a covered window and one that has quit are not named; no line of the log names an app;
 - the brightness bar sets the power service's display and follows it; the volume bar sets the sound
   server's output; with no power service and no sound server their bars are not there, and the
-  battery's tile is not there with no UPower.
+  battery's tile is not there with no UPower;
+- with UPower, a screen reader is told of the battery in one text, which no named group under the column's
+  dialog holds: a reader says a named group's texts again as it goes in (T2644);
 
 The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), the power and sound
 stand-ins the menu bar's (../desktop/apps/shell-menubar/test/menubar.py). The compositor's binary as for the
@@ -32,7 +35,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-menubar", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
+from assistive import assistive  # noqa: E402
+from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
+from upower import UPower  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 from launcher import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
@@ -49,6 +55,39 @@ if not os.path.exists(PROBE):
 HOLD_MS = 6000
 
 
+def battery_heard():
+    """The battery as a screen reader meets it as the column opens."""
+    upower = UPower()
+    upower.start()
+    c = None
+    try:
+        c = Column(services=True, system_bus=upower.address)
+        assistive(True)
+        wait_for(lambda: c.d.node("menu-bar-clock"), 30)
+        c.press_clock()
+        c.is_in()
+        reader = Client(c.d.pid())
+
+        def told():
+            """The names above each text of the battery's, from the dialog down."""
+            above, found = [], []
+            for n in reader.walk():
+                del above[n["depth"]:]
+                if n["name"].startswith("Battery, 57%"):
+                    at = next((i for i, name in enumerate(above) if name.startswith("Controls and Notifications")), None)
+                    found.append(None if at is None else [name for name in above[at + 1:] if name])
+                above.append(n["name"])
+            return found
+
+        heard = wait_for(told, 10) or []
+        check("column.the-battery-is-told-once", heard == [[]], {"named above each": heard})
+    finally:
+        assistive(False)
+        if c:
+            c.stop("column-battery")
+        upower.close()
+
+
 def find_words(node, words):
     """The node of the tree, at or under `node`, whose label is `words`."""
     if node.get("label") == words:
@@ -59,9 +98,11 @@ def find_words(node, words):
 class Column:
     """The desktop with a maximized window, and the column in it."""
 
-    def __init__(self, services, compositor_env=None):
+    def __init__(self, services, compositor_env=None, system_bus=None):
         self.power = self.sound = None
         env = {"KIT_SYSTEM_TOOLS": STANDIN}
+        if system_bus:
+            env["DBUS_SYSTEM_BUS_ADDRESS"] = system_bus
         if services:
             self.sound = sound_state()
             env["FAKE_SOUND"] = self.sound
@@ -122,11 +163,19 @@ class Column:
         x, y, w, h = (self.d.node("menu-bar-clock") or {}).get("bounds", (0, 0, 0, 0))
         ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x + w / 2), "y": round(y + h / 2)})
 
+    def edge_rests(self):
+        """Whether the edge is not on its way: a press on the column while it is goes past what is read."""
+        width = lambda: ask(self.d.ctl, {"cmd": "desktop_corners"})["desktop_corners"]["area"]["width"]
+        was = width()
+        time.sleep(0.05)
+        return width() == was
+
     def is_in(self):
-        return bool(wait_for(lambda: self.d.node("control-center") and near(self.beside(), (0, 0, 0), 3), 5, 0.05))
+        """That the column is there and has come to rest."""
+        return bool(wait_for(lambda: self.d.node("control-center") and near(self.beside(), (0, 0, 0), 3) and self.edge_rests(), 5, 0.05))
 
     def is_back(self):
-        return bool(wait_for(lambda: self.d.node("control-center") is None and not near(self.beside(), (0, 0, 0), 3), 5, 0.05))
+        return bool(wait_for(lambda: self.d.node("control-center") is None and not near(self.beside(), (0, 0, 0), 3) and self.edge_rests(), 5, 0.05))
 
     def focused_in_column(self):
         """The id of the column's element that has the focus."""
@@ -155,6 +204,27 @@ class Column:
         """A two-finger scroll sideways and its lift, the rightmost finger `edge_mm` from the edge."""
         for amount in (dx,) * 5 + (0,):
             ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", "dx": amount, "edge_mm": edge_mm, "device": 0})
+
+    def point(self, id):
+        x, y, w, h = self.d.node(id)["bounds"]
+        px, py = SCREEN_WIDTH - WIDTH + x + w / 2, BAR_HEIGHT + y + h / 2
+        for dy in (1, 0):
+            ask_ok(self.d.ctl, {"cmd": "test_motion", "x": px, "y": py + dy})
+        time.sleep(0.2)
+
+    def swipe(self, id, dx=0, dy=0, n=5):
+        """Two fingers over the element: `n` movements, a rest, the lift. The content goes the
+        fingers' way, so a finger moving right is a negative amount."""
+        self.point(id)
+        for _ in range(n):
+            ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", **({"dx": dx} if dx else {}), **({"dy": dy} if dy else {})})
+            time.sleep(0.03)
+        time.sleep(0.35)
+        ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", "dx": 0, "dy": 0})
+        time.sleep(0.4)
+
+    def percent(self, id):
+        return float((self.d.node(id) or {}).get("value", "-1").rstrip("%"))
 
     def stop(self, name):
         for w in self.opened:
@@ -210,6 +280,7 @@ def with_services():
         c.press("control-center-volume")
         told = wait_for(lambda: [l for l in writes(c.sound) if l.startswith("set-volume")], 5)
         check("column.the-volume-bar-sets-the-output", bool(told), {"writes": writes(c.sound)})
+        two_fingers_over_the_bars(c)
 
         c.press("control-center-dark")
         dark = wait_for(lambda: c.appearance() == {"colorScheme": "dark"}, 5)
@@ -315,6 +386,32 @@ def with_services():
         c.stop("column")
 
 
+def two_fingers_over_the_bars(c):
+    """Each bar takes a sideways swipe by the fingers' travel along its line, and nothing up, down
+    or from a mouse's wheel (T2900). What was set is read at the service: the stand-in power service,
+    unlike the sound one, does not say a level back to the bar."""
+    r = ask(c.d.ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+    if not r.get("ok"):
+        check("column.swipe.set-scrolling", False, r)
+        return
+    bars = (("brightness", "control-center-brightness", lambda: c.power.level["display"] / 100),
+            ("volume", "control-center-volume", lambda: c.percent("control-center-volume")))
+    for name, id, level in bars:
+        time.sleep(0.5)
+        # The line is the bar less the icon's side and the end (levelBar.tsx).
+        line = c.d.node(id)["bounds"][2] - 60
+        start = level()
+        way = 1 if start < 50 else -1
+        c.swipe(id, dx=-way * 12)
+        swiped = level()
+        want = start + way * 100 * 60 / line
+        check(f"column.two-fingers-move-the-{name}", abs(swiped - want) <= 2, {"from": start, "to": swiped, "want": round(want, 1), "line": line})
+        c.swipe(id, dy=12)
+        ask_ok(c.d.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        time.sleep(0.5)
+        check(f"column.up-and-down-leave-the-{name}", level() == swiped, {"was": swiped, "is": level()})
+
+
 def without_services():
     c = Column(services=False)
     try:
@@ -369,6 +466,12 @@ def keep_awake():
         ok = bool(wait_for(lambda: label() == words and kept() == awake, timeout, 0.05))
         return ok, (label(), kept())
 
+    def group(node):
+        """The tile's own box: the group of its name."""
+        if node.get("role") == "group" and node.get("label") == "Keep Awake":
+            return node.get("bounds")
+        return next((found for child in node.get("children") or [] if (found := group(child))), None)
+
     def keys(*codes):
         for code in codes:
             c.d.key(code)
@@ -406,6 +509,10 @@ def keep_awake():
         apps.append(film)
         ok, r = says("Keep Awake, Film", True)
         check("column.keep-awake-names-the-app", ok and chevron() == "Keep Awake Options for Film", {"tile": r, "chevron": chevron()})
+        # What is pressed of the arrow reaches the tile's own edge: no rim of the tile is left round it (T2746).
+        tile, arrow = group(c.d.tree()), (c.d.node(f"{AWAKE}-detail") or {}).get("bounds")
+        flush = bool(tile and arrow) and all(abs(a - b) < 0.5 for a, b in ((arrow[1], tile[1]), (arrow[3], tile[3]), (arrow[0] + arrow[2], tile[0] + tile[2])))
+        check("column.the-arrow-fills-its-end-of-the-tile", flush, {"tile": tile, "arrow": arrow})
         c.press(AWAKE)
         ok, r = says("Keep Awake", False)
         stopped = ask(c.d.ctl, {"cmd": "test_idle"})["stops"]
@@ -486,6 +593,7 @@ def main():
     else:
         with_services()
         without_services()
+        battery_heard()
         if os.access(PROBE, os.X_OK):
             keep_awake()
         elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):

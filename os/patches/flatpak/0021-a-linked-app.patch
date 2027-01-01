@@ -1,0 +1,476 @@
+Subject: Give a linked app the folders of its dev environments
+
+On an account with dev mode on (the own row of the list that the account
+service writes for it under /run/rouge/accounts-list, root's), an app whose
+package asks for org.freedesktop.Flatpak=talk may talk to it: the person's
+rouge-environments answers that name, and runs a command only for an app
+that the person linked to an environment, inside it. A linked app, whose
+link is the file rouge-link in its data directory, is also given the
+folders listed there, after the ceiling: folders at or under ~/files, for
+the install the link names. A folder is left out, and the log says so, where
+the person's overrides or the command line say something of it, say no to a
+folder above it, or say no or read only for one below it, by whatever name
+(read as said, before the ceiling). Each is opened with openat2, through no link and beneath ~/files,
+and mounted by that descriptor (--bind-fd), so that nothing can be put in
+its place between the look and the mount. A folder inside another of them
+is left out. A linked folder's place in the app's own home is one that is used. A
+sub-sandbox gets neither. The units and
+files are the system's (os/services/environments/README.md). Against
+Flatpak 1.18.6, after 0020.
+
+diff --git a/common/flatpak-answers-private.h b/common/flatpak-answers-private.h
+index 48bca60..86696e8 100644
+--- a/common/flatpak-answers-private.h
++++ b/common/flatpak-answers-private.h
+@@ -36,6 +36,10 @@ typedef enum {
+ #define FLATPAK_ANSWERS_ERROR (flatpak_answers_error_quark ())
+ GQuark flatpak_answers_error_quark (void);
+ 
++/* Which install of the app this is. */
++char *flatpak_answers_installation_of (FlatpakDeploy *deploy,
++                                       GError       **error);
++
+ gboolean flatpak_answers_before_start (FlatpakCeiling     *ceiling,
+                                        FlatpakDeploy      *deploy,
+                                        const char * const *run_environ,
+diff --git a/common/flatpak-answers.c b/common/flatpak-answers.c
+index 9e2fcfa..cab2b29 100644
+--- a/common/flatpak-answers.c
++++ b/common/flatpak-answers.c
+@@ -448,8 +448,8 @@ app_folder (FlatpakDeploy *deploy)
+  * so its number and its birth tell it from any other, whoever installed it. A
+  * file system without births has "none": the image's own apps, which nobody
+  * takes away. */
+-static char *
+-installation_of (FlatpakDeploy *deploy, GError **error)
++char *
++flatpak_answers_installation_of (FlatpakDeploy *deploy, GError **error)
+ {
+   g_autofree char *folder = app_folder (deploy);
+   struct statx st;
+@@ -469,7 +469,7 @@ static gboolean
+ is_still (FlatpakDeploy *deploy, const char *installation)
+ {
+   g_autoptr(GFile) dir = flatpak_deploy_get_dir (deploy);
+-  g_autofree char *now = installation_of (deploy, NULL);
++  g_autofree char *now = flatpak_answers_installation_of (deploy, NULL);
+ 
+   return g_file_test (flatpak_file_get_path_cached (dir), G_FILE_TEST_IS_DIR) && g_strcmp0 (now, installation) == 0;
+ }
+@@ -621,7 +621,7 @@ flatpak_answers_before_start (FlatpakCeiling *ceiling, FlatpakDeploy *deploy, co
+     return TRUE;
+ 
+   app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
+-  installation = installation_of (deploy, &local_error);
++  installation = flatpak_answers_installation_of (deploy, &local_error);
+   if (installation == NULL && !g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+     {
+       g_propagate_error (error, g_steal_pointer (&local_error));
+@@ -702,7 +702,7 @@ flatpak_answers_look (FlatpakCeiling *ceiling, FlatpakDeploy *deploy)
+     return;
+ 
+   app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
+-  installation = installation_of (deploy, &error);
++  installation = flatpak_answers_installation_of (deploy, &error);
+   if (installation == NULL || !said_read (&said, app_id, &error))
+     {
+       say_unread (app_id, error);
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index 4db28c0..f2e1b92 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -89,6 +89,12 @@ typedef enum {
+   FLATPAK_CONTEXT_CONDITION_HAS_USB_PORTAL = 1 << 5,
+ } FlatpakContextConditions;
+ 
++/* A folder of a link, held open, and where it is mounted. */
++typedef struct {
++  int   fd;
++  char *path;
++} FlatpakLinkFolder;
++
+ struct FlatpakContext
+ {
+   GHashTable            *shares_permissions;
+@@ -112,6 +118,8 @@ struct FlatpakContext
+   gboolean               ceiling_portals_any;
+   GStrv                  ceiling_portals;          /* interfaces of org.freedesktop.portal.Desktop */
+   GStrv                  ceiling_portal_services;  /* portals' own bus names */
++  /* Folders of a link to a dev environment, mounted after all else (Rouge). */
++  GPtrArray *linked;
+ };
+ 
+ /* Gets a single condition as param and returns whether the condition is true. */
+@@ -237,6 +245,14 @@ void            flatpak_context_apply_ceiling (FlatpakContext *context,
+ 
+ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakCeiling, flatpak_ceiling_free)
+ 
++/* A link of an app to a dev environment (Rouge). */
++void            flatpak_ceiling_allow_host_commands (FlatpakCeiling *ceiling);
++
++void            flatpak_context_open_link           (FlatpakContext *context,
++                                                     FlatpakContext *said,
++                                                     const char     *app_id,
++                                                     const char     *install);
++
+ /* The ids kept for what the image itself carries (Rouge). */
+ gboolean        flatpak_id_is_reserved        (const char     *id,
+                                                char          **list_error_out);
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index 23de922..01565c9 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -43,6 +43,7 @@
+ #include <linux/magic.h>
+ #include <sys/vfs.h>
+ #include <gio/gunixfdlist.h>
++#include <json-glib/json-glib.h>
+ 
+ #include <glib/gi18n-lib.h>
+ 
+@@ -1189,6 +1190,7 @@ flatpak_context_free (FlatpakContext *context)
+   g_hash_table_destroy (context->features_permissions);
+   g_strfreev (context->ceiling_portals);
+   g_strfreev (context->ceiling_portal_services);
++  g_clear_pointer (&context->linked, g_ptr_array_unref);
+   g_slice_free (FlatpakContext, context);
+ }
+ 
+@@ -4902,6 +4904,22 @@ flatpak_context_append_bwrap_home (FlatpakContext  *context,
+         }
+     }
+ 
++  /* A linked folder is mounted later: its directory is one that is used, and
++   * nothing of the app's own stands on the way to it (Rouge). */
++  for (size_t i = 0; context->linked != NULL && i < context->linked->len; i++)
++    {
++      FlatpakLinkFolder *folder = context->linked->pdata[i];
++      const char *path;
++
++      if (!flatpak_has_path_prefix (folder->path, home))
++        continue;
++      path = folder->path + strlen (home) + 1;
++      g_hash_table_add (persistent_names, g_strndup (path, strcspn (path, "/")));
++      if (GPOINTER_TO_INT (g_hash_table_lookup (places, "files")) != FLATPAK_EXPORT_PLACE_PARENT &&
++          !clear_home_place (home_fd, path, FLATPAK_EXPORT_PLACE_DIRECTORY, per_app_dir_lock_fd, error))
++        return FALSE;
++    }
++
+   for (size_t i = 0; i < G_N_ELEMENTS (person_dirs); i++)
+     {
+       const char *name = person_dirs[i];
+@@ -6257,3 +6275,256 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+   for (int i = 0; context->ceiling_portal_services[i] != NULL; i++)
+     context->ceiling_portal_services[i] = g_strdup (context->ceiling_portal_services[i]);
+ }
++
++/* Dev environments (Rouge). On an account with dev mode on, an app whose
++ * package asks for org.freedesktop.Flatpak may talk to it: the person's
++ * rouge-environments answers that name, and runs a command only for an app
++ * that the person linked to an environment, inside it. A linked app is also
++ * given the environments' folders, which are under the person's own ~/files. */
++
++#define ACCOUNTS_LIST "/run/rouge/accounts-list/%u.json"
++#define LINK_FILE "rouge-link"
++#define LINK_MAX_SIZE (64 * 1024)
++
++/* Whether dev mode is on for who runs this, by the account's own row of the
++ * list that the account service writes: root's, as the ceiling is. */
++static gboolean
++link_dev_mode (void)
++{
++  g_autofree char *path = g_strdup_printf (ACCOUNTS_LIST, (guint) getuid ());
++  g_autofree char *data = NULL;
++  g_autoptr(JsonParser) parser = json_parser_new ();
++  JsonNode *root, *accounts;
++  JsonArray *rows;
++  gsize len = 0;
++
++  if (!ceiling_read_file (AT_FDCWD, path, 0, TRUE, &data, &len, NULL) || data == NULL ||
++      !json_parser_load_from_data (parser, data, len, NULL))
++    return FALSE;
++  root = json_parser_get_root (parser);
++  if (root == NULL || !JSON_NODE_HOLDS_OBJECT (root))
++    return FALSE;
++  accounts = json_object_get_member (json_node_get_object (root), "accounts");
++  if (accounts == NULL || !JSON_NODE_HOLDS_ARRAY (accounts))
++    return FALSE;
++  rows = json_node_get_array (accounts);
++  for (guint i = 0; i < json_array_get_length (rows); i++)
++    {
++      JsonNode *node = json_array_get_element (rows, i);
++      JsonObject *row;
++
++      if (!JSON_NODE_HOLDS_OBJECT (node))
++        continue;
++      row = json_node_get_object (node);
++      if (json_object_get_boolean_member_with_default (row, "own", FALSE))
++        return json_object_get_boolean_member_with_default (row, "dev_mode", FALSE);
++    }
++  return FALSE;
++}
++
++void
++flatpak_ceiling_allow_host_commands (FlatpakCeiling *ceiling)
++{
++  if (ceiling->error == NULL && link_dev_mode ())
++    g_hash_table_insert (ceiling->values[CEILING_TALK],
++                         g_strdup ("org.freedesktop.Flatpak"), GINT_TO_POINTER (1));
++}
++
++static void
++link_folder_free (gpointer data)
++{
++  FlatpakLinkFolder *folder = data;
++
++  glnx_close_fd (&folder->fd);
++  g_free (folder->path);
++  g_free (folder);
++}
++
++/* PATH opened as a folder, through no link at any step. */
++static int
++link_openat (int dirfd, const char *path, guint64 resolve)
++{
++  struct open_how how = { 0, };
++
++  how.flags = O_PATH | O_DIRECTORY | O_CLOEXEC;
++  how.resolve = resolve | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS;
++  return TEMP_FAILURE_RETRY (syscall (SYS_openat2, dirfd, path, &how, sizeof how));
++}
++
++/* What is below PARENT in PATH: "" for PARENT itself, NULL for elsewhere. */
++static const char *
++link_below (const char *path, const char *parent)
++{
++  gsize l = strlen (parent);
++
++  if (strncmp (path, parent, l) != 0 || (path[l] != '\0' && path[l] != '/'))
++    return NULL;
++  return path + l + (path[l] == '/');
++}
++
++/* Where an entry of filesystems leads, by whatever name it was given. NULL
++ * for one that names no folder of its own: "host" and its kin, which in every
++ * context are the system's own reset, and take no more specific grant away. */
++static char *
++link_path_of (const char *entry, const char *home)
++{
++  g_autofree char *path = NULL;
++  g_autofree char *real = NULL;
++
++  if (strcmp (entry, "home") == 0)
++    path = g_strdup (home);
++  else if (g_str_has_prefix (entry, "~/"))
++    path = g_build_filename (home, entry + 2, NULL);
++  else if (g_str_has_prefix (entry, "xdg-"))
++    {
++      const char *rest = NULL;
++      g_autofree char *dir = NULL;
++
++      if (get_xdg_user_dir_from_string (entry, NULL, &rest, &dir) && dir != NULL)
++        path = g_build_filename (dir, rest, NULL);
++    }
++  else if (entry[0] == '/')
++    path = g_strdup (entry);
++
++  if (path == NULL)
++    return NULL;
++  real = realpath (path, NULL);
++  if (real != NULL)
++    return g_strdup (real);
++
++  /* Not there yet: the way to it is resolved as far as it goes, as a folder
++   * below a linked /home is one by either name. */
++  {
++    g_autofree char *whole = g_canonicalize_filename (path, "/");
++    g_autofree char *parent = g_strdup (whole);
++    g_autofree char *resolved = NULL;
++
++    while (resolved == NULL && strcmp (parent, "/") != 0)
++      {
++        g_autofree char *up = g_path_get_dirname (parent);
++
++        g_free (parent);
++        parent = g_steal_pointer (&up);
++        resolved = realpath (parent, NULL);
++      }
++    if (resolved == NULL || strcmp (parent, "/") == 0)
++      return g_steal_pointer (&whole);
++    /* A link that leads to "/". */
++    if (strcmp (resolved, "/") == 0)
++      return g_strdup (whole + strlen (parent));
++    return g_strconcat (resolved, whole + strlen (parent), NULL);
++  }
++}
++
++/* The entry, if any, that keeps FOLDER out: anything said of the folder
++ * itself, a no to a folder above it, and a no or read only for one below it,
++ * which mounting the folder would cover. */
++static const char *
++link_said (FlatpakContext *context, const char *folder, const char *home)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, context->filesystems);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    {
++      g_autofree char *path = link_path_of (key, home);
++      FlatpakFilesystemMode mode = GPOINTER_TO_INT (value);
++
++      if (path == NULL)
++        continue;
++      if (strcmp (path, folder) == 0 ||
++          (mode == FLATPAK_FILESYSTEM_MODE_NONE && link_below (folder, path) != NULL) ||
++          ((mode == FLATPAK_FILESYSTEM_MODE_NONE || mode == FLATPAK_FILESYSTEM_MODE_READ_ONLY) &&
++           link_below (path, folder) != NULL))
++        return key;
++    }
++  return NULL;
++}
++
++/* The folders of the app's link, for after the ceiling: what the person gave
++ * this app by linking it, at or under ~/files. Each is held open from here on,
++ * so that what is mounted is what was looked at. A folder inside another of
++ * them is left out: it is there already. The file is the person's own, in the
++ * app's record, which no app is shown; any program of theirs could as well
++ * answer "yes" to the question about ~/files, which holds all of these. */
++void
++flatpak_context_open_link (FlatpakContext *context,
++                           FlatpakContext *person,
++                           const char     *app_id,
++                           const char     *install)
++{
++  g_autoptr(GPtrArray) opened = g_ptr_array_new_with_free_func (link_folder_free);
++  g_autoptr(GFile) data_dir = flatpak_get_data_dir (app_id);
++  g_autofree char *path = g_build_filename (flatpak_file_get_path_cached (data_dir), LINK_FILE, NULL);
++  g_autofree char *home = realpath (g_get_home_dir (), NULL);
++  g_autofree char *user = NULL;
++  g_autofree char *data = g_malloc (LINK_MAX_SIZE);
++  g_autofree char *linked_install = NULL;
++  g_autoptr(GKeyFile) keys = g_key_file_new ();
++  g_auto(GStrv) folders = NULL;
++  glnx_autofd int fd = -1;
++  glnx_autofd int user_fd = -1;
++  struct stat st;
++  gssize len;
++
++  if (install == NULL || home == NULL || !link_dev_mode ())
++    return;
++
++  fd = ceiling_openat (AT_FDCWD, path, O_RDONLY, 0);
++  if (fd < 0 || fstat (fd, &st) != 0 || !S_ISREG (st.st_mode) || st.st_uid != getuid ())
++    return;
++  len = TEMP_FAILURE_RETRY (read (fd, data, LINK_MAX_SIZE));
++  if (len <= 0 || len == LINK_MAX_SIZE ||
++      !g_key_file_load_from_data (keys, data, len, G_KEY_FILE_NONE, NULL))
++    return;
++
++  linked_install = g_key_file_get_string (keys, "link", "install", NULL);
++  if (g_strcmp0 (linked_install, install) != 0 ||
++      g_key_file_get_boolean (keys, "link", "refused", NULL))
++    return;
++
++  user = g_build_filename (home, "files", NULL);
++  user_fd = link_openat (AT_FDCWD, user, 0);
++  folders = g_key_file_get_string_list (keys, "link", "folders", NULL, NULL);
++  for (int i = 0; user_fd >= 0 && folders != NULL && folders[i] != NULL; i++)
++    {
++      g_autofree char *canonical = g_canonicalize_filename (folders[i], "/");
++      const char *below = link_below (folders[i], user);
++      gboolean is_inside = FALSE;
++      FlatpakLinkFolder *folder;
++      int found;
++
++      const char *said;
++
++      if (below == NULL || strcmp (canonical, folders[i]) != 0)
++        continue;
++      said = link_said (person, folders[i], home);
++      if (said != NULL)
++        {
++          g_message ("The linked folder \"%s\" is left out: \"%s\" says otherwise", folders[i], said);
++          continue;
++        }
++      for (guint n = 0; n < opened->len; n++)
++        is_inside |= link_below (folders[i], ((FlatpakLinkFolder *) opened->pdata[n])->path) != NULL;
++      if (is_inside)
++        continue;
++
++      found = link_openat (user_fd, *below != '\0' ? below : ".", RESOLVE_BENEATH);
++      if (found < 0)
++        continue;
++
++      /* And those opened before that lie inside this one. */
++      for (guint n = opened->len; n > 0; n--)
++        if (link_below (((FlatpakLinkFolder *) opened->pdata[n - 1])->path, folders[i]) != NULL)
++          g_ptr_array_remove_index (opened, n - 1);
++
++      folder = g_new0 (FlatpakLinkFolder, 1);
++      folder->fd = found;
++      folder->path = g_strdup (folders[i]);
++      g_ptr_array_add (opened, folder);
++    }
++
++  g_clear_pointer (&context->linked, g_ptr_array_unref);
++  context->linked = g_steal_pointer (&opened);
++}
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index 3cb16a6..05df291 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -3674,6 +3674,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+   gboolean generate_ld_so_conf = TRUE;
+   gboolean use_ld_so_cache = TRUE;
+   gboolean sandboxed = (flags & FLATPAK_RUN_FLAG_SANDBOX) != 0;
++  gboolean is_linkable = FALSE;
+   gboolean parent_expose_pids = (flags & FLATPAK_RUN_FLAG_PARENT_EXPOSE_PIDS) != 0;
+   gboolean parent_share_pids = (flags & FLATPAK_RUN_FLAG_PARENT_SHARE_PIDS) != 0;
+   FlatpakContextShares shares;
+@@ -3902,9 +3903,30 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+       flatpak_context_merge (app_context, extra_context);
+     }
+ 
++  /* A sub-sandbox gets nothing of a link. */
++  is_linkable = app_deploy != NULL && flatpak_decomposed_is_app (app_ref) && !sandboxed;
++  if (is_linkable)
++    flatpak_ceiling_allow_host_commands (ceiling);
++
++  /* What the person said of folders, their overrides and the command line,
++   * before the ceiling drops what it does not grant (Rouge). */
++  g_autoptr(FlatpakContext) said = flatpak_context_new ();
++  if (app_deploy != NULL)
++    flatpak_context_merge (said, overrides);
++  if (extra_context)
++    flatpak_context_merge (said, extra_context);
++
+   /* Last, after the command line: nothing above may widen past it. */
+   flatpak_context_apply_ceiling (app_context, ceiling);
+ 
++  /* But for what the person gave this app by linking it to a dev environment:
++   * held open here, mounted below. */
++  if (is_linkable)
++    {
++      g_autofree char *install = flatpak_answers_installation_of (app_deploy, NULL);
++      flatpak_context_open_link (app_context, said, app_id, install);
++    }
++
+   flatpak_context_dump (app_context, "Final context");
+ 
+   shares = flatpak_run_compute_allowed_shares (app_context);
+@@ -4415,6 +4437,14 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+         return FALSE;
+     }
+ 
++  /* After everything else that is mounted: nothing covers a linked folder. */
++  for (i = 0; app_context->linked != NULL && i < app_context->linked->len; i++)
++    {
++      FlatpakLinkFolder *folder = app_context->linked->pdata[i];
++
++      flatpak_bwrap_add_args_data_fd (bwrap, "--bind-fd", g_steal_fd (&folder->fd), folder->path);
++    }
++
+   if (cwd)
+     flatpak_bwrap_add_args (bwrap, "--chdir", cwd, NULL);
+ 

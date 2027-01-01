@@ -4,6 +4,9 @@
 //
 //   post_scroll GESTURE.json PID
 //
+// An event may also have "dx" (> 0 moves the content right), or be a pinch: {"t", "magnify", "phase"},
+// the change of magnification with the fingers' phase (1 began, 2 changed, 4 ended).
+//
 // GESTURE.json: {"events": [{"t", "dy", "phase", "momentum"}]}: t in seconds from the start; dy in
 // points (> 0 moves the content down, towards its top); phase (the fingers', CGScrollPhase) 128
 // may-begin, 1 began, 2 changed, 4 ended, 8 cancelled, 0 none; momentum (CGMomentumScrollPhase)
@@ -86,12 +89,28 @@ for e in events {
     // stroke to glide. The whole gesture is under 2 s.
     while uptime() < due {}
     look()
-    let dy = number(e, "dy")
-    guard let ev = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: Int32(dy.rounded()), wheel2: 0, wheel3: 0) else { continue }
+    let (dx, dy) = (number(e, "dx"), number(e, "dy"))
+    if e["magnify"] != nil {
+        // A gesture event (NSEventType.gesture, 29) of the zoom kind (field 110 = 8), as AppKit reads a
+        // magnification: the amount in field 113, the phase in field 132.
+        guard let ev = CGEvent(source: source), let kind = CGEventType(rawValue: 29) else { continue }
+        ev.type = kind
+        ev.setIntegerValueField(CGEventField(rawValue: 110)!, value: 8)
+        ev.setDoubleValueField(CGEventField(rawValue: 113)!, value: number(e, "magnify"))
+        ev.setIntegerValueField(CGEventField(rawValue: 132)!, value: Int64(number(e, "phase")))
+        ev.location = at
+        ev.post(tap: .cghidEventTap)
+        posted.append(uptime())
+        continue
+    }
+    guard let ev = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2, wheel1: Int32(dy.rounded()), wheel2: Int32(dx.rounded()), wheel3: 0) else { continue }
     ev.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
     ev.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: dy / 10)
     ev.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: dy < 0 ? -1 : (dy == 0 ? 0 : 1))
     ev.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: dy)
+    ev.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: dx / 10)
+    ev.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: dx < 0 ? -1 : (dx == 0 ? 0 : 1))
+    ev.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: dx)
     // The fingers' phase (kCGScrollWheelEventScrollPhase, field 99) and the system's momentum.
     ev.setIntegerValueField(CGEventField(rawValue: 99)!, value: Int64(number(e, "phase")))
     ev.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(number(e, "momentum")))

@@ -1,11 +1,11 @@
 ---
 id: T2351
 title: Start-up: a person chooses which system starts, and how long the list stays
-status: in-progress
+status: done
 owner: t1619-beside
 area: os
 created: 2026-12-28
-updated: 2026-12-29T16:24Z
+updated: 2026-12-31T04:34Z
 parent: T1619
 ---
 
@@ -19,7 +19,7 @@ The list is there at every start, whichever system is chosen. It shows the other
 
 ## Done when
 
-- [ ] An administrator's call sets the system that starts and the seconds, and a restart keeps to both
+- [x] An administrator's call sets the system that starts and the seconds, and a restart keeps to both
 - [x] The list shows a Windows on the same disk, and it starts from there (one on another disk is a task of its own)
 - [x] The words of the call are with Apps and Kit before it is built
 
@@ -93,3 +93,11 @@ The list is there at every start, whichever system is chosen. It shows the other
 - 2026-12-29T14:42Z Tried in a small virtual machine on the test image: both units work in their sandboxes, and the choice and the seconds are written and read back. The full image run and the update tests are still to come.
 - 2026-12-29T14:44Z The choice is written and read back on an image in a virtual machine, and somebody who is no administrator is refused. In image 29 now, whose full test covers restarts and switching off.
 - 2026-12-29T16:24Z Waits for image 29's full test, which restarts and switches off with a chosen system. Its first build is going on now.
+- 2026-12-29T17:25Z In image 29. Its first build is ending; the full run comes right after.
+- 2026-12-29T19:05Z In image 29, whose full run began at 18:34Z; it goes on with that run's result.
+- 2026-12-31T04:34Z checked: An administrator's call sets the system that starts and the seconds, and a restart keeps to both
+- 2026-12-31T04:34Z done
+
+## Result
+
+The choice of the system that starts, and the seconds, stay after a restart, an update and going back. Shown in the update tests on main. A real computer with Windows is left to T1619 and T2361.

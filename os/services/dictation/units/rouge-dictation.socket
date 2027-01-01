@@ -1,0 +1,19 @@
+# The socket of rouge-dictation (os/services/dictation/README.md).
+# Open to local processes so unsandboxed user sessions can connect; the service
+# checks every caller via rouge-peer before reading any request, refusing
+# Flatpak sandboxes and non-root system units.
+[Unit]
+Description=Rouge dictation service (socket)
+
+[Socket]
+ListenStream=/run/rouge-dictation/socket
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+# A start that fails costs one try for each caller and never disables the
+# socket until reboot (os/docs/service.md, "A start that fails").
+FlushPending=yes
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

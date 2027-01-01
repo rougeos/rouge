@@ -1,6 +1,7 @@
 """The list of the words that pinyin offers (T1922, piece 4; src/word_list.rs), with a test client as the piece that
 draws it and a program in fcitx5's place (test/engine-stand-in.py): what the piece is told and that nobody else
 is, when the list is seen, where it stands, and the pointer."""
+import importlib.util
 import json
 import os
 import shutil
@@ -40,7 +41,7 @@ def step(hc, renderer, target, work):
         json.dump({"methods": [{"typing": "pinyin"}]}, f)
     env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_ENGINE": program, "ROUGE_SHORTCUT_KEY_FOLDER": config,
            "XDG_DATA_HOME": os.path.join(rt, "data")}
-    with hc.lock_with(renderer, target, rt, "wayland-word-list", "right", env, pieces={"words": f"command = {probe} --connect {sock}\nfeed = yes\nwords = {NS}\n"}) as c:
+    with hc.lock_draws(renderer, target, rt, "wayland-word-list", "right", env, pieces={"words": f"command = {probe} --connect {sock}\nfeed = yes\nwords = {NS}\n"}) as (c, born):
         ctl, other = c.ctl, c.menu
         piece = hc.ShellProbe(listener)
 
@@ -266,6 +267,31 @@ def step(hc, renderer, target, work):
         time.sleep(0.05)
         said = [json.loads(l).get("words") for l in json.loads(piece("feed"))["lines"][n:]]
         say(not any(said) and not shown(), f"and nothing of a password comes there: {said}")
+
+        # A question whether it is them stands beside the word, without the keys: what is composed is the app's still.
+        a("t 0 kind=0,0 commit")
+        field((40, 50, 2, 16))
+        here = os.path.dirname(os.path.abspath(__file__))
+        spec = importlib.util.spec_from_file_location("it_is_you", os.path.join(here, "it_is_you.py"))
+        asking = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(asking)
+        q = asking.Question(hc, c, born, say)
+        q.service()
+        q.program()
+        with open(asking.LINES, encoding="utf-8") as f:
+            line = next(l["to_compositor"] for l in map(json.loads, f) if l.get("name") == "ask-unlock")
+        n = q.stands({**line, "app": "com.example.Stranger"})
+        types(N)
+        offered = (told() or {}).get("rows", [])
+        is_seen = bool(offered) and draws()
+        # (On the screen too, dimmed with all behind the question, and not only by the compositor's own word.)
+        x, y = report()["at"]
+        on_screen = hc.wait_for(lambda: hc.close(color(x + 100, y + 60), tuple(round(v * 0.7) for v in GREEN), 3), 2)
+        say(is_seen and on_screen and not q.state("keys"), f"beside a question without the keys the words are offered and shown: {offered[:2]}, {report()}, {color(x + 100, y + 60)}")
+        types(ESCAPE)
+        q.ends(n, "time")
+        assert q.is_gone(), f"the question stands: {q.told()}"
+        written()
 
         # The screen locks in the middle of a word.
         a("t 0 kind=0,0 commit")

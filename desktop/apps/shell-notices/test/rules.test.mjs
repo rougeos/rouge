@@ -919,3 +919,63 @@ test("an eject that two windows ask for and that fails is one notice", async () 
     await service.stop();
   }
 });
+
+// A file dialog for another app that failed (T2804).
+const dialogFailed = (number, app = "org.example.Chat", changed = {}) => ({ run: "r", number, app, case: "open", ...changed });
+const dialogs = rows => rows().filter(row => row.kind === "fileDialog").map(row => [row.app, JSON.parse(row.data).dialog]);
+
+test("a failed file dialog is one notice of the app, with a banner; read again it is told once", async () => {
+  const { notices, rows, banners, clock } = await make();
+  notices.fileDialog(dialogFailed(1), undefined);
+  assert.deepEqual(rows(), [], "not while the installed apps are not known");
+  notices.fileDialog(dialogFailed(1), anyApp);
+  assert.deepEqual(dialogs(rows), [["org.example.Chat", "open"]]);
+  assert.deepEqual(banners(), ["fileDialog"]);
+  notices.clear([rows()[0].id]);
+  clock.now += 10 * 60_000;
+  notices.fileDialog(dialogFailed(1), anyApp);
+  assert.deepEqual(rows(), []);
+});
+
+test("an app that is not installed, or has no name here, is not said", async () => {
+  const { notices, rows } = await make();
+  notices.fileDialog(dialogFailed(1, "org.example.Gone"), () => false);
+  assert.deepEqual(rows(), []);
+});
+
+test("no second notice about the same app within a minute, also after a start of the program", async () => {
+  const first = await make();
+  first.notices.fileDialog(dialogFailed(1), anyApp);
+  const { notices, rows, banners, clock } = await make(first.at, first.clock);
+  notices.clear(rows().map(row => row.id));
+  clock.now += 59_999;
+  notices.fileDialog(dialogFailed(2), anyApp);
+  assert.deepEqual(rows(), []);
+  clock.now += 1;
+  notices.fileDialog(dialogFailed(3, "org.example.Chat", { case: "save" }), anyApp);
+  assert.deepEqual(dialogs(rows), [["org.example.Chat", "save"]]);
+  assert.deepEqual(banners(), ["fileDialog"]);
+  clock.now -= 3_600_000;
+  notices.fileDialog(dialogFailed(4, "org.example.Chat", { case: "choice" }), anyApp);
+  assert.deepEqual(dialogs(rows), [["org.example.Chat", "choice"]], "a clock set back keeps nothing away");
+});
+
+test("there is one at a time: another app's takes its place", async () => {
+  const { notices, rows, banners } = await make();
+  notices.fileDialog(dialogFailed(1), anyApp);
+  notices.fileDialog(dialogFailed(2, "org.example.Mail"), anyApp);
+  assert.deepEqual(dialogs(rows), [["org.example.Mail", "open"]]);
+  assert.equal(banners().length, 1);
+});
+
+test("the words name the app as its entry does, and nothing of the request", () => {
+  const view = dialog => noticeView(
+    { id: 1, kind: "fileDialog", app: "org.example.Chat", appKey: "", title: null, body: null, data: JSON.stringify({ dialog }), posted: 0, isSeen: 0 },
+    new Map([["org.example.Chat", "Chat"]]), new Map(), 0,
+  );
+  assert.deepEqual(["open", "save", "choice"].map(dialog => [String(view(dialog).title), String(view(dialog).body)]), [
+    ["Chat asked for a file, but Files is not responding.", "Try again."],
+    ["Chat wanted to save a file, but Files is not responding.", "Try again."],
+    ["Chat did not get the file you chose.", "Try again."],
+  ]);
+});

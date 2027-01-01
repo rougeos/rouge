@@ -41,16 +41,24 @@ wp_viewporter                           | all      | D240              | always 
 wp_cursor_shape_manager_v1              | all      | D240              | always   | 2
 zxdg_decoration_manager_v1              | all      | D240              | always   | 2
 org_kde_kwin_server_decoration_manager  | all      | D240              | always   | 1
-rouge_window_shape_manager_v1           | all      | D240              | always   | 4
+rouge_window_shape_manager_v1           | all      | D240              | always   | 5
+rouge_capture_manager_v1                | all      | not ruled (T1139) | always   | 1
 xdg_session_manager_v1                  | all      | D242              | always   | 1
 xdg_wm_dialog_v1                        | all      | D246              | always   | 1
 zxdg_exporter_v2                        | all      | D246              | always   | 1
 zwp_idle_inhibit_manager_v1             | all      | D241              | always   | 1
 rouge_popup_exit_manager_v1             | all      | D244              | always   | 2
+# Where on the session's bus a window's menus are. The desktop shows a menu only
+# after it has checked that the bus name is the app's own (T2981).
+org_kde_kwin_appmenu_manager            | all      | D489              | always   | 2
 
 # Offered only once a person has added a typing method (none can be added yet),
 # and only to a program whose toolkit was tried with it.
 zwp_text_input_manager_v3               | all      | D469              | optional | 2
+
+# Games: the pointer held in a window, and its movement alone.
+zwp_pointer_constraints_v1              | all      | D487              | always   | 1
+zwp_relative_pointer_manager_v1         | all      | D487              | always   | 1
 
 zxdg_importer_v2                        | programs | not ruled (T664)  | always   | 1
 # The protocol's own rule: an app in a sandbox makes no sandbox. Without this
@@ -58,13 +66,11 @@ zxdg_importer_v2                        | programs | not ruled (T664)  | always 
 wp_security_context_manager_v1          | programs | not ruled (T609)  | always   | 1
 rouge_awake_manager_v1                  | programs | not ruled (T1119) | always   | 1
 rouge_restore_manager_v1                | programs | D242              | always   | 2
-# Where on the session's bus a window's menus are. An app in a sandbox is not
-# offered it until the owner has ruled on that (D184).
-org_kde_kwin_appmenu_manager            | programs | not ruled (T741)  | always   | 2
-
 # The portal service asks whether the person has just pressed something in an
 # app, before it opens that app's web link (T2055).
 rouge_press_manager_v1                  | portal   | D255              | always   | 1
+# Which window a dialog of the portal service belongs to (T2844).
+rouge_parent_manager_v1                 | portal   | not ruled (T2844) | always   | 2
 # Task Manager asks running copies of apps to quit (T1151).
 rouge_quit_manager_v1                   | task-manager | D541          | always   | 1
 

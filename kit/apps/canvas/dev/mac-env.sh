@@ -11,7 +11,7 @@
 #   build/kit-mac/target-<worktree>   a worktree's own, cloned from target-main by build-mac on its
 #                                     first build (T295); removed by the main checkout's next build
 #                                     once the worktree is gone
-#   build/kit-mac/{tmp,npm-cache,node-gyp,state,home}     temporary files, npm, the canvas's state, the renderer's cache (HOME)
+#   build/kit-mac/{tmp,yarn,state,home}     temporary files, Yarn, the canvas's state, the renderer's cache (HOME)
 # Override the root with KIT_MAC_BUILD=/some/folder.
 
 CANVAS_DEV=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -51,18 +51,15 @@ export KIT_MAC_BUILD MAC_TOOLS MAC_KEY
 # Exported with the rest: build-mac, started by open-mac, must build into the same folder.
 MAC_TARGET=${MAC_TARGET:-target}
 export MAC_TARGET
-mkdir -p "$KIT_MAC_BUILD"/{$MAC_TARGET,tmp,npm-cache,node-gyp,home} "$KIT_MAC_BUILD/state$MAC_KEY" "$KIT_MAC_BUILD/run$MAC_KEY" "$MAC_TOOLS"/{rustup,cargo}
+mkdir -p "$KIT_MAC_BUILD"/{$MAC_TARGET,tmp,yarn,home} "$KIT_MAC_BUILD/state$MAC_KEY" "$KIT_MAC_BUILD/run$MAC_KEY" "$MAC_TOOLS"/{rustup,cargo}
 
 export RUSTUP_HOME=$MAC_TOOLS/rustup
 export CARGO_HOME=$MAC_TOOLS/cargo
 export CARGO_TARGET_DIR=$KIT_MAC_BUILD/$MAC_TARGET
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
 export TMPDIR=$KIT_MAC_BUILD/tmp/
-export npm_config_cache=$KIT_MAC_BUILD/npm-cache
-# node-gyp (run by fsevents' optional install script) downloads Node's headers into
-# ~/Library/Caches/node-gyp unless told otherwise.
-export npm_config_devdir=$KIT_MAC_BUILD/node-gyp
-export npm_config_update_notifier=false
+# One cache for Yarn, for every worktree (.yarnrc.yml's globalFolder is the worktree's own build/).
+export YARN_GLOBAL_FOLDER=$KIT_MAC_BUILD/yarn
 # The canvas's selection and stage settings (default ~/.local/state/kit-canvas/).
 export XDG_STATE_HOME=$KIT_MAC_BUILD/state$MAC_KEY
 # rustup's proxies (cargo, rustc) honour RUSTUP_HOME and CARGO_HOME and read kit/rust-toolchain.toml.

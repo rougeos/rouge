@@ -12,6 +12,8 @@
 //!   that its own time counts from the wake. A sleep that was called off is no wake.
 //!   What tells them apart is the clock that goes on in a sleep: an input that is read
 //!   before the word that the machine woke counts as well.
+//! - **After a wake by the computer's own clock** (lock.rs, `sleep_over`) it is told that nobody
+//!   is there, and not first that someone is: the base system reads it, and sleeps again.
 //! - **While another session is in front** it is told so from the start, whatever keeps the screen on,
 //!   and who is in front says whether somebody is there. Back in front, the time counts from then.
 //! - **A compositor that hangs** could not take its word back, and the machine would
@@ -45,13 +47,15 @@ pub struct Away {
     login: Option<UnboundedSender<Say>>,
     /// How long the machine had slept at the last input.
     slept: Duration,
+    /// And as the last sleep was told.
+    told: Duration,
     /// As if it had slept that much longer (the check's).
     pub test_slept: Duration,
 }
 
 impl Away {
     pub fn new() -> Self {
-        Away { login: None, slept: Duration::ZERO, test_slept: Duration::ZERO }
+        Away { login: None, slept: Duration::ZERO, told: Duration::ZERO, test_slept: Duration::ZERO }
     }
 
     /// How long the machine has slept, from any fixed beginning. `now`: since our start.
@@ -63,6 +67,20 @@ impl Away {
         if self.login.is_some() {
             self.slept = self.slept(now);
         }
+    }
+
+    pub fn sleep_told(&mut self, now: Duration) {
+        self.told = self.slept(now);
+    }
+
+    /// Whether the machine has slept since the last sleep was told.
+    pub fn has_slept(&self, now: Duration) -> bool {
+        self.slept(now).saturating_sub(self.told) >= SLEPT
+    }
+
+    /// And whether nothing of the person's was read since it woke.
+    pub fn is_unattended(&self, now: Duration) -> bool {
+        self.slept(now).saturating_sub(self.told.max(self.slept)) >= SLEPT
     }
 }
 

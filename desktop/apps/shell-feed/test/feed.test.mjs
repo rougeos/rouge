@@ -160,6 +160,20 @@ if (process.argv[2] === "area") {
     if (view === "shortcuts") goToLauncherView("apps");
     else sayLauncherDrawn(number);
   });
+} else if (process.argv[2] === "reopen") {
+  globalThis.__kitShellFeed = 3;
+  const { sayReopenAfterEnd, sayReopenSetting, watchCapsLock, watchReopening } = await import("../src/index.ts");
+  watchCapsLock((isOn) => {
+    // Before the compositor has said anything of apps that come back: nothing is said.
+    if (isOn === false) sayReopenSetting(false), sayReopenAfterEnd(false);
+  });
+  watchReopening((isOn) => {
+    process.stdout.write(`SAW ${JSON.stringify(isOn)}\n`);
+    if (isOn) {
+      sayReopenSetting(false);
+      sayReopenAfterEnd(true);
+    }
+  });
 } else if (process.argv[2] === "apps") {
   globalThis.__kitShellFeed = 3;
   const { askApps, endProgram, watchApps } = await import("../src/index.ts");
@@ -406,6 +420,12 @@ if (process.argv[2] === "area") {
     assert.equal(back, drawn(0) + turns + drawn(2) + turns);
   });
 
+  test("the setting of opening apps again, and the word for one end, are lines of their own (T1806)", async () => {
+    const { saw, back } = await seen([`{"feed":1}\n`, `{"focus":null,"capsLock":false}\n`, `{"focus":null,"restore":{"on":true,"start":[],"offer":[]}}\n`], "reopen");
+    assert.deepEqual(saw, [true]);
+    assert.equal(back, '{"restore":"setting","on":false}\n{"restore":"end","on":true}\n');
+  });
+
   test("how each app is comes whole at each change, and the program can ask and end (T662)", async () => {
     const claims = { app_id: "com.example.Notes", title: "Notes" };
     const lines = [
@@ -448,7 +468,7 @@ if (process.argv[2] === "area") {
 
   test("the person's windows come at each change, one is brought by its number, and no title is logged (T2390)", async () => {
     const mail = { window: 4, id: "com.example.Mail", title: "A private title", minimized: true, picture: [48, 30] };
-    const loose = { window: 9, program: 3, title: "Another private title", front: true, fullscreen: true, moving: true, picture: [0, "30"] };
+    const loose = { window: 9, program: 3, title: "Another private title", front: true, fullscreen: true, moving: true, coming: 1, picture: [0, "30"] };
     const lines = [
       { feed: 1 },
       { focus: null, windows: [] },
@@ -461,7 +481,7 @@ if (process.argv[2] === "area") {
     ].map((l) => `${JSON.stringify(l)}\n`);
     // A line cut short, as by a fault: it is said that there was one, and nothing of what was in it.
     const { saw, back } = await seen([...lines, `${lines[2].slice(0, -20)}\n`, "x".repeat(1_100_000)], "windows");
-    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false, isFullscreen: true, isMoving: true }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, isFullscreen: false, isMoving: false, picture: [48, 30] }];
+    const told = [{ window: 9, app: { program: 3 }, title: "Another private title", isInFront: true, isMinimized: false, isFullscreen: true, isMoving: true, isComing: false }, { window: 4, app: { id: "com.example.Mail" }, title: "A private title", isInFront: false, isMinimized: true, isFullscreen: false, isMoving: false, isComing: false, picture: [48, 30] }];
     assert.deepEqual(saw, [[], told, null, [told[1]], null]);
     assert.equal(back, '{"bring":4}\n{"move":9}\n{"dock":"look"}\n');
     assert.match(logged, /not JSON.*\n[^]*no line end/);

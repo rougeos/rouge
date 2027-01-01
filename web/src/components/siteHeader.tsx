@@ -1,18 +1,18 @@
-import type { FC } from 'react'
-import { useEffect, useState } from 'react'
-import { Collapsible } from '@base-ui/react/collapsible'
-import { Link } from '@tanstack/react-router'
-import tiwi from 'tiwi'
-import { BRAND } from '../brand'
-import { stripLocalePrefix, useLocale } from '../i18n'
-import { AppearanceSwitch } from './appearanceSwitch'
+import {Collapsible} from "@base-ui/react/collapsible";
+import {Link} from "@tanstack/react-router";
+import type {FC} from "react";
+import {useEffect, useState} from "react";
+import tiwi from "tiwi";
+import {BRAND} from "../brand";
+import {stripLocalePrefix, useLocale} from "../i18n";
+import {AppearanceSwitch} from "./appearanceSwitch";
 
 //
 // Props.
 //
 
 interface SiteHeaderProps {
-  readonly activePath: string
+  readonly activePath: string;
 }
 
 //
@@ -20,14 +20,14 @@ interface SiteHeaderProps {
 //
 
 const Bar = tiwi.header`
-  sticky
-  top-0
   z-chrome
-  border-b
   border-line-0
   bg-material
   backdrop-material
-`
+  sticky
+  top-0
+  border-b
+`;
 
 const Inner = tiwi.div`
   mx-auto
@@ -39,16 +39,18 @@ const Inner = tiwi.div`
   gap-4
   px-4
   sm:px-6
-`
+`;
 
 const BrandGroup = tiwi.div`
   flex
   min-w-0
   items-center
   gap-6
-`
+`;
 
 const Wordmark = tiwi(Link)`
+  text-primary
+  focus-visible:ring-focus-ring
   inline-flex
   min-h-11
   items-center
@@ -56,23 +58,25 @@ const Wordmark = tiwi(Link)`
   px-1
   text-sm
   font-semibold
-  text-primary
-  md:min-h-0
-  md:py-1
+  focus-visible:ring-2
 
   focus-visible:outline-none
-  focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  md:min-h-0
+  md:py-1
+`;
 
 const DesktopNav = tiwi.nav`
   hidden
   items-center
   gap-1
   md:flex
-`
+`;
 
 const DesktopInternalLink = tiwi(Link)`
+  text-secondary
+  hover:bg-fill-1
+  hover:text-primary
+  focus-visible:ring-focus-ring
   inline-flex
   items-center
   rounded-lg
@@ -80,14 +84,10 @@ const DesktopInternalLink = tiwi(Link)`
   py-1.5
   text-xs
   font-medium
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
 
-  focus-visible:outline-none
+  transition-colors
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
+  focus-visible:outline-none
 
   ${{
     active: `
@@ -96,9 +96,13 @@ const DesktopInternalLink = tiwi(Link)`
       hover:bg-fill-2
     `,
   }}
-`
+`;
 
 const DesktopExternalLink = tiwi.a`
+  text-secondary
+  hover:bg-fill-1
+  hover:text-primary
+  focus-visible:ring-focus-ring
   inline-flex
   items-center
   rounded-lg
@@ -106,63 +110,63 @@ const DesktopExternalLink = tiwi.a`
   py-1.5
   text-xs
   font-medium
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
 
-  focus-visible:outline-none
+  transition-colors
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  focus-visible:outline-none
+`;
 
 const DesktopControls = tiwi.div`
   hidden
   items-center
   md:flex
-`
+`;
 
 const MenuTrigger = tiwi(Collapsible.Trigger)`
+  text-primary
+  hover:bg-fill-1
+  active:bg-fill-2
+  focus-visible:ring-focus-ring
   inline-flex
   h-11
   w-11
   items-center
   justify-center
   rounded-lg
-  text-primary
   transition-colors
-  hover:bg-fill-1
-  active:bg-fill-2
-  md:hidden
 
-  focus-visible:outline-none
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  focus-visible:outline-none
+  md:hidden
+`;
 
 const MenuIcon = tiwi.svg`
   h-5
   w-5
-`
+`;
 
 const MobilePanel = tiwi(Collapsible.Panel)`
-  border-t
   border-line-0
   bg-surface-1
-  px-4
-  pb-5
-  pt-3
   shadow-menu
+  border-t
+  px-4
+  pt-3
+  pb-5
   md:hidden
-`
+`;
 
 const MobileNav = tiwi.nav`
   flex
   flex-col
   gap-1
-`
+`;
 
 const MobileInternalLink = tiwi(Link)`
+  text-secondary
+  hover:bg-fill-1
+  hover:text-primary
+  focus-visible:ring-focus-ring
   flex
   min-h-11
   items-center
@@ -171,14 +175,10 @@ const MobileInternalLink = tiwi(Link)`
   py-2.5
   text-sm
   font-medium
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
 
-  focus-visible:outline-none
+  transition-colors
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
+  focus-visible:outline-none
 
   ${{
     active: `
@@ -187,9 +187,13 @@ const MobileInternalLink = tiwi(Link)`
       hover:bg-fill-2
     `,
   }}
-`
+`;
 
 const MobileExternalLink = tiwi.a`
+  text-secondary
+  hover:bg-fill-1
+  hover:text-primary
+  focus-visible:ring-focus-ring
   flex
   min-h-11
   items-center
@@ -198,75 +202,67 @@ const MobileExternalLink = tiwi.a`
   py-2.5
   text-sm
   font-medium
-  text-secondary
-  transition-colors
-  hover:bg-fill-1
-  hover:text-primary
 
-  focus-visible:outline-none
+  transition-colors
   focus-visible:ring-2
-  focus-visible:ring-focus-ring
-`
+  focus-visible:outline-none
+`;
 
 const MobileAppearanceSection = tiwi.div`
+  border-line-0
   mt-4
   space-y-2
   border-t
-  border-line-0
   pt-4
-`
+`;
 
 const MobileAppearanceLabel = tiwi.p`
+  text-secondary
   px-1
   text-xs
   font-medium
-  text-secondary
-`
+`;
 
 //
 // Component.
 //
 
 function isPathActive(activePath: string, href: string): boolean {
-  const cleanActive = stripLocalePrefix(activePath)
-  if (href === '/') {
-    return cleanActive === '/'
+  const cleanActive = stripLocalePrefix(activePath);
+  if (href === "/") {
+    return cleanActive === "/";
   }
-  return cleanActive === href || cleanActive.startsWith(`${href}/`)
+  return cleanActive === href || cleanActive.startsWith(`${href}/`);
 }
 
 export const SiteHeader: FC<SiteHeaderProps> = props => {
-  const { activePath } = props
-  const { t, localize } = useLocale()
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
-
-  useEffect(() => {
-    setIsMenuOpen(false)
-  }, [activePath])
+  const {activePath} = props;
+  const {t, localize} = useLocale();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!isMenuOpen) {
-      return
+      return;
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setIsMenuOpen(false)
+      if (event.key === "Escape") {
+        setIsMenuOpen(false);
       }
-    }
-    window.addEventListener('keydown', handleKeyDown)
+    };
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [isMenuOpen])
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMenuOpen]);
 
   return (
     <Bar>
       <Collapsible.Root open={isMenuOpen} onOpenChange={setIsMenuOpen}>
         <Inner>
           <BrandGroup>
-            <Wordmark to={localize('/')}>{BRAND.name}</Wordmark>
+            <Wordmark to={localize("/")}>{BRAND.name}</Wordmark>
 
-            <DesktopNav aria-label={t('shell.primaryNav')}>
+            <DesktopNav aria-label={t("shell.primaryNav")}>
               {BRAND.nav.map(item => {
                 if (item.isExternal) {
                   return (
@@ -278,21 +274,21 @@ export const SiteHeader: FC<SiteHeaderProps> = props => {
                     >
                       {t(item.labelKey)}
                     </DesktopExternalLink>
-                  )
+                  );
                 }
 
-                const isActive = isPathActive(activePath, item.href)
+                const isActive = isPathActive(activePath, item.href);
 
                 return (
                   <DesktopInternalLink
                     key={item.href}
                     to={localize(item.href)}
                     $active={isActive}
-                    aria-current={isActive ? 'page' : undefined}
+                    aria-current={isActive ? "page" : undefined}
                   >
                     {t(item.labelKey)}
                   </DesktopInternalLink>
-                )
+                );
               })}
             </DesktopNav>
           </BrandGroup>
@@ -301,7 +297,9 @@ export const SiteHeader: FC<SiteHeaderProps> = props => {
             <AppearanceSwitch />
           </DesktopControls>
 
-          <MenuTrigger aria-label={isMenuOpen ? t('shell.closeMenu') : t('shell.openMenu')}>
+          <MenuTrigger
+            aria-label={isMenuOpen ? t("shell.closeMenu") : t("shell.openMenu")}
+          >
             <MenuIcon
               viewBox="0 0 24 24"
               fill="none"
@@ -326,7 +324,7 @@ export const SiteHeader: FC<SiteHeaderProps> = props => {
         </Inner>
 
         <MobilePanel>
-          <MobileNav aria-label={t('shell.mobileNav')}>
+          <MobileNav aria-label={t("shell.mobileNav")}>
             {BRAND.nav.map(item => {
               if (item.isExternal) {
                 return (
@@ -339,31 +337,33 @@ export const SiteHeader: FC<SiteHeaderProps> = props => {
                   >
                     {t(item.labelKey)}
                   </MobileExternalLink>
-                )
+                );
               }
 
-              const isActive = isPathActive(activePath, item.href)
+              const isActive = isPathActive(activePath, item.href);
 
               return (
                 <MobileInternalLink
                   key={item.href}
                   to={localize(item.href)}
                   $active={isActive}
-                  aria-current={isActive ? 'page' : undefined}
+                  aria-current={isActive ? "page" : undefined}
                   onClick={() => setIsMenuOpen(false)}
                 >
                   {t(item.labelKey)}
                 </MobileInternalLink>
-              )
+              );
             })}
           </MobileNav>
 
           <MobileAppearanceSection>
-            <MobileAppearanceLabel>{t('shell.appearanceGroup')}</MobileAppearanceLabel>
+            <MobileAppearanceLabel>
+              {t("shell.appearanceGroup")}
+            </MobileAppearanceLabel>
             <AppearanceSwitch isFullWidth />
           </MobileAppearanceSection>
         </MobilePanel>
       </Collapsible.Root>
     </Bar>
-  )
-}
+  );
+};

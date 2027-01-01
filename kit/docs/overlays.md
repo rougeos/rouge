@@ -36,7 +36,7 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
 ```
 overlay: { anchor?: key, at?: [x, y], side?: "top"|"bottom"|"start"|"end",
            align?: "start"|"center"|"end", gap?: pt, margin?: pt (8), fit?: bool, within?: key,
-           modal?: bool, outside?: bool (true), restore?: bool (true), passive?: bool }
+           modal?: bool, outside?: bool (true), restore?: bool (true), opener?: key, passive?: bool }
 ```
 
 The node and its subtree are drawn in the window's overlay layer instead of in place; they keep
@@ -58,6 +58,8 @@ frame that draws it draws it in place.
   anchor (a dialog), a field that asks for the focus is brought into view in the area that scrolls
   around it. What is below cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
   outside it. A dialog answers `dismiss` as its Cancel button.
+- `opener`: the key of the control that opened it, where the anchor is another element (the shape an
+  item of a bar draws inside what is pressed): focus goes back to it, not to the anchor.
 - `restore`: when it closes, focus goes back to the anchor (or, for a modal one, to the node
   that had it when it opened); a menu that opened over a text
   field gives it back to the field, whatever its anchor.
@@ -121,6 +123,10 @@ An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
 - **A menu that takes another's place.** In a commit that opens a menu or a list box, whatever that
   commit closes goes at once: along a menu bar, or between submenus, two menus are never drawn
   together. A dialog that a choice opens does not cut the menu's fade.
+  Menus in surfaces of their own (below) are two popups, and the new one has no picture until the
+  compositor has told it its size: ours, told that the old one goes at once, draws no frame
+  between them, for 50 ms at most
+  (`desktop/compositor/src/replaced.rs`, T2931).
 - **A page that goes takes its overlays with it, at once.** As with any element, an exit plays only
   when the overlay itself is what is removed. A submenu that goes with its menu fades with it.
 - **What is drawn over what.** Overlays are drawn in the order they opened, so a menu that fades is
@@ -191,8 +197,9 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
   anchor, with `side: end, align: start, gap: 0`; the list then has the chosen row over the
   trigger, its label exactly on the trigger's label, and is as wide as the trigger plus the room to
   line the labels up. Near the window's top or bottom edge it shifts to stay 8 pt inside, and the chosen row is then no
-  longer over the trigger, as AppKit moves a pop-up menu onto the screen (it scrolls one taller
-  than the screen; ours cannot scroll yet, below). The placement below the trigger was put to the
+  longer over the trigger, as AppKit moves a pop-up menu onto the screen. A list longer than the
+  room starts at the room's top, scrolled so that the chosen row is still over the trigger where
+  there is that much to scroll ("A menu longer than its room"). The placement below the trigger was put to the
   owner beside it and is gone (T125: "The select should be over the trigger, like on macOS").
 - Context menu: `{at: pointer, side: end, align: start, modal, restore: false}`; for a list's rows, asked
   for by the keyboard: `{anchor: the row, side: bottom, align: start, gap: 2, modal, restore: false}`.
@@ -211,6 +218,38 @@ Checked by `packages/components/test/menu_exit.py`, and `os.surface.exit` for a 
 
 In a canvas preview (`<Preview>`), an overlay shown open is not modal, so the canvas's own
 controls keep working; a dialog draws in place, over its stage.
+
+## A menu longer than its room
+
+A menu, a submenu, a context menu, a menu bar's menu and a select's list are never longer than
+the window leaves them (8 pt from its edges) or, in a surface of their own, the screen. What does
+not fit scrolls (T1543). One that fits takes no scroll, and nothing about it changes.
+
+- The wheel and two fingers scroll it. It does not bounce at an end, and nothing is passed on to
+  what lies under it.
+- An end with more shows a chevron in a strip of its own, a row high (the row's height, so that a
+  strip is as easy to rest on as an item). The rows there are masked out, so the menu's own ground
+  is under the chevron; the mask is that size in every frame, and it and the chevron come in by
+  their opacity over a row's height of scrolling. The list scrolls on while the
+  pointer rests on the strip, at 400 pt a second (`SCROLL_SPEED`: about seventeen rows, quick
+  enough to cross a long list and slow enough to stop on a name). A press or a release there
+  chooses nothing.
+- The strip is there from half a row short of the end, when its chevron is at least half drawn.
+  Nearer the end than that, the row showing there is the pointer's: it lights and a press chooses
+  it. A scroll that a resting pointer started goes on to the very end.
+- While two fingers are on the trackpad, nothing scrolls by itself, however long they rest. A
+  pointer on a strip starts the list once they lift, unless the lift threw it: then it glides as
+  any list does. A mouse wheel has no fingers, and the strip under the pointer takes over at once.
+  (AppKit's menu was not measured on this: it is our choice.)
+- The arrows, Home, End and typing a name bring the highlighted row into view, clear of the
+  strips.
+- A submenu closes when its item leaves the view.
+- A select opens with the chosen row in view: over its trigger in the window. In a surface of its
+  own the screen's room is not known when it is placed, so it is only in view.
+
+The core owns the position (a scroll area with `endStrips`); React only asks. A popup's runtime does not
+hear what is asked of the window's, so what is asked of an area in a popup is run on that popup's
+own `Tx` (`popups.rs`, `route`).
 
 ## Rune mapping (in `crates/backend-rune/src/overlay.rs`)
 
@@ -310,7 +349,5 @@ The canvas draws ours on a Mac too, and so does any app started with `KIT_SYSTEM
 - `over` as a side of its own (placing a descendant of the popup over the anchor, read from the
   popup's layout in the same pass). The select's over placement works around it with the point
   inside the trigger, which assumes rows of the trigger's height.
-- Scrolling inside a popup that is longer than the room (`fit` limits the length; the style has
-  no one-axis `overflow-y-auto` yet).
 - Near the window's end edge, the over placement flips to the start of its point rather than
   shifting.

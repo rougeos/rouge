@@ -6,6 +6,9 @@
 // With no row chosen the keyboard stands on the first that can be: that row draws the ring, and Down,
 // Return or Space choose it (selectable.ts, T2571).
 //
+// A double press on a row, and assistive technology's Open, are the app's `onOpen`, as a Table's are
+// (table.tsx); `isOpenable` says which rows have it. Return stays the window's.
+//
 // Ours: rows 20, 24 and 28 pt by control size (the table's), 40 pt when any row has a subtitle
 // (a 13 pt title over a 12 pt subtitle); a 16 pt icon in a 22 pt column, as the sidebar's.
 // A person's row (a conversation, a contact): a 32 pt disc with their initials before the texts,
@@ -27,16 +30,30 @@
 // window) it keeps its own tone (test/row-icon-ink.mjs holds them). A disabled row's icon is dimmed
 // with its text, whatever its tone.
 //
+// The framed form (`variant="framed"`, T2834) is a box of its own, to choose one from: a hairline
+// frame as high as its rows up to 268 pt, else cut through the middle of a row; rows of 36 pt with an
+// app's picture of 24 pt or an icon, the title and a note at the end; headings of 28 pt over
+// sections; 4 pt above the first row and below the last. The chosen row has a gray fill. A Table's
+// `isFramed` is the same idea, a list with an edge of its own in a page or a dialog. It has this
+// list's selection, keys, typing, menus and spoken roles. Return is left alone, as here and in a
+// Table and an IconGrid with a row chosen: it is the dialog's default button's, so that `onOpen` is
+// two presses (and assistive technology's Open), and a question that Return must not answer is not
+// answered by it. It claims no first spot either, which would claim Return.
+//
 // Or its icon is a drawing in colors (drawn-icons.ts: a folder), as in a table (T2386): it takes no ink,
 // and on a selection in the accent it is its pale one (drawnIconPicture.tsx).
 import type { Icon as IconData } from "@rouge-kit/icons";
+import type { AppIconFile } from "@rouge-kit/system";
 import { native, TemplateList, when, type DecodedImage, type KeyDownEvent, type Offer } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useLayoutEffect, useMemo, useRef, type FC, type ReactNode } from "react";
 import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
 import { EmptyContent } from "./emptyContent.tsx";
+import { framedHeight, framedTops, FRAMED_ENDS, FRAMED_ROW, sectionItems } from "./list-framed.ts";
+import { ListFramedRows } from "./listFramedRows.tsx";
 import { isDrawnIcon, type DrawnIcon } from "./drawn-icons.ts";
+import { isSameOffer } from "./offer.ts";
 import { DrawnIconPicture } from "./drawnIconPicture.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
@@ -50,7 +67,7 @@ import { useSidebarEnds } from "./sidebar-ends.ts";
 import { useEditedRow } from "./useEditedRow.ts";
 import { PaneMarginContext } from "./window-context.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -85,6 +102,26 @@ export interface ListItem {
   readonly isDisabled?: boolean;
   /** What a drag of the row carries to another app's window. */
   readonly offer?: Offer;
+  /** In a framed list: the app whose picture the row has, as a Table's `app`. `{ icon: undefined }`
+   *  is an app with no icon, drawn as the plate. */
+  readonly app?: { readonly icon: AppIconFile | undefined };
+  /** In a framed list: where a title or an accessory too long for its place is cut, at its `end`
+   *  (default) or in its `middle` (an app's id). */
+  readonly titleCut?: "end" | "middle";
+  readonly accessoryCut?: "end" | "middle";
+  /** In a framed list: what assistive technology calls the row, where that is more than the title
+   *  and the accessory, which it is without this. All that is drawn is in it. */
+  readonly spoken?: Text;
+}
+
+/** A framed list's rows under one heading. A section with no items draws nothing; one with an empty
+ *  `title` has no heading. Items' ids are the list's: no two sections have one id. */
+export interface ListSection {
+  readonly id: string;
+  readonly title: Text;
+  /** At the heading's end. */
+  readonly note?: Text;
+  readonly items: readonly ListItem[];
 }
 
 const SELS = ["rest", "off", "f1", "ft", "fm", "fb", "a1", "at", "am", "ab", "t1", "tt", "tm", "tb"] as const;
@@ -96,7 +133,7 @@ type IconInk = (typeof ICON_INKS)[number];
 
 // A row's record, as the template's row reads it. Its icon is `null` when it has none: a record's
 // fields all go to the core, which reads a missing one as unset.
-interface Rec {
+export interface ListRecord {
   key: string;
   title: string;
   /** The accessible name: the title, and what the badge counts. */
@@ -123,6 +160,8 @@ interface Rec {
   isCursor: boolean;
   /** The row an open menu is about, when the selection does not say so. */
   isOutlined: boolean | undefined;
+  /** The row opens nothing (`isOpenable`). */
+  cannotOpen: true | undefined;
   sel: Sel;
   band: "even" | "odd";
   /** The ink of the secondary text, the disc and the badge on a selection drawn in the accent. */
@@ -154,7 +193,7 @@ const SIDEBAR_ROW_HEIGHT = 52;
 const SIDEBAR_DETAIL_ROW_HEIGHT = 67;
 /** The list's padding above its first row and below its last (the Scroller's `py-[3px]`, to be
  *  changed with it), which is also the room a row brought into view keeps from the edge: the lean of
- *  T1953, the owner's to change. */
+ *  T1953, settled by the owner. */
 const ENDS = 3;
 // How far in from the list's start a menu about no row opens from the keyboard: where the rows begin.
 const BLANK_INSET = 10;
@@ -166,19 +205,68 @@ function iconInk({ iconTone = "primary", isDisabled }: ListItem, ink: RowInk): I
   return ink === "none" ? iconTone : `row-${iconTone}`;
 }
 
+/** The one section of a framed list given `items`: the same one for the same items. */
+const sectionsOf = new WeakMap<readonly ListItem[], readonly ListSection[]>();
+
+function framedSection(items: readonly ListItem[]): readonly ListSection[] {
+  let sections = sectionsOf.get(items);
+  if (!sections) {
+    sections = [{ id: "", title: "", items }];
+    sectionsOf.set(items, sections);
+  }
+  return sections;
+}
+
 //
 // Props.
 //
 
-export interface ListProps {
+/** What both forms of a list take. */
+interface ListCommonProps {
   /** The list's accessible name. */
   readonly label: Text;
-  readonly items: readonly ListItem[];
-  readonly selectionMode?: SelectionMode;
   /** The selected items' ids (controlled). The arrows go on from the row last clicked or moved to
    *  while it is selected, else from the last one here. */
   readonly selected?: readonly string[];
   readonly defaultSelected?: readonly string[];
+  /** The row to show: the list is built showing it, and moved to it in the frame that draws a
+   *  change of it (centred unless already in view). */
+  readonly reveal?: string;
+  /** As the table's: what the list shows; when it changes, the list shows its start (or
+   *  `reveal`) with the new items in the same frame. */
+  readonly contentKey?: string | number;
+  readonly emptyText?: Text;
+  /** Shown in the place of `emptyText` when there are no items, as the table's: centered inside the
+   *  list, an EmptyState as a pane has it. Tab goes from the list to its controls, and their keys are
+   *  theirs: while it is shown the list claims none. When a button in it has the focus and goes or is
+   *  disabled, the list takes the focus, so that the arrows work at once. */
+  readonly emptyContent?: ReactNode;
+  /** When its rows fit, or it has none, a drag still stretches the list and springs it back
+   *  (`bounce-always-y` on its rows, or on the empty state's area). Off by default: a list with nothing to scroll does not move. */
+  readonly shouldBounce?: boolean;
+  /** The list takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
+   *  the window's first frame or mounted later, the first element that asks, only when nothing in
+   *  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). The
+   *  panel a window starts in (docs/commands.md, "Focus scopes"). */
+  readonly shouldAutoFocus?: boolean;
+  /** Previews only: `focus` draws the list as keyboard-focused. */
+  readonly forceState?: readonly ForcedState[];
+  readonly className?: string;
+  readonly testID?: string;
+  readonly onSelectionChange?: (ids: string[]) => void;
+  /** A drag of what its items `offer` began: what it carries, exactly, and its number. Before any
+   *  receiver can have it (docs/drags.md, "Which drag it was"). */
+  readonly onOfferStart?: (offer: Offer, drag: number) => void;
+  /** That drag ended: dropped on a receiver that took it (`true`), or canceled. */
+  readonly onOfferEnd?: (isDropped: boolean, drag: number) => void;
+}
+
+export interface PlainListProps extends ListCommonProps {
+  readonly variant?: never;
+  readonly items: readonly ListItem[];
+  readonly rowTestID?: never;
+  readonly sections?: never;
+  readonly selectionMode?: SelectionMode;
   readonly size?: ControlSize;
   /** Overrides the row height (the canvas's comparison). Not a sidebar's row with a subtitle. */
   readonly rowHeight?: number;
@@ -189,45 +277,54 @@ export interface ListProps {
   /** Where a title too long for its row is cut: at its `end` (default), or in its `middle`, for a
    *  file's name, whose end tells two revisions apart. */
   readonly titleCut?: "end" | "middle";
-  /** The row to show: the list is built showing it, and moved to it in the frame that draws a
-   *  change of it (centred unless already in view). */
-  readonly reveal?: string;
-  /** As the table's: what the list shows; when it changes, the list shows its start (or
-   *  `reveal`) with the new items in the same frame. */
-  readonly contentKey?: string | number;
   /** As the table's: `accent` while focused (default; under the accent's ink, `accent-ink`),
    *  `fill`, or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
   readonly look?: SelectionLook;
-  readonly emptyText?: Text;
-  /** Shown in the place of `emptyText` when there are no items, as the table's: centered inside the
-   *  list, an EmptyState as a pane has it. Tab goes from the list to its controls, and their keys are
-   *  theirs: while it is shown the list claims none. When a button in it has the focus and goes or is
-   *  disabled, the list takes the focus, so that the arrows work at once. */
-  readonly emptyContent?: ReactNode;
-  /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
-   *  its rows). Off by default: a list with nothing to scroll does not move. */
-  readonly shouldBounce?: boolean;
   /** The list is a window's sidebar (conversations, mailboxes), beside the content: its rows fade
    *  out at its ends, and the room under the last row and the scroll bar's ends are the Sidebar's
    *  (sidebar-ends.ts). With a subtitle on any item, its rows are the sidebar's standard row. */
   readonly isInSidebar?: boolean;
-  /** The list takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
-   *  the window's first frame or mounted later, the first element that asks, only when nothing in
-   *  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). The
-   *  panel a window starts in (docs/commands.md, "Focus scopes"). */
-  readonly shouldAutoFocus?: boolean;
+  /** As the table's: the rows `onOpen` can do something with; every row, when left out. A double
+   *  press on another row only selects it, and assistive technology is not offered Open there. */
+  readonly isOpenable?: (item: ListItem) => boolean;
   /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the list. */
   readonly focusRing?: FocusRingPlacement;
   /** One row's title being edited, for as long as the app gives it: a field in the title's place,
    *  with the error under it over the rows below; nothing moves. As the table's `edit`: the field
    *  belongs to the item and moves with it, and the app has the last word on when it ends. */
   readonly edit?: ItemEdit;
-  /** Previews only: `focus` draws the list as keyboard-focused. */
-  readonly forceState?: readonly ForcedState[];
-  readonly className?: string;
-  readonly testID?: string;
-  readonly onSelectionChange?: (ids: string[]) => void;
+  /** As the table's: a row was double-pressed (once for a run of quick presses, however long), or
+   *  asked to open by assistive technology, which is offered that when this is given as the list
+   *  appears. Neither opens while a title is edited. Return is the window's. */
+  readonly onOpen?: (ids: string[]) => void;
 }
+
+/** `variant="framed"`: a box to choose one from, with a picture and a note to a row (the head of
+ *  this file). Its rows are given as `items`, or as `sections` with a heading each. */
+export type FramedListProps = ListCommonProps & FramedContent & {
+  readonly variant: "framed";
+  /** The rows' testIDs are `<rowTestID>-<item id>`; `testID`'s, where this is not given. */
+  readonly rowTestID?: string;
+  /** The row was pressed twice, or assistive technology asked for Open. Return is the window's. */
+  readonly onOpen?: (ids: string[]) => void;
+  readonly isOpenable?: never;
+  readonly selectionMode?: never;
+  readonly size?: never;
+  readonly rowHeight?: never;
+  readonly isAlternating?: never;
+  readonly accessoryPlacement?: never;
+  readonly titleCut?: never;
+  readonly look?: never;
+  readonly isInSidebar?: never;
+  readonly focusRing?: never;
+  readonly edit?: never;
+};
+
+type FramedContent =
+  | { readonly items: readonly ListItem[]; readonly sections?: never }
+  | { readonly sections: readonly ListSection[]; readonly items?: never };
+
+export type ListProps = PlainListProps | FramedListProps;
 
 //
 // Style.
@@ -235,15 +332,32 @@ export interface ListProps {
 
 // The focus ring (keyboard only): on the cursor's row by default (focus.ts, ROW_FOCUS_RING), the
 // list marked `group` for it; or inside the list's edge (`focusRing="list"`).
+//
+// A framed list's is a box as high as its rows (list-framed.ts), and its ring goes around it. What
+// clips its rows to the corners is the Body within: the renderer clips an element's own ring by its
+// `overflow-hidden` (test/framed_list.py, T2834).
 const Rows = tiwi.view`
   flex
   flex-col
   min-h-0
-  grow
-  rounded-lg
   corner-continuous
 
   ${{
+    form: {
+      plain: `
+        grow
+        rounded-lg
+      `,
+      framed: `
+        shrink-0
+        rounded-xl
+        border-hairline
+        border-line-1
+        bg-fill-1
+        focus-visible:ring-2
+        ring-focus-ring
+      `,
+    },
     ring: {
       row: "group",
       list: `
@@ -266,6 +380,11 @@ const Body = tiwi.view`
   min-h-0
 
   ${{
+    framed: `
+      overflow-hidden
+      rounded-xl
+      corner-continuous
+    `,
     // In a split view the rows end where the pane's divider begins; the list goes on over it to the
     // pane's end, where its scroll bar is (as in sidebar.tsx).
     width: {
@@ -292,12 +411,6 @@ const LineTitleEdit = tiwi(TitleEdit)`
   w-0
 `;
 
-const EmptyLayout = tiwi.view`
-  grow
-  items-center
-  justify-center
-`;
-
 const Empty = tiwi.text`
   text-secondary
 
@@ -315,7 +428,7 @@ const CutNames = tiwi(CutTextTooltip)`
 
 // The rows start 3 pt in from the list's ends (a content inset, py-[3px]). Nothing lies over
 // those 3 pt, so the scroll bar goes on to the list's ends (T2336). In a sidebar the rows fade toward both ends, as the Sidebar's do (T691).
-const Scroller = tiwi(TemplateList<Rec>)`
+const Scroller = tiwi(TemplateList<ListRecord>)`
   grow
   min-h-0
   w-full
@@ -740,11 +853,16 @@ const BadgeText = tiwi.text`
 
 export const List: FC<ListProps> = props => {
   const {
-    label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
+    variant, sections: sectionsGiven, items: itemsGiven, label, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "accent",
-    emptyText = t`No Items`, emptyContent, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
-    edit, testID = "list", onSelectionChange,
+    emptyText = t`No Items`, emptyContent, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing: focusRingGiven, forceState, className,
+    isOpenable, edit, testID = "list", rowTestID, onSelectionChange, onOfferStart, onOfferEnd, onOpen,
   } = props;
+  const isFramed = variant === "framed";
+  // A framed list's items are its sections', in their order; without sections, one with no heading.
+  const sections = isFramed ? sectionsGiven ?? framedSection(itemsGiven!) : undefined;
+  const items = itemsGiven ?? sectionItems(sections!);
+  const focusRing = isFramed ? "list" : focusRingGiven ?? "row";
   const forced = useForced(forceState);
   const isTwoLine = useMemo(() => items.some((i) => i.subtitle), [items]);
   // In a sidebar, a line under any title gives every row the one form, whatever the list is given.
@@ -753,7 +871,8 @@ export const List: FC<ListProps> = props => {
   const m = useMetrics(isSidebarRow ? DEFAULT_SIZE : size);
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
   const isPlain = useMemo(() => isSidebarRow && !items.some((i) => i.avatar || i.icon), [isSidebarRow, items]);
-  const rowHeight = hasDetails ? SIDEBAR_DETAIL_ROW_HEIGHT : isSidebarRow ? SIDEBAR_ROW_HEIGHT
+  const ends = isFramed ? FRAMED_ENDS : ENDS;
+  const rowHeight = isFramed ? FRAMED_ROW : hasDetails ? SIDEBAR_DETAIL_ROW_HEIGHT : isSidebarRow ? SIDEBAR_ROW_HEIGHT
     : rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
   const isOnTitle = isSidebarRow || (accessoryPlacement === "title" && isTwoLine);
   const SubtitleText = hasDetails ? Subject : LineSubtitle;
@@ -762,8 +881,9 @@ export const List: FC<ListProps> = props => {
   const order = useMemo(() => items.map((i) => i.id), [items]);
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const shut = useMemo(() => new Set(isOpenable ? items.filter((i) => !isOpenable(i)).map((i) => i.id) : []), [items, isOpenable]);
   const s = useSelectable({
-    order, disabled, rowHeight, inset: ENDS, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
+    order, disabled, rowHeight, isUneven: isFramed, inset: ends, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();
@@ -782,7 +902,7 @@ export const List: FC<ListProps> = props => {
     keep: s.keep,
     blankPlace: () => {
       const r = s.bodyRef.current ? native.rect(s.bodyRef.current) : undefined;
-      return r ? [r[0] + BLANK_INSET, r[1] + ENDS] : undefined;
+      return r ? [r[0] + BLANK_INSET, r[1] + ends] : undefined;
     },
   });
   const isFocused = (menu ? menu.isFocused : s.focused) || !!editing || !!forced.forceState?.includes("focus") || isPreview;
@@ -790,10 +910,12 @@ export const List: FC<ListProps> = props => {
   const isOnMaterial = useOnMaterial();
   const family = selectionFamily(look, isFocused);
   const drawnOf = useDrawnIcons(ICON_SIZE);
+  // The records hold finished text: in another language they are made again.
+  const { language } = useLocale();
 
-  const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: Rec }>());
-  const records = useMemo<Rec[]>(() => {
-    const next = new Map<string, { item: ListItem; sig: string; rec: Rec }>();
+  const cache = useRef(new Map<string, { item: ListItem; sig: string; rec: ListRecord }>());
+  const records = useMemo<ListRecord[]>(() => {
+    const next = new Map<string, { item: ListItem; sig: string; rec: ListRecord }>();
     const out = items.map((it, i) => {
       const isOn = s.state.selected.has(it.id);
       const sel: Sel = it.isDisabled ? "off" : !isOn ? "rest" : (`${family}${{ one: "1", top: "t", mid: "m", bot: "b" }[runPosition(order, s.state.selected, i)]}` as Sel);
@@ -802,7 +924,8 @@ export const List: FC<ListProps> = props => {
       // open there is no ring but the one on the row it is about.
       const isCursor = s.spot === it.id && !(isOn && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === it.id || undefined;
-      const sig = `${sel}${band}${isCursor ? "c" : ""}${isOutlined ? "o" : ""}`;
+      const cannotOpen = shut.has(it.id) || undefined;
+      const sig = `${language}${sel}${band}${isCursor ? "c" : ""}${cannotOpen ? "n" : ""}${isOutlined ? "o" : ""}`;
       const drawn = it.icon && isDrawnIcon(it.icon) ? it.icon : undefined;
       const drawing = drawn && drawnOf(drawn, false);
       const drawingOnAccent = drawn && isOn && family === "a" ? drawnOf(drawn, true) : undefined;
@@ -813,27 +936,27 @@ export const List: FC<ListProps> = props => {
       }
       const ink = isOn ? rowInk(family) : "none";
       // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
-      const made: Rec = {
+      const made: ListRecord = {
         key: it.id, title: String(it.title), name: it.badge && it.badgeLabel ? `${it.title}, ${it.badgeLabel}` : String(it.title), subtitle: String(it.subtitle ?? ""), hasSubtitle: !!it.subtitle, detail: String(it.detail ?? ""), glyph: it.icon && !isDrawnIcon(it.icon) ? it.icon : null, hasIcon: !!it.icon,
         drawing, drawingOnAccent,
         isIconFilled: !!it.isIconFilled, iconInk: iconInk(it, ink),
         accessory: it.accessory != null ? String(it.accessory) : "", hasAccessory: it.accessory != null && it.accessory !== "",
         avatar: it.avatar ?? "", hasAvatar: !!it.avatar, badge: it.badge ? String(it.badge) : "", hasBadge: !!it.badge,
-        isSelected: isOn, sel, band, isCursor, isOutlined, ink,
+        isSelected: isOn, sel, band, isCursor, isOutlined, cannotOpen, ink,
         // The one the core has, when it says the same: items made anew at each render bring a new object.
-        offer: old && JSON.stringify(old.rec.offer) === JSON.stringify(it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
+        offer: old && isSameOffer(old.rec.offer, it.offer ?? null) ? old.rec.offer : (it.offer ?? null),
       };
       // An app may make its items anew at each render, and a localized title is always a new object.
       // The record holds the finished text: an equal one is the one the core has, and is not sent.
-      const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
+      const rec = old && (Object.keys(made) as (keyof ListRecord)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
       next.set(it.id, { item: it, sig, rec });
       return rec;
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf]);
+  }, [items, order, s.state.selected, s.spot, menu?.isOpen, menu?.outlined, family, look, isAlternating, drawnOf, shut, language]);
 
-  const ends = useSidebarEnds();
+  const sidebarEnds = useSidebarEnds();
   const hasPaneMargin = useContext(PaneMarginContext) && isInSidebar;
   const titleText = { size: m.text, lh: m.line };
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
@@ -849,13 +972,21 @@ export const List: FC<ListProps> = props => {
       return;
     }
     if (was.content !== contentKey) {
-      native.show(list, shown !== undefined ? { row: shown } : "start");
+      // Other content is opened, not scrolled to: at once.
+      native.show(list, shown !== undefined ? { row: shown } : "start", false);
     } else if (shown !== undefined && shown !== was.row) {
       native.show(list, { row: shown });
     }
   }, [shown, contentKey, items.length === 0]);
 
   const hasEmptyContent = items.length === 0 && emptyContent != null && emptyContent !== false;
+  // The template's handlers are captured once: they reach the current props through this.
+  const open = useRef((_key: string) => {});
+  open.current = (key) => {
+    if (!shut.has(key) && !disabled.has(key)) {
+      onOpen?.([key]);
+    }
+  };
   const onKey = (e: KeyDownEvent) => {
     if (menu && e.key === MENU_KEY) {
       menu.openForSelection();
@@ -864,7 +995,7 @@ export const List: FC<ListProps> = props => {
     s.onKey(e);
   };
   // A row, written once for the template and for the one row React draws (`editing`).
-  const drawRow = (r: Rec, v: RowValues, field?: ReactNode) => {
+  const drawRow = (r: ListRecord, v: RowValues, field?: ReactNode) => {
     // Heard by the row's frame as well as by the row, which is passed over when it is disabled.
     const onContextMenu = !menu ? undefined : field ? noMenu : (at: { x: number; y: number }) => menu.onPress(String(r.key), at);
     return (
@@ -883,12 +1014,26 @@ export const List: FC<ListProps> = props => {
               pressSelects
               focusable={false}
               onContextMenu={onContextMenu}
-              onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean }) => {
+              onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
                 // The press that left the field, where the app kept the edit.
-                if (!isEditing.current) {
-                  s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                if (isEditing.current) {
+                  return;
+                }
+                s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                // The second press of a double press opens what the first selected. A third or a
+                // fourth of the same run opens nothing more.
+                if (e?.count === 2 && !e.shift && !e.cmd) {
+                  open.current(String(r.key));
                 }
               }}
+              accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.cannotOpen, onInvoke: () => {
+                // Asked while a title is edited: the draft, the field and the selection stay.
+                if (isEditing.current) {
+                  return;
+                }
+                s.live.current(String(r.key), { shift: false, cmd: false, alt: false });
+                open.current(String(r.key));
+              } }] : undefined}
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {menu && !field ? when(r.isOutlined, <Outline role="none" />) : undefined}
@@ -964,7 +1109,9 @@ export const List: FC<ListProps> = props => {
       ref={s.wrapRef}
       // With a row selected in a look that shows the focus, no ring of the list's own, not even
       // the renderer's default (focus.ts, NO_FOCUS_RING); a cursor row off the selection keeps its.
-      $ring={menu?.isOpen || s.first !== null || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
+      $form={isFramed ? "framed" : "plain"}
+      $ring={isFramed ? undefined : menu?.isOpen || s.first !== null || (s.state.selected.size > 0 && selectionShowsFocus(look)) ? "quiet" : focusRing}
+      style={sections && { h: framedHeight(framedTops(sections)) }}
       className={className}
       role="listbox"
       aria-label={label}
@@ -976,10 +1123,11 @@ export const List: FC<ListProps> = props => {
       forceState={forced.forceState}
       // While a title is edited its field has the keys: a letter typed there selects no row. The controls of an
       // empty list keep theirs: the list would take their Space.
-      // Return is the window's, but while there is a row here for it to choose.
+      // Return is not claimed: the default button's, or, with none, the list's (`onUnusedKey`).
       keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined)
-        : [...(menu ? KEYS_WITH_MENU : SELECTABLE_KEYS), ...(s.first !== null ? ["Enter"] : [])]}
+        : menu ? KEYS_WITH_MENU : SELECTABLE_KEYS}
       onKeyDown={onKey}
+      onUnusedKey={editing || hasEmptyContent ? undefined : s.onUnusedKey}
       // Its own focus or that of what is in it: the field of an edit gives it back without the
       // selection ever changing its color.
       onFocusWithin={s.setFocused}
@@ -988,11 +1136,24 @@ export const List: FC<ListProps> = props => {
         s.arrive(e);
       }}
     >
-      <Body ref={s.bodyRef} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
+      <Body ref={s.bodyRef} $framed={isFramed} $width={hasPaneMargin ? "pane" : "box"} measure role="none">
         {hasEmptyContent ? (
-          <EmptyContent holder={s.wrapRef}>{emptyContent}</EmptyContent>
+          <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}>{emptyContent}</EmptyContent>
         ) : items.length === 0 ? (
-          <EmptyLayout role="none"><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
+          <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}><Empty $material={isOnMaterial} testID={`${testID}-empty`}>{emptyText}</Empty></EmptyContent>
+        ) : isFramed ? (
+          <ListFramedRows
+            sections={sections!}
+            records={records}
+            shownRow={shown}
+            shouldBounce={shouldBounce}
+            listRef={s.listRef}
+            testID={testID}
+            rowTestID={rowTestID ?? testID}
+            onPress={(key, mods) => s.live.current(key, mods)}
+            onOpen={onOpen}
+            onMenu={menu && ((key, at) => menu.onPress(key, at))}
+          />
         ) : (
           <CutNames isEnabled={titleCut === "middle"} testID={testID}>
             <Scroller
@@ -1006,11 +1167,13 @@ export const List: FC<ListProps> = props => {
               $bounce={shouldBounce}
               $fade={isInSidebar}
               $reaching={hasPaneMargin}
-              style={isInSidebar ? ends : undefined}
+              style={isInSidebar ? sidebarEnds : undefined}
               testID={`${testID}-list`}
               onVisibleRange={onEditRange}
+              onOfferStart={onOfferStart}
+              onOfferEnd={onOfferEnd}
               reactRow={editedRow}
-              row={(r) => drawRow(r as unknown as Rec, {
+              row={(r) => drawRow(r as unknown as ListRecord, {
                 sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), iconInk: r.iconInk.is(...ICON_INKS), ink: r.ink.is(...ROW_INKS), isDisabled: r.sel.eq("off"), drawingWindows: r.drawingOnAccent.not().map({ true: "all", false: "inactive" }),
               })}
             />

@@ -14,7 +14,7 @@ if (scene === "service") {
   if (!root || root !== process.env.HOME) throw new Error("Expected a generated Home");
   const fake = await startFakeDisks();
   onClosing(() => { void fake.stop(); });
-  // A card stays connected after eject so Files must check its safe interval.
+  // A card stays connected after eject, and Files must leave it out all the same.
   const attachment = fake.plugIn({ kind: "card", name: "Field Card", volumes: [{ name: "Studio" }, { name: "Archive" }] });
   const opened = await fake.disks.open(attachment + "-p1");
   if (opened.kind !== "opened") throw new Error("Could not prepare the sample volume");
@@ -23,7 +23,7 @@ if (scene === "service") {
     await writeFile(join(directory, "Photos", "Harbor.jpg"), "sample");
   });
   await opened.folder.close();
-  await startFiles(join(root, "user"), await openFilesDb(), undefined, undefined, undefined, undefined, undefined, fake.disks);
+  await startFiles(join(root, "files"), await openFilesDb(), undefined, undefined, undefined, undefined, undefined, fake.disks);
 } else {
   if (scene !== "browse" && scene !== "matching" && scene !== "busy") throw new Error("Expected a generated disk scene");
   const entry = { browse: Browse, matching: Matching, busy: Busy }[scene];

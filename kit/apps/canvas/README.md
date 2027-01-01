@@ -21,7 +21,7 @@ kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `o
 
 1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
 2. copies the workspace (the repository's `package.json` and lock, `kit/` and `apps/`) and the folders you name onto the guest's own disk, under `~/rouge` (the shared folder is about 100 times slower);
-3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
+3. builds what is stale there (`yarn install` when the lock file changed, the fonts, the native module);
 4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
 5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
 
@@ -250,7 +250,7 @@ Timing (measured 2026-12-15, when the canvas had 18 entries of its own): 8 s in 
 
 Tests:
 
-- `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
+- `tools/yarn run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
 - `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
@@ -277,7 +277,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
   - `--painter gpu|cpu|auto`: Metal by default.
   - `--scale auto`: the display's own scale. The renderer has no scale override for a live window on macOS, so other values are refused; snapshots take `--scale N`.
   - `--background`: opens without taking focus.
-- **Where things go:** everything it downloads or builds goes under the main checkout's `build/` (`dev/mac-env.sh`). That covers the Rust toolchain, Cargo's home, the target directory, npm's cache, temporary files and the renderer's pipeline cache. Builds use 4 jobs.
+- **Where things go:** everything it downloads or builds goes under the main checkout's `build/` (`dev/mac-env.sh`). That covers the Rust toolchain, Cargo's home, the target directory, Yarn's cache, temporary files and the renderer's pipeline cache. Builds use 4 jobs.
 - **Timing:** the first build takes about 8 minutes, and a later `open-mac` about 2 s.
 - **Log:** `build/kit-mac/canvas.log`.
 - **Inspect socket:** `build/kit-mac/run/inspect.sock`.
@@ -286,7 +286,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 **What "pure renderer mode" means.** Everything inside the window is drawn by our renderer, as on Linux. The platform supplies only the window, the Metal surface, raw input, the clipboard and the input-method bridge. There are no native views, controls, scroll views or system menus in the window. Each part that macOS would otherwise substitute is set to ours (`PlatformBehaviour` in `crates/core/src/backend.rs`, mapped in `crates/backend-rune/src/platform.rs`):
 
 - **Scrolling:** ours, as on Linux: the glide and the elastic edges are computed from the raw finger deltas with a native Mac list's physics (`kit/docs/backend.md`, "Scrolling physics"). macOS's momentum events are ignored. A mouse-wheel line is AppKit's, 10 points at once.
-- **Text:** Inter and Fira Code from `kit/fonts/`. They are rasterised by the renderer's own rasteriser with the weights it uses on Linux, never CoreText. `KIT_PLATFORM_TEXT=platform` gives the renderer's reproduction of CoreText's smoothing.
+- **Text:** Inter and Commit Mono from `kit/fonts/`. They are rasterised by the renderer's own rasteriser with the weights it uses on Linux, never CoreText. `KIT_PLATFORM_TEXT=platform` gives the renderer's reproduction of CoreText's smoothing.
 - **Menus:** a menu the renderer would open by itself, such as a text field's context menu, is dismissed, as on Linux.
 - **Light and dark:** the canvas's own control (D). The system setting is only the initial value.
 
@@ -297,7 +297,7 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 - **Pointer and trackpad:**
   - Pointer acceleration and the trackpad's raw deltas come from macOS, so the same physics is fed a different input than on Linux.
   - A mouse wheel line is 10 pt on macOS (AppKit's, at once) and 120 pt on Linux (eased).
-- **Font fallback:** glyphs that Inter and Fira Code lack come from the system's fonts (CoreText's list), not fontconfig's, so they differ.
+- **Font fallback:** glyphs that Inter and Commit Mono lack come from the system's fonts (CoreText's list), not fontconfig's, so they differ.
 - **Colour:** the window is colour-managed as sRGB on a wide-gamut display.
 - **Rasterisation:** light text on dark backgrounds comes out slightly brighter at its edges than in the Linux snapshots. Light entries match within one level on average.
 - **Accessibility:** the adapter is macOS's (AccessKit for macOS), not AT-SPI.
@@ -367,9 +367,9 @@ With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-
 
 ## Fonts
 
-Inter (the interface), its companions for Thai and Korean (D232) and Fira Code (code) are committed in `kit/fonts/files/`, with their licence texts. All are under the SIL Open Font License; versions, sources and hashes are in `kit/fonts/README.md`.
+Inter (the interface), its companions for Thai and Korean (D232) and Commit Mono (code) are committed in `kit/fonts/files/`, with their licence texts. All are under the SIL Open Font License; versions, sources and hashes are in `kit/fonts/README.md`.
 
-The launcher (`packages/cli/node/launch.mjs`) passes them to every app through `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` and `KIT_FONT_SCRIPTS`. These are core-level settings (`WindowSpec.fonts`), each a `:`-separated list of font files (the last with each file's script before it, `Hang=…`). Monospace text is shaped with ligatures off by the renderer, so Fira Code needs nothing more.
+The launcher (`packages/cli/node/launch.mjs`) passes them to every app through `KIT_FONT_INTERFACE`, `KIT_FONT_CODE` and `KIT_FONT_SCRIPTS`. These are core-level settings (`WindowSpec.fonts`), each a `:`-separated list of font files (the last with each file's script before it, `Hang=…`). Monospace text is shaped with ligatures off by the renderer, so Commit Mono needs nothing more.
 
 ## Not done
 

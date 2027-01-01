@@ -14,7 +14,7 @@
 // - Who can call: the person's own programs outside a sandbox. The runtime folder is the person's, the
 //   socket has mode 0600, and an app in a sandbox does not see it. Such a program can write the dock's
 //   file as it is. What it gains here is an icon added to the dock, or taken away.
-// - A path is bytes, from Home, with no link on the way and on Home's own file system. It is never
+// - A path is bytes, from Files, with no link on the way and on Files's own file system. It is never
 //   opened: what is asked of the disk is what kind each name on the way is.
 //
 // No path goes to the log: it is the person's.
@@ -27,7 +27,7 @@ import type { KeepOutcome } from "./tables.ts";
 // Types.
 //
 
-/** A folder in the list that is told: a standard folder's word, or a path from Home. */
+/** A folder in the list that is told: a standard folder's word, or a path from Files. */
 export type ToldFolder = { readonly word: string } | { readonly path: FolderPath };
 
 export interface FoldersServiceOptions {
@@ -214,7 +214,7 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
   // Paths.
   //
 
-  /** The path's bytes, a character a byte; undefined for one that is no folder's place inside Home. */
+  /** The path's bytes, a character a byte; undefined for one that is no folder's place inside Files. */
   const pathOf = (given: unknown): string | undefined => {
     if (typeof given !== "string") {
       return undefined;

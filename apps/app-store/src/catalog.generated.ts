@@ -13,8 +13,8 @@ export const CATALOG = [
     "source": "system",
     "id": "com.rougeos.Files",
     "name": "Files",
-    "summary": "Browse folders in Home",
-    "description": "Shows the folders in Home, and filters the one that is open by name.",
+    "summary": "Browse your files",
+    "description": "Shows the folders in your Files folder, and filters the one that is open by name.",
     "license": "GPL-3.0-only",
     "opens": [
       "inode/directory"

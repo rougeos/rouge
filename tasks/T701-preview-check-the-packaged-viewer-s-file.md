@@ -1,11 +1,11 @@
 ---
 id: T701
 title: Preview — Check the packaged viewer’s file access and decoder on the image
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-25T21:20Z
+updated: 2026-12-29T19:09Z
 parent: T103
 ---
 
@@ -25,7 +25,7 @@ Use a disposable test app and generated files if Preview is still in design revi
 - [x] Report whether each route allows writing the selected test file.
   - Confirm an unselected sibling is inaccessible and record any gap between needed and granted access.
   - Leave the general Open policy to T625.
-- [ ] Identify how the confined helper receives the selected image or PDF under the current ceiling.
+- [x] Identify how the confined helper receives the selected image or PDF under the current ceiling.
   - Record missing extension tools and any permissions or architecture choice that would need owner review.
 
 ## Log
@@ -51,3 +51,6 @@ Use a disposable test app and generated files if Preview is still in design revi
   - Probes in three decoder places reached nothing of the account, no bus, no network.
   - Not tested: a document handed over by the portal, Preview itself, PDF, x86_64.
 - 2026-12-25T21:20Z The confined read is now seen on the stock Platform on both architectures (T1017), with the framework's own call and no new permission. Left: PDF, Preview itself, and a document handed over by the portal.
+- 2026-12-29T19:09Z checked: Identify how the confined helper receives the selected image or PDF under the current ceiling.
+- 2026-12-29T19:09Z Closed: how the confined helper gets the file is settled and seen on both processors. PDF goes on in T2646.
+- 2026-12-29T19:09Z done

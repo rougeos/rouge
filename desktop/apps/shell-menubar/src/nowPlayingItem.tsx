@@ -30,8 +30,8 @@ import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { native } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
-import { Pressable } from "@rouge-kit/components";
-import type { BarShape } from "./barShape.ts";
+import { BarItem } from "./barItem.tsx";
+import { BarHeightContext, type BarShape } from "./barShape.ts";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NowPlayingExpanded } from "./nowPlayingExpanded.tsx";
 import { NowPlayingLevels } from "./nowPlayingLevels.tsx";
@@ -142,26 +142,6 @@ const AwayFade = tiwi.view`
   }}
 `;
 
-const Item = tiwi(Pressable)`
-  flex
-  flex-row
-  items-center
-
-  ${{
-    place: {
-      bar: `
-        gap-2
-        h-[22px]
-        px-2
-        rounded-md
-        corner-continuous
-        active:bg-white/12
-      `,
-      housing: `px-2`,
-    },
-  }}
-`;
-
 // What the camera housing covers.
 const Room = tiwi.view``;
 
@@ -198,7 +178,7 @@ const labelOf = (n: NowPlaying): Text =>
 
 export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
   const { shape, nowPlaying, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(isPanelBlocked, isPanelHeld);
+  const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress, onGone } = useNowPlayingHover(isPanelBlocked, isPanelHeld);
   const isShown = nowPlaying !== undefined;
   const isReplaced = overlay !== undefined;
   // The last thing shown, kept while the panel goes back after it has gone.
@@ -218,8 +198,8 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
   const isNewSongShown = useNewSong(nowPlaying, isPanelBlocked || isReplaced, isExpanded) && hasHousing;
 
   // What plays going away with the panel out: the item stays, as it was, until the panel has gone
-  // back into it, then leaves. The pointer's places are forgotten with it, so that what plays next
-  // waits for the pointer to come again.
+  // back into it, then leaves. The pointer's places and a press's wish for the panel are forgotten
+  // with it, so that what plays next waits to be asked again.
   const [isKeptAfter, setKeptAfter] = useState(false);
   const wasExpanded = useRef(isExpanded);
   useEffect(() => {
@@ -227,9 +207,7 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
       setKeptAfter(false);
       return undefined;
     }
-    onItemHover(false);
-    onGapHover(false);
-    onPanelHover(false);
+    onGone();
     if (!wasExpanded.current) {
       return undefined;
     }
@@ -272,7 +250,8 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
     if (isOver) {
       readPlace();
     }
-    onItemHover(isOver);
+    // (The item of what has gone stays a moment: a pointer on it asks for nothing.)
+    onItemHover(isOver && isShown);
   };
   const onItemPress = () => {
     readPlace();
@@ -336,32 +315,33 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} takesPointer testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <Away role="none" spring={isAnimated && !isStill ? NOW_PLAYING_SPRING : undefined} style={away}>
               <AwayFade role="none" $time={isAnimated ? "moving" : "still"} style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
-                <Item
-                  $place={hasHousing ? "housing" : "bar"}
-                  label={labelOf(drawn)}
-                  popup="dialog"
-                  isOpen={isExpanded && !isReplaced}
-                  testID={`${testID}-item`}
-                  style={hasHousing ? { h: height } : undefined}
-                  onPress={onItemPress}
-                >
-                  <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={hasHousing ? art : 16} />
-                  {hasHousing ? (
-                    <Room role="none" style={{ w: housing + 2 * gap }} />
-                  ) : (
-                    <NowPlayingTitle
-                      title={drawn.title}
-                      artist={drawn.artist}
-                      lines="one"
-                      maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8 - (art + 8)}
-                      isDim={!drawn.isPlaying}
-                      testID={`${testID}-text`}
-                    />
-                  )}
-                  <LevelPlace role="none" $dim={!drawn.isPlaying} testID={`${testID}-level`} style={{ w: art }}>
-                    <NowPlayingLevels isPlaying={drawn.isPlaying} isSeen={shown === 1} />
-                  </LevelPlace>
-                </Item>
+                <BarHeightContext.Provider value={height}>
+                  <BarItem
+                    look={hasHousing ? "housing" : "playing"}
+                    label={labelOf(drawn)}
+                    popup="dialog"
+                    isOpen={isExpanded && !isReplaced}
+                    testID={`${testID}-item`}
+                    onPress={onItemPress}
+                  >
+                    <NowPlayingArtwork cover={nowPlayingCover(drawn)} song={drawn} size={hasHousing ? art : 16} />
+                    {hasHousing ? (
+                      <Room role="none" style={{ w: housing + 2 * gap }} />
+                    ) : (
+                      <NowPlayingTitle
+                        title={drawn.title}
+                        artist={drawn.artist}
+                        lines="one"
+                        maxWidth={NOW_PLAYING_ITEM_MAX - 16 - 16 - 8 - (art + 8)}
+                        isDim={!drawn.isPlaying}
+                        testID={`${testID}-text`}
+                      />
+                    )}
+                    <LevelPlace role="none" $dim={!drawn.isPlaying} testID={`${testID}-level`} style={{ w: art }}>
+                      <NowPlayingLevels isPlaying={drawn.isPlaying} isSeen={shown === 1} />
+                    </LevelPlace>
+                  </BarItem>
+                </BarHeightContext.Provider>
               </AwayFade>
             </Away>
           </Place>

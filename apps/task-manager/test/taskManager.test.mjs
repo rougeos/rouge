@@ -61,6 +61,7 @@ async function mount(t, screen) {
   };
   return {
     props,
+    activity: () => tree.root.findByType(Table).parent.props,
     rows: () => list().items,
     update: next => act(() => tree.update(next)),
     select: key => press(key, "row"),
@@ -135,6 +136,67 @@ test("live activity keeps group totals, separate launches, local times and missi
     await act(() => ui.button(id).onPress());
   }
   assert.equal(ui.dialogs().length, 0);
+});
+
+test("groups and copies sort by the displayed tenths, with missing readings last", async t => {
+  const idle = { ...other, cpu: 0, memoryBytes: 20_000_000 };
+  const busy = { cpu: 0.0004, memoryBytes: 20_049_999 };
+  const group = {
+    ...studio, ...busy,
+    launches: [{ ...first, memoryBytes: idle.memoryBytes }, { ...second, ...busy }],
+  };
+  const missing = { app: { id: "away", name: "Away" } };
+  const ui = await mount(t, live([group, missing, idle]));
+  await ui.toggle("studio");
+  const keys = () => ui.rows().map(row => row.key);
+  const tied = ["other", "studio", "studio/one", "studio/two", "away"];
+  assert.deepEqual(keys(), tied);
+  assert.deepEqual(ui.rows().slice(0, 4).map(row => row.c1), Array(4).fill("0.0%"));
+  await act(() => ui.props(Table).onSort({ column: "memory", direction: "descending" }));
+  assert.deepEqual(keys(), tied);
+  await ui.update(live([{ ...group, memoryBytes: 20_050_000 }, missing, idle]));
+  assert.deepEqual(keys(), ["studio", "studio/one", "studio/two", "other", "away"]);
+  await act(() => ui.props(Table).onSort({ column: "cpu", direction: "ascending" }));
+  await ui.update(live([{ ...group, cpu: 0 }, missing, { ...idle, ...busy }]));
+  assert.deepEqual(keys(), tied);
+  // Intl rounds 0.5005 to 50.1%, though multiplying it by 1,000 gives just under 500.5.
+  await ui.update(live([{ ...studio, cpu: 0.5004 }, { ...idle, cpu: 0.5005 }]));
+  assert.deepEqual(ui.rows().filter(row => row.plate).map(row => row.c1), ["50.0%", "50.1%"]);
+});
+
+test("pointer motion briefly holds the order while readings, exits and launches stay live", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ui = await mount(t, live([studio, { ...other, cpu: 0 }]));
+  const move = x => act(() => ui.activity().onPointerMove({ x, y: 60 }));
+  const tick = ms => act(() => { t.mock.timers.tick(ms); });
+  const keys = () => ui.rows().map(row => row.key);
+  await move(40);
+  await tick(300);
+  const high = { ...other, cpu: 3 };
+  await ui.update(live([high, studio]));
+  assert.deepEqual(ui.rows().map(row => row.c1), ["120.0%", "300.0%"]);
+  await move(50);
+  await tick(300);
+  assert.deepEqual(keys(), ["studio", "other"]);
+  await ui.update(live([high, { ...studio, cpu: undefined }]));
+  assert.deepEqual(ui.rows().map(row => row.c1), ["—", "300.0%"]);
+  await tick(500);
+  assert.deepEqual(keys(), ["other", "studio"]);
+  await move(60);
+  await ui.update(live([studio, { ...other, cpu: 0 }]));
+  assert.deepEqual(keys(), ["other", "studio"]);
+  await act(() => ui.activity().onHoverChange(false));
+  assert.deepEqual(keys(), ["studio", "other"]);
+  await move(70);
+  await ui.update(live([high, studio]));
+  await act(() => ui.props(Table).onSort({ column: "name", direction: "ascending" }));
+  assert.deepEqual(keys(), ["other", "studio"]);
+  await act(() => ui.props(Table).onSort({ column: "cpu", direction: "descending" }));
+  await ui.select("studio");
+  await move(80);
+  await ui.update(live([{ ...studio, launches: [second] }]));
+  assert.deepEqual(keys(), ["studio"]);
+  assert.deepEqual(ui.props(Table).selected, []);
 });
 
 test("a replacement with identical readings cannot inherit either selection", async t => {
@@ -224,13 +286,18 @@ async function withActions(t, ...copies) {
   const ui = await mount(t, createElement(TaskManager, {
     isAppWindow: true, actions: { quit, forceQuit }, testID: "taskManager",
   }));
+  const names = staysWithoutWindow => sources.names.read({
+    apps: new Map([["studio", { isSystem: true, isUnlisted: false, staysWithoutWindow }]]),
+    names: new Map([["studio", "Studio"]]), icons: new Map(), isWhole: true,
+  });
   await act(() => {
-    sources.names.read({ names: new Map([["studio", "Studio"]]), icons: new Map() });
+    names(false);
     sources.running.read([{ id: "studio", cpu: 1.2, memory: 20_000_000 }]);
     sources.copies.read({ copies });
   });
   return {
     ...ui, quit, forceQuit,
+    setStaysWithoutWindow: value => act(() => names(value)),
     publish: (...copies) => sources.copies.read({ copies }),
     refresh: (...copies) => act(() => sources.copies.read({ copies })),
     disconnect: () => act(sources.copies.none),
@@ -271,20 +338,315 @@ test("Quit asks once for the selected copy, leaves unsaved work to it and never 
   assert.deepEqual(ui.forced(), []);
 });
 
+test("Quit explains why an app that closes its windows stays listed and can still be stopped", async t => {
+  const ui = await withActions(t, { ...one, isInstalled: true });
+  await ui.setStaysWithoutWindow(true);
+  await ui.select("studio");
+  await ui.press("quit");
+  assert.match(ui.status(), /Asked.*Studio.*close.*windows.*background/);
+  const [[copy], kept] = ui.quit.mock.calls[0].arguments;
+  await act(() => kept(copy, "answering"));
+  assert.match(ui.status(), /background/);
+  await act(() => kept(copy, "notAnswering"));
+  assert.match(ui.status(), /Studio.*not responding.*Force Quit/);
+  ui.quit.mock.mockImplementationOnce(async () => ["noWindow"]);
+  await ui.press("quit");
+  assert.match(ui.status(), /Studio.*no windows to close/);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.deepEqual(ui.forced(), []);
+  await ui.refresh();
+  assert.equal(ui.status(), "");
+});
+
+test("a later installation cannot change what Quit asked the selected copy to do", async t => {
+  const ui = await withActions(t, { ...one, isInstalled: true });
+  await ui.setStaysWithoutWindow(true);
+  await ui.select("studio");
+  const pending = Promise.withResolvers();
+  ui.quit.mock.mockImplementationOnce(() => pending.promise);
+  await ui.press("quit");
+  await ui.setStaysWithoutWindow(false);
+  await act(() => pending.resolve(["asked"]));
+  assert.match(ui.status(), /Studio.*close.*windows.*background/);
+  await ui.refresh({ ...two, isInstalled: true });
+  assert.equal(ui.status(), "");
+});
+
+test("Quit only uses the installed app’s declaration for copies of that installation", async t => {
+  const ui = await withActions(t, { ...one, isInstalled: false }, { ...two, isInstalled: true });
+  await ui.setStaysWithoutWindow(true);
+  await ui.select("studio");
+  await ui.press("quit");
+  assert.match(ui.status(), /Asked.*Studio.*to quit/);
+  await ui.toggle("studio");
+  await ui.select("studio/one");
+  await ui.press("quit");
+  assert.match(ui.status(), /Asked.*Studio.*to quit/);
+  ui.quit.mock.mockImplementationOnce(async () => ["noWindow"]);
+  await ui.press("quit");
+  assert.match(ui.status(), /Couldn’t ask.*Studio.*to quit/);
+  await ui.select("studio/two");
+  await ui.press("quit");
+  assert.match(ui.status(), /Studio.*close.*windows.*background/);
+});
+
+test("a partial Quit stays distinct even when the app normally stays in the background", async t => {
+  const ui = await withActions(t, { ...one, isInstalled: true }, { ...two, isInstalled: true });
+  await ui.setStaysWithoutWindow(true);
+  await ui.select("studio");
+  ui.quit.mock.mockImplementationOnce(async () => ["asked", "noWindow"]);
+  await ui.press("quit");
+  assert.match(ui.status(), /Some processes.*Studio/);
+});
+
+test("a hang reported before Quit returns offers Force Quit until the copy recovers", async t => {
+  const ui = await withActions(t, one);
+  await ui.select("studio");
+  const pending = Promise.withResolvers();
+  ui.quit.mock.mockImplementationOnce(() => pending.promise);
+  await ui.press("quit");
+  const [[copy], kept] = ui.quit.mock.calls[0].arguments;
+  await act(() => kept(copy, "notAnswering"));
+  await act(() => pending.resolve(["asked"]));
+  assert.match(ui.status(), /Studio.*not responding.*Force Quit/);
+  assert.doesNotMatch(ui.status(), /may .*sav/);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.equal(ui.dialogs().length, 0);
+  assert.deepEqual(ui.forced(), []);
+  await act(() => kept(copy, "answering"));
+  assert.match(ui.status(), /Studio.*still open.*saving/);
+  assert.doesNotMatch(ui.status(), /not responding|Force Quit/);
+});
+
+test("a group keeps each copy’s last reply and drops the warning when the hung copy exits", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.press("quit");
+  const [[a, b], kept] = ui.quit.mock.calls[0].arguments;
+  await act(() => kept(a, "notAnswering"));
+  await act(() => kept(b, "answering"));
+  assert.match(ui.status(), /not responding.*Force Quit.*all selected processes/);
+  assert.doesNotMatch(ui.status(), /may .*sav/);
+  await ui.refresh({ ...one, starts: ["sandbox"] }, two);
+  assert.match(ui.status(), /not responding/);
+  await ui.refresh(two);
+  assert.match(ui.status(), /Studio.*still open.*saving/);
+  assert.doesNotMatch(ui.status(), /not responding|Force Quit/);
+  await ui.refresh();
+  assert.equal(ui.status(), "");
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("group Quit keeps the last original copy selected before the desktop replies", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  const pending = Promise.withResolvers();
+  ui.quit.mock.mockImplementationOnce(() => pending.promise);
+  await ui.press("quit");
+  const [[copy], kept] = ui.quit.mock.calls[0].arguments;
+  await ui.refresh(one);
+  assert.deepEqual(ui.props(Table).selected, ["studio"]);
+  assert.deepEqual(ui.enabled(), [false, false]);
+  await act(() => pending.resolve(["asked", "asked"]));
+  await act(() => kept(copy, "notAnswering"));
+  assert.match(ui.status(), /not responding.*Force Quit/);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.deepEqual(ui.forced(), []);
+  await ui.press("force");
+  const warning = ui.props(Dialog);
+  assert.match(String(warning.description), /Studio.*Unsaved work/);
+  assert.doesNotMatch(String(warning.description), /2 processes/);
+  await act(warning.onConfirm);
+  assert.deepEqual(ui.forced(), ["one", "sandbox"]);
+});
+
+test("group Quit tracks departures in stages without picking up a returning launch", async t => {
+  const three = { ...two, start: "three", starts: ["three"] };
+  const ui = await withActions(t, one, two, three);
+  await ui.select("studio");
+  await ui.press("quit");
+  await ui.refresh(three, two);
+  assert.deepEqual(ui.props(Table).selected, ["studio"]);
+  await ui.refresh(two);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  assert.equal(String(ui.button("force").label), "Force Quit Studio…");
+  await ui.refresh(one, two);
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("group Quit never selects a replacement or a launch with new or uncertain units", async t => {
+  const ui = await withActions(t, one, two);
+  for (const next of [{ ...two, start: "new", starts: ["new"] }, { ...two, starts: ["two", "extra"] },
+    { ...two, isLaunchUnsure: true }]) {
+    await ui.select("studio");
+    await ui.press("quit");
+    await ui.refresh(next);
+    assert.deepEqual(ui.props(Table).selected, []);
+    await ui.refresh(two);
+    assert.deepEqual(ui.enabled(), [false, false]);
+    await ui.refresh(one, two);
+  }
+  assert.deepEqual(ui.forced(), []);
+});
+
+// T3067. An app picked while it starts: the desktop learns of its launch, then of its sandbox's unit.
+const young = { ...one, starts: ["one"] };
+
+test("an app picked before its launches are known takes them over when they arrive", async t => {
+  const ui = await withActions(t);
+  await ui.select("studio");
+  assert.deepEqual(ui.enabled(), [false, false]);
+  await ui.refresh(young);
+  assert.deepEqual(ui.props(Table).selected, ["studio"]);
+  assert.deepEqual(ui.enabled(), [true, true]);
+  await ui.refresh(one);
+  assert.deepEqual(ui.props(Table).selected, ["studio"]);
+  assert.equal(ui.status(), "");
+  await ui.press("force");
+  await act(ui.props(Dialog).onConfirm);
+  assert.deepEqual(ui.forced(), ["one", "sandbox"]);
+});
+
+test("a picked launch stays picked as its units grow, and both actions take the newest", async t => {
+  const ui = await withActions(t, young, two);
+  for (const key of ["studio", "studio/one"]) {
+    await ui.toggle("studio");
+    await ui.select(key);
+    await ui.refresh(one, two);
+    assert.deepEqual(ui.props(Table).selected, [key]);
+    assert.equal(ui.status(), "");
+    await ui.press("quit");
+    assert.deepEqual(ui.quit.mock.calls.at(-1).arguments[0][0], { starts: ["one", "sandbox"] });
+    await ui.refresh(young, two);
+    await ui.toggle("studio");
+  }
+});
+
+test("units that grow while Force Quit asks close the question", async t => {
+  const ui = await withActions(t, young);
+  await ui.select("studio");
+  await ui.press("force");
+  const warning = ui.props(Dialog);
+  await ui.refresh(one);
+  assert.equal(ui.dialogs().length, 0);
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.match(ui.status(), /processes changed/);
+  await act(warning.onConfirm);
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("launches that arrive for a pick are refused unless they surely began before it", async t => {
+  const ui = await withActions(t);
+  for (const next of [{ ...young, startedAt: Date.now() + 60_000 }, { ...young, startedAt: undefined }]) {
+    await ui.refresh();
+    await ui.select("studio");
+    await ui.refresh(next);
+    assert.deepEqual(ui.props(Table).selected, []);
+    assert.deepEqual(ui.enabled(), [false, false]);
+    assert.match(ui.status(), /processes changed/);
+  }
+  assert.deepEqual(ui.forced(), []);
+});
+
+test("a run that ended, a copy that came or went and a lost unit let the pick go and say so", async t => {
+  const ui = await withActions(t, one);
+  for (const [before, after] of [
+    [[one], [{ ...one, start: "new", starts: ["new"] }]],
+    [[one], [one, two]],
+    [[one, two], [one]],
+    [[one], [young]],
+    [[young], [{ ...one, starts: ["sandbox"] }]],
+    [[young], [{ ...one, isLaunchUnsure: true }]],
+  ]) {
+    await ui.refresh(...before);
+    await ui.select("studio");
+    await ui.refresh(...after);
+    assert.deepEqual(ui.props(Table).selected, []);
+    assert.deepEqual(ui.enabled(), [false, false]);
+    assert.match(ui.status(), /processes changed/);
+  }
+  await ui.refresh(one, two);
+  await ui.toggle("studio");
+  await ui.select("studio/one");
+  await ui.refresh(two);
+  assert.match(ui.status(), /processes changed/);
+});
+
+test("a pick that ends by the person's own Force Quit is not called changed", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.press("force");
+  await act(ui.props(Dialog).onConfirm);
+  await ui.refresh(two);
+  assert.deepEqual(ui.props(Table).selected, []);
+  assert.equal(ui.status(), "");
+});
+
+test("only the original group selection can follow a Quit request", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.refresh(two);
+  assert.deepEqual(ui.props(Table).selected, []);
+  for (const keys of [[], ["studio"]]) {
+    await ui.refresh(one, two);
+    await ui.select("studio");
+    const pending = Promise.withResolvers();
+    ui.quit.mock.mockImplementationOnce(() => pending.promise);
+    await ui.press("quit");
+    await act(() => ui.props(Table).onSelectionChange(keys));
+    await ui.refresh(two);
+    await act(() => pending.resolve(["asked", "asked"]));
+    assert.deepEqual(ui.props(Table).selected, []);
+    assert.deepEqual(ui.enabled(), [false, false]);
+  }
+});
+
+test("a group shrinking after Quit invalidates an open Force Quit confirmation", async t => {
+  const ui = await withActions(t, one, two);
+  await ui.select("studio");
+  await ui.press("quit");
+  await ui.press("force");
+  const warning = ui.props(Dialog);
+  await ui.refresh(two);
+  assert.equal(ui.dialogs().length, 0);
+  await act(warning.onConfirm);
+  assert.deepEqual(ui.forced(), []);
+  assert.match(ui.status(), /processes changed/);
+});
+
+test("two surviving scopes of a single launch keep separate replies", async t => {
+  const a = { ...one, starts: ["first"] };
+  const b = { ...one, starts: ["second"] };
+  const ui = await withActions(t, a, b);
+  await ui.select("studio");
+  await ui.press("quit");
+  const [[first, second], kept] = ui.quit.mock.calls[0].arguments;
+  await act(() => kept(first, "notAnswering"));
+  await act(() => kept(second, "unknown"));
+  assert.match(ui.status(), /not responding/);
+  await ui.refresh(b);
+  assert.match(ui.status(), /Studio.*still open/);
+  assert.doesNotMatch(ui.status(), /not responding|saving|Force Quit/);
+});
+
 test("a window that stays open after Quit cannot change the status of a later request", async t => {
   const ui = await withActions(t, one);
   await ui.select("studio");
   await ui.press("quit");
   const [copies, kept] = ui.quit.mock.calls[0].arguments;
-  await act(() => kept(copies[0]));
+  await act(() => kept(copies[0], "answering"));
   assert.match(ui.status(), /Studio.*still open.*saving/);
   assert.deepEqual(ui.enabled(), [true, true]);
   await ui.press("quit");
-  await act(() => kept(copies[0]));
+  await act(() => kept(copies[0], "notAnswering"));
   assert.match(ui.status(), /Asked.*Studio/);
   const [next, stillOpen] = ui.quit.mock.calls[1].arguments;
+  await act(() => stillOpen(next[0], "unknown"));
+  assert.match(ui.status(), /Studio.*still open/);
+  assert.doesNotMatch(ui.status(), /may .*sav|not responding|Force Quit/);
   await ui.refresh(two);
-  await act(() => stillOpen(next[0]));
+  await act(() => stillOpen(next[0], "notAnswering"));
   assert.equal(ui.status(), "");
   assert.deepEqual(ui.forced(), []);
 });
@@ -421,4 +783,63 @@ test("a partial Force Quit never removes a running row or retries another unit",
   assert.match(ui.status(), /Couldn’t send.*Studio/);
   assert.deepEqual(ui.forced(), ["one", "sandbox", "two", "two"]);
   assert.equal(ui.quit.mock.callCount(), 0);
+});
+
+test("Find gives the search field the keyboard with its words selected, and is off behind a dialog", async t => {
+  const asked = [];
+  // Whether the field's words are selected is what typing goes by.
+  let isSelected = false;
+  t.mock.method(native, "publishCommands", () => {});
+  t.mock.method(native, "focusFirst", async () => true);
+  t.mock.method(native, "focus", node => asked.push(["focus", node.testID]));
+  t.mock.method(native, "edit", (node, edit) => { isSelected = edit === "selectAll"; asked.push([edit, node.testID]); });
+  let tree;
+  t.after(async () => { await act(() => tree?.unmount()); });
+  const withQuit = activity => createElement(Fakes, {
+    fakes: [fake(useTaskManager, () => ({ activity, isSample: false, onQuit: () => {}, clearRequest: () => {} }))],
+  }, createElement(TaskManager, { isAppWindow: true, testID: "taskManager" }));
+  await act(() => {
+    tree = create(withQuit({ kind: "value", value: [studio, other] }), {
+      createNodeMock: element => element.type === "input" ? { testID: element.props.testID } : null,
+    });
+  });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  const key = async () => {
+    let took;
+    await act(() => { took = registry.key({ key: "f", shift: false, cmd: true, ctrl: registry.platform !== "mac", alt: false, repeat: false }); });
+    return took;
+  };
+  const search = () => tree.root.find(node => node.type === "input" && node.props.testID === "taskManager-search").props;
+  const type = text => act(() => {
+    search().onChangeText(isSelected ? text : search().value + text);
+    isSelected = false;
+  });
+
+  assert.deepEqual(registry.resolveMenuBar().map(menu => String(menu.title)), ["Task Manager", "File", "Edit"]);
+  await type("stu");
+  // From the table, and from the search field itself.
+  for (const [isInField, words] of [[false, "oth"], [true, "orig"]]) {
+    await act(() => registry.setField(isInField ? { can: ["selectAll"], edit: () => {} } : undefined));
+    asked.length = 0;
+    assert.equal(await key(), true);
+    assert.deepEqual(asked, [["focus", "taskManager-search"], ["selectAll", "taskManager-search"]]);
+    await type(words);
+    assert.equal(search().value, words);
+  }
+
+  await act(() => registry.setField(undefined));
+  await type("");
+  const table = tree.root.findByType("tlist").props;
+  const find = node => node.props.role === "row" ? [node] : (node.children ?? []).flatMap(find);
+  await act(() => table.onRowAction("studio", find(table.template)[0].on.press, { count: 1 }));
+  await act(() => tree.root.findAllByType(Button).find(node => node.props.testID === "taskManager-force").props.onPress());
+  assert.equal(tree.root.findAllByType(Dialog).length, 1);
+  asked.length = 0;
+  assert.equal(await key(), false);
+  assert.deepEqual(asked, []);
+  await act(() => tree.root.findByType(Dialog).props.onCancel());
+  assert.equal(await key(), true);
+
+  await act(() => tree.update(withQuit({ kind: "unknown" })));
+  assert.equal(await key(), false);
 });

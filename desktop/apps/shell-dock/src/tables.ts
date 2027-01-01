@@ -15,7 +15,7 @@ export interface KeptRow extends Readonly<Record<string, unknown>> {
 }
 
 /** `dockFolders`: a folder in the dock, its place among them and how it opens. The `id` is a standard
- *  folder's word, whichever path it has, or `path:` and a path from Home, a character a byte: a name that
+ *  folder's word, whichever path it has, or `path:` and a path from Files, a character a byte: a name that
  *  is no text is kept as it is on the disk. */
 export interface FolderRow extends Readonly<Record<string, unknown>> {
   readonly id: string;
@@ -48,10 +48,12 @@ export interface SettingRow extends Readonly<Record<string, unknown>> {
 // Constants.
 //
 
+export const DOCK_SETTINGS: Table = { name: "dockSettings", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "desktop" };
+
 export const DOCK_TABLES: readonly Table[] = [
   { name: "dockApps", columns: "id TEXT PRIMARY KEY, position INTEGER NOT NULL", file: "desktop" },
   { name: "dockFolders", columns: "id TEXT PRIMARY KEY, position INTEGER NOT NULL, view TEXT NOT NULL", file: "desktop" },
-  { name: "dockSettings", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "desktop" },
+  DOCK_SETTINGS,
 ];
 
 /** The apps kept in the dock until the person changes them, in their order. They are in no file until
@@ -119,7 +121,7 @@ export function foldersOf(rows: readonly FolderRow[], settings: readonly Setting
 /** The same as the store has them at this moment: what a query shows comes later. */
 export const foldersNow = (store: Store): readonly KeptFolder[] => foldersOf(store.all<FolderRow>("dockFolders"), store.all<SettingRow>("dockSettings"));
 
-/** Where a kept folder is, from Home, a character a byte: what two of them are compared by. Undefined for a
+/** Where a kept folder is, from Files, a character a byte: what two of them are compared by. Undefined for a
  *  standard folder that is not there, or not known yet. */
 export function placeOf(folder: KeptFolder, standard: StandardFolders | undefined): string | undefined {
   const at = "word" in folder ? standard?.[folder.word] : folder.path;

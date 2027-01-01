@@ -6,7 +6,7 @@
 // So an error is not caught here, unlike in the desktop's program: the framework ends this one on it, and
 // the compositor starts it again.
 import { render } from "@rouge-kit/react";
-import { accounts, keyboardLayouts, network, watch, type Source } from "@rouge-kit/system";
+import { accounts, apps, keyboardLayouts, network, power, watch, type Source } from "@rouge-kit/system";
 import { watchLock, type LockState } from "./lockLine.ts";
 import { LockProgram } from "./lockProgram.tsx";
 
@@ -39,7 +39,13 @@ await Promise.race([
     firstState.then(({ signIn }) => signIn ? undefined : read(accounts.list)),
     firstState.then(({ layouts }) => layouts && read(keyboardLayouts)),
     read(network.connection),
+    // The bar has the battery's charge from the first picture, which the sign-in screen and the desktop that it
+    // hands over to then have alike (T2765).
+    read(power.battery),
   ]),
   new Promise(resolve => setTimeout(resolve, FIRST_READING_MS)),
 ]);
+// The names of the apps are there before an app asks whether it is the person (useAskingName.ts). Nothing
+// waits for them.
+watch(apps.names, () => {});
 render(<LockProgram />);

@@ -74,7 +74,7 @@ RULES = r"""
 import json, os, socket, subprocess, sys
 ours, its = socket.socketpair()
 p = subprocess.Popen(["/usr/libexec/rouge-apps/rouge-apps", "--rules"], stdin=its, stderr=subprocess.PIPE, text=True); its.close()
-ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n", "allowed": []}).encode() + b"\0")
+ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n", "allowed": [], "is_looked": False}).encode() + b"\0")
 rest = b""
 while piece := ours.recv(65536):
     rest += piece
@@ -158,7 +158,7 @@ def gone(unit):
     until = time.time() + 10
     while pid != "0" and os.path.exists(f"/proc/{pid}") and time.time() < until:
         time.sleep(0.01)
-call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":"","allowed":[]}'
+call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":"","allowed":[],"is_looked":false}'
 said, start = {"apps": [], "rules": []}, time.time()
 for _ in range(6):
     gone("rouge-apps.service"); said["apps"].append(ask(apps, call)[:12].decode())
@@ -219,7 +219,7 @@ put $r "[Runtime]\nname=$r\nruntime=$r/$arch/1\nsdk=$r/$arch/1\n\n[Extension $r.
 put $r.Locale "[Runtime]\nname=$r.Locale\n\n[ExtensionOf]\nref=runtime/$r/$arch/1\n" 1 --runtime --files=files
 put org.rouge.Test.Words "[Application]\nname=org.rouge.Test.Words\nruntime=$r/$arch/1\nsdk=$r/$arch/1\ncommand=x\n" stable
 p=org.rouge.Test.Platform/$arch/1 many="" big=$(printf '%070000d' 0)
-for ((i = 0; i < 501; i++)); do many+="~/user/$i;"; done
+for ((i = 0; i < 501; i++)); do many+="~/files/$i;"; done
 put $3 "[Application]\nname=$3\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=$many\n" stable
 put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\nBIG=$big\n" stable
 put $5 "[Application]\nname=$5\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=home;\nsockets=session-bus;\n" stable
@@ -404,6 +404,16 @@ def reader_folder():
     folder = f"{WORK}/reader"
     here = os.path.dirname(os.path.abspath(__file__))
     fg.sh(f"install -Dm644 -t {folder} {here}/*.ts {here}/store-sources.mjs")
+    # The reader's files import the package of localized text, for names that are
+    # shown. Nothing here shows one, so a stand-in takes its place: the package
+    # is TypeScript, which node does not read under node_modules.
+    package = f"{folder}/node_modules/@rouge-kit/intl"
+    fg.sh(f"install -d -m755 {package}")
+    for name, text in (("package.json", '{"name": "@rouge-kit/intl", "type": "module", "exports": "./index.js"}'),
+                       ("index.js", 'export const t = () => { throw new Error("a text is asked of the stand-in"); };')):
+        with open(f"{package}/{name}", "w") as f:
+            f.write(text + "\n")
+        os.chmod(f"{package}/{name}", 0o644)
     return folder
 
 
@@ -529,12 +539,12 @@ def permissions(s, test):
                                       f"{options} python3 -I {WORK}/rules.py {apps['all']}")
     got = {how: s.read(out) for how, out in asked.items()}
     note("shut in like the service, the same program cannot read the rules", "Ok" in (got["open"].get("said") or {}).get("gets", {}) and got["open"].get("root") == 0
-         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"declares": [], "gets": {"Err": "rules-not-readable"}}, asked)
+         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"declares": [], "folders": [], "gets": {"Err": "rules-not-readable"}}, asked)
 
     # A file of the person's that is not one of the rules is closed to it: the
     # app's override, a link out of its folder, is followed by Flatpak's own
     # program and not by the service. And while it waits for a question:
-    out_of = f"/home/{user}/user/as-override"
+    out_of = f"/home/{user}/files/as-override"
     link = f"/home/{user}/config/flatpak/overrides/{apps['all']}"
     fg.as_user(user, f"mkdir -p $(dirname {link}) && printf '[Context]\\nshared=!network;\\n' > {out_of} && ln -s {out_of} {link}")
     followed = fg.as_user(user, f"flatpak info --user --show-permissions {apps['all']}")
@@ -556,7 +566,7 @@ def permissions(s, test):
     # once more with nothing but its filter taken away.
     with open(f"{WORK}/changes.py", "w") as f:
         f.write(CHANGES)
-    drop, target = f"/run/user/{s.uid}/systemd/user/rouge-apps-rules@.service.d", f"/home/{user}/user/to-change"
+    drop, target = f"/run/user/{s.uid}/systemd/user/rouge-apps-rules@.service.d", f"/home/{user}/files/to-change"
     fg.as_user(user, f"mkdir -p {drop}; echo mine > {target}")
     changes, modes = {}, {}
     for how, line in (("its filter", ""), ("no filter", "SystemCallFilter=\\n")):
@@ -604,6 +614,13 @@ def run(user):
 
     at_the_seat(user)
 
+    # The service fetches by itself a catalogue that is missing, and these
+    # checks are about who asked for what. So the connection is said to cost,
+    # which has it fetch nothing unasked, until the jobs, which need the rounds.
+    # The network's service would write over the word.
+    held = fg.sh("systemctl stop rouge-network.socket rouge-network.service && mkdir -p /run/rouge/network && "
+                 "echo '{\"version\":1,\"metered\":true}' > /run/rouge/network/state.json && chmod -R a+rX /run/rouge/network")
+
     # Its socket is the person's alone, and starts it.
     modes = fg.sh(f"stat -c '%U %a %F' {s.folder} {' '.join(s.sockets)}")
     note("the sockets are the person's alone", modes[1].splitlines() == [f"{user} 700 directory"] + [f"{user} 600 socket"] * 5, modes)
@@ -616,20 +633,19 @@ def run(user):
          (before, first, os.listdir(MACHINE)))
     sources = {x["name"]: x for x in first[0].get("sources", [])}
     note("List names the image's sources, Flatport before Flathub", list(sources) == ["flatport", "flathub"]
-         and all(x.get("state") == "on" and x.get("catalogue_missing") == "never-fetched" for x in sources.values()) and first[0].get("shared_disk") == 0, first)
+         and all(x.get("state") == "on" and x.get("catalogue_missing") == "never-fetched" and x.get("catalogue_fetch") == "metered" for x in sources.values())
+         and held[0] == 0 and first[0].get("shared_disk") == 0, (held, first))
 
     # What it sees of the person's: Flatpak's folder, which it may write, and
     # the one that names the open apps.
     pid = s.show("MainPID")
     with open(f"/proc/{pid}/status") as f:
         status = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
-    with open(f"/proc/{pid}/mountinfo") as f:
-        mounts = {x.split()[4]: x.split()[5].split(",") for x in f}
 
     def writable(path):
-        while path not in mounts:
-            path = os.path.dirname(path)
-        return "rw" in mounts[path]
+        """Asked of the path as the service reaches it: its table of mounts also
+        names the ones that lie hidden under its empty /home."""
+        return not os.statvfs(f"/proc/{pid}/root{path}").f_flag & os.ST_RDONLY
     own = [f"{home}/config/flatpak", f"{home}/config/xdg/state/rouge-apps"]
     # Of Flatpak's folder, not the apps, what the session starts of them, or the
     # person's own rules.
@@ -758,8 +774,13 @@ def run(user):
          and len(looks) == 6 and all((a[0].get("parameters") or {}).get("name_missing") == "not-listed" for a in looks)
          and s.show("MainPID") == main and s.show("OOMPolicy") == "continue", (hostile, main, s.show("MainPID"), s.show("Result")))
 
+    fg.sh("rm /run/rouge/network/state.json; systemctl start rouge-network.socket rouge-network.service")
     jobs.changes(s, note, evidence, SOURCE, REPO, WORK, PORT)
 
+    # The steps before removed every app of the account and left folders. With
+    # them deleted nothing is kept (T770): one installed app, as the examples of
+    # List say.
+    fg.as_user(user, f"rm -rf /home/{user}/apps/*")
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
     fg.allow(user, APP)
     listed = s.one("List", keep="list")[0]

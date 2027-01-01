@@ -5,7 +5,8 @@
 #
 # Sixteen jobs per architecture (and on arm64 unit-first, beside the build): the build, then unit, unit-rust, pictures, conformance in two, and the
 # behaviour checks in ten shards (each part declares its shard, packages/components/test/parts/), then a check that the shards ran every
-# behaviour part once (tests/ci/shards.py). arm64 is the reference; x86_64 reports but does not
+# behaviour part once (tests/ci/shards.py). Beside them, two jobs compile the
+# web engine's own program when it changed (T2689). arm64 is the reference; x86_64 reports but does not
 # fail the run until it is proven, and runs on main always but on a kit/ branch only when asked or
 # when the branch touches what differs between architectures (the plan job below; T152), and
 # there only after every arm64 test has passed, unless the head commit asks for it at once with
@@ -21,7 +22,7 @@ on:
     # Everything under kit/ but its prose: docs, READMEs and the canvas's README pictures start
     # no run (a docs-only push needs no [skip ci]). The Tasks app's fixtures are Markdown and are
     # test data, so they count. The npm workspace at the repository's root (T244): its package.json
-    # and lock, and our apps under apps/, their prose aside. Of tools/, only the task tool: the
+    # and lock, the Yarn that reads them, and our apps under apps/, their prose aside. Of tools/, only the task tool: the
     # Tasks app runs it, and the unit-rust job runs its tests. Later patterns win over earlier ones.
     paths:
       - kit/**
@@ -38,7 +39,10 @@ on:
       - '!desktop/system/**/*.md'
       - tools/tasks/fixture/**
       - package.json
-      - package-lock.json
+      - yarn.lock
+      - .yarnrc.yml
+      - .yarn/**
+      - tools/yarn
       - apps/**
       - '!apps/**/*.md'
       - tools/task
@@ -70,9 +74,18 @@ on:
       - os/tests/apps-service-answers/**
       - os/elements/kit/node-host.bst
       - os/tools/desktop-entries-check
+      # The terminal control's engine: what says the tag of the library the build job fetches, and
+      # the elements it is built from (T2721).
+      - os/tools/libghostty-vt-tag
+      - os/elements/rouge/libghostty-vt.bst
+      - os/elements/rouge/zig.bst
+      - os/patches/ghostty/**
+      - os/patches/zig/**
       # The system helper's crate from the base system: who holds a disk (T111).
       - os/who/**
       - '!os/who/**/*.md'
+      # What fetches GTK for the part drag-out (T2800).
+      - desktop/compositor/test/toolkits/fetch.sh
       # The crate from the base that reads the session's bus, for the helper and the portal (T2521).
       - os/bus/**
       - '!os/bus/**/*.md'
@@ -185,6 +198,7 @@ jobs:
           kit/target/addon/kit-system-fake-units
           kit/target/addon/kit-system-fake-power
           kit/target/addon/kit-system-fake-player
+          kit/target/addon/kit-system-fake-artwork
           kit/target/addon/kit-system-fake-status-app
           kit/target/addon/kit-refusing-driver.so
           kit/target/release/vinput
@@ -253,6 +267,8 @@ jobs:
       macos: ${{ steps.plan.outputs.macos }}
       autocorrect: ${{ steps.plan.outputs.autocorrect }}
       debug: ${{ steps.plan.outputs.debug }}
+      engine: ${{ steps.plan.outputs.engine }}
+      reader: ${{ steps.plan.outputs.reader }}
       # The short path (T2287): "true", and the runs whose built files its jobs take.
       apps_only: ${{ steps.built.outputs.apps_only }}
       built_arm64: ${{ steps.built.outputs.arm64 }}
@@ -275,9 +291,9 @@ jobs:
           case "$1" in
             tools/tasks/fixture/*) return 0 ;;
             desktop/system/*.md|desktop/apps/*.md|tools/tasks/*.md|tools/website-shots/*.md|kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md|desktop/portal/*.md|os/who/*.md|os/bus/*.md) return 1 ;;
-            desktop/system/*|desktop/apps/*|tools/tasks/*|tools/website-shots/*|kit/*|package.json|package-lock.json|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
+            desktop/system/*|desktop/apps/*|tools/tasks/*|tools/website-shots/*|kit/*|package.json|yarn.lock|.yarnrc.yml|.yarn/*|tools/yarn|settings-notices.toml|os/files/license-texts/*|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
             .github/workflows/kit-mac-module.yml|.github/actions/kit-mac-checks/*|.github/workflows/kit-macos-27.yml|desktop/compositor/protocols/*.xml|desktop/portal/*|os/services/*/*.varlink|os/services/apps/examples.jsonl|os/services/disks/examples.jsonl|os/services/network/examples.jsonl|\
-            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*|os/bus/*) return 0 ;;
+            os/accounts/*.varlink|os/accounts/examples.jsonl|os/accounts/first-account.jsonl|os/tests/apps-service-answers/*|os/elements/kit/node-host.bst|os/tools/desktop-entries-check|os/who/*|desktop/compositor/test/toolkits/fetch.sh|os/bus/*|os/tools/libghostty-vt-tag|os/elements/rouge/libghostty-vt.bst|os/elements/rouge/zig.bst|os/patches/ghostty/*|os/patches/zig/*) return 0 ;;
           esac
           return 1
         }
@@ -315,7 +331,7 @@ jobs:
           case "$1" in
             kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|\
             kit/tests/ci/renderer.sh|kit/rust-toolchain.toml|kit/Cargo.toml|kit/Cargo.lock|kit/.cargo/*|\
-            package.json|package-lock.json|kit/crates/node-host/build-addon.sh|kit/crates/*/build.rs|\
+            package.json|yarn.lock|.yarnrc.yml|.yarn/*|kit/crates/node-host/build-addon.sh|kit/crates/*/build.rs|\
             .github/workflows/kit.yml) return 0 ;;
           esac
           return 1
@@ -350,6 +366,7 @@ jobs:
             kit/packages/components/test/reader_rows_mac.py|kit/packages/components/test/macrows.swift|kit/packages/components/test/app/focusring.tsx|kit/packages/components/test/app/longLists.tsx|kit/packages/components/test/app/chosenResult.tsx|\
             kit/packages/components/test/edit_menu.py|kit/packages/components/test/app/editMenu.tsx|\
             kit/packages/components/test/first_click.py|kit/packages/components/test/app/firstClick.tsx|\
+            kit/packages/components/test/row_menu_mac.py|kit/packages/components/test/app/rowMenu.tsx|kit/packages/components/src/row-menu.ts|\
             tools/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -363,6 +380,21 @@ jobs:
         debug() { # and the system helper's workspace, which this job's clippy reads (T1374)
           case "$1" in desktop/system/*.rs|desktop/system/*Cargo.toml|desktop/system/Cargo.lock|desktop/system/rust-toolchain.toml|os/who/*.rs|os/who/Cargo.toml|os/bus/*.rs|os/bus/Cargo.toml) return 0 ;; esac
           native "$1"
+        }
+        engine() { # what the web engine's program is compiled from; the job checks it against what rustc read
+          case "$1" in
+            kit/*.md) return 1 ;;
+            kit/crates/web-cef/*|kit/crates/web/*|kit/crates/core/*|kit/design/theme.css|kit/Cargo.toml|kit/Cargo.lock|kit/rust-toolchain.toml|\
+            kit/.cargo/*|kit/tests/ci/engine-check.sh|.github/workflows/kit.yml) return 0 ;;
+          esac
+          return 1
+        }
+        reader() { # Software's catalog reader, and what it is built and run with (T2717)
+          case "$1" in
+            apps/app-store/catalog-reader/*.md) return 1 ;;
+            apps/app-store/catalog-reader/*|kit/rust-toolchain.toml|kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh) return 0 ;;
+          esac
+          return 1
         }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
@@ -395,6 +427,8 @@ jobs:
         decide macos "$ASK_MACOS"
         decide autocorrect "$ASK_AUTOCORRECT"
         decide debug false
+        decide engine false
+        decide reader false
 
     # The short path for a change to our apps (T2287): only the jobs that read apps/
     # (kit/tests/ci/apps-readers), on what a run of main built from the same sources, so nothing is
@@ -527,6 +561,44 @@ jobs:
         path: build/ci-logs
         retention-days: 14
 
+  # Software's catalog reader (apps/app-store/catalog-reader; T2717), a native crate that no other job
+  # builds: its locked release build and its test, on both processor types at once, and either one red
+  # makes the run red (on the short path too). On main always; on a branch when the plan says so (the
+  # crate, the toolchain or the container changed against main; or [reader] in the head commit).
+  catalog-reader-arm64:
+    name: catalog reader (arm64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.reader == 'true') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps: &reader-steps
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Start the Fedora 44 container
+      timeout-minutes: 25
+      run: kit/tests/ci/box.sh start --rust
+    - name: Build and test
+      run: kit/tests/ci/suite.sh catalog-reader
+    - name: Summary
+      if: ${{ !cancelled() }}
+      run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "catalog reader ($RUNNER_ARCH)"
+    - name: Upload logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kit-logs-catalog-reader-${{ runner.arch }}
+        path: build/ci-logs
+        retention-days: 14
+
+  catalog-reader-x86_64:
+    name: catalog reader (x86_64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.reader == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps: *reader-steps
+
   # The native module checked without the release profile (T480): the renderer's verify code is
   # compiled only with debug assertions, which every other job builds without, and a move of the
   # renderer that broke it went unseen. A `cargo check` of kit-node-host, beside the build (it
@@ -558,6 +630,33 @@ jobs:
         name: kit-logs-debug-${{ runner.arch }}
         path: build/ci-logs
         retention-days: 14
+
+  # The web engine's own program compiles (kit/crates/web-cef; T2689), which no other job of this
+  # workflow touches. On the runner itself, with no engine, no container and no cache
+  # (tests/ci/engine-check.sh). Beside everything: it needs no other job and no job needs it. On
+  # main always; on a branch when the plan says so (something the program is compiled from
+  # changed; or [engine] in the head commit). Red on either architecture makes the run red.
+  engine:
+    name: web engine (${{ matrix.arch }})
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.engine == 'true') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { arch: arm64, runner: ubuntu-24.04-arm }
+        - { arch: x86_64, runner: ubuntu-24.04 }
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: The toolchain of kit/rust-toolchain.toml
+      working-directory: kit
+      run: rustup toolchain install || rustup show
+    - name: Compile it
+      run: kit/tests/ci/engine-check.sh
 
   # x86_64's build, at once: on main always, as the arm64 build; on a branch only when its head
   # commit asks with [x86_64-now]. Otherwise a branch's x86_64 build is the next job, after the
@@ -713,7 +812,7 @@ jobs:
     - name: Start the Fedora 44 container
       timeout-minutes: 25
       run: |
-        chmod +x kit/target/release/vinput kit/target/release/kit-web-stand-in kit/target/release/examples/scroll_trace kit/target/addon/kit-system kit/target/addon/rouge-menus kit/target/addon/kit-system-fake-{helper,units,status-app,power,player}
+        chmod +x kit/target/release/vinput kit/target/release/kit-web-stand-in kit/target/release/examples/scroll_trace kit/target/addon/kit-system kit/target/addon/rouge-menus kit/target/addon/kit-system-fake-{helper,units,status-app,artwork,power,player}
         if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-* kit/target/compositor/probe-client; fi
         # A compositor job runs with every test job, on both architectures: a part that needs it
         # fails without it, never UNJUDGED (T437, T990).
@@ -721,6 +820,11 @@ jobs:
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-rust' && '--card --rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
+    - name: The launch checks that need a root of their own, in a box of their own
+      # In the job of the shard that has the part `launches`; the script says which that is (T2800).
+      if: ${{ !cancelled() && startsWith(matrix.suite, 'behaviour-') }}
+      timeout-minutes: 15
+      run: kit/tests/ci/launch-roots.sh ${{ matrix.suite }}
     - name: File operations on btrfs and ext4, and an item's identity after a remount
       # On the runner itself: mounting takes root, which the suites' container does not have. It uses
       # the unit-rust suite's test program, in that container's image.
@@ -983,6 +1087,45 @@ jobs:
     - name: Every part in one shard, every shard passed
       run: python3 kit/tests/ci/shards.py check "$RUNNER_TEMP/shards" "behaviour ($SHARD_ARCH)"
 
+  # The checks that no run of main has judged lately (tests/ci/judged.py, T2600): an UNJUDGED line
+  # leaves a run green, so this names what has been unjudged five runs running. What each run left
+  # unjudged is carried in the Actions cache, which no API call of the shared budget reads or writes;
+  # main's runs add to it, a branch's reads main's. It decides nothing.
+  judged:
+    name: judged
+    needs: [test-arm64, behaviour-arm64, test-x86_64, behaviour-x86_64, test-x86_64-after, behaviour-x86_64-after]
+    if: ${{ !cancelled() && needs.behaviour-arm64.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Get the jobs' logs
+      continue-on-error: true
+      timeout-minutes: 5
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: kit-logs-*
+        path: ${{ runner.temp }}/logs
+    - name: What the last runs of main left unjudged
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/judged/history.json
+        key: kit-judged-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: kit-judged-
+    - name: Name the checks never judged
+      run: |
+        python3 kit/tests/ci/judged.py "$RUNNER_TEMP/logs" build/judged/history.json \
+          ${{ github.ref == 'refs/heads/main' && format('--record {0}', github.run_id) || '' }}
+    - name: Keep it for the next run
+      if: github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/judged/history.json
+        key: kit-judged-${{ github.run_id }}-${{ github.run_attempt }}
+
   # The native module for macOS, compiled as apps/canvas/dev/build-mac compiles it on a Mac
   # (crates/node-host/build-addon.sh: kit/rust-toolchain.toml, the default features, release), so
   # that a change that breaks the macOS build fails here and not when the canvas is next rebuilt.
@@ -1098,6 +1241,12 @@ jobs:
         name: kit-logs-macos-${{ runner.arch }}
         path: build/ci-logs
         retention-days: 14
+    # The web engine's own program, as macOS compiles it (mac.rs; T2689): the job `web engine`'s
+    # script. Last, so that a red one costs no other step of this job.
+    - name: The web engine's program compiles
+      if: ${{ !cancelled() && steps.module.outcome != 'skipped' }}
+      timeout-minutes: 8
+      run: kit/tests/ci/engine-check.sh
 
   # The same checks on macOS 27 (T1034), which has shown faults that macOS 15 does not, for a branch
   # that asks for macOS. It takes the module that the job above built, so one module is judged on both,

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import {
-  apps, current, useSystemValue, type AppCopy, type forceQuit, type quit, type SystemValue,
+  apps, current, useSystemValue, type AppCopy, type forceQuit, type quit, type QuitAnswering, type SystemValue,
 } from "@rouge-kit/system";
 import { useRunningApps, type RunningApp } from "./useRunningApps.ts";
 
@@ -34,8 +34,15 @@ interface QuitTarget {
   readonly isGroup: boolean;
 }
 
-type QuitStatus = "asking" | "forcing" | "asked" | "kept" | "gone" | "noWindow" | "refused"
-  | "unavailable" | "unknown" | "partial" | "changed";
+type QuitStatus = "asking" | "forcing" | "asked" | "askedToClose" | "kept" | "gone" | "noWindow" | "noWindowsToClose" | "refused"
+  | "unavailable" | "unknown" | "partial" | "changed" | "stillOpen" | "notAnswering" | "groupNotAnswering";
+
+interface QuitRequest {
+  readonly target: QuitTarget;
+  readonly status: QuitStatus;
+  readonly staysWithoutWindow?: boolean;
+  readonly kept?: ReadonlyMap<string, QuitAnswering>;
+}
 
 export interface TaskManagerData {
   readonly activity: SystemValue<readonly AppGroup[]>;
@@ -45,10 +52,20 @@ export interface TaskManagerData {
   readonly clearRequest?: () => void;
 }
 
-// Match sets, not order or readings. A new unit must never join a pending confirmation.
-export function sameLaunches(a: readonly Launch[], b: readonly Launch[]) {
-  return a.length === b.length && a.every(copy => b.some(other =>
+// A surviving launch must retain its exact set of live units, in any order.
+export function includesLaunches(group: readonly Launch[], launches: readonly Launch[]) {
+  return launches.every(copy => group.some(other =>
     other.id === copy.id && other.starts.length === copy.starts.length && copy.starts.every(start => other.starts.includes(start))));
+}
+
+export function sameLaunches(a: readonly Launch[], b: readonly Launch[]) {
+  return a.length === b.length && includesLaunches(b, a);
+}
+
+// The same launches, none of which lost a unit. An app's sandbox is told a moment after its launch.
+export function growsFrom(group: readonly Launch[], launches: readonly Launch[]) {
+  return group.length === launches.length && launches.every(copy => group.some(other =>
+    other.id === copy.id && copy.starts.every(start => other.starts.includes(start))));
 }
 
 function launchesOf(group: readonly AppCopy[]) {
@@ -75,7 +92,7 @@ async function send(
   actions: TaskManagerActions,
   launches: readonly Launch[],
   mode: "quit" | "force",
-  onKept: () => void,
+  onKept: (copy: Pick<AppCopy, "starts">, answering: QuitAnswering) => void,
 ): Promise<QuitStatus | undefined> {
   if (mode === "quit") {
     const replies = await actions.quit(launches.map(({ starts }) => ({ starts })), onKept);
@@ -105,7 +122,7 @@ export const useTaskManager = controller(function useTaskManager(actions?: TaskM
   const running = useRunningApps();
   const copies = useSystemValue(apps.copies);
   const isPending = useRef(false);
-  const [request, setRequest] = useState<{ target: QuitTarget; status: QuitStatus }>();
+  const [request, setRequest] = useState<QuitRequest>();
 
   const activity = useMemo<TaskManagerData["activity"]>(() => {
     if (running.activity.kind !== "value" || copies.kind !== "value") {
@@ -158,36 +175,54 @@ export const useTaskManager = controller(function useTaskManager(actions?: TaskM
       setRequest({ target, status: "unavailable" });
       return;
     }
-    const group = launchesOf(latest.value.copies.filter(copy => copy.id === target.app.id));
+    const appCopies = latest.value.copies.filter(copy => copy.id === target.app.id);
+    const group = launchesOf(appCopies);
     const chosen = target.isGroup ? group?.launches : group?.launches.filter(copy => copy.id === target.launches[0].id);
     if (!totals.value.some(row => row.id === target.app.id) || !chosen || !sameLaunches(target.launches, chosen)
       || (!target.isGroup && group?.isLaunchUnsure)) {
       setRequest({ target, status: "changed" });
       return;
     }
+    // Only the current installation's declaration describes it. Keep the
+    // answer from this press even if another version takes its place.
+    const names = mode === "quit" ? current(apps.names) : undefined;
+    const staysWithoutWindow = names?.kind === "value" && names.value.apps.get(target.app.id)?.staysWithoutWindow === true
+      && appCopies.every(copy => (!target.isGroup && copy.start !== target.launches[0].id) || copy.isInstalled === true);
     isPending.current = true;
-    setRequest({ target, status: mode === "quit" ? "asking" : "forcing" });
-    // Kit may report a window still open after the answer, even after
-    // another press for this app. Only change this particular request.
-    let wasKept = false;
-    const onKept = () => {
-      wasKept = true;
-      setRequest(previous => previous?.target === target && previous.status === "asked"
-        ? { target, status: "kept" } : previous);
+    setRequest({ target, status: mode === "quit" ? "asking" : "forcing", staysWithoutWindow });
+    // Kit returns the copy we sent, before or after the initial reply. Its
+    // first unit is unique within this request, even if two scopes share a launch.
+    const onKept = ({ starts }: Pick<AppCopy, "starts">, answering: QuitAnswering) => {
+      setRequest(previous => previous?.target === target
+        ? { ...previous, kept: new Map(previous.kept).set(starts[0], answering) } : previous);
     };
     void send(actions, target.launches, mode, onKept).catch(() => "unknown" as const).then(status => {
       isPending.current = false;
-      setRequest(status && { target, status: wasKept && status === "asked" ? "kept" : status });
+      setRequest(previous => status && { ...previous, target, status });
     });
   };
 
-  const hasExited = request && copies.kind === "value" && !copies.value.copies.some(copy =>
-    request.target.launches.some(launch => launch.id === copy.start));
+  let status = request?.status;
+  if (request && (status === "asked" || status === "partial" || (status === "noWindow" && request.staysWithoutWindow))) {
+    // A sandbox can keep the original launch ID after its launcher exits.
+    const liveStarts = copies.kind === "value"
+      ? new Set(copies.value.copies.flatMap(copy => [copy.start, ...copy.starts])) : undefined;
+    const live = request.target.launches.filter(launch => !liveStarts || launch.starts.some(start => liveStarts.has(start)));
+    const answers = live.map(launch => request.kept?.get(launch.starts[0]));
+    if (answers.includes("notAnswering")) {
+      status = live.length > 1 ? "groupNotAnswering" : "notAnswering";
+    } else if (answers.includes("unknown")) {
+      status = "stillOpen";
+    } else if (status !== "partial" && request.staysWithoutWindow) {
+      status = !live.length ? undefined : status === "noWindow" ? "noWindowsToClose" : "askedToClose";
+    } else if (status === "asked") {
+      status = !live.length ? undefined : answers.includes("answering") ? "kept" : "asked";
+    }
+  }
   return {
     activity,
     isSample: false,
-    request: request && !(hasExited && (request.status === "asked" || request.status === "kept"))
-      ? { name: request.target.app.name, status: request.status } : undefined,
+    request: request && status ? { name: request.target.app.name, status } : undefined,
     onQuit: actions && onQuit,
     clearRequest: () => {
       if (!isPending.current) {

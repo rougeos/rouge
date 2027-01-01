@@ -28,6 +28,8 @@ What the desktop, Settings and the setup of a new computer speak to about networ
 3. A caller that leaves takes its order along if that has not begun. After that it takes nothing back: a join goes on, and the file says how it ends.
 4. Nothing looks for networks by itself for a list: only while somebody has one open (`Look`).
 
+The addresses of the joined network are those that NetworkManager lists for its Wi-Fi port, without those that work on the link alone. It lists deprecated IPv6 addresses and ones still being checked for a double as well, so those are said too. A change of them is written at most once a second.
+
 At every message of NetworkManager's the whole state is read again, so nothing rests on having heard each of them, or on their order. A success is said only by a state that was read after it.
 
 A join:
@@ -36,6 +38,7 @@ A join:
 2. It is tried in memory, and saved once it is joined. A join that fails leaves nothing behind.
 3. A new password for a saved network is tried in a second profile beside the saved one, under the same identifier. Once joined, it takes the saved one's place. Each new password is counted in the profile (`rouge.turn`, in the part that NetworkManager keeps for others): should both ever be saved, the one that is joined is used and stays, or else the one with the higher count.
 4. The reason of a join that ended is NetworkManager's, as it was heard with virtual radios (`os/tests/network-answers-guest.py`).
+5. A join that is under way when the computer goes to sleep ends as `interrupted`, and the service takes it back: NetworkManager (1.58.1) may hear of the sleep just as the join begins, and then goes on with it. Only a saved network that is joined by itself is left to NetworkManager, since ending it would keep it from doing that. One that was joined before the sleep was heard of stays joined.
 
 After `Leave`, NetworkManager stays away from that network, also once Wi-Fi was turned off and on. The service then joins it again, once, when it is near and the computer is on no other.
 
@@ -78,7 +81,7 @@ Both are in one file, `people.json` in the service's folder of the machine area.
 - **Who gets what.** Every call: a program of the person at the screen or of the setup of a new computer while that is at the screen, outside a sandbox; and root. Everyone else: `not_allowed`, someone signed in behind another person or from afar and the sign-in screen included. The desktop cannot be told from that person's other unsandboxed programs ([D183](../../../decisions/D183-an-apps-name-only-restricts.md)).
 - **Who may forget a network.** Whoever saved it first, and an administrator, which is asked of the account service at each call. When it does not answer within 2 s: `not_administrator`. No password is asked, so an administrator's other programs outside a sandbox can forget networks too.
 - **What it keeps of people.** Account numbers, folders' UUIDs and networks' identifiers, in a folder that it alone can enter. No name of a person or a network.
-- **Who can read the file.** Every program outside a sandbox: the name of the network that the computer is on, never the networks near by, which say where the computer is. Those go only to whoever has a list open.
+- **Who can read the file.** Every program outside a sandbox: the name of the network that the computer is on, never the networks near by, which say where the computer is. Those go only to whoever has a list open. The joined Wi-Fi network has the port's addresses there too (T2764), which help to say where the computer is: they are never logged. A Flatpak app does not see the file: of the run folder it can be given only the few names that the [permission ceiling](../../docs/flatpak-ceiling.md) lists. A grant of `host` or `host-root` would reach it, as it reaches every file, and an app with the network can ask the kernel for the addresses itself.
 - **What it reads that others control.**
   - From a caller, one message of at most 4096 bytes within 10 s, into its type. A name of 1 to 32 bytes, a password of 1 to 64, an identifier of letters and digits.
   - From the air, the names of networks: any 32 bytes. Shown without control characters, unseen ones and those that turn the direction of writing. They are never logged and never become a file's name.

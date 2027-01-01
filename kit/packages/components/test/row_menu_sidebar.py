@@ -16,6 +16,7 @@
   reader told of that row, not selected; Down, Return and Space choose it, Up goes to the last row, a
   pointer's press shows no ring; an empty sidebar draws the ring inside its edge (T2560);
 - the menu moves neither the scroll nor the selection, and a cell edited elsewhere ends as usual;
+- in no frame as the menu goes does the selection of an `accent` sidebar lose the focused look (T2863);
 - a sidebar in a ContextMenu with a plain list opens that list as before.
 
 Linux, in the shard's session:
@@ -35,7 +36,7 @@ from driving import click, key, wait_for  # noqa: E402
 from kitapp import App, find, pointer, window_rect  # noqa: E402
 from reading import bounds, focused, in_view, out  # noqa: E402
 from row_menu import (  # noqa: E402
-    MENU, about, apart, choose, closed, dismiss, ground, menu_by_client, none_opens, opened, painted, ringed, secondary, secondary_on,
+    MENU, about, apart, choose, closed, dismiss, ground, kept_focus, menu_by_client, none_opens, opened, painted, ringed, secondary, secondary_on,
 )
 
 BUNDLE = os.path.join(HERE, "app", "dist", "rowMenuSidebar.mjs")
@@ -114,6 +115,14 @@ def nothing_there(a):
     click(a, "sb-off")
     a.inspect.idle(5)
     check("row-menu-sidebar.disabled.a-press-selects-nothing", state(a) == {"selected": "home", "told": ""}, state(a))
+
+
+def leaving(a):
+    """With the `accent` look, the one whose selection shows the focus (T2863)."""
+    a.inspect.act("do-variant")
+    a.inspect.idle(5)
+    click(a, "sb-home")
+    kept_focus(a, "row-menu-sidebar.closing", "sb-home", (("another-row", "sb-projects"), ("selected-row", "sb-home")), (420, 100))
 
 
 def primary(a):
@@ -416,12 +425,12 @@ def main():
         check("row-menu-sidebar.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
     assistive(True)
-    a = App(bundle=BUNDLE, size="460x900", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="460x900", n=0, painter="cpu", cwd=KIT, env={"KIT_WATCH_DRAWN": "sb-home"})
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for part in (client, pressed, nothing_there, primary, away_pointer, away_keys, ring_returns, scrolled, edited, variant, plain, unplaced):
+        for part in (client, pressed, nothing_there, primary, away_pointer, away_keys, ring_returns, scrolled, edited, variant, leaving, plain, unplaced):
             try:
                 part(a)
             except Exception as e:  # noqa: BLE001

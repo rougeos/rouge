@@ -4,14 +4,16 @@
 
 The names and types are in the interface file, [`os/services/apps/com.rougeos.Apps.varlink`](../services/apps/com.rougeos.Apps.varlink), and the service's tests hold its code to it. This page explains them.
 
-Four calls change nothing for an app:
+These calls change nothing for an app:
 
 | Call | What it answers | Uses the network |
 | --- | --- | --- |
 | `List()` | the apps installed, and the sources | no |
+| `Read(id)` | one of them, or one removed with its data kept | no |
 | `Look(id, source)` | one app of a source, as it would be installed now | yes |
 | `Access(id)` | what an installed app gets here now, and what it asks for and is refused | no |
 | `About(id)` | who an installed app is from: what the question at its first start says of it | no |
+| `Links(scheme)` | which installed apps declare a kind of link of their own | no |
 | `Refresh(source)` | fetches the source's catalogue, and says how far it is | yes |
 
 The others change one, or are about those that do. They are in [Installing, updating, removing](#installing-updating-removing) and [Updates by themselves](#updates-by-themselves):
@@ -46,7 +48,7 @@ From a terminal of a development image:
 varlinkctl call "unix:$XDG_RUNTIME_DIR/rouge-apps/apps" com.rougeos.Apps.List '{}'
 ```
 
-**Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. One is not: Software ([below](#software-in-its-sandbox)).
+**Who may call:** programs of the person that run outside a sandbox. A sandboxed app does not see the socket, and is refused if it reaches it. One is not refused: Software ([below](#software-in-its-sandbox)).
 
 **Limits**
 
@@ -147,7 +149,21 @@ For an app with `in_image: true`, `update` is true only when the source has some
 
 **`version`, `commit` and `date` are the installed build's**, the one that the next start uses. An app that was open during an update goes on with the build it was started with, and that one is in `open`. To see whether two builds are the same, compare `commit`, never `version`.
 
-**`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it is made of the number and the birth time of the app's folder, so it changes without a reinstall when an account is restored or copied to another disk. The answer is then `Changed`: read `List` again.
+**`installation`** is made at the install, stays through updates, and is another one after a reinstall. An app that was installed from a terminal has one too. Give it back to `Update` and `Remove` as it is, and do not keep it: it can change without a reinstall when an account is restored or copied to another disk, and changes once when the record of an app that was there before records is made. The answer is then `Changed`: read `List` again. It is in the app's record, `~/apps/<id>/app.toml`.
+
+**`kept`** beside `apps` has the apps that were removed and whose data is kept: `id`, `name`, `icon` (the path of the file kept in the app's folder), `removed`, `has_data`, `running` (a build of it is still open; `false` counts only with `open_mark`), and `branches`, each with its `branch`, `source` and `installation` as they were. An app that is installed again is in `apps` and not here. An app that was uninstalled without the service (the `flatpak` command) comes into the list at the service's next start. At most 200 are given; `kept_left_out` says how many more there are, and `Read` answers about each.
+
+**`has_data`**, of an installed and of a kept app, is about its folder `~/apps/<id>` alone:
+
+- `yes`: something is in it besides the record, the kept picture, `cache`, `tmp`, folders with no file beneath them, and the empty folders `apps`, `config` and `files` in the app's home. An empty folder of its own in that home counts.
+- `no`: nothing of that, or there is no folder.
+- `not-known`: it could not be read, the folder is a link, the walk came to its end (2,000 entries an app, 32 folders deep, 2 seconds for one answer), or `rouge-apps-place` was busy putting an app in place. Never take it for `no`.
+
+No link is followed. The service does not see `~/apps`; it asks `rouge-apps-place`, which reads names and kinds only.
+
+**`Read(id)`** reads one app now: `app`, as in `List`, when it is installed, or `kept` when it was removed and its data is kept. `UnknownApp` when it is neither, also once a kept app's folder is deleted. It says how whole its reading was with `List`'s own words: `image_apps`, `kept_apps`, and `open_mark` (or `open_mark_missing`: `running` false then says nothing). With `image_apps` or `kept_apps` `not-known`, an app in neither gives `Failed`, not `UnknownApp`.
+
+**`kept_apps`**, of `List` and `Read`, is `not-known` when the index of the records could not be read or is not one: `kept` is then empty, and an `installation` may differ from the record's. A new account, which has none yet, is `known`. A wrong index is made again from the records at the service's next start; one that could not be read is left as it is, and no record is written meanwhile.
 
 Only Flatpak apps are listed. Files, Settings and the other parts of the desktop are not.
 
@@ -189,7 +205,24 @@ An app that is installed stays with its own source, wherever that is in the list
 | `catalogue.source_mark` | the `mark` of the source that supplied it. The catalogue is this source's only if this is there and equals `mark`. Missing: `not-known` |
 | `mark` | which source this is, under this name. Missing: `not-known`, also for one whose keys the image changed, until the sign-in has put that right |
 
-`catalogue_missing` is `never-fetched`: this is the first run, call `Refresh`.
+`catalogue_missing` is `never-fetched`: there is no catalogue here yet.
+
+### A catalogue is fetched without being asked for
+
+Nobody has to call `Refresh` for a catalogue to come. When `List` is called and a source that is on has none that is its own, or one older than a day, the service starts a fetch of it and answers at once with what is there. The same is looked at every ten minutes while the service runs and the updates are on. With the updates off nothing is fetched behind the person's back: a catalogue comes when they open a program that calls `List`. `Watch` says another `sources_mark` when the word below changes, and when the catalogue is there.
+
+`catalogue_fetch` says why a catalogue is missing or old, and is there only while there is something to say:
+
+| `catalogue_fetch` | | Say |
+| --- | --- | --- |
+| `fetching` | it is being fetched now, or waits for its turn | that it is loading |
+| `offline` | the computer has no network, or the fetch found none | that, and show what is there |
+| `failed` | the last fetch did not work. It is left alone for five minutes, then the next `List` tries again | "try again later" |
+| `metered` | the connection costs, so nothing is fetched unasked. `Refresh` fetches it all the same | that, with a button that calls `Refresh` |
+
+With no `catalogue_fetch` and `catalogue_missing`, call `List` again. Nothing is tried again within five minutes of the last attempt, however that ended, unless a program of the person's calls `Refresh`: from Software, a `Refresh` in that time is answered `done` with `changed: false` after one that worked, and with the failure after one that did not, `Offline` too. A fetch of the service's own that waited for its turn looks at the network again before it asks.
+
+**Call `Refresh` only when the person asks for it**, with a button. One that nobody pressed can fetch over a connection that costs, as `Refresh` counts as the person's word. `List` starts every fetch that costs nothing by itself, and says `metered` where one would cost. A catalogue that is missing or another source's can come with no `catalogue_fetch`: for up to five minutes after a fetch that worked, when the source was changed since. Then call `List` again: at the next word of `Watch`, when your window comes to the front, and once after five minutes.
 
 ### Results that are kept
 
@@ -203,7 +236,7 @@ A store that keeps what it read, from one start to the next, has to know without
 
 **When the image changes the keys of a source, its `mark` stays and its catalogue goes**, until the next `Refresh`. So show a copy of your own only while `List` names a catalogue with the `mark` that your copy is of. That its `source_mark` was this source's is not enough.
 
-**Is the catalogue this source's?** Only when `catalogue.source_mark` is there and equals the source's `mark`. Else show nothing from it, and `Refresh`: after an address was changed, what is there is still the old address's until a `Refresh` works.
+**Is the catalogue this source's?** Only when `catalogue.source_mark` is there and equals the source's `mark`. Else show nothing from it, and call `List` again (above): after an address was changed, what is there is still the old address's until a fetch works.
 
 - The service notes the source at each `Refresh` that works, also one that finds nothing new, and only if the source's `mark` was the same before and after the fetch. A `Refresh` that fails changes nothing.
 - It is `not-known` for a catalogue that something else fetched (the `flatpak` command), one from before the service noted this, and when its note cannot be read. The next `Refresh` that works puts it right.
@@ -245,13 +278,35 @@ A refresh replaces the folder whole. Read it again after a `Refresh` that says `
 
 ## Software in its sandbox
 
-Software is an app of this image and runs in a sandbox as every app does (T516). It reaches this one socket and may call what only reads the machine: `List`, `Watch`, `Text` and `Art`. Any other call gives it `NotAllowed`, as every call does to every other sandboxed app.
+Software is an app of this image and runs in a sandbox as every app does (T516). It reaches this one socket. The system asks the person nothing at an install, an update or a removal: what is asked is that the request comes from the image's own Software (D410).
+
+| Software may call | and not |
+| --- | --- |
+| `List`, `Watch`, `Text`, `Art` | `Read`, `About`: it does not use them |
+| `Look`, `Access`, `Refresh` | `Links`: it judges no link |
+| `Install`, `Update`, `UpdateAll`, `Remove`, `Cancel` | `Settings`, `SetUpdates`: it has no such switch (`Watch` says `updates`), and one taken over could turn updates off |
+
+A call that it may not make gives it `NotAllowed`, as every call does to every other sandboxed app.
+
+**What it gets less of than the person's programs**
+
+- **`Access` says nothing of the person's answers.** `access` is what the app gets before any of them, and `first_start` is missing with `not-for-you`: what belongs to a word in `asks` stands in `refused` whether or not the person has allowed it. So a taken-over Software does not learn what the person allowed their other apps. Its `folders` carry no `missing`, so it does not learn which folders the person has either.
+- **`Cancel` is for jobs that it asked for**, and the parts of its `UpdateAll`. A job of the person's other programs, or of the service's own, is `NotAllowed`, also when Software's call joined it. A job of Software's that a program of the person's asks for too becomes the person's: Software cancels it no more, and what is bounded here no longer holds for it.
+- **The person's own programs go first.** Their waiting jobs run before Software's, and Software's before the service's own updates. An update of the service's own that is downloading is put aside for a job of Software's, since a person pressed the button, but the same one only once in ten minutes.
+- **Ten of its jobs** may not have ended at once: `Busy`. The rest of the line is for the person's programs.
+- **Its installs and updates leave 2 GiB free** on the account's disk: beside that, what is to be fetched has to fit. Else the job fails with `NoRoom`, at its start or as soon as it shows while it downloads, and what was fetched for it is cleaned up as after a cancel. A removal needs no room.
+
+**What a Software taken over can do**, and this is accepted (D410): install apps of the image's sources, update and remove apps, without a question. A removal keeps the app's data, and an app that is opened for the first time asks as every app does. Each job is a line in the journal, with who asked: `rouge-apps: job …: install org.example.App from flathub, asked by Software`.
 
 - **Which app that is** stands in the image: the id in `/usr/share/rouge/flatpak/software`. It has to be one of the ids that are [kept for the image's own apps](apps.md), so that no app from a source can have it. When either file cannot be read, no sandboxed app is answered.
 - **The app asks for the socket** in its metadata, `xdg-run/rouge-apps/apps:ro`, and the image grants it to that id and gives it in an override of the app's own, without which the override for every app would take it away. That override gives it nothing of the person's folder ([flatpak-ceiling.md](flatpak-ceiling.md)).
-- **It is judged when it connects**, for as long as that connection lasts.
+- **It is judged when it connects**, for as long as that connection lasts. All of these hold, or it is `NotAllowed`:
+  - its account is the one whose service this is;
+  - its scope and its mounts both say sandbox, and the scope has Software's id (`rouge_peer`);
+  - the id is the one in the image's file, and is kept for the image's apps, so that Flatpak starts it from the image alone;
+  - what is mounted at and under `/app` and `/usr` in its sandbox is the files of that app, of a runtime or of an extension in the image's own installation, but for what Flatpak itself puts there: the computer's time zones and the empty folder for the graphics drivers. So a developer's build under this name, and a copy from any other place, are refused even where Flatpak's rule did not stop them. The image is signed, and with it what is in that installation.
 - **It has eight calls at once at most**, of which two may be a `Watch`, one a `Text` and three an `Art`, and one more an `Art` for a single picture. One too many gets `Busy`. The person's own programs have places of their own for each of these. The limit of it: the service takes one of its sixteen connections before it knows who calls, so a Software that connects without end could make the others wait, or be refused, for moments; its eight are held apart from theirs once it is known. A caller that stops reading a `Watch` keeps its own place, and only that one. One program of the person's can take all sixteen: it is the person.
-- `List` gives it the same as anyone. The `path` in it leads to a folder that it cannot open: it uses the next two calls.
+- `List` gives it the same as anyone. The `path` in it leads to a folder that it cannot open: it uses `Text` and `Art`.
 
 ## Text(source, source_mark, catalogue_mark)
 
@@ -264,7 +319,7 @@ The catalogue's `appstream.xml.gz` as it is, in parts. It reads only what is on 
 ← {"parameters": {"end": "done"}}
 ```
 
-- **The marks** are the `mark` of the source and that of its catalogue, from one `List`. The catalogue's `source_mark` has to equal the first. While one of the three is missing there is nothing to ask for: `Refresh` first.
+- **The marks** are the `mark` of the source and that of its catalogue, from one `List`. The catalogue's `source_mark` has to equal the first. While one of the three is missing there is nothing to ask for: call `List` again, which starts the fetch or says why there is none.
 - **A part** is at most 512 KiB of the file, in base64. The whole is at most 16 MiB, and `size` says how long it is.
 - **Only `end: done` makes it a text.** It says that all of the file came and that the catalogue was this one from the first part to the last.
 
@@ -401,7 +456,7 @@ For an app that is installed: what the copy that runs gets here now, with what w
 - An app that was removed and installed again is another install, with its old data or without.
 - It is false once they were asked, or once the app was opened with nothing to ask. On an image that asks about nothing it is always false.
 - It does not say whether the app declares any of the words: `asks` does. One that declares none has no switches to replace.
-- When the answers cannot be read, `first_start_missing` is `answers-not-readable`. It does not depend on `access`: either can be there without the other.
+- When the answers cannot be read, `first_start_missing` is `answers-not-readable`. It does not depend on `access`: either can be there without the other. For Software it is `not-for-you`: it is not told ([below](#software-in-its-sandbox)).
 
 **`asks`** has the words of the image's list ([os/services/answers/words](../services/answers/words)) that the app declares, in the list's order: what its first question is about, and what has a switch.
 
@@ -439,10 +494,10 @@ Who an installed app is from. `rouge-permissions` asks it for the question at a 
 
 ### `reasons`
 
-Why the app wants what it wants, in its own words (D450): the section `[X-Rouge-Permissions]` of its package's metadata, which Flatpak elsewhere passes over.
+Why the app wants what it wants, in its own words (D450): the section `[X-Sandbox-Permissions]` of its package's metadata, which Flatpak elsewhere passes over.
 
 ```ini
-[X-Rouge-Permissions]
+[X-Sandbox-Permissions]
 microphone=To join calls
 microphone[fr]=Pour participer aux appels
 ```
@@ -458,6 +513,65 @@ microphone[fr]=Pour participer aux appels
 - **It says nothing of what the app asks for:** a word that is not here may still be asked about. `asks` in `Access` has those.
 - **Nobody has checked it.** Never show it as the system's words.
 
+## Links(scheme)
+
+An app can have a kind of link of its own, such as `example://` ([D473](../../decisions/D473-a-browser-may-lead-back-into-an-app.md)). `Links` says which installed apps declare one. It reads only the machine.
+
+```
+→ {"method": "com.rougeos.Apps.Links", "parameters": {"scheme": "example"}}
+```
+
+`scheme` is in small letters, without the colon: a letter, then letters, digits, `+`, `-` or `.`, 2 to 255 in all. Anything else is `BadRequest`.
+
+| Field | What it is |
+| --- | --- |
+| `scheme` | as asked |
+| `kind` | `app`, or `system`: the kind is the system's own, and `apps` is empty whatever an app declares |
+| `apps` | each installed app that declares it, once; the account's copy before the system's. By `id`, at most 50: a 51st is not named |
+
+Of each app:
+
+| Field | What it is |
+| --- | --- |
+| `id`, `name`, `source`, `place` | as in `List`; `name_missing` is `not-given` |
+| `installation` | as in `List`: this install, so that a kept choice does not pass to another one; `installation_missing` is `not-recorded`, always so for a copy that comes with the system |
+| `entries` | the app's desktop entries that declare the kind, without `.desktop`: the one named as the app first, the others in order |
+
+An app declares a kind with `MimeType=x-scheme-handler/SCHEME` in an application's desktop entry, not `Hidden`, that its installed build exports and that is named for the app. What an app says while it runs counts for nothing.
+
+**An entry is named only when a search by its name ends at this app's own file.** The portal's front end starts an entry by its name alone, and two apps whose ids begin alike (`org.example.Chat`, `org.example.Chat.Wallet`) can export one name: the one installed or updated last has it, and the account's exports come before the system's. So an app whose entry another would be started for is not named for it, and an app with no entry left is not in the answer. The search is GLib's, through the applications folders of the session's `XDG_DATA_DIRS`. The person's own `applications` folder, which GLib searches before them, is not looked at: it is no installed app's, and no sandboxed app can write there (integrity F16).
+
+No app can make the answer too long for the others: of one app at most 1024 names are looked at and 64 entries read, each the name of a file (letters, digits, `.`, `_` and `-`, at most 247 of them with `.desktop` taken off); `name` is at most 200 characters, `id` and `source` at most 255; and with 50 apps at their largest the answer is under the 1 MiB that every answer keeps to. Where an installed app or an entry cannot be read, but for one that is not there, the whole call is `Failed`: an app that declares the kind is never left out silently.
+
+The system's own kinds are the web's (`http`, `https`); mail, telephone and the other common kinds, which are not decided (D473); files, a page's own content and parts of the system (`file`, `javascript`, `data`, `blob`, `about` and the like); `rouge`, and every name that starts with `rouge-`, `rouge+`, `rouge.` or `com.rougeos.`. The whole list is in [`links.rs`](../services/apps/src/links.rs), and the portal's front end refuses the same ones.
+
+Three answers, as the service writes them:
+
+```jsonl
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"example"}},"answer":{"parameters":{"scheme":"example","kind":"app","apps":[{"id":"org.example.Chat","name":"Chat","source":"flathub","place":"account","installation":"1f-2","entries":["org.example.Chat"]}]}}}
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"example"}},"answer":{"parameters":{"scheme":"example","kind":"app","apps":[{"id":"org.example.Chat","name":"Chat","source":"flathub","place":"account","installation":"1f-2","entries":["org.example.Chat"]},{"id":"org.example.Other","name":"Other","source":"flathub","place":"image","installation_missing":"not-recorded","entries":["org.example.Other.links"]}]}}}
+{"request":{"method":"com.rougeos.Apps.Links","parameters":{"scheme":"mailto"}},"answer":{"parameters":{"scheme":"mailto","kind":"system","apps":[]}}}
+```
+
+### For the desktop's half
+
+The portal's front end (our patch, `os/patches/xdg-desktop-portal`) takes a link of a sandboxed app that is a web link or of an app's own kind, and asks the desktop's backend each time, before anything starts. Every other kind, a file and a folder are `NotAllowed` at once. A link that is found wrong once the request exists (an address that is none) ends it with response `2`.
+
+- **The call:** `org.freedesktop.impl.portal.AppChooser.ChooseApplication(handle, app_id, parent_window, choices, options)`. `app_id` is who asks. `options.content_type` is `x-scheme-handler/SCHEME`, `options.uri` the link. `choices` are desktop entries without `.desktop`.
+- **The answer:** `(0, {choice, activation_token})` starts `choice` with the link. `(1, {})` ends the request and nothing opens. That is what the desktop answers for an app's own kind until T2596 is built.
+- **`0` to the asker means handed to the start**, not that the app runs.
+
+For a link of an app's own kind the desktop does this, in this order, and hands over nothing on `kind: system` (not an app's link at all), on any error and on no answer. A web link never goes to `Links`.
+
+1. **The content type** is `x-scheme-handler/` and the scheme of `options.uri`.
+2. **The asker is a browser** (D473): the system's own, or an app the person chose for web links. The image has no browser of its own today (nothing in it declares `http` or `https`), so there is no `app_id` to know one by, and only a chosen app counts. An empty `app_id` is a program in no sandbox, which can start any app by itself.
+3. **The person pressed just now** (D473).
+4. **Ask `Links`**, anew for each request. Only an entry in the `entries` of an app that it names may get the link: the one named as the app, else the first. `choices` says nothing about that: it is what GLib finds, the person's own files included, and an entry of `Links` that is missing from a crowded `choices` is answered all the same, since the front end starts any entry it can find. Ignore `options.last_choice` and `UpdateChoices` too.
+5. **The choice:** with two apps or more, hand over nothing before the person has chosen one. A choice is kept by kind, with the app's `id`, `source` and `installation`; for a copy that comes with the system, with `place` `image` in place of an installation. It is the same for every browser, and an app that comes later does not change it (D473). Use it only where `Links` names an app with all of these; else ask, "Open Example?". The answers service keeps the choice (`SaveLink`, `ReadLink`, `ForgetLink` and `ListLinks` of [com.rougeos.Answers.varlink](../services/answers/com.rougeos.Answers.varlink)).
+6. **Right before the answer, ask `Links` again**, since the question can stand for long, and hand over only if it still names the entry, with the same `id`, `source` and `installation`.
+
+`SchemeSupported` of the portal says yes for `http` and `https` alone, and for them when something is there to open the web.
+
 ## Permissions
 
 `permissions` in `Look` and `access` in `Access` are the same type. This app asks for the network, a window and every device, and gets only the graphics card of the last:
@@ -468,7 +582,7 @@ microphone[fr]=Pour participer aux appels
     {"what": {"kind": "share", "name": "network"}, "from": "app", "asked": true},
     {"what": {"kind": "socket", "name": "wayland"}, "from": "app", "asked": true},
     {"what": {"kind": "device", "name": "dri"}, "from": "app", "asked": true},
-    {"what": {"kind": "folder", "name": "~/user", "level": "write"}, "from": "image", "asked": false}
+    {"what": {"kind": "folder", "name": "~/files", "level": "write"}, "from": "image", "asked": false}
   ],
   "refused": [
     {"what": {"kind": "device", "name": "all"}, "part": [{"kind": "device", "name": "dri"}]}
@@ -480,7 +594,7 @@ microphone[fr]=Pour participer aux appels
 - **`from`** says why it has it: `app` (it asks for it), `image` (the system gives it to every app) or `account` (a setting of this account).
 - **`asked`** is false for something the app did not ask for. The app asks for nothing at all when `refused` is empty and nothing in `gets` is asked.
 - **`refused`** is each thing as the app asks for it. `part` is what it gets of it all the same, also in `gets`. An empty `part` is "nothing of it".
-  - It is what the app has now. While its first start is still to come, what belongs to a word in `asks` is in here too: for `files` that is `home`, `host`, `~/user` and the person's other folders. Do not show that as refused, but as what the person will be asked.
+  - It is what the app has now. While its first start is still to come, what belongs to a word in `asks` is in here too: for `files` that is `home`, `host`, `~/files` and the person's other folders. Do not show that as refused, but as what the person will be asked. A disk that an app names is refused whatever the person answers, and a build that names nothing else of theirs has no `files` in `asks`.
 - `what` has a `kind`, a `name`, for some kinds a `level`, and sometimes `only_if`. The interface file lists them. Names are Flatpak's: show one you do not know as it is.
 
 Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](../tests/flatpak-would-get/README.md). The image test holds the service to them. Whole answers of every call, its errors too, are in [`os/tests/apps-service-answers/`](../tests/apps-service-answers/README.md); the image test compares the names and types of their fields.
@@ -496,6 +610,8 @@ Whole examples, for tests: the `.json` files in [`os/tests/flatpak-would-get/`](
 | `answers-not-readable` | `Access` only: what the person allowed this app cannot be read. It is the computer's fault too. Until it can be read, the app starts without what it was allowed |
 
 The lists are whole or not there, never shortened.
+
+**Which folders.** Where the word `files` is about some of the person's folders and not all of them, `Look` and `Access` have `folders`: the list that the first start asks and a yes gives, worked out by the same function of Flatpak's (patch 0023), never by this service. Left out: all of them, or it cannot be told. In `Access` for a program of the person's, a folder that is not there for a start to give says `missing`; `Look` never looks.
 
 ## Refresh(source)
 
@@ -775,4 +891,4 @@ for await (const now of callApps("Refresh", { source: "flathub" }, true)) {
 ## What comes next
 
 - Erasing the data that a removed app left, and a list of such data (T516, stage D).
-- The rest of the calls for Software in its sandbox, with the desktop asking the person (T516).
+- A download that is checked again when it is taken over (T1241): [the plan](apps-download.md).

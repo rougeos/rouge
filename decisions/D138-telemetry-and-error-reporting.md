@@ -6,16 +6,16 @@ date: 2026-12-14
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D576]
 specs:
   - specs/00-vision.md
 ---
 
 # D138: Rouge will have telemetry and error reporting
 
-Rouge will include a telemetry and error reporting system, so that errors that happen on users' machines reach the project and can be fixed. It is a requirement for later; nothing about how it works is decided.
+Rouge will include a telemetry and error reporting system, so that errors that happen on users' machines reach the project and can be fixed. The original decision left how it works open.
 
-**Status:** decided on 2026-12-14 by the owner, as a requirement. The design is open (Q129).
+**Status:** decided on 2026-12-14 by the owner, as a requirement. [D576](D576-first-setup-privacy.md) settled the switches shown during first setup on December 31. The design of reporting remains open (Q129).
 
 ## Context
 
@@ -29,7 +29,7 @@ The owner: "a telemetry/error reporting system so that we can catch errors happe
 
 ## Options considered
 
-None yet. The requirement was stated without alternatives, and the choices that matter have not been discussed:
+The original requirement left these choices open.
 
 - whether reporting is on by default, asked at first start, or off until switched on;
 - what is collected: crashes of our own components, failed updates, boot and sleep failures, hardware identifiers, anything from apps;

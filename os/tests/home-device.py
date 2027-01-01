@@ -13,7 +13,9 @@
         computer's own addresses and from one of that network that nobody has.
         Prints which questions it heard, and whether it heard itself.
 """
+import glob
 import json
+import os
 import re
 import select
 import signal
@@ -121,6 +123,23 @@ def device(link, heard):
             say[six].sendto(answer, to)
 
 
+def relay_ports():
+    """The UDP ports at which the relays wait. ss no longer says them: it asks
+    the kernel's UDP_DIAG, which ours has not."""
+    theirs, ports = set(), set()
+    for comm in glob.glob("/proc/[0-9]*/comm"):
+        try:
+            if open(comm).read().startswith("rouge-person-n"):
+                theirs |= {os.readlink(fd) for fd in glob.glob(comm[:-4] + "fd/*")}
+        except OSError:
+            pass  # it ended meanwhile
+    for name in ("udp", "udp6"):
+        for f in map(str.split, open(f"/proc/net/{name}").readlines()[1:]):
+            if f[3] == "07" and f"socket:[{f[9]}]" in theirs:
+                ports.add(int(f[1].split(":")[1], 16))
+    return ports
+
+
 def here(link, seconds):
     end = time.time() + float(seconds)
     groups = {group(link, port, six): port for port in GROUPS for six in (0, 1)}
@@ -128,9 +147,7 @@ def here(link, seconds):
     says = [own(link, mine, 0), own(link, near(link), 0), own(link, "fd41::99", 0, free=True)]
     questions, itself, ports = [], set(), set()
     while time.time() < end:
-        for line in subprocess.run(["ss", "-Hlnup"], capture_output=True, text=True).stdout.splitlines():
-            if "rouge-person-n" in line:
-                ports.add(int(line.split()[3].rsplit(":", 1)[1]))
+        ports |= relay_ports()
         for s in says:
             six = s.family == socket.AF_INET6
             for to, said in [((GROUPS[1900][six], 1900), NOTIFY % b"here")] + [(("fd41::1" if six else mine, p), SEARCH % b"here") for p in ports]:

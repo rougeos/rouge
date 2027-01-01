@@ -1,11 +1,11 @@
 ---
 id: T1810
 title: Sound: a request for priority that gets lost
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-26
-updated: 2026-12-27T06:25Z
+updated: 2026-12-31T04:34Z
 parent: T1717
 ---
 
@@ -21,7 +21,7 @@ That thread carries the sound of Bluetooth devices. Our own image test asks for 
 
 - [x] It is known why the request gets lost, from the source and from a trial that shows it
 - [x] Repaired in the smallest way, and 60 quick restarts on the test PC leave no thread without priority
-- [ ] If the fault is another project's, its row is in os/docs/upstream.md
+- [x] If the fault is another project's, its row is in os/docs/upstream.md
 
 ## Log
 
@@ -46,3 +46,10 @@ That thread carries the sound of Bluetooth devices. Our own image test asks for 
 - 2026-12-27T06:25Z checked: Repaired in the smallest way, and 60 quick restarts on the test PC leave no thread without priority
 - 2026-12-27T06:25Z On the test PC with main's image 1.20261227.6353: 60 quick restarts of the sound servers, none left a sound thread without its priority, and the priority service was not restarted once.
   - Open: item 3, the row in the list of patches for other projects.
+- 2026-12-29T19:22Z The row is in os/docs/upstream.md (base/papers 6aabb7ea92); it says that whose fault it is has not been proven. Nothing was sent anywhere.
+- 2026-12-31T04:34Z checked: If the fault is another project's, its row is in os/docs/upstream.md
+- 2026-12-31T04:34Z done
+
+## Result
+
+The row is in os/docs/upstream.md, and the repair is on main.

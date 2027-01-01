@@ -6,11 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { openRegularFile } from "@rouge-kit/fs";
 import { readPicture } from "@rouge-kit/pictures";
 import { controller, log, type DecodedImage } from "@rouge-kit/react";
+import { leaveDock } from "@rouge-kit/shell-feed";
 import { folders as systemFolders, useSystemValue, type FolderPath } from "@rouge-kit/system";
 import { pictureFormat } from "./fileKind.ts";
 import { followFolder } from "./folderItems.ts";
 import { folderContents, type FolderContents, type ItemPicture } from "./folderContents.ts";
-import { folderPlace, home, openItem, openPlace, type FolderPlace } from "./openFolderItem.ts";
+import { folderPlace, filesFolder, openItem, openPlace, type FolderPlace } from "./openFolderItem.ts";
 import { placeOf, type FolderView, type KeptFolder } from "./tables.ts";
 import { useDockSettings } from "./useDockSettings.ts";
 import { useFoldersService } from "./useFoldersService.ts";
@@ -85,8 +86,14 @@ export const useDockFolders = controller(function useDockFolders(): DockFoldersC
     folders: isRead || (kept && hasWaited)
       ? here.flatMap(({ folder, its }) => (its && its.contents.now().kind !== "missing" ? [{ ...folder, place: its.place, contents: its.contents }] : []))
       : undefined,
-    onOpenItem: ({ place }, name) => void openItem(place, name).catch(report),
-    onOpenFolder: ({ place }) => void openPlace(place).catch(report),
+    onOpenItem: ({ place }, name) => {
+      void openItem(place, name).catch(report);
+      leaveDock();
+    },
+    onOpenFolder: ({ place }) => {
+      void openPlace(place).catch(report);
+      leaveDock();
+    },
     onView: ({ id }, view) => onFolderView(id, view),
     onRemove: ({ place }) => void onFolderKeep(places, place.fromHome, false),
   };
@@ -120,7 +127,7 @@ function useFollowed(places: readonly string[]): ReadonlyMap<string, Followed> {
 
 function follow(at: string, onKind: () => void): Followed {
   const place = folderPlace(Buffer.from(at, "latin1"));
-  const contents = folderContents<DecodedImage>(place.path, (wanted, signal) => pictureOf(place, wanted, signal), (path, onReading) => followFolder(path, onReading, home()));
+  const contents = folderContents<DecodedImage>(place.path, (wanted, signal) => pictureOf(place, wanted, signal), (path, onReading) => followFolder(path, onReading, filesFolder()));
   let kind = contents.now().kind;
   const stop = contents.subscribe(() => {
     const now = contents.now().kind;

@@ -21,6 +21,7 @@ import { entriesModule } from "./discover.mjs";
 import { hasCatalog, localeEnv } from "./options.mjs";
 import { inspectFault, removeSocketFolder, socketFolder, WORK_SOCKET } from "./socket-folder.mjs";
 import { describeFonts, fontsProblem } from "@rouge-kit/cli/fonts";
+import { watchOver } from "./reaper.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KIT = resolve(here, "../../..");
@@ -35,7 +36,7 @@ const log = (s) => process.stderr.write(`[snapshot] ${s}\n`);
 
 // ------------------------------------------------------------------ the bundle
 
-async function bundleCanvas(folders, outfile) {
+export async function bundleCanvas(folders, outfile) {
   const t0 = performance.now();
   const r = await build({
     entryPoints: [join(APP, "src/main.tsx")],
@@ -97,7 +98,7 @@ export function rawText() {
 
 // ------------------------------------------------------------------ the session
 
-function startSession(dir, sockets, scale) {
+export function startSession(dir, sockets, scale) {
   // macOS: no compositor; the renderer draws offscreen on the GPU (its headless host, below).
   if (process.platform === "darwin") return { ready: async () => ({}), stop: () => {} };
   const xdg = join(sockets, "xdg");
@@ -118,13 +119,14 @@ function startSession(dir, sockets, scale) {
       }
       throw new Error("the headless compositor (sway) did not start; is sway installed?");
     },
+    group: -sway.pid,
     stop: () => { try { process.kill(-sway.pid); } catch {} },
   };
 }
 
 // ------------------------------------------------------------------ the inspect interface
 
-function call(path, req, timeoutMs = 30000) {
+export function call(path, req, timeoutMs = 30000) {
   return new Promise((resolveP, reject) => {
     const s = createConnection(path);
     let buf = "";
@@ -144,7 +146,7 @@ function call(path, req, timeoutMs = 30000) {
   });
 }
 
-function findNode(n, id) {
+export function findNode(n, id) {
   if (n.id === id) return n;
   for (const c of n.children ?? []) {
     const f = findNode(c, id);
@@ -153,14 +155,14 @@ function findNode(n, id) {
   return null;
 }
 
-function infoIn(tree) {
+export function infoIn(tree) {
   const n = findNode(tree, "snap-info");
   return n?.label ? JSON.parse(n.label) : null;
 }
 
-const info = async (sock) => infoIn(await call(sock, { op: "tree" }));
+export const info = async (sock) => infoIn(await call(sock, { op: "tree" }));
 
-async function waitFor(sock, pred, ms, what) {
+export async function waitFor(sock, pred, ms, what) {
   const end = Date.now() + ms;
   let last = null;
   while (Date.now() < end) {
@@ -244,6 +246,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
   // ends with this one. If this process is stopped by a signal (a time limit, Ctrl-C, a killed
   // parent) the `finally` below never runs, so stop them here too, then end with the signal's code.
   let app = null;
+  let reaper = null;
   const stopAll = () => {
     try { app?.kill("SIGTERM"); } catch {}
     session.stop();
@@ -276,6 +279,8 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
       env: locale ? localeEnv(locale, env) : env,
       stdio: ["ignore", "ignore", "pipe"],
     });
+    reaper?.done();
+    reaper = watchOver([app.pid, session.group], [work, sockets]);
     const ended = new Promise((r) => app.once("exit", r));
     app.stderr.on("data", (d) => { appLog += d; });
     for (let i = 0; i < 200 && !existsSync(sock) && !inspectFault(appLog, sock) && app.exitCode === null; i++) await sleep(50);
@@ -340,6 +345,11 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     writeFileSync(join(out, "index.html"), contactSheet(summary));
     log(`${results.length} entries, ${summary.failed} failed, ${perEntry} ms per entry (light and dark), ${(summary.msTotal / 1000).toFixed(1)} s in all; ${join(out, "index.html")}`);
     for (const e of fileErrors) log(`FAIL ${e.file}: ${e.message}`);
+    // A run that drew nothing is no proof of anything.
+    if (!results.length && !fileErrors.length) {
+      log(`FAIL no entry was drawn: none in ${summary.folders.join(", ")}${only ? ` matches ${only}` : ""}`);
+      return { ...summary, failed: 1 };
+    }
     return summary;
   } catch (e) {
     failure = e;
@@ -350,6 +360,7 @@ export async function snapshot({ folders, out, only, scale = 1, timeout = 20, ke
     for (const s of signals) process.off(s, onSignal);
     app?.kill("SIGTERM");
     await sleep(200);
+    reaper?.done();
     session.stop();
     removeSocketFolder(sockets);
     if (!keep) rmSync(work, { recursive: true, force: true });

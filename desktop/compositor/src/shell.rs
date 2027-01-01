@@ -13,7 +13,8 @@
 //! focused window's feed the same way, as `ROUGE_SHELL_FEED` (feed.rs); a
 //! `--shell` command never is. The piece that draws the locked screen
 //! (`lock = yes`) has a line of its own instead, `ROUGE_SHELL_LOCK`, and is
-//! offered fewer globals (lock_program.rs, globals.rs).
+//! offered fewer globals (lock_program.rs, globals.rs). Personal setup's
+//! (`personal_setup = yes`) has `ROUGE_SHELL_SETUP`, which it only reads (personal_setup.rs).
 //!
 //! A shell process that exits, is killed or cannot be started is started
 //! again, always: after `FIRST_WAIT`, then after twice as long at each end
@@ -24,7 +25,7 @@
 //! for a shell surface where none can be had): it is left stopped at once.
 //! The compositor, the windows and the other shell processes go on at every
 //! step. On the compositor's clean exit, shell processes get SIGTERM, then
-//! SIGKILL after `GRACE`.
+//! SIGKILL after `GRACE`. One that writes its core is not killed (`dumping`).
 //!
 //! While a shell process is away, the exclusive zones of its layer surfaces
 //! are held (state.rs, `held_zones`), so that windows do not move out and
@@ -44,17 +45,18 @@ use std::{
 
 use smithay::reexports::{
     calloop::{
-        Interest, Mode, PostAction, RegistrationToken,
+        Dispatcher, Interest, Mode, PostAction, RegistrationToken,
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::{Client, Resource, backend::ClientId},
+    wayland_server::{Client, Display, Resource, backend::ClientId},
 };
 
 use smithay::{desktop::Window, wayland::shell::wlr_layer::ExclusiveZone};
 
 use crate::{
     backend::Backend,
+    dumping,
     screens::ScreenId,
     state::{ClientState, Comp},
 };
@@ -67,6 +69,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// A process that ran this long was well: its next end counts as a first.
 const STEADY: Duration = Duration::from_secs(60);
 const GRACE: Duration = Duration::from_millis(1500);
+/// How often one that was set aside is looked at (`set_aside`).
+const LOOK: Duration = Duration::from_millis(200);
 /// The exit status that asks not to be started again (as ours for "the
 /// seat cannot be taken").
 const EXIT_DO_NOT_RESTART: i32 = 69;
@@ -144,6 +148,11 @@ fn abandon(mut child: Child) {
 /// privileged global.
 pub fn is_shell(client: &Client) -> bool {
     client.get_data::<ClientState>().is_some_and(|d| d.shell.is_some())
+}
+
+/// Whether a client is the piece of personal setup (personal_setup.rs).
+pub fn draws_personal_setup(client: &Client) -> bool {
+    client.get_data::<ClientState>().is_some_and(|d| d.draws_personal_setup)
 }
 
 /// Whether a client is the piece that draws the locked screen (lock_program.rs).
@@ -258,6 +267,8 @@ pub struct ShellProc {
     /// It draws the locked screen (`lock = yes` in its piece file, which one
     /// piece has): lock_program.rs, T2218.
     pub lock: bool,
+    /// It is personal setup's (`personal_setup = yes`, which one piece has): personal_setup.rs, T2946.
+    pub personal_setup: bool,
     /// When a layer surface of its had its first picture, since it started.
     pub drew: Option<Instant>,
 }
@@ -271,7 +282,7 @@ impl ShellProc {
 
     /// A piece from a folder: a program and its arguments, run with no shell.
     pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
-        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, words: d.words, dock: d.dock, area: d.area, questions: d.questions, banners: d.banners, memory: d.memory, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
+        Self { zones: d.zones, launcher: d.launcher, switcher: d.switcher, words: d.words, dock: d.dock, area: d.area, questions: d.questions, banners: d.banners, memory: d.memory, menu: d.menu, may_end: d.ends, apps: d.apps, restores: d.restores, app_menus: d.app_menus, may_lock: d.may_lock, lock: d.lock, personal_setup: d.personal_setup, shows: d.shows && !d.lock, ..Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake) }
     }
 
     /// For how long it has run; none while it does not.
@@ -282,6 +293,11 @@ impl ShellProc {
     /// Its process runs now (not between two starts, not stopped).
     pub fn is_running(&self) -> bool {
         self.child.is_some()
+    }
+
+    /// Which start this is.
+    pub fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// Its name in the logs.
@@ -327,6 +343,7 @@ impl ShellProc {
             menu: None,
             may_end: false,
             lock: false,
+            personal_setup: false,
             drew: None,
         }
     }
@@ -335,7 +352,10 @@ impl ShellProc {
 /// Start every shell process.
 pub fn start_all(state: &mut Comp) {
     for i in 0..state.shell.len() {
-        spawn(state, i);
+        // (Personal setup's, where it is not due: personal_setup.rs.)
+        if !state.shell[i].stopped {
+            spawn(state, i);
+        }
     }
 }
 
@@ -371,7 +391,16 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
         false => None,
     };
+    // Personal setup's, which its program only reads (personal_setup.rs).
+    let setup = match state.shell[i].personal_setup {
+        true => {
+            let (ours, theirs) = crate::feed::pair(false)?;
+            Some((ours, above_stdio(theirs)?))
+        }
+        false => None,
+    };
     let feed_fd = feed.as_ref().map(|(_, t)| t.as_raw_fd());
+    let setup_fd = setup.as_ref().map(|(_, t)| t.as_raw_fd());
     let lock_fd = lock.as_ref().map(|(_, t)| t.as_raw_fd());
     // A failed start never reports the previous run's line.
     state.shell[i].partial.clear();
@@ -405,13 +434,17 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         Some(f) => cmd.env(crate::lock_program::ENV, f.to_string()),
         None => cmd.env_remove(crate::lock_program::ENV),
     };
+    match setup_fd {
+        Some(f) => cmd.env(crate::personal_setup::ENV, f.to_string()),
+        None => cmd.env_remove(crate::personal_setup::ENV),
+    };
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
     crate::clients::limit_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(move || {
-            for fd in std::iter::once(fd).chain(feed_fd).chain(lock_fd) {
+            for fd in std::iter::once(fd).chain(feed_fd).chain(lock_fd).chain(setup_fd) {
                 let flags = libc::fcntl(fd, libc::F_GETFD);
                 if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
                     return Err(std::io::Error::last_os_error());
@@ -427,6 +460,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     drop(theirs);
     let feed_ours = feed.map(|(ours, _theirs)| ours);
     let lock_ours = lock.map(|(ours, _theirs)| ours);
+    let setup_ours = setup.map(|(ours, _theirs)| ours);
     let pid = child.id();
     let generation = state.shell[i].generation + 1;
     state.shell[i].generation = generation;
@@ -449,7 +483,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
                     && let Some(mut c) = state.shell[i].child.take()
                 {
                     let end = c.wait();
-                    died(state, i, end);
+                    died(state, i, end.map(Some));
                 }
                 Ok(PostAction::Remove)
             })
@@ -463,7 +497,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         }
     };
     let socket = Some(std::os::fd::AsRawFd::as_raw_fd(&ours));
-    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, takes_text: state.typing.is_offered_to_pieces(), ..ClientState::default() })) {
+    match state.dh.insert_client(ours, Arc::new(ClientState { socket, shell: Some(i), shell_run: generation, draws_lock: state.shell[i].lock, draws_personal_setup: state.shell[i].personal_setup, takes_text: state.typing.is_offered_to_pieces(), ..ClientState::default() })) {
         Ok(client) => state.shell[i].client = Some(client.id()),
         Err(e) => {
             state.handle.remove(watch);
@@ -492,12 +526,16 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     if let Some(l) = lock_ours {
         state.lock_program_attach(generation, l);
     }
+    if let Some(s) = setup_ours {
+        state.personal_setup_attach(s);
+    }
     let p = &mut state.shell[i];
     p.child = Some(child);
     p.started = Some(Instant::now());
     p.watch = Some(watch);
     p.stderr_source = err_source;
     p.stderr = err_fd;
+    state.personal_setup_started(i, generation);
     Ok(())
 }
 
@@ -602,9 +640,9 @@ fn wait_after(ends: u32) -> Duration {
     (FIRST_WAIT * (1 << ends.saturating_sub(1).min(16))).min(LONGEST_WAIT)
 }
 
-/// The child ended, or could not be started (`end` says why): start it
-/// again, unless it asked not to be.
-fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
+/// The child ended, or could not be started (`end` says why), or is not waited for (none,
+/// `set_aside`): start it again, unless it asked not to be.
+fn died(state: &mut Comp, i: usize, end: std::io::Result<Option<ExitStatus>>) {
     state.feed_detach(i);
     // The rest of its standard error first: its last line says why.
     for _ in 0..LAST_PARTS {
@@ -630,14 +668,27 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     if state.shell[i].lock {
         state.lock_program_gone();
     }
+    if state.shell[i].personal_setup {
+        state.personal_setup_line_gone();
+    }
     state.edge_died(i);
     let p = &mut state.shell[i];
     let ran = p.started.take().map(|t| t.elapsed());
     let how = match &end {
-        Ok(s) => s.to_string(),
+        Ok(Some(s)) => s.to_string(),
+        Ok(None) => "not waited for, as it writes its core".to_string(),
         Err(e) => format!("did not start: {e}"),
     };
-    if end.is_ok_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART)) {
+    let is_for_good = end.as_ref().is_ok_and(|s| s.is_some_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART)));
+    // Personal setup's is not started again once it is over or given up (personal_setup.rs).
+    if state.personal_setup_died(i, is_for_good) {
+        tracing::info!("shell process `{}` ended ({how}): it is over", state.shell[i].name);
+        state.shell[i].stopped = true;
+        ready_in(state, i, "it is left stopped");
+        return;
+    }
+    let p = &mut state.shell[i];
+    if is_for_good {
         p.stopped = true;
         tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
         keys_given_back(state, i);
@@ -694,8 +745,13 @@ fn keys_given_back(state: &mut Comp, i: usize) {
 }
 
 /// End shell process `i`, which starts again as after any end. Killed: one
-/// that hangs may not act on a request to leave. Whether it was.
+/// that hangs may not act on a request to leave. Whether it was. One that writes its core is not
+/// killed (`set_aside`).
 pub fn end(state: &mut Comp, i: usize) -> bool {
+    if state.shell[i].child.as_ref().is_some_and(|c| dumping::is_dumping(c.id())) {
+        set_aside(state, i);
+        return true;
+    }
     match state.shell[i].child.as_mut().map(Child::kill) {
         Some(Ok(())) => true,
         Some(Err(e)) => {
@@ -703,6 +759,38 @@ pub fn end(state: &mut Comp, i: usize) -> bool {
             false
         }
         None => false,
+    }
+}
+
+/// Shell process `i` writes its core: it is left to finish that, and the next one starts beside it,
+/// which takes nothing from it, as each start has connections of its own. So its connection and what
+/// it feeds are ended here, as its end would have done.
+fn set_aside(state: &mut Comp, i: usize) {
+    let Some(mut child) = state.shell[i].child.take() else { return };
+    let (name, pid, bound) = (state.shell[i].name.clone(), child.id(), dumping::bound());
+    tracing::warn!("shell process `{name}` writes its core (pid {pid}): not killed for {} s", bound.as_secs());
+    // (After the child is taken: the space of its bar is then held, as for one that ended.)
+    if let Some(client) = state.shell[i].client.clone() {
+        state.cut_off(client);
+    }
+    dumping::end_fed(pid);
+    died(state, i, Ok(None));
+    let mut until = Some(Instant::now() + bound);
+    let look = state.handle.insert_source(Timer::from_duration(LOOK), move |_, _, _| {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return TimeoutAction::Drop;
+        }
+        if until.is_some_and(|at| Instant::now() >= at) {
+            until = None;
+            tracing::warn!("shell process `{name}` still writes its core (pid {pid}): killed");
+            if let Err(e) = child.kill() {
+                tracing::warn!("shell process `{name}` could not be ended: {e}");
+            }
+        }
+        TimeoutAction::ToDuration(LOOK)
+    });
+    if let Err(e) = look {
+        tracing::warn!("nothing waits for the shell process that writes its core (pid {pid}): {e}");
     }
 }
 
@@ -714,11 +802,48 @@ pub fn running(state: &Comp, client: &Client) -> Option<usize> {
     data.shell.filter(|&i| state.shell[i].is_running() && state.shell[i].generation == data.shell_run)
 }
 
+/// The event loop's source of what the programs ask of us.
+pub type Clients = Dispatcher<'static, Generic<Display<Comp>>, Comp>;
+
+/// Answers what the programs that are there ask, once something has come or
+/// `within` has passed, and does nothing else that a turn of the loop does: no
+/// device is read, no new program is taken, no timer runs and nothing is drawn.
+fn serve(clients: &Clients, state: &mut Comp, within: Duration) {
+    let mut display = clients.as_source_mut();
+    // SAFETY: the display is not dropped here.
+    let display = unsafe { display.get_mut() };
+    let mut fds = [libc::pollfd { fd: display.backend().poll_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 }];
+    // SAFETY: one descriptor, open as long as the display is.
+    unsafe { libc::poll(fds.as_mut_ptr(), 1, within.as_millis() as libc::c_int) };
+    if let Err(e) = display.dispatch_clients(state) {
+        tracing::warn!("answering the programs while leaving: {e}");
+        std::thread::sleep(within);
+    }
+    let _ = state.dh.flush_clients();
+}
+
 /// On the compositor's clean exit: SIGTERM to each shell process, then
 /// SIGKILL to those still there after `GRACE`.
-pub fn stop_all(state: &mut Comp) {
+///
+/// The programs that are there are answered meanwhile, and no more (`serve`):
+/// a piece told to end may be in a round trip to us, as it is while it makes
+/// its surfaces, and it hears nothing of its signal until that is answered
+/// (T3004: without this it was killed at `GRACE`, and the sign-out waited for
+/// it). No window has the keyboard from here on, so a key that is held does not
+/// repeat there.
+///
+/// `listener`, our socket, is closed, so that who connects now is refused at
+/// once. One whom nobody takes waits for an answer that never comes, as a piece
+/// does that opens a second connection while it starts.
+pub fn stop_all(state: &mut Comp, clients: &Clients, listener: Option<RegistrationToken>) {
+    if let Some(token) = listener {
+        state.handle.remove(token);
+    }
+    state.personal_setup_leaves();
     state.feed_detach_all();
     state.lock_program_gone();
+    state.release_input(&[], None);
+    state.keyboard_to_nobody();
     let mut children: Vec<Child> = Vec::new();
     for p in state.shell.iter_mut() {
         p.stopped = true;
@@ -736,7 +861,15 @@ pub fn stop_all(state: &mut Comp) {
     }
     let until = Instant::now() + GRACE;
     while !children.is_empty() {
-        children.retain_mut(|c| !matches!(c.try_wait(), Ok(Some(_)) | Err(_)));
+        children.retain_mut(|c| {
+            let is_there = matches!(c.try_wait(), Ok(None));
+            // One that writes its core is left to it: we are leaving, and wait for nobody.
+            let is_left = is_there && dumping::is_dumping(c.id());
+            if is_left {
+                tracing::warn!("shell process {} writes its core: left to it", c.id());
+            }
+            is_there && !is_left
+        });
         if Instant::now() >= until {
             for c in children.iter_mut() {
                 tracing::warn!("shell process {} did not leave on SIGTERM: killed", c.id());
@@ -745,7 +878,7 @@ pub fn stop_all(state: &mut Comp) {
             }
             break;
         }
-        std::thread::sleep(Duration::from_millis(10));
+        serve(clients, state, Duration::from_millis(10));
     }
 }
 
@@ -849,7 +982,7 @@ impl Comp {
             return;
         }
         let of = |w: &Window| running(self, &w.toplevel()?.wl_surface().client()?).filter(|&i| !self.shell[i].reserves);
-        let shown = (!self.lock.is_shut()).then(|| self.windows_shown(screen)).into_iter().flatten();
+        let shown = (!self.desktop_is_covered()).then(|| self.windows_shown(screen)).into_iter().flatten();
         let seen: Vec<_> = shown.filter_map(of).map(|i| (screen, i)).collect();
         if let Some(w) = self.ready_wait.as_mut() {
             w.windows.retain(|(s, _)| *s != screen);
@@ -878,6 +1011,9 @@ pub fn layer_committed(state: &mut Comp, i: usize, namespace: &str, first: bool,
     if buffer && state.shell[i].drew.is_none() {
         state.shell[i].drew = Some(Instant::now());
         state.launcher_drew(i);
+    }
+    if buffer && state.shell[i].personal_setup {
+        state.personal_setup_drew();
     }
     if state.ready_wait.is_none() {
         return;

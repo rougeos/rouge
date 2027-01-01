@@ -6,7 +6,7 @@ date: 2026-12-29
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D482]
 refines: []
 specs:
   - specs/02-desktop-environment.md
@@ -42,7 +42,7 @@ The owner answered: "let's make a built-in screenreader part of the launch goal.
 - Command+F5 is the key that we show, and Command+Option+S works too. No app can use either for something else. The lead coordinator set this; the owner may still choose Command+F5 alone.
 - The key works on the setup, sign-in and locked screens and on the desktop.
 - **Only the system's own reader has these rights.** It runs outside every sandbox, as a service of the signed-in person. The desktop gives keys to that service and to nothing else, whatever name another program takes.
-- **The setup, sign-in and locked screens speak for themselves.** The reader is not started there, and it is stopped while the screen is locked, so that nothing behind the lock can be read or pressed. These screens never speak a password's characters.
+- **The setup, sign-in and locked screens speak for themselves.** (Since [D482](D482-the-screen-reader-runs-in-setup.md) the reader itself runs in setup and the installer.) The reader is not started there, and it is stopped while the screen is locked, so that nothing behind the lock can be read or pressed. These screens never speak a password's characters.
 - At the sign-in and setup screens there is sound only while the reader is on, and only for the voice.
 - The person's choices are made in Settings, in a page of our own.
 
@@ -54,6 +54,7 @@ The points on rights, on the lock and on sound were decided by the lead coordina
 - Working time of all three teams. The number was promised to the owner once Files and the desktop's menus have been gone through.
 - This is an exception to the rule that such parts of our desktop are written by us.
 - The voice sounds like a robot, and how good it is differs from language to language. A more natural one can follow.
+- **What comes before the system has started has no voice in version 1.** Those are the question for a recovery key at start-up, the text sign-in for emergencies, and the screen of the installer's stick that says it cannot start. A person who cannot see needs somebody's help there. It is a known gap, for after version 1 (lead coordinator, 2026-12-29, T2650).
 - Web pages and other makers' apps are read as well as on other Linux desktops, not better.
 - Braille displays do not work at the screens that speak for themselves, and braille as a whole comes later.
 - Orca, speech-dispatcher's library and the small library dasbus that Orca needs are under the LGPL, version 2.1 or later. speech-dispatcher's service itself is under the GPL, version 2 or later. All of it runs as programs of their own and no code of ours is linked with them; their licence texts are in the image (D423).

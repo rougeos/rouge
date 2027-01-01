@@ -11,6 +11,8 @@
 //!   compositor reads it.
 //! - `network.settings`, `network.json`: whether the desktop looks for sign-in pages (T2160). A
 //!   file of this one that cannot be taken is told as not known, never as nothing set.
+//! - `reopen.settings`, `reopen.json`: whether the apps that were open are opened again at the next
+//!   sign-in (T1806). Nothing set is yes. The desktop's program reads it and tells the compositor.
 //! - `wallpaper.settings`, `wallpaper.json`: the desktop's picture (T1528). The compositor reads it.
 //!   What a write of it names is a file to make a copy of first: wallpaper.rs.
 //!
@@ -21,6 +23,8 @@
 //! through: otherwise nobody could change anything after a crash had cut it short.
 //!
 //! One thread watches and reads, the input's writes. Nothing polls.
+//!
+//! The accent can follow the wallpaper, which takes writes of two of these files at once: accent.rs.
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -46,14 +50,18 @@ pub struct Kind {
     /// A file that is there and cannot be taken, or a key of ours in it with a value it does not
     /// take, is told as not known: "nothing set" would mean a choice the person may not have made.
     is_unknown_when_bad: bool,
-    /// What is told of the keys that are set, in this folder.
-    told: fn(&Path, &Map<String, Json>) -> Map<String, Json>,
+    /// What is told of the keys that are set, in this folder. The last is the whole file, where one is
+    /// there: that there is one says something too.
+    told: Told,
 }
+
+type Told = fn(&Path, &Map<String, Json>, Option<&Map<String, Json>>) -> Map<String, Json>;
 
 pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.settings", file: "appearance.json", takes: appearance, is_unknown_when_bad: false, told: as_set };
 pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard, is_unknown_when_bad: false, told: as_set };
 pub const SCREEN: Kind = Kind { family: "screen", source: "screen.settings", file: "screen.json", takes: screen, is_unknown_when_bad: false, told: as_set };
 pub const NETWORK: Kind = Kind { family: "network", source: "network.settings", file: "network.json", takes: network, is_unknown_when_bad: true, told: as_set };
+pub const REOPEN: Kind = Kind { family: "reopen", source: "reopen.settings", file: "reopen.json", takes: reopen, is_unknown_when_bad: false, told: as_set };
 pub const WALLPAPER: Kind =
     Kind { family: "wallpaper", source: "wallpaper.settings", file: "wallpaper.json", takes: wallpaper::takes, is_unknown_when_bad: false, told: wallpaper::told };
 
@@ -67,7 +75,7 @@ const PAUSE: Duration = Duration::from_millis(100);
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 
 /// The folder of the desktop's own settings (specs/04-state-model.md, section 9.3).
-fn folder() -> Option<PathBuf> {
+pub fn folder() -> Option<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
     home.is_absolute().then(|| home.join("config/desktop"))
 }
@@ -108,6 +116,7 @@ fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno>
     let timer = timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::CLOEXEC)?;
     let file = folder.join(kind.file);
     let mut set = Map::new();
+    let mut whole = None;
     let mut is_known = true;
     let mut last = String::new();
     let mut said = String::new();
@@ -119,12 +128,14 @@ fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno>
             Found::NoFolder if kind.is_unknown_when_bad => "a part of its path is not a folder".into(),
             Found::None | Found::NoFolder => {
                 set = Map::new();
+                whole = None;
                 is_known = true;
                 String::new()
             }
             Found::File(object) => {
                 set = understood(kind, &object);
                 is_known = !kind.is_unknown_when_bad || !object.iter().any(|(key, value)| (kind.takes)(key, value) == Some(false));
+                whole = Some(object);
                 String::new()
             }
             Found::Broken(why) | Found::Unread(why) => why,
@@ -138,7 +149,7 @@ fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno>
         }
         said = why;
         let line = if is_known {
-            json!({ "source": kind.source, "state": "value", "value": (kind.told)(folder, &set) })
+            json!({ "source": kind.source, "state": "value", "value": (kind.told)(folder, &set, whole.as_ref()) })
         } else {
             json!({ "source": kind.source, "state": "unknown" })
         };
@@ -152,7 +163,7 @@ fn follow(kind: &Kind, folder: &Path) -> Result<std::convert::Infallible, Errno>
     }
 }
 
-fn as_set(_: &Path, set: &Map<String, Json>) -> Map<String, Json> {
+fn as_set(_: &Path, set: &Map<String, Json>, _: Option<&Map<String, Json>>) -> Map<String, Json> {
     set.clone()
 }
 
@@ -214,7 +225,7 @@ fn appearance(key: &str, value: &Json) -> Option<bool> {
             .and_then(|word| word.strip_prefix('#'))
             .is_some_and(|digits| digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())),
         "contrast" => matches!(word, Some("high" | "normal")),
-        "isMotionReduced" | "isColoringOtherApps" => value.is_boolean(),
+        "isMotionReduced" | "isColoringOtherApps" | "accentFollowsWallpaper" => value.is_boolean(),
         _ => return None,
     })
 }
@@ -250,6 +261,10 @@ fn network(key: &str, value: &Json) -> Option<bool> {
     (key == "isSignInCheckOn").then(|| value.is_boolean())
 }
 
+fn reopen(key: &str, value: &Json) -> Option<bool> {
+    (key == "isReopeningApps").then(|| value.is_boolean())
+}
+
 /// The keys of ours that are set to something understood. Every other is the default.
 fn understood(kind: &Kind, object: &Map<String, Json>) -> Map<String, Json> {
     let ours = object.iter().filter(|(key, value)| (kind.takes)(key, value) == Some(true));
@@ -261,8 +276,13 @@ fn write_line(kind: &Kind, folder: &Path, line: &[u8]) {
     let Some((id, change)) = asked(kind, line) else {
         return;
     };
-    let change = change.filter(|(key, value)| (kind.takes)(key, value).is_some_and(|fits| fits || value.is_null()));
-    answer(kind, id, change.map(|(key, value)| write(kind, folder, &key, &value)));
+    let change = change.filter(|(key, value)| fits(kind, key, value));
+    answer(kind, id, change.map(|(key, value)| write(kind, folder, &[(&key, value)])));
+}
+
+/// Whether a write may name this key with this value. Null is the default, of a key that is ours.
+pub fn fits(kind: &Kind, key: &str, value: &Json) -> bool {
+    (kind.takes)(key, value).is_some_and(|fits| fits || value.is_null())
 }
 
 /// The number of the write that `line` asks for, and the one key it names with its value. None:
@@ -314,30 +334,54 @@ pub fn make_folder(folder: &Path) -> Result<(), Failure> {
     }
 }
 
-/// Sets `key` to `value`, or takes it out of the file with null.
-pub fn write(kind: &Kind, folder: &Path, key: &str, value: &Json) -> Result<(), Failure> {
-    let Kind { family, file: name, .. } = *kind;
+/// Sets each key to its value, or takes it out of the file with null.
+pub fn write(kind: &Kind, folder: &Path, changes: &[(&str, Json)]) -> Result<(), Failure> {
     make_folder(folder)?;
     let held = lock(folder)?;
+    if let Some(staged) = stage(kind, folder, changes, false)? {
+        staged.commit()?;
+        sync(kind, folder, &held);
+    }
+    Ok(())
+}
+
+/// A file's new content, whole and on the disk under another name, until it takes the file's. Two
+/// of them are made before either takes its place (accent.rs). One that is dropped leaves nothing.
+pub struct Staged {
+    family: &'static str,
+    name: &'static str,
+    new: PathBuf,
+    file: PathBuf,
+    /// Why what is there now is put aside.
+    broken: Option<String>,
+}
+
+/// Prepares the file with `changes`. The caller holds the folder's lock, until it has committed.
+/// None: nothing is to be written. `is_made`: a file is made where there is none, though it says
+/// nothing: that it is there does.
+pub fn stage(kind: &Kind, folder: &Path, changes: &[(&str, Json)], is_made: bool) -> Result<Option<Staged>, Failure> {
+    let Kind { family, file: name, .. } = *kind;
     let file = folder.join(name);
-    let (mut object, broken) = match read(&file) {
-        Found::None | Found::NoFolder => (Map::new(), None),
-        Found::File(object) => (object, None),
-        Found::Broken(why) => (Map::new(), Some(why)),
+    let (mut object, broken, is_there) = match read(&file) {
+        Found::None | Found::NoFolder => (Map::new(), None, false),
+        Found::File(object) => (object, None, true),
+        Found::Broken(why) => (Map::new(), Some(why), true),
         Found::Unread(why) => return Err(unavailable(format!("{name} cannot be read: {why}"))),
     };
     // What changes nothing writes nothing: no new file, no signal to every app.
-    let is_so = match object.get(key) {
+    let is_so = changes.iter().all(|(key, value)| match object.get(*key) {
         Some(now) => now == value,
         None => value.is_null(),
-    };
-    if is_so && broken.is_none() {
-        return Ok(());
+    });
+    if is_so && broken.is_none() && (is_there || !is_made) {
+        return Ok(None);
     }
-    if value.is_null() {
-        object.remove(key);
-    } else {
-        object.insert(key.into(), value.clone());
+    for (key, value) in changes {
+        if value.is_null() {
+            object.remove(*key);
+        } else {
+            object.insert((*key).into(), value.clone());
+        }
     }
     let mut text = Json::Object(object).to_string();
     text.push('\n');
@@ -347,25 +391,37 @@ pub fn write(kind: &Kind, folder: &Path, key: &str, value: &Json) -> Result<(), 
     let new = folder.join(format!(".{name}.new"));
     // Left by a writer that was ended: under the lock nobody else is at it.
     let _ = fs::remove_file(&new);
-    let replaced = make(&new, text.as_bytes()).and_then(|()| {
-        if let Some(why) = &broken {
+    let staged = Staged { family, name, new, file, broken };
+    make(&staged.new, text.as_bytes()).map_err(refused)?;
+    Ok(Some(staged))
+}
+
+impl Staged {
+    pub fn commit(self) -> Result<(), Failure> {
+        let Staged { family, name, new, file, broken } = &self;
+        if let Some(why) = broken {
             // A second name for what is there, so that the file's name is never without a file.
-            let aside = folder.join(format!("{name}.broken"));
+            let aside = file.with_file_name(format!("{name}.broken"));
             let _ = fs::remove_file(&aside);
-            fs::hard_link(&file, &aside)?;
+            fs::hard_link(file, &aside).map_err(refused)?;
             eprintln!("kit-system: {family}: {name}: {why}; kept as {name}.broken");
         }
-        fs::rename(&new, &file)
-    });
-    if let Err(e) = replaced {
-        let _ = fs::remove_file(&new);
-        return Err(refused(e));
+        fs::rename(new, file).map_err(refused)
     }
-    // The new name is on the disk too. The change is made whatever this says.
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        // Gone already once it has taken the file's place.
+        let _ = fs::remove_file(&self.new);
+    }
+}
+
+/// The new name is on the disk too. The change is made whatever this says.
+pub fn sync(kind: &Kind, folder: &Path, held: &File) {
     if let Err(e) = held.sync_all() {
-        eprintln!("kit-system: {family}: {}: {e}", folder.display());
+        eprintln!("kit-system: {}: {}: {e}", kind.family, folder.display());
     }
-    Ok(())
 }
 
 /// The new file, whole and on the disk before it takes the old one's name.

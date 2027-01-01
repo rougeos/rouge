@@ -8,7 +8,12 @@ import {
 export interface AccessSelection {
   readonly id: string;
   /** A catalogue may only know the source. Look then identifies the build. */
-  readonly offer?: { readonly source: string; readonly commit?: string };
+  readonly offer?: {
+    readonly source: string;
+    readonly commit?: string;
+    /** Which catalogue of the source was there. Another one asks again. */
+    readonly edition?: string;
+  };
   /** The copy that runs, from List. It may come from a different source. */
   readonly installed?: Pick<InstalledApp, "id" | "place" | "source" | "commit">;
 }
@@ -50,12 +55,18 @@ function useReport<T extends OfferedApp | InstalledAccess>(request: Request<T> |
         setLast({ request, report: result });
         return;
       }
-      const app = result.value;
+      let app = result.value;
       if (app.id !== request.id || app.source !== request.source || !app.commit ||
           (request.commit !== undefined && app.commit !== request.commit) ||
           ("place" in app && app.place !== request.place)) {
         setLast({ request, report: { kind: "changed" } });
         return;
+      }
+      // Software gets the defaults when the person's answers are withheld.
+      // Keep the verified copy, but don't present defaults as current access.
+      if ("access" in app && app.access.kind === "value" &&
+          app.isFirstStart.kind === "missing" && app.isFirstStart.reason === "not-known") {
+        app = { ...app, access: { kind: "missing", reason: "not-known" } };
       }
       // Keep the details even when the rules are unreadable. A refused
       // request can have a granted part. Both lists stay exactly as Kit read them.
@@ -85,11 +96,12 @@ export const useAppAccess = controller(function useAppAccess(
   const id = selection?.id;
   const source = selection?.offer?.source;
   const commit = selection?.offer?.commit;
+  const edition = selection?.offer?.edition;
   const copy = selection?.installed;
   const offered = useMemo<Request<OfferedApp> | undefined>(() => {
     if (!id || !source) return undefined;
     return { id, source, commit, read: signal => call(appsService.look, { id, source }, { signal }) };
-  }, [call, id, source, commit, revision]);
+  }, [call, id, source, commit, edition, revision]);
   const installed = useMemo<Request<InstalledAccess> | undefined>(() => {
     if (!id || copy?.id !== id) return undefined;
     return {

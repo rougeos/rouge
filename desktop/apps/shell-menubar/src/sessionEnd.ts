@@ -31,6 +31,8 @@ export interface SessionEndState {
   /** What a chosen end waits for: an app by its id, undefined for a program that is no app. */
   readonly waiting?: { readonly end: SessionEnd; readonly app: string | undefined };
   readonly begun?: SessionEnd;
+  /** The person took the tick out of "Open Them Again When You Sign In". */
+  readonly isUnticked?: true;
 }
 
 export interface SessionEndSystem {
@@ -45,6 +47,10 @@ export interface SessionEndSystem {
   readonly watchLeave: (listener: (order: LeaveOrder, number: number) => void) => () => void;
   readonly sayLeaves: (why: LeaveRefusal, number: number) => void;
   readonly sleep: () => Promise<SleepResult>;
+  /** Whether the person's setting has apps opened again, so that the question asks about this end. */
+  readonly isReopeningOn: () => boolean;
+  /** Says the box's answer for the end that is coming (T1806). */
+  readonly sayReopens: (isReopening: boolean) => void;
   /** How long the cover stays after "begun", and how long an unanswered call is waited for. */
   readonly coverMs: Readonly<Record<SessionEnd, number>>;
 }
@@ -57,6 +63,8 @@ export interface SessionEndStore {
   readonly confirm: () => void;
   readonly cancel: () => void;
   readonly endAnyway: () => void;
+  /** The box in the question was ticked or unticked. */
+  readonly setReopening: (isReopening: boolean) => void;
 }
 
 //
@@ -77,8 +85,13 @@ const LOCKED_WAIT_MS = 5000;
 export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
   let state: SessionEndState = {};
   const listeners = new Set<() => void>();
+  /** The box, ticked each time an end is chosen. */
+  let isUnticked = false;
+  /** What the person confirmed it as. Undefined: they were not asked, and nothing is said. */
+  let isReopening: boolean | undefined;
   const set = (next: SessionEndState) => {
-    state = next;
+    const { isUnticked: _, ...rest } = next;
+    state = isUnticked && rest.question ? { ...rest, isUnticked: true } : rest;
     listeners.forEach((listener) => listener());
   };
 
@@ -213,6 +226,9 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
         }
       }),
     );
+    // Said as late as this: the compositor keeps the word for 45 s until it hears of the end, and unfinished work
+    // may be waited for far longer than that.
+    if (isReopening !== undefined) system.sayReopens(isReopening);
     isOrdered = system.order("begins", atLock);
     // Where nothing takes the order, the end goes as it is.
     if (!isOrdered) send();
@@ -260,11 +276,21 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
     stops.push(system.watchWork(see));
   };
 
-  const choose = (what: SessionEnd, number?: number) => {
+  /** The box's answer, taken as the question that has it is confirmed. */
+  const takeReopening = () => {
+    if (state.question?.kind === "unfinished" && system.isReopeningOn()) isReopening = !isUnticked;
+  };
+
+  /** `isAgain`: the person tries the same end once more, and what they answered holds. */
+  const choose = (what: SessionEnd, number?: number, isAgain = false) => {
     // An end that is under way is not begun again.
     if (end) {
       if (number !== undefined) system.sayLeaves("failed", number);
       return;
+    }
+    if (!isAgain) {
+      isUnticked = false;
+      isReopening = undefined;
     }
     set({});
     end = what;
@@ -329,6 +355,7 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
     confirm: () => {
       const { question } = state;
       if (!question) return;
+      takeReopening();
       if (question.kind === "unfinished") {
         // Wait. The press is taken now: there may be none when the work is done.
         if (!isWorkUnderWay) return closeWindows();
@@ -339,10 +366,15 @@ export function createSessionEnd(system: SessionEndSystem): SessionEndStore {
       } else if (question.kind === "sleepRefused") {
         sleep();
       } else {
-        choose(question.end);
+        choose(question.end, undefined, true);
       }
     },
+    setReopening: (isOn) => {
+      isUnticked = !isOn;
+      set(state);
+    },
     endAnyway: () => {
+      takeReopening();
       if (isOrdered) send();
       else closeWindows();
     },

@@ -1,0 +1,258 @@
+// The list follows changes to every environment. The image choices are
+// separate and need one read per visit or explicit retry (T2726).
+import { useContext, useLayoutEffect, useState } from "react";
+import { addWindowSignalListener, controller, SurfaceContext } from "@rouge-kit/react";
+import { current, watch } from "@rouge-kit/system";
+import {
+  developmentEnvironments,
+  developmentEnvironmentsService,
+  type DevelopmentEnvironment,
+  type DevelopmentEnvironmentsService,
+  type EnvironmentChange,
+  type EnvironmentColor,
+  type EnvironmentImage,
+  type EnvironmentRefusal,
+} from "@rouge-kit/system/environments";
+
+//
+// Types.
+//
+
+type Status = "loading" | "ready" | "refused" | "unavailable" | "failed";
+type Writer = Pick<DevelopmentEnvironmentsService, "create" | "rename" | "setColor" | "setFolders">;
+
+export interface EnvironmentsController {
+  readonly status: Status;
+  readonly imagesStatus: Status | "unsupported";
+  readonly environments: readonly DevelopmentEnvironment[];
+  readonly images: readonly EnvironmentImage[];
+  readonly isSaving: boolean;
+  readonly problem: EnvironmentRefusal["reason"] | "changed" | "notKnown" | undefined;
+  readonly refusedFolder: string | undefined;
+  /** The environments that run with other folders than are set. */
+  readonly restartNeeded: readonly string[];
+  readonly create: (
+    name: string,
+    image: string,
+    folders: readonly string[],
+  ) => Promise<string | undefined>;
+  readonly rename: (before: DevelopmentEnvironment, name: string) => Promise<boolean>;
+  readonly setColor: (before: DevelopmentEnvironment, color: EnvironmentColor) => void;
+  readonly setFolders: (before: DevelopmentEnvironment, folders: readonly string[]) => void;
+  readonly refresh: () => void;
+  readonly clearProblem: () => void;
+}
+
+//
+// Controller.
+//
+
+const readers = {
+  environments: developmentEnvironments,
+  images: developmentEnvironmentsService.images,
+};
+
+const loading: EnvironmentsController = {
+  status: "loading",
+  imagesStatus: "loading",
+  environments: [],
+  images: [],
+  isSaving: false,
+  problem: undefined,
+  refusedFolder: undefined,
+  restartNeeded: [],
+  create: async () => undefined,
+  rename: async () => false,
+  setColor: () => {},
+  setFolders: () => {},
+  refresh: () => {},
+  clearProblem: () => {},
+};
+
+export const useEnvironments = controller(function useEnvironments(
+  writer: Writer,
+  source: typeof readers = readers,
+): EnvironmentsController {
+  const surface = useContext(SurfaceContext);
+  const [page, setPage] = useState(loading);
+
+  useLayoutEffect(() => {
+    let isClosed = false;
+    let reading = 0;
+    let scan: AbortController | undefined;
+    // Those whose folder change was answered with a restart, while they run. For a system whose list
+    // does not say which need one (before T3015).
+    let answered: readonly string[] = [];
+    // The same handlers can be called several times before the next render.
+    let live: EnvironmentsController = {
+      ...loading,
+      create: async (name, image, folders) => {
+        const canCreate =
+          live.imagesStatus === "ready" && live.images.some((one) => one.id === image);
+        const result = await save(canCreate, () => writer.create(name, folders, { image }));
+        return result?.environment;
+      },
+      rename: async (before, name) =>
+        !!(await save(matches(before), () => writer.rename(before.id, name))),
+      setColor: (before, color) => {
+        const canSet = live.imagesStatus === "ready" && matches(before);
+        void save(canSet, () => writer.setColor(before.id, color));
+      },
+      setFolders: (before, folders) => {
+        void save(matches(before), () => writer.setFolders(before.id, folders), before.id);
+      },
+      refresh: () => {
+        if (!isClosed && !live.isSaving) {
+          void readImages();
+          void refreshList();
+        }
+      },
+      clearProblem: () => {
+        if (live.problem) {
+          show({ problem: undefined, refusedFolder: undefined });
+        }
+      },
+    };
+
+    function show(changes: Partial<EnvironmentsController>) {
+      if (!isClosed) {
+        live = { ...live, ...changes };
+        setPage(live);
+      }
+    }
+
+    // A dialog or folder picker may have stayed open across a change.
+    // Download progress and session counts do not invalidate an edit.
+    function matches(before: DevelopmentEnvironment) {
+      const now = live.environments.find((one) => one.id === before.id);
+      return (
+        !!now &&
+        now.name === before.name &&
+        now.color === before.color &&
+        now.folders.length === before.folders.length &&
+        now.folders.every((folder, index) => folder === before.folders[index])
+      );
+    }
+
+    // The list's word alone where it gives one (T3040).
+    function restartsOf(environments: readonly DevelopmentEnvironment[]) {
+      return environments
+        .filter((one) => one.isRestartNeeded ?? answered.includes(one.id))
+        .map((one) => one.id);
+    }
+
+    function updateList() {
+      const list = current(source.environments.list);
+      if (list.kind === "noService") {
+        show({ status: "unavailable", environments: [] });
+      } else if (list.kind === "unknown") {
+        show({ status: "failed" });
+      } else if (list.value.kind === "refused") {
+        show({ status: "refused", environments: [] });
+      } else {
+        const { environments } = list.value;
+        answered = answered.filter((id) =>
+          environments.some((one) => one.id === id && one.state === "running"),
+        );
+        show({ status: "ready", environments, restartNeeded: restartsOf(environments) });
+      }
+    }
+
+    async function refreshList() {
+      const request = ++reading;
+      const result = await source.environments.refresh().catch(() => undefined);
+      if (request !== reading || isClosed) {
+        return;
+      }
+      if (!result?.isCurrent) {
+        show({ status: "failed" });
+      } else {
+        updateList();
+      }
+    }
+
+    async function readImages() {
+      scan?.abort();
+      scan = new AbortController();
+      const { signal } = scan;
+      show({ imagesStatus: "loading" });
+      const result = await source.images({ signal }).catch(() => undefined);
+      if (signal.aborted) {
+        return;
+      }
+      switch (result?.kind) {
+        case "read":
+          show({ imagesStatus: "ready", images: result.images });
+          break;
+        case "refused":
+        case "unsupported":
+          show({ imagesStatus: result.kind, images: [] });
+          break;
+        case "noService":
+          show({ imagesStatus: "unavailable", images: [] });
+          break;
+        default:
+          show({ imagesStatus: "failed", images: [] });
+      }
+    }
+
+    async function save<Done extends object>(
+      isCurrent: boolean,
+      send: () => Promise<EnvironmentChange<Done>>,
+      foldersOf?: string,
+    ) {
+      if (isClosed || live.isSaving || live.status !== "ready") {
+        return;
+      }
+      if (!isCurrent) {
+        show({ problem: "changed", refusedFolder: undefined });
+        return;
+      }
+      show({ isSaving: true, problem: undefined, refusedFolder: undefined });
+      const result = await send().catch(() => ({ kind: "notKnown" }) as const);
+      if (isClosed) {
+        return;
+      }
+      if (result.kind === "refused") {
+        show({
+          problem: result.reason,
+          refusedFolder: result.reason === "folder" ? result.folder : undefined,
+        });
+      } else if (result.kind === "notKnown") {
+        show({ problem: "notKnown" });
+      } else if (foldersOf && "isRestartNeeded" in result) {
+        const others = answered.filter((id) => id !== foldersOf);
+        answered = result.isRestartNeeded ? [...others, foldersOf] : others;
+        show({ restartNeeded: restartsOf(live.environments) });
+      }
+      // A refresh can time out independently of the write. A known success
+      // still closes the dialog. A missing reply never repeats the change.
+      await refreshList();
+      show({ isSaving: false });
+      return !isClosed && result.kind === "done" ? result : undefined;
+    }
+
+    setPage(live);
+    const stop = watch(source.environments.list, () => {
+      // A timeout from a refresh already in flight cannot supersede this reading.
+      reading++;
+      updateList();
+    });
+    live.refresh();
+    const unfocus =
+      surface &&
+      addWindowSignalListener(({ kind }) => {
+        if (kind === "focus" && !live.isSaving) {
+          void refreshList();
+        }
+      }, surface);
+    return () => {
+      isClosed = true;
+      scan?.abort();
+      unfocus?.();
+      stop();
+    };
+  }, [writer, source, surface]);
+
+  return page;
+});

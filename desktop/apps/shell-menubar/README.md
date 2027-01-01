@@ -7,6 +7,11 @@ and `src/menuBar.tsx` is what it mounts. What the bar shows is in
 (T555, the design settled in T194), with its rules in `src/useCenterRules.ts` and what tells them
 of changes in `src/useBarCenter.ts`. Its checks are `test/menubar.py`; its canvas entries are in `src/topBar.canvas.tsx`.
 
+**Apps that do not answer** (T662; `kit/docs/proposals/app-states.md`, "The menu bar") have one button before what
+stands at the bar's end, with their icons side by side and a menu with a section for each (`src/stuckAppsItem.tsx`,
+`src/useStuckApps.ts`). The name and menu titles of the one in front are gray and take no press, and a menu of theirs
+that was open closes. Its check is `test/not_answering.py`, its canvas entries are in `src/stuckApps.canvas.tsx`.
+
 The middle shows Caps Lock, from the compositor's feed, and the default sound output's volume and
 mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. It also
 shows the display's brightness and the keyboard's light after their keys: each key asks the power
@@ -21,10 +26,13 @@ and the keys do nothing.
 
 What plays is in the middle too (step 3): the player the system shows (`player.current`; one
 player, no chooser), as an item in the bar that grows into its panel under the pointer, with
-previous, play or pause and next; the media keys press the same player. A press or a drag on the
+previous, play or pause and next; the media keys press the same player. A press on the panel's picture or its title and artist brings the
+playing app's window forward, or starts it, as its icon in the dock does (T2913); where the system does
+not know the app they are no button. A press or a drag on the
 panel's line goes to that place in the track, where the player can. The
 line is then a slider for assistive technology, by its name. The keyboard does not get to it: the
-bar never takes the keyboard (Control-Escape lends it only to open the system menu), and the panel
+bar never takes the keyboard (Control-Escape lends it only to open the system menu, or over an app in
+full screen the app's), and the panel
 stands under the pointer and is no menu. The item stays while the
 pill shows; the panel and the pill are never out together: a change while the panel is out takes
 its place, in the same shape, and the panel comes back after it if the pointer has stayed
@@ -54,9 +62,10 @@ the compositor's feed; a press on one goes there.
 ## The menus of the app in front
 
 After the app's name stand the titles of its window's menus (D80, T2369; `src/appMenus.tsx`, `src/useAppMenus.ts`),
-those that an app of ours gives to `useCommandRegistry`. They are read by a program of their own, and what is chosen runs in
+those that an app of ours gives to `useCommandRegistry`, in a sandbox or not (D489, T2981). They are read by a program of their own, and what is chosen runs in
 the window it was shown for or nowhere: [the design](../../../kit/docs/proposals/app-commands-on-the-desktop.md), and
-`@rouge-kit/shell-app-menus`. An app without menus, one in a sandbox and one that is not ours have their name alone.
+`@rouge-kit/shell-app-menus`. An app without menus has its name alone, and so has an app in a
+sandbox whose package may not see the desktop's reader (the design, "Who may ask an app"), and most apps that are not ours (T2300).
 
 A menu's rows are asked for as it opens. The title is lit at once and the menu comes with its rows, a few milliseconds
 later. One that takes longer than 100 ms says "Loading…", and "Not Answering" if the app does not answer in a second.
@@ -74,11 +83,28 @@ The system's helper says which there are (`statusIcons.items`; `desktop/system/R
 the app's sandbox, and never by what the app says. One that is "Passive" is not drawn. Its check is
 `test/appIcons.py`; its canvas entries are in `src/appStatusItems.canvas.tsx`.
 
-A press opens a menu with the app's name, Open and Quit, which need nothing of the app. Open starts it, as
-the dock does. Quit has the service manager stop every start of the app, and kill what is left after 2 s.
-Where the app has a window on the screen the row is Force Quit, as in the dock's menu: what is not saved
-there is lost. That is read as the menu opens, and again at the press: if a window came meanwhile, Quit ends
-nothing. An app that goes on is said to be so in the place of its name.
+A press opens a menu with the app's name, Open and Quit, then the app's own rows. None needs anything of the
+app. Open starts it, as the dock does. Quit asks an app that has a window to close it, as the dock does, so
+that it can still ask about what is not saved; one with no window is ended: the service manager stops every
+start of it, and kills what is left after 2 s. Force Quit is its row while Option is held.
+
+Some apps only close their windows at that and go on in their icon. So once every window of one that was
+asked has gone, with no question open, and it still runs 5 s later, it is asked to end as a program is
+(SIGTERM) and never killed for it. Where the compositor says that a window stays (the person said no to the
+app's question, say), or one comes back, or the person chooses Open, that is given up.
+
+Where a row at the top of the app's own menu says that it quits (`Quit`, `Exit`, `Quit <name>` and so on, whole,
+in the languages we ship), there is no Quit of ours. In doubt ours stays.
+
+Force Quit takes Quit's place, so that no app can keep a person from ending it:
+
+- the compositor says that the app hangs, or its menu is silent (at this opening, or the last);
+- it was asked to end and goes on 10 s later, or the service manager could not end it, which the heading says.
+
+A Quit of the app's own that was chosen and has not ended it 5 s later is not relied on again: ours is there.
+
+The row is decided as the menu is first drawn and stays until it closes: rows that come later move and take
+away nothing.
 
 Eight are drawn, the newest first. Where there are more, an item before them says how many, and its menu has
 them by their apps' names, each with the icon's own title, cut short, at the row's end: one picked there comes into the bar, in the first place, and the oldest that
@@ -97,18 +123,15 @@ Everyone else has no such item. Its check is `test/typing_item.py`; its canvas e
 
 ## Known limits
 
-- An app's own menu rows are not in its icon's menu yet: they come with the reader of the apps' menus
-  (T741).
-- Quit does not ask the app's windows to close first, so an app has no chance to ask whether to save.
-
 - Reduced motion: the level bars are still; the overlay's pill does not read the setting, so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not
   built.
 - With no sound service, no output, or the volume not known yet, the volume keys do nothing
   visible: the prototype has no form for it. With no player shown, the media keys do nothing.
-- No picture from the player yet (T555): the bar makes no network request and decodes no file a
-  player names, so every song has a gradient, picked by a hash of its title and artist, which
-  stays the artwork of a song with no picture. Where the system knows no length or no position (T610: a stream, a
+- The song's own picture (T677) is the one the system gives (`player.artwork`): the bar makes no
+  network request and decodes no file a player names. A song with none, and every song until its
+  picture has come, has a gradient picked by a hash of its title and artist. A web address is not
+  followed yet (kit/docs/proposals/now-playing-artwork.md, step 2). Where the system knows no length or no position (T610: a stream, a
   player that does not say), the panel's lower row says the player's name.
 - The panel's line takes no press in the running bar yet (T555): the system's player has no way to
   ask for a place in the track, so `canSeek` is false there and the line only shows where the track

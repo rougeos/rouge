@@ -11,6 +11,7 @@
 //! it is too old (storage.rs).
 #[path = "../../../../kit/crates/core/src/app_folders.rs"]
 mod app_folders;
+mod accent;
 mod apps;
 mod artwork;
 mod bus;
@@ -23,6 +24,7 @@ mod icons;
 pub mod input;
 mod kept_icons;
 mod levels;
+mod loudness;
 pub mod lines;
 pub mod menus;
 mod notices;
@@ -90,7 +92,7 @@ pub fn run(outside: Outside) -> ExitCode {
     if family == "holders" {
         return holders::run(&std::env::args_os().skip(2).map(PathBuf::from).collect::<Vec<_>>());
     }
-    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "screen", "network", "wallpaper", "computer", "notices", "session", "statusIcons"].contains(&family.as_str()) {
+    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "screen", "network", "reopen", "wallpaper", "computer", "notices", "session", "statusIcons"].contains(&family.as_str()) {
         eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|screen|network|wallpaper|computer|notices|session|statusIcons");
         return ExitCode::from(2);
     }
@@ -105,7 +107,7 @@ pub fn run(outside: Outside) -> ExitCode {
     }
 
     if family == "appearance" {
-        return settings_file::run(&settings_file::APPEARANCE);
+        return accent::run(outside.decoder);
     }
     if family == "keyboard" {
         return settings_file::run(&settings_file::KEYBOARD);
@@ -115,6 +117,9 @@ pub fn run(outside: Outside) -> ExitCode {
     }
     if family == "network" {
         return settings_file::run(&settings_file::NETWORK);
+    }
+    if family == "reopen" {
+        return settings_file::run(&settings_file::REOPEN);
     }
     if family == "wallpaper" {
         return wallpaper::run(outside.decoder);

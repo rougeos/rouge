@@ -222,6 +222,15 @@ jobs:
         elif [ "$PART" = IG ] || [ "$PART" = IW ]; then
           # Into given partitions (tasks T1876, T1619): A, and two, which the
           # installed machine updates to.
+          if [ "$PART" = IW ]; then
+            # The installer writes the keys itself (task T2625), so A carries
+            # this job's public certificates, as part IK's does.
+            keys_at=/usr/lib/rouge/firmware-keys
+            add=(--mkdir $keys_at 755)
+            for c in offline-1 offline-2 KEK; do add+=(--add $keys_at/$c.crt 644 "$RUNNER_TEMP/keys/$c.crt"); done
+            python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/a-keys "${add[@]}" | tee out/variant-keys.txt
+            rm -rf /var/tmp/oci/a && mv /var/tmp/oci/a-keys /var/tmp/oci/a
+          fi
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
           variants=(a two)
@@ -493,13 +502,13 @@ jobs:
             os/tests/signing.py relabel /var/tmp/registry between between-unsigned org.rouge.test.unsigned=1
             chosen=(between-unsigned=)
           elif [ "$PART" = G ]; then
-            for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-bad:7 sig-elsewhere:8 sig-newer:9; do
+            for spec in sig-two:2 sig-unsigned:3 sig-other:4 sig-bare:5 sig-bad:7 sig-elsewhere:8 sig-newer:9; do
               os/tests/signing.py relabel /var/tmp/registry two "${spec%:*}" \
                 org.opencontainers.image.version=1.20000101."${spec#*:}"
             done
             os/tests/signing.py index /var/tmp/registry sig-two sig-index
             os/tests/signing.py tiny /var/tmp/registry tiny
-            chosen=(sig-two=two sig-index=two sig-other=other sig-elsewhere=one@rouge-other sig-unsigned= sig-newer= tiny=)
+            chosen=(sig-two=two sig-index=two sig-other=other sig-bare=bare sig-elsewhere=one@rouge-other sig-unsigned= sig-newer= tiny=)
           fi
           t0=$(date +%s)
           os/tests/signing.py sign /var/tmp/registry "$RUNNER_TEMP/sigkeys" "${chosen[@]}" | tee out/signed.txt

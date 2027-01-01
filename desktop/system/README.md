@@ -83,6 +83,14 @@ One source, `screen.settings`: how long with no input until the screen locks and
 anything else, is ten minutes. The compositor reads the file. The value, the writes and what becomes of
 a file that cannot be taken are as in `appearance` below.
 
+### `reopen`
+
+One source, `reopen.settings`: whether the apps that were open are opened again at the next sign-in
+(T1806), `~/config/desktop/reopen.json`, `{"isReopeningApps": false}` or `true`. Not set, and anything
+else, is yes. Settings writes it, the desktop's program tells the compositor, and the question before a
+restart or a sign-out has no box while it is off. The value, the writes and what becomes of a file that
+cannot be taken are as in `appearance` below.
+
 ### `network`
 
 One source, `network.settings`: whether the desktop looks for a sign-in page after it joins a network,
@@ -105,10 +113,11 @@ the accent, contrast, motion). The file, its keys and what each says are in the
 and tells every app; this family is how it is written (the desktop's program and Settings).
 
 - **The value** has the keys that are set to something understood: `colorScheme`, `accentColor`,
-  `contrast`, `isMotionReduced`, `isColoringOtherApps`. An absent one is the default. With no file it is `{}`. A file that
+  `accentFollowsWallpaper`, `contrast`, `isMotionReduced`, `isColoringOtherApps`. An absent one is the default. With no file it is `{}`. A file that
   cannot be taken changes nothing: what was last understood stays, and at the start that is `{}`.
 - **A write** changes one key: `{"colorScheme":"dark"}`, or `{"colorScheme":null}` for the default.
   Anything else is `invalid`. One that changes nothing writes nothing, so no app is told.
+  `accentColor` and `accentFollowsWallpaper` are the two that change more than their own key, below.
 - **Writers take turns** by an exclusive lock (`flock`) on the folder, and the file is read again under
   it. A writer of another kind takes the same lock. A write waits 2 s for it at most, then is
   `unavailable`. The wait is in this family's own process, on the thread that reads its input: no
@@ -125,6 +134,34 @@ and tells every app; this family is how it is written (the desktop's program and
   (`os/elements/delivery/framework.bst`), and such an app cannot reach the person's `~/config`: the
   source is `noService`. It learns the appearance from the settings portal, as every app does.
 
+#### The accent that follows the wallpaper
+
+`accentFollowsWallpaper`: absent is nobody has chosen, which does what `false` does.
+
+- **While it is `true`**, each picture chosen, by any app, gives `accentColor` its color. The wallpaper
+  family does it: both files are written under one hold of the folder's lock, and each new file is
+  whole on the disk before either takes its place. On a full disk neither changes. Once the wallpaper's
+  file is in its place the picture is chosen: an accent that cannot follow then is put right later. Where
+  `appearance.json` cannot be read, the picture is chosen and the accent stays.
+- **Turning it on** matches the picture there is, in the same write. **Turning it off** keeps the color.
+- **A write of `accentColor`** sets it to `false` in the same write: also of the color there is, and of
+  the default.
+- **A picture's color** is the one in the file beside it where that is understood: the picture's whole
+  name with `.json` behind it, `{"version":1,"accent":"#rrggbb"}`, 4 KiB at most, not a link. Else
+  the nearest, in hue, of our six accents (`#f0b100`, `#00c950`, `#00bba7`, `#2b7fff`, `#8e51ff`,
+  `#fb2c36`) to the picture's main color. That color is clear where the pixels within 60 degrees of
+  hue of each other are at least 15% of the picture and 60% of its colored pixels; colored is an
+  OKLab chroma of 0.04 and a lightness over 0.2. A gray picture, a black and white one, or one of
+  many colors has none, and the accent stays. So does it with the gradient.
+- **The color is kept** in `wallpaper.json` with the copy's name (`accent`), so the file beside the
+  picture is read once, when the picture is chosen. A picture chosen before this has none kept:
+  turning following on draws the copy small and reads it.
+- **`accentMatchedTo`**, in `appearance.json`, is the helper's own note of the copy that the accent
+  was matched to. Where a writer was ended between the two files, the next helper of either family
+  sees that another copy is the wallpaper, and puts the accent right.
+- **An older image** keeps these keys (writes keep what they do not know) and acts on none: a color
+  chosen there does not turn following off, and it stays until the next picture is chosen.
+
 ### `wallpaper`
 
 One source, `wallpaper.settings`: the picture behind everything, `~/config/desktop/wallpaper.json`,
@@ -132,9 +169,11 @@ One source, `wallpaper.settings`: the picture behind everything, `~/config/deskt
 `~/config/desktop/wallpapers/`. With no name it is the desktop's gradient. The compositor reads both
 ([its README](../compositor/README.md)).
 
-- **The value** has `picture`, the copy's path, to show it. With no picture it is `{}`.
+- **The value** has `picture`, the copy's path, to show it, and `choice`: `"picture"`, or `"gradient"`
+  where the person has chosen it. Nobody has chosen with `{}`: there is no file.
 - **A write** is the path of a picture anywhere, from the root: `{"picture":"/home/ann/Lake.jpg"}`, as
-  an array of its bytes where they are not UTF-8, or `null` for the gradient.
+  an array of its bytes where they are not UTF-8, or `null` for the gradient, which makes the file if
+  there is none.
 - **The copy** is made first: the picture can be moved, or its disk taken out, and no sign-in waits
   for it. It is the file as it is, readable by the person alone, and costs its size on the disk, once.
   Where the file system can share the blocks of two files, it costs nothing. The copy before it is
@@ -196,7 +235,9 @@ device, which sums up the machine, and the first battery that powers the machine
 battery says. The helper subscribes to its name's changes of owner and to every signal under the
 service's objects from the connection that has the name, and reads the whole state again after that;
 so the service going is a `noService` line, and its coming back (a restart, a reconnect) is read
-again. What is said while it reads is taken as it comes, and means one more read, however much it was.
+again. A change of properties that the source does not tell (a voltage, a rate, an update time, and the
+health or cycles of any device but the battery that is read) means no read. What is said while it reads is
+taken as it comes, and means one more read, however much it was.
 
 A connection or a subscription that fails, or has no answer in 3 seconds, is tried again by the
 helper itself, after 1 second and then twice as long each time, to 60; so is a read with no answer in
@@ -207,26 +248,54 @@ a try a minute in the end; once the state is read no clock runs.
 The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
 is not the same as no service; where the service does not say, the source is `unknown`, never "no
 battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`, `full`,
-`notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the battery's capacity now
+`notCharging`; a `full` battery at 95 or more is told as 100), `timeToEmpty` and `timeToFull` (seconds, to the whole minute below), `health` (the battery's capacity now
 against its design, 0 to 100), `chargeCycles` and `warning` (UPower's `WarningLevel`: `none`, `low`,
 `critical` or `action`, by the service's own settings). Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
 
 ### `sound`
 
-`sound.output`: the default output's `name`, `kind` and `number` (below), `volume` (on the cubic
-scale volume controls show, as the session manager's tool does: 1 is full, above 1 amplified) and
-`isMuted`, with `isPresent` false when the server has no default output.
+`sound.output`: the default output's `name`, `kind` and `number` (below), `volume` (the slider's
+**position**: 1 is full, above 1 amplified) and `isMuted`, with `isPresent` false when the server has no
+default output.
+
+**What a position means** (`helper/src/loudness.rs`, the one code of it, built into the compositor's volume
+keys too; T2922). On every output it is macOS's curve: with *range* the dB that the output's volume reaches
+over, dB = -range × (1 - position^e), e being ½ (the square root) for a range over 30 dB and 1 (a straight
+line in dB) up to 30. Position 0 is silent (gain 0, whatever the lowest the card's control has), 1 is 0 dB,
+and above 1 is the cube, as before.
+
+- The range is the card's own control's, where the card has exactly one volume of playing that says it
+  (ALSA's control device, read once as the card appears, read only), and the route in use does not say
+  that the volume is made in software.
+- Where it is not known (several controls, as built-in audio has; software volume; our own speakers'
+  chain; HDMI) it is **63.5 dB**: what the built-in speakers of an Apple Silicon Mac report, -63.5 to 0 dB.
+- A range over 63.5 dB is taken as 63.5, and one under 10 as unknown. **That is our choice, not macOS's**:
+  by its rule a range of 96 dB would be -48 dB at a quarter.
+- Bluetooth with the headset's own volume keeps the cube. The server sends the cube root of the gain as
+  the headset's step, so the step is the position, which is what a Mac does. Bluetooth with volume made
+  in software has the curve.
+
+What was measured on a Mac (2026-12-31, reading only): the built-in speakers' answers of a dB as a position
+fit the square root over 63.5 dB, and so does the live state (half is -18.599 dB). Its answers the other way,
+a position as a dB, say a straight line and were not believed. The straight line up to 30 dB rests on **two
+points only**, of a USB output of 25 dB (a quarter is -18.75 dB), and on Apple's published sample
+`CAVolumeCurve`. No headphones, Bluetooth or HDMI output was measured.
+
+The server keeps a gain, so a level kept from before plays as loud as it did and shows another position.
+The curve asks more than the cube at the low end, and never more than 1 at or below 1.
 
 `sound.devices`, served only while watched: `outputs` and `inputs`, each a list of `id` (the
 server's number for the node), `name` (no control character, nothing that turns the text's
 direction, 200 characters at most), `kind`, `number` and `isDefault`. A socket with nothing
-connected is left out unless it is the default: the routes of its card's device that serve the node
+connected is not in them but in `disconnectedOutputs` or `disconnectedInputs`, in the same form,
+unless it is the default, which stays where it was. One line holds all four, so a plug moves a device
+from one list to the other at once, with its `id`, name and number. Nothing is connected when the routes of its card's device that serve the node
 (`EnumRoute`, `devices` with the node's `card.profile.device`) all say `available: "no"`. `kind` and `number` are what the
 base system says beside the name (`os/docs/sound.md`): the word for a socket
 of the computer (`headphones`), 40 characters at most and passed on whatever it is, and 2 for the second
 that would read the same; each `null` where it says none. A write names one, `{"output":N}` or
-`{"input":N}`: the number must be one of that list's, and it is given to `wpctl set-default`. The
+`{"input":N}`: the number must be one of `outputs` or `inputs`, and it is given to `wpctl set-default`. The
 session manager saves the choice in its state folder (`XDG_STATE_HOME/wireplumber`) and follows it
 again after a restart, and when a device that had gone comes back. The sound server (PipeWire) has no
 bus interface, so the helper starts its own tools, by their path (`/usr/bin`), with an argument
@@ -246,8 +315,8 @@ vector and never through a shell, and links no library of theirs:
   again after a pause, 1 second doubled to 60. Not installed, the value is `noService` and
   nothing is started again.
 - `wpctl set-volume ID VOL` and `wpctl set-mute ID 0|1` to set it, the id being the default
-  output's integer id and the volume a number from 0 to 1 written with three decimals, both
-  checked before the tool is run. One write runs at a time; those that wait run in the order they
+  output's integer id and the volume the tool's own figure, the cube root of the gain (six decimals; the
+  position itself, three decimals, for a headset's own volume), both checked before the tool is run. One write runs at a time; those that wait run in the order they
   came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
   the tool's first line that is not the server's own log line. A tool that has not ended after
   2 seconds is ended and reaped, whether or not it has closed its output, its write answered
@@ -451,7 +520,8 @@ looks the focused window's id up in it. The design and the coordinator's rulings
 Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …],"isWhole":<yes or no>}`, a row for each id:
 `["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
 `iconFolders`, its file's name there, and a stamp. What an id is, added up: 1 for an app's own id, and
-not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has.
+not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has; 8 for one of ours that stays running with no window
+(`kit.runsWithoutWindow`).
 `isWhole` says that every folder was read since the helper started. Until then an id that is not there
 may be installed all the same.
 
@@ -558,7 +628,7 @@ Its value is `{"runs":[…],"ends":[…]}`:
   over: `starting`, `running` or `ending`. `start` is the manager's id of that one start (its invocation id).
   Each also has, where known, `unit` (its name), `since` (when it began, milliseconds since 1970) and `pid` (a
   service's main process), for `apps.copies`, which is made in the app's own process
-  (packages/system/src/appCopies.ts);
+  (packages/system/src/appCopies.ts), and `waits` where its app has not been started (below);
 - an end, `{"id":…,"start":…,"how":"fault","status":11}`, for each start that ended by itself, until the app's
   next start. 64 at most, and 512 runs.
 
@@ -586,6 +656,27 @@ change comes whole in the manager's own signals, and nothing is read again but a
 - **512 units at most.** Those that run are read first, and one that is over gives way to one that runs.
 - **A manager that comes back** has another connection, and all of it is read anew.
 
+**A start that has not started its app** (T2649). The manager calls a unit up as soon as its program runs, and
+for a Flatpak that program is `flatpak run`, which may wait for the person's answer about what the app may do
+([Flatpak's patch](../../os/docs/flatpak-ceiling.md)), for an hour if it stands so long. So a service whose main
+process is `flatpak run` and is in no Flatpak scope is told as `starting`, with `waits`. `apps.running` and
+`apps.copies` leave such a unit out. It is `flatpak` by the file that the process runs, the image's own
+`/usr/bin/flatpak`, never by what the process calls itself: a program could otherwise hide itself from Task
+Manager. Where the file cannot be read, or is another, the start is as any.
+
+- **What ends the wait** is the sandbox's scope: `flatpak run` moves into it before it starts the sandbox, and
+  stays the unit's main process. Its unit's appearing is a signal that the helper follows.
+- **The processes are read when a run is new or comes up,** and again when another run is new. Nothing is read
+  on a timer.
+- **No answer, no scope:** a no, or a closed question, ends `flatpak run`, and the start ends as any does.
+- **Nothing is hidden for ever.** Only the unit that `flatpak run` itself sits in is left out. Once it is in its
+  scope the scope is there for itself, whether or not the two can be tied.
+- **A start from a terminal** has no unit of the app's until the scope is made.
+- **Anything else as the main process** is as before: an app that is no Flatpak, a script that runs `flatpak run`
+  and stays, a unit of `Type=simple` that was judged before its program ran.
+- While the manager is still running the program of a start's own unit (`app-ID@….service`), which takes
+  milliseconds, it is `waits` too, so that a Flatpak's is not counted before it is told apart.
+
 **How an end is judged,** from the unit's result and its main process's:
 
 | It ended by | Told as |
@@ -604,6 +695,12 @@ A unit that waits to be started again runs no longer, and its next start is anot
 2. What is left 2 s after it took that word is killed. Nothing is killed that it was not first told to stop: it
    would start some units again.
 3. What is still there 3 s after that is given up.
+
+With `"gently":true` the app is asked and no more: each process of its unit is sent SIGTERM, but the sandbox's own
+(`bwrap`, `xdg-dbus-proxy`: one of them ending takes the app with it at once), and nothing is stopped or killed. So
+it is not the manager's `Kill`, which reaches every process of the unit. The group is the unit's `ControlGroup`,
+under `/sys/fs/cgroup` (`KIT_SYSTEM_CGROUP` for the checks). It is `done` once over, and `refused` with "it goes on"
+after 10 s. A write without it for the same start takes its place.
 
 It is answered `done` once the start is over: its run ends, the list lacks it, or the manager says that it knows no
 such start (also if it was over already). `refused` has the manager's words, or that it does not answer, or that the
@@ -733,24 +830,39 @@ looked at, up to the bus's own limit, and it is let go at once.
 
 ### `computer`
 
-Three sources, `computer.keyboard`, `computer.language` and `computer.timeZone` (T1780), each
-`{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`; how an app uses them is in the
+Five sources. Four, `computer.keyboard`, `computer.language`, `computer.timeZone` (T1780) and `computer.name`
+(T2947), are each `{"inForce":…,"kept":{"kind":"unknown"|"unanswered"|"answered","value":…}}`, the name with
+`"defaultName"` beside them; how an app uses them is in the
 [package's README](../../kit/packages/system/README.md#what-the-computer-remembers).
 
-- **In force** is from systemd's `locale1` and `timedate1` on the system bus: read at the start, at their
-  signals, when a new connection has their name, and when what is kept changes. Both end for lack of work and
-  are not started again for that: the base looks at its files after each use of them, so asking at each look
-  would start them for ever. Signals are hints: one
+The fifth, `computer.timeZones` (T2961), is served only while watched (`{"watch":["computer.timeZones"]}`):
+`{"kind":"listed","zones":[…]}` or `{"kind":"failed"}`, or the state `noService`.
+
+- **The call** is `ListTimezones` on `timedate1`, once: a list that came is kept while the helper runs and told
+  again at a later watch. A failure is not kept, so the next watch asks again. It has 10 s.
+- **It is input:** at most 2048 names of at most 128 bytes, letters, digits and `_-+/`, no empty part. Another
+  name is left out alone. No name left is `failed`.
+- **Who may ask:** anyone, the first setup's user before an account too. systemd's bus policy lets every user
+  send to `timedate1`, and `ListTimezones` asks for no right. Run as `nobody` on Fedora 44 (systemd 259);
+  read, not run, for our image and for setup's user.
+- **What it costs:** there, 598 names, 8.5 KB of names in all, the longest of 32 bytes; a call took 3 to 8 ms
+  with the service running and 11 to 32 ms when it had to start.
+
+- **In force** is from systemd's `locale1`, `timedate1` and `hostname1` (the static name) on the system bus:
+  read at the start, at their signals, when a new connection has their name, and when what is kept changes.
+  They end for lack of work and are not started again for that: the base looks at its files after each use of
+  them, so asking at each look would start them for ever. Signals are hints: one
   question at a time, however many come. A read that gets no answer leaves in force not known, and keeps what
   was read before; a call to `locale1` goes only with what a read that answered said, so it is read once more
   first, and if that fails too the write ends `unavailable`.
 - **Kept** is from the base's list, `/run/rouge-computer/answered.json`
   ([computer-answers.md](../../os/docs/computer-answers.md)): a plain file of root's, at most 64 KB, its
   folder watched.
-- **A write** is one call, `SetX11Keyboard`, `SetLocale` or `SetTimezone`, that lets the user be asked for a
+- **A write** is one call, `SetX11Keyboard`, `SetLocale`, `SetTimezone` or `SetStaticHostname`, that lets the user be asked for a
   password. The model, the options and the `LC_` lines that are there go with it. It is `done` when the list
   has the value and was looked at after the call was sent (`looked` against CLOCK_MONOTONIC); 3 s after the
   answer without that, `notKept` or `unknown`. It is left out, and `done`, only when both have the value.
+- **A lost answer.** The service is read before the write ends `unknown`.
 - **One call at a time.** After one with no answer (120 s), nothing more goes to that service until the list
   shows its value or the service loses its owner; a write that has waited 30 s for that ends `unavailable`.
 
@@ -783,9 +895,11 @@ The sound helper's memory does not grow with the server: with the stand-ins, 400
 
 `kit-artwork` (`artwork/`) finds one picture for one request, has it decoded, and ends. The design
 and what it defends against are in
-[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). This is
-its first step: a picture inside the player's message (`data:`), and a file of a sandboxed app's own
-(`file:`). It follows no web address and looks up no name.
+[docs/proposals/now-playing-artwork.md](../../kit/docs/proposals/now-playing-artwork.md) (T677). It takes
+a picture inside the player's message (`data:`), a file of a sandboxed app's own (`file:`), and an
+`https:` address for a sandboxed app whose instance has the network (`artwork/src/web/`): the name
+is looked up once through systemd-resolved, the address judged, and a web client, the same file
+started fresh and confined by Landlock and a system-call filter, is given the one connection.
 
 - **How it is started:** by a socket of the account's service manager,
   `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, one instance a connection, which is its standard input.
@@ -814,8 +928,7 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 - **The caller cancels by closing its writing side,** or all of it: the program ends at once, with no
   answer. So a caller that wants the answer keeps both sides open until it has it.
 
-**It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
-decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.
+**In the image,** its socket and its unit are the base's ([os/services/now-playing](../../os/services/now-playing/README.md), T882).
 
 What its unit must hold is in the design, "One run for one picture". Two things about it are easy to
 undo by mistake:
@@ -830,10 +943,11 @@ undo by mistake:
 `fake-artwork/` is the same program with a stand-in for the decoder and for the control groups,
 which a check can neither install nor choose. It is never shipped, and `kit-artwork` itself reads
 no setting that changes them. `tests/artwork.py` checks it (its first lines list the cases), then
-the helper's asking of it.
+the helper's asking of it. For a web address the fake also stands in for the resolver and the
+server (a TLS server of the check's own), and can be a probe in the web client's place.
 
-**Not checked there:** a real sandboxed player, the real decoder, and the unit's limits. They need
-the image.
+**Not checked there:** a real sandboxed player, the real decoder, the unit's limits, the tenth
+version of Landlock and the resolver service. They need the image.
 
 ## The menus program
 
@@ -855,8 +969,8 @@ lines, in and out, are at the top of `menus/src/lib.rs`.
   address, another owner of the name or another window in front is another binding. What the shell says of an older
   one is not done, and a press is answered `refused`: the same item's number may mean another command there.
 - **Two connections, two names.** Menus are read and pressed on the connection that has `com.rougeos.Menus`, from the start of the
-  program. Our own apps answer its owner alone. It refuses every call, from whomever: only Flatpak's proxy keeps a sandboxed app from
-  calling it, by the rights in that app's manifest. The registrar has the other connection, so that
+  program. Our own apps answer its owner alone. It refuses every call, from whomever: Flatpak's proxy keeps a sandboxed app from
+  calling it, and our apps in a sandbox have the right to see the name, and no more. The registrar has the other connection, so that
   a program which calls it without end holds up no menu.
 - **The registrar** (`menus/src/registrar.rs`), `com.canonical.AppMenu.Registrar`, by which Qt 5 and Electron say that
   they have a menu. It is taken only when the shell asks, since those apps then take the menu out of their windows.
@@ -919,7 +1033,7 @@ cd desktop/system
 cargo build --release --locked              # target/release/kit-system, and the stand-in
 cargo test --release --locked               # the value's rules (helper/src/power.rs)
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
-                                            # (and an app's side: needs `npm ci` at the root)
+                                            # (and an app's side: needs `tools/yarn install` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
 python3 tests/levels.py target/release      # its levels, with sounds made in the check
 python3 tests/units.py target/release       # the units family against a stand-in manager
@@ -943,7 +1057,7 @@ share no bus, path or process name with another.
   its own, an answer that does not come in time, a helper that stood still meanwhile, the bus going, no bus
   at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
   rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
-  (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
+  (`tests/app.mjs`: Node with the package, after `tools/yarn install` at the repository's root): the app
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
   not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime
@@ -959,7 +1073,7 @@ share no bus, path or process name with another.
   that runs, that went meanwhile, that is being ended, that is ended before the list is there again and that cannot
   be read; a list that fails; six hundred units that are over; an end at once, after the kill, never, refused, of a
   start that is over, asked for before the list, of a manager that is slow, that does not answer and that goes, and
-  seen through once the app has gone or nobody reads any more; the manager going and coming back; forty starts in a burst told in few lines; the bus going; and at
+  seen through once the app has gone or nobody reads any more; the manager going and coming back; forty starts in a burst told in few lines; the bus going, also before the helper has read that the manager came or went; and at
   rest no line and no wakeup in 10 seconds. The unit tests' steps are those recorded from the image's own manager.
 - `fake-status-app/` is a stand-in app with status icons, for the checks only; it is never shipped.
   `tests/status_icons.py` starts a private bus and gives each stand-in a sandbox's control group and facts. It
@@ -1025,6 +1139,8 @@ share no bus, path or process name with another.
   than are read; 500 apps, timed. `tests/calls.py` sees each call the helper makes about a file
   before the kernel does it, and can leave one unanswered. The reading of one entry has its own tests
   (`helper/src/entry.rs`), 200,000 entries made of hostile pieces among them.
+- `tests/menus-real.sh` runs the menus of an app of ours from a real Flatpak sandbox, behind its bus
+  filter, by hand on a hosted runner, which it installs Flatpak on (`os/tools/hosted`; T2981).
 - `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
   lock and this file, with no network (the unit job); with it, it also compares each licence with
   the one cargo reads from the crate itself.
@@ -1068,8 +1184,8 @@ These 58 are built, the same on x86_64 and aarch64:
 | --- | --- | --- |
 | `async-broadcast` | 0.7.2 | MIT OR Apache-2.0 |
 | `async-recursion` | 1.2.0 | MIT OR Apache-2.0 |
-| `async-trait` | 0.1.92 | MIT OR Apache-2.0 |
-| `bitflags` | 2.13.2 | MIT OR Apache-2.0 |
+| `async-trait` | 0.1.95 | MIT OR Apache-2.0 |
+| `bitflags` | 2.13.3 | MIT OR Apache-2.0 |
 | `bytes` | 1.12.2 | MIT |
 | `endi` | 1.1.1 | MIT |
 | `enumflags2` | 0.7.12 | MIT OR Apache-2.0 |
@@ -1094,7 +1210,7 @@ These 58 are built, the same on x86_64 and aarch64:
 | `parking` | 2.2.1 | Apache-2.0 OR MIT |
 | `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT |
 | `proc-macro-crate` | 3.5.0 | MIT OR Apache-2.0 |
-| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 |
+| `proc-macro2` | 1.0.113 | MIT OR Apache-2.0 |
 | `quote` | 1.0.47 | MIT OR Apache-2.0 |
 | `rustix` | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 |
@@ -1105,8 +1221,8 @@ These 58 are built, the same on x86_64 and aarch64:
 | `signal-hook-registry` | 1.4.9 | MIT OR Apache-2.0 |
 | `socket2` | 0.6.7 | MIT OR Apache-2.0 |
 | `syn` | 2.0.119 | MIT OR Apache-2.0 |
-| `syn` | 3.0.10 | MIT OR Apache-2.0 |
-| `tokio` | 1.55.0 | MIT |
+| `syn` | 3.0.12 | MIT OR Apache-2.0 |
+| `tokio` | 1.55.1 | MIT |
 | `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_edit` | 0.25.22+spec-1.1.0 | MIT OR Apache-2.0 |
 | `toml_parser` | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
@@ -1114,16 +1230,16 @@ These 58 are built, the same on x86_64 and aarch64:
 | `tracing-attributes` | 0.1.32 | MIT |
 | `tracing-core` | 0.1.37 | MIT |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
-| `uuid` | 1.29.3 | Apache-2.0 OR MIT |
+| `uuid` | 1.30.0 | Apache-2.0 OR MIT |
 | `winnow` | 1.0.5 | MIT |
-| `zbus` | 5.19.0 | MIT |
-| `zbus_macros` | 5.19.0 | MIT |
+| `zbus` | 5.19.2 | MIT |
+| `zbus_macros` | 5.19.2 | MIT |
 | `zbus_names` | 4.3.5 | MIT |
 | `zcheapstr` | 1.4.0 | MIT |
 | `zmij` | 1.0.23 | MIT |
-| `zvariant` | 5.15.1 | MIT |
+| `zvariant` | 5.15.2 | MIT |
 | `zvariant_derive` | 5.15.1 | MIT |
-| `zvariant_utils` | 4.2.0 | MIT |
+| `zvariant_utils` | 4.2.1 | MIT |
 
 These 23 are in the lock but never built for Linux: they serve other systems (Windows,
 WebAssembly, UEFI) or features and tests that are off. Cargo writes every one a dependency could
@@ -1137,7 +1253,7 @@ ask for, whatever the target.
 | `futures-task` | 0.3.34 | MIT OR Apache-2.0 |
 | `futures-util` | 0.3.34 | MIT OR Apache-2.0 |
 | `getrandom` | 0.4.4 | MIT OR Apache-2.0 |
-| `js-sys` | 0.3.107 | MIT OR Apache-2.0 |
+| `js-sys` | 0.3.108 | MIT OR Apache-2.0 |
 | `memoffset` | 0.9.1 | MIT |
 | `once_cell` | 1.21.4 | MIT OR Apache-2.0 |
 | `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
@@ -1146,10 +1262,10 @@ ask for, whatever the target.
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 |
 | `uds_windows` | 1.2.1 | MIT |
 | `wasi` | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 |
-| `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro-support` | 0.2.131 | MIT OR Apache-2.0 |
+| `wasm-bindgen-shared` | 0.2.131 | MIT OR Apache-2.0 |
 | `windows-link` | 0.2.1 | MIT OR Apache-2.0 |
 | `windows-link` | 0.101.0 | MIT OR Apache-2.0 |
 | `windows-sys` | 0.61.2 | MIT OR Apache-2.0 |

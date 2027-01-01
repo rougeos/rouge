@@ -13,7 +13,7 @@
 import { writeSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { useState, type FC } from "react";
-import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
+import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, NextPage, PreviousPage, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { PICTURE_FORMATS, readPicture } from "@rouge-kit/pictures";
 import { fake, Fakes, notifyOnNextCommit, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -29,9 +29,11 @@ const PHOTOS = (process.env.QL_PHOTOS ?? "").split(":");
 const HELPER = process.env.QL_HELPER;
 // keys.py opens the first and steps down over the others.
 const ROWS = 21;
-const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
+const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook, PreviousPage, NextPage], {
   "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
   "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
+  "go.previousPage": STANDARD_SHORTCUTS["go.previousPage"],
+  "go.nextPage": STANDARD_SHORTCUTS["go.nextPage"],
 });
 
 const tell = (seen: string, more: object = {}) => writeSync(1, `${JSON.stringify({ seen, at: Date.now(), ...more })}\n`);

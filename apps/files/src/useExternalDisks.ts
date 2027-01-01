@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState, type ContextType } from "react";
 import { addWindowSignalListener, controller, SurfaceContext } from "@rouge-kit/react";
 import { current, watch } from "@rouge-kit/system";
-import { diskName, volumeName, type Disk, type Disks, type DisksState, type OpenedVolume, type Volume } from "@rouge-kit/system/disks";
+import { canBeTakenOut, diskName, volumeName, type Disk, type Disks, type DisksState, type OpenedVolume, type Volume } from "@rouge-kit/system/disks";
 import { VolumeFolders } from "./folderCache.ts";
 import type { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
@@ -24,7 +24,7 @@ export interface ExternalDisk {
 }
 
 // Only a live New Window command carries this. The saved window row
-// always describes a location in Home.
+// always describes a location in the Files folder.
 export interface VolumeLocation {
   readonly volume: string;
   readonly path: string;
@@ -35,15 +35,17 @@ export interface VolumeLocation {
 export interface ExternalDisksController {
   readonly disks: readonly ExternalDisk[];
   readonly opening?: string;
-  readonly active: {
-    readonly volume: string;
-    readonly folders: NonNullable<ContextType<typeof FolderCacheContext>>;
-    readonly initial?: VolumeLocation;
-  } | undefined;
+  readonly active:
+    | { readonly volume: string; readonly folders: VolumeFolders; readonly initial: VolumeLocation }
+    | { readonly volume: string; readonly folders: NonNullable<ContextType<typeof FolderCacheContext>>; readonly initial?: undefined }
+    | undefined;
   readonly problem?: { readonly id: string; readonly kind: "open" | "eject" | "busy" | "unknown" | "write" };
   readonly open: (volume: string) => void;
   readonly leave: () => void;
   readonly eject: (attachment: string) => void;
+  readonly dismissProblem: () => void;
+  /** Asks again for what the problem is about. */
+  readonly retryProblem: () => void;
 }
 
 interface Visit {
@@ -96,6 +98,14 @@ function diskNumbers(disks: readonly Disk[], numbers: Map<string, number>) {
 
 function canOpen(volume: Volume) {
   return volume.state === "closed" || volume.state === "open" || volume.state === "failed";
+}
+
+// A drive that was ejected and stays connected, as a card in its reader does,
+// is gone for the person until a volume of it is opened again. The record of
+// its eject lasts until they sign out or the disk service starts again, and
+// only the 20 newest are kept. A volume at rest was opened since.
+function isEjected(state: DisksState, disk: Disk) {
+  return canBeTakenOut(state, disk.attachment) !== undefined && !disk.volumes.some(volume => volume.rest);
 }
 
 function lastEject(state: DisksState, attachment: string) {
@@ -224,8 +234,9 @@ export const useExternalDisks = controller(function useExternalDisks(
           checks.delete(id);
         }
       }
-      const names = diskNumbers(state.disks, shared.numbers);
-      const disks = state.disks.map((disk, index): ExternalDisk => {
+      const connected = state.disks.filter(disk => !isEjected(state, disk));
+      const names = diskNumbers(connected, shared.numbers);
+      const disks = connected.map((disk, index): ExternalDisk => {
         const id = disk.attachment;
         const name = names[index];
         const volumes = disk.volumes.map(item => String(volumeName({ ...item, number: 1 })));
@@ -268,8 +279,22 @@ export const useExternalDisks = controller(function useExternalDisks(
         },
         eject: id => {
           const disk = disks.find(item => item.id === id);
-          if (shown === next && disk && disk.status !== "ejecting" && disk.status !== "unused") {
+          if (shown === next && disk && disk.status !== "ejecting") {
             void eject(state, id);
+          }
+        },
+        dismissProblem: () => {
+          if (shown === next) {
+            latest = undefined;
+            problem = undefined;
+            refresh();
+          }
+        },
+        retryProblem: () => {
+          if (next.problem?.kind === "open") {
+            next.open(next.problem.id);
+          } else if (next.problem) {
+            next.eject(next.problem.id);
           }
         },
       };

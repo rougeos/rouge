@@ -229,25 +229,149 @@ than 40 pt beside the list, or on the row's own place.
 
 A row moves with the rows under it (a sidebar row's children) and only among the movable rows of its
 group (a sidebar's section). Where it would go is `kit_core::reorder`, which knows nothing of a
-sidebar. The rows are of one height. A keyboard and a screen reader have what the app puts in the
-row's menu (Move Up, Move Down).
+sidebar. The rows are of one height.
+
+Without a pointer, a `Sidebar` moves the keyboard's row by Option-Up and Option-Down (Alt): a movable
+first-level row, one place among its section's movable rows, through the same `onReorder`, and nothing
+at the ends. The selection and the keyboard stay with their rows, the row is brought into view and a
+screen reader is told its place. The app puts nothing in the row's menu for this, and nothing shows the
+keys. A screen reader is not told of them either: the framework has no way to name an element's
+shortcut. `TemplateList` has no such keys of its own; a list built on it gives its own way.
 
 ## Out of the window
 
-A drag that another app can take (T1627) is not a `draggable`: the system runs it, from the press's
-travel on, with a picture of the element under the pointer.
+A drag that another app can take (T1627, T2888) is not a `draggable`: the system runs it, from the
+press's travel on, with a picture of the element under the pointer.
 
 ```tsx
+// The one that drags.
+<Table rows={files} rowKey={(f) => f.name} columns={columns} selected={selected} onSelectionChange={setSelected}
+  offer={(f) => ({ files: [f.path] })} />
+<IconGrid items={files} itemKey={(f) => f.name} title={(f) => f.name} icon={iconOf} selected={selected}
+  onSelectionChange={setSelected} offer={(f) => ({ files: [f.path] })} />
 <List items={files.map((f) => ({ id: f.path, title: f.name, offer: { files: [f.path] } }))} />
 <View offer={{ text: note.body }} />
-<View takes={["files", "text"]} onDrop={(dropped) => open(dropped.files)} />
+
+// The one that takes.
+<Tile takesPointer takes={["files"]} onDrop={(dropped) => move(dropped.files)} onDragOver={setIsOver} />
 ```
 
-- An offer is set before the press: the app's code is not asked as the drag starts, so it offers what
-  it knew when it drew.
-- It is copied and read only. Escape ends it; let go over nothing that takes it, nothing happens.
-- A drop on the window the drag came from is not taken.
+### What is offered
+
+- An offer is `files` (absolute paths), a `text`, or both.
+- It is set before the press: the app's code is not asked as the drag starts, so it offers what it
+  knew when it drew.
+- A drag that begins on a selected row of a `Table` or a `List`, or a selected item of an
+  `IconGrid`, carries every selected one's offer, in their order on the screen: the files in one
+  list, the texts joined by line breaks. Rows that are not built are in it. It is read from the
+  rows' records as the drag starts.
+- A drag that begins on one that is not selected carries that one alone, and the selection stays.
+- A press that does not travel is a press. A column's resize, a press on the grid's empty ground,
+  scrolling and the field of a rename are as before. A row whose name is being edited offers nothing.
+- A disabled row offers nothing and is left out of a selection's.
+- A list of an app's own, built on the template list, gets the same when its rows carry `offer`
+  and `aria-selected`.
+
+### A large folder
+
+`offer` is read for every row, so keep it the same function (`useCallback`, or one outside the
+component). One written inline is a new function at every render and is read for every row again.
+
+Measured with 10,000 files (`tests/bench/large_offer.py`, a hosted Linux arm64 runner, medians of
+five rounds, none against offered by a kept function):
+
+| | table | grid |
+| --- | --- | --- |
+| first draw | 111 → 125 ms | 95 → 112 ms |
+| selection moved by an arrow key | 12.9 → 13.0 ms | 11.3 → 10.9 ms |
+| Select All | 56.5 → 60.1 ms | 41.1 → 47.8 ms |
+| start of a drag of all of them | 12.5 ms | 12.5 ms |
+
+Written inline, an arrow key takes 17 ms in either. The first draw's extra is the 10,000 offers
+being made and sent.
+
+The drag carries every file or none. A Rouge window reads at most 1 MiB of file addresses from a
+drag (about 100 bytes a file in a long folder's name, so some 8,000 files; about 30,000 under a
+short one). Over that it takes none of them: it does not light up for the drag, and nothing is
+dropped. Raising the limit is a change on the renderer's fork.
+
+### The picture, and the end
+
+- The picture under the pointer is the row or item that was pressed. It shows no count of the
+  others: the renderer takes the element's picture itself, inside the drag's start, and gives no way
+  to draw on it (below, "Not built").
+- Copy only. Escape ends the drag; let go over nothing that takes it, nothing happens. A drop on the
+  window the drag came from is not taken.
 - An app in a sandbox does not yet read a file it is given.
+
+### What takes a drop
+
+- `takes` names the forms, `onDrop` is told once, at the drop, with absolute paths.
+- `onDragOver(isOver)` says that something of a kind the element takes has come over it, and that it
+  has left: it moved off, was dropped, was ended by Escape, or ended elsewhere. Nothing else is told
+  before the drop: no names, no paths, no count. Of a kind it does not take, it hears nothing. It
+  needs `takes` and `onDrop`.
+- The element that takes is the innermost one under the pointer that takes that kind.
+- On a surface of the desktop's own (a panel, the dock) that takes the pointer by `regions`, a drag
+  reaches it only over an element with `takesPointer`, as a press does; elsewhere it goes to what is
+  under the surface.
+
+### Not built
+
+- A count on the picture. It needs the renderer to let the framework draw on the element's picture
+  before the drag starts (`DragItem::image` replaces the picture, and `on_image` only shows it).
+- Moving instead of copying, a drop on the window the drag came from, a given file read inside a
+  sandbox.
+
+### Which drag it was
+
+A receiver learns paths and nothing about whose drag they came by. The program that offers hears of
+its own drags instead, and nobody else does (T2903):
+
+```tsx
+<Table rows={files} rowKey={(f) => f.name} columns={columns} offer={offerOf}
+  onOfferStart={(offer, drag) => began(drag, offer.files)}
+  onOfferEnd={(isDropped, drag) => ended(drag, isDropped)} />
+```
+
+`View`, `List`, `Table` and `IconGrid` take both.
+
+- `onOfferStart` gives exactly what the drag carries: the whole selection's, or the one item's that
+  was not selected. It is told before the system is asked for the drag, so before any receiver can
+  have the paths.
+- `onOfferEnd` says of the same `drag` number whether a receiver took it. Everything else is
+  canceled: Escape, let go over nothing, refused, the dragged row removed, or its list or window
+  closed. A canceled drag is never told as dropped.
+- A computer has one drag at a time. The numbers keep two that follow each other apart, also when
+  the program was busy and hears of both late. A drag from another program is not told.
+- A program that dies takes what it knew with it.
+- One end is not told today: a row that is far out of the list's view when the drag ends (the
+  list's content moved under the drag) is no longer built, and the renderer drops its end. It is
+  told as canceled when the next drag begins. A patch for the fork is proposed
+  (`patches/rune/proposed/drag-out-ends-with-its-element-gone.patch`).
+
+A receiver that hands the paths back to the program by another road (the dock to Files) races with
+the end. **Both orders happen:** under our compositor the two were within 2 ms of each other, the end
+first as a rule and the request first when the offering program was stopped for a moment
+(`test/drag_own.py`). So the program takes a request for a drag that has begun and is not canceled:
+while it has not ended, or for a short time after it was dropped. Once, and only when the paths are
+those of exactly one such drag. A receiver that is slow in its own code sends its request late by
+that much, after the end. 2 s after `dropped` is the time: a request later than that moves nothing,
+and the files stay where they are, so the person drags again.
+
+The end cannot be made to wait for the request. A Rouge window tells the system it is done as soon
+as it has read the paths, before its app hears of the drop.
+
+On macOS the same two are told. The system ends the drag (`draggingSession:endedAtPoint:operation:`)
+when the receiver's `performDragOperation:` has returned, with no operation for a canceled one; the
+request can come before or after it there too. This is from the system's interface, not measured.
+
+### A receiver that must know it is the same file
+
+The drop gives paths, and between the drawing and the drop a path may come to name something else.
+The drag carries no identity of a file for that: it is agreed with Apps that Files acts only on
+files which it itself offered in that drag. The dock hands Files the paths, and Files, which knows
+what it drew, compares them there.
 
 ## What it does not cover
 

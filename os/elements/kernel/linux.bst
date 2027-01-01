@@ -55,7 +55,7 @@ sources:
   ref: v7.4-0-g87b69755cfd30f028f8f8822a7f1ea88036f7d88
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
-  ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
+  ref: freedesktop-sdk-26.08.6-240-g54059bef8f1ade4a78e8a87fdcf46b1cfbc405e8
   directory: .fdsdk
 - kind: local
   path: files/kernel
@@ -116,18 +116,6 @@ config:
     . .fdsdk/files/linux/config-utils.sh
     rm -f expected-configs
     . .fdsdk/files/linux/fdsdk-config.sh "%{arch}"
-    # fdsdk 26.08.6's scripts were written for Linux 7.3, and two options
-    # they expect cannot be set on 7.4, so their own check below would
-    # fail: MMC_VUB300, whose driver 7.4 removed, and, on aarch64, SPI_AMD,
-    # which depends on X86 since 7.4. fdsdk's master does the same in its
-    # move to 7.4 (commit 873cf15c). Drop these lines when the junction
-    # moves to a release with that commit; the check says when (T363).
-    gone=MMC_VUB300
-    [ "%{arch}" != aarch64 ] || gone="${gone} SPI_AMD"
-    for c in ${gone}; do
-      grep -qx "${c}" expected-configs || { echo "fdsdk no longer expects ${c}: remove it from linux.bst" >&2; exit 1; }
-      sed -i "/^${c}\$/d" expected-configs
-    done
     # Module signing as fdsdk configures it when given a certificate, but
     # with no certificate and no key at build time: modules are signed
     # later, and the certificate goes into the reserved slot then.
@@ -254,6 +242,8 @@ config:
                 IPV6_ROUTER_PREF=y 'NFT_SOCKET=[ym]' 'INET_TCP_DIAG=[ym]' MAC80211_HWSIM=m; do
       grep -qx "CONFIG_${want}" .config || { echo "the kernel's settings lack CONFIG_${want}" >&2; exit 1; }
     done
+    # sock_diag is for reading: it ends no socket.
+    if grep -q '^CONFIG_INET_DIAG_DESTROY=' .config; then echo "CONFIG_INET_DIAG_DESTROY is on" >&2; exit 1; fi
     if grep -q '^CONFIG_USB4_NET=' .config; then echo "CONFIG_USB4_NET is on" >&2; exit 1; fi
     grep -E '^CONFIG_(MODULE_SIG|MODULE_SIG_FORCE|MODULE_SIG_ALL|MODULE_SIG_KEY|MODULE_SIG_SHA512|MODULE_SIG_HASH|SECURITY_LOCKDOWN_LSM|SECURITY_LOCKDOWN_LSM_EARLY|SYSTEM_TRUSTED_KEYS|SYSTEM_EXTRA_CERTIFICATE|SYSTEM_EXTRA_CERTIFICATE_SIZE|LOG_BUF_SHIFT|SECURITY_YAMA|UCLAMP_TASK|FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER|LSM|USB_STORAGE|USB_UAS|TIGON3|AQTION|EXPERT|DPM_WATCHDOG[A-Z_]*|PANIC_TIMEOUT|KERNEL_[A-Z0-9]+|EFI_ZBOOT|MODULE_COMPRESS_[A-Z]+)=' .config
 

@@ -1,0 +1,78 @@
+Subject: The way to the supervisor goes to the stand-in alone
+
+Ours (task T2732); under zypak's licence (NOTICE).
+
+The supervisor's two sockets are close-on-exec. execvp clears that for the one
+program that is to have the far end, zypak-sandbox, which sets it again for the
+programs that it starts itself.
+
+diff -ru a/src/preload/host/exec_zypak_sandbox.cc b/src/preload/host/exec_zypak_sandbox.cc
+--- a/src/preload/host/exec_zypak_sandbox.cc
++++ b/src/preload/host/exec_zypak_sandbox.cc
+@@ -3,6 +3,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include <fcntl.h>
+ #include <sys/stat.h>
+ 
+ #include <cstring>
+@@ -14,6 +15,7 @@
+ #include "base/str_util.h"
+ #include "preload/declare_override.h"
+ #include "preload/host/sandbox_path.h"
++#include "sandbox/spawn_strategy/supervisor_communication.h"
+ 
+ // If exec is run, make sure it runs the zypak-provided sandbox binary instead of the normal
+ // Chrome one.
+@@ -57,6 +59,8 @@
+ 
+   if (file == SandboxPath::instance()->sandbox_path()) {
+     file = "zypak-sandbox";
++    // The one program that is given the way to the supervisor.
++    fcntl(sandbox::kZypakSupervisorFd, F_SETFD, 0);
+   } else if (auto type = GetTypeArg(argv);
+              (!type || type == kElectronRelauncherType) && IsCurrentExe(file)) {
+     // exec on the host exe, so pass it through the sandbox.
+diff -ru a/src/preload/host/spawn_strategy/supervisor.cc b/src/preload/host/spawn_strategy/supervisor.cc
+--- a/src/preload/host/spawn_strategy/supervisor.cc
++++ b/src/preload/host/spawn_strategy/supervisor.cc
+@@ -5,6 +5,7 @@
+ 
+ #include "supervisor.h"
+ 
++#include <fcntl.h>
+ #include <sys/signal.h>
+ #include <sys/wait.h>
+ 
+@@ -43,7 +44,9 @@
+     return false;
+   }
+ 
+-  if (dup2(child_end.get(), sandbox::kZypakSupervisorFd) == -1) {
++  // Neither end goes into a program that is executed, but the one that execvp lets it into.
++  if (fcntl(supervisor_end.get(), F_SETFD, FD_CLOEXEC) == -1 ||
++      dup3(child_end.get(), sandbox::kZypakSupervisorFd, O_CLOEXEC) == -1) {
+     Errno() << "Failed to dup onto supervisor fd";
+     return false;
+   }
+diff -ru a/src/sandbox/main.cc b/src/sandbox/main.cc
+--- a/src/sandbox/main.cc
++++ b/src/sandbox/main.cc
+@@ -16,6 +16,7 @@
+ #include "base/str_util.h"
+ #include "sandbox/mimic_strategy/zygote.h"
+ #include "sandbox/spawn_strategy/run.h"
++#include "sandbox/spawn_strategy/supervisor_communication.h"
+ 
+ using namespace zypak;
+ using namespace zypak::sandbox;
+@@ -100,6 +101,8 @@
+     Debug() << "XXX ignoring --adjust-oom-score " << args[1] << ' ' << args[2];
+     return 0;
+   } else {
++    // Kept here for the request, and not given to the programs that this one starts.
++    fcntl(kZypakSupervisorFd, F_SETFD, FD_CLOEXEC);
+     if (!SanitizeStdio()) {
+       Log() << "Failed to sanitize stdio, quitting...";
+       return 1;

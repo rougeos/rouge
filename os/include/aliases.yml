@@ -16,6 +16,10 @@ aliases:
   gnome: https://gitlab.gnome.org/GNOME/
   # Node's release source tarballs (rouge/nodejs.bst).
   nodejs: https://nodejs.org/dist/
+  # Zig's release source packages (rouge/zig.bst).
+  ziglang: https://ziglang.org/download/
+  # Ghostty's release archives (rouge/libghostty-vt.bst).
+  ghostty: https://release.files.ghostty.org/
   # Go's own modules (golang.org/x/...), whose repositories live here.
   golang: https://go.googlesource.com/
   # npm's registry: JavaScript tarballs only, checked as text (D179).

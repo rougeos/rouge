@@ -16,7 +16,7 @@ KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from kitapp import App, CLI, NODE, centre, find, pointer, window_rect
 from checks import check, failures
-from driving import click, key, typed, wait_for
+from driving import click, key, modclick, typed, wait_for
 from reading import focused, in_view, node, walk
 
 
@@ -29,6 +29,28 @@ def launch_env(root):
     data = home / "apps" / MANIFEST["kit"]["id"] / "data"
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     return {"HOME": str(home), "XDG_DATA_HOME": str(data)}
+
+
+def account_folder(account):
+    """An account's folder in the form the system makes it (T2983): nothing can be added, renamed
+    or removed at its top, and files, apps and config stand in it. The Trash comes later."""
+    env = launch_env(account)
+    for name in ("files", "config"):
+        (account / name).mkdir(exist_ok=True)
+    # The standard folders as the system names them for a new account (D407). The sidebar's places are these.
+    (account / "config" / "user-dirs.dirs").write_text('XDG_DOCUMENTS_DIR="$HOME/files/Documents"\n')
+    account.chmod(0o555)
+    return {**env, "XDG_CONFIG_HOME": str(account / "config"),
+            "XDG_CACHE_HOME": str(account / "apps" / MANIFEST["kit"]["id"] / "cache")}
+
+
+def make_trash(account):
+    """As the system does at a sign-in. Files never makes one."""
+    account.chmod(0o755)
+    for name in ("trash/files", "trash/info"):
+        (account / name).mkdir(mode=0o700, parents=True)
+    (account / "trash").chmod(0o555)
+    account.chmod(0o555)
 
 
 def check_size(app, name):
@@ -131,6 +153,9 @@ def recovery(app, home, documents):
 def exercise(app, home):
     app.wait_first_frame()
     app.wait_sockets()
+    # A window never opens blank (T590): its first frame has the sidebar in it. Nothing is waited for here.
+    shown = [item.get("id") for item in walk(app.tree())]
+    check("files-home.opens-with-its-content", "files-sidebar-list" in shown, len(shown))
     app.inspect.idle(5)
     check_size(app, "files-home.window-size")
     # The sidebar's list, and with it its fade and its scroll bar, starts on the content card's top line (T539).
@@ -286,6 +311,150 @@ def exercise(app, home):
         check(f"files-home.selected-{index}", "selected" in states, states)
 
 
+def trash_unavailable(app, home):
+    """The generated account has no Trash yet. Every route must explain the refusal and keep both files."""
+    dialog = "files-trash-problem"
+    originals = {"A.txt": b"first", "Z.txt": b"last"}
+    click(app, "files-table-Z.txt")
+    for route, shortcut in (("delete", "Delete"), ("shortcut", "ctrl+BackSpace"), ("menu", None)):
+        if shortcut:
+            key(shortcut)
+        else:
+            # Open the row menu on A while Z is still selected.
+            check("files-home.trash-selection", "selected" in node(app, "files-table-Z.txt").get("states", []),
+                  focused(app))
+            x, y = centre(app, "files-table-A.txt")
+            pointer("move", int(x), int(y))
+            pointer("rclick")
+            action = "files-table-context-menu-moveToTrash"
+            item = wait_for(lambda: node(app, action))
+            check("files-home.trash-command", item.get("role") == "menuitem" and item.get("label") == "Move to Trash", item)
+            if not item:
+                key("Escape")
+                return
+            click(app, action)
+
+        problem = wait_for(lambda: node(app, dialog))
+        words = [n.get("label") for n in walk(problem) if n.get("role") == "text"]
+        check(f"files-home.trash-{route}", problem.get("role") == "dialog" and problem.get("label") == "Trash Unavailable"
+              and "Files can’t access Trash for this account. Try signing out and back in." in words,
+              [problem.get("label"), words, focused(app)])
+        if problem:
+            if route == "menu":
+                capture(app, "trash-unavailable")
+            key("Return")
+        kept = {name: (home / name).read_bytes() for name in originals if (home / name).is_file()}
+        check(f"files-home.trash-{route}-kept", kept == originals and not node(app, dialog), [kept, focused(app)])
+
+    # Several items: the command stays on, and nothing moves without a Trash.
+    listed = {path.name for path in home.iterdir()}
+    click(app, "files-table-Z.txt")
+    key("ctrl+a")
+    both = lambda: all("selected" in node(app, "files-table-" + name).get("states", []) for name in originals)
+    check("files-home.trash-several-selected", wait_for(both), focused(app))
+    key("Delete")
+    problem = wait_for(lambda: node(app, dialog))
+    check("files-home.trash-several", problem.get("label") == "Trash Unavailable", [problem.get("label"), focused(app)])
+    if problem:
+        key("Return")
+    check("files-home.trash-several-kept", {path.name for path in home.iterdir()} == listed
+          and not node(app, dialog) and both(), [sorted(listed), focused(app)])
+    click(app, "files-table-Z.txt")
+
+
+def trash_moves(app, account, home):
+    """T2985. trash stands beside files in the account's folder. A move there and its Undo are each
+    one rename: the same file, never a copy."""
+    source, payloads = home / "Z.txt", account / "trash" / "files"
+
+    def identity(path):
+        found = path.stat()
+        return found.st_dev, found.st_ino
+
+    def held():
+        return [path for path in payloads.iterdir()]
+
+    original = identity(source)
+    # Apart from the last press on this row: two close together open the file (T2992).
+    time.sleep(0.6)
+    click(app, "files-table-Z.txt")
+    key("Delete")
+    moved = wait_for(lambda: not source.exists() and len(held()) == 1 and "Z.txt" not in rows(app))
+    payload = held()[0] if held() else None
+    records = [path.read_text() for path in (account / "trash" / "info").iterdir()]
+    check("files-home.trash-moved", moved and identity(payload) == original and payload.read_bytes() == b"last"
+          and len(records) == 1 and "Path=Z.txt" in records[0].splitlines()
+          and not node(app, "files-trash-problem"), [moved, str(payload), records, focused(app)])
+    capture(app, "trash-moved")
+    key("ctrl+z")
+    back = wait_for(lambda: source.is_file() and not held() and "Z.txt" in rows(app))
+    check("files-home.trash-undone", back and identity(source) == original and source.read_bytes() == b"last"
+          and not list((account / "trash" / "info").iterdir()), [back, held(), focused(app)])
+
+
+def trash_back(account, bundle):
+    """T3017. In a long list, what Undo puts back is selected and scrolled into view again."""
+    home, trash = account / "files", account / "trash" / "files"
+    home.mkdir()
+    names = [f"item-{number:03}.txt" for number in range(300)]
+    for name in names:
+        (home / name).write_bytes(name.encode())
+    env = account_folder(account)
+    make_trash(account)
+    app = None
+    try:
+        app = App(bundle=bundle, cwd=APP, size=None, env={**env, "KIT_LANG": "en"})
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        for view, prefix in (("list", "files-table"), ("icons", "files-icons"), ("columns", "files-columns-0")):
+            if view != "list":
+                click(app, f"files-toolbar-view-{view}")
+            back_into_view(app, home, trash, view, prefix, [f"{prefix}-{names[-3]}", f"{prefix}-{names[-1]}"],
+                           [names[-3], names[-1]])
+    finally:
+        if app:
+            app.stop()
+        # So that the temporary folder can be removed.
+        account.chmod(0o755)
+        (account / "trash").chmod(0o755)
+
+
+def back_into_view(app, home, trash, view, prefix, ids, names):
+    listing = prefix + "-list"
+
+    def scroll(distance):
+        x, y = centre(app, listing)
+        pointer("move", int(x), int(y))
+        pointer("scroll", distance)
+        app.inspect.idle(5)
+
+    def chosen():
+        return all("selected" in node(app, item).get("states", []) for item in ids)
+
+    wait_for(lambda: node(app, listing))
+    scroll(20000)
+    wait_for(lambda: node(app, ids[0]) and node(app, ids[1]))
+    click(app, ids[0])
+    modclick(app, ids[1], "ctrl")
+    check(f"files-home.trash-back-{view}-chosen", wait_for(chosen), focused(app))
+    key("Delete")
+    check(f"files-home.trash-back-{view}-moved", wait_for(
+        lambda: sorted(path.name for path in trash.iterdir()) == names), [path.name for path in trash.iterdir()])
+    app.inspect.idle(5)
+    scroll(-20000)
+    # The far end is out of sight, so that only Undo can bring it back.
+    check(f"files-home.trash-back-{view}-away", not node(app, ids[0]) or not in_view(app, listing, ids[0])[0],
+          node(app, ids[0]).get("bounds"))
+    key("ctrl+z")
+    check(f"files-home.trash-back-{view}-selected", wait_for(lambda: all((home / name).is_file() for name in names)
+          and chosen()), [names, [node(app, item).get("states") for item in ids], focused(app)])
+    app.inspect.idle(5)
+    shown = in_view(app, listing, ids[0])
+    check(f"files-home.trash-back-{view}-in-view", shown[0], shown[1])
+    capture(app, f"trash-back-{view}")
+
+
 def rename_from_menu(app, view, pane, previous, original):
     """T2536. The menu belongs to the file under the pointer, even with another file selected."""
     def states(item):
@@ -342,6 +511,9 @@ def edits(app, home):
     click(app, "files-table-A.txt")
     key("Return")
     check("files-home.edit-visible-name", wait_for(lambda: draft() == "A"), draft())
+    key("Delete")
+    check("files-home.delete-in-rename", not draft() and focused(app) == ["files-table-edit"]
+          and not node(app, "files-trash-problem") and source.read_bytes() == b"first", [draft(), focused(app)])
     typed("Z")
     key("Return")
     check("files-home.conflict", draft() == "Z" and focused(app) == ["files-table-edit"]
@@ -551,13 +723,12 @@ def disk_scenes(root):
         start = next((i for i, n in enumerate(sidebar) if n.get("role") == "heading" and n.get("label") == "External Disks"), len(sidebar))
         items = [n for n in sidebar[start:] if n.get("role") == "treeitem"]
         names = [item.get("label") for item in items]
-        check("files-disks.flat", names == ["Studio, Field SSD · In use", "Archive, Read Only · Field SSD · In use",
-              "Travel, Safe to unplug"]
+        check("files-disks.flat", names == ["Studio", "Archive", "Travel"]
               and not any("expanded" in item.get("states", []) for item in items), names)
         width = ((app.inspect.drawn("files-split-sidebar") or {}).get("bounds") or [0, 0, 0])[2]
-        check("files-disks.width", width == 296, width)
+        check("files-disks.width", width == 200, width)
         actions = [label(item + "-eject") for item in (studio, archive, travel)]
-        check("files-disks.targets", actions == ["Eject “Field SSD”", "Eject “Field SSD”", None]
+        check("files-disks.targets", actions == ["Eject “Field SSD”", "Eject “Field SSD”", "Eject “USB Drive”"]
               and label(toolbar) == actions[0], actions)
         app.action("files-sidebar", "focus")
         check("files-disks.focus", wait_for(lambda: focused(app) == ["files-sidebar"]), focused(app))
@@ -571,24 +742,30 @@ def disk_scenes(root):
         check("files-disks.repeat", wait_for(lambda: selected(archive) and focused(app) == ["files-sidebar"]),
               [title(), focused(app)])
         click(app, toolbar)
-        check("files-disks.ejecting", wait_for(lambda: all("Ejecting…" in (label(row) or "") and not node(app, row + "-eject")
-              for row in (studio, archive))), [label(studio), label(archive)])
+        # A spinner stands in each button of the drive, and takes no press.
+        def spinning(row):
+            button = node(app, row + "-eject-busy")
+            return (not node(app, row + "-eject") and button.get("label") == "Eject “Field SSD”"
+                    and "disabled" in button.get("states", []))
+
+        check("files-disks.ejecting", wait_for(lambda: all(spinning(row) for row in (studio, archive))),
+              [node(app, row + "-eject-busy") for row in (studio, archive)])
         check("files-disks.home", wait_for(lambda: not node(app, studio) and not node(app, archive)
-              and selected(side + "/") and "Documents" in rows(app) and label(travel) == "Travel, Safe to unplug", 32),
+              and selected(side + "/") and "Documents" in rows(app) and label(travel) == "Travel", 32),
               [title(), rows(app), label(travel)])
         click(app, travel)
-        check("files-disks.open", wait_for(lambda: selected(travel) and label(travel) == "Travel, In use"
+        check("files-disks.open", wait_for(lambda: selected(travel) and label(travel) == "Travel"
               and "Inventory.pdf" in rows(app) and label(toolbar) == "Eject “USB Drive”"), [label(travel), title(), rows(app)])
 
     def matching():
         def still_open():
             return (selected(second_archive) and title() == ["Archive", "Read Only · 3 items"]
-                    and label(second) == "Studio, Disk 2 · In use" and label(second_archive) == "Archive, Read Only · Disk 2 · In use"
+                    and label(second) == "Studio, Disk 2" and label(second_archive) == "Archive, Disk 2"
                     and label(second_archive + "-eject") == label(toolbar) == "Eject Disk 2"
                     and "Mountains" in rows(app))
 
-        check("files-disks.matching", still_open() and label(first) == "Studio, Disk 1 · In use"
-              and label(first_archive) == "Archive, Read Only · Disk 1 · In use" and label(first + "-eject") == "Eject Disk 1",
+        check("files-disks.matching", still_open() and label(first) == "Studio, Disk 1"
+              and label(first_archive) == "Archive, Disk 1" and label(first + "-eject") == "Eject Disk 1",
               [title(), label(first), label(first_archive), label(second), label(second_archive), rows(app)])
         click(app, first + "-eject")
         check("files-disks.survivor", wait_for(lambda: not node(app, first) and not node(app, first_archive)
@@ -627,8 +804,8 @@ def disk_scenes(root):
     # Exercise the application against Kit’s disk service stand-in as well.
     # The same relative path exists under Home, with different contents.
     trial = root / "service"
-    (trial / "user/Photos").mkdir(parents=True)
-    (trial / "user/Photos/Home.jpg").touch()
+    (trial / "files/Photos").mkdir(parents=True)
+    (trial / "files/Photos/Home.jpg").touch()
     app = App(bundle=bundle, cwd=APP, size=None, env={
         **launch_env(trial), "KIT_LANG": "en", "FILES_DISK_SCENE": "service", "FILES_TRIAL": str(trial),
     })
@@ -680,9 +857,9 @@ def disk_scenes(root):
         click(app, archive + "-eject")
         check("files-disks.retired", wait_for(lambda: selected(side + "/") and rows(app) == ["Photos"]
               and not node(app, toolbar) and not node(app, archive + "-eject"), 60), [title(), rows(app)])
-        check("files-disks.safe", wait_for(lambda: all("Safe to unplug" in (label(item) or "")
-              and not node(app, item + "-eject") for item in (studio, archive)), 60), [label(studio), label(archive)])
-        capture(app, "disks-safe")
+        # The card is still in its reader, and the drive has left the sidebar.
+        check("files-disks.gone", wait_for(lambda: not partitions(), 60), partitions())
+        capture(app, "disks-gone")
         click(app, "files-table-Photos")
         pointer("click")
         check("files-disks.separate", wait_for(lambda: rows(app) == ["Home.jpg"]), rows(app))
@@ -703,24 +880,39 @@ def main():
     output = Path(os.environ.get("FILES_TEST_ROOT", KIT.parent / "build"))
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-home-") as root:
-        home = Path(root) / "user"
+        account = Path(root).resolve()
+        home = account / "files"
         for folder in ("Documents", "Pictures", "Music"):
             (home / folder).mkdir(parents=True)
         for name in (".profile", "Documents/.private", "Documents/Guide.md"):
             (home / name).touch()
         (home / "A.txt").write_bytes(b"first")
         (home / "Z.txt").write_bytes(b"last")
+        env = account_folder(account)
+        # Only a user the file system holds to its modes can see the top refuse a write.
+        if os.geteuid():
+            check("files-home.account-locked", not os.access(account, os.W_OK), oct(account.stat().st_mode))
+        else:
+            print("NOTE files-home.account-locked: run as root, which the folder's mode does not stop", flush=True)
         app = App(bundle=bundle, cwd=APP, size=None,
                   args=args[args.index("--bundle") + 2:],
-                  env={**launch_env(root), "KIT_LANG": "en", "KIT_WATCH_DRAWN": "files-table-*"})
+                  env={**env, "KIT_LANG": "en", "KIT_WATCH_DRAWN": "files-table-*"})
         try:
             exercise(app, home)
+            trash_unavailable(app, home)
+            make_trash(account)
+            trash_moves(app, account, home)
             edits(app, home)
             sidebar_focus(app)
             inline_edits(app, home)
         finally:
             app.stop()
+            account.chmod(0o755)
+            if (account / "trash").exists():
+                (account / "trash").chmod(0o755)
     show_item(bundle)
+    with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-back-") as root:
+        trash_back(Path(root).resolve(), bundle)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-disks-") as root:
         disk_scenes(Path(root).resolve())
 

@@ -39,3 +39,41 @@ Whatever the manager's environment says, the unit names the voice's socket, the 
 The first patch takes away three ways in: the remote control over the session bus (`org.gnome.Orca1.Service`), `orca-customizations.py`, and the person's own extensions.
 
 `MemoryDenyWriteExecute=` is set; the reader starts and speaks with it.
+
+## Sound and voice before anyone is signed in
+
+At the sign-in screen (`rouge-greeter`) and in first setup (`rouge-setup`) nothing of sound runs. The compositor asks for it in its own user manager, and takes it back (task T2650):
+
+```
+systemctl --user start rouge-voice.target    # returns once the sockets listen; then %t/speech-dispatcher/speechd.sock
+systemctl --user stop rouge-voice.target     # ends the sound server, the session manager and the voice
+```
+
+The target is for those two users only. A person's session has its sound already, and a stop of the target there would end it.
+
+- **The bar.** The sound server's sockets and services, `wireplumber.service` and the voice's units start for those two users only while the target is up (`50-rouge-voice.conf`); `filter-chain` and `mpris-proxy` never do. A user is one of the two when the image has a file of its name in `/usr/share/rouge/voice/screen-users/`.
+- **Outputs only.** For those two users WirePlumber also reads `/usr/share/rouge/voice/wireplumber`: no recording side of a sound card, no camera, no Bluetooth, nothing remembered from one start to the next.
+- **Level.** Every output starts at 60 % and not muted: `device.routes.default-sink-volume` in `os/files/session/voice/90-rouge-voice.conf` (the cube of `wpctl`'s figure). The desktop's sliders show this level as 62 % ([sound.md](sound.md), "Volume").
+- **The compositor's end.** The units of both screens stop the target when their compositor ends, however it ends. A user's manager that does not answer holds the screen back 2 s at most (3 s if the call itself will not end); the stop is then made by `rouge-voice-over@.service`, which waits for the manager, so the voice ends once it answers again. A compositor that asks for the voice in the very moment the manager comes back could have it ended by that late stop, and asks again.
+- The sockets listen as soon as the target has started. The voice's first answer takes longer, as its server starts then: 0.7 to 0.8 s on a 4-processor x86_64 virtual machine, 1.6 to 1.9 s with every processor busy (G50 prints both). Not measured on arm64.
+- Stopping the target returns before its members have ended. A start that comes meanwhile wins.
+- The level is an image setting that nobody at the screen changes for good. It is for hearing the reader, and has not been listened to on real hardware.
+
+### On the installer's stick
+
+The stick has no user manager for `rouge-setup`, so the same programs run there as system units of that user (`os/files/test-install/installer/rouge-voice*`, only with `rouge.installer=1`, TEST stick as the stick itself). Nothing is started or stopped by anyone:
+
+```
+connect to /run/rouge-voice/speech-dispatcher/speechd.sock    # starts the sound server, the session manager and the voice
+close it                                                       # 5 s after the last client, all of it ends
+```
+
+- **One socket listens**, systemd's (`rouge-voice.socket`, wanted by `rouge-stick.target`). The folders are root's (0755), the sockets `rouge-setup`'s own (0600). The services have an empty HOME of root's. Everything else is up only while the voice is (`StopWhenUnneeded=`).
+- **One limit for all four** (`rouge-voice.slice`: 192 MiB of memory, no swap, 128 tasks).
+- **A program that ends takes the voice with it** (`BindsTo=`): the sound server, its Pulse half or the session manager. The next connection starts all of them again.
+- **No right is given.** `rouge-setup` may start and stop no unit, and no polkit runs on the stick. A polkit rule for this one target would have needed `polkitd` on the stick, and every action it grants by default to a session with it.
+- The same outputs-only settings and level as above. The screen's unit names the socket in `ROUGE_VOICE_SOCKET`. The volume is set with `wpctl` and `PIPEWIRE_RUNTIME_DIR=/run/rouge-voice`: the screen's own runtime folder has no sound server.
+- A compositor that dies closes its connection, and that ends the voice.
+- Image test I9 runs the stick on a computer with 1 GiB of memory, with sound (`os/tests/stick-voice-guest.py`).
+
+No sandboxed app is given the voice: the folder of its socket is not on the short list of names under the runtime folder ([flatpak-ceiling.md](flatpak-ceiling.md)). Image test G47 tries it with an app that asks, G50 tries sound at both screens (`os/tests/screen-voice-guest.py`).

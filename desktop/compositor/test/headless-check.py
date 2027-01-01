@@ -75,6 +75,10 @@ FRAME_BAR, TITLE_FROM, TITLE_TO = 32, 74, 10
 # runner has 4 cores: pixman's bound is four times its measure, GLES's is
 # a frame at 60 Hz (llvmpipe spreads over every core).
 FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
+# Two hundred stuck windows on a machine that draws them slowly: their frames may take this many
+# times what the same windows' take while they answer, measured just before (stuck.many, T2600).
+# Hosted runners read 1.6 (arm64) and 2.5 (x86_64) times at most, with nothing wrong.
+STUCK_OVER_ANSWERING = 3.0
 
 failures = []
 # How many checks were made.
@@ -374,7 +378,7 @@ def run(renderer, target, work):
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
     try:
-        if not check(wait_for(lambda: os.path.exists(ctl)) is not None, f"{renderer}: compositor ready"):
+        if not check(wait_for(lambda: listens(ctl)) is not None, f"{renderer}: compositor ready"):
             return
         info = ask(ctl, {"cmd": "info"})
         print("    " + info["backend"], flush=True)
@@ -559,6 +563,21 @@ class Probe:
             self.p.wait()
 
 
+# The paths by which the compositor tells GPUI (src/gpui.rs).
+GPUI_PATHS = (b"/x/crates/gpui/src/window.rs", b"/x/crates/gpui_platform_linux/src/linux.rs")
+
+
+def gpui_program(target, rt, name, paths=GPUI_PATHS):
+    """A folder to give `Probe` in place of `target`: the probe client's program with GPUI's paths after it."""
+    folder = os.path.join(rt, name)
+    os.makedirs(os.path.join(folder, "examples"))
+    program = os.path.join(folder, "examples", "probe-client")
+    shutil.copy(os.path.join(target, "examples", "probe-client"), program)
+    with open(program, "ab") as f:
+        f.write(b"".join(b"\0" + p for p in paths))
+    return folder
+
+
 def no_corners(ctl):
     """The desktop's rounded corners off (corners.rs), for a step that judges
     what a window, a layer or the wallpaper itself has in the screen's corners:
@@ -566,6 +585,17 @@ def no_corners(ctl):
     desktop does; what they look like is `desktop_corners`'s."""
     r = ask(ctl, {"cmd": "set_desktop_corners", "radius": 0})
     assert r.get("ok") and r["desktop_corners"]["drawn"] is False, r
+
+
+def listens(ctl):
+    """Whether something listens at `ctl`. The socket's file is there from the bind, which is
+    before the listen: a request in between is refused (T2874)."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        try:
+            s.connect(ctl)
+        except OSError:
+            return False
+    return True
 
 
 def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True, corners=True):
@@ -583,7 +613,7 @@ def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=
          *(("--wallpaper", "none") if plain else ())],
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
-    wait_for(lambda: os.path.exists(ctl))
+    wait_for(lambda: comp.poll() is not None or listens(ctl))
     if not corners:
         no_corners(ctl)
     # PROBE_CONTROL: a probe's window opens as one the person asked for.
@@ -888,6 +918,9 @@ def held_menu(renderer, target, work):
             r = a("popup 40 40 ff0000 grab last")
             n, m, gone, other = buttons(a), leaves(a), dones(), buttons(b)
             motion((wa["x"] + 10, wa["y"] + 10))  # over the menu first
+            # An app's own popup hears the pointer over it, in its points, as other toolkits expect (T3019).
+            mine = a("pointer").split()[5:]
+            check(mine == ["20", "20"], f"{renderer}: held menu: over the app's own menu, the menu hears the pointer: at {mine}, want ['20', '20'] (T3019)")
             motion(at)
             # Where the client hears it: from the corner of the window pressed on, not the menu's.
             heard, want = a("pointer").split()[5:], [str(int(at[0] - wa["x"])), str(int(at[1] - wa["y"]))]
@@ -1956,8 +1989,11 @@ class Wire:
         self.s.settimeout(5)
         self.s.connect(path)
         self.buf, self.next_id, self.error = b"", 3, None
-        # Objects that have had their first event.
-        self.heard = set()
+        # Objects that have had their first event, and what the last one of their
+        # first kind said.
+        self.heard, self.said = set(), {}
+        # The events of the objects that somebody put here, by their numbers.
+        self.ops = {}
         # What it is offered: a global's name -> its number.
         self.globals = {}
         self.send(1, 1, struct.pack("<I", 2))
@@ -1990,6 +2026,8 @@ class Wire:
                 if len(self.buf) < size:
                     break
                 b, self.buf = self.buf[8:size], self.buf[size:]
+                if obj in self.ops:
+                    self.ops[obj].append(op)
                 if obj == 2 and op == 0:
                     n = struct.unpack("<I", b[4:8])[0]
                     self.globals[b[8:7 + n].decode()] = struct.unpack("<I", b[:4])[0]
@@ -2000,6 +2038,7 @@ class Wire:
                     return True
                 elif op == 0:
                     self.heard.add(obj)
+                    self.said[obj] = b
             try:
                 chunk = self.s.recv(1 << 16)
             except OSError:
@@ -2067,10 +2106,10 @@ EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
     "xdg_activation_v1", "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1",
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1", "rouge_capture_manager_v1",
     "zwp_idle_inhibit_manager_v1", "xdg_wm_dialog_v1", "zxdg_exporter_v2", "xdg_session_manager_v1",
-    "rouge_popup_exit_manager_v1"}
-NOT_APPS = {"org_kde_kwin_appmenu_manager", "wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
+    "rouge_popup_exit_manager_v1", "zwp_pointer_constraints_v1", "zwp_relative_pointer_manager_v1", "org_kde_kwin_appmenu_manager"}
+NOT_APPS = {"wp_security_context_manager_v1", "zxdg_importer_v2", "rouge_awake_manager_v1", "rouge_restore_manager_v1"}
 SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "rouge_window_pictures_manager_v1", "ext_idle_notifier_v1", "zwp_text_input_manager_v3"}
 
 
@@ -7562,14 +7601,20 @@ def late_pass(renderer, target, work):
               f"{half:.1f} ms after its callback, the middle of {len(after)} frames, {late} later than a refresh and a half (T1390)")
         check(abs(middle(told)) < 3, f"{renderer}: and hears of each refresh when it is one: {middle(told):.1f} ms after the last frame was shown (T1390)")
         check(unshown <= 1, f"{renderer}: and its frames are not drawn over before they are shown, but for one as it begins: {unshown} were not (T1390)")
-        # A pass that is suddenly long, and every one after it.
+        # A pass that is suddenly long, and every one after it. Long enough that it cannot be on the screen
+        # at the refresh it is for, however late passes were waiting by. They wait by the longest of the
+        # last passes, and less where one of those was slow: at 10.4 ms in place of 12.5, a set length of
+        # 6 ms ended before its refresh, and nothing was too late (T2795).
         passes_wait()
         before = frames()
-        draw_for(6)
+        long_ms = math.ceil(1000 / 60 - before["wait_us"] / 1000) + 1
+        draw_for(long_ms)
         waited, late = missed(500, before)
         check(late == 1 and waited <= 3,
-              f"{renderer}: a pass suddenly 6 ms long is too late once, and the passes after it draw at once: "
-              f"{late} too late, {waited} that had waited (T1390)")
+              f"{renderer}: a pass suddenly {long_ms} ms long, where passes waited {before['wait_us'] / 1000:.1f} ms, is too late once, "
+              f"and the passes after it draw at once: {late} too late, {waited} that had waited (T1390)")
+        # Every pass 6 ms from here: after a longer one, too little of a refresh might be left to wait in.
+        draw_for(6)
         # Counted from when it says that they wait. A runner that holds up one more pass in that
         # second makes it two, and one in the counted time begins it anew: counted again then.
         for tries in range(1, 4):
@@ -11926,7 +11971,7 @@ def modes(renderer, target, work):
         pr("noack off")
         follow(pr)
         rows = pic()
-        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 0, 0), C),
+        check(place(i) == (0, 0, 800, 600) and md(i).get("mode") == "fullscreen" and byid(i).get("frame") is None and close(pixel(rows, 400, 0), C),
               f"{name}: and once it follows: the whole output, nothing of a frame: {place(i)} (R1)")
         close_all()
 
@@ -13394,6 +13439,7 @@ def scale_ways(renderer, target, work):
         try:
             return ask(ctl, req, timeout)
         except Exception as e:
+            print(f"    {name}: the request {req.get('cmd')} got no answer: {e!r}", flush=True)
             return {"ok": False, "error": f"({e})"}
 
     def comp_at(args, shell=False):
@@ -13491,7 +13537,8 @@ def scale_ways(renderer, target, work):
             got = q(ctl, {"cmd": "set_scale", "scale": step, "nudge": True, "way": "exact"})
             o = out(ctl)
             check(got.get("ok") and abs(o.get("scale", 0) - scale) < 1e-9 and o.get("way") == "exact" and o.get("logical") == [round(PX[0] / scale), round(PX[1] / scale)],
-                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)")
+                  f"{name}: {step} asked with nudge is {scale:.4f}, the screen {o.get('logical')} points (exact {step}, nudged)"
+                  + ("" if got.get("ok") else f"; set_scale was not done: {got.get('error')}"))
             corner(ctl, scale)
             # A fractional-scale client: told the exact scale, shown one for one.
             pr, w = open_probe(ctl, cenv, probes, "toplevel 101 61 33aa55 fractional")
@@ -13522,7 +13569,13 @@ def scale_ways(renderer, target, work):
             if c:
                 x0, x1, y = round_half_up(c["x"] * scale), round_half_up((c["x"] + c["width"]) * scale), round_half_up(c["y"] * scale)
                 mid = (x0 + x1) // 2
-                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN and r, 5) or pic(ctl)
+                # The painter's pieces come one by one, the title before the rim, and until the
+                # rim's is here the rim made in code is drawn (white, at the bar's outer columns).
+                # The test painter's is clear: waited for low on the bar's side, above the row that is
+                # judged and below the top corner's curve (T2874).
+                side = y - round_half_up(5 * scale)
+                rows = wait_for(lambda: (r := pic(ctl)) and pixel(r, mid, y - 1) == GREEN
+                                and close(pixel(r, x0, side), bar_ground(), 3) and r, 5) or pic(ctl)
                 n = 0
                 while rows and n < 10 and pixel(rows, mid, y - 1 - n) == GREEN:
                     n += 1
@@ -15521,6 +15574,8 @@ def scale_review(renderer, target, work):
             layer = [pixel(rows, 1919, 500), pixel(rows, 900, 1079)] if rows else None
             print(f"    NOTE {name}: at 361/120 the {way} way, a background layer at the right and bottom edges: {layer}, its size {sh('layer-size')}", flush=True)
             if way == "shrink":
+                # (Its edges are judged to the last pixel, where the round corners would lie.)
+                no_corners(ctl)
                 pr, w = open_probe(ctl, cenv, probes, "toplevel 200 100 3355aa fullscreen")
                 q(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
                 time.sleep(0.5)
@@ -18109,6 +18164,9 @@ def stuck(renderer, target, work):
         p1, i1 = new()
         r = p1("extra 199 120 90 5533aa", timeout=90)
         ws = ask(ctl, {"cmd": "windows"})["windows"]
+        time.sleep(0.3)
+        ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
+        answering = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])[94]
         marked = stop_answering(ctl, p1, i1)
         ok = wait_for(lambda: all(w.get("answering") is False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(r == "extras 199" and len(ws) == 200 and marked and ok,
@@ -18123,10 +18181,20 @@ def stuck(renderer, target, work):
         check(drawn > 0 and copies <= drawn,
               f"{name}: one copy of the spinner a frame at most, whatever the number of windows: {copies} copies in {drawn} frames (D202 2, S4)")
         ask(ctl, {"cmd": "bench", "frames": 10}, timeout=60)
-        a = cpu_sample(comp_pid[0])
-        ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
-        b = cpu_sample(comp_pid[0])
-        judge_frames(name, FRAME_P95_BOUND_MS[renderer], "two hundred stuck windows", ms, a, b, "D202 2, S4")
+        # A slow machine slows both: the bound is the frame's, or, where the same windows drew
+        # slowly before any was stuck, what their marks may add to that.
+        bound = round(max(FRAME_P95_BOUND_MS[renderer], STUCK_OVER_ANSWERING * answering), 1)
+        # Another program's turn lengthens one round, what the marks cost lengthens each: the best
+        # of three is judged.
+        rounds = []
+        while len(rounds) < 3 and (not rounds or rounds[-1][0][94] > bound):
+            a = cpu_sample(comp_pid[0])
+            ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
+            rounds.append((ms, a, cpu_sample(comp_pid[0])))
+        ms, a, b = min(rounds, key=lambda r: r[0][94])
+        if len(rounds) > 1:
+            print(f"     {name}: two hundred stuck windows, p95 of each round: {[round(r[0][94], 2) for r in rounds]} ms", flush=True)
+        judge_frames(name, bound, f"two hundred stuck windows ({answering:.2f} ms p95 while they answered)", ms, a, b, "D202 2, S4")
         p1("thaw")
         back = wait_for(lambda: all(w.get("answering") is not False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(back, f"{name}: and all two hundred unmarked at its pong (D202 2, S4)")
@@ -18776,7 +18844,10 @@ def toolkits(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
-        for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+        for files, toolkit, factor in (((), "unknown", 1), (("kit_node_host.node",), "ours", 1),
+                                       # Ours, with what another toolkit would be told by.
+                                       (("kit_node_host.node", "libgtk-3.so.0"), "ours", 1),
+                                       (("kit_node_host.node", "libcef.so", "chrome_100_percent.pak"), "ours", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
                                        (("libgtk-3.so.0", "libSDL3.so.0", "libwx_gtk3u_core-3.2.so.0"), "wx", 300 ** (2 / 3) / 10),
                                        (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
                                        (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
@@ -18883,17 +18954,21 @@ def glides(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-glides", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
 
     def app(mark, colour="3355aa"):
-        env = cenv
-        if mark:
+        env, of = cenv, target
+        if mark == "gpui":  # told by its program, not by a file it maps
+            of = gpui_program(target, rt, f"files{len(probes)}")
+        elif mark:
             at = os.path.join(rt, f"files{len(probes)}", mark)
             os.makedirs(os.path.dirname(at))
             with open(at, "wb") as f:
                 f.write(b"x" * 4096)
             env = dict(cenv, PROBE_MAPS=at)
-        p = Probe(target, env)
+        p = Probe(of, env)
         probes.append(p)
         p(f"toplevel 300 300 {colour}")
         p("hold")
+        if mark == "gpui":
+            wait_for(lambda: window(ctl).get("toolkit") == "gpui", 5)
         w = window(ctl)
         point(w)
         return p, w
@@ -18964,8 +19039,8 @@ def glides(renderer, target, work):
     kinds = lambda events, t: [e["k"] + ("-" + e["phase"] if e["k"] != "move" else "") for e in events if e["t"] >= t]
     try:
         ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
-        for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
-                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True)):
+        for mark, factor, rests in ((None, 1, True), ("kit_node_host.node", 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True), ("libqqc2desktopstyleplugin.so", 1, True), ("gpui", 3, False)):
             p, w = app(mark)
             who = w["toolkit"]
 
@@ -18976,7 +19051,7 @@ def glides(renderer, target, work):
             if who == "qt-kde":
                 check(sum("slowed" in e for e in ev) == 1, f"{name}: {who}: four pairs of slow frames go before the stop: {[e for e in ev if e['k'] == 'scroll'][-9:]}")
             steps, stops = after(ev, lift)
-            if not mark:
+            if mark in (None, "kit_node_host.node"):
                 check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
                 p.close()
                 continue
@@ -20188,16 +20263,16 @@ def desktop_corners(renderer, target, work):
             seen = f"median on {med(on_ms):.2f} ms, off {med(off_ms):.2f} ms"
             print(f"MEASURE {name}: the frame drawn in full, {seen} (T431)", flush=True)
             check(med(on_ms) <= med(off_ms) + 1.2, f"{name}: the corners cost at most 1.2 ms a frame drawn in full: {seen} (T431)")
-            # A full-screen window is whole.
+            # Over a full-screen window too (T1639): all four, the top two at the screen's top.
             setc(ctl, radius=R)
             pr("fullscreen on")
             pr(f"buffer {pw} {ph}")
             time.sleep(0.4)
             dc = ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"]
             _, _, fs = pic(ctl)
-            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (0, top), (1, top + 1))]
-            check(dc.get("drawn") is False and all(close(g, WIN) for g in got),
-                  f"{name}: a full-screen window is whole: drawn {dc.get('drawn')}, its corner pixels {got} (T431)")
+            got = [pixel(fs, x, y) for x, y in ((0, 0), (pw - 1, 0), (pw - 1, ph - 1), (0, ph - 1), (pw // 2, 0), (1, top + 1))]
+            check(dc.get("drawn") is True and dc["area"]["y"] == 0 and all(close(g, (0, 0, 0)) for g in got[:4]) and all(close(g, WIN) for g in got[4:]),
+                  f"{name}: a full-screen window has the round corners over it, the app whole between them: drawn {dc.get('drawn')}, {dc.get('area')}, {got} (T431, T1639)")
             pr("fullscreen off")
             time.sleep(0.4)
             check(ask(ctl, {"cmd": "desktop_corners"})["desktop_corners"].get("drawn") is True, f"{name}: out of full screen, the corners are back (T431)")
@@ -20979,6 +21054,26 @@ def bar_menus(renderer, target, work):
         check(got == 2 and kf == "kfocus main" and g == free and k == "keys-on main" and f == [] and focused() == [ib],
               f"{renderer}: a press in the menu reaches it ({got} of 2 button events); closed by its app, the keyboard is back on the active window "
               f"({kf}, a letter: {k}), grabs {g}, the feed says nothing ({f}) (T879)")
+
+        # 1b. The press on the bar held over its own menu and let go there
+        # (T3019): with the left button the bar hears the pointer and the
+        # release, in its own points; with another the menu does, as an
+        # app's popup does (held_menu).
+        over = (MENU + 20, 28 + 20)
+        for code, name, want in ((0x110, "left", over), (0x111, "right", (20, 20))):
+            said()
+            ask(ctl, {"cmd": "test_button", "x": MENU + 10, "y": 10, "button": code, "state": "press"})
+            r = bar(f"popup-of bar {MENU} {W} {H} 22aa22 grab last")
+            n = int(bar("pointer").split()[3])
+            ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
+            at_pointer = bar("pointer").split()[5:]
+            ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "button": code, "state": "release"})
+            got, there = int(bar("pointer").split()[3]) - n, bar("pointer").split()[5:]
+            bar("popup-destroy")
+            check(r == "ok done 0" and at_pointer == [str(want[0]), str(want[1])] and got == 1 and there == [str(v) for v in (20, 20)] and grabs() == free,
+                  f"{renderer}: the {name} button held from the bar over its menu: heard at {at_pointer}, want {list(want)}; let go there ({got} of 1 "
+                  f"button event), and the pointer is then the menu's, at {there}; grabs {grabs()} (T3019)")
+        said()
 
         # 2. A press outside it: on the active window, on the other, on the
         # desktop. The menu dismissed, the press consumed, nothing activated,
@@ -24238,7 +24333,7 @@ def system_keys(renderer, target, work):
         lfirst = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(late)), 5) or lines_of(late)
         check(lfirst[:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: and it starts with its feed, without Caps Lock: {lfirst[:2]} (T555 keys)")
         first = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(bar)), 5) or lines_of(bar)
-        check(first[:2] == ['{"feed":1}', '{"capsLock":false,"focus":null}'] or first[:2] == ['{"feed":1}', '{"focus":null,"capsLock":false}'],
+        check(first[:1] == ['{"feed":1}'] and len(first) > 1 and json.loads(first[1]) == {"focus": None, "capsLock": False, "reader": False},
               f"{renderer}: a piece with the keys has the version, then the state with Caps Lock: {first[:2]} (T555 keys)")
         sfirst = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(strip)), 5) or lines_of(strip)
         check(sfirst[:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: a piece with the feed only has no Caps Lock: {sfirst[:2]} (T555 keys)")
@@ -26906,6 +27001,10 @@ class Accounts:
         self.ready, self.turn = threading.Event(), threading.Lock()
         self.ready.set()
         self.came, self.asked, self.answered, self.conns, self.approved = 0, [], [], [], []
+        # The screen reader's word, as it was said (`{"op":"reader"}`), and what is answered to it.
+        self.readers, self.reader_says, self.reader_asks = [], b'{"answer":"done"}\n', []
+        # Every request's word that was said here.
+        self.ops = []
         self.start()
 
     def start(self):
@@ -26986,6 +27085,13 @@ class Accounts:
         refused = b'{"answer":"unavailable","reason":"request"}\n'
         try:
             asks = json.loads(line)
+            self.ops.append(asks["op"])
+            if asks["op"] == "reader" and type(asks.get("on")) is bool:
+                self.readers.append(asks["on"])
+                self.reader_asks.append(asks)
+                s.sendall(self.reader_says)
+                # (On the sign-in screen's socket it is a connection's one request.)
+                return self.people is None
             if self.people is not None and asks["op"] == "list":
                 return self.lists(s)
             if self.knows and asks["op"] in self.WORDS:
@@ -27083,6 +27189,203 @@ class Accounts:
 # The keys of a password, by their place on a US keyboard.
 KEYS = dict(zip("qwertyuiopasdfghjklzxcvbnm;'", (*range(16, 26), *range(30, 39), *range(44, 51), 39, 40)))
 BACKSPACE, ENTER, ESCAPE, CONTROL, SHIFT, SUPER, CAPS = 14, 28, 1, 29, 42, 125, 58
+
+
+class ReaderService:
+    """The stand-in for the service of a person's session that keeps whether the screen reader was on
+    (reader_kept.rs), in the words of os/accounts/reader-examples.jsonl: `ready`, then each line answered with
+    its number. `says`: the name of the example whose answer it gives, or None for none. `holds`: cleared, an
+    answer waits. `drops`: so many words close the connection with no answer."""
+
+    def __init__(self, path):
+        self.path, self.lines, self.conns, self.says, self.open, self.drops = path, [], 0, "on", [], 0
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../os/accounts/reader-examples.jsonl")) as f:
+            self.examples = {e["name"]: e for e in map(json.loads, f)}
+        self.holds = threading.Event()
+        self.holds.set()
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(8)
+        threading.Thread(target=self.accepts, daemon=True).start()
+
+    def words(self):
+        return [line["on"] for line in self.lines]
+
+    def accepts(self):
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            self.conns += 1
+            self.open.append(conn)
+            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
+
+    def serve(self, conn):
+        with contextlib.suppress(OSError, ValueError):
+            conn.sendall(json.dumps(self.examples["ready"]["answer"]).encode() + b"\n")
+            for line in conn.makefile("rb"):
+                asked = json.loads(line)
+                assert set(asked) == set(self.examples["on"]["request"]) and asked["op"] == "reader", asked
+                self.lines.append(asked)
+                if self.drops:
+                    self.drops -= 1
+                    conn.shutdown(socket.SHUT_RDWR)
+                    break
+                self.holds.wait()
+                if self.says is not None:
+                    conn.sendall(json.dumps({**self.examples[self.says]["answer"], "number": asked["number"]}).encode() + b"\n")
+        conn.close()
+
+    def stop(self):
+        self.holds.set()
+        for s in [self.listener, *self.open]:
+            with contextlib.suppress(OSError):
+                s.shutdown(socket.SHUT_RDWR)
+            s.close()
+        with contextlib.suppress(OSError):
+            os.unlink(self.path)
+
+
+class Voice:
+    """The voice's stand-in (voice.rs): a server that speaks its protocol (SSIP) and keeps every byte that it is
+    told (`told`). `mode`: ok; hang (takes the connection and no more); drip (an answer a byte at a time, for
+    ever); close; nonsense; flood; no (every request refused); code (every request answered with the same code);
+    cut (it takes a sentence and ends without an answer). `held`: cleared, `SPEAK` waits for its answer.
+    `refuses`: a request that begins so is refused. `pad`: the first answer is so many bytes long. `slow`: how
+    long the first answer of a connection takes. `is_stray`: events of an earlier sentence come before answers."""
+
+    def __init__(self, path):
+        self.path, self.mode, self.conns, self.held = path, "ok", [], threading.Event()
+        self.refuses, self.pad, self.slow, self.is_stray = None, 0, 0, False
+        self.held.set()
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(path)
+        self.listener.listen(8)
+        threading.Thread(target=self.accepts, daemon=True).start()
+
+    def accepts(self):
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            one = {"mode": self.mode, "asked": [], "texts": [], "bytes": bytearray(), "came": time.monotonic(), "gone": None, "conn": conn}
+            self.conns.append(one)
+            threading.Thread(target=self.serve, args=(one,), daemon=True).start()
+
+    def serve(self, one):
+        conn, mode = one["conn"], one["mode"]
+
+        def lines():
+            left = b""
+            while got := conn.recv(4096):
+                one["bytes"] += got
+                *whole, left = (left + got).split(b"\n")
+                yield from whole
+
+        try:
+            if mode == "close":
+                conn.close()
+                return
+            if mode == "hang":
+                for _ in lines():  # it reads to see the other end go, and answers nothing
+                    pass
+                return
+            text = None
+            for line in lines():
+                line = line.decode(errors="replace").removesuffix("\r")
+                if text is not None:
+                    if line != ".":
+                        text.append(line[1:] if line.startswith("..") else line)
+                        continue
+                    one["texts"].append("\n".join(text))
+                    if one["mode"] == "cut":
+                        conn.shutdown(socket.SHUT_RDWR)
+                        return
+                    number = len(one["texts"]) + 20
+                    text, answer = None, f"225-{number}\r\n225 OK MESSAGE QUEUED"
+                else:
+                    one["asked"].append(line)
+                    if mode == "drip":
+                        while True:
+                            conn.sendall(b"2")
+                            time.sleep(0.3)
+                    if mode == "nonsense":
+                        conn.sendall(b"hello there\r\n")
+                        continue
+                    if mode == "flood":
+                        while True:
+                            conn.sendall(b"200-x\r\n" * 10000)
+                    if line == "SPEAK":
+                        self.held.wait(5)
+                        text, answer = [], "230 OK RECEIVING DATA"
+                    elif line.startswith("SET self CLIENT_NAME"):
+                        time.sleep(self.slow)
+                        answer = "208 OK CLIENT NAME SET"
+                        if self.pad:
+                            answer = "208-" + "x" * (self.pad - len("208-\r\n208 OK\r\n")) + "\r\n208 OK"
+                    else:
+                        answer = {"CANCEL": "213 OK CANCELED", "SET": "201 OK LANGUAGE SET"}.get(line.split()[0], "400 ERR")
+                        if line.startswith("SET self PRIORITY"):
+                            answer = "202 OK PRIORITY SET"
+                    if mode == "code":
+                        answer = "208 OK"
+                    if mode == "no" or (self.refuses and line.startswith(self.refuses)):
+                        text, answer = None, "514 ERR"
+                if self.is_stray:
+                    # (speech-dispatcher's own lines of an event: the message's number, the client's, the event.)
+                    conn.sendall(b"703-3\r\n703-1\r\n703 CANCELED\r\n")
+                whole = (answer + "\r\n").encode()
+                # (A long one in two parts, so that the reader's parts do not end where its limit does.)
+                if len(whole) > 512:
+                    conn.sendall(whole[:100])
+                    time.sleep(0.05)
+                    whole = whole[100:]
+                conn.sendall(whole)
+        except OSError:
+            pass
+        finally:
+            one["gone"] = time.monotonic()
+
+    def told(self):
+        return b"".join(bytes(c["bytes"]) for c in self.conns)
+
+    def texts(self):
+        return [t for c in self.conns for t in c["texts"]]
+
+    def asked(self, word):
+        return sum(a == word for c in self.conns for a in c["asked"])
+
+    def drop(self):
+        """Every connection ends, as a server that is started again."""
+        for c in self.conns:
+            try:
+                c["conn"].shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def close(self):
+        self.listener.close()
+        self.drop()
+
+
+def never_said(voice, log, secrets):
+    """What a secret or a system's question left where it may not be (kit/docs/proposals/speech-before-sign-in.md,
+    "The list a test checks", rows 1, 2 and 8 to 11): [] for nothing. `secrets`: the markers, typed in a field or
+    the name of an app that asks. `voice`: the stand-in, with all that it was told; `log`: the compositor's, whole.
+    No marker or a piece of one in either, no letter of one said by itself, and not the number of its characters."""
+    told = voice.told().decode(errors="replace").lower()
+    words = [w for text in voice.texts() for w in re.split(r"[^\w]+", text.lower())]
+    found = []
+    for n, secret in enumerate(secrets):
+        secret = secret.lower()
+        pieces = {secret[i:i + 4] for i in range(max(1, len(secret) - 3))}
+        found += [f"marker {n} told to the voice" for p in pieces if p in told][:1]
+        found += [f"marker {n} in the log" for p in pieces if p in log.lower()][:1]
+        found += [f"a letter of marker {n} by itself" for w in words if len(w) == 1 and w in secret][:1]
+        found += [f"the length of marker {n} said" for w in words if w == str(len(secret))][:1]
+    return found
 
 
 def told_to(ctl, req):
@@ -27256,7 +27559,11 @@ def as_session(rt):
     os.chmod(os.path.join(tools, "systemctl"), 0o755)
     note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     note.bind(os.path.join(rt, "notify"))
-    threading.Thread(target=lambda: all(iter(lambda: note.recv(4096), b"")), daemon=True).start()
+    # The reader's own number of the socket, closed by nobody: the kernel starts its wait again, after a signal that
+    # nothing takes, on the number it had, which after `note.close()` is whatever was opened next (T3012: a socket
+    # that listens, and `Invalid argument`).
+    reads = note.dup()
+    threading.Thread(target=lambda: all(iter(lambda: reads.recv(4096), b"")), daemon=True).start()
     bus = LoginBus(os.path.join(rt, "bus"))
     return bus, note, {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus",
                        "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", "")}
@@ -28611,12 +28918,32 @@ def screen_unused(renderer, target, work):
             say(passes() == n and screen()["is_off"], f"dark, nothing is drawn: {passes() - n} passes")
             c.menu("unmap")
 
-            told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
-            t0 = time.monotonic()
+            def key(code, state=None):
+                told_to(c.ctl, {"cmd": "test_key", "code": code, **({"state": state} if state else {})})
+
+            # Held for longer than a key takes to repeat.
+            key(KEYS["a"], "press")
             lit = not screen()["is_off"]
-            say(lit and c.shows((1, None)) and c.stage() == "locked", f"at the lock the first key lights it and is typed: {lit}, {c.seen()}")
+            time.sleep(1)
+            held = c.seen()
+            key(KEYS["a"], "release")
+            say(lit and held == (0, None) and c.shows((0, None)) and c.stage() == "locked",
+                f"at the lock the first key only lights it: nothing is typed, held or let go: {lit}, {held}, {c.seen()} (T2772)")
             c.type("a")
-            say(c.shows((2, None)), f"and the next one after it: {c.seen()}")
+            say(c.shows((1, None)), f"and the next one is typed: {c.seen()} (T2772)")
+            t0 = time.monotonic()
+            assert until(lambda s: s["is_off"], t0) is not None
+            # Return as the first key asks nothing of the service: what is in the field stays.
+            key(ENTER)
+            time.sleep(0.3)
+            say(not screen()["is_off"] and c.shows((1, None)), f"Return as the first key is not Return: {c.seen()} (T2772)")
+            t0 = time.monotonic()
+            assert until(lambda s: s["is_off"], t0) is not None
+            # Shift lights it, and the letter typed with it held is not lost.
+            key(SHIFT, "press")
+            key(KEYS["a"])
+            key(SHIFT, "release")
+            say(c.shows((2, None)), f"Shift alone is the first key, and the letter with it is typed: {c.seen()} (T2772)")
             t0 = time.monotonic()
             took = until(lambda s: s["is_off"], t0)
             say(took is not None and 5.7 <= took <= 7.5, f"a locked screen goes dark after its minute, not the person's time: {took}")
@@ -28735,8 +29062,12 @@ def screen_unused(renderer, target, work):
             while time.monotonic() < end:
                 old += its()
             say(old == 0 and not c.program()["late"], f"lit, its picture of before is at no moment shown: {old}, {c.program()}")
-            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
-            say(ok and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is typed, and the program is there again: {d.told()}, {seen()}")
+            ok = bool(wait_for(lambda: not d.answers()["rests"], 3))
+            time.sleep(0.3)
+            none = d.answers()["typed"]
+            say(ok and none == 0 and wait_for(its, 2) and not screen()["is_off"], f"the key that lights it is not typed, and the program is there again: {d.told()}, {seen()} (T2772)")
+            press(c.ctl, KEYS["a"])
+            say(bool(wait_for(lambda: d.answers()["typed"] == 1, 3)), f"the next one is: {d.told()} (T2772)")
 
             # What was open on it goes as the dark comes, so that a key that lights it finds nothing (T2219).
             def click():
@@ -28779,9 +29110,11 @@ def screen_unused(renderer, target, work):
             time.sleep(0.2)
             say(screen()["is_off"] and d.told()["rests"], f"no word that the sleep is over lights it: {screen()}, {d.told()}")
             told_to(c.ctl, {"cmd": "test_key", "code": KEYS["a"]})
-            # (The sleep emptied the field.)
-            ok = bool(wait_for(lambda: (t := d.answers())["typed"] == 1 and not t["rests"], 3))
+            ok = bool(wait_for(lambda: not d.answers()["rests"], 3))
             say(ok and wait_for(its, 2), f"and a key does, with the program there: {d.told()}, {seen()}")
+            # (The sleep emptied the field.)
+            press(c.ctl, KEYS["a"])
+            say(bool(wait_for(lambda: d.answers()["typed"] == 1, 3)), f"and only the first is not typed: {d.told()} (T2772)")
     finally:
         with contextlib.suppress(Exception):
             bus.goes()
@@ -28904,9 +29237,13 @@ def lock_sleep(renderer, target, work):
         s, on = lock_state(ctl), pr("kfocus")
         say(gone and 1.9 <= took <= 3.5 and (s["stage"], s["shown"], on) == ("locked", False, "kfocus none") and "has not been shown" in logged(),
             f"a screen that takes no frame: the line goes after {took:.2f} s all the same, locked: {s}, {on}")
+        off = ask(ctl, {"cmd": "test_idle"})["screen"]["is_off"]
         fails(0)
+        awake()
         ok = bool(wait_for(is_cover, 3))
-        say(ok, "the cover is still tried after that, and is the next frame the screen takes")
+        say(off and ok, f"the screens are out with that, and the cover is the next frame the screen takes, at the wake: {off}, {ok}")
+        bus.sleeps(True)
+        let_go()
 
         # Nothing is drawn now, and who draws hears so seldom.
         time.sleep(0.2)
@@ -28926,9 +29263,10 @@ def lock_sleep(renderer, target, work):
         n = passes()
         time.sleep(0.3)
         still = passes() - n
+        ask(ctl, {"cmd": "test_idle", "slept_ms": 5000})
         told_to(ctl, {"cmd": "test_motion", "x": 300, "y": 300})
         ok = bool(wait_for(lambda: passes() > n, 2))
-        say(still == 0 and ok and is_cover(), f"an input alone, after a sleep that was called off, has it drawn again: {still} passes before it, {passes() - n} after")
+        say(still == 0 and ok and is_cover(), f"an input alone, after a sleep and before its word, has it drawn again: {still} passes before it, {passes() - n} after")
         time.sleep(0.3)
         n = passes()
         awake()
@@ -28960,9 +29298,10 @@ def lock_sleep(renderer, target, work):
         bus.sleeps(True)
         let_go()
         second = told_to(ctl, {"cmd": "test_screen_add", "width": 640, "height": 480})["output"]
-        ok = bool(wait_for(lambda: close(other(), (15, 15, 18), 6), 3))
-        say(ok, f"one that comes when nothing is drawn any more has it too: {other()}")
+        off = ask(ctl, {"cmd": "test_idle"})["screen"]["is_off"]
         awake()
+        ok = bool(wait_for(lambda: close(other(), (15, 15, 18), 6), 3))
+        say(off and ok, f"one that comes when nothing is drawn any more is dark with the others, and has it at the wake: {off}, {other()}")
         told_to(ctl, {"cmd": "test_screen_remove", "output": second})
         # (The last one stays, dark.)
         main = "HEADLESS-1"
@@ -29053,15 +29392,18 @@ def lock_sleep(renderer, target, work):
             if not let_go(3):
                 desktop.append((i, "the line is held"))
                 break
+            # (One that was not shown in time is not drawn: its screen is off.)
             if is_slow:
+                off = ask(ctl, {"cmd": "test_idle"})["screen"]["is_off"]
                 fails(0)
-                wait_for(is_cover, 3)
-            if not is_cover():
+                if not off:
+                    desktop.append((i, "lit before the wake"))
+            elif not is_cover():
                 desktop.append((i, "before the wake", seen()))
             if not awake():
                 desktop.append((i, "no new line"))
                 break
-            if not is_cover() or lock_state(ctl)["stage"] != "locked":
+            if not wait_for(is_cover, 3 if is_slow else 0.2) or lock_state(ctl)["stage"] != "locked":
                 desktop.append((i, "after the wake", seen(), lock_state(ctl)["stage"]))
         say(not desktop and slow == 3, f"200 sleeps, {slow} of them with the line gone before the frame: nothing of the desktop: {desktop[:5]}")
     finally:
@@ -30732,28 +31074,35 @@ def card_times(renderer, target, work):
         one = wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("one") or {}).get("n", 0) >= 30 and t, 10) or times()
         read = {k: v["n"] for k, v in (one.get("card") or {}).items() if v}
         check(list(read) == ["one"] and read["one"] >= 30, f"{renderer}: one query round the whole pass, and no other: {read}")
-        # The blur's steps against what the blur adds to a benched frame, waited for. Roughly: on the software
-        # painter the steps' readings add up to more than the pass takes, and the frame without the material
-        # is another frame.
-        def benched(material):
-            ask(ctl, {"cmd": "set_material", "on": material})
+        # The blur's steps and the frame's own pass against the clock round the very same passes, waited
+        # for. Both from the same frames: against another run of frames, one without the material, a
+        # busy runner moved the two apart, from 0.55 to 1.1 (T2795). What another program takes between two
+        # steps is in the clock and in no step, so the parts can only fall short of the whole by it: of
+        # five rounds the one that comes nearest is read, and a step left out of the count is short in all.
+        def benched():
             times("steps")
             bench(30)
             return wait_for(lambda: (t := times()) and ((t.get("card") or {}).get("frame") or {}).get("n", 0) >= 30 and t, 10) or times()
 
-        floor, parts = benched(False), benched(True)
-        total = sum(((parts.get("card") or {}).get(k) or {}).get("median", 0) for k in ("behind", "halve", "double", "last"))
-        added = parts["whole"]["median"] - floor["whole"]["median"]
-        check(added > 0 and 0.6 * added <= total <= 1.6 * added,
-              f"{renderer}: the blur's steps add up to about what it adds to a frame: {total:.3f} ms against {added:.3f} ms "
-              f"({parts['whole']['median']:.3f} with the material, {floor['whole']['median']:.3f} without)")
-        # One query round the whole pass holds everything within it: the blur's steps and the frame.
         def median(of, name):
             return ((of.get("card") or {}).get(name) or {}).get("median", 0)
 
+        blur_steps = ("behind", "halve", "double", "last")
+        rounds = [benched() for _ in range(5)]
+        summed = [(sum(median(t, k) for k in blur_steps) + median(t, "frame")) / t["whole"]["median"] for t in rounds]
+        check(max(summed) >= 0.8 and min(summed) <= 1.2,
+              f"{renderer}: the blur's steps and the frame's own pass add up to about the whole pass: of it, in five rounds, "
+              f"{', '.join(f'{v:.3f}' for v in summed)}")
+        # And each step has its part of it. In readings on both processors, quiet and busy, what is behind was
+        # never under 0.036 of the pass, and none of the others under 0.13. A step left out has nothing: the
+        # smallest, what is behind, is too small a part for the sum above to miss.
+        shares = {k: max(median(t, k) / t["whole"]["median"] for t in rounds) for k in blur_steps}
+        check(all(shares[k] >= (0.015 if k == "behind" else 0.07) for k in blur_steps),
+              f"{renderer}: and each of the blur's steps is counted, with its part of the pass: "
+              f"{', '.join(f'{k} {v:.3f}' for k, v in shares.items())}")
+        # One query round the whole pass holds everything within it: the blur's steps and the frame.
         print(f"    NOTE {renderer}: ms a benched frame, medians: one {median(one, 'one'):.3f} (whole then {one['whole']['median']:.3f}); "
-              f"frame {median(parts, 'frame'):.3f}, the blur's steps {total:.3f} (whole then {parts['whole']['median']:.3f}; "
-              f"without the material: frame {median(floor, 'frame'):.3f}, whole {floor['whole']['median']:.3f})", flush=True)
+              + "; ".join(f"{', '.join(f'{k} {median(t, k):.3f}' for k in (*blur_steps, 'frame'))} (whole then {t['whole']['median']:.3f})" for t in rounds), flush=True)
         # Against the clock round the very same passes: the steps were timed in other frames,
         # and on the software painter those take what they take.
         check(median(one, "one") >= 0.8 * one["whole"]["median"] > 0,
@@ -31209,8 +31558,11 @@ def material_shared(renderer, target, work):
         # 7. The shared steps fail: each on its own in the same frame, told once.
         clean = shot(True)
         counted(False)
+        # Counted from rest: a frame still on its way would be shared, and counted with those that fail.
+        told("set_material", on=True, reblur=False, alone=False)
+        assert wait_for(lambda: (f0 := frames(ctl), time.sleep(0.2)) and frames(ctl) == f0, 5), "no rest before the failure"
         s0 = stats()
-        told("set_material", on=True, alone=False, fail_share=True)
+        told("set_material", on=True, reblur=True, alone=False, fail_share=True)
         frames_of(3)
         st = stats()
         made = {k: st[k] - s0[k] for k in ("blurs", "pieces", "failed")}
@@ -31246,38 +31598,48 @@ def material_shared(renderer, target, work):
         # A blur that reads one that waited and got no picture: it reads it without, in that
         # very frame. Two apart and one over the first, against the two with no material. The
         # two have the one even color behind them that a material with no blur has (fill.rs).
-        over = opened(200, 160)
-        place(over[1], 160, 160)
-        for pr, _ in wins:
-            pr("material win destroy")
-            pr("material win commit")
-        assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
-        inside = lambda png, x, y: [r[x * 4:(x + 200) * 4] for r in png_rgba(png)[2][y:y + 160]]
-        want = inside(shot(True)[0], 160, 160)
-        for pr, _ in wins:
-            pr("material win rects 0 0 200 160 0")
-            pr("material win commit")
-        assert wait_for(lambda: stats()["materials"] == 3, 3), stats()
-        same("one over one of two that wait")
-        s0, f0 = stats(), frames(ctl)
-        told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
-        # (Taken at once: half a second on, a working picture is let go and another frame drawn.)
-        assert wait_for(lambda: frames(ctl) > f0, 5, 0.005), "no frame drawn"
-        got = told("picture")["png"]
-        drawn, st = frames(ctl) - f0, stats()
-        is_same = inside(got, 160, 160) == want
-        # (Of the second, which nothing is over: but for its edge.)
-        colors = {bytes(r[x * 4:x * 4 + 3]) for r in inside(got, 540, 90)[10:150] for x in range(10, 190)}
-        even = tuple(16 + v * 239 / 255 for v in EVEN)
-        say(is_same and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and drawn == 1 and len(colors) == 1 and close(tuple(*colors), even, 2),
-            f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
-            f"{drawn} frame, the same picture {is_same}, one of the two {sorted(map(tuple, colors))[:3]}, want {even}")
-        told("set_material", on=True, fail_share=False, fail_waiting=False)
-        closed([over[0]] + [pr for pr, _ in wins])
-        assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
-        wins = [opened(200, 160), opened(200, 160)]
-        for (_, wid), at in zip(wins, ((60, 90), (540, 90))):
-            place(wid, *at)
+        # (Only a picture of that frame can say so: in a later one the blurs may have been tried again.
+        # On a slow machine another is drawn before it is taken: then the scene is set again, twice at most.)
+        for left in (2, 1, 0):
+            over = opened(200, 160)
+            place(over[1], 160, 160)
+            for pr, _ in wins:
+                pr("material win destroy")
+                pr("material win commit")
+            assert wait_for(lambda: stats()["materials"] == 1, 3), stats()
+            inside = lambda png, x, y: [r[x * 4:(x + 200) * 4] for r in png_rgba(png)[2][y:y + 160]]
+            want = inside(shot(True)[0], 160, 160)
+            for pr, _ in wins:
+                pr("material win rects 0 0 200 160 0")
+                pr("material win commit")
+            assert wait_for(lambda: stats()["materials"] == 3, 3), stats()
+            same("one over one of two that wait")
+            s0, f0 = stats(), frames(ctl)
+            told("set_material", on=True, reblur=True, alone=False, fail_share=True, fail_waiting=True)
+            # (Taken at once: half a second on, a working picture is let go and another frame drawn.
+            # Such a frame can also come first, from before: so it waits for the frame that lost them.)
+            wait_for(lambda: stats()["failed"] - s0["failed"] >= 2, 5, 0.005)
+            assert frames(ctl) > f0, "no frame drawn"
+            got = told("picture")["png"]
+            drawn, st = frames(ctl) - f0, stats()
+            is_same = inside(got, 160, 160) == want
+            # (Of the second, which nothing is over: but for its edge.)
+            colors = {bytes(r[x * 4:x * 4 + 3]) for r in inside(got, 540, 90)[10:150] for x in range(10, 190)}
+            even = tuple(16 + v * 239 / 255 for v in EVEN)
+            is_right = is_same and st["failed"] - s0["failed"] == 2 and st["sharing_off"] and len(colors) == 1 and close(tuple(*colors), even, 2)
+            is_told = drawn == 1 or left == 0
+            if is_told:
+                say(is_right and drawn == 1,
+                    f"the two that waited got no picture, and the one over the first reads it without: {st['failed'] - s0['failed']} lost, "
+                    f"{drawn} frame, the same picture {is_same}, one of the two {sorted(map(tuple, colors))[:3]}, want {even}")
+            told("set_material", on=True, fail_share=False, fail_waiting=False)
+            closed([over[0]] + [pr for pr, _ in wins])
+            assert wait_for(lambda: stats()["materials"] == 0, 3), stats()
+            wins = [opened(200, 160), opened(200, 160)]
+            for (_, wid), at in zip(wins, ((60, 90), (540, 90))):
+                place(wid, *at)
+            if is_told:
+                break
 
         # 9. Two screens at two scales, each with its own.
         told("test_screen_add", width=1600, height=1200, scale=2)
@@ -31562,11 +31924,17 @@ def material_move(renderer, target, work):
             # with no wide picture.
             # (Each change sent by hand: a window wholly behind another is asked
             # for a new frame once a second only.)
+            # (On a busy machine a change can come so late that it was quiet behind for `schedule::QUIET`,
+            # 100 ms: a wide one is right there, before that change and after it.)
+            sent = []
             def plays(ways):
                 for k, at in enumerate(ways):
+                    began = time.monotonic()
                     spot(f"repaint xrgb ff{('c06020', '20c060')[k % 2]}")
+                    sent.append((began, time.monotonic()))
                     hand.to(at)
             plays([(120, 80), (125, 82), (130, 84)])
+            del sent[:-1]
             # (Frames first here and last below: one drawn between the two
             # questions is a frame with no blur, never a blur with no frame.)
             f0, s0, t0 = frames(ctl), stats(), time.monotonic()
@@ -31574,9 +31942,12 @@ def material_move(renderer, target, work):
             s1, f1, took = stats(), frames(ctl), time.monotonic() - t0
             hand.release()
             made, wide, n = s1["blurs"] - s0["blurs"], s1["wide_blurs"] - s0["wide_blurs"], f1 - f0
-            check(took / 24 < 0.09 and 24 <= made <= n and wide == 0,
+            apart_ms = [1000 * (after[1] - before[0]) for before, after in zip(sent, sent[1:])]
+            late = sum(ms > 80 for ms in apart_ms)  # (A frame, before the compositor has it.)
+            check(took / 24 < 0.09 and 24 <= made <= n and wide <= 2 * late,
                   f"{name}: a window behind that changes at every step of a drag, 24 times, {1000 * took / 24:.0f} ms apart (want under 90): {made} blurs in "
-                  f"{n} frames (want 24 or more, one a frame at most), {wide} of them wide (want none) (plays)")
+                  f"{n} frames (want 24 or more, one a frame at most), {wide} of them wide (want none, or two for each change that came late: {late}, the latest after "
+                  f"{max(apart_ms):.0f} ms) (plays)")
             gone(pr)
             if not gles:
                 return
@@ -33603,11 +33974,20 @@ def window_align(renderer, target, work):
         return
     rt = os.path.join(work, renderer + "-align")
     os.mkdir(rt, 0o700)
-    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    # A piece that draws a dock, for the last part.
+    pieces = os.path.join(rt, "pieces")
+    os.mkdir(pieces, 0o700)
+    sock = os.path.join(rt, "dock.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(1)
+    with open(os.path.join(pieces, "dock.shell"), "w") as f:
+        f.write(f"command = {os.path.abspath(os.path.join(target, 'examples', 'probe-client'))} --connect {sock} dock\nfeed = yes\ndock = dock\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-align", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", pieces))
     name = f"{renderer}: alignment"
     probes = []
     clock = [10_000_000]  # the input's time, in microseconds
-    defaults = {"hold": 32.0, "pass_speed": 250.0, "gap": 1}
+    defaults = {"hold": 32.0, "pass_speed": 300.0, "gap": 1}
     GAP = 1  # between two windows that meet; none at the screen's side
     HOLD = 32
     HIGH = 100 + FRAME_BAR  # A's frame and B's
@@ -33769,6 +34149,15 @@ def window_align(renderer, target, work):
         seq = drag("fast", A, [(10, 0)] * 12, dt=8, first=(10, 0))
         check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 190,
               f"{name}: a drag at 1250 points a second across B's left edge: held {held(seq, 0, 100 - GAP)}, ended at {seq[-1][2]} (want 0, 190)")
+        # Either side of the speed that passes (T2751: macOS held at 250
+        # points a second and passed at 350), as a speed over time: steps of
+        # 11 and of 14 points, 40 ms apart, across B's left edge.
+        for step, speed in ((11, 275), (14, 350)):
+            place(A, 60, 240)
+            seq = drag(f"{speed} a second", A, [(step, 0)] * 12, dt=40, first=(5, 0))
+            on = sum(1 for s in seq if s[2] == 100 - GAP)
+            check(on >= 2 if speed < 300 else on == 0,
+                  f"{name}: a drag at {speed} points a second across B's left edge: on the line after {on} steps (want {'2 or more: held' if speed < 300 else '0: passed'})")
         place(A, 60, 240)
         seq = drag("with Alt", A, [(1, 0)] * 90, keys=(56,))
         check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 156,
@@ -33933,6 +34322,42 @@ def window_align(renderer, target, work):
         check(s.get("ok") and right == SIZE[0] // 2 and ok_hold(n) and abs(seq[-1][2] - (right - 136)) <= 1,
               f"{name}: at scale 2 (usable right edge {right} points): held for {n} at the screen's side (want {HOLD}), ended at {seq[-1][2]} (want {right - 136})")
         ask(ctl, {"cmd": "set_scale", "scale": 1})
+        pa.close()
+        probes.remove(pa)
+        wait_for(lambda: not windows(), 5)
+
+        # The dock keeps a strip of 80 points and its surface is 100 high; what
+        # is seen of it, where it takes the pointer, is 200 wide from x 150 and
+        # begins 70 above the screen's bottom. Its own edge is the line, not
+        # the strip's; beside it the screen's bottom is.
+        sh = ShellProbe(listener)
+        r = sh(f"layer dock bottom 0 100 00aa00 anchor=blr exclusive=80")
+        i = sh("layer-input dock 150 30 200 62")
+        dock_top, bottom = SIZE[1] - 70, SIZE[1]
+        U = []
+        wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[3:] == [SIZE[1] - 80], 5)
+        check(r == f"configured {SIZE[0]} 100" and i == "ok" and U[3:] == [SIZE[1] - 80], f"{name}: a dock that keeps 80 points: {r}, {i}, usable {U}")
+        pa, A = new(200, 100, "3355aa")
+        tall = fr(A)[3]
+        for what, x, line in (("over the dock", 200, dock_top - GAP), ("beside the dock", 500, bottom)):
+            check(place(A, x, SIZE[1] - 80 - tall - 40), f"{name}: A placed {what}: {fr(A)}")
+            seq = drag(what, A, [(0, 1)] * (line - (SIZE[1] - 80 - 40) + HOLD + 10))
+            n = held(seq, 1, line - tall)
+            strip = held(seq, 1, SIZE[1] - 80 - tall)
+            check(ok_hold(n) and strip == 0,
+                  f"{name}: A's bottom edge going down {what}: held for {n} at {line} (want {HOLD} within a point), {strip} at the strip's edge {SIZE[1] - 80} (want 0)")
+
+        # The same dock at the left side, its surface 100 wide and the output
+        # high; seen from x 30 to 92 and from y 150 to 350.
+        r = [sh(f"layer-draw dock 100 {SIZE[1]} 00aa00"), sh("layer-anchor dock tbl"), sh("layer-input dock 30 150 62 200")]
+        wait_for(lambda: U.__setitem__(slice(None), (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or []) or U[:1] == [80], 5)
+        check("(probe gone)" not in r and U[:1] == [80], f"{name}: the dock at the left side: {r}, usable {U}")
+        for what, y, line in (("beside the side dock's end", 420, 0), ("against the side dock", 200, 92 + GAP)):
+            check(place(A, 200, y), f"{name}: A placed {what}: {fr(A)}")
+            seq = drag(what, A, [(-1, 0)] * (200 - line + HOLD + 10))
+            n, strip = held(seq, 0, line), held(seq, 0, 80)
+            check(ok_hold(n) and strip == 0,
+                  f"{name}: A's left edge going left {what}: held for {n} at {line} (want {HOLD} within a point), {strip} at the strip's edge 80 (want 0)")
     finally:
         for pr in probes:
             pr.close()

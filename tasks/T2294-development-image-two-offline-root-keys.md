@@ -1,11 +1,11 @@
 ---
 id: T2294
 title: Development image: two offline root keys issue the key in GitHub, all made afresh
-status: in-progress
+status: done
 owner: dev-keys
 area: os
 created: 2026-12-28
-updated: 2026-12-29T15:59Z
+updated: 2026-12-30T14:39Z
 parent: T1546
 priority: high
 ---
@@ -47,8 +47,8 @@ Until you delete the file, any program on your Mac can read it, agents included.
 
 - [x] A page says how each of the two signatures is issued by an offline root, how a signing key is replaced and an old one refused, and what the test PC needs to move; read by the coordinator
 - [x] One script makes the two roots and the first signing key, puts the latter into GitHub's secrets without writing it anywhere, and is tried from end to end with throwaway keys
-- [ ] A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
-- [ ] The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
+- [x] A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
+- [x] The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
 
 ## Log
 
@@ -109,3 +109,27 @@ Until you delete the file, any program on your Mac can read it, agents included.
 - 2026-12-29T14:44Z On main. A branch's rehearsal sealed, signed and read back both images with keys of the new layout, and the image's own policy accepted them. Main's run now signs with the real ones for the first time; then the test PC moves over.
 - 2026-12-29T15:54Z The first image signed with the new keys is published, and every test of its run is green. The last step, which reads the published image back as a computer would, stopped on a fault of the checking tool: it wrote one setting twice, and only for the real name, so the rehearsal could not show it. It is repaired and being tried on the published image. Until it is through, computers are still offered the earlier image.
 - 2026-12-29T15:59Z The published images are accepted by the rule inside them, on both architectures, and the index carries a signature of the new keys. The repaired check is on main; its run moves the version that computers are offered. Then the test PC changes over.
+- 2026-12-29T17:42Z The repaired publishing step is in main's run, which is in its tests. One unrelated check there failed by chance and is run again at the end. After that the test computer moves to the new keys.
+- 2026-12-29T19:22Z Coordinator: main's run with images 27 and 28 (52582834591) is still building. The new keys reach the test PC and the Mac when it is green.
+- 2026-12-29T21:02Z Waiting for main's own full run (52582834591, images 27 and 28), which is still testing. The test PC moves to the new keys only after it is green.
+- 2026-12-29T21:22Z Coordinator: main's run read the published development image back with the keys of the image, and it passed. The job failed all the same, at the step that writes its page: it looks for a list that only a branch's rehearsal makes. So the name `latest` was not moved, and nothing changes for computers that have the image.
+  - The step is repaired and is being tried; it lands with image 29. The test PC changes over after main's next green run.
+- 2026-12-29T23:02Z Coordinator: waits for image 29 on main and that run's green result; then the test PC moves to the new keys. Image 29's publishing rehearsal is at its last step.
+- 2026-12-29T23:02Z blocked: Waits for image 29 on main and a green run of it; then the test PC moves to the new keys.
+- 2026-12-30T02:47Z Main's run of image 29 ended red by a fault of one test (T2688) and one test that fails now and then (T2672). The first is repaired on main; the new full run is 52665600751. The test PC waits for it to be green.
+- 2026-12-30T04:07Z main's full run with image 29 is green in all 79 jobs, and the image is published with the new keys (1.20261230.9686). The test PC, still on the old keys, refused it as it should: "This update could not be shown to come from us, so it was not installed. Nothing on this computer changed." It was given the new rules by hand, in memory only, and updates now.
+- 2026-12-30T04:10Z checked: A branch's rehearsal seals, signs and reads back an image with keys of the new layout, and an image signed by a key that no root issued is refused
+- 2026-12-30T04:10Z checked: The owner has run the script, the first image signed by the new key is published and runs on the test PC, and the old keys are gone from GitHub and from disk
+- 2026-12-30T04:10Z The test PC runs 1.20261230.9686, the first image signed with the new keys. The restart took 57 s, nothing failed, and its people, machine area and host key are as before.
+  - It accepts new versions by its own new rules now, and refuses an older image that the old key signed.
+  - The four old secrets are gone from GitHub, and the old keys from the disk. Left: that refusal is said with a vague sentence instead of the plain one. It is being repaired for image 31.
+- 2026-12-30T04:28Z The updater now knows the certificate policy's refusals and says its one sentence (exit 4); each was provoked with throwaway keys on the pinned skopeo.
+  - The update tests' signed images now use the same policy form; their run in Actions is still to come.
+- 2026-12-30T04:31Z The updater now says every refusal by the new signing rules in its one plain sentence, and the update tests use rules of the same form as the images. In image 31.
+- 2026-12-30T05:35Z The Mac's image is built and signed with the new keys (run 52677125616). The laptop moves to it as soon as it is awake; the Mac's coordinator does that.
+- 2026-12-30T07:16Z The M1 laptop has moved to the new keys too: its old rules refused the new image as they should, the new ones took it, and after the restart no service failed. Both computers are through. Left: the updater's plain words for a refusal, in image 31.
+- 2026-12-30T14:39Z done
+
+## Result
+
+On main with image 31 (302c7af90c); every test of its full run is green (52733309392). The test PC runs with the new keys since image 29.

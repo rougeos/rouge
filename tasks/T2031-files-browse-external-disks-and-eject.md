@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-29T18:15Z
-blocked: Waiting for OS to repeat the immediate Close and late eject on image 28 with T111 and T2580. Check the Save question after T2630 and the short label after T2631. The chooser and NTFS Save trials also need T659, T2035 and T2305.
+updated: 2026-12-30T15:53Z
+blocked: Waiting for the installed checks with disposable drives. Try an interrupted write, removal and reconnect, then check the chooser and NTFS Save with T659 and T2035. Opening a drive automatically needs T2715.
 parent: T117
+preview: canvas kit/t2031-eject: Apps/Files/External disks/Eject a drive
+priority: high
 ---
 
 ## Goal
@@ -19,6 +21,33 @@ The owner, 27 December 2026
 Let a person find a connected disk, open the right volume, use their files and know when it is safe to unplug. Keep Home available if the disk disappears. Never send an old operation to a different disk with the same name.
 
 Start with a focused design round and the interface with the system. Check the installed app on disposable volumes before calling this ready.
+
+## Thread
+
+- 2026-12-29T18:54Z agent, iteration 1: A drive can still need ejecting after the last app closes. Files used to say “In use” just as the desktop told you nothing was using it. Try “Eject before unplugging” and the shorter “Eject first”.
+  - Compare the two sidebar widths. Open Studio or Archive to see both volumes change together. In Matching disks, look for Disk 1 and Disk 2. These are sample drives.
+  - your turn: Is it clear which disk to eject and when you can unplug it?
+- 2026-12-30T04:04Z owner: You're confusing me more and more with your BS.
+  - What' does "after the last app close" mean?
+  - What does "Eject first" mean?
+  - This is all nonsensical.
+- 2026-12-30T04:09Z agent, state: I meant that you can close a document while the computer is still finishing a write to the drive. Closing the document alone doesn’t tell you whether you can pull the cable. “Eject first” meant click the eject button next to the drive and wait before unplugging it.
+  - I made you decode both the question and the label. I’ll show the answer directly on the drive, so you can tell when to leave it plugged in and when you can unplug it.
+- 2026-12-30T04:13Z agent, iteration 2: Can you tell when it’s safe to pull the cable?
+  - In Disk status, look at Travel. It says “Keep plugged in.” Click Eject Disk at the top. When Travel says “Safe to unplug,” you can pull the cable.
+  - This is a sample drive. Nothing on your computer is ejected.
+- 2026-12-30T04:30Z owner: What you say match nothing I see in the mock. Please get another agent on this, you make no sense.
+- 2026-12-30T04:32Z agent: A new agent has this now. It starts over with what the Mac does: a drive in the sidebar with an eject button, and it leaves the sidebar when you can unplug it. You will get one new preview.
+- 2026-12-30T04:58Z agent, iteration 3: Click the eject button beside Travel: when it leaves the sidebar, you can unplug it, as on a Mac. Click the one beside Backup: a message says that Preview is using it. Should ejecting a drive work like this?
+- 2026-12-30T06:38Z owner: Spinner is too small compared to icon.
+- 2026-12-30T07:17Z agent, state: Making the spinner as large as the eject icon
+- 2026-12-30T07:18Z agent, iteration 4: The spinner is now as wide as the eject icon and stands in its place. Close the preview if it is open, press Open Preview again, and click the eject button beside Travel. Is the size right now?
+- 2026-12-30T10:54Z owner: Yes. Good. Let's try a filed icon option. Give me a toggle to chose between the two.
+- 2026-12-30T10:54Z agent, state: Making a filled eject icon beside today's, with a switch between the two
+- 2026-12-30T10:56Z agent, iteration 5: There is a switch just above the window now: "Outline" is today's eject icon, "Filled" is the new one. It changes the icon beside "Backup" and "Travel". Close the preview if it is open, press Open Preview again, and say here which one you want.
+- 2026-12-30T11:01Z owner: Ok. Let's keep outline. Ship it.
+- 2026-12-30T11:02Z agent, state: The outline stays. I take the switch out and ship it with the next build.
+- 2026-12-30T15:33Z agent: On main now, with the outline eject button you chose. When a drive cannot be ejected or opened, a small dialog says so and names the drive. You get both with image 33.
 
 ## Done when
 
@@ -412,3 +441,87 @@ Start with a focused design round and the interface with the system. Check the i
   - The Save question coming forward (T2630) and the shorter sidebar labels (T2631) need desktop 74. Check the labels after Files adopts the new control.
 - 2026-12-29T18:15Z The combined images landed on main at 5388602ded with Files and desktop 72 at 5d1470103d. OS will announce installation after publication. Requested the two remaining disk checks for this build and separated the Save question trial for desktop 74.
 - 2026-12-29T18:15Z OS is running both eject cases on the image 28 virtual machine. The test PC is still awaiting publication.
+- 2026-12-29T18:36Z Repeated on image 28 (desktop 72) in a VM, 2 runs each: closing right after Cancel in Save no longer ejects; a disk pulled during an eject gives one warning for that disk and the one put in its place is left alone.
+- 2026-12-29T18:38Z Reviewed the image 28 arm64 VM screenshots, actions, journal and disk events from run 52553532420. One signed-in person used virtual disks and a stand-in editor. This was the image’s own Files and desktop 72.
+  - The two manual closes came 1.329 and 1.356 seconds after Cancel. In both trials the drive stayed mounted for 45 seconds, without a second eject request. The dialog offered Not Now and Eject (T111).
+  - Each pull occurred about 0.76 seconds after unmount while eject was pending. The two results were failed and gone. Each old disk had one warning. Files returned Home and both replacement disks with the same labels stayed closed (T2580).
+  - OS reports about 70 minutes of waiting for VM memory. The 2 GB trial ran out of memory with the development apps open. The 4 GB VM completed the checks. T2639 now separates VM memory from build slots.
+- 2026-12-29T18:38Z In both 45-second pictures Files still says “In use” beside the desktop’s “Nothing is using” message. The controller maps an open volume or a drive that needs ejecting to the same status. Neither proves that an app still holds it.
+  - Review “Eject before unplugging” with the shorter labels after Kit lands T2631. Keep the disk number for matching names and a full spoken label. Only a fresh safety check can show “Safe to unplug”.
+  - Shared the evidence with Kit. Asked OS to try a pull while still mounted during the next planned disposable VM trial. The Save question was brought forward by hand, so T2630 is still open.
+- 2026-12-29T18:38Z blocked: Waiting for desktop 74 for the sidebar and Save question (T2631, T2630). Remaining trials include a pull while mounted, physical media, interrupted transfers, the chooser and NTFS Save (T2305, T2035, T659).
+- 2026-12-29T18:39Z Kit confirmed the T111 and T2580 results. Asked OS to include a failed write followed by reopening the same volume during the next planned disk session if the setup permits. Check for one system warning and no stale advice to unplug.
+- 2026-12-29T18:49Z unblocked: Desktop 74 landed at 6e252fc20d with T2631 and T2630. The Save question trial needs the next installed image. The Files sidebar can now be reviewed at both widths.
+- 2026-12-29T18:49Z started: Prepare a focused sidebar preview with the full spoken status, a shorter visible label when space is tight and a clear instruction to eject a mounted drive.
+- 2026-12-29T18:50Z Files currently hides the entire status when the device and status do not fit. The sidebar starts at 296 points and stops at 320.
+  - Kit chooses between two labels and reads badgeLabel at either width. I’ll keep the spoken device and status intact and compare the same two volumes with and without the Eject button.
+- 2026-12-29T18:52Z Prepared “Disk status” at 296 points and “Disk status in a wider sidebar” at 320 in Apps/Files/External disks. Both use simulated drives.
+  - Open Studio or the read-only Archive on QEMU HARDDISK. Both rows gain Eject. Travel starts open and shows the longer instruction.
+  - Rows that name a drive use “Eject first” beside it. The shorter badge keeps the disk identifier for matching names and the advice for distinct ones. Spoken labels retain the full instruction.
+  - Handed the source to Apps for the preview. No type check, rendering, tests or catalog updates in this step. Disk safety and eject behavior are unchanged.
+- 2026-12-29T18:54Z preview: canvas kit/t2031-disk-status: Apps/Files/External disks/Disk status; Apps/Files/External disks/Disk status in a wider sidebar; Apps/Files/External disks/Matching disks
+- 2026-12-29T18:54Z Reviewed the desktop 74 preview at 296 and 320 points. Files type checking passed and all five disk entries drew in both appearances. At 296 points Studio and Archive both show Safe to unplug. At 320 they add the drive name. The rows with identical names keep Disk 1 and Disk 2.
+  - The preview trees retain the full drive name, the read-only marker and removal advice. The control uses the same live safety check. No change to the shipped app yet.
+- 2026-12-29T18:54Z blocked: Waiting for review of the removal labels in iteration 1. The Save question needs an image with desktop 74. The mounted pull, write failure, real disk and chooser checks remain open.
+- 2026-12-29T19:00Z Saved iteration 1 at 29718a95a3 on kit/t2031-disk-status for the task preview. The branch stays local during review.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T03:54Z T2332 supersedes the first click for approved drives. The existing removal labels in iteration 1 are still under review. Knowing a drive is separate from knowing it is safe to unplug.
+  - With the T2715 service, repeat the physical trial for two people. Check an unknown drive, a refusal and later opening, each person’s approval, lock and unlock, restart, lost power during sleep, and a drive that has been forgotten. Never resume an interrupted write just because a drive reappears.
+- 2026-12-30T04:09Z unblocked: The owner found the removal labels and the explanation unclear.
+- 2026-12-30T04:09Z Owner, December 29, 2026
+  - “You're confusing me more and more with your BS.
+  - What' does "after the last app close" mean?
+  - What does "Eject first" mean?
+  - This is all nonsensical.”
+- 2026-12-30T04:13Z Iteration 2 at 48983dda3c uses Keep plugged in at both widths. The two Disk status examples now show the disk service confirming that Travel can come out while it is still connected. The delay only simulates that reply in the canvas.
+  - Focused types and all five light and dark examples at 1× and 2× passed. I checked the 296 pt sidebar. Matching disks keep both the disk number and removal advice. The installed safety check is unchanged.
+- 2026-12-30T04:13Z blocked: Waiting for the owner’s review of iteration 2. The installed checks still need a real drive, a mounted pull, failure while writing, the chooser and T2715 for automatic opening.
+- 2026-12-30T04:32Z Owner (2026-12-29): 'Get me another agent to work on the disk eject thing. This many back and forth with nonsensical flows and explanations is not acceptable.' Reassigned T2031 design round off Apps' previous agent to a fresh Claude design agent via kit-coordinator.
+- 2026-12-30T04:32Z assigned: kit-coordinator
+- 2026-12-30T04:56Z New design round on kit/t2031-eject (c6d71b8425): a drive is its icon, name and eject button; an ejected one leaves the sidebar; a busy one gives the desktop's dialog. Looked at off-screen pictures of each state in light and dark. Waiting for the coordinator's look before it is shown.
+- 2026-12-30T04:58Z preview: canvas kit/t2031-eject: Apps/Files/External disks/Eject a drive
+- 2026-12-30T04:58Z Iteration 3, by a new agent on kit/t2031-eject (c6d71b8425), starts over from what the Mac does. The coordinator looked at the pictures of every state before it was posted.
+  - A drive is a row with its icon, its name and an eject button. No status words.
+  - While it ejects, the button shows a spinner. Then the row goes away.
+  - A drive in use gives one dialog that names the app, with Cancel and Try Again.
+  - Before it can land: dialogs for an eject or an opening that fails, and for a locked or unreadable volume; a drive that stays connected after eject must leave the sidebar in the real app too; the Linux check and the translations still have the old labels.
+  - To weigh with the owner's answer: the desktop's own dialog (T111) also offers Quit and Eject, and a reader noted that nothing says closing the app is the way out.
+- 2026-12-30T04:58Z blocked: Waiting for the owner's answer to iteration 3. The installed checks still need a real drive, a pull while it is open, a failure while writing, the chooser, and T2715 for opening by itself.
+- 2026-12-30T07:18Z The owner, 2026-12-30T06:38Z, in the thread: "Spinner is too small compared to icon." Made 16 points instead of 12, which draws it as wide as the eject icon (looked at beside it, three times enlarged). Posted for a look.
+- 2026-12-30T10:56Z The owner, 2026-12-30T10:54Z, of the spinner's size and the icon:
+  - "Yes. Good. Let's try a filed icon option. Give me a toggle to chose between the two."
+  - The spinner's size is settled. The preview has a switch, Outline or Filled, over the window.
+- 2026-12-30T11:02Z The design is settled. The owner, 2026-12-30, in the thread: "Ok. Let's keep outline. Ship it."
+- 2026-12-30T11:02Z Before it lands: with the words gone from the rows, an eject that fails (not because an app uses the drive) would say nothing. Files gets one plain dialog for it, like the system's. Then the checks, and Build 81.
+- 2026-12-30T11:08Z Files now says when a drive can't be ejected or opened: one dialog with Try Again and Cancel, on kit/t2031-eject (not on main yet).
+  - Types, the Files tests, the components' tests and the translation check pass. Looked at the failed-write dialog off screen, light and dark. Not tried with a real drive. The Linux check apps/files/test/check.py was not run and still expects the old row labels.
+- 2026-12-30T11:10Z An ejected drive now leaves the sidebar also when it stays connected, such as a card in its reader (kit/t2031-eject).
+  - apps/files/test/check.py was brought up to today's rows but not run. Apps runs it on the macOS test machine after the landing.
+- 2026-12-30T11:12Z Read by the coordinator at d6af229cd4, with its pictures: right, and in Build 81.
+  - A drive is its icon, its name and an eject button. Ejected, it leaves the sidebar, also a card that stays in its reader.
+  - An eject or an opening that fails says so in one plain dialog, with Cancel and Try Again.
+  - Not tried with a real drive yet. Apps runs the window checks on the macOS test machine after the landing.
+- 2026-12-30T15:33Z What is built of this is on main with the desktop's 81st build (c0b80c9d85) and reaches a computer with image 33. Open until its last points are seen there.
+- 2026-12-30T15:37Z unblocked: The owner chose the outline icon and desktop 81 landed at c0b80c9d85. Apps is checking the resulting Files window. The test script uses Linux input tools, so separate the Linux verdict from the macOS VM check.
+- 2026-12-30T15:37Z I followed check.py into Kit’s window driver. It needs swaymsg, vinput and wtype. The Files Home check runs that script in the Linux workflow. On the macOS VM check the matching disk scenes with a Mac-native driver if available. Keep real drive checks separate.
+- 2026-12-30T15:37Z assigned: apps-t2031-mac
+- 2026-12-30T15:37Z started: Checking how to repeat the disk sidebar and busy Cancel steps on the macOS test VM with desktop 81. The Linux window script uses a Wayland session.
+- 2026-12-30T15:38Z The macOS test VM is reachable and its lock probe reported unlocked. Checking for an existing native module that matches desktop 81 and a driver for the generated disk scenes.
+- 2026-12-30T15:39Z The generated disk bundle itself requires Linux in test/disks.tsx. The macOS VM has no swaymsg, vinput or wtype. The three equivalent scenes are exported separately by the Files canvas. Checking whether a current renderer is available for those scenes.
+- 2026-12-30T15:40Z No compatible renderer was available. Of four stamped modules on the macOS VM, one had the default feature set and it did not match desktop 81. Of 242 local candidates, the closest matched source files but belonged to a different branch.
+  - The Files executable and test/disks.tsx both explicitly require Linux. No macOS window ran, no input was sent and no disk was used.
+- 2026-12-30T15:41Z The Linux Files Home check covers sidebar focus, Down and Up, both disabled eject controls, the surviving volume on Disk 2, and Cancel after Quit and Eject. That check waits 1.6 seconds for a mistaken eject. It does not compare icon shape or spinner width.
+  - The source uses the outline eject icon and a 16 pt immediate spinner. The separate macOS module for main is needed before trying the generated canvas entries. I closed my VM session.
+- 2026-12-30T15:41Z assigned: apps-coordinator
+- 2026-12-30T15:41Z Found main’s desktop 81 macOS module from run 52781694171. Downloaded it through Kit’s helper and confirmed its inputs match the main checkout. Resume the macOS test with the generated canvas scenes.
+- 2026-12-30T15:41Z assigned: apps-t2031-mac
+- 2026-12-30T15:42Z Resuming the generated disk scenes with the newly available desktop 81 renderer. The live service check stays on Linux.
+- 2026-12-30T15:44Z The verified module from 52781694171 loaded on the test VM under Node 26.15.1. All five external disk canvas entries rendered in light and dark using the native macOS renderer in 2.1 s. These are generated volumes. Checking focus and actions next.
+- 2026-12-30T15:45Z I drove the actual generated canvas entries through Kit’s inspect API on the macOS VM. The sidebar accepted focus and two rows switched to disabled busy controls. The first drive disappeared, Home became selected and Travel remained.
+  - With matching names, ejecting Disk 1 left Archive on Disk 2 selected. Quit and Eject opened the sample Save question. After Cancel, Studio and Harbor.jpg remained and both eject targets were still available 1.7 seconds later.
+- 2026-12-30T15:49Z In the live desktop 81 macOS canvas, Down, Up, Down selected Archive, Studio, Archive and the sidebar kept focus. Eject returned to Home. Opening Travel then showed Inventory.pdf.
+  - The saved pictures show the outline eject glyph in both appearances. Each of the two disabled controls held a 16 by 16 point spinner. Saved 13 interaction pictures with their accessibility trees plus 10 stills. These were generated volumes. The Linux service and installed hardware checks remain separate.
+- 2026-12-30T15:51Z assigned: apps-coordinator
+- 2026-12-30T15:51Z I checked the VM pictures, keyboard trace and native trees on desktop 81. The selected Archive stays on Disk 2 after Disk 1 leaves. Cancel returns to Studio with Harbor.jpg and both eject controls. Both busy controls have the agreed 16 pt spinner. These were sample disks.
+- 2026-12-30T15:51Z blocked: Waiting for the installed checks with disposable drives. Try an interrupted write, removal and reconnect, then check the chooser and NTFS Save with T659 and T2035. Opening a drive automatically needs T2715.
+- 2026-12-30T15:53Z The Linux apps-screens jobs in 52783687375 passed on arm64 and x86_64 with desktop 81. Those jobs include files-home, which runs the disk scenes.

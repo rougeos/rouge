@@ -34,14 +34,14 @@ mod tests {
 
     #[test]
     fn the_images_list() {
-        assert_eq!(of_the_image(), ["notifications", "files", "microphone", "reauthentication"]);
+        assert_eq!(of_the_image(), ["notifications", "files", "microphone", "reauthentication", "reached"]);
     }
 
     #[test]
     fn a_list_with_a_fault_is_refused() {
         let list = |l: &str| parse(&format!("{HEADER}\n{l}\n"));
         assert_eq!(list("# one\nfiles\n\ncamera").unwrap(), ["files", "camera"]);
-        for bad in ["Files", "files\nfiles", "files filesystem ~/user", "files ", " files", "caf\u{e9}"] {
+        for bad in ["Files", "files\nfiles", "files filesystem ~/files", "files ", " files", "caf\u{e9}"] {
             assert!(list(bad).is_err(), "{bad:?}");
         }
         assert!(parse("files\n").is_err());

@@ -60,7 +60,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `isSpaceReserved` | default false | Windows are kept out of its thickness (or its `reservedThickness`) plus its offset. A surface that reserves space declares its `thickness`. |
 | `thickness` | points; none | Its size across its edge (a bar's height, a side panel's width), fixed. Required with `isSpaceReserved`. None: its content's size. |
 | `reservedThickness` | points; none | With `isSpaceReserved`: the part of the thickness, from the edge, windows are kept out of, when less than the whole (a bar 28 points tall in a surface taller than it, for what grows out of it; T555). More than the thickness, or not more than 0: the surface is not shown, with a line. None: the whole thickness. |
-| `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
+| `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. `mayConfirm()` judges a press as in a window where it takes it, and says no where it never does ([app-structure.md](app-structure.md), "A press that confirms"). |
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
 | `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
 | `isDisplayRequired` | default false | With `display`: while there is no display of that name the surface is not shown, with a line, and it is once there is. A display that was just connected can be named to an app before its own connection knows it. |
@@ -444,6 +444,9 @@ const { states, focused, ask, dismiss, end } = useAppStates();
 - **`ask(row)`** at a press on its icon or its menu, and **`ask()`** once a second while a list of the
   apps is open: they are asked whether they answer.
 - **`dismiss(row)`** takes away the mark of one that ended.
+- **An app that the person opened and that ended before a window** is said in a dialog, and the dock's mark
+  goes with its answer ([proposals/app-states.md](proposals/app-states.md), "An app that does not open is said
+  in a dialog").
 - **`end(row)`** is Force Quit. Work that was not saved is lost, so it is for the person's own word alone.
 - **An app that is left** with neither a window nor an icon in the bar is to be asked to go, ten seconds later
   (T486, `desktop/apps/shell/src/leftStarts.ts` and `letGoOfLeft.ts`): one in Flatpak's sandbox that had a window
@@ -597,6 +600,18 @@ keyboard goes back (desktop/compositor/src/menu_key.rs).
 - `sayMotion(isReduced)` says whether the compositor moves at all, at the start and at each change.
 - The column's own controller is `desktop/apps/shell-controls/src/useDesktopEdge.ts`.
 
+## The dock's keyboard
+
+Control-F3 gives the dock the keyboard (T2613). The piece is the one with `dock` in its piece file, and its surface
+stays `keyboard="never"`: the compositor gives it the keyboard and then the key, and says so in the state line
+(`dockKeys`, a number that is another each time; absent where the dock does not have it). It stays through the dock's
+own menus and cards (desktop/compositor/src/dock_keys.rs).
+
+- `watchDockKeys(listener)` and `dockKeysNow()` of `@rouge-kit/shell-feed` tell the number.
+- `leaveDock()` gives the keyboard back, after what was opened by the keyboard; nothing where the dock has none.
+- `askForDockKeys()` asks for it, from the launcher, on a press of its own.
+- Escape, the key again and a press elsewhere are the compositor's, and need nothing of the piece.
+
 ## The system's question
 
 The piece that declares `questionSurface` (its piece file: `questions = <the app's id>.<name>`) puts
@@ -636,6 +651,20 @@ to the person what an app may do, at the app's first start (T1734): `desktop/app
 - The compositor takes no touch input yet. When it does, a touch on the question's surface has to be told
   where a press is (`question_pressed`, desktop/compositor/src/questions.rs), or a yes by touch is refused.
 
+## The question of a link to a development environment
+
+The same piece asks whether an app that tried to run a command may be linked to a development environment
+(T2357, D457): `desktop/apps/shell-questions`, `linkQuestion.tsx` and the rules in `linkFlow.ts`.
+
+- The service is the base's (`environments` of `@rouge-kit/system/environments`): the piece follows its
+  `requests` file and calls `Requests()` and `List()`. The file is replaced at every change of the links
+  too, so its change never means that there is a request.
+- It is put on the system's question's surface with the same words to the compositor, so it takes no
+  keyboard by itself, is not drawn behind the lock, is reached by Control-Command-N and counts no press of
+  the first half second. It waits while a question about permissions or a disk stands.
+- "Don't Link" is a no that is kept. Escape and the close button are no answer.
+- Starting an app again is a quit order (`link`) and then a start, once its windows are gone.
+
 ## The question when memory runs out
 
 The piece that declares `memorySurface` (its piece file: `memory = <the app's id>.<name>`) asks the person
@@ -674,6 +703,27 @@ them (T2431): to the question if one stands, else to the banners. The piece decl
 - What the key does to a question is no answer to it: that is a press of its own, as before.
 
 The rules are in desktop/compositor/src/waiting_key.rs.
+
+## Personal setup's line
+
+One piece draws personal setup, over a new person's desktop (`drawsPersonalSetup` in its declaration,
+`personal_setup = yes` in its piece file; T2946, desktop/compositor/docs/proposals/personal-setup.md). It has
+no feed. It has a line of its own (`ROUGE_SHELL_SETUP`, taken and closed as the feed is), which it only reads,
+through `@rouge-kit/shell-menubar/setupLine`:
+
+```tsx
+const [displays, setDisplays] = useState<readonly string[]>();
+useEffect(() => {
+  const { now, stop } = watchDisplays(setDisplays);
+  setDisplays(now);
+  return stop;
+}, []);
+useEffect(() => watchLevel(showPill), []);
+```
+
+`displays` has every display by name, the main one first: a `<ShellSurface>` for each, the panel on the first.
+`watchLevel` gives what the menu bar's pill would show, after a key for that level alone, for `OverlayPill` of
+`@rouge-kit/shell-menubar/overlayPill`. Nothing is told while the screen is locked over setup.
 
 ## The locked screen
 
@@ -771,10 +821,14 @@ until its first picture is seen.
 
 **A question for an administrator stands over the open desktop** (T2380; `question` in `lockLine.ts`): a restart
 while somebody else is signed in, another person's network or device forgotten, one's own app data shown. The same
-piece draws it (`administratorQuestion.tsx`), on one more surface, `question`, on the display that the compositor
+piece draws it (`askedQuestion.tsx`), on one more surface, `question`, on the display that the compositor
 names. The compositor reads the password, dims what is behind and says the keys for its buttons as for a bar. The
 piece says a press on them: `askForCheck`, `answer(false)`, and `askForAdministrator` for another one of those who
 can say yes. The surface is there only while a question is.
+
+**The question whether it is really the person** (T2530, D475) comes the same way, with `app` and `keys` in its
+state (`askedQuestion.tsx` draws both). Where `keys` is false, the piece says to click, and only its card takes the
+pointer (`pointer="regions"`), so that a press beside it gives the question no keys.
 
 The launcher closes this piece to the person's other programs before the app starts
 (`PR_SET_DUMPABLE`, the native `closeToOthers`), and does not start it where that fails.
@@ -796,7 +850,7 @@ the app's code or anything else could start a program. Nothing fails open:
   line, since a piece cannot run without it;
 - a native module too old to have `closeOnExec` ends the start with one line naming it, while
   either variable is set;
-- `ROUGE_SHELL_FEED` and `ROUGE_SHELL_LOCK` are removed from the process's environment, and no such variable is
+- `ROUGE_SHELL_FEED`, `ROUGE_SHELL_LOCK` and `ROUGE_SHELL_SETUP` are removed from the process's environment, and no such variable is
   in the environment the app's thread starts with, which is what a child gets by default. Before this, a
   child had both variables (seen in `shell-feed`, 2026-12-22), and a child that is itself a
   Wayland client would have taken its own descriptor 3 for its display;

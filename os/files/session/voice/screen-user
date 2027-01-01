@@ -1,0 +1,2 @@
+# This file's name is a user of a screen before sign-in (task T2650): 50-rouge-voice.conf.
+WIREPLUMBER_CONFIG_DIR=/usr/share/rouge/voice/wireplumber:/etc/wireplumber:/usr/share/wireplumber

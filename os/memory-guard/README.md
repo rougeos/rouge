@@ -4,6 +4,8 @@ When memory runs out, apps are paused and the person chooses what to end (spec 3
 
 **Apps are paused only in an image that has the desktop**, which asks what to end (`rouge/memory-pausing.bst`: the TEST and dev images for now). Elsewhere the service only writes to the journal when it would pause apps and when it would go on: it has no capability and no socket, and nothing listens at `/run/rouge/memory` or `/run/rouge/memory-accounts`.
 
+**A computer with under 3072 MiB of memory is only watched** (`PAUSE_MEMORY` in `src/rule.rs`, T1542). The limits are fixed sizes: with 2048 MiB a person's apps were paused at sign-in, and room never came back. The guard reads MemTotal once, at its start, says in the journal that it only watches, and pauses nothing; its sockets still answer, and the desktop is told that nothing is paused. `rouge-memory-small.service` masks `systemd-oomd`'s later limits there, so that oomd acts as in an image without the desktop. Where MemTotal cannot be read, the computer counts as large enough.
+
 ## The rule
 
 `src/rule.rs` holds the rule, as pure functions, and every number with its reason.
@@ -14,6 +16,8 @@ When memory runs out, apps are paused and the person chooses what to end (spec 3
 A pressure file that cannot be read makes the stall not known: room alone can then say memory is short, and nothing says it is calm. A gap longer than the stall's window starts the window anew. An order from the person (go on, end) is never followed by a judgement on the figures from before it. "Go on" halves the limits for a minute; after the end of the last paused unit the next look is 3 s off, at the whole limits.
 
 The traces in `src/rule/` are readings recorded in trials; the unit tests replay them.
+
+**Where swap is in files** (D571; no image yet), the guard that only watches judges by another rule, a proposal (`src/disk.rs`, spec 32 section 2.2.3): room alone, counted to `systemd-oomd`'s line (read from the image's `oomd.conf` files), short under max(1 GiB, 8 s of the fill going on, its rate taken over 10 s). Its log line names the room, the rate and that floor, so that days of use tell how often it would have paused. Its tests replay recorded trials (`src/disk/`) and one synthetic burst. Nothing is paused by it, and with pausing on the rule above stays.
 
 ## Pausing
 
@@ -44,7 +48,7 @@ The guard speaks to no person's bus. (It loads libsystemd to ask logind about se
 
 ## Pushing memory out
 
-Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit that gives nothing back, by its own figures against what zram took, is left. While memory is short and units are paused, it is tried again. The state says `enough: false` only while memory is still short (under 1 GiB available) and pushing out cannot help just now: no swap is left to spare, or a walk over these very units, less than 30 s ago, got nothing back from any.
+Pausing alone frees nothing. So the paused units' memory is pushed into zram (`memory.reclaim`) until 1 GiB is available: those of people who are not in front first, the largest first. 10 s for a unit, at nice 10, waiting while the services of the desktop in front are stalled. It stops before anything is thawed. A unit is left when eight writes of 16 MiB together give back less than an eighth of what was asked, by its own figures against what zram took: one write is no sample, parts of an app's memory compress far worse than the rest. While memory is short and units are paused, it is tried again. The state says `enough: false` only while memory is still short (under 1 GiB available) and pushing out cannot help just now: no swap is left to spare, or a walk over these very units, less than 30 s ago, got nothing back from any.
 
 `src/turn/explore.rs` tries every order of events, to a depth, over a kernel of the test's own, and checks after each what must hold.
 
@@ -54,7 +58,7 @@ The files in `pausing/`, laid out as `/usr/lib/systemd` is and installed there b
 
 - the word `pause` in the unit's start line, the two sockets and the rights below;
 - `MemoryMin=700M` for `session.slice` and the groups above it;
-- later limits for `systemd-oomd`, which stays behind the guard.
+- later limits for `systemd-oomd`, which stays behind the guard (masked on a small computer, above; the 700M stay there too: a protection, not a limit that acts).
 
 To go back to watching on a running computer, first stop the service and the two sockets, which thaws with the rights that pausing has; then mask `60-rouge-pausing.conf` under `/run/systemd/system/rouge-memory.service.d/`, `systemctl daemon-reload` and start the service (`os/tests/memory-guard-guest.py`, `pausing off`).
 
@@ -110,7 +114,7 @@ When it cannot tell, it refuses the caller and pauses nothing: a reading that fa
 
 ## Not here
 
-Choosing a victim, ending anything by itself, settings, history, disk swap, and D225's rule for a system app without a window (marked in `src/guard.rs`).
+Choosing a victim, ending anything by itself, settings, history, pausing by the disk's room, and D225's rule for a system app without a window (marked in `src/guard.rs`).
 
 ## Checking it
 

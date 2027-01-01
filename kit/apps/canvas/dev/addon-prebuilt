@@ -46,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,7 +82,9 @@ class Unknown(No):
 
 
 def name(key):
-    return f"kit-mac-module-{key}"
+    """The artifact's name: the key (which the features are part of), and the features by name."""
+    asked = INPUTS.features()
+    return f"kit-mac-module-{key}" + ("" if asked == "default" else "+" + asked.replace(",", "+"))
 
 
 def home():
@@ -111,7 +114,9 @@ def kept(key, branch="main", wanted=lambda commit: True):
     """The artifacts of this name that runs of the workflow on `branch` made, newest first, each with
     its run. A branch other than main is built only by hand. The run is asked for only when the
     artifact says it is one of them and `wanted` takes its commit."""
-    listed = gh(f"actions/artifacts?name={name(key)}&per_page=20").get("artifacts", [])
+    # Encoded: GitHub reads a query's "+" as a space, and a name with a feature holds one.
+    asked = urllib.parse.urlencode({"name": name(key), "per_page": 20})
+    listed = gh(f"actions/artifacts?{asked}").get("artifacts", [])
     events = ("push", "workflow_dispatch") if branch == "main" else ("workflow_dispatch",)
     for a in sorted(listed, key=lambda a: a.get("created_at", ""), reverse=True):
         by = a.get("workflow_run") or {}

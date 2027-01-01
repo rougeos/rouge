@@ -13,6 +13,11 @@
 #   PrivateUsers= and the Protect ones. In a person's service manager it comes with a user namespace,
 #   from which most of another process in /proc is closed, and the program reads there who the player
 #   is.
+#
+# For a picture at a web address the program looks a name up, asks the kernel for the route and
+# connects to port 443 itself, in this unit, so nothing here takes the network away (no
+# PrivateNetwork=, IPAddressDeny= or RestrictAddressFamilies= without AF_INET, AF_INET6 and
+# AF_NETLINK). Which addresses it connects to is the program's to hold (the service's page).
 [Unit]
 Description=Picture of what is playing
 Documentation=https://github.com/rougeos/rouge/blob/main/os/services/now-playing/README.md
@@ -27,22 +32,30 @@ ExecStart=/usr/lib/rouge/kit/kit-artwork
 StandardInput=socket
 StandardOutput=null
 StandardError=null
-# No line in the journal for each song: its hour alone would say when a person listened.
-LogLevelMax=warning
-# The program ends itself after 5 seconds. This ends what is left, a decoder that hangs included, and
-# at once: nothing here has anything to finish.
+# No line in the journal for each song: its hour alone would say when a person listened. The manager
+# tells of a run that failed, ran out of time or was killed as a warning, so warnings are left out too.
+LogLevelMax=err
+# The program ends itself after 5 seconds, a web address's lookup, connection and exchange within
+# them. This ends what is left, a decoder that hangs included, and at once: nothing here has
+# anything to finish.
 RuntimeMaxSec=6
 KillSignal=SIGKILL
-# The decoder's memory and processes count here. The most that a picture of 4,096 by 4,096 took is
-# 553 MB and 35 tasks: an AVIF of 12 bits a channel with alpha, in four tiles. A usual one takes 150.
+# The web client's and the decoder's memory and processes count here, one after the other, and a
+# body from the web of 10 MB at most, as much as a file. The most that a picture of 4,096 by 4,096
+# took is 553 MB and 35 tasks: an AVIF of 12 bits a channel with alpha, in four tiles. A usual one
+# takes 150.
+# Past the first line the kernel slows a run down instead of ending it, until its time is over: an end
+# by the kernel is a line in its log, with the hour, that no setting of a unit's can leave out.
+MemoryHigh=640M
 MemoryMax=768M
 MemorySwapMax=0
 TasksMax=128
-# When the kernel ends the decoder for its memory, the program lives on and answers that there is no
-# picture.
+# If the kernel ends the decoder for its memory all the same, the program lives on and answers that
+# there is no picture.
 OOMPolicy=continue
-# A crash leaves no file of its memory, which holds the song and its picture. The program ends itself
-# that way at any fault it finds.
+# A crash leaves no file of its memory, which holds the song, its picture and its address. The run
+# and its web client also see to that themselves (not dumpable); this is what holds for the decoder.
+# The program ends itself that way at any fault it finds.
 LimitCORE=0
 NoNewPrivileges=yes
 # One more group of calls is refused (os/docs/service.md, task T1228).

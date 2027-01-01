@@ -425,3 +425,15 @@ fn a_thaw_that_is_still_tried_stays_in_the_list_and_a_sign_out_hears_of_it() {
     assert_eq!(t.replies[0], Some(json!({"parameters": {}})));
     assert!(c.guard.units().is_empty());
 }
+
+#[test]
+fn where_it_only_watches_nothing_is_paused() {
+    let mut c = core("small", &[A, B]);
+    c.only_watches = Some(Default::default());
+    let t = c.turn(ms(1000), false, &[], || low(400));
+    assert!(!c.guard.paused() && t.reclaim.is_none());
+    assert_ne!(frozen(&c, A), "1");
+    let t = c.turn(ms(2000), false, &me(Call::Watch { more: false }), || low(400));
+    assert_eq!(t.replies[0], Some(json!({"parameters": server::state(false, &[], 1000, true)})));
+    assert!(!c.guard.paused());
+}

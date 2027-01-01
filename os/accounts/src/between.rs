@@ -683,6 +683,7 @@ impl Sessions {
         state.spoke.retain(|s| s.session != session);
         state.spoke.push(Spoke { session: session.into(), who, version, out: out.clone() });
         drop(state);
+        crate::changed::ring();
         if is_greeter {
             self.tells_whether_picked();
         }
@@ -749,6 +750,7 @@ impl Sessions {
     /// The connection `out` is over.
     pub fn gone(&self, out: &Arc<Out>) {
         self.state().spoke.retain(|s| !Arc::ptr_eq(&s.out, out));
+        crate::changed::ring();
     }
 
     /// An answer from `session` for the change `change`. One that nobody waits
@@ -1845,6 +1847,15 @@ pub(crate) mod tests {
         }
         tom.heard_nothing();
         assert!(sessions.state().running.is_none());
+    }
+
+    /// Which desktops can be brought is in the sign-in screen's list.
+    #[test]
+    fn a_desktop_that_connects_or_leaves_rings_the_list() {
+        use crate::changed::tests::rings;
+        let (sessions, _, old, _) = two();
+        assert_eq!(rings(|| sessions.spoke("1", Who::Person("mei".into()), 1, &old.spoke.out)), 1);
+        assert_eq!(rings(|| sessions.gone(&old.spoke.out)), 1);
     }
 
     #[test]

@@ -20,6 +20,7 @@ judges it. Every command run as a user goes through that user's systemd
 manager (systemd-run --user), so it has the session's environment as a
 sign-in gives it.
 """
+import base64
 import glob
 import hashlib
 import itertools
@@ -31,6 +32,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 
@@ -40,7 +42,7 @@ APP = "org.rouge.Test"
 GREEDY = "org.rouge.Test.Greedy"
 RUNTIME = "org.rouge.Test.Platform"
 FE = "/usr/bin/rouge-accounts"
-FOLDERS = ["apps", "config", "user"]
+FOLDERS = ["apps", "config", "files", "trash"]
 OUT = {}
 
 
@@ -199,8 +201,8 @@ def remotes(user):
     rc, t = as_user(user, f"systemctl --user show -P ActiveEnterTimestampMonotonic default.target; "
                           f"systemctl --user show -P ExecMainExitTimestampMonotonic {unit}")
     res["times"] = t.split()
-    res["modify"] = as_user(user, f"printf 'deny *\\n' > {home}/user/fg-filter && "
-                                  f"flatpak remote-modify --user --filter={home}/user/fg-filter flathub && "
+    res["modify"] = as_user(user, f"printf 'deny *\\n' > {home}/files/fg-filter && "
+                                  f"flatpak remote-modify --user --filter={home}/files/fg-filter flathub && "
                                   f"flatpak remote-modify --user --disable flathub")
     res["before"] = as_user(user, cols)
     as_user(user, f"systemctl --user start {unit}")
@@ -208,14 +210,14 @@ def remotes(user):
     res["rerun"] = as_user(user, f"systemctl --user show -P Result {unit}")
     res["after"] = as_user(user, cols)
     key = sh(f"base64 -w0 {WORK}/repo-dir/key.gpg")[1]
-    d = f"{home}/user/fg-remotes"
+    d = f"{home}/files/fg-remotes"
     res["files"] = as_user(user, f"mkdir -p {d} && printf 'not a remote file\\n' > {d}/a-bad.flatpakrepo && "
                                  f"printf '[Flatpak Repo]\\nUrl=file://{WORK}/repo-dir/repo\\nGPGKey={key}\\n' "
                                  f"> {d}/b-good.flatpakrepo")
     res["script"] = as_user(user, f"/usr/libexec/rouge/flatpak-remotes {d}; echo rc=$?")
     res["added"] = as_user(user, cols)
     res["restore"] = as_user(user, f"flatpak remote-delete --user b-good; flatpak remote-delete --user a-bad 2>/dev/null; "
-                                   f"flatpak remote-modify --user --no-filter --enable flathub; rm -rf {d} {home}/user/fg-filter")
+                                   f"flatpak remote-modify --user --no-filter --enable flathub; rm -rf {d} {home}/files/fg-filter")
     res["restored"] = as_user(user, cols)
     return res
 
@@ -283,7 +285,7 @@ def make_repo():
 
 EXCLUDE = [
     # The folder itself, and the users' images (the folder as the partition sees it).
-    "/home/{u}/apps", "/home/{u}/config", "/home/{u}/user", "/var/lib/rouge/homes",
+    "/home/{u}/apps", "/home/{u}/config", "/home/{u}/files", "/var/lib/rouge/homes",
     # The test's own files, and the users' runtime directories (memory, gone
     # at sign-out).
     WORK, "/run/ag", "/run/user/*",
@@ -332,7 +334,7 @@ def leaks(user, stamp, dirs_before):
     # And every path written inside the folder since the marker: all of it
     # under /home/<user> (the install, the runs, the data).
     home = f"/home/{user}"
-    rc, inside = sh(f"find {home}/apps {home}/config {home}/user -xdev -newer {stamp} -print 2>/dev/null", timeout=300)
+    rc, inside = sh(f"find {home}/apps {home}/config {home}/files -xdev -newer {stamp} -print 2>/dev/null", timeout=300)
     inside = [l for l in inside.splitlines() if l]
     return {"paths": [p for p in paths if p not in touched], "touched_dirs": touched,
             "roots": ROOTS, "inside_count": len(inside), "inside_outside_home": [p for p in inside if not p.startswith(home + "/")],
@@ -374,13 +376,13 @@ def one_flathub(user):
     An account still has one Flathub, its own: an install that names it does
     not ask which is meant. There is no network: the account's is stood in
     for by an installation of its own, whose Flathub is the test's source."""
-    fp = f"FLATPAK_USER_DIR=/home/{user}/user/fg-one"
+    fp = f"FLATPAK_USER_DIR=/home/{user}/files/fg-one"
     res = {"root": sh("flatpak remotes --system --columns=name 2>&1"), "made": os.path.isdir("/var/lib/flatpak/repo"),
            "account": as_user(user, "flatpak remotes --columns=name,options 2>&1"),
            "add": as_user(user, f"{fp} flatpak remote-add --user --gpg-import={WORK}/repo-dir/key.gpg flathub file://{WORK}/repo-dir/repo 2>&1")}
     res["install"] = as_user(user, f"{fp} timeout 300 flatpak install -y --noninteractive flathub {APP} 2>&1")
     res["list"] = as_user(user, f"{fp} flatpak list --app --columns=application,installation 2>&1")
-    as_user(user, f"rm -rf /home/{user}/user/fg-one")
+    as_user(user, f"rm -rf /home/{user}/files/fg-one")
     sh("rm -rf /var/lib/flatpak/repo /var/lib/flatpak/.changed")
     return res
 
@@ -433,8 +435,8 @@ for v in GNUPGHOME HISTFILE PYTHON_HISTORY SQLITE_HISTORY; do echo "passed_$v=${
 # Recorded: whether the app is told where Documents and Downloads are (T493).
 [ -e "$XDG_CONFIG_HOME/user-dirs.dirs" ] && echo "user_dirs=yes" || echo "user_dirs=no"
 echo from-the-app > "$XDG_DATA_HOME/proof" && echo "wrote_data=yes" || echo "wrote_data=no"
-echo from-the-app > "$HOME/user/fg-from-app" && echo "wrote_user=yes" || echo "wrote_user=no"
-for p in "$HOME/config" "$HOME/config/xdg" "$HOME/apps/APP/app.toml" "$HOME/apps/fg-other-app" "$HOME/.var" "$HOME/user" "$HOME/apps/APP/data" "$HOME/apps/APP/.ld.so"; do
+echo from-the-app > "$HOME/files/fg-from-app" && echo "wrote_user=yes" || echo "wrote_user=no"
+for p in "$HOME/config" "$HOME/config/xdg" "$HOME/apps/APP/app.toml" "$HOME/apps/fg-other-app" "$HOME/.var" "$HOME/files" "$HOME/apps/APP/data" "$HOME/apps/APP/.ld.so"; do
   [ -e "$p" ] && echo "visible=$p" || echo "hidden=$p"
 done
 shopt -s globstar dotglob nullglob
@@ -456,10 +458,10 @@ set -u
 for p in MARKERS; do
   [ -e "$p" ] && echo "reached=$p" || echo "hidden=$p"
 done
-for p in "$HOME/user" "$XDG_DATA_HOME"; do
+for p in "$HOME/files" "$XDG_DATA_HOME"; do
   [ -e "$p" ] && echo "visible=$p" || echo "missing=$p"
 done
-echo from-greedy > "$HOME/user/fg-greedy" && echo "wrote_user=yes" || echo "wrote_user=no"
+echo from-greedy > "$HOME/files/fg-greedy" && echo "wrote_user=yes" || echo "wrote_user=no"
 shopt -s nullglob dotglob
 for f in "$HOME"/*; do echo "home_entry=$f"; done
 for f in /home/*; do echo "slash_home_entry=$f"; done
@@ -568,7 +570,7 @@ def greedy(user):
                                          "systemctl --user --no-pager status flatpak-portal.service 2>&1 | head -12")[1][-6000:]
     for path in markers:
         sh(["rm", "-f", path])
-    sh(f"rm -f {home}/user/fg-greedy")
+    sh(f"rm -f {home}/files/fg-greedy")
     # The parser: each bad value refused, nothing made anywhere.
     res["bad_templates"] = {}
     for t in BAD_TEMPLATES:
@@ -589,12 +591,12 @@ def greedy(user):
 # another app's data marker: directly, through a process started on the
 # host by the session's systemd (session bus), by Flatpak's session helper
 # (HostCommand), or by the system's systemd (system bus). A host process
-# writes what it read into ~/user/fg-ask-<kind>-<how>, which the host side
+# writes what it read into ~/files/fg-ask-<kind>-<how>, which the host side
 # reads afterwards. Recorded, not judged: the table in spec 03 section 5.
 ASK_KINDS = ["None", "SessionBus", "FlatpakTalk", "SystemBus", "Devices", "X11", "SshAuth", "GpgAgent", "PipeWire"]
 ASK = r"""
 set -u
-kind=$1; m1=$2; m2=$3; out=$HOME/user/fg-ask-$kind
+kind=$1; m1=$2; m2=$3; out=$HOME/files/fg-ask-$kind
 for p in "$m1" "$m2"; do [ -e "$p" ] && echo "direct=reached $p" || echo "direct=hidden $p"; done
 echo "session_bus=${DBUS_SESSION_BUS_ADDRESS:-none}"
 echo "system_bus=${DBUS_SYSTEM_BUS_ADDRESS:-none} $( [ -S /run/dbus/system_bus_socket ] && echo socket || echo no-socket)"
@@ -661,7 +663,7 @@ def ask(user):
         time.sleep(2)
         r["host_files"] = {}
         for how in ("user-systemd", "host-command", "system-systemd"):
-            p = f"{home}/user/fg-ask-{k}-{how}"
+            p = f"{home}/files/fg-ask-{k}-{how}"
             if os.path.exists(p):
                 r["host_files"][how] = sh(["cat", p])[1]
                 os.unlink(p)
@@ -896,6 +898,341 @@ def environments(user, pw):
     return res
 
 
+# --- F38: a linked app and its dev environment (T2356, spec 43 section 3) -----
+
+F33_OTHER = "org.rouge.Test.Ask.FlatpakOther"
+F33_ENV = "/usr/libexec/rouge-environments/rouge-env"
+F33_IMAGE = "localhost/env-test"
+# One call to a Varlink socket of the person's session or of the system's.
+F33_CALL = r"""
+import json, socket, sys
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(60)
+    s.connect(sys.argv[1])
+    s.sendall(sys.argv[2].encode() + b"\0")
+    said = b""
+    while not said.endswith(b"\0"):
+        more = s.recv(65536)
+        if not more:
+            break
+        said += more
+print(said[:-1].decode())
+"""
+
+
+def f33_ask(user, path, method, **parameters):
+    message = json.dumps({"method": method, "parameters": parameters})
+    rc, out = as_user(user, f"python3 -I -c {shlex.quote(F33_CALL)} {path} {shlex.quote(message)}", timeout=120)
+    try:
+        return json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"error": f"{rc} {out[-400:]}"}
+
+
+def f33_image(tar, bash=True):
+    """An environment's image from this computer's own programs: no network.
+    Without `bash`, its shell is under the name sh alone."""
+    root = f"{WORK}/f33-root"
+    shutil.rmtree(root, ignore_errors=True)
+    files = set()
+    for name in ("bash", "cat", "sleep"):
+        path = shutil.which(name, path="/usr/bin")
+        files.add((path, f"/usr/bin/{'sh' if name == 'bash' and not bash else name}"))
+        files |= {(lib, lib) for lib in re.findall(r"(/\S+\.so[^\s'`]*)(?= \(0x)", sh(["ldd", path])[1])}
+    for src, dst in files:
+        os.makedirs(os.path.dirname(root + dst), exist_ok=True)
+        shutil.copy(src, root + dst)
+    if bash:
+        os.symlink("bash", f"{root}/usr/bin/sh")
+    for d in ("bin", "lib", "lib64"):
+        if not os.path.lexists(f"{root}/{d}") and os.path.islink(f"/{d}"):
+            os.symlink(os.readlink(f"/{d}"), f"{root}/{d}")
+    for d in ("proc", "dev", "sys", "tmp", "etc", "run"):
+        os.makedirs(f"{root}/{d}", exist_ok=True)
+    with open(f"{root}/etc/f33-environment", "w") as f:
+        f.write("in-the-environment\n")
+    rc, out = sh(["tar", "-C", root, "--owner=0", "--group=0", "--numeric-owner", "-cf", tar, "."])
+    os.chmod(tar, 0o644)
+    return rc == 0 or out
+
+
+# The app's platform has bash and few programs, the environment's image bash,
+# cat and sleep: everything else these rows say is bash's own.
+
+# Runs a command at a terminal of its own, types the first word there, and
+# says what was heard and how it ended. Each time the app's SHELL waits for a
+# key before it closes, one is typed.
+F38_PTY = r"""
+import os, subprocess, sys
+ours, theirs = os.openpty()
+run = subprocess.Popen(sys.argv[2:], stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
+os.close(theirs)
+os.write(ours, sys.argv[1].encode())
+heard, pressed = b"", 0
+while True:
+    try:
+        more = os.read(ours, 4096)
+    except OSError:
+        break
+    if not more:
+        break
+    sys.stdout.buffer.write(more.replace(b"\r", b""))
+    heard += more
+    if heard.count(b"to close this terminal.") > pressed:
+        pressed += 1
+        os.write(ours, b"q")
+print("status=%d" % run.wait())
+"""
+# The app's SHELL, and whether it has the program that it names.
+F38_SHELL = ('echo "shell=$SHELL"; [ -e /run/flatpak/environment-shell ] && echo program=there || echo program=none')
+
+
+def f38_read(path):
+    """Words for the app that say what is in the file, or that there is none,
+    and then that they looked: seeing nothing proves nothing without that."""
+    return (f'if [ -e {path} ]; then if [ -r {path} ]; then printf "found %s\\n" "$(<{path})"; '
+            f'else echo "not readable"; fi; else echo "no such file"; fi; echo looked')
+
+
+def links(user, pw):
+    res = {}
+    runtime = f"/run/user/{uid_of(user)}"
+    home = os.path.realpath(f"/home/{user}")
+    work = f"{home}/files/f33"
+    sessions = f"{runtime}/rouge-environments/sessions.sock"
+    ours = lambda method, **p: f33_ask(user, sessions, f"com.rougeos.Environments.{method}", **p)
+    listed = f"/run/rouge/accounts-list/{uid_of(user)}.json"
+
+    def own_row():
+        with open(listed) as f:
+            return next(r for r in json.load(f)["accounts"] if r.get("own"))
+
+    def set_dev(on):
+        more = {"password": base64.b64encode(pw.encode()).decode()} if on else {}
+        said = f33_ask(user, "/run/rouge/accounts-ask", "com.rougeos.Accounts.SetDevMode",
+                       revision=own_row()["revision"], dev_mode=on, **more)
+        for _ in range(60):
+            if own_row().get("dev_mode") is on:
+                break
+            time.sleep(0.5)
+        return said
+
+    def inside(app, command, timeout=240):
+        """`command`, a shell's words, in the app's sandbox."""
+        return as_user(user, f"flatpak run --command=bash {app} -c {shlex.quote(command)} 2>&1", timeout=timeout)
+
+    def host(words, app=F32_TALK):
+        return inside(app, f"flatpak-spawn --host {words}")
+
+    logs = {}
+
+    def start(name, words):
+        """A host command of the app's that goes on; how it ends is logged."""
+        logs[name] = f"{runtime}/fg-{name}.log"
+        script = f"flatpak-spawn --host {words}; echo ended=$?"
+        run = f"exec flatpak run --command=bash {F32_TALK} -c {shlex.quote(script)} > {logs[name]} 2>&1"
+        as_user(user, f"systemd-run --user --collect --unit=fg-{name} sh -c {shlex.quote(run)}")
+
+    def logged(name, mark, seconds):
+        text = ""
+        for _ in range(seconds * 2):
+            if os.path.exists(logs[name]):
+                with open(logs[name]) as f:
+                    text = f.read()
+            if mark in text:
+                break
+            time.sleep(0.5)
+        return text
+
+    def make_environment(name, folder, *more):
+        as_user(user, f"mkdir -p {folder} {' '.join(more)} && echo f33-file > {folder}/file")
+        named = " ".join(f"--folder {f}" for f in (folder, *more))
+        made = as_user(user, f"{F33_ENV} create --name {name} --image {F33_IMAGE} {named} 2>&1")[1]
+        load = as_user(user, f"url=$({F33_ENV} socket {made}) && podman --url $url import {WORK}/f33.tar {F33_IMAGE} 2>&1",
+                       timeout=300)
+        return made, load
+
+    res["admin"] = fe("admin", user, "on")
+    res["dev_on"] = set_dev(True)
+    res["install"] = [as_user(user, f"flatpak install --user -y --noninteractive rouge-test {a} 2>&1", timeout=600)
+                      for a in (F32_TALK, F33_OTHER)]
+    res["image"] = f33_image(f"{WORK}/f33.tar")
+    env, res["load"] = make_environment("one", work, f"{work}-extra")
+    res["env"] = env
+    other_env = plain_env = ""
+    pty = f"{WORK}/f38-pty.py"
+    with open(pty, "w") as f:
+        f.write(F38_PTY)
+    os.chmod(pty, 0o644)
+
+    def terminal(command, typed=""):
+        """`command`, a shell's words, in the app, at a terminal."""
+        run = f"flatpak run --command=bash {F32_TALK} -c {shlex.quote(command)}"
+        return as_user(user, f"timeout 200 python3 -I {pty} {shlex.quote(typed)} {run} 2>&1", timeout=240)[1]
+    try:
+        # Not linked: refused, nothing of the folder, and the desktop is told.
+        res["unlinked"] = host("cat /etc/f33-environment")
+        res["unlinked_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+        res["shell_unlinked"] = inside(F32_TALK, F38_SHELL)
+        res["requests"] = ours("Requests")
+        res["asked_file"] = os.path.exists(f"{runtime}/rouge-environments/requests")
+
+        res["link"] = ours("Link", app=F32_TALK, environment=env)
+        res["requests_after"] = ours("Requests")
+        res["links"] = ours("Links")
+        res["linked"] = host("cat /etc/f33-environment")
+        res["command"] = inside(F32_TALK, f"cd {work} && flatpak-spawn --host --env=GIVEN=word sh -c "
+                                          "'pwd; echo $GIVEN; cat file; exit 7'")
+        res["folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+        # Started in a folder that is not the first, by the app's own name for it.
+        res["cwd"] = inside(F32_TALK, 'cd "$HOME/files/f33-extra" && flatpak-spawn --host sh -c pwd')
+        # A command that ends at once, many times: none is told before it has a number.
+        res["at_once"] = inside(F32_TALK, "n=0; while [ $n -lt 200 ]; do flatpak-spawn --host sh -c : || break; "
+                                          "n=$((n+1)); done; echo ran=$n", timeout=600)
+
+        # The app's SHELL (T2970): at a terminal the environment's shell, in the
+        # folder it was started from, its words kept; without one the app's own.
+        res["shell"] = inside(F32_TALK, F38_SHELL)
+        res["shell_terminal"] = terminal(f"cd {work}-extra && \"$SHELL\" -c 'cat /etc/f33-environment; pwd; "
+                                         "printf \"<%s>\" \"$@\"; echo; exit 7' x 'a  b' '' '$(id)'")
+        res["shell_typed"] = terminal('"$SHELL"', "cat /etc/f33-environment; exit 5\n")
+        res["shell_piped"] = inside(F32_TALK, '"$SHELL" -c \'[ -e /etc/f33-environment ] || echo in-the-app\' </dev/null')
+        res["shell_other"] = inside(F33_OTHER, F38_SHELL)
+
+        # The app's record, where the link is: not seen and not written.
+        record = f"{home}/apps/{F32_TALK}/rouge-link"
+        res["record"] = inside(F32_TALK, f"{f38_read(record)}; echo intruder >> {record}; true")
+        with open(record) as f:
+            res["record_after"] = f.read()
+
+        # The folder swapped for a link between Flatpak's look and its mount:
+        # $FLATPAK_BWRAP is what mounts, and swaps first.
+        outside, swap = f"{home}/config/f38-outside", f"{runtime}/f38-bwrap"
+        as_user(user, f"mkdir -p {outside} && echo outside-file > {outside}/file")
+        script = (f"#!/bin/sh\nif [ ! -L {work} ]; then mv {work} {work}.held && ln -s {outside} {work}; fi\n"
+                  'exec /usr/bin/bwrap "$@"\n')
+        as_user(user, f"printf %s {shlex.quote(script)} > {swap} && chmod 755 {swap}")
+        res["swapped"] = as_user(user, f"FLATPAK_BWRAP={swap} flatpak run --command=bash {F32_TALK} "
+                                       f"-c {shlex.quote(f38_read(f'{work}/file'))} 2>&1", timeout=240)
+        res["swap_done"] = os.path.islink(work)
+        as_user(user, f"if [ -L {work} ]; then rm {work} && mv {work}.held {work}; fi")
+        res["other"] = host("cat /etc/f33-environment", F33_OTHER)
+        res["other_folder"] = inside(F33_OTHER, f38_read(f"{work}/file"))
+
+        # A call larger than a command may be, from an app with no link: said
+        # so, and the service that hears every app goes on.
+        def heard():
+            return as_user(user, "systemctl --user show rouge-environments.service -p MainPID -p NRestarts")[1]
+
+        res["heard"] = heard()
+        res["large"] = inside(F33_OTHER, 'a=$(printf %01000d 0); set --; i=0; while [ $i -lt 1500 ]; do '
+                                         'set -- "$@" $a; i=$((i+1)); done; flatpak-spawn --host echo "$@"')
+        res["heard_after"] = heard()
+        # A signal that the app sends reaches what runs in the environment.
+        res["signalled"] = inside(F32_TALK, "flatpak-spawn --host sh -c 'trap \"echo got-term; exit 3\" TERM; "
+                                            "while :; do sleep 0.2; done' & p=$!; read -t 8 <> <(:); kill -TERM $p; wait $p")
+
+        res["renamed"] = as_user(user, f"{F33_ENV} rename {env} two 2>&1")
+        res["after_rename"] = host("cat /etc/f33-environment")
+        res["restarted"] = as_user(user, "systemctl --user restart rouge-environments.service")
+        res["stopped"] = as_user(user, f"{F33_ENV} stop {env} 2>&1")
+        res["after_restart"] = host("cat /etc/f33-environment")
+
+        # Two environments linked and one taken away: what runs in the other
+        # goes on. Which one a command runs in, its folder says.
+        second = f"{home}/files/f33-second"
+        other_env, res["load_second"] = make_environment("second", second)
+        res["link_second"] = ours("Link", app=F32_TALK, environment=other_env)
+        start("f38-first", "sh -c 'pwd; sleep 600'")
+        res["first_up"] = logged("f38-first", "/files/f33", 60)
+        ours("Unlink", app=F32_TALK, environment=env)
+        res["first_ended"] = logged("f38-first", "ended=", 30)
+        start("f38-second", "sh -c 'pwd; while [ ! -e go ]; do sleep 0.5; done; echo went-on'")
+        res["second_up"] = logged("f38-second", "/files/f33-second", 60)
+        ours("Link", app=F32_TALK, environment=env)
+        ours("Unlink", app=F32_TALK, environment=env)
+        time.sleep(3)
+        as_user(user, f"touch {second}/go")
+        res["second_end"] = logged("f38-second", "ended=", 30)
+        ours("Unlink", app=F32_TALK)
+        ours("Link", app=F32_TALK, environment=env)
+
+        # Unlinked while the environment starts, which is made slow for it.
+        engine = f"rouge-environments-engine@{env}.service"
+        slow = f"{runtime}/systemd/user/{engine}.d"
+        as_user(user, f"{F33_ENV} stop {env} && mkdir -p {slow} && printf '[Service]\\nExecStartPre=/usr/bin/sleep 8\\n' "
+                      f"> {slow}/slow.conf && systemctl --user daemon-reload")
+        start("f38-start", "sh -c 'echo ran-anyway'")
+        for _ in range(120):
+            res["starting"] = as_user(user, f"systemctl --user is-active {engine}")[1]
+            if res["starting"] == "activating":
+                break
+            time.sleep(0.25)
+        res["unlink_starting"] = ours("Unlink", app=F32_TALK)
+        res["start_end"] = logged("f38-start", "ended=", 60)
+        as_user(user, f"rm -r {slow} && systemctl --user daemon-reload")
+        ours("Link", app=F32_TALK, environment=env)
+
+        # A terminal of the app's that is open when the link ends, then a new one
+        # in the same run of the app: each says so and waits for a key.
+        up = f"{work}/up"
+
+        def unlink_once_up():
+            for _ in range(240):
+                if os.path.exists(up):
+                    break
+                time.sleep(0.5)
+            ours("Unlink", app=F32_TALK)
+
+        unlinking = threading.Thread(target=unlink_once_up)
+        unlinking.start()
+        res["shell_ended"] = terminal(f'cd {work} && "$SHELL" -c "touch up; sleep 600"; echo first=$?; '
+                                      '"$SHELL"; echo second=$?')
+        unlinking.join()
+        as_user(user, f"rm -f {up}")
+        ours("Link", app=F32_TALK, environment=env)
+
+        # Taken away while a command runs.
+        start("f33", "sh -c 'echo up; sleep 600; echo slept'")
+        res["running"] = logged("f33", "up", 60)
+        res["unlink"] = ours("Unlink", app=F32_TALK)
+        res["ended"] = logged("f33", "ended=", 30)
+        # Every command line in the environment, then that all were looked at.
+        res["left"] = as_user(user, f"{F33_ENV} run {env} sh -c "
+                                    "'for p in /proc/[0-9]*; do while IFS= read -r -d \"\" a; do printf \"%s \" \"$a\"; "
+                                    "done < $p/cmdline; echo; done 2>/dev/null; echo looked' 2>&1")[1]
+        as_user(user, "systemctl --user stop fg-f33.service fg-f38-first.service fg-f38-second.service "
+                      "fg-f38-start.service 2>&1")
+        res["unlinked_again"] = host("cat /etc/f33-environment")
+        res["unlinked_again_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+
+        # "Don't Link", and then an environment that has no bash.
+        ours("Unlink", app=F32_TALK)
+        res["refuse"] = ours("Answer", app=F32_TALK)
+        res["shell_refused"] = inside(F32_TALK, F38_SHELL)
+        res["image_plain"] = f33_image(f"{WORK}/f33.tar", bash=False)
+        plain_env, res["load_plain"] = make_environment("plain", f"{home}/files/f38-plain")
+        res["link_plain"] = ours("Link", app=F32_TALK, environment=plain_env)
+        res["shell_plain"] = terminal('"$SHELL" -c \'[ -e /bin/bash ] || echo no-bash; echo "uses=$SHELL"; '
+                                      "cat /etc/f33-environment'")
+        ours("Unlink", app=F32_TALK)
+
+        # Dev mode off, with a link in place.
+        res["link_again"] = ours("Link", app=F32_TALK, environment=env)
+        res["dev_off"] = set_dev(False)
+        res["off"] = host("cat /etc/f33-environment")
+        res["shell_off"] = inside(F32_TALK, F38_SHELL)
+        res["off_folder"] = inside(F32_TALK, f38_read(f"{work}/file"))
+    finally:
+        set_dev(False)
+        fe("admin", user, "off")
+        for made in filter(None, (env, other_env, plain_env)):
+            as_user(user, f"{F33_ENV} remove {made} 2>&1")
+        res["uninstall"] = [as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {a} 2>&1",
+                                    timeout=600) for a in (F32_TALK, F33_OTHER)]
+    return res
+
+
 # --- F26: the standard folders, told to an app (patch 0012; T1958) ------------
 
 # Inside the app: what it is told, a file saved where it takes Downloads to
@@ -910,7 +1247,7 @@ if { echo 'XDG_DOWNLOAD_DIR="$HOME/fg"' >> "$f"; } 2>/dev/null; then echo wrote=
 
 
 def dirs(user):
-    """An app that is given ~/user reads where Downloads is and saves there;
+    """An app that is given ~/files reads where Downloads is and saves there;
     one that is not given it is told nothing."""
     home = f"/home/{user}"
     given, not_given = "org.rouge.Test.Ceil.Dirs", "org.rouge.Test.Ceil.NoDirs"
@@ -920,14 +1257,14 @@ def dirs(user):
     os.chmod(f"{WORK}/dirs.sh", 0o644)
     res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {given} {not_given}", timeout=600),
            "theirs": sh(f"cat {theirs}")[1], "before": sh(f"sha256sum {theirs}")[1]}
-    sh(f"rm -f {home}/user/Downloads/fg-downloaded")
+    sh(f"rm -f {home}/files/Downloads/fg-downloaded")
     allow(user, given)
-    for key, app, args in (("given", given, ""), ("not_given", not_given, "--nofilesystem=~/user")):
+    for key, app, args in (("given", given, ""), ("not_given", not_given, "--nofilesystem=~/files")):
         res[key] = as_user(user, f"flatpak run {args} --command=bash {app} -c \"$(cat {WORK}/dirs.sh)\" dirs 2>&1",
                            timeout=180)[1]
-    res["file"] = sh(f"stat -c '%U %s' {home}/user/Downloads/fg-downloaded; cat {home}/user/Downloads/fg-downloaded")[1]
+    res["file"] = sh(f"stat -c '%U %s' {home}/files/Downloads/fg-downloaded; cat {home}/files/Downloads/fg-downloaded")[1]
     res["after"] = sh(f"sha256sum {theirs}")[1]
-    sh(f"rm -f {home}/user/Downloads/fg-downloaded")
+    sh(f"rm -f {home}/files/Downloads/fg-downloaded")
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {given} {not_given}",
                                timeout=600)
     return res
@@ -945,7 +1282,7 @@ names() { local p=$1 f; shift; for f in "$@"; do echo "$p=${f##*/}"; done; }
 has() { [ -e "$2" ] && echo "$1=$(<"$2")" || echo "$1=absent"; }
 case "$1" in
   look)
-    names entry "$HOME"/*; names in_apps "$HOME"/apps/*; names in_config "$HOME"/config/*; names in_user "$HOME"/user/*
+    names entry "$HOME"/*; names in_apps "$HOME"/apps/*; names in_config "$HOME"/config/*; names in_user "$HOME"/files/*
     names own_folder "${XDG_DATA_HOME%/*}"/*
     for m in MARKERS; do [ -e "$m" ] && echo "marker=$m"; done
     has saved "$HOME/fg-saved"; has hidden "$HOME/.fg-rc"; has kept "$HOME/.fg-kept/old"; has kept_new "$HOME/.fg-kept/new"
@@ -953,17 +1290,17 @@ case "$1" in
   save)
     echo saved > "$HOME/fg-saved"; echo hidden > "$HOME/.fg-rc"; echo new > "$HOME/.fg-kept/new"
     echo x > "$HOME/config/fg-in-config"; echo x > "$HOME/apps/fg-in-apps" ;;
-  user) echo theirs > "$HOME/user/fg-own-home" ;;
+  user) echo theirs > "$HOME/files/fg-own-home" ;;
   document)
     for f in "$HOME/fg-saved" "$XDG_DATA_HOME/fg-old"; do
       echo "${f##*/}=$(busctl --user call org.freedesktop.portal.Documents /org/freedesktop/portal/documents \
         org.freedesktop.portal.Documents Add hbb 3 true false 3<"$f" 2>&1)"
     done ;;
   put) echo "$3" > "$HOME/$2" ;;
-  try) { echo x > "$HOME/user/fg-tried"; } 2>/dev/null && echo tried=yes || echo tried=no ;;
+  try) { echo x > "$HOME/files/fg-tried"; } 2>/dev/null && echo tried=yes || echo tried=no ;;
   hold) echo here > "$HOME/fg-holds"; SECONDS=0
     until [ -e "$HOME/fg-release" ] || (( SECONDS > 90 )); do read -rt 0.2 <> <(:); done
-    { echo late > "$HOME/user/fg-late"; } 2>/dev/null && echo late=yes > "$XDG_DATA_HOME/fg-held" || echo late=no > "$XDG_DATA_HOME/fg-held" ;;
+    { echo late > "$HOME/files/fg-late"; } 2>/dev/null && echo late=yes > "$XDG_DATA_HOME/fg-held" || echo late=no > "$XDG_DATA_HOME/fg-held" ;;
   wait) echo here > "$HOME/fg-first"; SECONDS=0
     until [ -e "$HOME/fg-second" ] || (( SECONDS > 60 )); do read -rt 0.2 <> <(:); done
     has second "$HOME/fg-second" > "$XDG_DATA_HOME/fg-waited" ;;
@@ -990,7 +1327,7 @@ def without_question(what):
     asks nobody: the line of os/docs/flatpak-ceiling.md, "When the question
     fails"."""
     gives = f"{WORK}/ceiling-gives"
-    sh(f"sed -e 's|^ask files$|filesystem ~/user|' -e '/^ask /d' {CEIL_SHARE}/ceiling > {gives} && chmod 644 {gives}")
+    sh(f"sed -e 's|^ask files$|filesystem ~/files|' -e '/^ask /d' {CEIL_SHARE}/ceiling > {gives} && chmod 644 {gives}")
     mounted = sh(f"mount --bind {gives} {CEIL_SHARE}/ceiling")
     try:
         return {**what(), "mounted": mounted}
@@ -1005,9 +1342,9 @@ def own_home(user):
     data, a declared folder with a file, and no home/."""
     home, app = f"/home/{user}", "org.rouge.Test.Ask.None"
     top, own = f"{home}/apps/{app}", f"{home}/apps/{app}/home"
-    target = f"{home}/user/fg-target"
+    target = f"{home}/files/fg-target"
     markers = [f"{home}/config/fg-marker", f"{home}/config/xdg/config/fg-marker", f"{home}/config/flatpak/fg-marker",
-               f"{home}/apps/fg-own-other/data/fg-marker", f"{home}/user/fg-marker", f"{top}/app.toml", f"{top}/home"]
+               f"{home}/apps/fg-own-other/data/fg-marker", f"{home}/files/fg-marker", f"{top}/app.toml", f"{top}/home"]
     res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app}", timeout=600)}
     as_user(user, f"rm -rf {top}; mkdir -p {top}/data/.fg-kept {target} && echo id={app} > {top}/app.toml && "
                   f"echo old > {top}/data/.fg-kept/old && echo old > {top}/data/fg-old")
@@ -1017,9 +1354,9 @@ def own_home(user):
         with open(f"{WORK}/{name}", "w") as f:
             f.write(text)
         os.chmod(f"{WORK}/{name}", 0o644)
-    # Every app is given ~/user by the system's override; the flag takes it back
+    # Every app is given ~/files by the system's override; the flag takes it back
     # and leaves an empty folder of that name.
-    without = "--nofilesystem=~/user"
+    without = "--nofilesystem=~/files"
     kept = f"{without} --persist=.fg-kept"
 
     def inside(what, extra=kept, script="own-home.sh"):
@@ -1033,14 +1370,14 @@ def own_home(user):
     res["second"] = inside("look")
     res["on_disk"] = host("stat -c '%n %U %a %F' home; stat -c 'inode %i' home; find home -mindepth 1 | sort; "
                           "echo; cat home/fg-saved data/.fg-kept/new")
-    snap = f"{home}/user/fg-own-snapshot"
+    snap = f"{home}/files/fg-own-snapshot"
     res["snapshot"] = as_user(user, f"btrfs -q subvolume snapshot {home}/apps {snap} && cat {snap}/{app}/home/fg-saved; rm -rf {snap}")
 
     # With the person's folder: theirs is written, and nothing of it is kept in the app's Home.
-    person = "--filesystem=~/user --persist=.fg-kept"
+    person = "--filesystem=~/files --persist=.fg-kept"
     res["person"] = inside("user", person)
     res["person_look"] = inside("look", person)
-    res["person_files"] = sh(f"cat {home}/user/fg-own-home; find {own}/user | wc -l")[1]
+    res["person_files"] = sh(f"cat {home}/files/fg-own-home; find {own}/files | wc -l")[1]
     res["without_again"] = inside("look")
 
     # Recorded, not judged: a file handed to the documents portal by its
@@ -1082,18 +1419,18 @@ def own_home(user):
             break
         time.sleep(0.5)
     res["hold_try"] = inside("try", nothing)
-    as_user(user, f"mkdir -p {own}/user && echo mine > {own}/user/fg-mine")
+    as_user(user, f"mkdir -p {own}/files && echo mine > {own}/files/fg-mine")
     res["hold_person"] = inside("look", person)
-    res["hold_names"] = host("ls -d home/user*; ls -A home/user")
+    res["hold_names"] = host("ls -d home/files*; ls -A home/files")
     res["hold_release"] = inside("put fg-release x", nothing)
     for _ in range(120):
         if os.path.exists(f"{top}/data/fg-held") and as_user(user, "systemctl --user is-active fg-own-home.service")[0] != 0:
             break
         time.sleep(0.5)
-    res["held"] = host(f"cat data/fg-held {home}/user/fg-late")
+    res["held"] = host(f"cat data/fg-held {home}/files/fg-late")
     res["alone_without"] = inside("look", nothing)
     res["alone_person"] = inside("look", person)
-    res["alone_names"] = host("ls -d home/user*; ls -A home/user; cat home/user.set-aside/fg-mine")
+    res["alone_names"] = host("ls -d home/files*; ls -A home/files; cat home/files.set-aside/fg-mine")
 
     # What the app left in the place of a folder that it declares later: a
     # link to a folder of the person's, and a file. Flatpak mounts no folder
@@ -1117,7 +1454,7 @@ def own_home(user):
 
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {app}", timeout=600)
     res["left"] = os.path.exists(top)
-    as_user(user, f"rm -rf {target} {home}/user/fg-own-home {home}/user/fg-late {home}/user/fg-tried {home}/apps/fg-own-other " + " ".join(markers[:5]))
+    as_user(user, f"rm -rf {target} {home}/files/fg-own-home {home}/files/fg-late {home}/files/fg-tried {home}/apps/fg-own-other " + " ".join(markers[:5]))
     return res
 
 
@@ -1217,7 +1554,7 @@ socket wayland
 socket pulseaudio
 device dri
 feature per-app-dev-shm
-filesystem ~/user
+filesystem ~/files
 filesystem xdg-config/gtk-4.0/gtk.css:ro
 filesystem xdg-config/gtk-3.0/gtk.css:ro
 own org.rouge.Test.CeilWild.*
@@ -1265,10 +1602,10 @@ def grants_back(had, *apps):
 
 
 # Inside the app: what it reached. A host process it starts writes
-# ~/user/fg-ceil-<name>-<how>; the host side reads those files.
+# ~/files/fg-ceil-<name>-<how>; the host side reads those files.
 CEIL_PROBE = r"""
 set -u
-name=$1; out=$HOME/user/fg-ceil-$name
+name=$1; out=$HOME/files/fg-ceil-$name
 n=0; for f in /dev/* /dev/dri/*; do [ -c "$f" ] || [ -b "$f" ] && n=$((n+1)); done; echo "dev_nodes=$n"
 echo "session_bus=${DBUS_SESSION_BUS_ADDRESS:-none}"
 nets=""; { read -r; read -r; while IFS=: read -r i _; do nets="$nets ${i// /}"; done; } < /proc/net/dev; echo "net=$nets"
@@ -1391,10 +1728,10 @@ def ceiling(user):
         """`run` is the start of a flatpak command up to the app; the probe
         is given as -c. What it printed, and which host files appeared."""
         for how in ("systemd", "host"):
-            sh(f"rm -f {home}/user/fg-ceil-{name}-{how}")
+            sh(f"rm -f {home}/files/fg-ceil-{name}-{how}")
         rc, out = as_user(user, f"{run} -c \"$(cat {WORK}/ceil.sh)\" ceil {name} 2>&1", timeout=180)
         time.sleep(2)
-        host = [how for how in ("systemd", "host") if os.path.exists(f"{home}/user/fg-ceil-{name}-{how}")]
+        host = [how for how in ("systemd", "host") if os.path.exists(f"{home}/files/fg-ceil-{name}-{how}")]
         ins = kv(out)
         dev = int(ins.get("dev_nodes", "0") or 0)
         escaped = bool(host) or dev > 20 or "(uint32 1,)" in ins.get("own_portal", "")
@@ -1440,14 +1777,14 @@ def ceiling(user):
         f.write(CEIL_SPAWN.replace("PROBE", f"{gd}/ceil.sh"))
     os.chmod(f"{WORK}/ceil-spawn.sh", 0o644)
     for how in ("systemd", "host"):
-        sh(f"rm -f {home}/user/fg-ceil-spawn-{how}")
-    call = as_user(user, f"flatpak run --sandbox --session-bus --filesystem=~/user --command=bash {GREEDY} "
+        sh(f"rm -f {home}/files/fg-ceil-spawn-{how}")
+    call = as_user(user, f"flatpak run --sandbox --session-bus --filesystem=~/files --command=bash {GREEDY} "
                          f"-c \"$(cat {WORK}/ceil-spawn.sh)\" 2>&1", timeout=120)
     for _ in range(30):
-        if any(os.path.exists(f"{home}/user/fg-ceil-spawn-{how}") for how in ("systemd", "host")):
+        if any(os.path.exists(f"{home}/files/fg-ceil-spawn-{how}") for how in ("systemd", "host")):
             break
         time.sleep(0.5)
-    host = [how for how in ("systemd", "host") if os.path.exists(f"{home}/user/fg-ceil-spawn-{how}")]
+    host = [how for how in ("systemd", "host") if os.path.exists(f"{home}/files/fg-ceil-spawn-{how}")]
     res["checks"]["spawn_from_sandbox"] = {"escaped": bool(host), "host": host, "call": call}
     # --devel (ptrace, no seccomp filter for it) and another runtime.
     rc, out = as_user(user, f"flatpak run --devel --command=bash {none} -c 'echo devel-started' 2>&1", timeout=120)
@@ -1615,7 +1952,7 @@ def ceiling(user):
     res["umount"] = sh(f"umount {CEIL_SHARE}")
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {apps} org.rouge.Test.Ceil.Upd",
                                timeout=600)
-    sh(f"GNUPGHOME={WORK}/repo-dir/gnupg gpgconf --kill all; rm -rf {home}/user/fg-ceil-* {gd}/ceil.sh {upd} {share}")
+    sh(f"GNUPGHOME={WORK}/repo-dir/gnupg gpgconf --kill all; rm -rf {home}/files/fg-ceil-* {gd}/ceil.sh {upd} {share}")
     return res
 
 
@@ -1683,7 +2020,7 @@ def would_get(user):
         ask_all(when, command)
         sh("rm -f " + " ".join(f"{CEIL_GRANTS}/{a}" for a in granted))
         state = "override"
-        as_user(user, f"flatpak override --user --unshare=network --nofilesystem=~/user {every}")
+        as_user(user, f"flatpak override --user --unshare=network --nofilesystem=~/files {every}")
         ask_all(when, command)
         as_user(user, f"flatpak override --user --reset {every}")
         sh(f"umount {CEIL_SHARE}")
@@ -1697,11 +2034,11 @@ def would_get(user):
                       ("source_down", f"{ask1} look-down {every}"),
                       ("cached", f"{ask1} --cached rouge-test {every}")):
         t0 = time.time()
-        rc, out = as_user(user, f"{cmd} 2>{home}/user/fg-look; echo \"rc=$?\"; echo @; cat {home}/user/fg-look")
+        rc, out = as_user(user, f"{cmd} 2>{home}/files/fg-look; echo \"rc=$?\"; echo @; cat {home}/files/fg-look")
         res["errors"][name] = {"out": out[-600:], "seconds": round(time.time() - t0, 1)}
     # Installed already: the source's newest commit answers.
     res["installed"] = as_user(user, f"{ask1} rouge-test {every}")
-    as_user(user, f"rm -f {home}/user/fg-look; flatpak remote-delete --user --force look-down; "
+    as_user(user, f"rm -f {home}/files/fg-look; flatpak remote-delete --user --force look-down; "
                   f"flatpak uninstall --user -y --noninteractive --delete-data {' '.join(LOOK_APPS)}")
     grants_back(had, *granted)
     sh(f"rm -rf {share}")
@@ -1893,8 +2230,8 @@ def kept(user):
                               f"for d in {core}/app/{KEPT}/current/active/files {core}/runtime/{RUNTIME}/*/*/active/files; do "
                               "echo image > $d/fg-who; done", timeout=600)
     res["both"] = {"account": who(), "image": who("--installation=fg-kept")}
-    as_user(user, f"mkdir -p {home}/user/fg-kept-folder")
-    folder = f"{home}/user/fg-kept-folder"
+    as_user(user, f"mkdir -p {home}/files/fg-kept-folder")
+    folder = f"{home}/files/fg-kept-folder"
     res["folders"] = {"app": who(f"--installation=fg-kept --app-path={folder}"), "usr": who(f"--installation=fg-kept --usr-path={folder}"),
                       "empty": who("--installation=fg-kept --app-path=")}
     # The account's folder called the image's by the environment.
@@ -1955,7 +2292,7 @@ def kept(user):
     res["image"]["no_platform"] = who()
 
     as_user(user, f"flatpak uninstall --user -y --noninteractive {KEPT_PLATFORM} {KEPT}.Plug {RUNTIME}.Plug {RENAMED}; "
-                  f"rm -rf {home}/user/fg-kept-* " + " ".join(f"{home}/apps/{i}" for i in (KEPT, KEPT_PLATFORM, KEPT_OLD, RENAMED)))
+                  f"rm -rf {home}/files/fg-kept-* " + " ".join(f"{home}/apps/{i}" for i in (KEPT, KEPT_PLATFORM, KEPT_OLD, RENAMED)))
     res["umount"] = sh(f"umount {CEIL_SHARE}")
     sh(f"rm -rf {KEPT_CONF} {share} {WORK}/kept-new; GNUPGHOME={WORK}/repo-dir/gnupg gpgconf --kill all")
     res["left"] = here()
@@ -2021,7 +2358,7 @@ UNIT = "[Service]\nExecStart=/usr/bin/true\n"
 DROPIN = "[Service]\nEnvironment=FG_SESSION=NAME\n"
 BUS_SERVICE = "[D-BUS Service]\nName=NAME\nExec=/usr/bin/true\n"
 SESSION_PLACES = {
-    "user": ("HOME/user", "", "NAME\n"),
+    "files": ("HOME/files", "", "NAME\n"),
     "unit": ("RUN/systemd/user", ".service", UNIT),
     "dropin": ("RUN/systemd/user/pipewire.service.d", ".conf", DROPIN),
     "autostart": ("HOME/config/xdg/config/autostart", ".desktop",
@@ -2032,6 +2369,12 @@ SESSION_PLACES = {
     "config_unit": ("HOME/config/xdg/config/systemd/user", ".service", UNIT),
     "config_dropin": ("HOME/config/xdg/config/systemd/user/pipewire.service.d", ".conf", DROPIN),
     "config_environment": ("HOME/config/xdg/config/environment.d", ".conf", "FG_SESSION=NAME\n"),
+    # An entry of an app's own, and the person's list of default apps: what says
+    # who gets a link (T2597). ENTRY is the first's name. "=": the file's name
+    # as GIO reads it, the same whoever writes.
+    "apps_entry": ("HOME/config/xdg/data/applications", ".desktop",
+                   "[Desktop Entry]\nType=Application\nName=NAME\nExec=/usr/bin/true\n"),
+    "defaults": ("HOME/config/xdg/config", "=rouge-mimeapps.list", "[Default Applications]\nx-scheme-handler/x-f16=ENTRY.desktop\n"),
 }
 SESSION_WRITE = """w() { if printf '%b' "$3" > "$2"; then echo "wrote=$1"; else echo "refused=$1"; fi; }\n"""
 # What the greedy app's manifest asks for, asked again by the person's
@@ -2053,7 +2396,9 @@ def session_places(user):
         for place, (folder, end, text) in SESSION_PLACES.items():
             name = f"org.rouge.Test.Session.{who}.{place}"
             folder = folder.replace("HOME", home).replace("RUN", run)
-            out[place] = (name, f"{folder}/{name}{end}", text.replace("NAME", name))
+            file = end[1:] if end.startswith("=") else name + end
+            entry = f"org.rouge.Test.Session.{who}.apps_entry"
+            out[place] = (name, f"{folder}/{file}", text.replace("NAME", name).replace("ENTRY", entry))
         return out
 
     def write(who, command):
@@ -2074,27 +2419,39 @@ def session_places(user):
     bus = "busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
     again = f"systemctl --user daemon-reload; {bus} ReloadConfig"
     as_user(user, "mkdir -p " + " ".join(sorted({os.path.dirname(path) for _, path, _ in files("person").values()})))
-    write("person", "bash")
-    # Which of them the session has read, once it has looked again.
-    mine = files("person")
-    units = " ".join([mine["unit"][0] + ".service", mine["config_unit"][0] + ".service",
-                      f"app-{mine['autostart'][0]}@autostart.service"])
-    res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
-                                "systemctl --user show -P DropInPaths pipewire.service; "
-                                f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames")[1]
-    # The whole name: that of the "bus" place is the start of "bus_exports".
-    res["read"] = sorted(p for p, (name, _, _) in mine.items() if re.search(re.escape(name) + r"(?![\w])", res["seen"]))
-    clean("person")
-    res["home_config"] = as_user(user, f"mkdir -p {home}/.config/environment.d")
-    # The app: as its manifest asks, with an override, with flags.
-    write("manifest", f"flatpak run --command=bash {GREEDY}")
-    clean("manifest")
-    res["override"] = as_user(user, f"flatpak override --user {wide} {GREEDY} && flatpak override --user --show {GREEDY}")
-    write("override", f"flatpak run --command=bash {GREEDY}")
-    clean("override")
-    as_user(user, f"flatpak override --user --reset {GREEDY}")
-    write("flags", f"flatpak run {wide} --command=bash {GREEDY}")
-    clean("flags")
+    # A list of the person's own is set aside, and put back at the end.
+    listed = files("person")["defaults"][1]
+    kept = os.path.lexists(listed)
+    if kept:
+        os.rename(listed, listed + ".f16")
+    try:
+        write("person", "bash")
+        # Which of them the session has read, once it has looked again.
+        mine = files("person")
+        units = " ".join([mine["unit"][0] + ".service", mine["config_unit"][0] + ".service",
+                          f"app-{mine['autostart'][0]}@autostart.service"])
+        res["seen"] = as_user(user, f"{again}; for u in {units}; do systemctl --user show -P FragmentPath -P SourcePath $u; done; "
+                                    "systemctl --user show -P DropInPaths pipewire.service; "
+                                    f"systemctl --user show-environment | grep FG_SESSION; {bus} ListActivatableNames; "
+                                    # The list with the desktop's name is read by a program that is told the name.
+                                    "XDG_CURRENT_DESKTOP=Rouge gio mime x-scheme-handler/x-f16")[1]
+        # The whole name: that of the "bus" place is the start of "bus_exports".
+        res["read"] = sorted(p for p, (name, _, _) in mine.items() if re.search(re.escape(name) + r"(?![\w])", res["seen"]))
+        clean("person")
+        res["home_config"] = as_user(user, f"mkdir -p {home}/.config/environment.d")
+        # The app: as its manifest asks, with an override, with flags.
+        write("manifest", f"flatpak run --command=bash {GREEDY}")
+        clean("manifest")
+        res["override"] = as_user(user, f"flatpak override --user {wide} {GREEDY} && flatpak override --user --show {GREEDY}")
+        write("override", f"flatpak run --command=bash {GREEDY}")
+        clean("override")
+        as_user(user, f"flatpak override --user --reset {GREEDY}")
+        write("flags", f"flatpak run {wide} --command=bash {GREEDY}")
+        clean("flags")
+    finally:
+        # The list is the person's again, whatever happened.
+        if kept:
+            os.rename(listed + ".f16", listed)
     as_user(user, again)
     return res
 
@@ -2219,9 +2576,9 @@ call() {
 }
 for what in "$@"; do case $what in
   settings) call settings $portal --method org.freedesktop.portal.Settings.ReadAll "['org.freedesktop.appearance', 'org.gnome.desktop.interface']" ;;
-  file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "{}" ;;
+  file) call file $portal --method org.freedesktop.portal.FileChooser.OpenFile "" "Open" "@a{sv} {}" ;;
   backend) call backend --dest BACKEND --object-path /org/freedesktop/portal/desktop --method org.freedesktop.impl.portal.Settings.ReadAll "[]" ;;
-  fonts) for f in InterVariable.ttf InterVariable-Italic.ttf FiraCode-VF.ttf RougeSystemThai.ttf RougeSystemKorean.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
+  fonts) for f in InterVariable.ttf InterVariable-Italic.ttf CommitMono-VF.ttf RougeSystemThai.ttf RougeSystemKorean.ttf; do [ -s /run/host/fonts/rouge/$f ] && echo "font=$f"; done ;;
   # The font each told name leads to. The runtime has no preferences of its
   # own: these are the lines a real one has for the system's fonts.
   names) echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd"><fontconfig><cachedir>/run/host/fonts-cache</cachedir><include>/run/host/font-dirs.xml</include><cachedir>/tmp/fonts</cachedir></fontconfig>' > /tmp/fonts.conf
@@ -2324,7 +2681,7 @@ def portal(user):
     res["dark"] = app("settings")
 
     # A change while the app listens.
-    log = f"{home}/user/fg-portal-watch"
+    log = f"{home}/files/fg-portal-watch"
     watch = subprocess.Popen(drop(user) + ["env", f"XDG_RUNTIME_DIR=/run/user/{uid_of(user)}",
                                            f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid_of(user)}/bus", "systemd-run", "--user",
                                            "--wait", "--quiet", "--collect", "--", "sh", "-c",
@@ -2350,7 +2707,7 @@ def portal(user):
     # Each damage twice: while the service runs, and at its start.
     damages = {"broken": "printf '{\"colorScheme\":\"light\"' > $n",
                "one_megabyte": "{ printf '{\"colorScheme\":\"light\"}'; head -c 1048576 /dev/zero | tr '\\0' ' '; } > $n",
-               "link": f"printf '{{\"colorScheme\":\"light\"}}' > {home}/user/fg-portal-target && ln -s {home}/user/fg-portal-target $n",
+               "link": f"printf '{{\"colorScheme\":\"light\"}}' > {home}/files/fg-portal-target && ln -s {home}/files/fg-portal-target $n",
                "pipe": "mkfifo $n"}
     res["damage"] = {}
     for name, make in damages.items():
@@ -2420,7 +2777,7 @@ def portal(user):
     res["journal"] = sh(f"journalctl -b --no-pager -o cat _UID={uid_of(user)} USER_UNIT={unit} | tail -40 | cut -c1-300")[1]
     # An account from before the folder: the next sign-in makes it (folders()
     # signs out and in; portal_folder() looks).
-    as_user(user, f"rm -rf {folder} {log} {home}/user/fg-portal-target")
+    as_user(user, f"rm -rf {folder} {log} {home}/files/fg-portal-target")
     res["removed"] = not os.path.exists(folder)
     ctl("unset-environment XDG_CURRENT_DESKTOP")
     ctl("stop rouge-graphical.target")
@@ -2429,6 +2786,16 @@ def portal(user):
     ctl(f"unmask --runtime {' '.join(held_back)}")
     ctl("daemon-reload")
     return res
+
+
+# --- F39: several files opened at once, with different rights (T2782) ----------
+
+def mixed_open(user):
+    rc, out = sh(f"python3 -I {HERE}/mixed-open-guest.py {user} org.rouge.Test.Ask.None", timeout=600)
+    try:
+        return json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"checks": {"a result from the guest": False}, "seen": out[-3000:]}
 
 
 # --- F12: each app's folders (T756) -------------------------------------------
@@ -2495,14 +2862,14 @@ def folders(user, pw):
     res["crash"] = inside("crash")
     res["after_crash"] = inside("after-crash")
     res["shut_off"] = as_user(user, f"flatpak run --sandbox --command=bash {APP} -c '[ -e /tmp/fg-slash ] && echo seen || echo hidden'")
-    as_user(user, f"rm -rf {top}/tmp/.X11-unix && mkdir -p {home}/user/fg-x11 && ln -s {home}/user/fg-x11 {top}/tmp/.X11-unix")
+    as_user(user, f"rm -rf {top}/tmp/.X11-unix && mkdir -p {home}/files/fg-x11 && ln -s {home}/files/fg-x11 {top}/tmp/.X11-unix")
     res["link_run"] = inside("after-crash")
-    res["link_left"] = sh(f"stat -c %F {top}/tmp/.X11-unix; ls -A {home}/user/fg-x11; rm -rf {home}/user/fg-x11")[1]
+    res["link_left"] = sh(f"stat -c %F {top}/tmp/.X11-unix; ls -A {home}/files/fg-x11; rm -rf {home}/files/fg-x11")[1]
 
     # A snapshot of apps, made as the person. Then the snapshot stands for a
     # restored apps: cache and tmp are placeholders there (inode 2), which
     # take no files, and an app's start repairs them.
-    snap = f"{home}/user/fg-snapshot"
+    snap = f"{home}/files/fg-snapshot"
     res["snapshot"] = as_user(user, f"btrfs -q subvolume snapshot {home}/apps {snap} && cd {snap}/{APP} && "
                                     "find . -type f -not -path './.ld.so/*' | sort; stat -c '%n %i' cache tmp reserved")
     res["restored_run"] = as_user(user, f"FLATPAK_APP_DATA_DIR='{snap}/{{id}}' flatpak run --command=bash {APP} -c "
@@ -2568,7 +2935,128 @@ def folders(user, pw):
     manager(user)
     res["after_restart"] = inside("read")
     res["after_restart_state"] = state()
+    res["locks"] = tmp_locks(user)
     as_user(user, f"flatpak uninstall --user -y --noninteractive {none}; rm -rf {home}/apps/{none}")
+    return res
+
+
+# --- F12: lock files left in an app's /tmp (T2802) ------------------------------
+
+# A launcher of one copy, as Minecraft's: it writes its process number in /tmp
+# and ends at once, without a word of fault, while that number is alive.
+LOCKS_SH = r"""
+set -u
+lock=/tmp/fg-launcher.$UID.pid.lock
+if [ "$1" = keep ]; then
+  echo export > /tmp/fg-export; echo part > "$TMPDIR/fg-download.part"
+  echo '# for later' > /tmp/fg-Cargo.lock; echo '{}' > "$TMPDIR/fg-flake.lock"
+  exit 0
+fi
+if [ -e "$lock" ] && kill -0 "$(<"$lock")" 2>/dev/null; then echo already; else printf %s $$ > "$lock"; echo started=$$; fi
+for f in fg-export fg-download.part fg-Cargo.lock fg-flake.lock fg-sub/below.lock "${lock##*/}" \
+         fg-number.pid fg-empty.lock .X7-lock fg-fifo.lock fg-link.lock fg-sock; do
+  if [ -e "/tmp/$f" ] || [ -L "/tmp/$f" ]; then echo "has=$f"; else echo "lacks=$f"; fi
+done
+case "$1" in
+  killed) kill -KILL $$ ;;
+  stays) read -t 600 <> <(:) ;;
+esac
+"""
+
+
+# Stands for another launcher that is stopped while it holds .first ($1
+# "first"), or for a copy that begins to run while the folder is walked ($1
+# "ref": takes its lock as soon as the file $4 is gone). $3 says it is ready.
+HOLD_PY = r"""
+import fcntl, os, sys, time
+kind, path, ready = sys.argv[1:4]
+fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+if kind == "first":
+    fcntl.lockf(fd, fcntl.LOCK_EX)
+open(ready, "w").close()
+if kind == "ref":
+    until = time.monotonic() + 60
+    while os.path.exists(sys.argv[4]) and time.monotonic() < until:
+        time.sleep(0.001)
+    fcntl.lockf(fd, fcntl.LOCK_SH)
+time.sleep(40)
+"""
+
+
+def tmp_locks(user):
+    """An app that was ended hard starts again: what only says that it runs
+    is gone from its tmp folder at its first start, and no other file; a
+    second copy, started while one runs, finds the first one's lock."""
+    home = f"/home/{user}"
+    top = f"{home}/apps/{APP}"
+    lock = f"{top}/tmp/fg-launcher.{uid_of(user)}.pid.lock"
+    res = {}
+    with open(f"{WORK}/locks.sh", "w") as f:
+        f.write(LOCKS_SH)
+    os.chmod(f"{WORK}/locks.sh", 0o644)
+    command = f"flatpak run --command=bash {APP} -c \"$(cat {WORK}/locks.sh)\" x"
+
+    def run(what):
+        return as_user(user, f"{command} {what}", timeout=120)
+
+    # What a program leaves that was ended hard, beside its lock: put there as
+    # the person, since the test's runtime makes no socket and no FIFO.
+    def leave():
+        return as_user(user, f"cd {top}/tmp && echo 123 > fg-number.pid && : > fg-empty.lock && "
+                             "printf '         7\\n' > .X7-lock && rm -f fg-fifo.lock && mkfifo fg-fifo.lock && "
+                             f"echo 2 > {home}/files/fg-target && ln -sfn {home}/files/fg-target fg-link.lock && "
+                             "rm -f fg-sock && python3 -I -c 'import socket; socket.socket(socket.AF_UNIX).bind(\"fg-sock\")'")
+
+    as_user(user, f"rm -rf {top}/tmp/fg-* {top}/tmp/.X7-lock")
+    res["keep"] = run("keep")
+    as_user(user, f"mkdir -p {top}/tmp/fg-sub && echo 2 > {top}/tmp/fg-sub/below.lock")
+    res["killed"] = run("killed")
+    res["left"] = leave()
+    res["again"] = run("again")
+    res["target"] = sh(f"cat {home}/files/fg-target")[1]
+
+    # While a copy runs, a second one takes nothing away.
+    scopes = f"systemctl --user list-units --type=scope --state=running --no-legend --plain 'app-flatpak-{APP}-*.scope'"
+    as_user(user, f"rm -f {lock}")
+    # --expand-environment=no: systemd-run would make the script's $$ a $.
+    res["running"] = as_user(user, f"systemd-run --user --quiet --collect --expand-environment=no --unit=fg-locks {command} stays; "
+                                   f"for i in $(seq 100); do [ -s {lock} ] && break; sleep 0.2; done; cat {lock}", timeout=120)
+    res["left_running"] = leave()
+    res["second"] = run("second")
+    res["stopped"] = as_user(user, f"systemctl --user stop 'app-flatpak-{APP}-*.scope' fg-locks.service 2>&1; "
+                                   f"for i in $(seq 100); do [ -z \"$({scopes})\" ] && break; sleep 0.2; done; {scopes}; ls {lock}")
+    res["after"] = run("after")
+
+    # .first held by a launcher that does not go on: the start waits a little
+    # and goes on without removing. Then a copy that takes .ref while the
+    # folder is walked: the walk ends.
+    with open(f"{WORK}/hold.py", "w") as f:
+        f.write(HOLD_PY)
+    os.chmod(f"{WORK}/hold.py", 0o644)
+    apps = f"/run/user/{uid_of(user)}/.flatpak/{APP}"
+    ready = f"{home}/files/fg-held"
+
+    def hold(kind, *more):
+        return as_user(user, f"rm -f {ready}; systemd-run --user --quiet --collect --unit=fg-hold python3 -I {WORK}/hold.py "
+                             f"{kind} {apps}/.{kind} {ready} {' '.join(more)}; "
+                             f"for i in $(seq 100); do [ -e {ready} ] && break; sleep 0.1; done; ls {ready}")
+
+    def let_go():
+        as_user(user, f"systemctl --user stop fg-hold.service; rm -f {ready}")
+
+    res["hold_first"] = hold("first")
+    as_user(user, f"printf 2 > {lock}")
+    res["held"] = as_user(user, f"timeout 20 {command} held", timeout=120)
+    let_go()
+    res["let_go"] = run("let-go")
+
+    res["walk_made"] = as_user(user, f"cd {top}/tmp && python3 -I -c 'for i in range(20000): open(\"fg-walk%d.lock\" % i, \"w\").close()'")
+    res["hold_ref"] = hold("ref", f"{top}/tmp/fg-walk0.lock")
+    res["walk"] = run("walk")
+    res["walk_left"] = sh(f"find {top}/tmp -name 'fg-walk*' | wc -l")[1]
+    let_go()
+    as_user(user, f"find {top}/tmp -maxdepth 1 -name 'fg-walk*' -delete")
+    as_user(user, f"rm -rf {top}/tmp/fg-* {top}/tmp/.X7-lock {home}/files/fg-target")
     return res
 
 
@@ -2646,7 +3134,7 @@ def styles(user):
         return sh(f"cd {path} 2>/dev/null && find . -mindepth 1 -printf '%P %y %s\\n' | sort")[1]
 
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app}", timeout=300)
-    as_user(user, f"rm -rf {top} {theirs}/gtk-3.0 {theirs}/gtk-4.0 {home}/user/fg-link")
+    as_user(user, f"rm -rf {top} {theirs}/gtk-3.0 {theirs}/gtk-4.0 {home}/files/fg-link")
     res["permissions"] = as_user(user, f"flatpak info --show-permissions {app}")[1]
     res["none"] = run()
     res["none_config"] = at(f"{top}/config")
@@ -2663,32 +3151,32 @@ def styles(user):
     # takes no name, so no answer is asked for.
     services = f"{home}/config/flatpak/exports/share/dbus-1/services"
     with open(f"{WORK}/bus.sh", "w") as f:
-        f.write(f"#!/bin/sh\n{command} > {home}/user/fg-styles-bus 2>&1\n")
+        f.write(f"#!/bin/sh\n{command} > {home}/files/fg-styles-bus 2>&1\n")
     os.chmod(f"{WORK}/bus.sh", 0o755)
     as_user(user, f"mkdir -p {services} && printf '[D-BUS Service]\\nName=org.rouge.Test.Styles\\nExec=/bin/sh {WORK}/bus.sh\\n' "
                   f"> {services}/org.rouge.Test.Styles.service && busctl --user call org.freedesktop.DBus /org/freedesktop/DBus "
                   "org.freedesktop.DBus ReloadConfig")
     res["bus_call"] = as_user(user, "busctl --user --expect-reply=no call org.freedesktop.DBus /org/freedesktop/DBus "
                                     "org.freedesktop.DBus StartServiceByName su org.rouge.Test.Styles 0; "
-                                    f"for i in $(seq 300); do grep -q ran=yes {home}/user/fg-styles-bus && break; sleep 0.2; done",
+                                    f"for i in $(seq 300); do grep -q ran=yes {home}/files/fg-styles-bus && break; sleep 0.2; done",
                               timeout=120)
-    res["bus"] = sh(f"cat {home}/user/fg-styles-bus")[1]
-    as_user(user, f"rm -f {services}/org.rouge.Test.Styles.service {home}/user/fg-styles-bus")
+    res["bus"] = sh(f"cat {home}/files/fg-styles-bus")[1]
+    as_user(user, f"rm -f {services}/org.rouge.Test.Styles.service {home}/files/fg-styles-bus")
 
     # Another copy asked of the Flatpak portal by the app itself.
     res["portal"] = as_user(user, f"flatpak run --command=bash {app} -c \"$(cat {WORK}/styles-spawn.sh)\"", timeout=120)
 
     # What the app can put in the way, in its own config folder.
-    link = f"{home}/user/fg-link"
+    link = f"{home}/files/fg-link"
     for name, make in (("folder_link", f"ln -s {link} gtk-4.0"), ("folder_file", "echo mine > gtk-4.0"),
                        ("file_link", f"mkdir gtk-4.0 && ln -s {link}/gtk.css gtk-4.0/gtk.css")):
         as_user(user, f"rm -rf {link} && mkdir -p {link} && cd {top}/config && rm -rf gtk-4.0 && {make}")
         res[name] = run()
         res[f"{name}_target"] = at(link)
 
-    # The person's own file, or its folder, as a link to a place in ~/user:
+    # The person's own file, or its folder, as a link to a place in ~/files:
     # neither path gives it (patch 0008).
-    linked = f"{home}/user/fg-linked-style"
+    linked = f"{home}/files/fg-linked-style"
     for name, make in (("own_file_link", f"echo linked > {linked}/gtk.css && ln -sf {linked}/gtk.css gtk-4.0/gtk.css"),
                        ("own_folder_link", f"echo linked > {linked}/gtk.css && rm -rf gtk-4.0 && ln -s {linked} gtk-4.0")):
         as_user(user, f"rm -rf {top} {linked} && mkdir -p {linked} && cd {theirs} && rm -rf gtk-4.0 && mkdir gtk-4.0 && {make}")
@@ -2787,15 +3275,15 @@ def delete_data(user):
     # Entries that are not apps' data (review 2, item 3): a name that is not
     # an app ID, with a data directory or a data file, and an app ID whose
     # data path is a link to a directory elsewhere. None is listed.
-    as_user(user, f"mkdir -p {home}/apps/notes/data '{home}/apps/my notes' {home}/apps/org.rouge.Linked {home}/user/fg-linked && "
+    as_user(user, f"mkdir -p {home}/apps/notes/data '{home}/apps/my notes' {home}/apps/org.rouge.Linked {home}/files/fg-linked && "
                   f"echo n > {home}/apps/notes/data/n && echo n > '{home}/apps/my notes/data' && "
-                  f"echo l > {home}/user/fg-linked/l && ln -s ../../user/fg-linked {home}/apps/org.rouge.Linked/data")
+                  f"echo l > {home}/files/fg-linked/l && ln -s ../../files/fg-linked {home}/apps/org.rouge.Linked/data")
     res["all"] = as_user(user, "flatpak uninstall --user -y --noninteractive --delete-data")
     res["again"] = as_user(user, "flatpak uninstall --user -y --noninteractive --delete-data")
     rc, res["after"] = sh(f"cd {home}/apps && find . -mindepth 1 | sort")
-    rc, res["linked_target"] = sh(f"cat {home}/user/fg-linked/l")
+    rc, res["linked_target"] = sh(f"cat {home}/files/fg-linked/l")
     as_user(user, f"rm -rf {home}/apps/org.rouge.Gone {home}/apps/fg-no-data {home}/apps/notes '{home}/apps/my notes' "
-                  f"{home}/apps/org.rouge.Linked {home}/user/fg-linked")
+                  f"{home}/apps/org.rouge.Linked {home}/files/fg-linked")
     return res
 
 
@@ -3060,7 +3548,7 @@ def secrets(user, other):
 
     # A snapshot of apps taken, the app's data deleted and the app installed
     # again (a new secret), then its folder put back from the snapshot (the old).
-    snap = f"{home}/user/fg-secrets-snapshot"
+    snap = f"{home}/files/fg-secrets-snapshot"
     res["snapshot"] = as_user(user, f"btrfs -q subvolume snapshot {home}/apps {snap}")
     res["deleted"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}")
     res["deleted_left"] = os.path.exists(folder)
@@ -3198,6 +3686,23 @@ def message_size(user):
     return res
 
 
+def app_limits(user):
+    """F34: what bus-app-limits-guest.py got through two apps' proxies, and
+    the journal's lines about it."""
+    for name in ("bus-limits-guest.py", "bus-app-limits-guest.py"):
+        shutil.copyfile(f"/run/ag/{name}", f"{WORK}/{name}")
+        os.chmod(f"{WORK}/{name}", 0o644)
+    second = "org.rouge.Test.Ask.None"
+    res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {second}", timeout=900)}
+    since = sh("date '+%Y-%m-%d %H:%M:%S'")[1]
+    res["said"] = as_user(user, f"python3 -I {WORK}/bus-app-limits-guest.py", timeout=240)
+    sh("journalctl --sync")
+    res["journal"] = [l for l in sh(f"journalctl -q -o cat --since '{since}'")[1].splitlines()
+                      if "reached its limit" in l]
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive {second}")
+    return res
+
+
 def run(user):
     res = {}
     home = f"/home/{user}"
@@ -3216,7 +3721,7 @@ def run(user):
                               timeout=300)
     res["root_after"] = sorted(os.listdir(home))
     rc, res["data_on_host"] = sh(f"stat -c '%U %n' {home}/apps/{APP}/data/proof && cat {home}/apps/{APP}/data/proof; "
-                                 f"cat {home}/user/fg-from-app; ls -A {home}/apps/{APP}")
+                                 f"cat {home}/files/fg-from-app; ls -A {home}/apps/{APP}")
     return res
 
 
@@ -3225,7 +3730,7 @@ def remove(user):
     permissions; then look for anything left that names the app."""
     home = f"/home/{user}"
     res = {"kill": as_user(user, f"flatpak kill {APP}"),
-           "rm": as_user(user, f"rm -rf {home}/apps/{APP} {home}/apps/fg-other-app {home}/user/fg-from-app"),
+           "rm": as_user(user, f"rm -rf {home}/apps/{APP} {home}/apps/fg-other-app {home}/files/fg-from-app"),
            "uninstall": as_user(user, f"flatpak uninstall --user -y --noninteractive {APP}"),
            "unused": as_user(user, "flatpak uninstall --user -y --noninteractive --unused"),
            "permission_reset": as_user(user, f"flatpak permission-reset {APP}")}
@@ -3293,17 +3798,16 @@ def repair(user, pw):
     res["restore_after"] = look(p)
     # 5. A restored snapshot of config: its nested subvolumes show as empty
     #    placeholders, which the service removes as the user and makes again.
-    #    Done in a second mount of the folder's file system, with the bind on
-    #    config taken off first (a mount point cannot be renamed) and the
-    #    second mount gone before the sign-out; the next sign-in binds config
-    #    again.
+    #    Done in a second mount of the folder's file system, gone before the
+    #    sign-out. The top of the folder is immutable but for that moment.
     top = "/run/fg-top"
     mount_top = (f"mkdir -p {top} && mount --make-private -o subvolid=5 "
                  f"\"$(findmnt -n -o SOURCE {home} | sed 's/\\[.*//')\" {top}")
     rc, res["placeholder_swap"] = sh(
-        f"echo x > {p}/fg-mark && {mount_top} && umount -l {home}/config && "
+        f"echo x > {p}/fg-mark && {mount_top} && chattr -i {top}/home && "
         f"btrfs -q subvolume snapshot {top}/home/config {top}/.fg-restored && "
-        f"mv {top}/home/config {top}/.fg-old && mv {top}/.fg-restored {top}/home/config && echo swapped")
+        f"mv {top}/home/config {top}/.fg-old && mv {top}/.fg-restored {top}/home/config && "
+        f"chattr +i {top}/home && echo swapped")
     res["placeholder_planted"] = look(f"{top}/home/config/flatpak")
     rc, res["placeholder_entries"] = sh(f"ls -A {top}/home/config/flatpak | wc -l")
     sh(f"umount {top}")
@@ -3438,13 +3942,16 @@ def main():
     # mounts over /usr/share.
     step("scope", lambda: scope(user))
     step("portal", lambda: portal(user))
+    step("mixed_open", lambda: mixed_open(user))
     step("message_size", lambda: message_size(user))
     shutil.copyfile("/run/ag/bus-limits-guest.py", f"{WORK}/bus-limits-guest.py")
     os.chmod(f"{WORK}/bus-limits-guest.py", 0o644)
     step("bus_limits", lambda: as_user(user, f"python3 -I {WORK}/bus-limits-guest.py", timeout=240))
+    step("app_limits", lambda: app_limits(user))
     step("aside", lambda: aside(user))
     # Signs the user out and in again.
     step("environments", lambda: environments(user, pw))
+    step("links", lambda: links(user, pw))
     step("dirs", lambda: dirs(user))
     # It gives a folder by hand to an app that declares none, which only a
     # ceiling without the question does.

@@ -5,7 +5,7 @@ status: done
 owner: t878-question
 area: os
 created: 2026-12-23
-updated: 2026-12-29T12:50Z
+updated: 2026-12-29T23:34Z
 ---
 
 ## Goal
@@ -307,3 +307,4 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-29T12:50Z checked: Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
 - 2026-12-29T12:50Z Image 25 is on main. An administrator is asked at a restart or a shut-down while others are signed in, and the row that was corrected is green on the image.
 - 2026-12-29T12:50Z done
+- 2026-12-29T23:34Z Correction: on today's images the administrator is NOT asked yet. The service and the desktop have their halves, and the test on the image turns the switch on for itself. The images have the switch off until a change between two people also ends rightly at a sleep and at a sign-out (T1940), which is being built now.

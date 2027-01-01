@@ -3,15 +3,17 @@
 builds a source's catalogue from, files/share/app-info (task T669;
 os/docs/app-delivery.md).
 
-    app-catalogue icons APP ID                      at build time
+    app-catalogue pack APP ID                       at build time
     app-catalogue entry APP ID VERSION DATE OUT     at publishing
     app-catalogue released ENTRY                    prints "VERSION DATE"
 
 APP is a folder laid out as a Flatpak is made from one (`export/`, `files/`).
-icons draws the app's SVG icon into the PNGs of 64 and 128 pixels, with
-rsvg-convert. entry writes the compressed catalogue entry to OUT, from the
-app's metainfo and the release given to it; it draws nothing. Both check the
-SVG first. The same input gives the same bytes.
+pack draws the app's SVG icon into the PNGs of 64 and 128 pixels, with
+rsvg-convert, and writes the compressed catalogue entry into APP, from the
+app's metainfo, with no release: Flatpak takes an installed app's name from
+it, in the image's own installation too. entry writes the same entry with the
+release given to it to OUT, and draws nothing. Both check the SVG first. The
+same input gives the same bytes.
 
 Everything read here may be another author's: a plain sentence and status 1
 is the answer to anything that is not as it should be.
@@ -28,6 +30,7 @@ from xml.parsers import expat
 
 SIZES = (64, 128)
 ICONS = "files/share/app-info/icons/flatpak"
+ENTRIES = "files/share/app-info/xmls"
 
 
 class Refused(Exception):
@@ -116,6 +119,12 @@ def icons(app, app_id):
             check_png(f.read(), size)
 
 
+def pack(app, app_id):
+    icons(app, app_id)
+    os.makedirs(os.path.join(app, ENTRIES), exist_ok=True)
+    write(app, app_id, None, os.path.join(app, ENTRIES, f"{app_id}.xml.gz"))
+
+
 def entry(app, app_id, version, date, out):
     if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+~_-]*", version):
         raise Refused(f"is given the version '{version}', which is not one")
@@ -124,6 +133,10 @@ def entry(app, app_id, version, date, out):
             raise ValueError
     except ValueError:
         raise Refused(f"is given the date '{date}', which is not a day as YYYY-MM-DD") from None
+    write(app, app_id, (version, date), out)
+
+
+def write(app, app_id, release, out):
     drawing(app, app_id)
     for size in SIZES:
         check_png(read(app, f"{ICONS}/{size}x{size}/{app_id}.png", f"icon of {size} pixels"), size)
@@ -142,7 +155,8 @@ def entry(app, app_id, version, date, out):
         component.remove(e)
     for size in SIZES:
         ET.SubElement(component, "icon", type="cached", width=str(size), height=str(size)).text = f"{app_id}.png"
-    ET.SubElement(ET.SubElement(component, "releases"), "release", version=version, date=date)
+    if release:
+        ET.SubElement(ET.SubElement(component, "releases"), "release", version=release[0], date=release[1])
     components = ET.Element("components", version="1.0", origin="flatpak")
     components.append(component)
     xml = ET.tostring(components, encoding="UTF-8", xml_declaration=True)
@@ -157,10 +171,10 @@ def released(path):
 
 
 def main(argv):
-    commands = {"icons": (icons, 2), "entry": (entry, 5), "released": (released, 1)}
+    commands = {"pack": (pack, 2), "entry": (entry, 5), "released": (released, 1)}
     command, count = commands.get(argv[0] if argv else "", (None, None))
     if len(argv) - 1 != count:
-        print("usage: app-catalogue icons APP ID | entry APP ID VERSION DATE OUT | released ENTRY", file=sys.stderr)
+        print("usage: app-catalogue pack APP ID | entry APP ID VERSION DATE OUT | released ENTRY", file=sys.stderr)
         return 2
     try:
         command(*argv[1:])

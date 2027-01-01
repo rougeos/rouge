@@ -1,13 +1,14 @@
 ---
 id: T1663
-title: Web: standalone product sub-site architecture (Cosmos and Apple ecosystem support)
+title: Product pages for Cosmos and Apple ecosystem support
 status: in-progress
 owner: branding-coordinator
 area: branding
 created: 2026-12-26
-updated: 2026-12-29T03:41Z
+updated: 2026-12-31T06:57Z
 waiting: the owner
 preview: web branding/t1663-cosmos-directions: /cosmos
+priority: high
 ---
 
 ## Goal
@@ -75,6 +76,71 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
 - 2026-12-28T11:37Z agent, iteration 5: All five Cosmos designs now fit side by side. Each starts with a different way to use the browser.
   - Choose Compare two to enlarge a pair, or open one to use it. Try moving the tabs in A and searching them in C. The browser scenes use sample pages.
   - your turn: Which opening makes you want to try Cosmos? A letter and the detail worth keeping are enough.
+- 2026-12-30T02:14Z owner: It's good to see more options.
+  - A, C, and D could maybe work.
+  - But the problem remains the content: the two tab layouts are one cool feature, not the headline. There's no mention of performance. The AI features are poorly explain. Work with a Fable agent to really nail the content first and get me to review that. Then we can see how to adapt it.
+- 2026-12-30T02:14Z agent, state: seen
+- 2026-12-30T02:14Z agent, state: I’ll keep A, C and D available and leave the preview alone. Fable and I will work on the copy first, including what makes Cosmos fast, what an AI assistant can do with the tabs you choose, and where the layout options belong.
+- 2026-12-30T02:19Z agent: Do you approve this story and section order for Cosmos before we adapt it to A, C or D?
+  - Fable and I wrote this as preview copy. The design options are unchanged. The Favorite behavior is an experiment and the AI exchange is an example of the planned Agents integration.
+  - Cosmos. A browser that keeps up with you.
+  - You open your browser to plan a weekend away. Thirty tabs later, you’ve got a whole island to explore. Cosmos is a new desktop browser built to stay quick as you go and help you find your way back.
+  - Built for Friday afternoon.
+  - A quick start on Monday is easy to appreciate. By Friday, what matters is how fast you can switch pages and start typing with a week’s worth of tabs open.
+  - Cosmos uses your graphics chip to draw its controls and Chromium to display websites. Our goal is a quick launch, smooth scrolling and low memory use, even when your tabs run into the hundreds.
+  - Back in a word.
+  - Which page had that walk along the cliffs? Type “lighthouse” in the command palette and jump straight to the open trail guide.
+  - Bookmarks with a memory.
+  - Try this in the preview. Save the island guide’s homepage as a Favorite. Follow a link to the lighthouse walk, then switch to the ferry timetable. Click the Favorite and you’re back at the walk. Close that tab and the same Favorite opens the homepage again.
+  - Two tabs. One question.
+  - Planned for a later release with the Agents app.
+  - Choose the trail guide and the ferry timetable. Give your AI assistant permission to read both, then ask, “If we start walking at ten, do we have time for lunch before the last ferry?”
+  - “The guide says it’s a five-hour walk to the pier. Check-in for the last ferry closes at 4:30 pm. That leaves you an hour and a half for lunch and stops.”
+  - You can see which tabs the assistant is reading, stop it at any time and check the answer against both pages. Pack the picnic.
+  - Make it yours.
+  - Keep tabs up top or put them in the sidebar. Pair either with an address bar or a keyboard command palette. Swipe the sidebar to switch from your work profile to your personal one. There’s your weekend.
+  - Cosmos is in development. Explore the browser with sample pages. There’s no public download yet.
+- 2026-12-30T03:09Z owner: This is waxing too poetic. I want to keep it more factual.
+- 2026-12-30T03:09Z agent, state: seen
+- 2026-12-30T03:10Z agent, state: I’ll drop the travel story and rewrite the copy around what Cosmos does. I’ll keep performance targets and planned AI features clearly identified.
+- 2026-12-30T03:11Z agent: Does this more factual wording work for the Cosmos page? I’ll keep A, C and D unchanged until you approve the copy.
+  - Cosmos
+  - A desktop browser designed for speed. Search open tabs by title, pick up where you left off with a bookmark and keep work and personal browsing in separate profiles.
+  - Performance
+  - Cosmos uses Chromium to display websites and a native interface for tabs, menus and search. We’re targeting fast startup, low memory use and responsive tab switching even with hundreds of tabs open.
+  - Tab search and bookmarks
+  - Type part of a page title in the command palette to switch to its tab.
+  - In the preview, a Favorite is a bookmark linked to an open tab. Save a store’s homepage, then open a product in that tab. Click the Favorite to return to the product. Once you close the tab, the Favorite opens the homepage again.
+  - Compare pages with AI · Planned
+  - Select two laptop listings and ask, “Which is lighter, and by how much?”
+  - “The 13-inch model weighs 1.2 kg and the 15-inch model weighs 1.5 kg. The 13-inch model is 300 g lighter.”
+  - With the planned Agents integration, you choose which tabs the assistant can read, see which ones it’s using and stop it at any time.
+  - Layout and profiles
+  - Put tabs across the top or in the sidebar. Use an address bar or a command palette with either layout. In sidebar mode, swipe to switch profiles.
+  - Cosmos is in development. The preview uses sample pages. There’s no public download yet.
+- 2026-12-31T00:26Z agent: Also combined from T1665 (Audience landing pages) so you can settle /cosmos copy and the Wave 1 page lineup together:
+  - Recommended Wave 1 lineup: /cosmos, /for/developers, /for/apple-fans, /for/windows-switchers, /for/families.
+  - Recommended Wave 2 (staged behind backing features): /for/old-hardware, /for/sovereign, /for/creators.
+  - Questions from T1665: (a) Do you approve this Wave 1 vs Wave 2 split? (b) Any segment to move up, cut, or rename? (Preview branch branding/t1665-audience-v2 remains intact for landing after sign-off.)
+- 2026-12-31T00:28Z agent: The list in the previous message came from an earlier proposal. You already approved the first group of pages in T1665 and added organizations and schools. That choice stands.
+  - Only the revised Cosmos wording above needs your feedback here. We’ll review the audience page designs separately.
+- 2026-12-31T06:57Z agent: Do you approve the wording below for the Cosmos browser page, or which lines would you change?
+  - Open Preview still shows the earlier designs. This review covers the text only. Once you approve it, I’ll fit it to the page designs you shortlisted.
+  - The speed targets are goals. We haven’t measured the browser’s performance yet.
+  - Cosmos
+  - A desktop browser designed for speed. Search open tabs by title, pick up where you left off with a bookmark and keep work and personal browsing in separate profiles.
+  - Performance
+  - Cosmos uses Chromium to display websites and a native interface for tabs, menus and search. We’re targeting fast startup, low memory use and responsive tab switching even with hundreds of tabs open.
+  - Tab search and bookmarks
+  - Type part of a page title in the command palette to switch to its tab.
+  - In the preview, a Favorite is a bookmark linked to an open tab. Save a store’s homepage, then open a product in that tab. Click the Favorite to return to the product. Once you close the tab, the Favorite opens the homepage again.
+  - Compare pages with AI · Planned
+  - Select two laptop listings and ask, “Which is lighter, and by how much?”
+  - “The 13-inch model weighs 1.2 kg and the 15-inch model weighs 1.5 kg. The 13-inch model is 300 g lighter.”
+  - With the planned Agents integration, you choose which tabs the assistant can read, see which ones it’s using and stop it at any time.
+  - Layout and profiles
+  - Put tabs across the top or in the sidebar. Use an address bar or a command palette with either layout. In sidebar mode, swipe to switch profiles.
+  - Cosmos is in development. The preview uses sample pages. There’s no public download yet.
 
 ## Done when
 
@@ -150,3 +216,16 @@ Each sub-site shares the Rouge visual family (surfaces, hairlines, Inter/Fira Co
 - 2026-12-29T03:41Z Owner, 2026-12-28
   - "Other references for web work: the ardia website (also for Cosmos work, if you want to message the apps agent)."
 - 2026-12-29T03:41Z Reviewed https://ardia.dev/ at desktop and phone widths. The opening illustration becomes the selected tab as the browser appears around it. A mark points to one other tab to try. For Cosmos, keep the same page visible as visitors switch between sidebar and top tabs. Sent the reference to Apps for T2058.
+- 2026-12-30T00:54Z priority: high
+- 2026-12-30T02:14Z Owner, 2026-12-29
+  - "It's good to see more options."
+  - "A, C, and D could maybe work."
+  - "But the problem remains the content: the two tab layouts are one cool feature, not the headline. There's no mention of performance. The AI features are poorly explain. Work with a Fable agent to really nail the content first and get me to review that. Then we can see how to adapt it."
+- 2026-12-30T02:16Z The T503 brief sets a target for startup, memory and responsiveness with 200 or more tabs. The T2054 timings measure the web engine in isolation. They cannot substantiate speed claims about Cosmos. I checked the command palette and experimental Favorites in the T2058 prototype and asked Apps about current evidence. Fable is drafting the page as a product preview.
+- 2026-12-30T02:18Z The copy review is with Fable. The draft will separate the speed of the controls from the time saved finding an open page, and show the question, source pages and answer together in the AI example. The existing A, C and D previews are untouched.
+- 2026-12-30T02:19Z Apps confirmed there is no browser benchmark yet. The draft follows Fable’s weekend walk and ferry example. A fresh reader flagged a headline that sounded like a measured result, the timing of Agents and what a swipe changes. I’ll make the speed target, planned integration and work and personal profiles explicit.
+- 2026-12-30T02:34Z T503 now shows navigation with the actual Chromium engine in a development window on Linux x86_64 and arm64. The trial used local pages. It establishes no speed or memory result. The copy remains with the owner and the previews are unchanged.
+- 2026-12-30T03:10Z Owner, 2026-12-29
+  - "This is waxing too poetic. I want to keep it more factual."
+- 2026-12-30T03:11Z Fable rewrote the draft in plain language. I kept its product comparison and shortened the performance section. After a fresh read, the draft now defines a Favorite as a bookmark and specifies that the profile swipe is for sidebar mode. The web preview is unchanged.
+- 2026-12-31T06:57Z reworded the title; it was: Web: standalone product sub-site architecture (Cosmos and Apple ecosystem support)

@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 
 use kit_core::surface::{Button, Caret, Cursor, Frame, FrameHandle, Input, Key, Layer, Lent, Mods, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize, WheelPhase};
 use kit_web::ViewOptions;
-use kit_web::engine::{ANSWER, Engine, Event, GRACE, IDLE, PageState, Standing, View};
-use kit_web::line::message::{Answer, Asks};
+use kit_web::engine::{ANSWER, Engine, Event, GRACE, IDLE, PageState, SILENCE, Standing, View};
+use kit_web::line::PROFILES;
+use kit_web::line::message::{Answer, Asks, Profile};
 
 /// Longer than anything here takes, so that a check that fails also ends.
 const LIMIT: Duration = Duration::from_secs(30);
@@ -300,6 +301,7 @@ fn a_page_loads_draws_and_takes_input() {
     let mut p = open(&engine, "");
     p.loaded();
     assert!(p.state.address == "stand-in:" && p.shown(|s| s.size) == (40, 30));
+    p.until("told of the first picture", |p| p.heard.iter().any(|event| matches!(event, Event::FirstPicture { .. })));
     assert!(matches!(p.heard[..], [Event::Visit { .. }, Event::FirstPicture { .. }]));
     p.wheel();
     p.press();
@@ -394,6 +396,57 @@ fn an_engine_that_is_gone_stops_its_pages_and_a_reload_brings_them_back() {
 
 /// Its list, its cursor and its caret, however it ends. The next page begins without them, and without its
 /// picture too when that one is of another address.
+/// What a page that did not get to an address says (`PageState::error`), over the line from a real process.
+#[test]
+fn a_failed_address_stays_until_another_document_is_there() {
+    let engine = engine();
+    let mut p = open(&engine, "");
+    let shown = |p: &Page| (p.state.address.clone(), p.state.error.as_ref().map(|e| e.address.clone()));
+    let at = |words: &str| format!("stand-in:{words}");
+    let failed = |of: &str| Some(format!("stand-in:{of}"));
+    p.until("the first document", |p| p.state.address == at("") && !p.state.is_loading);
+    assert!(p.state.error.is_none());
+
+    // Over a document, and after the loadings that follow.
+    p.view.go(&at("refuses"));
+    p.until("refused", |p| p.state.error.is_some() && !p.state.is_loading);
+    assert_eq!(shown(&p), (at(""), failed("refuses")));
+    assert!(p.state.can_go_back);
+
+    // Another view of the same engine page, and one that is hidden and shown, says the same.
+    p.view.show(false);
+    p.view.show(true);
+    assert_eq!(p.view.state().unwrap().error.unwrap().address, at("refuses"));
+
+    p.view.go(&at("shown"));
+    p.until("corrected", |p| p.state.address == at("shown") && !p.state.is_loading);
+    assert_eq!(shown(&p), (at("shown"), None));
+
+    p.view.go(&at("refuses,again"));
+    p.until("refused once more", |p| p.state.error.is_some() && !p.state.is_loading);
+    p.view.stop();
+    assert_eq!(p.view.state().unwrap().error.unwrap().address, at("refuses,again"), "stop");
+    p.view.back();
+    p.until("back", |p| p.state.error.is_none() && !p.state.is_loading);
+    assert_eq!(shown(&p), (at("shown"), None));
+
+    // One that another takes the place of on its way.
+    p.view.go(&at("refuses"));
+    p.view.go(&at("after"));
+    p.until("the later one", |p| p.state.address == at("after") && !p.state.is_loading);
+    assert_eq!(shown(&p), (at("after"), None));
+}
+
+/// A page that was opened at an address that is refused has no document: the asked address is both.
+#[test]
+fn a_first_address_that_is_refused_is_told() {
+    let engine = engine();
+    let mut p = open(&engine, "refuses");
+    p.until("refused", |p| p.state.error.is_some() && !p.state.is_loading);
+    assert_eq!(p.state.error.as_ref().unwrap().address, "stand-in:refuses");
+    assert_eq!(p.state.address, "stand-in:refuses");
+}
+
 #[test]
 fn what_a_page_had_open_goes_with_it() {
     let engine = engine();
@@ -524,6 +577,35 @@ fn an_engine_that_does_not_answer_is_said_to_and_holds_nothing_up() {
     assert!(p.pid() != pid && is_gone(pid));
     other.stands(Standing::Stopped, "the other was in the old one");
     engine.quit();
+}
+
+#[test]
+fn an_engine_that_never_answers_stops_and_each_page_can_reload() {
+    let engine = engine();
+    let mut page = open_in(&engine, "hangs,profile", "work");
+    let pid = page.loaded();
+    let start = Instant::now();
+    page.press();
+    page.stands(Standing::Silent, "held");
+    // A page that never got its first document must also be able to offer Reload.
+    let mut other = open_in(&engine, "profile", ":7");
+    other.stands(Standing::Silent, "opened meanwhile");
+    assert!(other.state.is_loading);
+    page.stands(Standing::Stopped, "no answer");
+    assert!(start.elapsed() >= SILENCE);
+    other.stands(Standing::Stopped, "the engine was shared");
+    assert!(!other.state.is_loading && other.state.address == "stand-in:profile");
+    gone_after(pid, GRACE, "no answer");
+    other.view.reload();
+    assert_eq!(told(&mut other), ":7");
+    assert_ne!(other.pid(), pid);
+    page.hear();
+    assert!(page.state.standing == Standing::Stopped, "only the requested page comes back");
+    page.view.reload();
+    assert_eq!(told(&mut page), "work");
+    assert_eq!(page.pid(), other.pid());
+    engine.quit();
+    gone_after(page.pid(), GRACE + Duration::from_secs(1), "quit after recovery");
 }
 
 #[test]
@@ -851,6 +933,73 @@ fn an_offer_that_nobody_can_answer_is_refused() {
     }
     drop((a, b));
     gone_after(pid, IDLE + Duration::from_secs(1), "an offer unheard");
+}
+
+fn open_in(engine: &Engine, words: &str, profile: &str) -> Page {
+    let (screen, news) = screen();
+    let options = ViewOptions { url: format!("stand-in:{words}"), profile: Profile::parse(profile).unwrap(), ..ViewOptions::default() };
+    let view = engine.open(screen.clone(), options, wake(&screen));
+    let state = view.state().unwrap();
+    Page { view, screen, news, state, states: 0, heard: vec![] }
+}
+
+/// The profile that the stand-in was told for the page.
+fn told(p: &mut Page) -> String {
+    p.until("its profile", |p| p.state.standing == Standing::Live && p.state.title.split(' ').nth(1).is_some_and(|w| w.parse::<u32>().is_err()));
+    p.state.title.split(' ').nth(1).unwrap().into()
+}
+
+#[test]
+fn a_page_keeps_its_profile() {
+    let engine = engine();
+    for profile in ["default", "work", ":0"] {
+        let mut p = open_in(&engine, "profile", profile);
+        assert_eq!(told(&mut p), profile);
+    }
+    engine.quit();
+}
+
+/// Also one that a page opened, and in the engine that comes after its own: a private page that went on in the
+/// default one would leave on the disk what was to leave nothing.
+#[test]
+fn a_page_that_a_page_opens_has_its_openers_profile() {
+    for profile in ["work", ":7"] {
+        let engine = engine();
+        let mut a = open_in(&engine, "opens", profile);
+        a.loaded();
+        a.press();
+        a.until("an offer", |a| a.offers().len() == 1);
+        let mut b = take(&engine, a.offers()[0]).unwrap();
+        b.view.go("stand-in:profile");
+        assert_eq!(told(&mut b), profile, "in the engine that offered it");
+        signal(b.pid(), libc::SIGKILL);
+        b.stands(Standing::Stopped, "killed");
+        b.view.reload();
+        b.until("back", |b| b.state.standing == Standing::Live && !b.state.is_loading);
+        assert_eq!(told(&mut b), profile, "in a new engine");
+        engine.quit();
+    }
+}
+
+#[test]
+fn there_is_an_end_to_profiles_that_are_open_at_once() {
+    let engine = engine();
+    let mut pages: Vec<Page> = (0..PROFILES).map(|n| open_in(&engine, "profile", &format!(":{n}"))).collect();
+    assert_eq!(told(&mut pages[PROFILES - 1]), format!(":{}", PROFILES - 1));
+    let refused = |p: &Page| p.heard.contains(&Event::LoadFailed { address: String::new(), reason: "too many profiles are open".into() });
+    let mut more = open_in(&engine, "profile", "work");
+    more.until("refused", refused);
+    assert!(more.state.standing == Standing::Stopped);
+    // One of a profile that is open already is no new one.
+    let mut beside = open_in(&engine, "profile", ":1");
+    assert_eq!(told(&mut beside), ":1");
+    // The last page of a profile makes room.
+    drop(pages.remove(0));
+    more.view.reload();
+    assert_eq!(told(&mut more), "work");
+    // All of it in one engine, which is still there.
+    assert_eq!(more.pid(), pages.last().unwrap().pid());
+    engine.quit();
 }
 
 /// An app for the check below, which starts this file's program again for it.

@@ -4,9 +4,15 @@ import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
-import { requireFilesVersion, writeFilesDb } from "./writeFilesDb.ts";
+import { FILES_DB_VERSION, requireFilesVersion, writeFilesDb } from "./writeFilesDb.ts";
 
 export type FilesView = "icons" | "list" | "columns";
+
+export interface SavedWindow {
+  readonly key: string;
+  readonly id: string;
+  readonly run: string | null;
+}
 
 export interface WindowState {
   readonly path: string;
@@ -59,12 +65,15 @@ export function visibleSelection(state: WindowState, visible: ReadonlyMap<string
 // quit. Only an explicit window close retires a key.
 export class FilesWindows {
   private readonly db: LiveDb;
+  private readonly run: string | null;
+  private readonly closed = new Set<string>();
   // Bound controllers include one preparing its first render, but no dormant rows.
   private mounted = 0;
   private readonly decoded = new Map<string, { row: WindowRow; state: WindowState }>();
 
-  constructor(db: LiveDb) {
+  constructor(db: LiveDb, run?: string) {
     this.db = db;
+    this.run = run ?? null;
     db.transaction(() => {
       const version = db.get<{ user_version: number }>("PRAGMA user_version")?.user_version;
       if (version === 0) {
@@ -142,6 +151,13 @@ export class FilesWindows {
           INSERT INTO last_active_window VALUES (1, NULL, 'list', 200);
           PRAGMA user_version = 7;
         `);
+      }
+      if (version !== undefined && version >= 0 && version <= 7) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN run_id TEXT;
+          ALTER TABLE open_windows ADD COLUMN is_closed INTEGER NOT NULL DEFAULT 0 CHECK (is_closed IN (0, 1));
+          PRAGMA user_version = 8;
+        `);
       } else {
         requireFilesVersion(version);
       }
@@ -155,11 +171,14 @@ export class FilesWindows {
   // Bind once at startup, outside a write transaction. Only an explicit key
   // restores an existing window. A fresh launch never borrows another key.
   open(
-    key = this.create(), observe?: ObserveSelection, folders?: Pick<FolderCache, "deferUntilReadable">,
+    key = this.create(), observe?: ObserveSelection, folders?: Pick<FolderCache, "deferUntilReadable" | "transfers">,
     onActivate?: () => void,
   ) {
     const id = this.placement(key);
-    if (id === undefined) throw new Error("Unknown Files window");
+    const owner = id === undefined ? undefined : this.restoreKeys([id])[0];
+    if (id === undefined || owner?.key !== key) {
+      throw new Error("Unknown Files window");
+    }
     const entry = this.db.entry(READ, [key], TABLES);
     const saved = () => {
       const row = this.db.current(entry)[0];
@@ -356,10 +375,13 @@ export class FilesWindows {
           if (submitting) throw Object.assign(new Error(), { code: "ESTALE" });
           submitting = true;
           try {
-            const apply = await prepared;
-            if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
-            const status = await apply(name);
-            return status === "confirmed" ? select(name) : status;
+            const write = async () => {
+              const apply = await prepared;
+              if (signal.aborted) throw Object.assign(new Error(), { code: "ESTALE" });
+              const status = await apply(name);
+              return status === "confirmed" ? select(name) : status;
+            };
+            return await (folders ? folders.transfers.runEdit(write) : write());
           } catch (error) {
             // A corrected name uses the original capture, never a new one.
             const code = (error as NodeJS.ErrnoException).code;
@@ -483,7 +505,7 @@ export class FilesWindows {
         listeners.clear();
         sidebarListeners.clear();
         if (reason === "closed") {
-          this.retire(key);
+          this.retire(key, "closed", owner);
         }
       },
     };
@@ -509,6 +531,43 @@ export class FilesWindows {
       .map(row => row.window_key);
   }
 
+  // The desktop forgets an app's windows at a Quit, so Files remembers which
+  // rows to bring back itself, front first. The table stands beside the
+  // versioned schema: an older Files passes over it and still opens the rows.
+  keepForQuit(key: string, position: number): void {
+    writeFilesDb(this.db, () => {
+      this.db.raw.exec(`CREATE TABLE IF NOT EXISTS quit_windows (
+        window_key TEXT PRIMARY KEY, position INTEGER NOT NULL) STRICT`);
+      this.db.run("INSERT OR REPLACE INTO quit_windows (window_key, position) VALUES (?, ?)",
+        [key, position], ["quit_windows"]);
+    });
+  }
+
+  // One reopening takes them all, as one desktop offer does. A later Quit
+  // keeps again whatever is still open or on its way. They join this run:
+  // the person's Quit closed them, whatever became of the run that kept them.
+  takeKept(): SavedWindow[] {
+    if (!this.db.get("SELECT 1 FROM sqlite_master WHERE name = 'quit_windows'")) return [];
+    const read = () => this.restoreKeys(this.db.raw.all<{ id: string }>(`
+      SELECT COALESCE(placement_id, window_key) AS id FROM quit_windows
+      JOIN open_windows USING (window_key) ORDER BY position, quit_windows.rowid
+    `).map(row => row.id));
+    try {
+      return writeFilesDb(this.db, () => {
+        if (this.run) {
+          this.db.run("UPDATE open_windows SET run_id = ? WHERE window_key IN (SELECT window_key FROM quit_windows)",
+            [this.run], TABLES);
+        }
+        const rows = read();
+        this.db.run("DELETE FROM quit_windows", [], ["quit_windows"]);
+        return rows;
+      });
+    } catch {
+      // They open all the same.
+      return read();
+    }
+  }
+
   // Until a placement is reused, it is the original window key, including
   // for rows saved by older versions. Writes always use the lifetime key.
   placement(key: string): string | undefined {
@@ -519,36 +578,71 @@ export class FilesWindows {
 
   // The desktop offers placements from front to back. A fresh row may
   // be using a closed window's place, so its own key need not be on the list.
-  restoreKeys(placements: readonly string[]) {
+  restoreKeys(placements: readonly string[]): SavedWindow[] {
     return Array.from(new Set(placements)).flatMap(id => {
-      const row = this.db.get<{ window_key: string }>(
-        "SELECT window_key FROM open_windows WHERE COALESCE(placement_id, window_key) = ?", [id],
+      const [row, other] = this.db.raw.all<{ key: string; run: string | null; isClosed: number }>(
+        `SELECT window_key AS key, run_id AS run, is_closed AS isClosed FROM open_windows
+         WHERE COALESCE(placement_id, window_key) = ? LIMIT 2`, [id],
       );
-      return row ? [{ id, key: row.window_key }] : [];
+      if (!row || other || row.isClosed || this.closed.has(row.key)) { return []; }
+      return [{ id, key: row.key, run: row.run }];
     });
+  }
+
+  matches({ id, key, run }: SavedWindow): boolean {
+    if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== FILES_DB_VERSION) {
+      return false;
+    }
+    const [saved] = this.restoreKeys([id]);
+    return saved?.key === key && saved.run === run;
+  }
+
+  // Check the offer again under the write lock. A delayed request cannot
+  // claim the next browser that reused the placement.
+  claim(saved: SavedWindow): SavedWindow | undefined {
+    if (saved.run === this.run) { return this.matches(saved) ? saved : undefined; }
+    if (!this.run) { return undefined; }
+    return writeFilesDb(this.db, () => {
+      if (!this.matches(saved)) { return undefined; }
+      const result = this.db.run("UPDATE open_windows SET run_id = ? WHERE window_key = ?",
+        [this.run, saved.key], TABLES);
+      if (!result.changes) { throw new Error("Unable to change the saved window owner"); }
+      return { ...saved, run: this.run };
+    });
+  }
+
+  // Even if deletion failed, keep this key out of late offers in this
+  // process. A smaller independent write may survive a restart too.
+  rememberClose({ id, key, run }: SavedWindow) {
+    this.closed.add(key);
+    this.write(`UPDATE open_windows SET is_closed = 1
+      WHERE window_key = ? AND COALESCE(placement_id, window_key) = ? AND run_id IS ?`, [key, id, run]);
   }
 
   // A restore may come later. Leave unrelated saved rows alone and
   // never take a placement already claimed by one of them.
-  nextPlacement(): string | undefined {
-    if (this.mounted) return undefined;
-    return this.db.get<{ placement_id: string }>(`
+  // A second window can finish loading first. Only the one that reserved
+  // the last closed place may still use it once a sibling has mounted.
+  nextPlacement(reserved?: string): string | undefined {
+    if (this.mounted && reserved === undefined) return undefined;
+    const id = this.db.get<{ placement_id: string }>(`
       SELECT placement_id FROM last_closed_window AS last
       WHERE NOT EXISTS (
         SELECT 1 FROM open_windows WHERE COALESCE(placement_id, window_key) = last.placement_id
       )
     `)?.placement_id;
+    return reserved === undefined || reserved === id ? id : undefined;
   }
 
-  create(path = "", key = randomUUID()): string {
+  create(path = "", key = randomUUID(), reservedPlacement?: string): string {
     validate(path, [], "ascending");
     // Check again under the write lock after any asynchronous folder read.
     writeFilesDb(this.db, () => this.db.run(`
-      INSERT INTO open_windows (window_key, path, selected, direction, placement_id, folder_view, sidebar_width)
-      SELECT ?, ?, '[]', 'ascending', ?,
+      INSERT INTO open_windows (window_key, path, selected, direction, placement_id, run_id, folder_view, sidebar_width)
+      SELECT ?, ?, '[]', 'ascending', ?, ?,
         COALESCE(active.folder_view, last.folder_view), COALESCE(active.sidebar_width, last.sidebar_width)
       FROM last_active_window AS last LEFT JOIN open_windows AS active USING (window_key)
-    `, [key, storedPath(path), this.nextPlacement() ?? null], TABLES));
+    `, [key, storedPath(path), this.nextPlacement(reservedPlacement) ?? null, this.run], TABLES));
     return key;
   }
 
@@ -599,8 +693,9 @@ export class FilesWindows {
     }
   }
 
-  retire(key: string, reason: "closed" | "failed" = "closed"): void {
+  retire(key: string, reason: "closed" | "failed" = "closed", expected?: SavedWindow): void {
     writeFilesDb(this.db, () => {
+      if (expected && (key !== expected.key || !this.matches(expected))) { return; }
       const id = this.placement(key);
       // While open the browser row is authoritative. Preserve just its two
       // choices on retirement, independently of which placement closes last.
@@ -612,6 +707,9 @@ export class FilesWindows {
         `, [key, key], ["last_active_window"]);
       }
       const deleted = this.db.run("DELETE FROM open_windows WHERE window_key = ?", [key], TABLES);
+      if (expected && !deleted.changes) {
+        throw new Error("Unable to remove the saved window");
+      }
       if (reason === "closed" && deleted.changes && id !== undefined) {
         this.db.run("INSERT OR REPLACE INTO last_closed_window (slot, placement_id) VALUES (1, ?)",
           [id], ["last_closed_window"]);

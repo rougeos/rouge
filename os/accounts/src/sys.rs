@@ -19,7 +19,6 @@ const SYS_MOUNT_SETATTR: libc::c_long = 442;
 const OPEN_TREE_CLONE: libc::c_uint = 1;
 const MOVE_MOUNT_F_EMPTY_PATH: libc::c_uint = 0x04;
 const MOVE_MOUNT_T_EMPTY_PATH: libc::c_uint = 0x40;
-pub const MOUNT_ATTR_RDONLY: u64 = 0x01;
 pub const MOUNT_ATTR_NOSUID: u64 = 0x02;
 pub const MOUNT_ATTR_NODEV: u64 = 0x04;
 
@@ -63,8 +62,8 @@ pub enum Beneath {
 }
 
 /// openat2 beneath `dir`: no symbolic link followed, nothing outside `dir`.
-pub fn open_beneath(dir: RawFd, name: &str, flags: libc::c_int, how: Beneath) -> std::io::Result<OwnedFd> {
-    let n = CString::new(name).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+pub fn open_beneath(dir: RawFd, name: impl AsRef<[u8]>, flags: libc::c_int, how: Beneath) -> std::io::Result<OwnedFd> {
+    let n = CString::new(name.as_ref()).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
     let mut resolve = RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS | RESOLVE_BENEATH;
     if let Beneath::SameMount = how {
         resolve |= RESOLVE_NO_XDEV;
@@ -72,6 +71,22 @@ pub fn open_beneath(dir: RawFd, name: &str, flags: libc::c_int, how: Beneath) ->
     let h = OpenHow { flags: (flags | libc::O_CLOEXEC | libc::O_NOFOLLOW) as u64, mode: 0, resolve };
     // SAFETY: openat2 with a valid path and an open_how of the size given.
     let r = unsafe { libc::syscall(SYS_OPENAT2, dir, n.as_ptr(), &h as *const OpenHow, std::mem::size_of::<OpenHow>()) };
+    if r < 0 {
+        return Err(last_err());
+    }
+    // SAFETY: a new descriptor that nothing else owns.
+    Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
+}
+
+/// A path opened without following a symbolic link in any part of it: O_PATH,
+/// so that nothing is opened of what is there (a last part that is a link gives
+/// the link).
+pub fn open_no_links(path: &std::path::Path) -> std::io::Result<OwnedFd> {
+    use std::os::unix::ffi::OsStrExt;
+    let p = CString::new(path.as_os_str().as_bytes()).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    let h = OpenHow { flags: (libc::O_PATH | libc::O_CLOEXEC | libc::O_NOFOLLOW) as u64, mode: 0, resolve: RESOLVE_NO_SYMLINKS };
+    // SAFETY: openat2 with a valid path and an open_how of the size given.
+    let r = unsafe { libc::syscall(SYS_OPENAT2, libc::AT_FDCWD, p.as_ptr(), &h as *const OpenHow, std::mem::size_of::<OpenHow>()) };
     if r < 0 {
         return Err(last_err());
     }
@@ -199,17 +214,9 @@ pub fn clone_tree(fd: RawFd) -> Res<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(r as RawFd) })
 }
 
-/// Set and clear mount attributes of the mount at `fd` (not recursive).
-pub fn set_attr(fd: RawFd, set: u64, clear: u64) -> Res<()> {
-    mount_setattr(fd, MountAttr { attr_set: set, attr_clr: clear, propagation: 0, userns_fd: 0 })
-}
-
-/// Take the mount at `fd` out of its peer group.
-pub fn set_private(fd: RawFd) -> Res<()> {
-    mount_setattr(fd, MountAttr { attr_set: 0, attr_clr: 0, propagation: libc::MS_PRIVATE, userns_fd: 0 })
-}
-
-fn mount_setattr(fd: RawFd, a: MountAttr) -> Res<()> {
+/// Set mount attributes of the mount at `fd` (not recursive).
+pub fn set_attr(fd: RawFd, set: u64) -> Res<()> {
+    let a = MountAttr { attr_set: set, attr_clr: 0, propagation: 0, userns_fd: 0 };
     let e = c("")?;
     // SAFETY: mount_setattr on a descriptor with an empty path.
     let r = unsafe {

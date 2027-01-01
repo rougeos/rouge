@@ -12,6 +12,7 @@ use crate::wire::{Ask, By, Call, Job, JobKind, JobStep, Or, Reason, Setting, Upd
 use crate::worker::{Said, Worker};
 use rouge_peer::state;
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
@@ -21,6 +22,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// How many jobs of callers may wait.
 const WAITING_MAX: usize = 20;
+/// How many of Software's may not have ended: the rest of the line is for the
+/// person's own programs, whatever it asks for.
+const SOFTWARE_MAX: usize = 10;
+/// The room that is left free on the account's disk when a job of Software's
+/// begins: one taken over does not fill it.
+const SOFTWARE_ROOM: u64 = 2 << 30;
+/// Software puts an update of the service's own aside once in this time: a
+/// person pressed the button, and one taken over does not hold it back for good.
+const ASIDE: Duration = Duration::from_secs(600);
 /// The files in the state folder.
 const JOBS: &str = "jobs";
 const UPDATES: &str = "updates";
@@ -54,11 +64,15 @@ struct Entry {
     waits_for: Option<String>,
     /// The `UpdateAll` that it is part of.
     parent: Option<String>,
+    /// Software asked for it, or for the whole that it is part of.
+    is_software: bool,
     /// Somebody cancelled it, and it has not ended yet.
     is_cancelled: bool,
     /// One of the service's own whose download ends for a job of the
     /// person's: it waits again.
     gives_way: bool,
+    /// When it was last put aside for a job of Software's.
+    aside: Option<Instant>,
     ended: Option<Instant>,
 }
 
@@ -163,19 +177,26 @@ impl Board {
         let find = |job: &str| self.entries.iter().find(|e| e.job == job);
         let Some(entry) = find(job) else { return false };
         let whole = entry.parent.as_deref().and_then(find);
-        let is_stopped = entry.is_cancelled || whole.is_some_and(|w| w.is_cancelled && w.by == entry.by);
+        let is_stopped = entry.is_cancelled || whole.is_some_and(|w| w.is_cancelled && w.by == entry.by && w.is_software == entry.is_software);
         !is_stopped && (entry.by == By::Person || self.updates == Ok(Updates::On))
     }
 
-    /// A job of the person's does not wait for a download of the service's
-    /// own, which can take hours. One that is being put in place goes on.
+    /// A job that a person waits for does not wait for a download of the
+    /// service's own, which can take hours. One that is being put in place goes
+    /// on. For Software's, the same update is put aside once in a while only.
     fn make_way(&mut self) {
-        if !self.entries.iter().any(|e| e.step == JobStep::Waiting && e.by == By::Person) {
+        let waits = |of_software| self.entries.iter().any(|e| e.step == JobStep::Waiting && e.by == By::Person && e.is_software == of_software);
+        let of_person = waits(false);
+        if !of_person && !waits(true) {
             return;
         }
-        let own = self.entries.iter_mut().find(|e| e.by == By::Itself && e.ask != Ask::All && e.is_pulling());
+        let may = |e: &Entry| of_person || e.aside.is_none_or(|when| when.elapsed() >= ASIDE);
+        let own = self.entries.iter_mut().find(|e| e.by == By::Itself && e.ask != Ask::All && e.is_pulling() && may(e));
         if let Some(own) = own {
             own.gives_way = true;
+            if !of_person {
+                own.aside = Some(Instant::now());
+            }
             self.end_pull();
         }
     }
@@ -226,6 +247,8 @@ pub struct Jobs {
     pub network: PathBuf,
     /// How long until a round or an update that was cut is tried again.
     pub pause: Duration,
+    /// The bytes that Software's jobs leave free.
+    pub room: u64,
 }
 
 type Held = BTreeMap<String, Vec<String>>;
@@ -249,7 +272,7 @@ impl Jobs {
                 Err("not-readable")
             }
         };
-        let cut = |j: SavedJob| Entry { job: j.job, ask: j.ask, source: j.source, by: j.by, step: failed(Reason::Interrupted), waits_for: None, parent: None, is_cancelled: false, gives_way: false, ended: Some(Instant::now()) };
+        let cut = |j: SavedJob| Entry { job: j.job, ask: j.ask, source: j.source, by: j.by, step: failed(Reason::Interrupted), waits_for: None, parent: None, is_software: false, is_cancelled: false, gives_way: false, aside: None, ended: Some(Instant::now()) };
         let is_unclean = saved.is_unclean || !saved.jobs.is_empty();
         let entries = saved.jobs.into_iter().map(cut).collect();
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -274,6 +297,7 @@ impl Jobs {
             supplies: "/sys/class/power_supply".into(),
             network: "/run/rouge/network/state.json".into(),
             pause: LOOK,
+            room: SOFTWARE_ROOM,
         }
     }
 
@@ -330,17 +354,19 @@ impl Jobs {
     // ---- the callers
 
     /// The job that does this already; or why there can be none now. One of
-    /// the service's own is the person's from the moment they ask for it too.
-    fn there(board: &mut Board, ask: &Ask, by: By) -> Result<Option<String>, Reason> {
+    /// the service's own, or of Software's, is the person's from the moment a
+    /// program of theirs asks for it too; Software takes over no job.
+    fn there(board: &mut Board, ask: &Ask, by: By, is_software: bool) -> Result<Option<String>, Reason> {
         // One of the service's own that has made its parts and left some out
         // is not all that the person asks for.
-        let leaves_out = by == By::Person && !board.held.is_empty();
+        let of_person = by == By::Person && !is_software;
+        let leaves_out = of_person && !board.held.is_empty();
         let is_short = |e: &Entry| leaves_out && e.ask == Ask::All && e.by == By::Itself && matches!(e.step, JobStep::Downloading { .. });
         let same = board.entries.iter().find(|e| e.is_active() && e.ask == *ask && !e.is_cancelled && !is_short(e)).map(|e| e.job.clone());
         if let Some(same) = same {
-            if by == By::Person {
+            if of_person {
                 let of_it = |e: &&mut Entry| e.job == same || e.parent.as_ref() == Some(&same);
-                board.entries.iter_mut().filter(of_it).for_each(|e| e.by = by);
+                board.entries.iter_mut().filter(of_it).for_each(|e| (e.by, e.is_software) = (by, false));
             }
             return Ok(Some(same));
         }
@@ -348,7 +374,8 @@ impl Jobs {
             return Err(Reason::Busy);
         }
         let waiting = board.entries.iter().filter(|e| e.step == JobStep::Waiting && e.parent.is_none()).count();
-        if waiting >= WAITING_MAX {
+        let of_software = board.entries.iter().filter(|e| e.is_active() && e.is_software && e.parent.is_none()).count();
+        if waiting >= WAITING_MAX || (is_software && of_software >= SOFTWARE_MAX) {
             return Err(Reason::Busy);
         }
         Ok(None)
@@ -357,14 +384,20 @@ impl Jobs {
     fn add(&self, board: &mut Board, ask: Ask, source: Option<String>, by: By, parent: Option<String>) -> String {
         board.given += 1;
         let job = format!("{}-{}", self.start, board.given);
-        board.entries.push(Entry { job: job.clone(), ask, source, by, step: JobStep::Waiting, waits_for: None, parent, is_cancelled: false, gives_way: false, ended: None });
+        let is_software = board.entries.iter().any(|e| Some(&e.job) == parent.as_ref() && e.is_software);
+        board.entries.push(Entry { job: job.clone(), ask, source, by, step: JobStep::Waiting, waits_for: None, parent, is_software, is_cancelled: false, gives_way: false, aside: None, ended: None });
         job
     }
 
     /// The job for a call: the one that is there, or a new one.
     pub fn ask(&self, ask: Ask, by: By) -> Result<String, Reason> {
+        self.ask_of(ask, by, false)
+    }
+
+    /// The same, and whether it is Software that asks.
+    pub fn ask_of(&self, ask: Ask, by: By, is_software: bool) -> Result<String, Reason> {
         let mut board = self.lock();
-        if let Some(job) = Self::there(&mut board, &ask, by)? {
+        if let Some(job) = Self::there(&mut board, &ask, by, is_software)? {
             board.make_way();
             self.save(&board);
             self.tell(board);
@@ -381,7 +414,7 @@ impl Jobs {
         };
         let mut board = self.lock();
         // Another caller may have been faster.
-        if let Some(job) = Self::there(&mut board, &ask, by)? {
+        if let Some(job) = Self::there(&mut board, &ask, by, is_software)? {
             board.make_way();
             self.save(&board);
             self.tell(board);
@@ -401,19 +434,36 @@ impl Jobs {
                 (made.source.clone(), JobStep::Done { changed: false, restart: false })
             }
         };
+        let line = said_of(&ask, source.as_deref());
         let job = self.add(&mut board, ask, source, by, None);
-        if let Some(entry) = board.entry(&job).filter(|_| step != JobStep::Waiting) {
-            entry.end(step);
+        if let Some(entry) = board.entry(&job) {
+            entry.is_software = is_software;
+            if step != JobStep::Waiting {
+                entry.end(step);
+            }
         }
+        // For the person to find: what was asked for, and by whom.
+        let who = match (by, is_software) {
+            (By::Itself, _) => "the service itself",
+            (_, true) => "Software",
+            _ => "a program of the person's",
+        };
+        rouge_peer::log!("rouge-apps: job {job}: {line}, asked by {who}");
         board.make_way();
         self.save(&board);
         self.tell(board);
         Ok(job)
     }
 
-    pub fn cancel(&self, job: &str) -> Result<(), Reason> {
+    /// Software cancels what Software asked for and nothing else: one taken
+    /// over does not hold back the service's own updates.
+    pub fn cancel(&self, job: &str, is_software: bool) -> Result<(), Reason> {
         let mut board = self.lock();
-        self.cut(&mut board, job, &|_| true)?;
+        if is_software && board.entry(job).is_some_and(|e| !e.is_software) {
+            return Err(Reason::NotAllowed);
+        }
+        // Not the parts that a program of the person's has asked for since.
+        self.cut(&mut board, job, &|e| !is_software || e.is_software)?;
         self.save(&board);
         self.tell(board);
         Ok(())
@@ -516,8 +566,10 @@ impl Jobs {
     pub fn next(&self) -> Option<(String, Ask)> {
         let mut board = self.lock();
         let next = loop {
-            // The service's own updates let the person's jobs go first.
-            if let Some(entry) = board.entries.iter_mut().filter(|e| e.step == JobStep::Waiting).min_by_key(|e| e.by == By::Itself) {
+            // The person's own programs go first, then Software, then the
+            // service's own updates.
+            let rank = |e: &&mut Entry| (e.by == By::Itself, e.is_software);
+            if let Some(entry) = board.entries.iter_mut().filter(|e| e.step == JobStep::Waiting).min_by_key(rank) {
                 entry.step = if matches!(entry.ask, Ask::Remove { .. }) { JobStep::Removing } else { JobStep::Preparing };
                 (entry.gives_way, entry.waits_for) = (false, None);
                 break Some((entry.job.clone(), entry.ask.clone()));
@@ -533,6 +585,7 @@ impl Jobs {
 
     fn run_all(&self) {
         self.after_a_cut();
+        self.keep_records();
         self.keep_answers();
         loop {
             let Some((job, ask)) = self.next() else {
@@ -552,6 +605,7 @@ impl Jobs {
                     _ => false,
                 };
                 let mut board = self.lock();
+                rouge_peer::log!("rouge-apps: job {job} ended: {end:?}");
                 let is_own = board.entry(&job).is_some_and(|e| e.by == By::Itself && !e.is_cancelled && !e.gives_way);
                 let parent = board.entry(&job).filter(|e| e.is_active()).and_then(|entry| {
                     let is_cut_short = matches!(end, JobStep::Failed { .. }) && entry.is_pulling();
@@ -640,7 +694,7 @@ impl Jobs {
     /// Whether the connection is paid for by what goes over it, in the words of
     /// os/services/network/com.rougeos.Network.varlink. Not known is no: else a
     /// network service that is not there would end all updates without a word.
-    fn is_metered(&self) -> bool {
+    pub fn is_metered(&self) -> bool {
         #[derive(Deserialize)]
         struct State {
             version: u64,
@@ -692,6 +746,15 @@ impl Jobs {
         self.lock().cut.is_some_and(|cut| cut.elapsed() < self.pause)
     }
 
+    /// The apps' records are made to say what is installed: those of apps that
+    /// were there before there were records, and a removal that was cut.
+    fn keep_records(&self) {
+        // Why it failed is in the journal.
+        if self.halves.ask(&Task::Records, &|_| {}, &|_| {}) == (Word::Recorded { is_removed: true }) {
+            self.errand(&Errand::Reload);
+        }
+    }
+
     /// An app can go without this service, by the `flatpak` command. What the
     /// person answered to one that is not there any more goes at the start.
     fn keep_answers(&self) {
@@ -719,6 +782,15 @@ impl Jobs {
             self.save(&board);
             board.pulled.clone().filter(|p| p.ask == *ask)
         };
+        // Whether there is not the room that Software's job has to leave, and
+        // `needs` more. A job that the person has joined is theirs.
+        let is_short = |needs: u64| {
+            let is_software = self.lock().entry(job).is_some_and(|e| e.is_software);
+            is_software && room_at(&self.worker.apps.account).is_none_or(|free| free < self.room.saturating_add(needs))
+        };
+        if is_short(0) {
+            return failed(Reason::NoRoom);
+        }
         if let Some(pulled) = pulled {
             let end = self.install(job, pulled);
             if !matches!(end, JobStep::Failed { .. }) {
@@ -737,7 +809,17 @@ impl Jobs {
             }
             self.tell(board);
         }
+        let is_full = Cell::new(false);
         let on_word = |word: &Word| {
+            let needs = match word {
+                Word::Needs(bytes) => Some(*bytes),
+                Word::Came(_) => Some(0),
+                _ => None,
+            };
+            if needs.is_some_and(is_short) {
+                is_full.set(true);
+                self.lock().end_pull();
+            }
             let mut board = self.lock();
             match (word, board.entry(job)) {
                 (Word::Came(percent), Some(entry)) => {
@@ -759,6 +841,10 @@ impl Jobs {
         };
         let word = self.halves.ask(&Task::Pull(ask.clone()), &on_word, &on_open);
         self.lock().pull = None;
+        // Ended as a cancel ends it, and what was fetched is cleaned as then.
+        if is_full.get() {
+            return failed(Reason::NoRoom);
+        }
         match word {
             Word::Pulled(parts) if parts.is_empty() => JobStep::Done { changed: false, restart: false },
             Word::Pulled(parts) if is_of(ask, &parts, &sources) => self.install(job, Pulled { ask: ask.clone(), parts, when: now() }),
@@ -1034,6 +1120,31 @@ impl Jobs {
         }
         true
     }
+}
+
+/// A job in the journal's words: its ids and source names are checked ones.
+fn said_of(ask: &Ask, source: Option<&str>) -> String {
+    let from = source.map(|s| format!(" from {s}")).unwrap_or_default();
+    match ask {
+        Ask::Install { id, .. } => format!("install {id}{from}"),
+        Ask::Update { id, .. } => format!("update {id}{from}"),
+        Ask::Remove { id, .. } => format!("remove {id}{from}"),
+        Ask::Shared => "update what apps share".into(),
+        Ask::All => "update all".into(),
+    }
+}
+
+/// The bytes free for the person on the disk of `folder`.
+fn room_at(folder: &std::path::Path) -> Option<u64> {
+    // Of the nearest folder above one that is not there yet.
+    let there = folder.ancestors().find(|f| f.exists())?;
+    let path = std::ffi::CString::new(there.as_os_str().as_encoded_bytes()).ok()?;
+    // SAFETY: a structure of numbers, which statvfs fills for a path.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a path that ends in zero and a structure that lives through the call.
+    let is_read = unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0;
+    #[allow(clippy::unnecessary_cast)]
+    is_read.then(|| (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
 }
 
 fn say_unread<T: Default>(name: &str, e: &dyn std::fmt::Display) -> T {

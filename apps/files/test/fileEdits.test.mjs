@@ -46,14 +46,16 @@ await build({
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
-          export { quit, setUnfinishedWork } from "@rouge-kit/react";
+          export { crashedRun, currentRun, forgetCrashedWindow, quit, setUnfinishedWork } from "@rouge-kit/react";
           export const host = {};
           export const onLaunch = () => () => {};
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const render = element => host.render(element);
           export const log = () => {};
           export const isWindowlessStart = () => false;
+          export const bringForward = () => true;
           export const Window = ({ children }) => children;
+          export const useViewSize = () => undefined;
           export const FileDialogs = () => null;
           export const Files = () => host.probe();
         `,
@@ -370,8 +372,18 @@ test("the real browser supplies Home edits on Linux only", async t => {
   assert.equal(frame.edits.canCreate, process.platform === "linux");
   if (process.platform !== "linux") return;
   folderWriter(t, session.cache);
+  const reports = [];
+  globalThis.__kitHost.request = text => {
+    const request = JSON.parse(text);
+    if (request.op === "unfinished") {
+      reports.push(request.summary);
+    }
+    return "true";
+  };
   await act(() => { assert.ok(frame.edits.beginCreate()); });
+  assert.deepEqual(reports, []);
   await act(() => frame.edits.confirm("Album"));
+  assert.deepEqual(reports, ["Saving 1 change", null]);
   assert.equal(frame.edits.problem, undefined);
   assert.ok((await stat(join(home, "Album"))).isDirectory());
   assert.equal(frame.byName.get("Album").kind, "directory");

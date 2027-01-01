@@ -25,8 +25,10 @@ icons).", and "subagents can update the task directly as they make iterations."
 **1. The design, with the owner.** The agent works on its branch in its own worktree and shows the
 work in the focused canvas, a window the owner opens from the task. Each save shows in about a
 second; nothing is pushed, run or landed to show a change. Between saves the agent checks only what
-keeps the window useful: the type check of what it changed (`npx tsc -p .` in `kit/`) and that the
-entry draws (its own headless canvas, `kit-canvas start` and `shot`, or `snapshot-mac --only`). The
+keeps the window useful: the type check of what it changed (`yarn tsc -p .` in `kit/`) and that the
+entry draws (its own headless canvas, `kit-canvas start` and `shot`, or `snapshot-mac --only`). A
+movement is looked at with `kit-canvas film` ([pictures.md](pictures.md#a-movement-kit-canvas-film);
+on a Mac `film-mac`), never by starting a window. The
 owner answers in the thread; the agent answers there and posts an iteration each time something new
 is on screen. This phase ends when the owner says the design is right.
 
@@ -62,6 +64,8 @@ The task's details in the Tasks app then show **Open Preview**. Pressing it runs
 - opens the focused canvas from that worktree: only the named entries (a switch between them when
   there are several), light or dark and the zoom, the entry's own controls, hot reload, and the
   task's thread at the right. The window's title is the task's id and title.
+  An entry's knobs are a row of controls under the toolbar. The coordinator opens the entry as the
+  owner will, and looks, before posting it.
 
 While it is open, the button cannot yet bring it forward (an open item, below): the window is
 found in the Dock or with Command-Tab ("node"). Closing the window ends its process. It is a

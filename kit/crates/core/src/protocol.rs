@@ -32,6 +32,8 @@ pub enum Kind {
     Raw,
     /// Pictures from outside the tree (`source` names them): [`crate::surface`].
     Surface,
+    /// A terminal's screen (`source` names it): [`crate::terminal`].
+    Terminal,
     /// A moving picture drawn on the GPU by one of the framework's built-in scenes, chosen by
     /// name (`scene`) with numeric `params`: a lock screen's or a wallpaper's background. It
     /// takes no input and is not in the accessibility tree unless given a role.
@@ -63,6 +65,7 @@ impl Kind {
             "tlist" => Kind::TList,
             "raw" => Kind::Raw,
             "surface" => Kind::Surface,
+            "terminal" => Kind::Terminal,
             "scene" => Kind::Scene,
             "icon" => Kind::Icon,
             "shell_surface" => Kind::ShellSurface,
@@ -82,6 +85,7 @@ impl Kind {
             Kind::TList => "tlist",
             Kind::Raw => "raw",
             Kind::Surface => "surface",
+            Kind::Terminal => "terminal",
             Kind::Scene => "scene",
             Kind::Icon => "icon",
             Kind::ShellSurface => "shell_surface",
@@ -123,24 +127,31 @@ pub enum Op {
     Blur,
     /// Scroll a scroll area to an offset in points.
     ScrollTo { id: NodeId, x: f32, y: f32 },
-    /// Show a place in a list or scroll area (its start, its end, a template list's row), at
-    /// once, in the frame that draws this batch.
-    Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Show a place in a list or scroll area (its start, its end, a template list's row). At
+    /// once, in the frame that draws this batch, or by moving there: `animated`, and without it a
+    /// row moves and a place does not (kit/docs/scrolling.md, "Bringing into view").
+    Show { id: NodeId, place: crate::props::ScrollPlace, animated: Option<bool> },
     /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
     /// undo step, and an [`Event::Input`] to the interface.
     InsertText { id: NodeId, text: String },
     /// Zoom a zoomable scroll area about a place of it, or about its middle.
     ZoomTo { id: NodeId, zoom: crate::zoom_view::Zoom, about: Option<[f32; 2]> },
+    /// Bring a point of a zoomable scroll area's content to the top of the view, at its scale.
+    ZoomMove { id: NodeId, x: Option<f32>, y: f32, animated: bool },
     /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
     Edit { id: NodeId, edit: FieldEdit },
     /// Empty a password field ([`crate::props::Password`]).
     ClearPassword { id: NodeId },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
-    /// up and down, one sideways), at once, in the frame that draws this batch.
+    /// up and down, one sideways), by moving there where the area was there before
+    /// (kit/docs/scrolling.md, "Bringing into view").
     Reveal { id: NodeId },
     /// Say these words to assistive technology, in the window that draws the node, also where nothing
     /// there has the keyboard or a modal menu is open over it.
     Say { id: NodeId, words: String },
+    /// Scroll a scroll area on by itself at this speed, in points a second (positive: further from
+    /// its start), until it reaches that end or something else moves it; 0 stops it where it is.
+    Fling { id: NodeId, speed: f32 },
     /// Give the keyboard's focus to a node, or to the first thing inside it that can take it, and
     /// bring the node into view (as [`Op::Reveal`]). Judged on the tree as the whole batch leaves
     /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
@@ -303,6 +314,15 @@ pub mod listen {
     pub const DROP: u32 = 1048576;
     /// Option (Alt) going down or up while the node has the focus ([`super::Event::AltKey`]).
     pub const ALT_KEY: u32 = 2097152;
+    /// A drag that the node takes came over it, or left it ([`super::Event::DragOver`]).
+    pub const DRAG_OVER: u32 = 4194304;
+    /// Two fingers on a trackpad swiped sideways along the node ([`super::Event::Swipe`]).
+    pub const SWIPE: u32 = 8388608;
+    /// Which line of a multi-line input's text is at its top ([`super::Event::TextTop`]).
+    pub const TEXT_TOP: u32 = 16777216;
+    /// A drag that began on the node, with its offer, and its end ([`super::Event::OfferStart`],
+    /// [`super::Event::OfferEnd`]).
+    pub const OFFER_DRAG: u32 = 33554432;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -480,11 +500,18 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "sh" => Op::Show {
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
+                animated: a.get(3).and_then(Value::as_bool),
             },
             "zt" => Op::ZoomTo {
                 id: id_at(a, 1)?,
                 zoom: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("zt: {e}"))?,
                 about: a.get(3).and_then(|at| serde_json::from_value(at.clone()).ok()),
+            },
+            "zm" => Op::ZoomMove {
+                id: id_at(a, 1)?,
+                x: a.get(2).and_then(Value::as_f64).map(|x| x as f32),
+                y: f32_at(a, 3),
+                animated: a.get(4).and_then(Value::as_bool).unwrap_or(false),
             },
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
             "ed" => Op::Edit {
@@ -494,6 +521,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "cp" => Op::ClearPassword { id: id_at(a, 1)? },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "sa" => Op::Say { id: id_at(a, 1)?, words: str_at(a, 2) },
+            "fl" => Op::Fling { id: id_at(a, 1)?, speed: f32_at(a, 2) },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
@@ -540,13 +568,16 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Focus { id } => json!(["f", id]),
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
-            Op::Show { id, place } => json!(["sh", id, place]),
+            Op::Show { id, place, animated: None } => json!(["sh", id, place]),
+            Op::Show { id, place, animated: Some(animated) } => json!(["sh", id, place, animated]),
             Op::ZoomTo { id, zoom, about } => json!(["zt", id, zoom, about]),
+            Op::ZoomMove { id, x, y, animated } => json!(["zm", id, x, y, animated]),
             Op::InsertText { id, text } => json!(["it", id, text]),
             Op::Edit { id, edit } => json!(["ed", id, edit]),
             Op::ClearPassword { id } => json!(["cp", id]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::Say { id, words } => json!(["sa", id, words]),
+            Op::Fling { id, speed } => json!(["fl", id, speed]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
@@ -621,6 +652,9 @@ pub struct PressMods {
     /// A held key that came again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub repeat: bool,
+    /// An arrow key, Home or End moved to the node in a group whose choice follows the focus.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub arrow: bool,
 }
 
 fn single(n: &u32) -> bool {
@@ -637,10 +671,17 @@ pub enum QuitWord {
     NoWindow,
     /// Not taken, or taken back.
     Refused,
-    /// A window that was asked stays.
+    /// A window of the copy stays.
     Kept,
     /// The order is over: nothing more is said of it. A copy that had no answer is not asked.
     Done,
+}
+
+/// A place in a multi-line input's text ([`Event::TextTop`]), as `scroll_start` takes it.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct TextTop {
+    pub at: usize,
+    pub into: f32,
 }
 
 /// What the core reports back to the interface.
@@ -744,6 +785,16 @@ pub enum Event {
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
     Scroll { id: NodeId, x: f32, y: f32 },
+    /// What is at the top of a multi-line input's text changed, as it scrolled or was laid out anew
+    /// ([`listen::TEXT_TOP`]): the form `scroll_start` takes back as `line`. `top` is absent where
+    /// the input is not scrolled at all. At most one a frame, none for its first frame, and none for
+    /// a secure input.
+    #[serde(rename = "texttop")]
+    TextTop {
+        id: NodeId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        top: Option<TextTop>,
+    },
     /// The user asked to zoom over a node listening for it ([`listen::ZOOM`]): a pinch on a
     /// trackpad or touchscreen, or the platform's zoom on a wheel (Control with the wheel).
     /// `scale` multiplies the current zoom (above 1 zooms in); `x`, `y` are where, in the node's
@@ -758,6 +809,10 @@ pub enum Event {
         #[serde(flatten)]
         shown: crate::zoom_view::Shown,
     },
+    /// What a zoomable scroll area that tells its moves has in view now: x, y, width, height, in
+    /// its content's points, as in [`Event::Zoomed`].
+    #[serde(rename = "moved")]
+    Moved { id: NodeId, visible: [f32; 4] },
     /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
     /// change; `first <= last <= count`, empty only for an empty list (T471). A list whose items lie
     /// side by side tells its items in view, and `columns`, how many stand in a line.
@@ -841,6 +896,10 @@ pub enum Event {
         root: Option<NodeId>,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
+        /// From a popup's surface: the popup's node. For the element inside it that has the keyboard
+        /// alone, never one behind it, nor the window's.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        popup: Option<NodeId>,
     },
     /// The person asked for the place before (`back`) or after (`forward`) with something other
     /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
@@ -895,6 +954,10 @@ pub enum Event {
         root: Option<NodeId>,
         #[serde(skip_serializing_if = "Option::is_none")]
         hold: Option<Hold>,
+        /// It closes because the app was asked to quit (or the session is ending), not by the
+        /// person's close of this window (`onClose`'s `quit`; T3032).
+        #[serde(rename = "isQuit", skip_serializing_if = "std::ops::Not::not")]
+        is_quit: bool,
     },
     /// The person asked the app to quit, and it has work under way ([`Request::Unfinished`]): it
     /// goes on, and quits when it says so itself ([`Request::Quit`]).
@@ -933,13 +996,17 @@ pub enum Event {
     },
     /// What the desktop says of a [`Request::QuitCopies`]: `refused` for the whole order, or `asked`
     /// or `noWindow` once for each copy (`copy`: its place in the request); after `asked`, `kept` if
-    /// a window of that copy stays.
+    /// a window of that copy stays. With `kept`, `answers` says whether its app answers (T2656): a
+    /// desktop that says it sends `kept` also at once for one that does not answer, and again each
+    /// time that changes; none from an older desktop, which does not say.
     #[serde(rename = "quitcopies")]
     QuitCopies {
         req: u64,
         said: QuitWord,
         #[serde(skip_serializing_if = "Option::is_none")]
         copy: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answers: Option<bool>,
     },
     /// The answer to [`Request::CutText`], once for each: the whole of the text and its drawn
     /// rectangle `[x, y, width, height]` in window points, or neither when none is drawn cut there.
@@ -1064,6 +1131,12 @@ pub enum Event {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         activating: bool,
     },
+    /// Two fingers swipe along a node listening for [`listen::SWIPE`]: a stroke of theirs that
+    /// began over it and went sideways, which is its until they lift (`phase` `down`, `move`,
+    /// `up`). `dx` is their travel since the stroke began, in window points, rightward; `w` the
+    /// node's width. A mouse's wheel and the system's momentum are never told.
+    #[serde(rename = "swipe")]
+    Swipe { id: NodeId, phase: &'static str, dx: f32, w: f32 },
     /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
     /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
     /// in its parent, which the client usually takes; `room` how far it can go in its parent (the
@@ -1081,6 +1154,34 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         before: Option<String>,
         input: u64,
+    },
+    /// A drag from outside the window that the node takes came over it, or left it: by moving off it
+    /// or out of the window, by a drop, or by the drag's end elsewhere (Escape).
+    #[serde(rename = "drag_over")]
+    DragOver {
+        id: NodeId,
+        /// Something of a kind the node takes is over it now. Nothing else is told before the drop.
+        is_over: bool,
+    },
+    /// A drag began on the node, or on a row of the list: `drag` numbers it, `files` and `text`
+    /// are exactly what it carries. Said before any receiver can have them.
+    #[serde(rename = "offer_start")]
+    OfferStart {
+        id: NodeId,
+        drag: u32,
+        #[serde(serialize_with = "crate::launch::given_paths", skip_serializing_if = "Vec::is_empty")]
+        files: Vec<std::ffi::OsString>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+    /// The drag numbered `drag` ended.
+    #[serde(rename = "offer_end")]
+    OfferEnd {
+        id: NodeId,
+        drag: u32,
+        /// A receiver took what it carried. Else it was canceled: by Escape, let go where nothing
+        /// takes it, refused, or its row or window went away.
+        is_dropped: bool,
     },
     /// Something dragged from outside the window was let go over a node that takes it (its `takes`
     /// prop): `files`, their paths as [`crate::launch::Launch::Open`] gives them, or `text`.
@@ -1192,7 +1293,8 @@ pub enum Request {
     /// then waits for the app, and the last one's.
     Unfinished { summary: Option<String>, window: Option<String> },
     /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
-    /// way is asked first ([`Event::QuitRequest`]).
+    /// way is asked first ([`Event::QuitRequest`]). In an app that runs without a window, that one
+    /// with `asks` ends nothing: its windows close, each as at the person's close.
     Quit { asks: bool },
     /// The interface's answer to the [`Event::Launch`] numbered `ask`, after the batches sent before
     /// it: `{"op":"launched","ask":3,"root":7}`, `"window":"b"`, `"refused":true` or nothing more.
@@ -1299,7 +1401,8 @@ impl Request {
     }
 }
 
-/// An edit that a text input does itself: the platforms' own, by their keys and from the Edit menu.
+/// An edit that a text input does itself: the platforms' own, by their keys and from the Edit menu,
+/// and a document's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FieldEdit {
@@ -1309,6 +1412,9 @@ pub enum FieldEdit {
     Copy,
     Paste,
     SelectAll,
+    /// The selected lines of a document become tasks, or text again; from its title, a new task
+    /// under it.
+    TaskList,
 }
 
 /// Where the held close of a window is ([`Event::WindowClosed`]).

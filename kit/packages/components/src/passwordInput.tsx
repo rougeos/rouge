@@ -3,6 +3,7 @@
 // something was typed and whether two fields hold the same. Of the keys pressed in it the app hears
 // Return and Escape, and no other that says something of the text. The field's look, its focus ring and
 // its dots are a text input's.
+// Where it is drawn stays out of captures by itself (T1139), with nothing for an app to say.
 import type { FC } from "react";
 import type { Text } from "@rouge-kit/intl";
 import type { Password } from "@rouge-kit/react";
@@ -19,8 +20,9 @@ export interface PasswordInputProps {
   /** From `usePassword`; one field for one password. */
   readonly password: Password;
   readonly placeholder?: Text;
-  /** `light`: a fill-2 field with no edge, turning surface-2 while focused. */
-  readonly variant?: "base" | "light";
+  /** `light`: a fill-2 field with no edge, turning surface-2 while focused. `row`: bare, at the
+   *  end of a `SectionRow`, as a text input's. */
+  readonly variant?: "base" | "light" | "row";
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
   /** Why the password cannot be used: "These passwords are not the same." As a text input's `error`. */
@@ -40,6 +42,8 @@ export interface PasswordInputProps {
   readonly onSubmit?: () => void;
   /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
   readonly onCancel?: () => void;
+  /** The person has left the field, as a text input's `onLeave`. It is given nothing. */
+  readonly onLeave?: () => void;
 }
 
 //
@@ -47,7 +51,7 @@ export interface PasswordInputProps {
 //
 
 export const PasswordInput: FC<PasswordInputProps> = props => {
-  const { label, password, placeholder, variant, size, error, isInvalid, isRevealed, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel } = props;
+  const { label, password, placeholder, variant, size, error, isInvalid, isRevealed, isDisabled, shouldAutoFocus, forceState, testID, onSubmit, onCancel, onLeave } = props;
 
   return (
     <TextInput
@@ -66,6 +70,7 @@ export const PasswordInput: FC<PasswordInputProps> = props => {
       testID={testID}
       onSubmit={onSubmit && (() => onSubmit())}
       onCancel={onCancel}
+      onLeave={onLeave}
     />
   );
 };

@@ -19,6 +19,9 @@ Control-Escape opens the first. The app here has no menus of its own (app_menus.
 - `bar-walk.pointer`: opened by a press on the clock, the Control Center has the focus on its first tile.
 - `bar-walk.after-a-press`: the arrows go along the bar as before once something on it was pressed, whatever
   the pointer rests on. The grab of the next menu was asked for with that old press, and refused.
+- `bar-walk.pointer-keeps-the-end` (T3007): with the system menu or the name's open, the pointer on the items of
+  the bar's end changes nothing. `.pointer-keeps-to-a-press-at-the-end`: with one of theirs open, the pointer on
+  the mark, the name or another item changes nothing.
 - `bar-walk.no-window`: once the window is closed the app's menu is gone, and the walk goes round without it.
 - `bar-walk.reader`: what a screen reader is told over AT-SPI, at each: the menu's or the column's name, its
   place ("2 of 4") and what has the focus; and the bar's item says that it opens something and that it is
@@ -36,8 +39,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-controls", "test"))
 import column  # noqa: E402 (it sets the paths to the rest)
-from column import DOWN, ESC, LEFT, RIGHT, TAB, TILES, Column, ask_ok, check, failures, wait_for, writes  # noqa: E402
+from column import DOWN, ESC, LEFT, RIGHT, TAB, TILES, Column, ask, ask_ok, check, failures, wait_for, writes  # noqa: E402
 from atspi import Client  # noqa: E402
+from menubar import figure  # noqa: E402
 from kitapp import find  # noqa: E402
 from overlay_surfaces import assistive  # noqa: E402
 
@@ -48,6 +52,8 @@ CENTER = "control-center"
 STOPS = [SYSTEM, NAME, SOUND, CLOCK]
 # A person's two quick presses.
 QUICK_S = 0.08
+# Long enough for a menu that the pointer opens to be in the tree.
+HOVER_S = 0.4
 # States of AT-SPI (AtspiStateType).
 EXPANDED, FOCUSED, HAS_POPUP = 10, 12, 42
 
@@ -113,6 +119,57 @@ def goes_round(w, name, code, order):
         seen.append((stop, w.d.focused()))
     check(name, not wrong and all(f == [] for _, f in seen), {"wrong": wrong, "seen": seen})
     w.escape()
+
+
+def right_items(w):
+    """The items of the bar's end that are drawn."""
+    ids = (SOUND, CLOCK, "menu-bar-battery", "menu-bar-wifi", "menu-bar-bluetooth", "menu-bar-typing")
+    return [id for id in ids if w.d.node(id)]
+
+
+def hover(w, id):
+    x, y, width, height = w.d.node(id)["bounds"]
+    ask(w.d.ctl, {"cmd": "test_motion", "x": round(x + width / 2), "y": round(y + height / 2)})
+
+
+def open_of_all(w):
+    """As Walk.open, with the menus of the end's other items."""
+    tree = w.d.tree()
+    return w.open() + [id for id in right_items(w) if id not in STOPS and find(tree, f"{id}-menu")]
+
+
+def pointer_stays_left(w):
+    """With a menu of the start open, the pointer on an item of the end changes nothing; and the other way
+    round, with a menu of the end open, nothing on either side opens under the pointer (T3007)."""
+    items = right_items(w)
+    changed = {}
+    for stop in (SYSTEM, NAME):
+        wrong = w.to(stop)
+        for item in items:
+            hover(w, item)
+            time.sleep(HOVER_S)
+            if wrong or open_of_all(w) != [stop]:
+                changed[f"{stop} open, over {item}"] = wrong or open_of_all(w)
+                wrong = w.to(stop) if w.escape() else w.seen()
+        w.escape()
+    check("bar-walk.pointer-keeps-the-end", not changed and len(items) >= 2, {"items": items, "changed": changed})
+
+    changed = {}
+    held = [item for item in items if item != CLOCK]
+    for item in held:
+        x, y, width, height = w.d.node(item)["bounds"]
+        ask_ok(w.d.ctl, {"cmd": "test_click", "x": round(x + width / 2), "y": round(y + height / 2)})
+        if not wait_for(lambda: open_of_all(w) == [item], 5, 0.02):
+            changed[f"{item} did not open"] = open_of_all(w)
+            continue
+        for other in [SYSTEM, NAME, *items]:
+            hover(w, other)
+            time.sleep(HOVER_S)
+            if open_of_all(w) != [item]:
+                changed[f"{item} open, over {other}"] = open_of_all(w)
+                break
+        w.escape()
+    check("bar-walk.pointer-keeps-to-a-press-at-the-end", not changed and bool(held), {"pressed": held, "changed": changed})
 
 
 def reader(w):
@@ -186,7 +243,7 @@ def run():
         w.d.key(LEFT)
         moved = wait_for(lambda: [l for l in writes(c.sound)[before:] if l.startswith("set-volume")], 5)
         w.d.key(RIGHT)
-        back = wait_for(lambda: writes(c.sound)[-1].endswith(" 1.000"), 5)
+        back = wait_for(lambda: writes(c.sound)[-1].endswith(" " + figure(1.0)), 5)
         check("bar-walk.slider", not wrong and bool(moved and back) and w.open() == [SOUND], {"wrong": wrong, "writes": writes(c.sound)[before:], **w.seen()})
         w.escape()
 
@@ -232,6 +289,8 @@ def run():
         wrong = w.to(CLOCK)
         check("bar-walk.after-a-press", not wrong, {"wrong": wrong, **w.seen()})
         w.escape()
+
+        pointer_stays_left(w)
 
         reader(w)
 

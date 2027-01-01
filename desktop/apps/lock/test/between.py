@@ -5,6 +5,7 @@ holds what is asked and answered, and when a key counts; this one holds the prog
 
 - the button for somebody else is there only where the account service can bring somebody, and shows its name
   under the pointer; a press asks once, and while a change runs it takes none;
+- where the computer is known to have one account, there is no such button;
 - while a change runs there is no field, the line under it stays where it is, and a change that takes long is
   said; and each reason for one that came to nothing has its sentence, also a reason that is not known here;
 - a screen that nobody picked has no field, and says how it comes: by Escape, or a press anywhere on it. One
@@ -35,6 +36,8 @@ V, ESCAPE = 47, 1
 # A shared runner is slow: how long something may take that is not timed here.
 SOON = 20
 ADA = "ada"
+# Where the program reads the list of accounts (packages/system/src/accountsList.ts), here a folder of the check's.
+LISTS = "/run/rouge/accounts-list/"
 FIELD, BUTTON, NOTE = f"Password for {ADA}", "Sign In as Someone Else", "Signed in"
 HINT = "Click or press Escape to enter your password."
 CLOCK = """import { readFileSync as readAhead } from "node:fs";
@@ -97,7 +100,7 @@ def main():
     # (Its first line says which framework it was built for.)
     first, rest = open(BUILT).read().split("\n", 1)
     with open(BUNDLE, "w") as f:
-        f.write(f"{first}\n{CLOCK}{rest}")
+        f.write(f"{first}\n{CLOCK}{rest.replace(LISTS, work + '/lists/')}")
     try:
         run(work)
     finally:
@@ -112,6 +115,15 @@ def main():
 
 def run(work):
     folder, ahead, script = (os.path.join(work, n) for n in ("shell.d", "ahead", "start"))
+    lists = os.path.join(work, "lists")
+    os.mkdir(lists, 0o700)
+
+    def list_accounts(*names):
+        """The account service's list for this person, an administrator: the first name is theirs."""
+        rows = [{"account": name, "revision": 1, "name": name, "administrator": name == names[0], "own": name == names[0], "may": []} for name in names]
+        with open(os.path.join(lists, "new"), "w") as f:
+            json.dump({"version": 1, "complete": True, "accounts": rows}, f)
+        os.replace(os.path.join(lists, "new"), os.path.join(lists, f"{os.getuid()}.json"))
     os.mkdir(folder, 0o700)
     with open(ahead, "w") as f:
         f.write("0")
@@ -183,6 +195,9 @@ def run(work):
         assert w >= 30 and h >= 30 and x >= 0 and y >= 0 and x + w <= W and y + h <= H, f"the button is not on the screen: {x, y, w, h}"
         return x + w / 2, y + h / 2
 
+    def power():
+        return (find(inspect.tree(), "lock-power") or {}).get("bounds")
+
     def press():
         click(*button())
 
@@ -208,13 +223,32 @@ def run(work):
         check("between.no-button-where-nobody-can-come", ok and accounts.heard[:1] and accounts.heard[0]["op"] == "people", {"says": saw, "heard": accounts.heard[:1]})
         accounts.others = True
         accounts.line.shutdown(socket.SHUT_RDWR)
+        # Until the accounts are read, nothing says that there is anybody to go to (T2595). That the service's
+        # word was heard is seen by the button's coming with the list alone.
+        again = wait_for(lambda: [asked["op"] for asked in accounts.heard].count("people") > 1, SOON)
+        time.sleep(1)
+        ok, saw = says(field=FIELD, button=None, line=NOTE)
+        check("between.no-button-before-the-accounts-are-known", bool(again) and ok, saw)
+        at, bar = saw.get("line at"), power()
+        list_accounts(ADA)
+        time.sleep(1)
+        ok, saw = says(field=FIELD, button=None)
+        picture("one-account")
+        check("between.no-button-where-there-is-one-account", ok, saw)
+        list_accounts(ADA, "meifang")
         ok, saw = says(SOON, field=FIELD, button=BUTTON, line=NOTE, **{"is off": False})
         picture("somebody-else")
         check("between.a-button-where-somebody-can", ok, saw)
         if not ok:
             print("without it nothing else can be asked for: the rest is not run", flush=True)
             return
-        at = saw.get("line at")
+        check("between.nothing-else-moves-as-the-button-comes", saw.get("line at") == at and power() == bar, {"line": [at, saw.get("line at")], "power": [bar, power()]})
+        # And it goes with the second account, and comes back with one.
+        list_accounts(ADA)
+        gone, saw = says(field=FIELD, button=None)
+        list_accounts(ADA, "meifang")
+        back, after = says(field=FIELD, button=BUTTON)
+        check("between.the-button-follows-the-accounts", gone and back, {"with one": saw, "with two": after})
         at_first = named()
         x, y = button()
         told(cmd="test_motion", x=x, y=y)

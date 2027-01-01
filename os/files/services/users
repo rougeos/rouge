@@ -35,6 +35,7 @@ rouge-network            857     services/network/network.bst
 rouge-disks              858     services/disks/disks.bst
 rouge-online             859     services/online/online.bst
 rouge-bluetooth          861     services/bluetooth/bluetooth.bst
+rouge-dictation          863     services/dictation/dictation.bst
 rouge-apps               person   services/apps/apps.bst
 rouge-permissions        person   services/permissions/permissions.bst
 rouge-portal             person   services/portal/portal.bst
@@ -43,6 +44,7 @@ rouge-environments       person   services/environments/environments.bst
 rouge-now-playing        person   services/now-playing/now-playing.bst
 rouge-x11                person   services/x11/x11.bst
 rouge-secrets            person   services/secrets/secrets.bst
+rouge-media              person   services/media/media.bst
 
 # The users of programs that are not ours (OTHERS in service-check): the
 # element is the one of the base that gives the program's unit that user.
@@ -54,6 +56,7 @@ rouge-cable-write        862     services/cable-write/cable-write.bst
 # rouge-machine-area's units). `service-check users ROOT` fails an image
 # with a rouge-* unit that no line here or above covers, so this list
 # cannot fall behind.
+reserved rouge-accel
 reserved rouge-accounts
 reserved rouge-app-tmp
 reserved rouge-apple
@@ -83,6 +86,7 @@ reserved rouge-memory
 reserved rouge-metadata-room
 reserved rouge-mtest
 reserved rouge-person-net
+reserved rouge-person-reached
 reserved rouge-question
 reserved rouge-reauth
 reserved rouge-screen
@@ -92,10 +96,13 @@ reserved rouge-signin
 reserved rouge-sleep
 reserved rouge-start-choice
 reserved rouge-start-failed
+reserved rouge-start-gate
 reserved rouge-stick
 reserved rouge-system-programs
 reserved rouge-terminal
 reserved rouge-test
 reserved rouge-translate-32
 reserved rouge-update
+reserved rouge-voice
+reserved rouge-voice-over
 reserved rouge-zram-setup

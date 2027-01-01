@@ -5,10 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-29T12:17Z
-blocked: Waiting for the signed Software package, service grant and installed catalog in T2397, T515, T516 and T2069.
+updated: 2026-12-31T22:31Z
+blocked: When you look at a listing in Software, can you tell which permissions you can refuse? Compare the sample app’s network access with the request to use your Home folder on first launch.
+waiting: the owner
 parent: T118
-preview: canvas kit/t508-software-design: Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+priority: high
 ---
 
 ## Goal
@@ -78,6 +80,28 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - How do the card edges and icon corners look now?
 - 2026-12-28T10:17Z owner: This is looking good for a v1. Time to start implementation.
 - 2026-12-28T12:07Z agent, state: I’ll use iteration 7 for v1 and start connecting it to the real catalog, permissions and update state. I’ll keep the approved preview available.
+- 2026-12-30T08:08Z agent, iteration 8: Should Software offer a separate Load Anyway button for each catalog on a connection that may cost money?
+  - In Metered connection, try loading just Flatport. Flathub stays paused. Saved catalog offline and Source unavailable show what you can still browse.
+  - Default access shows what the app gets before you answer any questions. Disk full shows a failed update. These five examples use sample data and make no network requests. The earlier catalog previews follow them.
+- 2026-12-30T22:56Z owner: - Yes, the metered connection logic is good.
+  - I don't like the permission card. Too busy, too complex, too many font sizes and colors. Also, the button is offset from the details one level up. That also needs a better design (those details look very random directly on the background like this. Reword that whole part of the app page.
+- 2026-12-30T22:57Z agent, state: I’ll keep Load Anyway separate for each catalog. I’ll group the app details, simplify the wording and colors, and line up the access button with the other rows.
+- 2026-12-30T23:04Z agent, iteration 9: Open Default access. Star Atlas now shows what it can use and what it can’t read in two sentences. Installed sits beside the app name.
+  - Open Permission details and App information. Both rows line up, and the details appear just below the row you opened. I kept the separate Load Anyway choice for each catalog.
+  - Is the app page easier to scan now, including with both rows open?
+- 2026-12-30T23:07Z owner: - I don't think we need to show the size next to the install button as long as it's easy to find elsewhere.
+  - To redo the app page: take inspiration from what we do in Flatport. We're going to need to show more information than what you have now.
+- 2026-12-30T23:08Z agent, state: I’ll compare the page with Flatport, give the missing details room and move the size away from Install while keeping it easy to find.
+- 2026-12-30T23:14Z agent, iteration 10: In Featured app, Star Atlas now shows its size with the category, version and license. The screenshots lead into About and What’s New, with access and the Flatport report alongside.
+  - Compare Default access for the installed version and Narrow featured app for the smaller window. Open App information to see languages and supported processors. These are sample listings.
+  - your turn: Is the information you’d want before installing easy to find?
+- 2026-12-30T23:27Z owner: That's better, but I still thing the cards looks and do a bad job at explaining what's going on.
+  - Let's have a Permissions card and a App info card.
+  - They should also be a smaller column than About/Release notes.
+- 2026-12-30T23:27Z agent, state: I’ll put Permissions and App info in two separate cards in a narrower column. About and release notes will get more room. I’ll check the wording and the layout in both window sizes.
+- 2026-12-30T23:35Z agent, iteration 11: In Featured app, Permissions and App info now sit in a narrower column beside About and What’s New. The cards stack below the release notes in Narrow featured app.
+  - Star Atlas can use the network and graphics hardware right away. It asks about your Home folder when you first open it. App info shows who made the app and where it comes from. These are sample listings.
+  - Does the Permissions card make it clear which access you can decide on?
 
 ## Done when
 
@@ -473,3 +497,114 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-29T09:55Z Software’s identity question and Flatport wording landed in b816f74269 with desktop 70 at 321a7949e8. The Software tree matches bd4afefdff.
 - 2026-12-29T09:55Z blocked: Waiting for the signed Software package, service grant and installed catalog in T2397, T515, T516 and T2069.
 - 2026-12-29T12:17Z During the signed package trial, interrupt a List and a catalog transfer while Software stays open. Check that only the affected reads resume, that incomplete entries and pictures stay hidden, and that closing the view cancels the work. T2609 covers the controllers for image 27. The package still needs the grant in T516.
+- 2026-12-29T20:47Z Checked the T1331 change to running status. Software uses matching, current marks from List and Watch before giving restart advice. No production Apps caller treats an unknown running status as false. The package continues to use its four permitted calls.
+- 2026-12-30T04:29Z T515 waits for a first app and T2397 waits for T515. Sent OS the existing Software source, package declaration and helper reference to break that wait. The read grant is on main at c679471ad. OS has resumed the separate write grant in T516 for image 32.
+- 2026-12-30T04:29Z blocked: Needs OS to package Software from apps/app-store in the image (T2397, T515). Check the installed catalog on arm64 and x86_64 with T2069. Installation and removal need T516 in T851.
+- 2026-12-30T04:32Z OS confirmed that Software is now the first real app for T515. T2397 is packaging it for image 32 and checking launch in G7. OS needs no further Apps input at present. The separate installation grant is still in T516.
+- 2026-12-30T04:46Z OS packaged Software at 2dd7487d81 on base/software-app. Its first arm64 image run 52681183929 is in progress. The package uses desktop 77. Its app source matches the one on main.
+  - G7 fetches a test catalog before opening Software. It checks the mapped app ID, the Aardvark Reader icon, sandbox access and cleanup. This cannot establish that a new account receives a catalog on its own. Update the installed check in the app README after the run.
+  - The packaged app only reads. It already rereads List when Watch reports a different sources mark. OS plans to fetch missing or day-old catalogs in T516. Check first use without the test source and distinguish loading, offline and failed reads when the service reports them.
+- 2026-12-30T04:46Z blocked: Waiting for OS to report the G7 launcher result from T2397 and provide the catalog fetch states in T516. The first signed catalog import still needs both architectures.
+- 2026-12-30T05:39Z OS supplied the image 32 catalog states at 302b262c42. Kit T2729 will expose fetching, offline, failed and metered. The system fetches on List and tells Watch when to read again.
+  - Keep an older catalog visible when offline or after failure. First use on a metered connection needs an explicit choice before fetching. Access can withhold a person’s answers.
+- 2026-12-30T05:39Z blocked: Waiting for the G7 Software launcher result from T2397 and the four catalog states in Kit T2729. The first installed import needs both architectures.
+- 2026-12-30T06:04Z Reviewing the image 32 handoff against Kit b7c3830df, I found that useStoreRefresh starts Refresh when the catalog is missing in management mode. Refresh can authorize a metered download. The current packaged app uses browse mode, which still makes no such call.
+  - Before enabling management, let List start the fetch. When catalogueFetch is metered, wait for Load Anyway. Check that rereading List, Watch updates and a second window cannot authorize a download. An older catalog should stay visible during an outage.
+- 2026-12-30T06:04Z blocked: Kit’s catalog types are available at b7c3830df. The installed check still needs OS T2397’s G7 launcher result and signed catalog imports on both architectures. The management path needs an explicit choice before a metered download.
+- 2026-12-30T06:38Z OS moved the installed Software check in T2397 into the same two-processor image run as Cosmos, 52695461055. Check the launcher result there. A launch alone leaves the signed catalog and management checks open.
+- 2026-12-30T07:09Z unblocked: The image 32 catalog states are on main at 801ca31cba. Prevent automatic Refresh from authorizing metered downloads before enabling management. The installed check still needs T2397.
+- 2026-12-30T07:13Z I checked Kit’s catalog states at 801ca31cba. On main both new tests observed an unexpected Refresh. On kit/t508-metered at 8e1540552f Software leaves a source with a fetch state to the service. Opening a second window, a late List or a Watch notice no longer authorizes a metered download. Both windows can still share one explicit request.
+  - The Software type check and 271 tests passed locally. Only the controller and two tests changed. The package stays in browse mode. The management UI still needs the per-source Load Anyway choice, and first installation needs T516.
+- 2026-12-30T07:14Z blocked: Waiting for branch run 52701094620 on the catalog refresh guard. The installed launcher check is in 52695461055. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
+- 2026-12-30T07:23Z I read run 52701094620 at 8e1540552f. Apps screens and unit jobs passed on both processors. Kit has the change to group with Cosmos for desktop 80.
+  - OS confirmed that the 2 GiB reserve applies throughout a download. A job another program joins can stop accepting Cancel. Retrying an offline fetch within five minutes can give the same error even after reconnecting.
+- 2026-12-30T07:23Z blocked: Waiting for Kit’s desktop 80 group and the G7 launch in T2397. Keep browse mode until OS T516 and T2397 are verified. Load Anyway still needs a per-source design.
+- 2026-12-30T07:29Z The two files in the guard change match the desktop 80 candidate aa5fcae6d4. Kit reports 271 Software tests passed on that branch. Runs 52702763563 and 52702768170 cover the group.
+- 2026-12-30T08:00Z unblocked: Kit T2729 has landed. Prepare a design preview of metered, offline and failed catalog downloads and default permissions. T516 and T2397 remain prerequisites for enabling management.
+- 2026-12-30T08:00Z In the disabled management view, ProductAccess labels a report Current Access and a missing grant Request Refused. Software receives the defaults before a person answers. Preview the corrected text and the explicit per-source Load Anyway action together on kit/t508-catalog-states. Keep the package in browse mode.
+- 2026-12-30T08:03Z The focused type check passed for the four sample screens. The Mac reported memory pressure level 2 before the first off-screen draw. Waiting for normal pressure to inspect both themes. The signed package is unchanged.
+- 2026-12-30T08:08Z preview: canvas kit/t508-catalog-states: Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Default access; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T08:08Z Iteration 8 is local on kit/t508-catalog-states at 4ee237f74b. The first off-screen draw used 183 MiB with a bounded JavaScript heap. The focused type check passed, all 20 entries drew in light and dark, and the five new entries also drew at 2×. No package or grant changed.
+  - A second reader reviewed the five screens in both themes. I removed the contradictory Installed message after an update failure and emphasized the permissions excluded by default. The two Load Anyway buttons name their own source to a screen reader.
+  - The preview uses sample data. After approval check the changed permission labels, a late List, a Watch change, two windows and the actual service. The package still waits for T516 and T2397.
+- 2026-12-30T08:08Z blocked: Waiting for feedback on the five sample screens in iteration 8. Software remains in browse mode until OS verifies the launcher in T2397 and the management grant in T516.
+- 2026-12-30T08:10Z The arm64 image build for the joint Software and Cosmos trial passed at 08:00 UTC. The launcher check in T2397 is still pending. The desktop 80 Kit run stopped in a web test before it ran the Apps jobs. T503 records the test correction sent to Kit.
+- 2026-12-30T08:40Z The arm64 test image of run 52695461055 booted with 4 KiB pages. I started its G7 launcher and catalog check from 2017876251 as part of the joint trial with T503. No management actions are enabled.
+- 2026-12-30T08:54Z I read G7-software.png and the guest console. Software opened but showed Catalog Unavailable. The setup in software-guest.py failed at flatpak build-export, then Refresh returned UnknownSource. Unlike apps-software-guest.py, the sample tree lacks its export directory. Checking the same helper with and without that directory in the disposable VM.
+- 2026-12-30T09:03Z The repeat reported that the original directory was not finalized. Creating the export directory fixed the sample. Refresh returned done and changed. I read Discover on the running arm64 image. It showed Aardvark Reader, A test source, the magenta icon and a notice about the remaining unavailable sources. Management and the metered preview are separate.
+- 2026-12-30T09:13Z The focused arm64 repeat passed the launcher, catalog, sandbox and cleanup checks. The test icon contributed 1,664 magenta pixels. I checked the window again. The only shared file entry was the read-only apps service socket. Sent OS the setup repair for T2397. No install or update was attempted.
+- 2026-12-30T09:31Z OS took the catalog export fix into 3661e3d20b for T2397. The second image trial is 52719733925. This is a browse and launch check. Installation and removal depend on T516.
+- 2026-12-30T10:08Z On main with the 80th build of the desktop (2ccd649152). The full runs were green on both processors.
+- 2026-12-30T10:08Z Software’s catalog downloads landed in desktop 80 at fdc45653d7. I confirmed the Apps, Kit and desktop trees and Yarn files on main at 2ccd649152 match c1ffffbc48. The launcher check in the arm64 trial uses a test source. The real catalog still needs T516.
+- 2026-12-30T10:36Z The second arm64 run got through the sample export. The console recorded a completed refresh and listed the source as on with a catalog. Software opened from the launcher but still showed Catalog Unavailable after the check moved on to Cosmos. Comparing it with the successful focused repeat.
+- 2026-12-30T10:40Z OS confirmed the same Software result on x86_64. In the unchanged arm64 run 86 of 87 G7 checks passed, with zero pixels of the test icon. I repeated just Software immediately after sign-in on the same image. It passed in 12 seconds with 1,664 pixels and no refusal in the apps service journal. Repeating with mount information for OS.
+- 2026-12-30T10:42Z Both first-login repeats passed in 12 seconds. An earlier G7 test already uses the same Flatpak source name as Software. Adding a second source under that name keeps the first one. Testing the pair after signing out and back in, then changing only the name.
+- 2026-12-30T10:47Z I reproduced the full run’s failure with only the earlier Wayland installation, sign-out, return and Software. The catalog refresh finished before Software started, with no service refusals. Try Again still showed no icon.
+  - I changed only the test source name. On the same arm64 image, Software then showed Aardvark Reader and its icon in 11 seconds with 1,664 magenta pixels. The window also said some other sources were unavailable. OS took the test repair. This checks browsing. Installation still needs T516.
+- 2026-12-30T14:55Z Image 32 candidate f209f9c0d5 pins Software to 801ca31cba. Its production session is browse only. The T516 service grant does not make Install, Update or Remove appear in this version.
+  - The metered refresh guard landed later in desktop 80. Keep the launcher and catalog checks separate from the real management checks under T851. Iteration 8 stays open for feedback.
+- 2026-12-30T15:54Z blocked: Waiting for feedback on the five sample screens in iteration 8. Image 32 has the catalog browser. The first installed trial of Install, Update and Remove needs the signed package from f148979be1 in image 33 (T851).
+- 2026-12-30T18:46Z OS is combining images 32 and 33. I compared the two G7 Software scripts. Both have the separate source name. Image 32 lacks the export directory from the earlier arm64 trial. The script in image 33 restores it. OS is checking the image 33 script on the image 32 disk.
+- 2026-12-30T18:46Z blocked: Waiting for feedback on the five screens in iteration 8. Image 33 is the next installed trial for catalog browsing and for Install, Update and Remove with the signed Software package (T851).
+- 2026-12-30T22:57Z unblocked: The owner approved the metered connection behavior and asked for another pass on the app page.
+- 2026-12-30T22:57Z The owner, 2026-12-30, on iteration 8
+  - Yes, the metered connection logic is good.
+  - I don't like the permission card. Too busy, too complex, too many font sizes and colors. Also, the button is offset from the details one level up. That also needs a better design (those details look very random directly on the background like this. Reword that whole part of the app page.
+- 2026-12-30T22:57Z started: Review the current details and permissions together and simplify the app page.
+- 2026-12-30T23:00Z The old default access example put its two actions 16 pt apart horizontally and used three text sizes. I’ll use one group with two aligned rows and show the usual permissions in plain language above them. The full report will keep exact names, access levels, conditions and any part the system refused.
+- 2026-12-30T23:04Z Iteration 9 at 329df4d669 groups the permission summary and app information in one panel. The Installed label moved up beside the app name. Each disclosure now opens beneath its own row.
+  - Types passed and 20 examples rendered in both appearances at 1× and 2×. I inspected the default view, the compact view and a separate sample with both rows open. The two buttons start at x=238, both are 40 pt tall and both labels start at x=274. The first button stayed at y=293 after expansion. The metered download controls have not changed.
+  - This is still a local design preview. After approval, carry it to the current Software branch and adapt the permission behavior checks to the new rows.
+- 2026-12-30T23:04Z preview: canvas kit/t508-catalog-states: Apps/Software/Default access; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Featured app; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T23:04Z blocked: Waiting for feedback on the revised app page in iteration 9. The metered connection behavior is approved. The installed trial of Software management needs image 33 (T851).
+- 2026-12-30T23:08Z unblocked: The owner asked for a fuller app page using Flatport as a reference.
+- 2026-12-30T23:08Z started: Compare the information and layout with Flatport before revising the preview.
+- 2026-12-30T23:08Z The owner, 2026-12-30, on iteration 9
+  - “I don't think we need to show the size next to the install button as long as it's easy to find elsewhere.
+  - To redo the app page: take inspiration from what we do in Flatport. We're going to need to show more information than what you have now.”
+- 2026-12-30T23:09Z Compared the Flatport app page with Software. Flatport puts size with package details and keeps the app description, pictures, release notes and verification distinct. The sample will separate what the app does from what it can access.
+  - Keep Install beside the app name, make size visible without opening a disclosure and use samples for information the live catalog does not yet supply.
+- 2026-12-30T23:10Z The installed Star Atlas sample had no pictures, description or developer. Its icon also differed from the featured listing.
+  - I’ll share the fictional app details and original pictures between the examples. Keep the selected source separate from the developer, and keep Flatport hardware tests separate from permission requests.
+- 2026-12-30T23:13Z First drawings exposed a 49 pt offset between the right screenshot and the permission panel. They now share one edge at x=635 in the 1× preview.
+  - I checked the two disclosures open together using temporary samples at 1024 and 640 pt. The list of languages wraps within its row. The narrow page stacks the sections. Checking the final drawings at both scales.
+- 2026-12-30T23:14Z Checked both Star Atlas pages with the developer and Flatport source side by side. The featured page keeps the publisher link. Size appears with category, version and license. About and What’s New sit beside the access summary and the separate Flatport report.
+  - All 20 entries drew in light and dark at 1× and 2×. Type checking and the whitespace check passed. The six languages fit in three lines in a 178.5 pt column and two in a 284 pt column. I checked the narrow page below the fold with both disclosures open.
+  - Sample data provides the pictures, release notes, languages, supported architectures and test result here. No live permission changes, installation, user input or workflow run.
+- 2026-12-30T23:14Z I reviewed the full page at 7bc7025da8, the Installed version in dark mode with both detail rows open and the narrow view down through the hardware report. The information bar shows 48 MB without opening another section. The report stays separate from permissions.
+- 2026-12-30T23:14Z preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
+- 2026-12-30T23:14Z blocked: Waiting for review of the fuller app page in iteration 10. The installed catalog and management checks still need image 33 (T851).
+- 2026-12-30T23:21Z Compared iteration 10 with the current catalog reader and the system’s offer. The offer can give a developer, version and maximum download for the app alone. Extra packages and installed size have different figures. The catalog can give the category, description and a separate Flatport test report.
+  - The live page currently uses the source as its publisher label. Keep the source and developer distinct. Match the exact bundle before filling in details. The test report lists processors that were tested, which cannot establish every processor the app supports.
+  - The current listing type lacks the license, screenshots, release notes, languages and list of supported processors in the sample. Carry through the available fields after review and omit missing ones. T893 covers screenshot delivery.
+- 2026-12-30T23:27Z unblocked: The owner asked for two clearer cards beside a wider description.
+- 2026-12-30T23:28Z started: Rework the Software preview for iteration 11.
+- 2026-12-30T23:28Z The owner, 2026-12-30, on iteration 10
+  - “That’s better, but I still thing the cards looks and do a bad job at explaining what’s going on.
+  - Let's have a Permissions card and a App info card.
+  - They should also be a smaller column than About/Release notes.”
+- 2026-12-30T23:29Z I measured the two original columns at 381 pt each in the 1024 pt window. The sidebar appears at 800 pt, leaving 269 pt per column there. I’ll compare the updated page just below and at that width, including the version that’s already installed.
+- 2026-12-30T23:30Z The featured example lists requests, while the installed example has the system’s sample permission report. I’ll use the same example grants in both views. The first launch can ask about files. The installed view only knows the defaults and cannot show the person’s answer.
+  - The hardware report will move inside App info. Package requests stay under Permissions.
+- 2026-12-30T23:32Z The first drawing gives About 497 pt and the cards 265 pt at the usual width. With the sidebar at 800 pt the split is 294 and 244 pt. Just below that, both cards stack below the release notes.
+  - During review I found that an app asking about both files and notifications could lose the name of the folder in the summary. Keep the folder visible when there is more than one question.
+- 2026-12-30T23:33Z At 1024 pt, About and What’s New have 497 pt and the two cards have 265 pt. The first pass put the technical names in half-width rows. They now wrap under their own labels. The system’s list of questions determines whether first launch will ask about files.
+  - The narrow layout stacks both cards under the release notes. Checking the expanded rows and the lower part of the Flatport report in both appearances.
+- 2026-12-30T23:35Z Both Star Atlas examples use the same network and graphics grants. Featured app explains the Home folder question on first launch. Default access points to Settings for personal choices.
+  - Software types passed and all 20 examples drew in light and dark at 1× and 2×. Checked the two cards, both expanded lists and the hardware report at 1024 and 640 pt with sample data. No live installation, permission change or CI run.
+- 2026-12-30T23:35Z Reviewed d9834a6a0d on kit/t508-catalog-states. I checked the featured and installed examples at 799, 800, 880 and 1024 pt and read the expanded cards at 640 and 1024 pt. The cards stack in the narrow view. Technical names wrap beneath their labels.
+  - The Permissions card names the Home folder question separately from network and graphics access. When there are several questions the folder stays visible. App info lists developer and source above More Details. These examples use sample data. Check the installed permissions destination before shipping.
+- 2026-12-30T23:35Z blocked: Waiting for review of the two cards in iteration 11. The installed catalog and management checks still need image 33 (T851).
+- 2026-12-31T00:20Z Image 33 installed Aardvark Reader through Software in 52867566082. Its icon fell back to a generic window on the product page and returned in Discover. The installed listing has no artwork or summary. Keep the verified source and build attached to any artwork read for the installed copy.
+  - I checked the installed permissions path. The system withholds the person’s answers, and this version of Software hides the defaults to avoid describing them as the person’s choices. Integrate the defaults reader as well as the reviewed card after approval. An absent result still needs its own state.
+- 2026-12-31T00:20Z blocked: Waiting for review of the two cards in iteration 11. Integrate the installed defaults reader and verify artwork for the installed copy with T851 after approval.
+- 2026-12-31T02:09Z The owner in T2392, December 30, 2026
+  - “Not juste a rounded square, we also add a standard border.”
+  - Kit will draw the border in AppIcon. Use that shared component for the catalog and installed copy so they get the same border once.
+- 2026-12-31T03:08Z I checked the installed Text Editor example against the first-launch question. T851 will correct the data shown in the existing permission report without changing this design preview.
+  - When integrating iteration 11, distinguish the first-launch question about the person’s files from the separate denied requests for GVfs folders. The presence of a files question alone cannot turn every folder into a question.
+- 2026-12-31T03:15Z Use System App for an app supplied with the system. Keep the raw image source for matching, and avoid printing “image” again in Library, the product header, Details and access reports. The sample Files tile has no live source. T2851 supplies names. Keep an absent version out of the page.
+- 2026-12-31T07:05Z blocked: When you look at a listing in Software, can you tell which permissions you can refuse? Compare the sample app’s network access with the request to use your Home folder on first launch.
+- 2026-12-31T10:21Z The image 35 PC showed the generic icon for all eleven visible Library rows. Text Editor lost its icon and summary on install. The missing choices message also appeared on Calculator. The service deliberately keeps those choices in Settings.
+  - For the live integration check the installed build before showing its icon. Distinguish defaults, choices in Settings and an unreadable report. With details closed the offer still showed names such as fallback-x11 and xdg-run/gvfs. Check these against the plain-language summary and the separate folder question in T2891. The current preview is unchanged.
+- 2026-12-31T22:31Z priority: high

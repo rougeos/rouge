@@ -1,7 +1,8 @@
-// Task Manager (T506, T2544). The live list changes only when the desktop reports a change.
+// Task Manager (T506, T2544). Resource readings come from the desktop.
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import {
-  CloseWindow, CommandWindow, defineShortcuts, Quit, role, STANDARD_SHORTCUTS, useCommandRegistry, type MenuBarMenu,
+  CloseWindow, command, CommandWindow, Copy, Cut, defineShortcuts, item, Paste, Quit, Redo, role, SelectAll, separator,
+  STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, useCommandRegistry, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import {
   Button, Column, Dialog, SearchField, Table, Toolbar, ToolbarGroup, ToolbarTitle, WindowContent, WindowFrame,
@@ -13,7 +14,7 @@ import { native, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import { type RunningApp } from "./useRunningApps.ts";
-import { sameLaunches, useTaskManager, type Launch, type TaskManagerActions } from "./useTaskManager.ts";
+import { growsFrom, includesLaunches, sameLaunches, useTaskManager, type Launch, type TaskManagerActions } from "./useTaskManager.ts";
 import { useTaskManagerWindow, type WindowState } from "./useTaskManagerWindow.ts";
 
 //
@@ -28,6 +29,11 @@ interface ActivityRow extends RunningApp {
   readonly children?: readonly ActivityRow[];
 }
 
+interface PickedRow extends ActivityRow {
+  /** When the person pressed it, in milliseconds since 1970. */
+  readonly pickedAt: number;
+}
+
 //
 // Constants.
 //
@@ -36,17 +42,35 @@ const LANGUAGE = languageTag(currentLanguage());
 const NAMES = new Intl.Collator(LANGUAGE, { numeric: true, sensitivity: "base" });
 const CPU = new Intl.NumberFormat(LANGUAGE, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const MEMORY = new Intl.NumberFormat(LANGUAGE, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
+const memoryText = (bytes: number) => MEMORY.format(bytes / 1_000_000);
 const rowKey = (row: ActivityRow) => row.key;
 const childRows = (row: ActivityRow) => row.children;
 
 // These commands close Task Manager itself, regardless of the table's selection.
-const KEYMAP = defineShortcuts([CloseWindow, Quit], {
+const Find = command("edit.find", { title: t`Find` });
+const KEYMAP = defineShortcuts([Find, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit], {
+  "edit.find": "Mod+F",
+  "edit.undo": STANDARD_SHORTCUTS["edit.undo"],
+  "edit.redo": STANDARD_SHORTCUTS["edit.redo"],
+  "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
+  "edit.copy": STANDARD_SHORTCUTS["edit.copy"],
+  "edit.paste": STANDARD_SHORTCUTS["edit.paste"],
+  "edit.selectAll": STANDARD_SHORTCUTS["edit.selectAll"],
   "window.close": STANDARD_SHORTCUTS["window.close"],
   "app.quit": STANDARD_SHORTCUTS["app.quit"],
+}, {
+  "edit.redo": STANDARD_ALTERNATES["edit.redo"],
 });
 const MENUS: readonly MenuBarMenu[] = [
   { title: t`Task Manager`, items: [role("quit")] },
   { title: t({ context: "menu title" })`File`, items: [role("close")] },
+  {
+    title: t({ context: "menu title" })`Edit`,
+    items: [
+      role("undo"), role("redo"), separator, role("cut"), role("copy"), role("paste"), role("selectAll"), separator,
+      item(Find),
+    ],
+  },
 ];
 const onClose = () => {};
 
@@ -71,7 +95,7 @@ const COLUMNS: readonly TableColumn<ActivityRow>[] = [
   },
   {
     id: "memory", title: t`Memory`, width: 112, isNumeric: true, isSortable: true,
-    value: row => row.memoryBytes === undefined ? t.string`—` : MEMORY.format(row.memoryBytes / 1_000_000),
+    value: row => row.memoryBytes === undefined ? t.string`—` : memoryText(row.memoryBytes),
   },
 ];
 
@@ -128,16 +152,22 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   const [expanded, setExpanded] = useState<string[]>(() =>
     isSample && activity.kind === "value" ? activity.value.filter(row => (row.launches?.length ?? 0) > 1)
       .slice(0, 1).map(row => row.app.id) : []);
-  const [selection, setSelection] = useState<ActivityRow>();
+  const [selection, setSelection] = useState<PickedRow>();
+  const [hasAskedToQuit, setHasAskedToQuit] = useState(false);
+  const [isFollowingQuit, setIsFollowingQuit] = useState(false);
   const [confirmation, setConfirmation] = useState<ActivityRow>();
   const active = useRef<() => void>(undefined);
   const [hasChanged, setHasChanged] = useState(false);
+  const [heldOrder, setHeldOrder] = useState<ReadonlyMap<string, number>>();
+  const resume = useRef<ReturnType<typeof setTimeout>>(undefined);
   const query = search.trim().toLocaleLowerCase(LANGUAGE);
   const rows = useMemo(() => {
     if (activity.kind !== "value") {
       return [];
     }
     const direction = sort.direction === "ascending" ? 1 : -1;
+    const isCPU = sort.column === "cpu";
+    const format = isCPU ? CPU.format : memoryText;
     const compare = (a: ActivityRow, b: ActivityRow) => {
       // Processes under one name are distinguished by their start times.
       const byName = NAMES.compare(a.app.name, b.app.name) || a.app.id.localeCompare(b.app.id)
@@ -146,13 +176,25 @@ export const TaskManager: FC<TaskManagerProps> = props => {
         return direction * byName;
       }
 
+      if (heldOrder) {
+        const order = (heldOrder.get(a.key) ?? heldOrder.size) - (heldOrder.get(b.key) ?? heldOrder.size);
+        if (order) {
+          return order;
+        }
+      }
+
       // Keep missing readings below measured values in both directions, including a real zero.
-      const left = sort.column === "cpu" ? a.cpu : a.memoryBytes;
-      const right = sort.column === "cpu" ? b.cpu : b.memoryBytes;
+      const left = isCPU ? a.cpu : a.memoryBytes;
+      const right = isCPU ? b.cpu : b.memoryBytes;
       if (left === undefined || right === undefined) {
         return Number(left === undefined) - Number(right === undefined) || byName;
       }
-      return direction * (left - right) || byName;
+      // Only readings less than a displayed tenth apart can round to the same text.
+      const difference = left - right;
+      if (!difference || (Math.abs(difference) < (isCPU ? 0.001 : 100_000) && format(left) === format(right))) {
+        return byName;
+      }
+      return direction * difference;
     };
 
     const matches = (name: string) => name.toLocaleLowerCase(LANGUAGE).includes(query);
@@ -168,7 +210,27 @@ export const TaskManager: FC<TaskManagerProps> = props => {
           };
         }).sort(compare) : undefined,
       })).sort(compare);
-  }, [activity, query, sort]);
+  }, [activity, query, sort, heldOrder]);
+
+  // Keep a click target steady while aiming. Save only positions so exits, readings
+  // and the launch IDs checked before quitting always come from the live rows.
+  const releaseOrder = () => {
+    clearTimeout(resume.current);
+    resume.current = undefined;
+    setHeldOrder(undefined);
+  };
+  const holdOrder = () => {
+    if (sort.column === "name") {
+      return;
+    }
+    if (resume.current === undefined) {
+      const all = rows.flatMap(row => [row, ...(row.children ?? [])]);
+      setHeldOrder(new Map(all.map((row, index) => [row.key, index])));
+    }
+    clearTimeout(resume.current);
+    resume.current = setTimeout(releaseOrder, 500);
+  };
+  useLayoutEffect(() => () => clearTimeout(resume.current), []);
 
   const findRow = (key: string | undefined) => {
     for (const row of rows) {
@@ -187,8 +249,26 @@ export const TaskManager: FC<TaskManagerProps> = props => {
 
   // Revalidate the original launch IDs even when the app name and totals are unchanged.
   const shown = selection && findRow(selection.key);
-  const selected = selection && shown && shown.isLaunchUnsure === selection.isLaunchUnsure
+  let selected = selection && shown && shown.isLaunchUnsure === selection.isLaunchUnsure
     && sameLaunches(shown.launches, selection.launches) ? selection : undefined;
+  // While an app starts, more becomes known of the launches that were picked. Take that in, but never
+  // under an open question. An empty pick names no run, so it takes only runs older than the press.
+  if (!selected && !confirmation && selection && shown?.launches.length) {
+    const isFirstTold = !selection.launches.length && shown.launches.every(({ startedAt }) =>
+      startedAt !== undefined && startedAt <= selection.pickedAt);
+    const hasGrown = !shown.isLaunchUnsure && !selection.isLaunchUnsure && growsFrom(shown.launches, selection.launches);
+    if (isFirstTold || hasGrown) {
+      selected = { ...shown, pickedAt: selection.pickedAt };
+    }
+  }
+  // Copies can exit before Quit replies. Keep only a shrinking group of the
+  // same launches, so a departed copy cannot rejoin the selection later.
+  if (isFollowingQuit && !confirmation && request && selection && shown && !shown.isLaunchUnsure
+    && ["asking", "asked", "askedToClose", "partial", "kept", "stillOpen", "notAnswering", "groupNotAnswering"].includes(request.status)
+    && shown.launches.length > 0 && shown.launches.length < selection.launches.length
+    && includesLaunches(selection.launches, shown.launches)) {
+    selected = { ...shown, pickedAt: selection.pickedAt };
+  }
   const isPending = request?.status === "asking" || request?.status === "forcing";
   const target = !isPending && onQuit && selected?.launches.length ? selected : undefined;
   const quit = () => {
@@ -197,15 +277,23 @@ export const TaskManager: FC<TaskManagerProps> = props => {
       return;
     }
     active.current = undefined;
-    onQuit({ app: target.app, launches: target.launches, isGroup: target.key === target.app.id }, confirmation ? "force" : "quit");
+    const isGroup = target.key === target.app.id;
+    setHasAskedToQuit(true);
+    setIsFollowingQuit(!confirmation && isGroup && !target.isLaunchUnsure && target.launches.length > 1);
+    onQuit({ app: target.app, launches: target.launches, isGroup }, confirmation ? "force" : "quit");
     setConfirmation(undefined);
-    // Keep the selection for a refusal. An exit clears it through the live list.
     void native.focusFirst(table);
   };
   useLayoutEffect(() => {
     active.current = quit;
-    if (selection && !selected) {
-      setSelection(undefined);
+    if (selection !== selected) {
+      // Say why a pick was let go while its app is still listed. After the person's own Quit or Force
+      // Quit, what that request says stands.
+      if (selection && !selected && !hasAskedToQuit
+        && rows.some(row => row.app.id === selection.app.id && row.launches.length)) {
+        setHasChanged(true);
+      }
+      setSelection(selected);
     }
     if (confirmation && confirmation !== target) {
       setConfirmation(undefined);
@@ -235,8 +323,13 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   const status = hasChanged || request?.status === "changed" ? t`The selected processes changed. Select the app again.`
     : request?.status === "asking" ? t`Asking “${request.name}” to quit…`
     : request?.status === "forcing" ? t`Stopping “${request.name}”…`
+    : request?.status === "askedToClose" ? t`Asked “${request.name}” to close its windows. It stays ready in the background.`
     : request?.status === "asked" ? t`Asked “${request.name}” to quit. It may need you to save your work.`
     : request?.status === "kept" ? t`“${request.name}” is still open. It may be saving your work.`
+    : request?.status === "stillOpen" ? t`“${request.name}” is still open.`
+    : request?.status === "notAnswering" ? t`“${request.name}” is not responding. You can choose Force Quit.`
+    : request?.status === "groupNotAnswering" ? t`At least one “${request.name}” process is not responding. Force Quit stops all selected processes.`
+    : request?.status === "noWindowsToClose" ? t`“${request.name}” has no windows to close.`
     : request?.status === "noWindow" ? t`Couldn’t ask “${request.name}” to quit.`
     : request?.status === "gone" ? t`The selected processes of “${request.name}” are no longer running.`
     : request?.status === "refused" ? t`The desktop refused to quit “${request.name}”.`
@@ -271,6 +364,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
               onPress={() => {
                 if (target && active.current === quit && !confirmation) {
                   active.current = undefined;
+                  setIsFollowingQuit(false);
                   setConfirmation(target);
                 }
               }}>
@@ -283,16 +377,29 @@ export const TaskManager: FC<TaskManagerProps> = props => {
               label={t`Search apps`}
               placeholder={t`Find`}
               variant="light"
+              findCommand={isAppWindow && !(confirmation && confirmation === target) ? Find : undefined}
               isDisabled={activity.kind !== "value"}
               testID={`${testID}-search`}
-              onChange={setSearch}
+              onChange={text => {
+                releaseOrder();
+                setSearch(text);
+              }}
             />
           </SearchBox>
         </Toolbar>
       }
     >
       <WindowContent isAlone testID={`${testID}-content`}>
-        <Activity ref={table} role="none">
+        <Activity
+          ref={table}
+          role="none"
+          onHoverChange={isOver => {
+            if (!isOver) {
+              releaseOrder();
+            }
+          }}
+          onPointerMove={holdOrder}
+        >
           <Table
             label={t`Running apps`}
             rows={rows}
@@ -310,8 +417,11 @@ export const TaskManager: FC<TaskManagerProps> = props => {
             testID={`${testID}-table`}
             onSelectionChange={([key]) => {
               setHasChanged(false);
+              setIsFollowingQuit(false);
+              setHasAskedToQuit(false);
               clearRequest?.();
-              setSelection(findRow(key));
+              const row = findRow(key);
+              setSelection(row && { ...row, pickedAt: Date.now() });
             }}
             onExpandedChange={keys => {
               setExpanded(keys);
@@ -320,7 +430,10 @@ export const TaskManager: FC<TaskManagerProps> = props => {
                 setSelection(undefined);
               }
             }}
-            onSort={setSort}
+            onSort={order => {
+              releaseOrder();
+              setSort(order);
+            }}
           />
         </Activity>
         {status && <Notice role="status" testID={`${testID}-status`}>{status}</Notice>}

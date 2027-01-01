@@ -67,6 +67,9 @@ const GIVEN_MAX: u8 = 3;
 /// them, where that failed; and from one look to the next at who is there, where
 /// nobody says that it is somebody else.
 const PERSON_AGAIN: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
+/// From one change of the addresses that is said to the next: a network that
+/// keeps changing them does not keep everybody who watches the file busy.
+const ADDRESSES_EVERY: Duration = Duration::from_secs(1);
 /// From the start of one check of the internet to the next, whoever asks. With
 /// the check's own time (online.rs) that is less than its callers wait.
 const CHECK_AGAIN: Duration = Duration::from_millis(if cfg!(test) { 1000 } else { 3000 });
@@ -93,6 +96,8 @@ struct Join {
     /// Something was ended for it: another join, or what could not be saved.
     has_ended: bool,
     until: Instant,
+    /// The computer went to sleep while it was under way.
+    is_slept_on: bool,
     at: At,
 }
 
@@ -247,6 +252,10 @@ struct Network<'a> {
     given_up: HashSet<String>,
     bars: HashMap<(Vec<u8>, Security), u8>,
     joined_bars: Option<(String, u8)>,
+    /// The addresses that the file says, of which join and since when; and when
+    /// the ones it has not said yet are due.
+    addresses: Option<(String, Vec<String>, Instant)>,
+    addresses_due: Option<Instant>,
     saved: Vec<Listed>,
     /// What the callers' side was told last.
     hindered: Option<Unavailable>,
@@ -319,6 +328,8 @@ pub async fn serve(
         given_up: HashSet::new(),
         bars: HashMap::new(),
         joined_bars: None,
+        addresses: None,
+        addresses_due: None,
         saved: Vec::new(),
         hindered: Some(Unavailable::NotRunning),
     };
@@ -507,8 +518,15 @@ impl Network<'_> {
     fn hear(&mut self, what: Heard) {
         match what {
             Heard::Changed => self.must_read = true,
-            // Before the sleep and after it, also where a join lasts through it.
-            Heard::Slept => self.forget_check(),
+            Heard::Sleeps(is_going) => {
+                // Before the sleep and after it.
+                self.forget_check();
+                if is_going && let Some(join) = &mut self.join {
+                    join.is_slept_on = true;
+                    // It may have come to its end already.
+                    self.must_read = true;
+                }
+            }
             Heard::Near => self.must_read |= self.is_looking(),
             Heard::Strength { point, strength } => {
                 let points = self.now.iter_mut().flat_map(|n| &mut n.points);
@@ -1135,7 +1153,7 @@ impl Network<'_> {
         }
         let at = At::Seeking { is_called: false, looking: None, again: None };
         let has_password = password.is_some();
-        self.join = Some(Join { tell, is_by_name, name, security, password, has_password, saved, by, has_ended, until, at });
+        self.join = Some(Join { tell, is_by_name, name, security, password, has_password, saved, by, has_ended, until, is_slept_on: false, at });
     }
 
     /// To the network that was left, once Wi-Fi was off and on. One try: from
@@ -1176,7 +1194,7 @@ impl Network<'_> {
         let not_joined = |why| Some(Reply::End(End::NotJoined(why)));
         let now = self.now.as_ref()?;
         let (is_on, radio) = (now.is_on && !now.is_held_off, now.radio.clone());
-        let is_late = Instant::now() >= join.until;
+        let (is_late, is_slept_on) = (Instant::now() >= join.until, join.is_slept_on);
         let Some(radio) = radio.filter(|_| is_on) else {
             return Some(self.take_back(join, NotJoined::Interrupted).await);
         };
@@ -1200,6 +1218,17 @@ impl Network<'_> {
                         };
                         let network = self.profile(&profile).map(|p| p.network.clone());
                         Some(join.joined(network.filter(|_| is_saved || join.saved.is_some()), is_saved))
+                    }
+                    // Whatever NetworkManager makes of the sleep: one that hears
+                    // of it just as a join begins goes on with the join.
+                    _ if is_slept_on => {
+                        // A saved one that joins by itself is left to that:
+                        // ending it would keep NetworkManager from doing so.
+                        if profile.is_none() && join.saved.as_ref().is_some_and(|s| s.joins_by_itself) {
+                            not_joined(NotJoined::Interrupted)
+                        } else {
+                            Some(self.take_back(join, NotJoined::Interrupted).await)
+                        }
                     }
                     Some(Step::Joining) if !is_late => None,
                     Some(Step::Joining) => Some(self.take_back(join, NotJoined::TimedOut).await),
@@ -1228,6 +1257,9 @@ impl Network<'_> {
                     && on.profile == saved.path
                 {
                     return Some(join.joined(Some(saved.network.clone()), true));
+                }
+                if is_slept_on {
+                    return not_joined(NotJoined::Interrupted);
                 }
                 if is_late {
                     return not_joined(NotJoined::TimedOut);
@@ -1417,7 +1449,7 @@ impl Network<'_> {
         let until = self.waits.iter().map(|w| w.until).chain(self.looks().map(|(_, until)| until)).chain(check);
         let all = join.chain(until.map(Some)).chain([look, self.read_again, self.person_again, self.must_read.then(Instant::now)]);
         // Never at once: whatever is late is tried a little later again.
-        all.chain([self.cables_until]).flatten().min().map(|at| at.max(Instant::now() + Duration::from_millis(20)))
+        all.chain([self.cables_until, self.addresses_due]).flatten().min().map(|at| at.max(Instant::now() + Duration::from_millis(20)))
     }
 
     // ---- What is said ----
@@ -1468,13 +1500,24 @@ impl Network<'_> {
         let is_on = now.is_on && !now.is_held_off;
         let profile = on.and_then(|j| now.profiles.iter().find(|p| p.path == j.profile)).filter(|_| is_on);
         let mut joined = None;
+        let said = self.addresses.take();
+        self.addresses_due = None;
         if let (Some((on, profile)), Some(radio)) = (now.on(), &now.radio) {
             let point = now.points.iter().find(|p| radio.point.as_ref() == Some(&p.path));
             let before = self.joined_bars.take().filter(|(path, _)| *path == on.path).map(|(_, bars)| bars);
             // Between two base stations it is on none for a moment.
             let bars = point.map_or(before.unwrap_or(1), |p| bars(p.strength, before));
             self.joined_bars = Some((on.path.clone(), bars));
-            joined = Some(Joined { name: Name::new(&profile.name), security: profile.security, bars, network: self.saved_network(profile) });
+            let (addresses, since) = match said.filter(|(path, ..)| *path == on.path) {
+                Some((_, was, since)) if was == radio.addresses => (was, since),
+                Some((_, was, since)) if since.elapsed() < ADDRESSES_EVERY => {
+                    self.addresses_due = Some(since + ADDRESSES_EVERY);
+                    (was, since)
+                }
+                _ => (radio.addresses.clone(), Instant::now()),
+            };
+            self.addresses = Some((on.path.clone(), addresses.clone(), since));
+            joined = Some(Joined { name: Name::new(&profile.name), security: profile.security, bars, network: self.saved_network(profile), addresses });
         }
         let joining = match (&self.join, on, profile) {
             (Some(join), ..) => Some(Joining {

@@ -57,6 +57,9 @@ test("how each start of an app goes and ended, read as the helper writes it, and
   assert.deepEqual(apps.runs.read({ runs: [null, 3, { id: "a", start: "b", state: "sideways" }, { id: 3, start: "b", state: "running" }], ends: [null, { id: "a", start: "b" }] }, 0),
     { runs: [], ends: [] });
   assert.deepEqual(apps.runs.read(null, 0), { runs: [], ends: [] });
+  // The helper's `waits` is for `apps.copies` and `apps.running`.
+  const waiting = { id: "org.example.Photos", start: "a4", state: "starting" };
+  assert.deepEqual(apps.runs.read({ runs: [{ ...waiting, waits: true }], ends: [] }, 0).runs, [{ ...waiting, isSandboxed: false, isWaiting: true }]);
   assert.deepEqual(apps.runs.write("a1"), { end: "a1" });
 });
 
@@ -104,13 +107,13 @@ test("the apps installed, by their ids, whatever the id", () => {
   const iconFolders = ["/usr/share/icons/hicolor/scalable/apps", "/home/u/icons"];
   const { apps: installed, names, icons } = read({ iconFolders, apps: [
     ["org.example.Notes", "Notes", 3, 0, "notes.svg", "a-1"], ["notes-window", "Notes", 0, 0, "notes.svg", "a-1"],
-    ["__proto__", "Odd", 5], ["constructor", "C", 1, 1, "c.png", "b-2"], ["bad", 7, 7], [7, "Bad", 7], null, "x",
+    ["__proto__", "Odd", 5], ["constructor", "C", 9, 1, "c.png", "b-2"], ["bad", 7, 7], [7, "Bad", 7], null, "x",
   ] });
   assert.deepEqual([...names], [["org.example.Notes", "Notes"], ["notes-window", "Notes"], ["__proto__", "Odd"], ["constructor", "C"]]);
   assert.deepEqual([...installed], [
-    ["org.example.Notes", { isSystem: true, isUnlisted: false }],
-    ["__proto__", { isSystem: false, isUnlisted: true }],
-    ["constructor", { isSystem: false, isUnlisted: false }],
+    ["org.example.Notes", { isSystem: true, isUnlisted: false, staysWithoutWindow: false }],
+    ["__proto__", { isSystem: false, isUnlisted: true, staysWithoutWindow: false }],
+    ["constructor", { isSystem: false, isUnlisted: false, staysWithoutWindow: true }],
   ], "a window's other id is no app");
   const notes = { folder: "/usr/share/icons/hicolor/scalable/apps", file: "notes.svg", stamp: "a-1" };
   assert.deepEqual([...icons], [["org.example.Notes", notes], ["notes-window", notes], ["constructor", { folder: "/home/u/icons", file: "c.png", stamp: "b-2" }]]);
@@ -131,6 +134,15 @@ test("the sound devices, read as the helper writes them, and a choice", () => {
     inputs: [],
   });
   assert.deepEqual(sound.devices.read(null, 0), { outputs: [], inputs: [] });
+  // What has nothing connected, by the same words; a helper that does not name it leaves no list.
+  const screen = { id: 90, name: "Screen", kind: "screen", number: 2, isDefault: false };
+  assert.deepEqual(sound.devices.read({ outputs: [speakers], inputs: [], disconnectedOutputs: [screen], disconnectedInputs: [] }, 0), {
+    outputs: [speakers],
+    inputs: [],
+    disconnectedOutputs: [screen],
+    disconnectedInputs: [],
+  });
+  assert.deepEqual(Object.keys(sound.devices.read({ outputs: [], inputs: [], disconnectedOutputs: 7 }, 0)), ["outputs", "inputs"]);
   assert.deepEqual(sound.devices.write({ output: 30 }), { output: 30 });
   assert.deepEqual(sound.devices.write({ input: 61 }), { input: 61 });
 });

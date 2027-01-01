@@ -40,7 +40,7 @@ All of these are judged when the token is used:
    - The serial of a focus event (`enter`) does not.
 2. **That press is still the last one.**
 3. **It was not used.** One press brings one window forward, however many tokens were made from it.
-4. **The press is at most 10 s old.**
+4. **The press is at most 10 s old** (longer for an app it started from the desktop: "A start from the desktop").
 5. **The screen is not locked,** and was not locked since. (There is no lock yet.)
 
 A client that does not answer (the stuck mark) gets no good token, as it gets no popup grab today.
@@ -131,8 +131,8 @@ owner's design round, with the dock (T780).
 | The window | Takes the keyboard |
 | --- | --- |
 | Any, when nothing has the keyboard (the first window, after a press on the desktop) | yes |
-| A new window or dialog of the client that has the keyboard | yes, as before |
-| An open window of the client that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
+| A new window or dialog of the app that has the keyboard, on the same connection or another ("One app", below) | yes |
+| An open window of the app that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
 | The first window of a program that the person's last press started, with no token | yes |
 | The first window of an app in a sandbox that the shell's token named, with no token ("An app that shows no token") | yes, and it uses the press |
 | The first window of an app in a sandbox whose first start's question the person just answered with a yes, with no token ("A yes to the question of a start") | yes, and it uses the press |
@@ -147,9 +147,15 @@ owner's design round, with the dock (T780).
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |
 
+**One app** here is one connection, or two of one process in one sandbox engine and app id, or of one process
+outside any sandbox: the kernel's and the sandbox's word (`clients::is_one`), never the app id a window says of
+itself. An app with no id and a process whose number cannot be told are each connection by itself. VS Code shows
+its GTK dialogs from a second connection, with another app id and no parent; they opened behind its window (T2968).
+Another process of the same app is not it: a second copy, or one that starts again, goes by the other rows.
+
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
-shortcut sets the count to zero. The compositor keeps the count, the time and whether the last key was a Tab,
-never which other. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
+shortcut sets the count to zero. The compositor keeps the count, the time and whether only spaces came after a Tab,
+never which other key it was. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
 
 Return sets the count to zero too, because it asks for something, as a shortcut does. Otherwise a command typed
 in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
@@ -184,7 +190,7 @@ So its window counts as one that showed the token when all of these hold:
 - The window is the first shown of a client that came through a sandbox's socket, and that sandbox gives the same
   app id. What the client says of itself, its window's app id included, counts for nothing.
 - The press would still bring a window forward, as for a token that is shown: still the last one, not used, at most
-  10 s old, the screen not locked since.
+  10 s old (60 s after a start from the desktop), the screen not locked since.
 
 One token brings one window forward, by being shown or by the name, whichever comes first.
 
@@ -199,9 +205,105 @@ small protocol of ours, `rouge_press_v1` (`press_asked.rs`), with the app's id, 
 It is offered to the portal service's unit alone (`rouge-portal.service` in `session.slice`).
 
 The press is judged as for a token, but by the app and not by a serial: the last press went to a client of that app
-in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name counts here), is at most 10 s old, has not brought a window forward, was not asked about before, and the app has a window. A locked
+in Flatpak's sandbox (engine `org.flatpak`, the sandbox's own id; no unit's name counts here), is no plain key (as under "Typing" below: a letter or a space in a text opens nothing, one alone neither), is at most 10 s old, has not brought a window forward, was not asked about before, and the app has a window. A locked
 screen has forgotten it. The token stands for that press, so it brings the browser's window forward, on whichever
 desktop that window is.
+
+### The app a link goes to (T2879)
+
+The token the portal gets is meant for the app that shows the link, and often never reaches its window:
+
+- **An X11 app's.** Its bridge (xwayland-satellite 0.8.3) takes a token only from the environment of the process, in `/proc`,
+  which the unit's own PID numbers hide from it. It does not read the window's start-up id (`_NET_STARTUP_ID`). And a
+  running app that asks to be the active window makes the bridge ask with an old press of its own. So the window opened
+  behind, or stayed there.
+- **A running app that gets the address from a second process** may drop the token (Chromium's `--app` does).
+
+So the portal says which app it hands the link to (`goes_to`), with the token, before it answers. **The person's press
+then leads to that app:**
+
+- One with a window is brought forward at once: the one with the keyboard or topmost, else a minimized one.
+- Of one with none, the next window it shows takes the keyboard. The press counts for it as long as for a start from
+  the desktop (60 s), since a browser's first start is slow; also where the portal answers more than 10 s after the press.
+
+**From then on the press is the link's alone.** The app that the link was pressed in brings nothing more forward with
+it. The compositor keeps one note of the last link: the press, the app, and whether it waits for a window or has
+guessed one. What was noted of an older start of the app, and what is not yet known of who started its program, do not
+get in its way.
+
+A window that takes the keyboard by itself counts as that next window. A window that comes back from the last
+session is taken only where the person pressed, and no desktop is turned for another: one that is not taken asks for
+attention, and the app may name the one it means.
+
+**The app's own word wins over our guess, once.** The window brought forward, or the first one an app shows at its start,
+is our choice, and the app may know better: it opens a new window for the link, or puts the page in another one, and
+shows the token for that window. That window then comes: also a minimized one, or one on another desktop. Where our
+choice changed what a screen shows, that screen may be turned back for it, and no other screen. It counts for the same
+app and the same press only. The note ends when the app has named a window, the guessed one too; at another press; at
+its time's end (10 s, or 60 s for an app that had no window); and at a lock.
+
+A press on anything else ends it. The app is the one whose Flatpak sandbox says that id, never what a window claims or
+a unit's name. The portal takes the id from what Flatpak wrote into the app's entry (`X-Flatpak`), and says nothing of
+an app that is not a Flatpak's, or whose started entry is not one that the image or Flatpak's installation holds (in the
+person's installation: a link into the app's installed copy, which the app cannot write): such a one comes forward only by its token, as before. Only the portal service can say where a link goes,
+and it names the app that was chosen for the link, not one that the asking app picks. The portal service is known by its
+unit, as the kernel says of its connection; a program outside any sandbox is the person (D183, D413), and one that
+takes that unit's place is not guarded against. A browser that runs comes forward
+also if it then does nothing with the address, and a request that is canceled after the compositor was told still
+brings it: the person asked for the link.
+
+What stays as it is: a new window that shows no token opens on the desktop of our guess; a second screen that our
+guess turned keeps that desktop; a press that is near its 10 s when the portal answers may be over before the app's
+window is there; and a token whose maker is not yet judged after 10 s is judged as one with no answer.
+
+As with any app the person started, a window that the app opens in the 60 s after it closed the one that came takes
+that one's place (T2803).
+
+## A dialog that names no window (T2844)
+
+A file dialog is a window of Files', and goes by the window it belongs to. An app that asks through the portal may
+name none. The portal service then asks which window that is, by `rouge_parent_v1` (`parent_asked.rs`), and is
+answered with a handle of it, as an app gives one out (`proposals/foreign-dialogs.md`), or with "none". It is offered
+to the portal service's unit alone, by the same rule as `rouge_press_v1`.
+
+The app's windows are those of Flatpak's sandbox with its id: no unit's name and nothing a window says counts. An
+empty id is nobody's.
+
+**A program outside a sandbox** has no id that counts, so the service also says which process asked (T3005). It
+reads the asking connection's bus name from the request's path, which the front end writes, and asks the bus for
+that connection's process. That process's own windows count too, if their client is in no sandbox: the kernel's
+word on both sides, and nothing that the program says of itself.
+
+A number can be used again by another process, so each end counts a process only while it still runs, by the
+kernel's descriptor of it. The compositor takes a window by the number only while the process of its connection
+runs. The service takes the caller's number only with the bus's descriptor of the process (`ProcessFD`), and takes
+the answer only if that process still runs when it comes. Where either end has no descriptor, the process is not
+known, and the dialog opens as one with no window to name.
+
+Its parents and children are other processes: a
+command typed in a terminal is not the terminal. A program can so have a dialog come in front only when a window of
+its own has the keyboard, which it could do already by opening a window itself. A sandboxed app's requests reach
+the bus through a proxy that has no window.
+
+Of those windows it is:
+
+1. the one with the keyboard, or that the dialog with the keyboard belongs to;
+2. else the topmost on a desktop in sight;
+3. else the topmost on a desktop out of sight.
+
+A window that is not shown, minimized or hidden is none. The handle stands as long as the service holds the answer's object, at most 64
+at a time, and ends with its window.
+
+What follows is the table above, as for any dialog with a parent:
+
+- **The app has the keyboard:** the dialog opens in front and takes it, unless the person types there.
+- **It has not:** the dialog opens over its own window, behind what is in front, and is marked. A press on that
+  window, or the app's icon in the dock, brings the dialog. A modal one holds its window, also while the app is
+  behind.
+- **The window was not the one meant** (an app with several, where the person went to another before the request
+  came): the dialog is over that one. Closing or moving it frees it.
+- **No window to name** (minimized, hidden, no window, or windows that a relay or another process shows): the
+  dialog opens as one that nobody asked for. Going to the app later brings its window alone, not the dialog.
 
 ## The values
 
@@ -210,7 +312,8 @@ All three are to be tuned, and are in one place in the code.
 | Value | Proposed | Why |
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
-| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, are none | Agreed with T625; the Space, T664; Escape, T1070 |
+| How long a start from the desktop counts, for that app | 60 s | A first start on the test computer took 34 s, of which 27 s were its question (T2803). The next press ends it, so only a wait in which the person touches nothing is longer |
+| Typing | 2 plain keys in 1 s; Return, Escape, and a Space right after a Tab, with each further Space, are none | Agreed with T625; the Space, T664; Escape, T1070 |
 | Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
 | Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
 
@@ -307,12 +410,10 @@ pose as another app once:
 
 **An app started from a terminal** has no token: a shell makes none. The next section is for it.
 
-**X11 apps.** There is no Xwayland in the compositor yet. When there is:
-
-- All X11 apps reach us as one client. So an X11 app can take the keyboard from another X11 app, and we cannot
-  prevent it well: the time of the last input, by which X11 judges this, is the app's own claim **(R)**.
-- Between X11 and the rest, the rules hold. A startup id that is one of our tokens is taken as one. A request
-  to come forward without it gives the mark.
+**X11 apps** each have an X server and a bridge of their own (os/docs/x11-apps.md), and each bridge is a client of
+ours in its app's sandbox. So the rules hold between them as between any apps. The bridge passes on no start-up id
+(above, "The app a link goes to"): a start of an X11 app from the shell goes by the app's name ("An app that shows no
+token"), and a request of a running one to be the active window gives the mark.
 
 ## Started by another app
 
@@ -480,9 +581,40 @@ holds it up is answered with a press, and that press is for this app (T2572). So
 - The app is named for the press, as by the shell's token: the first window of a client from a sandbox with that app
   id takes it. So a start with no token comes forward too.
 
-Both go by the rules of every press: it opens one window, while it is still the last one, and at most 10 s after it.
+Both go by the rules of every press: it opens one window, while it is still the last one, and at most 10 s after it
+(after a start from the desktop, "A start from the desktop").
 A question that is closed, or a no, gives nothing, and nor does a start with no question. A yes about one thing that
 a running app wants now opens nothing.
+
+## An app closed to be started again (T2969)
+
+"Start Again", in the dialog that linked an app to an environment, is one press for two things: the app's windows are
+asked to close (`{"apps":"quit","by":"link"}`), and once they are gone the piece starts the app. So that order needs an
+unused press and uses none of it, and the start is one from the desktop (below), with the press's own limits: the last
+press still, and asked within 10 s of it. After a press or a key anywhere else it opens behind, with the mark.
+
+## A start from the desktop (T2803)
+
+A first start is slow: an app makes its caches, a question is read, a launcher updates itself and starts its new self
+in a new sandbox. So when a piece of the shell's token names an app that has no window, that start counts for 60 s,
+and after a yes to its question, 60 s from the yes:
+
+- The app's first window takes the press, with a token or, from a sandbox, with none.
+- Once one has come forward, and that one has gone, the app's next window takes the keyboard from whatever has it,
+  also from a new sandbox of the app, and more than once. While one is up, another connection of the app's opens
+  behind, as any second window.
+
+**Loading windows** (T2878, measured with the Minecraft launcher, an X11 app, under its bridge): a loading window,
+closed; a second one, closed a second later; then the app's own, under another app id. All three come from one
+connection, the bridge's, so the compositor knows them as one start's. The row "A new window of a client whose window
+went with the keyboard" lets only one window follow, so without the second point above the third opened behind the
+window in front. A rule by one gone window alone is not enough for such an app.
+
+The next press or typing ends it at once, and so does the lock. Nothing else is changed: a token that an app asks
+for, a link or a file that an app opens, a start of an app that has a window, and a second window are as before, 10 s.
+The app is the one that its sandbox or its unit names (`awake::id_of`), never what a program says of itself.
+
+The dock and the feed still say "opening" for 10 s only.
 
 ## The checks
 
@@ -566,3 +698,15 @@ socket (`test_token`, headless only) and uses it. The cases below open theirs wi
     started this work. With a bar and an app of the framework's own: kit's part `launch-token`. In the image it
     needs the `os/` change.
 33. GTK, Qt, Firefox and Chromium, each started with a token and without, in `test/toolkits`.
+
+**A start from the desktop** (the step `desktop_start`, with `ROUGE_COMPOSITOR_TEST_PRESS_MS` for the short time)
+
+34. A window later than the short time, with its token and with none (as an X11 app's): in front. The same after a
+    late yes to the question of the start. Behind: after a press elsewhere, after the lock, for another app, for an
+    app's own token, for an app that had a window, and after a yes to a start that was not the desktop's.
+35. An app that starts itself anew: each next window of a new sandbox of it takes the place of the one that went.
+    Behind: one beside the window that is up, and one once the person has pressed.
+36. Loading windows, all from one connection (the step `loading_windows`): two that go one after the other, then the
+    app's own, each in front; also its own before the loading one goes. Behind: after a press elsewhere, between two
+    or while one is up; another connection's beside one that is up; a window after the start's 60 s; an app that
+    nobody started.

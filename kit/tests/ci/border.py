@@ -21,9 +21,13 @@ EXCEPTIONS = {
 # Finishing a manifest switch must leave the import and dependency checks in place.
 COPYLEFT_FOLDERS = ("desktop/", "tools/", "apps/", "os/", "hardware/", "web/", *EXCEPTIONS)
 # Folders that other areas switch themselves: "MIT" is still accepted there, and counted.
-NOT_YET = ("os/", "web/")
-# Manifests of packages that hold others' code.
+NOT_YET = ("web/",)
+# Manifests of packages that hold others' code, or that others' programs load.
 OTHERS = {
+    "os/graphics-test/anvil/Cargo.toml": "MIT",
+    "os/services/media/protocol/Cargo.toml": PERMISSIVE,
+    "os/video-translator/Cargo.toml": PERMISSIVE,
+    "os/video-translator/fuzz/Cargo.toml": PERMISSIVE,
     "desktop/compositor/crates/wayland-backend/Cargo.toml": "MIT",
     "kit/packages/icons/package.json": "ISC AND (MIT OR Apache-2.0)",
 }
@@ -81,13 +85,6 @@ def check(root, tracked):
                 failed.append(f"{path}: license is {license!r}, not {COPYLEFT!r}, {PERMISSIVE!r} or still {OLD!r}")
         elif license != want:
             failed.append(f"{path}: license is {license!r}, this folder's is {want!r}")
-
-    if "package-lock.json" in there:
-        for folder, entry in load("package-lock.json")["packages"].items():
-            manifest = os.path.join(folder, "package.json")
-            if manifest in manifests and entry.get("license", "") != manifests[manifest].get("license", ""):
-                failed.append(f"package-lock.json: {folder or 'the root'} has license {entry.get('license')!r}, "
-                              f"{manifest} {manifests[manifest].get('license')!r}")
 
     gpl_packages = {d["name"] for p, d in manifests.items()
                     if p.endswith("package.json") and p != "package.json" and not permissive(p) and "name" in d}

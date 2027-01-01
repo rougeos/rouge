@@ -99,7 +99,7 @@ the font's own line height (13 above, 3 below).
 
 Kit drew it the same way from T048 to T207 (`--caret-extent: font`): the core holds the rule
 (`CaretExtent::around_baseline`), the backend gives it the ascender and descender of the font the
-renderer draws the field's text with (any size, Inter or Fira Code), and the renderer hangs the
+renderer draws the field's text with (any size, Inter or Commit Mono), and the renderer hangs the
 caret from the baseline its glyphs are drawn on (a change in our fork of it), each end
 rounded to a whole device pixel, so the gap between caret and text is the same at every display
 scale.

@@ -12,7 +12,7 @@ with our own compositor, of 2026-12-28 ("Other makers' apps").
 | Part | Job |
 | --- | --- |
 | The framework, in the app | exports the window's published menus on the bus and names them to the compositor |
-| The compositor | takes `org_kde_kwin_appmenu_manager`, says on the shell's feed whose window is in front, gives the keyboard back |
+| The compositor | takes `org_kde_kwin_appmenu_manager` from every client, says on the shell's feed whose window is in front, gives the keyboard back |
 | `rouge-menus`, new | a small Rust program, a child of the shell on a pipe (as `kit-system` is). Owns `com.rougeos.Menus` and `com.canonical.AppMenu.Registrar`, checks, reads and cleans menus, sends presses |
 | The shell | the bar and the launcher draw what `rouge-menus` hands them |
 
@@ -36,7 +36,7 @@ old reading therefore runs the same command or nothing.
 | --- | --- | --- |
 | A window comes to the front | `GetLayout(0, 1, …)` | the top titles only |
 | The person opens a menu | `AboutToShow(id)`, `Event(id, "opened")`, `GetLayout(id, …)` | that menu's items, with the menus in it. In this order, since an app may fill it at either word and say no more of it. A menu in it that is still empty gets `AboutToShow` too, once an opening, and the menu is read again |
-| It changes while open | `GetLayout(id, …)`, four times a second at the most | `ItemsPropertiesUpdated` (gray, tick, title), `LayoutUpdated` (added, removed), once a commit |
+| It changes while open | `GetLayout(id, …)`, four times a second at the most | `LayoutUpdated`, whatever changed (gray, tick, title, added, removed), once a commit |
 | It closes | `Event(id, "closed")` | nothing more for it |
 | The launcher opens | `AboutToShow` on each top menu, `GetLayout(0, 5, …)`, then the same for menus still empty | the whole menu, once. Electron fills a menu only at `AboutToShow` (measured) |
 
@@ -68,12 +68,24 @@ arrive first. Agents get nothing by any of this (T747).
 
 **Our apps answer the desktop alone.** Every call of the menu interface is refused, with nothing of it read, unless the
 sender is the present owner of `com.rougeos.Menus`, which the app follows. The object has no properties.
-What the bus library answers to anyone (`Introspect`, `Ping`) says how many windows have menus, and no word of them. Signals
-are **addressed to that name**, never broadcast: a broadcast `ItemsPropertiesUpdated` carries titles to any
-listener. They say what is new of the bar's titles and of the menus that the desktop has open; what changed in a menu after it was
+What the bus library answers to anyone (`Introspect`, `Ping`) says how many windows have menus, and no word of them.
+
+**A change is said by `LayoutUpdated` alone, to everyone** (T2981): a revision and an item's number, and no word of any
+menu. `ItemsPropertiesUpdated`, which carries titles, is never sent. The desktop reads the menu again at any signal, so it
+needs no more. It is said of the bar's titles and of the menus that the desktop has open; what changed in a menu after it was
 read is said as it opens, and `AboutToShow` answers whether there is something. A press counts only in the window's content that
 published the item. A sandboxed app cannot own that name. A program outside a sandbox can, so the desktop takes it at the
 start of the session and allows no replacement.
+
+**Why to everyone.** Until T2981 the signals were addressed to the desktop's name. Flatpak's bus filter drops a signal
+that is sent to a name which the app may not *talk* to, and `talk` would let every app call the reader of menus, on the
+one connection that must not be held up ("The desktop has two connections"). A signal to everyone passes the filter with
+no right at all, and no other sandboxed app gets it, since none may talk to a connection with no name. Programs outside a
+sandbox see that some menu changed, and they see the whole bus as it is.
+
+**The one right an app in a sandbox needs** is to see that name, so that it knows who may ask:
+`[Session Bus Policy] com.rougeos.Menus=see`, which the framework's package says (`node/package.mjs`) and the image's
+rights and ceiling must allow. Without it the app answers nobody.
 
 **What Flatpak's bus filter does** (OS, from the source we ship; the test on an image is T2367):
 
@@ -157,7 +169,11 @@ is no menu gets an error from the app's own object, and nobody else's.
 | Depth | 5 | a menu below it is a gray item |
 | An item's number | one item in a reply; 0 is the top's | the later item is left out |
 | A title | 255 characters | cut |
-| One reply | 1 MB; each property is read by its type, and the others passed over unopened. The bus library has it in memory by then, so the bus's own limit bounds that | dropped |
+| The bar's titles | 64, and 32 KB as they are told | the rest is not shown |
+| A bar's titles that change again and again | after 8 changes, each within 10 s of the one before, twice as long between two readings with each, up to 4 s | the last ones come late |
+| One message of the bus, to `rouge-menus` | 2 MB, passed over as it comes in, with its files | whoever waits for it has no answer |
+| One reply | 1 MB, as is a signal; each property is read by its type, and the others passed over unopened | dropped |
+| The reader ends twice within a minute with one app in front | that app | its menus are not read until it is started anew |
 | Icons | not drawn at first; later PNG, 16 KB, 64 px | left out |
 | What the launcher reads of one app | a line of 1,048,576 characters: 2,000 items with common titles are a quarter of it | none of that app's commands |
 | How often the launcher reads | once for each opening | other menus, or another window in front, are read at the next opening |
@@ -184,8 +200,10 @@ are (feed.rs), drawn isolated, and **never written to a log**, errors included.
 | Public `dbusmenu` and registrar XML | LGPL | write our own declarations from the interface; copy nothing |
 
 To write ourselves: the compositor's global (two objects, two strings), the export in the framework's backend,
-`rouge-menus`, the shell's drawing. The global sends a client nothing. It is offered to programs in no sandbox; whether
-an installed app has it too is the owner's to rule (D184), and until then it has not.
+`rouge-menus`, the shell's drawing. The global sends a client nothing. Every client is offered it, apps in a sandbox
+too (D489). What an app says by it is bounded (`desktop/compositor/src/app_menus.rs`): names and paths of the bus's form
+and 255 bytes at most, 256 objects for each connection, and an address that keeps changing is told four times a second
+at most.
 
 **macOS does not change:** the system's own menus.
 
@@ -213,7 +231,8 @@ arm64, with the registrar's name owned and nothing of KDE's installed:
 - An earlier trial found nothing from Electron. Its registrar answered no call, and Electron's menu library was missing.
 - The Flatpak base that Electron apps are built on carries that library (read in its manifest, not tried).
 
-**Not tried:** an app in a sandbox, where the bus sees Flatpak's proxy (T2367); X11 windows.
+**Not tried:** another maker's app in a sandbox, where the bus sees Flatpak's proxy (T2367); X11 windows. Our own app
+behind that proxy is checked (`exported.boxed`).
 
 `xdg-dbus-annotation`, the proposed standard for the same link, is not accepted yet. It would replace one file on each
 side.
@@ -265,7 +284,5 @@ By the coordinator of the framework, 2026-12-28:
    (`commands.the-field` in `desktop/apps/shell-launcher/test/commands.py`).
 4. Before the registrar's name is taken: Qt 5 and Electron apps with several windows would then have their menus nowhere,
    as they have taken them out of their windows and nothing says which is whose ("The registrar").
-5. The owner's: may installed apps show their menus in the bar and the launcher (D184)? If not, their sandbox must not
-   see the registrar's name either, or Qt and Electron would take the menu out of their window with nowhere to show it.
-   If so, each sandbox needs a right: our apps to see who has `com.rougeos.Menus`, Qt 5 and Electron to talk to the
-   registrar's name (T2367).
+5. Installed apps show their menus (D489). Our own need the right to see `com.rougeos.Menus` and Qt 5 and Electron to
+   talk to the registrar's name, in the image's ceiling (T2367).

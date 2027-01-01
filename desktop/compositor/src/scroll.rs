@@ -10,7 +10,7 @@
 //! A finger's scroll goes through one function of the finger's speed
 //! (`Feel::factor`). The input library reports a trackpad's two-finger
 //! travel at a constant gain, about 10.5 of its units a millimeter at every
-//! speed (measured, T369). Whether slow strokes should be damped is a
+//! speed (measured, T369; `UNITS_PER_MM`, touchpad.rs, says where it is from). Whether slow strokes should be damped is a
 //! hypothesis from the owner's first trial ("even slow strokes moved way too
 //! much"); the two values are ours, settled by trial on the hardware. A
 //! wheel's clicks, a continuous source's amounts and a finger's stop are
@@ -289,7 +289,7 @@ impl Comp {
     pub fn finger_step(&mut self, axis: usize, v: f64) -> (f64, Option<f64>) {
         let Some(surface) = self.seat.get_pointer().and_then(|p| p.current_focus()) else { return (v, None) };
         let toolkit = crate::toolkit::of(&surface);
-        if toolkit == crate::toolkit::Toolkit::Unknown {
+        if !toolkit.is_corrected() {
             return (v, None);
         }
         let points = toolkit.points(self.window_of(&surface).map_or(0.0, |w| w.geometry().size.h.into()));
@@ -310,7 +310,8 @@ impl Comp {
         if self.edge_swipe(&s) {
             return;
         }
-        if self.input_is_taken() {
+        // (Personal setup's page may be scrolled.)
+        if self.input_is_taken() && !self.personal_setup_in_front() {
             return;
         }
         self.release_comes();
@@ -355,6 +356,11 @@ impl Comp {
             let moved = amount.map(|a| a.unwrap_or(0.0));
             let len = moved[0].hypot(moved[1]);
             if len > 0.0 {
+                if !std::mem::replace(&mut self.scroll_stroke, true)
+                    && let Some(surface) = self.seat.get_pointer().and_then(|p| p.current_focus())
+                {
+                    crate::toolkit::stroke_begins(&surface);
+                }
                 let speed = self.scroll_speed.add(s.time.micros(), len);
                 let k = self.scroll_feel.factor(speed);
                 amount = amount.map(|a| a.map(|v| v * k));
@@ -367,6 +373,7 @@ impl Comp {
                     }
                 }
             } else {
+                self.scroll_stroke = false;
                 self.scroll_speed.reset();
                 // For an app that the compositor glides for, the stop is the
                 // glide's to send (glide.rs).

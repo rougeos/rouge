@@ -2,7 +2,7 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|unit-first|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens
+#   kit/tests/ci/suite.sh build|unit|unit-first|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|catalog-reader|debug-check|apps-screens
 # behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
 # (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
@@ -13,18 +13,18 @@ failed=0
 set_up=
 setup() {
   [ -n "$set_up" ] && return 0
-  # The workspace is the repository's root (T244); npm finds it from kit/. A kit/node_modules left
-  # from before (the remote machine's slots keep ignored files) would make npm take kit/ for it.
-  stage setup "rm -rf node_modules && npm ci --no-audit --no-fund" || exit 1
+  # The workspace is the repository's root (T244); Yarn finds it from kit/. A kit/node_modules left
+  # from before (the remote machine's slots keep ignored files) would be found before the root's.
+  stage setup "rm -rf node_modules && bash tests/ci/yarn-install.sh" || exit 1
   set_up=1
 }
 # The packages whose tests load the native module or start the system helper. The tests of every other
 # package, and the checks of our own tools, need nothing built (T1394): in the workflow they are a job
 # that starts with the run, `unit-first`. A package whose tests come to need the module is red there
 # ("kit_node_host.node not found"), and goes into this list.
-needs_module=(apps/files apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
+needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
 unit_first() {
-  stage typecheck "npm run typecheck" || failed=1
+  stage typecheck "../tools/yarn run typecheck" || failed=1
   # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
   stage translations "node packages/cli/node/cli.mjs intl check --all" || failed=1
   # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
@@ -37,6 +37,7 @@ unit_first() {
   stage hosted-job "python3 tests/ci/unittest-lines.py ci.hosted-job tests/ci/hosted_job_test.py" || failed=1
   # The build machine makes room when its disk is too full for a run (tests/tools/remote, T2498).
   stage remote-disk "python3 tests/ci/unittest-lines.py ci.remote-disk tests/ci/remote_disk_test.py" || failed=1
+  stage terminal-engine-pull "python3 tests/ci/unittest-lines.py ci.terminal-engine-pull tests/ci/terminal_engine_pull_test.py" || failed=1
   # How the behaviour shards are evened, and what says that they are not (tests/ci/shards.py, T1127).
   stage shards "python3 tests/ci/unittest-lines.py ci.shards tests/ci/shards_test.py" || failed=1
   # Every picture check runs, whatever the one before it said (packages/components/test/snapshots.sh, T2415).
@@ -45,6 +46,8 @@ unit_first() {
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
   stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
+  # What the judged job names (T2600).
+  stage judged "python3 tests/ci/unittest-lines.py ci.judged tests/ci/judged_test.py" || failed=1
   # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
   stage plan "python3 tests/ci/unittest-lines.py ci.plan tests/ci/plan_test.py" || failed=1
   # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
@@ -63,7 +66,7 @@ build)
   # (desktop/apps/shell-notices) and the menu bar's the player and the app with an icon (desktop/apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/kit/system.bst).
   stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd ../desktop/system && cargo build --release --locked -q \
-    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
+    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,artwork,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
   helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -86,8 +89,16 @@ build)
   # No --lib: with it cargo builds the module's package a test program though it says `test = false`,
   # an empty one linked against the whole renderer, 74 to 83 s (T2140). Without it the examples are
   # built too: the scrolling tool is there from above, and the macOS window is nothing on Linux.
-  stage backend-tests "cargo test --release --locked -p kit-node-host -p kit-backend-rune \
+  stage backend-tests "cargo test --release --locked --no-fail-fast -p kit-node-host -p kit-backend-rune \
     --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
+  # The terminal control's engine and the view over it (T2721), against the library OS built from
+  # source for this tree (tests/ci/terminal-engine-pull.py, which says so when its tag is missing).
+  # Until OS's half is in the tree there is nothing to fetch, and the stage says that it judged nothing.
+  stage terminal-engine "if [ ! -e ../os/tools/libghostty-vt-tag ]; then echo 'UNJUDGED terminal-engine: os/tools/libghostty-vt-tag is not in this tree, so there is no library to fetch'; exit 0; fi
+    v=\$(python3 tests/ci/terminal-engine-pull.py) && eval \"\$v\" \
+    && cargo test --release --locked -p kit-terminal-engine --features linked \
+    && cargo test --release --locked -p kit-backend-rune --features terminal-engine \
+      --config profile.release.package.kit-backend-rune.opt-level=0 --lib terminal::" || failed=1
   wait "$helper" || failed=1
   cat "$KIT_CI_LOGS/system-helper.log"
   # What the unit-rust job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
@@ -107,12 +118,15 @@ unit-first)
 unit)
   setup
   if [ -z "${KIT_UNIT_FIRST:-}" ]; then
-    stage npm-test "npm test" || failed=1
+    stage npm-test "../tools/yarn test" || failed=1
     unit_first
   else
-    # From the root: npm takes a folder as from where it runs.
-    stage npm-test "cd .. && npm test ${needs_module[*]/#/-w }" || failed=1
+    # Each in its own folder, the next one also after a failure.
+    stage npm-test "r=\$(cd .. && pwd); bad=0; for f in ${needs_module[*]}; do (cd \$r/\$f && \$r/tools/yarn run test) || bad=1; done; exit \$bad" || failed=1
   fi
+  # The library's tests that need the built module, apart from its others, which need nothing built
+  # (packages/components/test/every-test-runs.test.mjs holds that each test file is in one of the two).
+  stage native-tests "cd packages/components && ../../../tools/yarn run test:native" || failed=1
   ;;
 unit-rust)
   setup
@@ -122,7 +136,10 @@ unit-rust)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
+  stage cargo-test "${offline}cargo test --no-fail-fast -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl -p kit-web" || failed=1
+  # The video player (crates/video): generated clips through play, pause, seek and the end, and what it
+  # refuses. It needs the GStreamer of the container (setup-fedora.sh) and nothing built.
+  stage video "${offline}cargo test -p kit-video --features test-hooks" || failed=1
   # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
   stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
@@ -139,6 +156,7 @@ unit-rust)
   stage system "bash ../desktop/system/tests/run.sh" || failed=1
   # The list of notices against the repository and every lock file (kit/docs/notices.md; T1595).
   stage notices "python3 tests/ci/notices.py" || failed=1
+  stage mac-fonts "python3 tests/ci/mac_fonts.py" || failed=1
   ;;
 behaviour)
   setup
@@ -166,6 +184,8 @@ pictures)
     bash packages/components/test/snapshots.sh /src/build/ci-pictures' || failed=1
   stage restart "bash apps/canvas/test/restart.sh" || failed=1
   stage switches "bash apps/canvas/test/switches.sh" || failed=1
+  # A movement's pictures at exact times: the renderer's off-screen host, no compositor (T2924).
+  stage film "node packages/canvas/test/film.check.mjs" || failed=1
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;
@@ -173,30 +193,46 @@ pictures)
 # Files and Settings behaviour parts, and a copy of the repository installed clean with every canvas entry drawn.
 apps-screens)
   setup
-  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,app-menus" || failed=1
+  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,software-window,app-menus" || failed=1
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)
-  # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no npm.
+  # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no packages.
   stage autocorrect-floors "bash crates/autocorrect/tests/floors.sh" || failed=1
+  ;;
+catalog-reader)
+  # Software's catalog reader (apps/app-store/catalog-reader; T2717): its locked release build, then its
+  # test, which starts the program just built. The toolchain is kit's (rust-toolchain.toml). Needs no
+  # npm. A test file with no test counts as one that passed, and a skipped test is no failure: both are
+  # red here.
+  stage catalog-reader 'export RUSTUP_TOOLCHAIN=$(rustup show active-toolchain | cut -d" " -f1)
+    cd ../apps/app-store/catalog-reader
+    cargo build --release --locked || { echo "FAIL catalog-reader: it does not build"; exit 1; }
+    out=$(mktemp)
+    node --test --test-reporter=tap test/reader.test.mjs | tee "$out" || { echo "FAIL catalog-reader: its test failed"; exit 1; }
+    grep -qE "^# tests ([2-9]|[1-9][0-9]+)$" "$out" && grep -qx "# skipped 0" "$out" && grep -qx "# todo 0" "$out" \
+      || { echo "FAIL catalog-reader: its test file ran no test, or left one out"; exit 1; }' || failed=1
   ;;
 debug-check)
   # The native module checked without the release profile (T480): the renderer's verify code and
   # whatever else is compiled only with debug assertions, which every other job builds without.
-  # Needs no npm.
+  # Needs no packages.
   stage debug-check "cargo check --locked -p kit-node-host" || failed=1
   # And with the features that the image names for itself, read where it names them: code that only
   # the default ones have must not be called without them. (No warning counts: what is left without
-  # a caller there is no fault.)
-  stage image-features 'f=$(sed -nE "s/.*-p kit-node-host --no-default-features --features ([a-z,-]+) .*--jobs.*/\1/p" ../os/elements/kit/node-host.bst)
+  # a caller there is no fault.) The line has the list, or the element's variable that holds it (T2811). The
+  # terminal's engine is the library as OS built it, as in the build job.
+  stage image-features 'f=$(sed -nE "s/.*-p kit-node-host --no-default-features --features (%\{[a-z-]+\}|[a-z,-]+) .*--jobs.*/\1/p" ../os/elements/kit/node-host.bst)
+    case $f in "%{"*) v=${f#??}; f=$(sed -nE "s/^  ${v%?}: ([a-z,-]+)$/\1/p" ../os/elements/kit/node-host.bst);; esac
     [ -n "$f" ] || { echo "FAIL image-features: no features read from os/elements/kit/node-host.bst"; exit 1; }
+    case ,$f, in *,terminal-engine,*) v=$(python3 tests/ci/terminal-engine-pull.py) && eval "$v" || { echo "FAIL image-features: no terminal engine to check against"; exit 1; };; esac
     echo "the image builds with: $f"; cargo check --locked -p kit-node-host --no-default-features --features "$f"' || failed=1
   # Clippy, tests and tools too, a warning as an error: a finding is repaired, or gets an `allow`
   # with its reason. Here because the dependencies have just been checked with the same profile.
   # Not the web engine's program (a prototype): it downloads the engine and compiles a TLS
   # library, 330 s and not 22. It sees the Linux code: the macOS code is read by no job.
   # A finding has a line that begins FAIL, which is what `tests/tools/ci status` and the summary show.
-  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --all-targets --keep-going -- -D warnings 2>&1 \
+  stage clippy "rustup component add clippy && cargo clippy --locked --workspace --exclude kit-web-cef --all-targets --features kit-video/test-hooks --keep-going -- -D warnings 2>&1 \
     | awk '/^error/ { e = \$0 } e && /^ *--> / { print \"FAIL clippy kit/\" \$2 \": \" e; e = \"\" } { print }'" || failed=1
   # The same for the system helper's workspace (T1374), whose crates nothing else here has fetched.
   stage clippy-system "cd ../desktop/system && cargo clippy --locked --workspace --all-targets --keep-going --message-format=short -- -D warnings 2>&1 \
@@ -207,7 +243,7 @@ conformance|conformance-frames)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --job $1" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|debug-check|apps-screens" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|conformance-frames|autocorrect|catalog-reader|debug-check|apps-screens" >&2; exit 2 ;;
 esac
 }
 suite "${1:-}"

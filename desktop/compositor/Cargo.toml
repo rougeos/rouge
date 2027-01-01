@@ -17,9 +17,13 @@ path = "src/main.rs"
 
 [dependencies]
 libc = "0.2"
+# The search for a toolkit's marks in a program (gpui.rs); in the lock file already.
+memchr = "2"
 png = "0.18"
 # The glide's plain math, no dependency of its own (glide.rs).
 rouge-touchpad-glide = { path = "../touchpad/glide" }
+# Which unit a process stands in (os/peer), for the screen reader's keys. It needs only `libc`.
+rouge-peer = { path = "../../os/peer" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"

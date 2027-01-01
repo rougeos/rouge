@@ -9,6 +9,7 @@
 
 mod changed;
 mod folder;
+mod links;
 mod messages;
 mod store;
 mod words;
@@ -36,6 +37,10 @@ fn answer(store: &Store, uid: u32, message: &[u8], is_there: &dyn Fn() -> bool) 
             store.save(uid, &app, origin, &answers, revision, asked, is_there).map(|(app, revision)| messages::save_reply(app, revision))
         }
         Call::Forget { app } => store.forget(uid, &app, is_there).map(|()| messages::forget_reply()),
+        Call::ReadLink { scheme } => store.read_link(uid, &scheme).map(messages::link_reply),
+        Call::SaveLink { scheme, chosen } => store.save_link(uid, scheme, chosen, is_there).map(|link| messages::link_reply(Some(link))),
+        Call::ForgetLink { scheme } => store.forget_link(uid, &scheme, is_there).map(|()| messages::forget_reply()),
+        Call::ListLinks => store.list_links(uid).map(messages::links_reply),
         Call::Said { .. } => Err(Error::NotAllowed),
     }
 }

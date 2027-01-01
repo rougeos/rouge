@@ -733,6 +733,60 @@ test("an uncertain move is a result, never a retry or a reason to hold Quit", as
   }
 });
 
+test("each edit needs its own permission before writing, including a retry after an exception", async t => {
+  const write = t.mock.fn(async () => "confirmed");
+  const answers = [new Error("unavailable"), true, false];
+  const { queue } = controlled({
+    setUnfinishedWork(work) {
+      if (!work) {
+        return true;
+      }
+      const answer = answers.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer;
+    },
+    quit: assert.fail,
+  });
+  await assert.rejects(queue.runEdit(write), /unavailable/);
+  assert.equal(write.mock.callCount(), 0);
+  assert.equal(await queue.runEdit(write), "confirmed");
+  await assert.rejects(queue.runEdit(write), /quitting/);
+  await assert.rejects(queue.runEdit(write), /quitting/);
+  assert.equal(write.mock.callCount(), 1);
+  assert.equal(queue.canEnqueue, false);
+});
+
+for (const choice of ["finish", "stop", "cancel"]) {
+  test("two edits and a copy share the report through " + choice + " on Quit", async () => {
+    const { queue, calls, start, work, question, quits } = withHost();
+    const first = Promise.withResolvers();
+    const last = Promise.withResolvers();
+    const edit = queue.runEdit(() => first.promise);
+    start("private");
+    const other = queue.runEdit(() => last.promise);
+    assert.deepEqual(work.map(value => value.summary), ["Saving 1 change", "Saving 2 changes", "Saving 3 changes"]);
+    work.at(-1).onQuitRequest();
+    assert.equal(question().phase, "question");
+    queue.answerQuit(question(), choice);
+    if (choice !== "cancel") {
+      await assert.rejects(queue.runEdit(assert.fail), /quitting/);
+    }
+    first.reject(new Error("write failed"));
+    await assert.rejects(edit, /write failed/);
+    assert.equal(work.at(-1).summary, "Saving 2 changes");
+    assert.equal(calls[0].signal.aborted, choice === "stop");
+    await calls[0].finish(copied(1));
+    assert.equal(work.at(-1).summary, "Saving 1 change");
+    assert.equal(quits(), 0);
+    last.resolve("confirmed");
+    assert.equal(await other, "confirmed");
+    assert.equal(work.at(-1), undefined);
+    assert.equal(quits(), Number(choice !== "cancel"));
+  });
+}
+
 test("Quit reuses one question and only publishes the operation and count", async () => {
   const { queue, calls, start, work, quits, question } = withHost();
   start("private.pdf");

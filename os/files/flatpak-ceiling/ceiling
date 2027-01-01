@@ -15,6 +15,12 @@ socket pulseaudio
 device dri
 feature per-app-dev-shm
 
+# Given (D196, T919): X11. Each start of such an app has an X server of its own
+# (os/docs/x11-apps.md), and no other: never one that another app or the
+# session uses. fallback-x11 is X11 for an app that does not ask for Wayland.
+socket x11
+socket fallback-x11
+
 # What the person is asked at an app's first start (D190, D443). The person's
 # folder is given on their yes, so no line gives it; the notification portal is
 # listed, and the answer says whether an app has it.
@@ -63,6 +69,10 @@ portal org.freedesktop.portal.Usb
 talk com.canonical.AppMenu.Registrar
 talk org.kde.StatusNotifierWatcher
 talk org.freedesktop.FileManager1
+
+# Seen, not called: whether the desktop's reader of menus is there (T2981). An
+# app that declares it gives its menus to the menu bar.
+see com.rougeos.Menus
 
 # A media player is seen under the names its package declares (D408).
 own org.mpris.MediaPlayer2.*

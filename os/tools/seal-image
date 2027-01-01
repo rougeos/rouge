@@ -55,6 +55,13 @@
 #     the environment (os/tools/swap-kernel without --kit).
 # Self-test: os/tools/seal-image-test.
 #
+# With other keys than test keys (a certificate, db.crt or module.crt, whose
+# name does not say TEST and DO NOT TRUST), only a kernel compiled by a run of
+# main is signed: TOOLS_DIR's usr/src/rouge-kernel-origin must say `compiled`
+# (task T2679; written by base.yml). A kernel that a branch's run compiled,
+# taken or not, one of unknown origin and one said to be another's stop the
+# sealing.
+#
 # A boot loader that is not our build (rouge/start-up-loader.bst) stops the
 # sealing too. Only a test that seals an image of main from before we built
 # our own says so with SEAL_LOADER_NOT_OURS=1 (integrity.yml's old image).
@@ -138,6 +145,18 @@ if [ -f "${stop}" ] && grep -qa 'example\.invalid' "${stop}" \
   && ! openssl x509 -in "${keys}/db.crt" -noout -subject | grep ' TEST .*DO NOT TRUST' >/dev/null; then
   echo "seal-image: the screen's help address is still example.invalid (os/files/stop/address): not signed for a release" >&2
   exit 1
+fi
+
+# Release keys, meaning any that do not say they are test keys, never sign a
+# kernel that a branch's run compiled, nor one whose origin nothing says (task
+# T2679). Before anything is signed.
+test_key() { openssl x509 -in "$1" -noout -subject 2>/dev/null | grep ' TEST .*DO NOT TRUST' >/dev/null; }
+if ! test_key "${keys}/db.crt" || { [ -e "${keys}/module.crt" ] && ! test_key "${keys}/module.crt"; }; then
+  origin=$(cat "${tools}/usr/src/rouge-kernel-origin" 2>/dev/null) || origin=""
+  if [ "${origin}" != compiled ] || [ -n "${SEAL_KERNEL_NOT_OURS:-}" ]; then
+    echo "seal-image: these are not test keys, and the kernel is not marked as compiled by a run of main (origin: ${origin:-none}${SEAL_KERNEL_NOT_OURS:+, said to be another kernel}): not signed" >&2
+    exit 1
+  fi
 fi
 
 # The notices that withdraw a signing key (D440). One that computers could not

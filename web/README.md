@@ -2,7 +2,12 @@
 
 The public website built with TanStack Start, Vite, React, Tailwind CSS v4, Tiwi, and Base UI (`@base-ui/react`), deployed as a Cloudflare Worker.
 
-`web/` has its own `package.json` and `package-lock.json`, intentionally isolated from the root npm workspace so website dependencies never affect `kit/` or base-system builds.
+The website and the Electron preview runtime in `dev/preview-app/` each have
+their own `package.json` and `yarn.lock`, independent of the root workspace.
+Both use the Yarn 4.19.0 release in `.yarn/releases/` ([D567](../decisions/D567-yarn-package-manager.md)).
+Vite+ manages Node 26.15.1 through `.node-version` locally and in CI.
+The `./yarn` launcher runs the checked-in Yarn with that Node version.
+No global Yarn installation is needed.
 
 ## License
 
@@ -18,19 +23,27 @@ explains the exceptions and supersedes D122.
 Run all commands from `web/`:
 
 ```bash
-npm ci
-npm run generate:rfds # regenerate src/generated/ RFD index & detail modules from ../decisions/
-npm run dev           # local Vite + Cloudflare Workers dev server with HMR (watches ../decisions/)
-npm run check:tokens  # verify web/src/styles/app.css stays aligned with kit/design/theme.css
-npm run typecheck     # regenerate RFDs + TypeScript check (tsc --noEmit)
-npm run build         # regenerate RFDs + production client + Cloudflare Worker bundle
-npm run preview       # preview the built Worker locally in workerd
+./yarn install --immutable
+./yarn generate:rfds # regenerate src/generated/ RFD index & detail modules from ../decisions/
+./yarn dev           # local Vite + Cloudflare Workers dev server with HMR (watches ../decisions/)
+./yarn check:tokens  # verify web/src/styles/app.css stays aligned with kit/design/theme.css
+./yarn test:help     # run the recovery code tests with Vitest
+./yarn vp check      # format, lint and type checks after generating the RFDs
+./yarn typecheck     # regenerate RFDs + TypeScript check (tsc --noEmit)
+./yarn build         # regenerate RFDs + production client + Cloudflare Worker bundle
+./yarn preview       # preview the built Worker locally in workerd
 ```
+
+Pin dependencies to exact versions. Both projects use `node_modules` and
+disable install scripts by default. Only esbuild and workerd may run build
+scripts. CI rejects any warning from either immutable install. To check the
+runtime separately, run `../../yarn install --immutable` in `dev/preview-app/`.
+The preview launcher downloads Electron on demand under `build/`.
 
 The Vite plugin generates decision pages on startup and on each build.
 It also watches the source records during development. CI runs
-`npm run check:types` after the build to reuse that output. For a standalone
-type check use `npm run typecheck`, which regenerates the records first.
+`./yarn check:types` after the build to reuse that output. For a standalone
+type check use `./yarn typecheck`, which regenerates the records first.
 
 ## Task previews on macOS
 
@@ -70,7 +83,8 @@ node web/dev/test-preview-links.cjs
 ## Architecture & Conventions
 
 - **Brand config (`src/brand.ts`):** Centralizes the product name, repository URL, placeholder domain, worker name, and navigation link structure so renaming under Q79 is a single-file change.
-- **Design tokens (`src/styles/app.css`):** Full light/dark token set sourced from `kit/design/theme.css` and `kit/design/tokens.md`, switched via native CSS `light-dark(...)` and `data-appearance="light" | "dark"` (`src/lib/appearance.ts`). Self-hosts `Inter` and `Fira Code` via `@fontsource-variable/*` with zero third-party font requests.
+- **Design tokens (`src/styles/app.css`)** come from `kit/design/theme.css` and `kit/design/tokens.md`. The site switches themes with CSS `light-dark(...)` and `data-appearance="light" | "dark"` (`src/lib/appearance.ts`).
+- **Fonts** are served by the site. Inter comes from `@fontsource-variable/inter`. For code, the site uses the same [Commit Mono file as Kit](../kit/fonts/README.md) for regular and italic text. For missing characters, the browser tries Noto Sans Mono and then DejaVu Sans Mono if installed.
 - **Localization** lives in `src/i18n/`. Keep shared text and page metadata in `messages/en.ts`. Import each page’s typed translation hook directly from its own module in `messages/` so the browser only loads that page’s copy. The locale provider supplies the current language and localized paths.
 - **Components (`src/components/`):** Every component follows the `// Props.`, `// Style.`, `// Component.` structure from `kit/docs/component-style.md` (one component per lower-camel-case file, `readonly` prop interfaces, predicate booleans, all styling via named Tiwi components). Interactive primitives wrap `@base-ui/react` via `tiwi(BaseUIPrimitive)`.
 - **Worker config (`wrangler.jsonc`):** Configures `@tanstack/react-start/server-entry`, `nodejs_compat`, and observability.

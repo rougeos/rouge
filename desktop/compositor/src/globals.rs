@@ -47,6 +47,10 @@ const TABLE: &[(&str, Rule)] = &[
     // no primary selection here.)
     ("rouge_material_manager_v1", All),
     ("zwp_pointer_gestures_v1", All),
+    // The owner, T1672, D487: the window in front, once the person has pressed in it, holds the
+    // pointer and reads the mouse's own movement (pointer_hold.rs).
+    ("zwp_pointer_constraints_v1", All),
+    ("zwp_relative_pointer_manager_v1", All),
     ("wp_presentation", All),
     ("wl_output", All),
     ("zxdg_output_manager_v1", All),
@@ -56,6 +60,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("zxdg_decoration_manager_v1", All),
     ("org_kde_kwin_server_decoration_manager", All),
     ("rouge_window_shape_manager_v1", All),
+    // A surface, or parts of it, stays out of captures (T1139; capture.rs). It marks its own surfaces
+    // only and learns nothing, so nobody is turned away.
+    ("rouge_capture_manager_v1", All),
     // An app names its windows, and finds each where it was (T423; sessions.rs).
     // It learns nothing of another app, and what is kept for it has a bound.
     ("xdg_session_manager_v1", All),
@@ -63,9 +70,9 @@ const TABLE: &[(&str, Rule)] = &[
     // learns of its own ones only. Whether another maker's app may is open
     // (kit/docs/proposals/restoring-apps.md, "Open"): without it, it is started as ever.
     ("rouge_restore_manager_v1", NotApps),
-    // Where on the bus a window's menus are (T741; app_menus.rs). Whether an app in a sandbox may say
-    // so is the owner's to rule (D184): until then it is not offered this.
-    ("org_kde_kwin_appmenu_manager", NotApps),
+    // Where on the bus a window's menus are (T741; app_menus.rs). The owner, D489: every app shows its
+    // menus, while it is in front. It is a claim, which whoever reads the menus checks.
+    ("org_kde_kwin_appmenu_manager", All),
     // The owner, T1541, D246: a window says that it is a dialog, and modal
     // (T664; dialogs.rs).
     ("xdg_wm_dialog_v1", All),
@@ -86,6 +93,9 @@ const TABLE: &[(&str, Rule)] = &[
     // Whether the person just pressed something in an app, asked by the portal service for a web
     // link (press_asked.rs).
     ("rouge_press_manager_v1", Portal),
+    // Which window of an app a file dialog goes over, where the app named none, asked by the portal
+    // service (parent_asked.rs).
+    ("rouge_parent_manager_v1", Portal),
     // A surface above or below every window, and what the shell draws.
     ("zwlr_layer_shell_v1", Shell),
     ("rouge_painter_manager_v1", Shell),
@@ -151,5 +161,6 @@ mod tests {
         assert_eq!(rule("not_a_global_of_ours"), Shell);
         assert_eq!(rule("zwlr_layer_shell_v1"), Shell);
         assert_eq!(rule("rouge_quit_manager_v1"), TaskManager);
+        assert_eq!((rule("rouge_parent_manager_v1"), rule("rouge_press_manager_v1")), (Portal, Portal));
     }
 }

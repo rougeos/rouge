@@ -1,11 +1,11 @@
 ---
 id: T1622
 title: Memory guard: what changes before it may pause apps
-status: in-progress
+status: done
 owner: t1622-guard
 area: os
 created: 2026-12-26
-updated: 2026-12-29T15:38Z
+updated: 2026-12-31T04:20Z
 parent: T1308
 ---
 
@@ -20,8 +20,8 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 ## Done when
 
 - [x] The three points that must change and the smaller ones are repaired, each with a test that fails without the repair
-- [ ] An app of ours that was ended while paused opens again
-- [ ] One person's programs cannot end the pause for the others, tried in a test
+- [x] An app of ours that was ended while paused opens again
+- [x] One person's programs cannot end the pause for the others, tried in a test
 - [x] Both outside harnesses have read the guard as it is after that
 
 ## Log
@@ -83,3 +83,20 @@ The desktop's dialog (T1485) and this come before the switch. The switch itself 
 - 2026-12-29T14:32Z Writing the two missing rows; trying them on the arm64 test image.
 - 2026-12-29T15:38Z The two rows are written and were seen failing and passing on the arm64 test image; a local commit waits for the coordinator's reading.
 - 2026-12-29T15:38Z Two open tests are written and green on a virtual machine: an app of ours that is ended from the question opens again afterwards, and the guard's rules between two signed-in people hold. The first goes into image 29's suite.
+- 2026-12-29T17:18Z Its two new checks go in with image 29, whose full run comes next. No agent is at work on it until then.
+- 2026-12-29T18:58Z Nobody works on it at the moment: its rows are in image 29, whose full run began at 18:34Z. It goes on with that run's result.
+- 2026-12-29T20:39Z checked: An app of ours that was ended while paused opens again
+- 2026-12-29T20:39Z checked: One person's programs cannot end the pause for the others, tried in a test
+- 2026-12-29T20:39Z Both open points are seen on image 29 (full run 52586903756, tests MG1 and MG2):
+  - an app of ours that was ended from the question opens again with a window, and the programs of one person cannot end the pause of another's apps.
+  - It closes when image 29 is on main.
+- 2026-12-29T22:19Z blocked: Finished and part of image 29, whose tests are green. It closes when image 29 is on main.
+- 2026-12-29T23:17Z done
+- 2026-12-31T03:09Z Coordinator: in image 34's full run the guard paused the apps, and then gave up on moving their memory to swap after 138 MiB, with 3.8 GiB of swap free. In image 33 the same test moved 2.2 GiB. The person was asked, and ending one app gave the memory back, so nothing hung. Whether the guard gives up too early is being looked at.
+- 2026-12-31T03:45Z Coordinator: repeated on the same image, the memory test is green: the guard moved the paused apps' memory out as in image 33. So it stops early now and then, not always. The look at why goes on.
+- 2026-12-31T04:09Z Coordinator: the cause is found. The guard judged a paused app by the first 16 MiB it pushed out. Where just that part compressed badly, it left the app, with 3 GiB still to push. It now judges by eight such steps together; a test with a bad first step was added. Read by the coordinator, for image 35.
+- 2026-12-31T04:20Z Coordinator: in image 35, whose full run goes since 04:20Z (52900457815).
+
+## Result
+
+On main with image 29. The memory guard's review points are repaired, an app that was ended while paused opens again, and one person's programs cannot end the pause for another.

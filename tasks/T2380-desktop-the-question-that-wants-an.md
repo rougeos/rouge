@@ -2,11 +2,13 @@
 id: T2380
 title: Desktop: the question that wants an administrator's password
 status: in-progress
-owner: t1922-typing-build
+owner: t2380-look
 area: kit
 created: 2026-12-28
-updated: 2026-12-29T04:31Z
+updated: 2026-12-31T10:35Z
+waiting: the owner
 parent: T878
+preview: canvas kit/t2380-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
 ---
 
 ## Goal
@@ -19,10 +21,39 @@ The lines between the compositor and the account service are agreed with the bas
 
 It is built after the change between two people (T2315), on the same connection. Until then a restart with somebody else signed in stays a notice with one button (T2200).
 
+## Choice
+
+Is the question that asks for an administrator's password right?
+
+It comes when something needs an administrator: a restart while somebody else is signed in, forgetting another person's network or device, or showing app data. Open Preview on this task shows it, with a wrong password, too many attempts and several administrators.
+
+It is on main already, and shows on no computer yet, so any change is still easy.
+
+1. It is right
+2. Change something: I write it in the thread
+
+Lean: 1
+
+## Answer
+
+- 2026-12-31T09:47Z option 2: Change something: I write it in the thread
+
+## Thread
+
+- 2026-12-31T09:47Z owner: Yes. But let's make sure it's a dialog on the window transluscent material. Show me with a wallpaper.
+  - For the error state, we already have a standard tooltip, use that.
+  - For too many attempts, I don't think we need the second line (1 more admin..).
+- 2026-12-31T09:48Z agent, state: Read, all three. A new version is being made, over a wallpaper.
+- 2026-12-31T10:35Z agent, iteration 1: The question is now a dialog on the translucent window material, shown over a wallpaper with windows behind it. Errors are in the standard tooltip under the field.
+  - Look at "A restart", "Incorrect password" and "Too many attempts", in light and dark.
+  - At too many attempts the line about more administrators is gone, as you asked. In the other states it still shows where there is more than one.
+  - One rare error is three lines long (not enough memory to check the password); its tooltip covers part of Cancel while it shows. I would shorten that text.
+  - Your turn: yes, or what to change?
+
 ## Done when
 
 - [ ] The owner has seen the question for a restart, a forgotten network and an app's data, and said that the look is right
-- [ ] Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
+- [x] Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
 - [ ] No program of the desktop and no app gets a letter of the password, and none can answer or draw over the question
 - [ ] Tried on an image with the real account service
 
@@ -99,3 +130,28 @@ It is built after the change between two people (T2315), on the same connection.
   - On x86_64 the same change was green together with the last word to the account service (gh-52433361948, the real program gh-52433380032).
   - That word waits on `kit/t2380-last` ce9ae052a6 until the service's half is on `main`.
 - 2026-12-29T04:31Z In the desktop's 69th build (kit/joint-69), which is being tested whole. It waits for that landing.
+- 2026-12-29T18:24Z The service's half is on main (image 25). The held last piece is in the seventy-fifth's joint branch: the desktop says that it knows the question, so the service may put it. Both sides have the same example lines.
+  - The parts and steps it touches run on both processors now.
+- 2026-12-29T18:47Z The last piece is green on both processors, joined in the 75th (gh-52585174064, gh-52585204843).
+  - 747 unit tests; the parts question, between, sign-in and lock (103 lines); the six steps it touches.
+  - Left: the owner's word on the look, and a trial on an image with the real account service (os takes it with T1607).
+- 2026-12-29T19:28Z On main (cbceefe867). Left: the owner's word on the look, and the trial on image 30 with the real account service.
+- 2026-12-29T20:37Z One check of the administrator's prompt was red twice on arm64 today (whether its button may ask): it judged before the stand-in service had the password in hand, unlike its neighbours. It waits for that now (kit/joint-76); proof on both processors under way.
+- 2026-12-29T20:59Z The cause of the red check is proven: with a stand-in service that notes the password 50 ms late the old check is red three times of three in that very place, and the repaired one is green (gh-52610878393); without the delay it is green five times of five on both processors and red when the button is never pressed (gh-52608614833, gh-52608639089). Two neighbouring checks do not take such a delay either; why is being looked at.
+- 2026-12-29T22:09Z On main with the 76th: whether the button asks is judged once the service has the password in hand.
+- 2026-12-29T23:49Z preview: canvas kit/t2658-link-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
+- 2026-12-29T23:50Z asked: Is the question that asks for an administrator's password right? It comes when something needs an administrator: a restart while somebody else is signed in, forgetting another person's network or device, or showing app data. Open Preview on this task shows it, with a wrong password, too many attempts and several administrators. It is on main already, and shows on no computer yet, so any change is still easy. (1: It is right; 2: Change something: I write it in the thread)
+- 2026-12-29T23:50Z checked: Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
+- 2026-12-29T23:58Z checked: Built in the compositor against a stand-in for the account service: every answer and every ending of the agreed lines, each seen red once
+- 2026-12-31T09:47Z answered: option 2 (Change something: I write it in the thread)
+- 2026-12-31T09:48Z assigned: t2380-look
+- 2026-12-31T09:48Z The owner in the thread, 2026-12-31: "Yes. But let's make sure it's a dialog on the window transluscent material. Show me with a wallpaper. For the error state, we already have a standard tooltip, use that. For too many attempts, I don't think we need the second line (1 more admin..)."
+  - So the question itself is right; three changes are made, and shown again over a wallpaper.
+- 2026-12-31T10:15Z preview: canvas kit/t2380-look: Desktop/Administrator’s Question/A restart; Desktop/Administrator’s Question/Incorrect password; Desktop/Administrator’s Question/Several administrators; Desktop/Administrator’s Question/A shutdown, with many signed in; Desktop/Administrator’s Question/Another person's network; Desktop/Administrator’s Question/One's own app data; Desktop/Administrator’s Question/Too many attempts
+- 2026-12-31T10:15Z The new look is on kit/t2380-look, not yet posted to the thread: kit-coordinator looks first.
+  - The card is on the window material, over a wallpaper in the preview; the compositor draws the material for this question now.
+  - Errors are in the field's own bubble. At too many attempts the line about more administrators is gone.
+- 2026-12-31T10:33Z Checked on kit/t2380-look 2f2cf62546:
+  - types, the lock program's 91 tests, the compositor's unit tests, clippy, four headless steps, and the question's part with the real program (gh-52947169066).
+  - On the headless compositor, a red window behind the question shows through the card, blurred (gh-52948042513; that run's one FAIL is from the sleep the picture script added).
+  - The iteration goes to the thread after kit-coordinator has looked.

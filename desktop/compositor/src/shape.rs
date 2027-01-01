@@ -38,7 +38,7 @@ use std::cell::RefCell;
 use smithay::{
     desktop::Window,
     reexports::wayland_server::{
-        Client, DataInit, DisplayHandle, New, Resource, WEnum,
+        Client, DataInit, DisplayHandle, New, Resource, WEnum, Weak,
         backend::{ClientId, GlobalId},
         protocol::wl_surface::WlSurface,
     },
@@ -138,6 +138,8 @@ struct Asked {
 struct ShapeData {
     /// A shape object exists for it.
     object: bool,
+    /// The newest shape object made for it, which the word of a quit goes to ([`says_quit`]).
+    heard_by: Option<Weak<RougeWindowShapeV1>>,
     pending: Asked,
     dirty: bool,
     /// The object was destroyed: no shape at the next commit.
@@ -153,6 +155,16 @@ fn with_data<T>(surface: &WlSurface, f: impl FnOnce(&mut ShapeData) -> T) -> T {
     })
 }
 
+/// Tells the window's client that the close sent next is for a quit or the session's end, not the
+/// person's close of this window: `closes_for_quit`, where its shape object knows the event. Sent
+/// just before that `xdg_toplevel.close` and with no other (paused.rs).
+pub fn says_quit(toplevel: &ToplevelSurface) {
+    let heard_by = with_data(toplevel.wl_surface(), |d| d.heard_by.clone());
+    if let Some(object) = heard_by.and_then(|o| o.upgrade().ok()).filter(|o| o.version() >= shape::EVT_CLOSES_FOR_QUIT_SINCE) {
+        object.closes_for_quit();
+    }
+}
+
 /// The toplevel's role is gone: its shape with it (a new toplevel on the
 /// same surface starts with none).
 pub fn forget(surface: &WlSurface) {
@@ -165,7 +177,7 @@ pub struct ShapeGlobal {
 
 impl ShapeGlobal {
     pub fn new(dh: &DisplayHandle) -> ShapeGlobal {
-        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(4, ShapeManagerGlobal) }
+        ShapeGlobal { _global: dh.create_global::<Comp, RougeWindowShapeManagerV1, _>(5, ShapeManagerGlobal) }
     }
 }
 
@@ -218,13 +230,14 @@ impl Dispatch2<RougeWindowShapeManagerV1, Comp> for ShapeManagerData {
                     violation(res, mgr::Error::AlreadyShaped as u32, "already_shaped", "the toplevel already has a shape object");
                     return;
                 }
+                let object = init.init(id, ShapeObject(Some(tl)));
                 with_data(&surface, |d| {
                     d.object = true;
+                    d.heard_by = Some(object.downgrade());
                     d.dropped = false;
                     d.pending = Asked::default();
                     d.dirty = true;
                 });
-                init.init(id, ShapeObject(Some(tl)));
             }
         }
     }

@@ -5,7 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T16:58Z
+updated: 2026-12-31T04:34Z
+blocked: Left: a real stick pulled out at the test PC, the cost for one large file, and the dialog that names the app.
 parent: T2034
 ---
 
@@ -25,7 +26,7 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 
 ## Done when
 
-- [ ] A drive that nothing is writing to is brought to a state on its own, within seconds, in which pulling it out loses nothing and leaves its file system clean; shown for FAT, exFAT, NTFS and a Linux file system by pulling a virtual stick at that moment
+- [x] A drive that nothing is writing to is brought to a state on its own, within seconds, in which pulling it out loses nothing and leaves its file system clean; shown for FAT, exFAT, NTFS and a Linux file system by pulling a virtual stick at that moment
 - [ ] The service says for each drive: safe to pull out, being written to, or in use, and by which app or program, with the name a person knows
 - [ ] What it costs in speed is measured: many small files and one large one, with and without it
 - [ ] An app that holds the drive can be asked to close, and the eject goes on after it; nothing is ended without the person's yes, and what an app has not saved is said first
@@ -236,3 +237,19 @@ First a design with a trial, at most one page: when a drive at rest can honestly
 - 2026-12-29T16:11Z Both outside readings are in and name the same weak spots: a stuck part of a disk must not hold up the healthy ones, the last look before a quiet close must come right before it, and a failed write must be remembered even if the service restarts at that moment. They are being repaired.
 - 2026-12-29T16:11Z Review points of the writing out: both readings being judged and repaired on base/volume-sync, base/joint-29 merged in.
 - 2026-12-29T16:58Z Review points of the writing out repaired and pushed (cb9a57c4ff): unit and root tests pass, each repair's test fails without it. Trials on an image are running.
+- 2026-12-29T18:03Z Writing out: trials on an image and the whole external-disks test pass (base/volume-sync 12458ca44b). The ext4 delay came from the test answering only the first rest notice; with each answered, 13 to 20 s against 30. Ready for the coordinator's review.
+- 2026-12-29T18:04Z Both outside readings are judged: of 19 points 14 were right and are repaired, 2 in part, 1 was not so, 2 stay with a reason. The repair is read by the coordinator and is in image 30's branch.
+  - A round of writing is noted before it begins, so a loss is known even if the service starts anew in the middle of it.
+  - A partition that hangs no longer keeps the others of the disk from closing; the eject says after a minute that it did not work.
+  - Left: the full run of image 30, and a real stick.
+- 2026-12-29T19:44Z Coordinator: the sign that a drive may be pulled out is in image 30's branch, which is ready and waits for image 29. A real stick is tried on the test PC when image 30 is there.
+- 2026-12-29T21:24Z blocked: Built, read and in image 30's branch, which goes out after image 29. Then a real stick is pulled out on the test PC, and the cost in speed is measured there.
+- 2026-12-30T02:57Z Image 30: the slow ext4 row is the test waiting on a second notice that never comes; repaired on a branch, proof runs going
+- 2026-12-30T03:44Z A freshly formatted stick is sometimes shown as not readable until it is plugged in again: 3 of 6 whole test runs, never in 144 short ones. Not known yet whether the test or our disk service is at fault. Four runs that write down everything at that moment are started.
+- 2026-12-30T04:22Z On main with image 30: a few seconds after the last write a drive can be pulled out, and the service says so. Left: the stick that sometimes is not seen after formatting, the cost in speed, and a real stick.
+- 2026-12-30T05:32Z The stick that sometimes was not seen: the test's fault, not the system's. It formatted a stick before the system had finished noticing it, and nothing looked again.
+  - Repaired in the test: 0 of 60 blank sticks failed with it, 15 of 240 without. A stick formatted elsewhere is read normally.
+  - Left: a real stick at the test PC, and the cost in speed.
+- 2026-12-30T07:04Z On the test PC with image 30. Left: a real stick, and what it costs in speed.
+- 2026-12-31T04:34Z checked: A drive that nothing is writing to is brought to a state on its own, within seconds, in which pulling it out loses nothing and leaves its file system clean; shown for FAT, exFAT, NTFS and a Linux file system by pulling a virtual stick at that moment
+- 2026-12-31T04:34Z blocked: Left: a real stick pulled out at the test PC, the cost for one large file, and the dialog that names the app.

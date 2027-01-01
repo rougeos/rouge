@@ -7,7 +7,7 @@
 
 use crate::wire::is_app_id;
 use crate::{reserved, rules};
-use rouge_peer::{read_message, write_message, ReadError};
+use rouge_peer::{folder, read_message, write_message, ReadError};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -59,7 +59,7 @@ const ERRAND_MAX: usize = 1 << 20;
 /// The longest reply of rouge-answers, as its interface promises it.
 const ANSWERS_MAX: usize = 1 << 20;
 /// 16 words of 64 letters at the most, and an install.
-const ALLOWED_MAX: usize = 4096;
+pub(crate) const ALLOWED_MAX: usize = folder::KEPT_MAX * (folder::WORD_MAX + 3) + 4096;
 
 /// What came of an errand. None: not known.
 type Answer = Option<bool>;

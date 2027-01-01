@@ -3,13 +3,15 @@
 //! `rouge_audio_dsp::limiter` (`T600`, `S1`).
 //! Pure library tests only — zero `/dev/snd` or OS device access.
 
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
+use rouge_audio_dsp::dsp::{DspConfig, EqBandConfig, EqBandKind};
 use rouge_audio_dsp::limiter::{
     cdb_to_linear, max_sample_for_cdb, BiquadCoeffs, LimiterConfig, LimiterError, SpeakerLimiter,
     MAX_CEILING_CDB,
 };
 use rouge_audio_dsp::profiles::{SignalPathProfile, J313_MODEL_BOUNDS};
+use rouge_audio_dsp::protection::ProtectionConfig;
 
 fn j313_limiter_cfg() -> LimiterConfig {
     LimiterConfig {
@@ -20,6 +22,8 @@ fn j313_limiter_cfg() -> LimiterConfig {
         dc_blocker_hz: J313_MODEL_BOUNDS.dc_blocker_hz,
         idle_release_ms: J313_MODEL_BOUNDS.idle_release_ms,
         dsp: None,
+        protection: None,
+        thermal_sense: None,
     }
 }
 
@@ -626,4 +630,404 @@ fn dsp_profile_schema_rejects_nyquist_nonpositive_q_and_excessive_gain() {
             "must reject invalid j313 DSP mutation: {label}"
         );
     }
+}
+
+// --- Stage 2a Signal-Path Speaker Protection Verification Suite ---
+
+const BLOCK_NS_48K: u64 = 5_333_333;
+
+fn stage2a_j313_cap_cfg(dsp: Option<DspConfig>) -> LimiterConfig {
+    LimiterConfig {
+        sample_rate_hz: 48_000,
+        channels: 2,
+        period_frames: 256,
+        ceiling_cdb: -1500, // -15.00 dBFS peak cap
+        dc_blocker_hz: 20,
+        idle_release_ms: 500,
+        dsp,
+        protection: Some(ProtectionConfig {
+            excursion_hp_hz: 150,
+            rms_ceiling_cdb: -1800, // -18.00 dBFS continuous per-channel RMS cap
+            thermal_tau_ms: 3_000,
+            lookahead_frames: 96, // 2.0 ms @ 48 kHz
+            lookahead_release_ms: 60,
+            verifier_headroom_cdb: 50, // 0.50 dB governor-to-verifier headroom
+            sub_hp_ceiling_cdb: -2200, // -22.00 dBFS sub-HP band cap
+        }),
+        thermal_sense: None,
+    }
+}
+
+fn fill_6khz_square(buf: &mut [i32], left_on: bool, right_on: bool) {
+    for (f, frame) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let v = if (f / 4).is_multiple_of(2) {
+            i32::MAX
+        } else {
+            -i32::MAX
+        };
+        frame[0] = if left_on { v } else { 0 };
+        frame[1] = if right_on { v } else { 0 };
+    }
+}
+
+fn channel_rms_db(samples: &[i32], ch: usize) -> f64 {
+    let mut sum_sq = 0.0_f64;
+    let mut count = 0_usize;
+    for frame in samples.as_chunks::<2>().0 {
+        let s = f64::from(frame[ch]) / f64::from(i32::MAX);
+        sum_sq += s * s;
+        count += 1;
+    }
+    if sum_sq <= 0.0 || count == 0 {
+        return -120.0;
+    }
+    10.0 * (sum_sq / count as f64).log10()
+}
+
+#[test]
+fn stage2a_compulsory_above_minus_30_db_and_exact_minus_15_peak_minus_18_rms() {
+    // Any ceiling above -30.00 dBFS without Stage 2a protection MUST fail closed!
+    for louder in [-2999, -2000, -1500] {
+        let bad = LimiterConfig {
+            ceiling_cdb: louder,
+            protection: None,
+            ..j313_limiter_cfg()
+        };
+        assert!(
+            matches!(bad.validate(), Err(LimiterError::InvalidConfig(_))),
+            "ceiling {louder} cdB without Stage 2a protection must be refused"
+        );
+    }
+
+    // Valid -15.00 dBFS peak / -18.00 dBFS RMS Stage 2a limiter.
+    let cfg = stage2a_j313_cap_cfg(None);
+    let mut lim = SpeakerLimiter::new(cfg.clone()).expect("construct Stage 2a limiter");
+    let hard_max = max_sample_for_cdb(-1500);
+    let gov_peak_upper = max_sample_for_cdb(-1545);
+    let n = cfg.block_samples();
+    let mut input = vec![0_i32; n];
+    let mut output = vec![0_i32; n];
+    let mut now_ns = 1_000_000_000_u64;
+
+    // Full-scale 1 kHz sine wave: smooth, unclipped, strictly within peak & RMS bounds.
+    let mut max_peak = 0_u32;
+    let mut rms_acc = 0.0_f64;
+    let mut rms_samples = 0_usize;
+    for blk in 0..200_u64 {
+        fill_sine(&mut input, 2, 48_000, 1_000.0, blk * 256);
+        let b = lim
+            .process_block_at(&input, &mut output, now_ns)
+            .expect("1 kHz sine");
+        assert!(b.peak_abs() <= gov_peak_upper && b.peak_abs() < hard_max);
+        max_peak = max_peak.max(b.peak_abs());
+        if blk >= 40 {
+            for frame in b.samples().as_chunks::<2>().0 {
+                let s = f64::from(frame[0]) / f64::from(i32::MAX);
+                rms_acc += s * s;
+                rms_samples += 1;
+            }
+        }
+        now_ns += BLOCK_NS_48K;
+    }
+    let sine_rms_db = 10.0 * (rms_acc / rms_samples as f64).log10();
+    assert!(
+        (-19.2..=-18.0).contains(&sine_rms_db),
+        "1 kHz full-scale sine settled RMS {sine_rms_db:.2} dBFS expected ~-18.5 dBFS"
+    );
+    assert!(max_peak > max_sample_for_cdb(-1800), "sine should use peak headroom above -18 dBFS");
+}
+
+#[test]
+fn stage2a_mono_single_channel_bounded_identically_to_stereo() {
+    let cfg = stage2a_j313_cap_cfg(None);
+    let n = cfg.block_samples();
+    let mut out = vec![0_i32; n];
+
+    let mut measure_settled_rms = |left_on: bool, right_on: bool, ch: usize| -> f64 {
+        let mut lim = SpeakerLimiter::new(cfg.clone()).expect("construct");
+        let mut input = vec![0_i32; n];
+        fill_6khz_square(&mut input, left_on, right_on);
+        let mut now_ns = 1_000_000_000_u64;
+        let mut sum_sq = 0.0_f64;
+        let mut cnt = 0_usize;
+        for blk in 0..400_u64 {
+            let b = lim
+                .process_block_at(&input, &mut out, now_ns)
+                .expect("square wave must stay within bounds");
+            if blk >= 100 {
+                for frame in b.samples().as_chunks::<2>().0 {
+                    let s = f64::from(frame[ch]) / f64::from(i32::MAX);
+                    sum_sq += s * s;
+                    cnt += 1;
+                }
+            }
+            now_ns += BLOCK_NS_48K;
+        }
+        10.0 * (sum_sq / cnt as f64).log10()
+    };
+
+    let stereo_l = measure_settled_rms(true, true, 0);
+    let mono_l = measure_settled_rms(true, false, 0);
+    let mono_r = measure_settled_rms(false, true, 1);
+
+    assert!((-19.0..=-18.0).contains(&stereo_l), "stereo L={stereo_l:.2} dBFS");
+    assert!((-19.0..=-18.0).contains(&mono_l), "mono L={mono_l:.2} dBFS");
+    assert!((-19.0..=-18.0).contains(&mono_r), "mono R={mono_r:.2} dBFS");
+    assert!(
+        (mono_l - stereo_l).abs() < 0.15 && (mono_r - stereo_l).abs() < 0.15,
+        "mono single-channel MUST match stereo cap (no 2x coil loophole): stereo={stereo_l:.2} mono_l={mono_l:.2} mono_r={mono_r:.2}"
+    );
+}
+
+#[test]
+fn stage2a_burst_500ms_silence_burst_and_repeated_restarts_stay_strictly_bounded() {
+    let cfg = stage2a_j313_cap_cfg(None);
+    let n = cfg.block_samples();
+    let mut sq = vec![0_i32; n];
+    fill_6khz_square(&mut sq, true, true);
+    let silence = vec![0_i32; n];
+    let mut out = vec![0_i32; n];
+
+    // 1. 10 cycles of (250 ms full-scale burst + 500 ms silence release):
+    //    NEVER trips verifier, and independent thermal integration over emitted samples
+    //    stays strictly <= -18.00 dBFS across all bursts!
+    let mut lim = SpeakerLimiter::new(cfg.clone()).expect("construct");
+    let mut now_ns = 1_000_000_000_u64;
+    let mut silence_releases = 0_u32;
+    let alpha = 1.0 - (-1.0 / (3.0 * 48_000.0_f64)).exp();
+    let mut indep_e = cdb_to_linear(-1850).powi(2);
+    let cap_e = cdb_to_linear(-1800).powi(2);
+
+    for _cycle in 0..10 {
+        for _ in 0..47 {
+            let b = lim
+                .process_block_at(&sq, &mut out, now_ns)
+                .expect("burst block");
+            for frame in b.samples().as_chunks::<2>().0 {
+                let s = f64::from(frame[0]) / f64::from(i32::MAX);
+                indep_e = (1.0 - alpha) * indep_e + alpha * s * s;
+                assert!(indep_e <= cap_e, "burst cycle exceeded -18.00 dBFS thermal cap");
+            }
+            now_ns += BLOCK_NS_48K;
+        }
+        // M3: Stage 2a flushes the 96-frame lookahead + HPF tail cleanly before counting
+        // 500 ms (94 blocks) of silent output toward silence release.
+        let mut released_this_cycle = false;
+        for sblk in 0..120 {
+            let b = lim
+                .process_block_at(&silence, &mut out, now_ns)
+                .expect("silence block");
+            if sblk == 0 {
+                assert!(
+                    !b.is_silent(),
+                    "first silent input block must NOT report is_silent while flushing lookahead tail"
+                );
+            }
+            for frame in b.samples().as_chunks::<2>().0 {
+                let s = f64::from(frame[0]) / f64::from(i32::MAX);
+                indep_e = (1.0 - alpha) * indep_e + alpha * s * s;
+            }
+            now_ns += BLOCK_NS_48K;
+            if b.should_release_for_silence() {
+                silence_releases += 1;
+                released_this_cycle = true;
+                break;
+            }
+        }
+        assert!(released_this_cycle, "expected silence release after lookahead tail flushed");
+    }
+    assert_eq!(silence_releases, 10, "expected 10 silence releases");
+
+    // 2. Repeated process restarts (10 fresh SpeakerLimiter::new() in a row playing full-scale
+    //    6 kHz square bursts): hot-start ensures EVERY burst stays strictly <= -18.00 dBFS RMS!
+    for restart in 0..10 {
+        let mut fresh = SpeakerLimiter::new(cfg.clone()).expect("fresh restart");
+        let mut ts = 5_000_000_000_u64 + restart * 1_000_000_000;
+        let mut sum_sq = 0.0_f64;
+        let mut samples = 0_usize;
+        for blk in 0..60 {
+            let b = fresh
+                .process_block_at(&sq, &mut out, ts)
+                .expect("restarted burst");
+            if blk >= 1 {
+                for frame in b.samples().as_chunks::<2>().0 {
+                    let s = f64::from(frame[0]) / f64::from(i32::MAX);
+                    sum_sq += s * s;
+                    samples += 1;
+                }
+            }
+            ts += BLOCK_NS_48K;
+        }
+        let burst_rms_db = 10.0 * (sum_sq / samples as f64).log10();
+        assert!(
+            burst_rms_db <= -18.0,
+            "restart #{restart} burst RMS {burst_rms_db:.2} dBFS bypassed thermal limit!"
+        );
+    }
+}
+
+#[test]
+fn stage2a_lookahead_zero_replay_and_oldest_frame_timestamp_tracking() {
+    let cfg = stage2a_j313_cap_cfg(None);
+    let n = cfg.block_samples();
+    let mut sq = vec![0_i32; n];
+    fill_6khz_square(&mut sq, true, true);
+    let silence = vec![0_i32; n];
+    let mut out = vec![0_i32; n];
+
+    let mut lim = SpeakerLimiter::new(cfg).expect("construct");
+    let t1 = 1_000_000_000_u64;
+    let t2 = t1 + BLOCK_NS_48K;
+    let t3 = t2 + BLOCK_NS_48K;
+
+    // Block 1 after fresh start: first 96 frames are lookahead startup zeros, oldest frame = t1.
+    let b1 = lim.process_block_at(&sq, &mut out, t1).expect("block 1");
+    assert_eq!(b1.oldest_frame_t_capture_ns(), Some(t1));
+    assert!(
+        b1.samples()[..96 * 2].iter().all(|&s| s == 0),
+        "first 96 frames after reset must be digital zeros"
+    );
+    assert!(
+        b1.samples()[96 * 2..].iter().any(|&s| s != 0),
+        "remaining 160 frames of block 1 must carry audio"
+    );
+
+    // Block 2: first 96 frames come from block 1 (t1), so oldest_frame_t_capture_ns == Some(t1)!
+    let b2 = lim.process_block_at(&sq, &mut out, t2).expect("block 2");
+    assert_eq!(b2.oldest_frame_t_capture_ns(), Some(t1));
+
+    // Reset (lease release / stall / capture re-prepare) MUST zero the lookahead delay buffer:
+    // feeding silence next emits pure digital zeros (ZERO replay of block 2's buffered tail!).
+    lim.reset();
+    let b3 = lim.process_block_at(&silence, &mut out, t3).expect("post-reset silence");
+    assert!(
+        b3.samples().iter().all(|&s| s == 0),
+        "zero-replay violation: pre-reset lookahead frames emerged after reset()!"
+    );
+    assert_eq!(b3.oldest_frame_t_capture_ns(), Some(t3));
+
+    // Backward timestamp tracking (M5): if block B has t_b < t_a while lookahead holds
+    // frames from t_a, oldest_frame_t_capture_ns surfaces Some(u64::MAX) so frames_are_fresh
+    // ALWAYS fails closed even if `now` advances past `t_a` before the check!
+    let t_a = 2_000_000_000_u64;
+    let t_b = 1_500_000_000_u64; // backward jump!
+    lim.process_block_at(&sq, &mut out, t_a).expect("block A");
+    let b_back = lim.process_block_at(&sq, &mut out, t_b).expect("block B");
+    assert_eq!(
+        b_back.oldest_frame_t_capture_ns(),
+        Some(u64::MAX),
+        "M5: backward timestamp must surface Some(u64::MAX) for fail-closed engine rejection"
+    );
+}
+
+#[test]
+fn stage2a_adversarial_waveforms_asymmetric_stepped_40hz_and_plus_12db_eq() {
+    let dsp = DspConfig {
+        excursion_hp_hz: Some(150),
+        eq: vec![
+            EqBandConfig {
+                kind: EqBandKind::LowShelf,
+                freq_hz: 220.0,
+                q: FRAC_1_SQRT_2,
+                gain_db: 4.0,
+            },
+            EqBandConfig {
+                kind: EqBandKind::Peaking,
+                freq_hz: 1_000.0,
+                q: 2.0,
+                gain_db: 4.0,
+            },
+            EqBandConfig {
+                kind: EqBandKind::HighShelf,
+                freq_hz: 7_500.0,
+                q: FRAC_1_SQRT_2,
+                gain_db: 4.0,
+            },
+        ],
+        envelope: None,
+    };
+    let cfg = stage2a_j313_cap_cfg(Some(dsp));
+    let n = cfg.block_samples();
+    let hard_max = max_sample_for_cdb(-1500);
+    let gov_upper = max_sample_for_cdb(-1545);
+    let mut input = vec![0_i32; n];
+    let mut output = vec![0_i32; n];
+    let mut lim = SpeakerLimiter::new(cfg).expect("construct");
+    let mut now_ns = 1_000_000_000_u64;
+
+    // 1. Stepped DC + HF tone bursts (sudden +FS / -FS DC steps every 20 ms).
+    for blk in 0..150_u64 {
+        let dc_sign = if (blk / 4).is_multiple_of(2) { 0.5 } else { -0.5 };
+        for (f, frame) in input.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            let t = (blk * 256 + f as u64) as f64 / 48_000.0;
+            let v = (dc_sign + 0.5 * (2.0 * PI * 1_500.0 * t).sin()) * f64::from(i32::MAX);
+            frame.fill(v.round() as i32);
+        }
+        let b = lim
+            .process_block_at(&input, &mut output, now_ns)
+            .expect("stepped DC burst");
+        assert!(b.peak_abs() <= gov_upper && b.peak_abs() < hard_max);
+        now_ns += BLOCK_NS_48K;
+    }
+
+    // 2. Half-wave rectified asymmetric 300 Hz pulses (heavy DC + sub-HP content).
+    for blk in 0..150_u64 {
+        for (f, frame) in input.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            let t = (blk * 256 + f as u64) as f64 / 48_000.0;
+            let raw = (2.0 * PI * 300.0 * t).sin().max(0.0);
+            frame.fill((raw * f64::from(i32::MAX)).round() as i32);
+        }
+        let b = lim
+            .process_block_at(&input, &mut output, now_ns)
+            .expect("rectified asymmetric pulse");
+        assert!(b.peak_abs() <= gov_upper && b.peak_abs() < hard_max);
+        now_ns += BLOCK_NS_48K;
+    }
+
+    // 3. Full-scale white noise with +12 dB EQ boost.
+    let mut rng = 0xfeed_face_cafe_beef_u64;
+    for _ in 0..150 {
+        fill_xorshift_noise(&mut input, &mut rng);
+        let b = lim
+            .process_block_at(&input, &mut output, now_ns)
+            .expect("white noise +12 dB EQ");
+        assert!(b.peak_abs() <= gov_upper && b.peak_abs() < hard_max);
+        assert!(channel_rms_db(b.samples(), 0) <= -17.5);
+        now_ns += BLOCK_NS_48K;
+    }
+}
+
+#[test]
+fn m3_stage2a_is_silent_reflects_output_and_m5_backward_clock_after_reset_surfaces_u64_max() {
+    let cfg = stage2a_j313_cap_cfg(None);
+    let n = cfg.block_samples();
+    let mut sq = vec![0_i32; n];
+    fill_6khz_square(&mut sq, true, true);
+    let silence = vec![0_i32; n];
+    let mut out = vec![0_i32; n];
+
+    // M3: after loud audio, the first silent input block flushes the 96-frame loud lookahead
+    // tail. ProcessedBlock::is_silent() MUST be false while peak_abs() > 1 LSB!
+    let mut lim = SpeakerLimiter::new(cfg).expect("construct");
+    let t1 = 1_000_000_000_u64;
+    let t2 = t1 + BLOCK_NS_48K;
+    lim.process_block_at(&sq, &mut out, t1).expect("loud block");
+    let b_tail = lim.process_block_at(&silence, &mut out, t2).expect("tail block");
+    assert!(b_tail.peak_abs() > 1000, "expected loud lookahead tail");
+    assert!(
+        !b_tail.is_silent(),
+        "M3 FAIL: ProcessedBlock::is_silent() must be false while flushing loud lookahead tail"
+    );
+
+    // M5: strictly backward timestamp after reset() (empty ts_ring) MUST still surface Some(u64::MAX).
+    let t_a = 2_000_000_000_u64;
+    let t_b = 1_500_000_000_u64;
+    lim.process_block_at(&sq, &mut out, t_a).expect("block A");
+    lim.reset();
+    let b_back = lim.process_block_at(&sq, &mut out, t_b).expect("block B");
+    assert_eq!(
+        b_back.oldest_frame_t_capture_ns(),
+        Some(u64::MAX),
+        "M5 FAIL: backward clock after reset() must surface Some(u64::MAX)"
+    );
 }

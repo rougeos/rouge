@@ -2,7 +2,7 @@
 // on a socket of its own in a temporary folder and answers each call as the test says, whole or cut
 // anywhere. A canvas entry needs none of it: it fakes the controller (D209).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,7 +12,13 @@ import type { RecoveryKey as RecoveryKeyHandle } from "@rouge-kit/react";
 import { RecoveryKey } from "@rouge-kit/react/recovery-key";
 import { listAt, type Accounts } from "./accountsList.ts";
 import { accountsServiceOver, type AccountsService } from "./accountsService.ts";
+import { privacyAfter } from "./privacyTesting.ts";
 import { networkAt, type Network } from "./network.ts";
+import {
+  ENVIRONMENT_COLORS, ENVIRONMENTS_SOCKET, environmentsAt, type AppLink, type DevelopmentEnvironment, type DevelopmentEnvironments, type DevelopmentEnvironmentsService,
+  type Environment, type EnvironmentChange, type EnvironmentImage, type EnvironmentImagesRead, type EnvironmentLinks, type EnvironmentLinksService, type Environments, type EnvironmentSetup, type EnvironmentsRead, type LinkableAppsRead,
+  type LinkChange, type LinksRead, type SessionStart, type SetupFailure,
+} from "./environments.ts";
 import { disksAt, type Disks, type DisksPlaces } from "./disks.ts";
 import { answersAt, type Answers, type AnswerState, type AnswersRead, type AnswersSave, type AnswersService } from "./answersService.ts";
 import { bluetoothAt, type Bluetooth } from "./bluetooth.ts";
@@ -22,7 +28,11 @@ import { deviceUsesAt, type DeviceUse } from "./deviceUses.ts";
 import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
-import type { ComputerKeyboard, OwnSource, Remembered } from "./sources.ts";
+import type { ChooseFolderOptions, ChooseFolderResult, FolderChooser } from "./folderChooser.ts";
+import type { AppearanceSettings, ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList, WallpaperSettings } from "./sources.ts";
+
+export { FAKE_CITY_LIST, fakeCities, startFakeCities } from "./citiesTesting.ts";
+export type { FakeCities, FakeCitiesOptions } from "./citiesTesting.ts";
 
 /** Use the reader of `apps.running` on a test's own `app.slice` folder. It waits `interval`
  *  milliseconds between readings. Call the returned function to stop it. */
@@ -237,22 +247,35 @@ export interface FakeAnswers {
 
 /** A stand-in for the answers service, which keeps `answers` (an app's id to what was said about its
  *  notifications) from revision 41, and refuses a save for an older one. It keeps `microphone` and
- *  `reauthentication` too, once saved. A test that wants another end of a call takes it in `onCall`,
+ *  `reauthentication` too, once saved, and `reached`, which it says of every app, `unanswered` until
+ *  saved. With `folders` (an app's id to what was said of `files` and of each folder's word, `{}` for
+ *  none) it knows those words too. A test that wants another end of a call takes it in `onCall`,
  *  and calls `serve` for the usual one. */
 export async function startFakeAnswers(
   answers: Readonly<Record<string, boolean>> = {},
   onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
+  folders?: Readonly<Record<string, Readonly<Record<string, boolean>>>>,
 ): Promise<FakeAnswers> {
   const kept = new Map(Object.entries(answers));
   /** What was said about each other word, by app. */
-  const others = { microphone: new Map<string, boolean>(), reauthentication: new Map<string, boolean>() };
+  const others = { microphone: new Map<string, boolean>(), reauthentication: new Map<string, boolean>(), reached: new Map<string, boolean>() };
   const isOther = (word: string): word is keyof typeof others => Object.hasOwn(others, word);
+  /** With `folders`, a service that knows the words of folders: by app, `files` and each of theirs. */
+  const ofFolders = new Map(Object.entries(folders ?? {}).map(([app, said]) => [app, new Map(Object.entries(said))]));
+  const isFolders = (word: string) => folders !== undefined && (word === "files" || /^folder:r[ow]:./.test(word));
   let revision = 41;
   const appOf = (id: string) => {
     const yes = kept.get(id);
     const state: AnswerState = yes === undefined ? "unanswered" : yes ? "yes" : "no";
-    const more = Object.entries(others).flatMap(([word, said]) => said.has(id) ? [{ word, state: said.get(id) ? "yes" : "no", may_ask: false }] : []);
-    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }, ...more] };
+    const more = Object.entries(others).flatMap(([word, said]) => said.has(id)
+      ? [{ word, state: said.get(id) ? "yes" : "no", may_ask: false }]
+      : word === "reached" ? [{ word, state: "unanswered", may_ask: true }] : []);
+    const said = ofFolders.get(id);
+    const more2 = folders === undefined ? [] : [...new Set(["files", ...(said?.keys() ?? [])])].map((word) => {
+      const isYes = said?.get(word);
+      return { word, state: isYes === undefined ? "unanswered" : isYes ? "yes" : "no", may_ask: isYes === undefined };
+    });
+    return { id, words: [{ word: "notifications", state, may_ask: yes === undefined }, ...more, ...more2] };
   };
   let folder = "";
   const file = () => join(folder, `${process.getuid!()}.json`);
@@ -266,6 +289,7 @@ export async function startFakeAnswers(
   const forget = (app: string) => {
     kept.delete(app);
     for (const said of Object.values(others)) said.delete(app);
+    ofFolders.delete(app);
     revision++;
     say();
   };
@@ -273,7 +297,7 @@ export async function startFakeAnswers(
     const { app, origin, answers: given, revision: known } = call.parameters as { app?: string; origin?: string; answers?: { word: string; yes: boolean }[]; revision?: number };
     if (call.method === "Read") {
       say();
-      return call.answer({ apps: (app === undefined ? [...new Set([kept, ...Object.values(others)].flatMap((said) => [...said.keys()]))].sort() : [app]).map(appOf), revision });
+      return call.answer({ apps: (app === undefined ? [...new Set([kept, ofFolders, ...Object.values(others)].flatMap((said) => [...said.keys()]))].sort() : [app]).map(appOf), revision });
     }
     if (call.method === "Forget" && app !== undefined) {
       forget(app);
@@ -281,8 +305,11 @@ export async function startFakeAnswers(
     }
     if (call.method !== "Save" || app === undefined || given === undefined || (origin === "settings" && known === undefined)) return call.fail("BadRequest");
     if (known !== undefined && known !== revision) return call.fail("Changed");
-    if (given.some(({ word }) => word !== "notifications" && !isOther(word))) return call.fail("UnknownWord");
-    for (const { word, yes } of given) (isOther(word) ? others[word] : kept).set(app, yes);
+    if (given.some(({ word }) => word !== "notifications" && !isOther(word) && !isFolders(word))) return call.fail("UnknownWord");
+    for (const { word, yes } of given) {
+      if (!isFolders(word)) (isOther(word) ? others[word] : kept).set(app, yes);
+      else ofFolders.set(app, (ofFolders.get(app) ?? new Map()).set(word, yes));
+    }
     revision++;
     say();
     call.answer({ app: appOf(app), revision });
@@ -318,32 +345,375 @@ export const fakeAnswers: {
   noService: { kind: "noService" },
 };
 
+/** What `sound.devices` holds, for the fake controller of a canvas entry: speakers and a microphone
+ *  in use, and a screen and a line input with nothing connected. */
+export const fakeSoundDevices: Required<SoundDevices> = {
+  outputs: [{ id: 1, name: "Speakers", kind: "speakers", number: undefined, isDefault: true }],
+  inputs: [{ id: 2, name: "Microphone", kind: "microphone", number: undefined, isDefault: true }],
+  disconnectedOutputs: [{ id: 3, name: "Screen", kind: "screen", number: undefined, isDefault: false }],
+  disconnectedInputs: [{ id: 4, name: "Line In", kind: "line-in", number: undefined, isDefault: false }],
+};
+
+/** An environment of the stand-in: what is left out is stopped, empty and ready, of the default image and
+ *  of a color that no other has. */
+export interface FakeEnvironment extends Environment {
+  readonly folders?: DevelopmentEnvironment["folders"];
+  readonly state?: DevelopmentEnvironment["state"];
+  readonly sessions?: DevelopmentEnvironment["sessions"];
+  readonly ended?: DevelopmentEnvironment["ended"];
+  readonly image?: string;
+  readonly setup?: EnvironmentSetup;
+}
+
+export interface FakeEnvironmentsStart {
+  readonly environments?: readonly FakeEnvironment[];
+  /** An app's id to the environments' ids, in the order linked; an empty list is a "Don't Link". */
+  readonly links?: Readonly<Record<string, readonly string[]>>;
+  /** The apps that wait for an answer. */
+  readonly requests?: readonly string[];
+  /** Paths that `create` and `setFolders` refuse as no folder of an environment. */
+  readonly refusedFolders?: readonly string[];
+  /** What `images` says; two of them where left out. */
+  readonly images?: readonly EnvironmentImage[];
+  /** What `linkableApps` says; none where left out. */
+  readonly linkableApps?: readonly string[];
+  /** Whether the person has Developer Mode on; not told where left out. */
+  readonly isDeveloperModeOn?: boolean;
+  /** A service from before image 37: no images, no apps, no colors. `set` does not change it. */
+  readonly isOlder?: boolean;
+}
+
+export interface FakeEnvironments {
+  /** XDG_RUNTIME_DIR for an app under test, the socket in it, and the service's `requests` file. */
+  readonly folder: string;
+  readonly path: string;
+  readonly file: string;
+  /** The `links`, `linksService`, `environments`, `developmentEnvironments` and
+   *  `developmentEnvironmentsService` of the stand-in. */
+  readonly links: EnvironmentLinks;
+  readonly linksService: EnvironmentLinksService;
+  readonly environments: Environments;
+  readonly developmentEnvironments: DevelopmentEnvironments;
+  readonly developmentEnvironmentsService: DevelopmentEnvironmentsService;
+  /** The methods that came, in order. */
+  readonly calls: readonly string[];
+  /** A change made from elsewhere: what is left out stays. */
+  readonly set: (changes: FakeEnvironmentsStart) => void;
+  /** Where an environment's download is now. As the service, it replaces the `requests` file when the
+   *  state or the reason is another, and not for the bytes alone. */
+  readonly setSetup: (environment: string, setup: EnvironmentSetup) => void;
+  readonly stop: () => Promise<void>;
+}
+
+/** About what the image is. */
+const FAKE_IMAGE_BYTES = 400_000_000;
+const WIRE_FAILURES: Readonly<Record<SetupFailure, string>> = {
+  noNetwork: "no_network", diskFull: "disk_full", notFound: "not_found", broken: "broken", failed: "failed",
+};
+const FAKE_IMAGES: readonly EnvironmentImage[] = [
+  { id: "standard", name: "Linux 1", image: "registry.example/development:1", isDefault: true },
+  { id: "other", name: "Linux 2", image: "registry.example/other:2", isDefault: false },
+];
+const WIRE_CAUSES = { networkRestarted: "network_restarted", stoppedByPerson: "stopped_by_person", engineFailed: "engine_failed", other: "other" } as const;
+
+/** A stand-in for the environments service: it keeps the environments, their sessions, the links and
+ *  the requests, and replaces the `requests` file at each change, as the service does. A new session
+ *  where the image is not ready starts the download (`fetching`, from 0 bytes) and is refused
+ *  "preparing"; the test moves it on with `setSetup`. It asks nothing of dev mode or of the caller: a
+ *  test that wants another end of a call takes it in `onCall` (`call.fail("Refused", { reason:
+ *  "not_in_dev_mode" })`, `call.close()`), and calls `serve` for the usual one. */
+export async function startFakeEnvironments(
+  start: FakeEnvironmentsStart = {},
+  onCall: (call: FakeCall, serve: () => void) => void = (_, serve) => serve(),
+): Promise<FakeEnvironments> {
+  let images = start.images ?? FAKE_IMAGES;
+  let linkableApps = start.linkableApps ?? [];
+  let { isDeveloperModeOn } = start;
+  const defaultImage = () => images.find((one) => one.isDefault)?.image;
+  /** As the service: one that no other has, while one is left. */
+  const freeColor = (others: readonly Environment[]) =>
+    ENVIRONMENT_COLORS.find((color) => others.every((one) => one.color !== color)) ?? ENVIRONMENT_COLORS[others.length % ENVIRONMENT_COLORS.length];
+  const completed = (added: readonly FakeEnvironment[], to: readonly DevelopmentEnvironment[] = []) => added.reduce<readonly DevelopmentEnvironment[]>(
+    (done, { id, name, color = freeColor([...done, ...added]), folders = [], state = "stopped", sessions = [], ended = [], image = defaultImage(), setup = { kind: "ready" } }) =>
+      [...done, { id, name, color, folders, state, sessions, ended, image, setup }],
+    to,
+  );
+  let environments = completed(start.environments ?? []);
+  const links = new Map(Object.entries(start.links ?? {}).map(([app, ids]) => [app, { ids: [...ids], isRefused: ids.length === 0 }]));
+  let requests = [...(start.requests ?? [])];
+  let refusedFolders = start.refusedFolders ?? [];
+  let written = 0;
+  let made = 0;
+  let file = "";
+  const changed = () => {
+    writeFileSync(`${file}.new`, String(++written));
+    renameSync(`${file}.new`, file);
+  };
+  const found = (id: unknown) => environments.find((one) => one.id === id);
+  const put = (id: string, change: Partial<DevelopmentEnvironment>) => {
+    environments = environments.map((one) => (one.id === id ? { ...one, ...change } : one));
+  };
+  const download = (one: DevelopmentEnvironment) => {
+    if (one.setup.kind === "ready" || one.setup.kind === "fetching") return;
+    put(one.id, { setup: { kind: "fetching", received: 0, total: FAKE_IMAGE_BYTES } });
+    changed();
+  };
+  const wireOf = ({ setup, sessions, ended, color, isRestartNeeded = false, ...one }: DevelopmentEnvironment) => ({
+    ...one,
+    ...(!start.isOlder && { color, restart_needed: isRestartNeeded }),
+    apps: [...links].flatMap(([app, { ids }]) => (ids.includes(one.id) ? [app] : [])),
+    sessions: sessions.map((session) => ({ ...session, environment: one.id })),
+    ended: ended.map((session) => ({ ...session, cause: WIRE_CAUSES[session.cause] })),
+    setup: setup.kind === "failed"
+      ? { state: setup.kind, reason: WIRE_FAILURES[setup.reason] }
+      : setup.kind === "fetching"
+        ? { state: setup.kind, received: setup.received, total: setup.total, reason: setup.isWaitingForNetwork && WIRE_FAILURES.noNetwork }
+        : setup.kind === "waiting" && setup.isMetered
+          ? { state: setup.kind, reason: "metered" }
+          : { state: setup.kind },
+  });
+  const serve = (call: FakeCall) => {
+    const { app = "", environment, name, folders, image, color } = call.parameters as
+      { app?: string; environment?: string; name?: string; folders?: string[]; image?: string; color?: string };
+    const done = (answer: object = {}) => {
+      changed();
+      call.answer(answer);
+    };
+    const refused = (reason: string, field?: string) => call.fail("Refused", field === undefined ? { reason } : { reason, field });
+    const isBadName = () => name === undefined || name.length === 0 || [...name].length > 64 || /\p{Cc}/u.test(name);
+    /** The first folder that is refused, "" for none given. */
+    const badFolder = () => (folders?.length ? folders.find((folder) => refusedFolders.includes(folder)) : "");
+    if (start.isOlder && ["Images", "Apps", "SetColor"].includes(call.method)) {
+      return call.write(`${JSON.stringify({ error: "org.varlink.service.MethodNotFound", parameters: { method: `com.rougeos.Environments.${call.method}` } })}\0`);
+    }
+    switch (call.method) {
+      case "Images":
+        return call.answer({ images: images.map(({ isDefault, ...one }) => ({ ...one, default: isDefault })) });
+      case "Apps":
+        return call.answer({ apps: [...linkableApps].sort() });
+      case "List":
+        return call.answer({ environments: environments.map(wireOf), ...(isDeveloperModeOn !== undefined && { dev_mode: isDeveloperModeOn }) });
+      case "Links":
+        return call.answer({ links: [...links].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, { ids, isRefused }]) => ({ app: id, environments: ids, refused: isRefused })) });
+      case "Requests":
+        return call.answer({ requests: requests.map((id) => ({ app: id, instance: "1", reason: "host_command" })) });
+      case "Dismiss":
+        requests = requests.filter((id) => id !== app);
+        return done();
+      case "Link":
+      case "Answer": {
+        if (environment !== undefined && !found(environment)) return refused("no_environment");
+        const had = links.get(app)?.ids ?? [];
+        const ids = environment === undefined || had.includes(environment) ? had : [...had, environment];
+        links.set(app, { ids, isRefused: ids.length === 0 });
+        requests = requests.filter((id) => id !== app);
+        return done();
+      }
+      case "Unlink": {
+        const had = links.get(app);
+        const ids = environment === undefined ? [] : (had?.ids ?? []).filter((id) => id !== environment);
+        const isRefused = environment !== undefined && !!had?.isRefused;
+        if (ids.length === 0 && !isRefused) links.delete(app);
+        else links.set(app, { ids, isRefused });
+        return done();
+      }
+      case "Create": {
+        if (isBadName()) return refused("name");
+        const bad = badFolder();
+        if (bad !== undefined) return refused("folder", bad || undefined);
+        const asked = start.isOlder ? undefined : image;
+        const chosen = asked === undefined ? defaultImage() : images.find((one) => one.id === asked)?.image;
+        if (asked !== undefined && chosen === undefined) return refused("image");
+        const id = (++made).toString(16).padStart(12, "f");
+        environments = completed([{ id, name: name!, folders, image: chosen, setup: { kind: "waiting" } }], environments);
+        return done({ environment: id });
+      }
+    }
+    const one = found(environment);
+    if (!one) return refused("no_environment");
+    switch (call.method) {
+      case "NewSession": {
+        if (one.setup.kind !== "ready") {
+          download(one);
+          return refused("preparing");
+        }
+        const id = `session-${++made}`;
+        put(one.id, { state: "running", sessions: [...one.sessions, { id, name: name ?? "shell", windows: 0, ...(one.folders[0] && { folder: one.folders[0] }) }] });
+        return done({ session: id });
+      }
+      case "Rename":
+        if (isBadName()) return refused("name");
+        put(one.id, { name });
+        return done();
+      case "SetColor": {
+        const known = ENVIRONMENT_COLORS.find((other) => other === color);
+        if (!known) return refused("color");
+        put(one.id, { color: known });
+        return done();
+      }
+      case "SetFolders": {
+        const bad = badFolder();
+        if (bad !== undefined) return refused("folder", bad || undefined);
+        const isRestartNeeded = one.state === "running";
+        put(one.id, { folders, isRestartNeeded });
+        return done({ restart_needed: isRestartNeeded });
+      }
+      case "Stop":
+        put(one.id, { state: "stopped", isRestartNeeded: false, sessions: [], ...(one.setup.kind === "fetching" && { setup: { kind: "waiting" } }) });
+        return done();
+      case "Remove":
+        environments = environments.filter((other) => other.id !== one.id);
+        for (const [linked, { ids, isRefused }] of links) {
+          const left = ids.filter((id) => id !== one.id);
+          if (left.length === 0 && !isRefused) links.delete(linked);
+          else links.set(linked, { ids: left, isRefused });
+        }
+        return done();
+      case "Fetch":
+        download(one);
+        return call.answer({});
+      default:
+        return call.fail("BadRequest");
+    }
+  };
+  const fake = await startFakeService({ interface: "com.rougeos.Environments", socket: { perPerson: ENVIRONMENTS_SOCKET } }, (call) => onCall(call, () => serve(call)));
+  const path = join(fake.folder, ENVIRONMENTS_SOCKET);
+  file = join(dirname(path), "requests");
+  changed();
+  const own = environmentsAt({ file, socket: { path } });
+  return {
+    folder: fake.folder, path, file, calls: fake.calls, stop: fake.stop,
+    links: own.links, linksService: own.linksService, environments: own,
+    developmentEnvironments: own.developmentEnvironments, developmentEnvironmentsService: own.developmentEnvironmentsService,
+    set: (changes) => {
+      images = changes.images ?? images;
+      linkableApps = changes.linkableApps ?? linkableApps;
+      environments = changes.environments ? completed(changes.environments) : environments;
+      if (changes.links) {
+        links.clear();
+        for (const [app, ids] of Object.entries(changes.links)) links.set(app, { ids: [...ids], isRefused: ids.length === 0 });
+      }
+      requests = changes.requests ? [...changes.requests] : requests;
+      refusedFolders = changes.refusedFolders ?? refusedFolders;
+      isDeveloperModeOn = changes.isDeveloperModeOn ?? isDeveloperModeOn;
+      changed();
+    },
+    setSetup: (environment, setup) => {
+      const one = found(environment);
+      if (!one) throw new Error(`the stand-in has no environment ${environment}`);
+      put(environment, { setup });
+      const word = (of: EnvironmentSetup) =>
+        of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind === "fetching" && of.isWaitingForNetwork ? `${of.kind} offline` : of.kind;
+      if (word(one.setup) !== word(setup)) changed();
+    },
+  };
+}
+
+const FAKE_DEVELOPMENT: DevelopmentEnvironment = {
+  id: "0123456789ab", name: "Development", color: "blue", folders: ["/home/ada/files/Projects"], state: "stopped", sessions: [], ended: [],
+  image: "registry.example/development:1", setup: { kind: "ready" },
+};
+const FAKE_SERVER: DevelopmentEnvironment = { ...FAKE_DEVELOPMENT, id: "ba9876543210", name: "home-server", color: "orange" };
+const FAKE_WORK: Environment = { id: FAKE_DEVELOPMENT.id, name: FAKE_DEVELOPMENT.name, color: FAKE_DEVELOPMENT.color };
+const FAKE_HOME: Environment = { id: FAKE_SERVER.id, name: FAKE_SERVER.name, color: FAKE_SERVER.color };
+const FAKE_EDITOR: AppLink = { id: "org.example.Editor", environments: [FAKE_WORK, FAKE_HOME], isRefused: false };
+
+/** What `environmentLinksService` answers, for the fake controller of a canvas entry. */
+export const fakeEnvironmentLinks: {
+  readonly list: LinksRead;
+  readonly refused: LinksRead;
+  readonly noService: LinksRead;
+  readonly notInstalled: LinkChange;
+  readonly notKnown: LinkChange;
+  readonly linkableApps: LinkableAppsRead;
+} = {
+  list: { kind: "read", environments: [FAKE_DEVELOPMENT, FAKE_SERVER], apps: [FAKE_EDITOR, { id: "org.example.Ide", environments: [], isRefused: true }] },
+  refused: { kind: "refused", reason: "notInDevMode" },
+  noService: { kind: "noService" },
+  notInstalled: { kind: "refused", reason: "notInstalled" },
+  notKnown: { kind: "notKnown" },
+  linkableApps: { kind: "read", apps: [FAKE_EDITOR.id, "org.example.Ide"] },
+};
+
+/** What `developmentEnvironmentsService.images` answers, for the fake controller of a canvas entry. */
+export const fakeEnvironmentImages: EnvironmentImagesRead = { kind: "read", images: FAKE_IMAGES };
+
+const fakeList = (setup: EnvironmentSetup): EnvironmentsRead => ({ kind: "read", environments: [{ ...FAKE_DEVELOPMENT, setup }] });
+
+/** What `developmentEnvironmentsService` answers, for the fake controller of a canvas entry. */
+export const fakeDevelopmentEnvironments: {
+  readonly ready: EnvironmentsRead;
+  readonly waiting: EnvironmentsRead;
+  readonly fetching: EnvironmentsRead;
+  readonly failed: EnvironmentsRead;
+  readonly refused: EnvironmentsRead;
+  readonly preparing: SessionStart;
+  readonly folderRefused: EnvironmentChange;
+} = {
+  ready: fakeList({ kind: "ready" }),
+  waiting: fakeList({ kind: "waiting" }),
+  fetching: fakeList({ kind: "fetching", received: 120_000_000, total: FAKE_IMAGE_BYTES }),
+  failed: fakeList({ kind: "failed", reason: "noNetwork" }),
+  refused: { kind: "refused", reason: "notInDevMode" },
+  preparing: { kind: "preparing" },
+  folderRefused: { kind: "refused", reason: "folder", folder: "/home/ada/Desktop" },
+};
+
+/** What `folderChooser` says, for the fake controller of a canvas entry. */
+export const fakeFolderChooser: {
+  readonly available: FolderChooser;
+  readonly unavailable: FolderChooser;
+} = { available: { isAvailable: true }, unavailable: { isAvailable: false } };
+
+/** A `chooseFolder` that answers what the entry says, and opens nothing. */
+export function fakeChooseFolder(result: ChooseFolderResult): (options: ChooseFolderOptions) => Promise<ChooseFolderResult> {
+  return async () => result;
+}
+
+/** A short list as a computer gives it, for a test or a canvas entry. */
+export const FAKE_TIME_ZONES: readonly string[] = [
+  "Africa/Cairo", "America/Argentina/Salta", "America/New_York", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney",
+  "Etc/UTC", "Europe/London", "Europe/Zurich",
+];
+
 export interface FakeComputerStart {
   /** Each starts unanswered and with nothing in force where it is left out. */
   readonly keyboard?: Remembered<ComputerKeyboard>;
   readonly language?: Remembered<string>;
   readonly timeZone?: Remembered<string>;
-  /** How every write ends. */
+  readonly name?: ComputerName;
+  /** What `computer.timeZones` says when read: a list of `FAKE_TIME_ZONES` where left out.
+   *  `unknown`: no answer yet. */
+  readonly timeZones?: TimeZoneList | { readonly kind: "unknown" } | { readonly kind: "noService" };
+  /** The `appearance.settings` that are set; nothing is where it is left out. */
+  readonly appearance?: Partial<AppearanceSettings>;
+  /** `wallpaper.settings`; nobody has chosen where it is left out. */
+  readonly wallpaper?: Partial<WallpaperSettings>;
+  /** The color, `#rrggbb`, of each picture by the path that is written; one that is not here has
+   *  none that is clear. */
+  readonly pictureAccents?: Readonly<Record<string, string>>;
+  /** How every write ends; a name that cannot be one ends `invalid` whatever is said here. */
   readonly result?: "done" | "refused" | "unavailable" | "notKept" | "unknown";
 }
 
 export interface FakeComputer {
   /** The writes that came, in order. */
-  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone"; readonly value: unknown }[];
+  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone" | "name" | "appearance" | "wallpaper"; readonly value: unknown }[];
   /** From now on: what is given is told as it stands, like a change that comes late or from
    *  elsewhere, and `result` is how the writes after it end. What is left out stays. */
   readonly set: (changes: FakeComputerStart) => Promise<void>;
   readonly stop: () => Promise<void>;
 }
 
-/** A stand-in for what the computer remembers: the app's own code reads and writes the `computer`
- *  sources as ever, from a helper that is this stand-in. Start it before the first watch of one of
+/** A stand-in for what the computer remembers, and for the look that setup asks with it: the app's
+ *  own code reads and writes the `computer`, `appearance.settings` and `wallpaper.settings` sources
+ *  as ever, from a helper that is this stand-in. Start it before the first watch of one of
  *  them, and end every watch before the next. It sets KIT_SYSTEM_HELPER, so no other helper family
  *  starts while it stands. */
 export async function startFakeComputer(start: FakeComputerStart = {}): Promise<FakeComputer> {
   const folder = await mkdtemp(join(tmpdir(), "kit-computer-"));
   const plan = join(folder, "plan.json");
-  let now: FakeComputerStart = start;
+  let now: FakeComputerStart = { ...start, timeZones: start.timeZones ?? { kind: "listed", zones: FAKE_TIME_ZONES } };
   let turn = 0;
   // Put in its place whole: the stand-in reads it as soon as it is there.
   const put = async (told: readonly string[]) => {
@@ -351,8 +721,18 @@ export async function startFakeComputer(start: FakeComputerStart = {}): Promise<
     await rename(`${plan}.new`, plan);
   };
   await put([]);
+  /** What the appearance's and the wallpaper's stand-ins share (fakeLookHelper.mjs). */
+  const look = async (changes: FakeComputerStart, had: { appearance: object; wallpaper: object; pictureAccents: object }) => {
+    await writeFile(`${plan}.look.new`, JSON.stringify({
+      appearance: changes.appearance ?? had.appearance,
+      wallpaper: changes.wallpaper ?? had.wallpaper,
+      pictureAccents: changes.pictureAccents ?? had.pictureAccents,
+    }));
+    await rename(`${plan}.look.new`, `${plan}.look`);
+  };
+  await look(start, { appearance: {}, wallpaper: {}, pictureAccents: {} });
   const before = [process.env.KIT_SYSTEM_HELPER, process.env.KIT_FAKE_COMPUTER_PLAN] as const;
-  process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeComputerHelper.mjs", import.meta.url));
+  process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeSetupHelper.mjs", import.meta.url));
   process.env.KIT_FAKE_COMPUTER_PLAN = plan;
   return {
     writes: () => {
@@ -364,7 +744,8 @@ export async function startFakeComputer(start: FakeComputerStart = {}): Promise<
     },
     set: async (changes) => {
       now = { ...now, ...changes };
-      await put(Object.keys(changes).filter((key) => key !== "result"));
+      if (changes.appearance ?? changes.wallpaper ?? changes.pictureAccents) await look(changes, JSON.parse(await readFile(`${plan}.look`, "utf8")));
+      await put(Object.keys(changes).filter((key) => ["keyboard", "language", "timeZone", "name", "timeZones"].includes(key)));
     },
     stop: async () => {
       for (const [name, value] of [["KIT_SYSTEM_HELPER", before[0]], ["KIT_FAKE_COMPUTER_PLAN", before[1]]] as const) {
@@ -530,10 +911,15 @@ function isLocale(value: unknown): boolean {
  *
  *  No password reaches it: a call that takes one goes to it without a native part, with no more of a field
  *  than whether something was typed. So `noPassword` and `notSame`, which come from the fields, are not
- *  played here. */
+ *  played here.
+ *
+ *  `Change` keeps the privacy answers and ends a personal setup as the service does, and notes a change of
+ *  privacy among the row's events. `isWithoutPrivacy`: a system from before them, which cannot read a call
+ *  that names either. */
 export async function startFakeAccounts(
   list?: Readonly<Record<string, unknown>> | string,
   onCall: (call: FakeCall, serve: FakeAccountsServe) => void = (_, serve) => void serve(),
+  { isWithoutPrivacy = false }: { readonly isWithoutPrivacy?: boolean } = {},
 ): Promise<FakeAccounts> {
   const folder = await mkdtemp(join(tmpdir(), "kit-"));
   const file = join(folder, "accounts-list", "1000.json");
@@ -556,6 +942,7 @@ export async function startFakeAccounts(
     const rows = now.accounts as readonly AccountRow[];
     const put = (accounts: readonly AccountRow[]) => setList({ ...(now as object), accounts });
     const given = call.parameters;
+    if (isWithoutPrivacy && (given.privacy !== undefined || given.personal_setup !== undefined)) return call.fail("BadRequest");
     // As the service: the key first, and nothing until `Confirm` on the same connection.
     const offer = (confirmed: () => Promise<object | string>) => {
       waiting.set(call.left, confirmed);
@@ -667,10 +1054,20 @@ export async function startFakeAccounts(
       if (moreLanguages !== undefined) next.more_languages = moreLanguages.length ? [...moreLanguages] : undefined;
       if (formats !== undefined) next.formats = formats || undefined;
       if (keyboard !== undefined) next.keyboard = keyboard.layout ? keyboard : undefined;
+      if (given.privacy !== undefined) {
+        const privacy = privacyAfter(row.privacy, given.privacy);
+        if ("refused" in privacy) return invalid(privacy.refused);
+        next.privacy = Object.keys(privacy.after).length ? privacy.after : undefined;
+      }
+      if (given.personal_setup !== undefined) {
+        if (given.personal_setup !== "") return invalid("personal_setup");
+        delete next.personal_setup;
+      }
       if (!next.language && (next.more_languages as readonly string[] | undefined)?.length) return invalid("language");
       if (Object.keys(given).every((key) => key === "revision" || isDeepStrictEqual(row[key], next[key]))) {
         return answer({ revision: row.revision });
       }
+      if (!isDeepStrictEqual(row.privacy, next.privacy)) Object.assign(next, noted(next, "privacy_changed"));
     }
     await put(rows.map((one) => (one === row ? next : one)));
     answer({ revision: next.revision });
@@ -1112,7 +1509,7 @@ export interface FakeQuestion {
   readonly risks: readonly string[];
   readonly running: boolean;
   readonly token?: string;
-  readonly permissions: readonly { readonly word: string; readonly on: boolean; readonly reason?: string }[];
+  readonly permissions: readonly { readonly word: string; readonly on: boolean; readonly reason?: string; readonly folders?: readonly { readonly name: string; readonly level: string }[] }[];
 }
 
 export interface FakePermissions {

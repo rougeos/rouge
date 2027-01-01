@@ -136,8 +136,9 @@ Proposed in T295 (not yet a decision): the way a visual change is designed with 
 - `agent: text` is the agent's message (`thread say`); `agent, state: text` a short state of its work ("working on it", "needs a rebuild, about two minutes"; `thread state`); `agent, iteration N: text` says something new is on screen: what changed, what to look at, what it waits for (`thread iteration`, numbered by the tool from 1).
 - `thread iteration` is refused while the canvas of the preview's branch lacks a commit of `main`'s, as last fetched, that it can take as a patch: the tool names the commit and prints the command. A commit that changed the framework with the canvas is only told, since it comes with a merge of `main`. `--older-canvas` posts the iteration all the same, and adds a line to it saying that its canvas is older than `main`'s.
 - An iteration sets `waiting: the owner`, so the task is in the inbox until the owner has looked; the owner's next message removes `waiting` again, unless a question in `Choice` is still unanswered. A message of the agent's (`thread say`) sets it again, since the agent has answered and it is the owner's turn; a state does not, and neither does a message sent with `--fyi`. Between a remark and the next iteration, the thread itself says that the agent is at work (its last entry is the owner's, or a state). No other field is added.
+- `tools/task thread settle ID "why"` takes a task out of the inbox that needs nothing more of the owner: it is asked in another task, or their word came another way. The reason goes to the thread and the log, never to `Answer`. It is refused while a question in `Choice` is unanswered; `--withdraw` takes that question back, and its words stay in the log.
 - `tools/task thread wait ID [--timeout S]` is the agent's side: it exits when the owner has written, printing the owner's messages since the agent's last entry, and posts the state `seen`. `thread show ID` prints the thread.
-- The thread is not the record: what the owner settles in it is copied by the agent into the log, in the owner's words. Nothing of the thread is written to the log by the tool.
+- The thread is not the record: what the owner settles in it is copied by the agent into the log, in the owner's words. Nothing of the thread is written to the log by the tool, but for the reason of a `thread settle`.
 - A message from the owner in the thread is the owner's word for that change only (its look, its behavior, its values); anything else asked there goes to the coordinator, and the thread is never an approval for anything outside the change.
 - The task file is public: nothing private goes in the thread. A reader that does not know the section shows it as Markdown.
 
@@ -184,6 +185,7 @@ tools/task reword T012 --goal - < text           # the whole goal, from standard
 tools/task reword T012 --item 2 "A check on drawn frames fails before and passes after."   # an open item, as `check` counts
 tools/task preview T295 --branch kit/t232-scene --entry "Lock screen"   # or --page NAME --url https://…, or --clear
 tools/task thread say|state|iteration T295 "text"   # the agent's side of the design round's thread
+tools/task thread settle T295 "why" [--withdraw]    # nothing more is needed of the owner: out of the inbox
 tools/task thread wait T295 [--timeout S]           # waits for the owner's message, prints it
 tools/task thread show T295
 tools/task listen --as NAME [--area A ...] [--task ID[:MIN] ...] [--quiet-after MIN] [--unread-after MIN]
@@ -233,16 +235,19 @@ T310 unread: <title>: the owner wrote in the thread 14m ago and no agent entry h
 T295 thread: owner: a bit less saturated
   and the clock lower
 T366 done: <title>
+T055 waited: <title>: T044 done; still not done: T046
+waited: 2 open task(s) wait only for closed ones: T010 T011
 ```
 
 - `--area A` (repeatable) is a coordinator's. It is told of `new` (a task of the area whose owner is `unassigned`), `answered` (the owner's answer, printed whole), `quiet` and `unread`.
 - `quiet` is a task in progress with an agent at work and no log entry, nor agent entry in its thread, for `--quiet-after` minutes (100 by default, the rule in `AGENTS.md`; 0 turns it off). Left out: a task that is blocked, waiting on the owner, unassigned, held by a coordinator (an owner with "coordinator" in it), or silent for two days or more (that one is `abandoned` in `status`). It is told once a spell: a new entry starts the next one.
 - `unread` is an owner's message in a thread that no agent entry has followed in `--unread-after` minutes (10 by default), not even the `seen` that `thread wait` posts: the round's agent is not listening.
 - `--task ID` (repeatable) is an agent's, on its own task. It is told of `answered`, `thread` (each of the owner's thread messages, further lines indented) and `done`. A task named this way is also `quiet` whatever its owner, after `--quiet-after` or its own limit (`--task T363:140`), so that a coordinator can name the tasks it started under its own name.
+- `waited` (with `--area` or `--task`) is an open task whose `blocked` line names, by id, a task that has become done: what is done, then what it names that is still not (or `nothing else it names is open`). One line a task, once. Only ids in that line count (`T044`, not a branch's `t1007`); nothing is guessed from words, and no field is added to the files. A name's first look says instead, in one line without an id, which open tasks in its scope wait only for closed ones (as `status` judges it), and after that says nothing of what was closed before. With `--json`, `kind` is `waited`; that one line has an empty `id` and the list in `ids`. A listener of named tasks also reads the files of the tasks they name.
 - The listener never writes a task file. A design round's agent keeps `thread wait`, which posts `seen`. The coordinator's word to an agent is not on the board: it goes by agentcom, so an agent keeps `agentcom listen` running too.
 - `--timeout S` gives up after S seconds: exit 0, nothing on standard output, one line on standard error. `--timeout 0` only checks. `--json` prints one object a line per event: `id`, `kind`, `title`, `area`, `owner`, `at`, `text`.
 
-What a name has been told is kept in `build/task-listen/<name>.json` of the checkout whose `tasks/` folder this is: gitignored, nothing in a task file. Per task it holds the marks of what was told: the last answer, the number of the owner's thread messages, the quiet spell, the unread message, and whether `new` and `done` were told.
+What a name has been told is kept in `build/task-listen/<name>.json` of the checkout whose `tasks/` folder this is: gitignored, nothing in a task file. Per task it holds the marks of what was told: the last answer, the number of the owner's thread messages, the quiet spell, the unread message, and whether `new` and `done` were told. Beside them it holds the numbers of the tasks the name has seen done (`closed`, or `closed_named` for a listener of named tasks only), which `waited` is judged by.
 
 - Each pass compares the files with that record, prints the differences, then saves it. So an event that came while nobody listened is printed at the next run, once. An answer is told even if a log line came after it, which `watch` would have missed.
 - The record never goes back, though the files can: a `git pull --rebase` in the main checkout puts them back to the pushed state for a moment (it checks out `origin/main`, then picks the local commit). On 2026-12-22 a listener that read them then told an answer twice and an old answer after a new question. So each thing told is kept by what identifies it in the file: an answer by its line (time and text), a spell without an owner by its `assigned: unassigned` entry, a task's being done once. The rest are marks that only move forward: the number of the owner's thread messages told, the latest sign of work and the latest agent entry ever read (quiet and unread are measured from them).
@@ -264,6 +269,8 @@ What a name has been told is kept in `build/task-listen/<name>.json` of the chec
 - `only the last item open`: the agent's part is done and the coordinator's is left.
 
 `--stale` keeps the tasks that are quiet, abandoned, all checked or have only the last item open. `--owner NAME` keeps one owner's. `--json` gives each task's `id`, `title`, `area`, `owner`, `status`, `blocked`, `waiting`, `turn`, `last_entry` (`at`, `text`), `last_activity`, `minutes_since`, `items` (`checked`, `total`, `open`) and `flags`.
+
+After those, under `their reason to wait is gone:`, `status` lists the open tasks, queued ones too, whose `blocked` line names only tasks that are done: id, owner, status, `waited for T044`, title. Naming itself does not count, and a task that names no other task, or only its parent, is left out. `--area` and `--owner` narrow it; `--stale` does not. `--json` is as before, without this list.
 
 `watch` stays as it is while the coordinators move to `listen`.
 

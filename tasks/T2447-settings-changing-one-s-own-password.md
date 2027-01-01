@@ -1,11 +1,11 @@
 ---
 id: T2447
 title: Settings: changing one's own password, tried on an installed image
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-29T07:22Z
+updated: 2026-12-29T23:17Z
 parent: T2446
 ---
 
@@ -25,9 +25,9 @@ The account is made for the test and goes with the machine. The page comes with 
 
 ## Done when
 
-- [ ] On the TEST image, a person made for the test changes their password in the installed Settings; after a sign-out the new one opens the account and its folder, and the old one does not.
+- [x] On the TEST image, a person made for the test changes their password in the installed Settings; after a sign-out the new one opens the account and its folder, and the old one does not.
 - [x] A wrong current password changes nothing and says so at its field; two new ones that differ send nothing.
-- [ ] The row was seen red with a build that has no password page, and green with the one that has it.
+- [x] The row was seen red with a build that has no password page, and green with the one that has it.
 
 ## Log
 
@@ -55,3 +55,16 @@ The account is made for the test and goes with the machine. The page comes with 
   - After a sign-out the old password was refused and the new one opened the account and its folder. The account was removed.
   - Left: the same as rows of the image tests, seen red without the page.
 - 2026-12-29T07:22Z checked: A wrong current password changes nothing and says so at its field; two new ones that differ send nothing.
+- 2026-12-29T17:28Z Taken up to close what is open: the row in the image tests gets a recovery key, pointer clicks and a picture of each step, and is to be seen red on an image without the page.
+- 2026-12-29T17:31Z The fuller row and its red run (on an earlier image with no password page) are running on hosted runners.
+- 2026-12-29T18:14Z On a hosted x86_64 machine, G7 passed whole on the image of base run 52553532420 (run 52575573550), with the fuller password row in 36 s: pointer and keyboard, the recovery key made with the account, the file from before, a picture of each step.
+  - The same row on the image of base run 52393649404, which has no password page, was red (run 52579215181). These are trials; the row is on a local branch, not landed.
+- 2026-12-29T18:14Z checked: On the TEST image, a person made for the test changes their password in the installed Settings; after a sign-out the new one opens the account and its folder, and the old one does not.
+- 2026-12-29T18:14Z checked: The row was seen red with a build that has no password page, and green with the one that has it.
+- 2026-12-29T18:15Z Read and in image 29: the row changes the password with pointer and keyboard, signs out, and shows that the old password opens nothing while the new one and the recovery key open the account and its files. 36 seconds. It closes when image 29's run is green.
+- 2026-12-29T21:36Z blocked: Built and read; in image 29, whose full run is going. Closed or tried further once it is on main.
+- 2026-12-29T23:17Z done
+
+## Result
+
+On main with image 29: a person changes their own password in the installed Settings, by pointer and by keyboard, and signs in with the new one.

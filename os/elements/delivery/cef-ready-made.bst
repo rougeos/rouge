@@ -2,9 +2,9 @@
 # minimal distribution that kit's crates/web-cef/fetch.sh pins, unpacked into
 # one folder and without debug symbols (T1662, os/docs/web-engine-delivery.md).
 #
-# A PRODUCT MAY NOT TAKE IT. It is not our build of Chromium: it is for tests
-# only, nothing of it is published, and the program built over it runs with
-# Chromium's own sandbox off. os/files/product-absent names it, its mark
+# A PRODUCT MAY NOT TAKE IT. It is not our build of Chromium: it is for the
+# TEST and development images only (D570), and the app repository never holds
+# it. os/files/product-absent names it, its mark
 # `ready-made` goes into the extension's metadata, and os/tools/app-publish
 # refuses what carries the mark.
 #
@@ -67,8 +67,8 @@ config:
     install -Dm644 x/LICENSE.txt "%{install-root}%{datadir}/licenses/rouge-cef/LICENSE.txt"
     install -Dm644 x/CREDITS.html "%{install-root}%{datadir}/licenses/rouge-cef/CREDITS.html"
     rm -rf x
-    # setuid, which nothing in a Flatpak can use; the engine asks for no
-    # sandbox of Chromium's.
+    # setuid, which nothing in a Flatpak can use; a helper takes its place
+    # (delivery/zypak.bst).
     rm "%{out}/chrome-sandbox"
     strip --strip-unneeded "%{out}/libcef.so" "%{out}/libvk_swiftshader.so" "%{out}/libvulkan.so.1"
     name=cef_binary_%{cef-version}_%{cef-platform}_minimal.tar.bz2

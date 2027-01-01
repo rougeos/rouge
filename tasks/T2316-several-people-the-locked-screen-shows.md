@@ -5,8 +5,7 @@ status: in-progress
 owner: t2315-between-people
 area: kit
 created: 2026-12-28
-updated: 2026-12-28T19:56Z
-waiting: the owner
+updated: 2026-12-31T03:47Z
 parent: T1939
 preview: canvas kit/t2316-somebody-else: Somebody else can come; Nobody picked it: no field; Somebody else is asked for; The change came to nothing: no answer
 ---
@@ -83,3 +82,18 @@ In an image for people the others' pictures stay switched off until the base's p
 - 2026-12-28T19:19Z In the 65th's joint tree (kit/joint-65), on main with that build, about 22:30Z. The compositor's run of that tree is green on both processors.
 - 2026-12-28T19:56Z checked: On main, and off in an image for people until the base's pieces are in
 - 2026-12-28T19:56Z On main with the 65th build (3d698d72c). The screen between two people, switched off until the base's pieces are in. Left: the last look at the pictures.
+- 2026-12-29T23:35Z The base wants to switch the change between two people on in the TEST image (image 31 or 32), once a sleep and a sign-out in between are built there. Read again here: the compositor and the locked screen take those words since the 76th build. Not yet run with both real halves.
+- 2026-12-30T04:01Z The owner on T2595, 2026-12-30: with only one person on the computer there is no icon for somebody else at all.
+  - So the button (somebodyElse.tsx) is drawn only when the computer has a second person, not wherever the account service can bring somebody forward. To build and check here.
+- 2026-12-31T00:26Z Cleared waiting: the owner (lead-coordinator inbox sweep, 2026-12-30): thread noted 'Nothing waits for it' and lock-screen top-right controls are actively reviewed in T2743.
+- 2026-12-31T02:06Z The rule for the icon (none with one person on the computer; the owner on T2595) is being built, on kit/t2316-one-person
+- 2026-12-31T02:07Z t2316-one-person: started the one-person rule (T2595): no button for somebody else with only one person. Worktree from kit/joint-83.
+- 2026-12-31T02:12Z t2316-one-person: the one-account rule was already built under T2743 (kit/t2743-lock-controls, in build 81's line). What was left: the button showed until the accounts were read. Mended on kit/t2316-one-person (69bd3ffdca); hosted runs: the checks, and two with the rule taken out.
+- 2026-12-31T02:32Z t2316-one-person: head b7412f4287. Hosted, compositor built from the branch (arm64): between all pass, lock app's unit tests 89/89 (gh-52885276592); with the rule taken out they go red (gh-52885285680), and with 'another account' assumed before the list is read (gh-52885294504). Canvas drawn off screen for one and two people, light and dark, and looked at. Now running: the other parts of the locked and sign-in screens.
+- 2026-12-31T02:41Z t2316-one-person: done on kit/t2316-one-person, b7412f4287, for the coordinator to read. The parts lock-screen, lock, sign-in and lock-moves have 0 failures, types and component structure pass (gh-52886690277, arm64).
+- 2026-12-31T02:44Z In the 83rd build: no icon for somebody else where the computer has one person (kit/t2316-one-person, b7412f4287)
+  - it comes as soon as a second account is there, and goes with it
+  - for one who is no administrator it stays, since the administrator is somebody else
+  - changed at the join: it stays too where the list of accounts may be incomplete, so that nobody is shut out
+  - not seen: a real computer with two people, a screen reader
+- 2026-12-31T03:47Z On main with the 83rd build of the desktop (6d5310e686): one person sees no icon for others

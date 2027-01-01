@@ -9,7 +9,7 @@ source and this page differ, the source is right and this page is fixed.
 The owner asked for it on 2026-12-21 (T161): "Let's also make sure to write good guidelines for
 everything in docs so that agents can in the future review new additions against these."
 
-Marked **(check)**: a check in `npm test` answers the line for every file, so a green run is the
+Marked **(check)**: a check in `yarn test` answers the line for every file, so a green run is the
 answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## Where things go
@@ -141,7 +141,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 ## What ships and is not ours
 
 - What ships and is not ours (a dependency, a font, data, a picture, copied code) gets its line in
-  `settings-notices.toml` in the same change; a crate or npm package is read from its lock file, which the
+  `settings-notices.toml` in the same change; a crate or JavaScript package is read from its lock file, which the
   list names. **(check)** for license files, lock files and packages' licenses [notices](notices.md)
 
 ## Not written anywhere yet

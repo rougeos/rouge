@@ -1,24 +1,23 @@
-// Fails when package-lock.json does not know every workspace package. A lock file that misses
-// one still installs without complaint, but `npm ci` does not link the package, so whatever
-// imports it fails only at run time (the canvas listed "Cannot find module" for every component
-// entry on a clean install). Run by `npm test`.
+// Fails when yarn.lock does not know every workspace package, and when a package.json asks for a
+// range instead of one version (D567). Run by `tools/yarn test`, before the tests, and needs no
+// install.
 //
 // The workspace is the repository's root (T244): kit's folders listed one by one, and every app
 // under apps/ through the pattern apps/*, so an app made by `kit-react create` is in the lock only
-// after `npm install` at the root. It also fails on a kit/node_modules left by the layout before,
-// which Node would find before the root's.
+// after `tools/yarn install` at the root. It also fails on a kit/node_modules left by the layout
+// before, which Node would find before the root's.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 if (existsSync(join(root, "kit/node_modules"))) {
   console.error("lock-check: kit/node_modules is left from before the workspace moved to the repository's root (T244), and"
-    + " its packages are found before the root's. Remove it, then install at the root: rm -rf kit/node_modules && npm ci");
+    + " its packages are found before the root's. Remove it, then install at the root: rm -rf kit/node_modules && tools/yarn install");
   process.exit(1);
 }
-const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+const manifest = (dir) => JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
+const pkg = manifest(".");
 // Match the image resolver (os/files/kit-launcher/node-modules.mjs). A final /* includes every visible folder.
 const folders = pkg.workspaces.flatMap((w) => {
   if (!w.includes("*")) return [w];
@@ -32,23 +31,52 @@ const folders = pkg.workspaces.flatMap((w) => {
 });
 const manifests = [];
 const missing = [];
-// The lock holds its own copy of the list; one that differs is written again by the next `npm install`.
-const listed = lock.packages[""].workspaces ?? [];
-for (const w of pkg.workspaces) if (!listed.includes(w)) missing.push(`${w}: not in the list of workspaces in package-lock.json`);
-for (const w of listed) if (!pkg.workspaces.includes(w)) missing.push(`${w}: in the list of workspaces in package-lock.json, not in package.json`);
+// The lock's own lines for the workspace's packages: `resolution: "NAME@workspace:FOLDER"`.
+const locked = new Map([...readFileSync(join(root, "yarn.lock"), "utf8")
+  .matchAll(/^ {2}resolution: "(.+)@workspace:([^"]+)"$/gm)].map((m) => [m[2], m[1]]));
 for (const dir of folders) {
-  const file = join(root, dir, "package.json");
-  if (!existsSync(file)) { manifests.push(`${dir}/package.json`); continue; }
-  const { name } = JSON.parse(readFileSync(file, "utf8"));
-  if (!lock.packages[dir]) missing.push(`${dir}: not in package-lock.json`);
-  else if (lock.packages[`node_modules/${name}`]?.resolved !== dir) missing.push(`${name}: not linked to ${dir} in package-lock.json`);
+  if (!existsSync(join(root, dir, "package.json"))) { manifests.push(`${dir}/package.json`); continue; }
+  const { name } = manifest(dir);
+  if (locked.get(dir) !== name) missing.push(`${dir}: ${name} is not in yarn.lock`);
 }
+for (const dir of locked.keys()) if (dir !== "." && !folders.includes(dir)) missing.push(`${dir}: in yarn.lock, not a workspace of package.json`);
 if (manifests.length) {
   console.error(`lock-check: missing workspace manifests\n  ${manifests.join("\n  ")}\n`
     + "Add the missing package.json files or move non-package folders out of the workspace pattern.");
 }
 if (missing.length) {
-  console.error(`lock-check: package-lock.json is out of date; run \`npm install\` at the repository's root\n  ${missing.join("\n  ")}`);
+  console.error(`lock-check: yarn.lock is out of date; run \`tools/yarn install\` at the repository's root\n  ${missing.join("\n  ")}`);
 }
-if (manifests.length || missing.length) process.exit(1);
-console.log(`lock-check: ${folders.length} workspace packages, all in package-lock.json`);
+
+// Exact versions in every package.json of these folders, the workspace's or not. web/ keeps its
+// own. A version, `workspace:*`, or a tarball's address (a range would be `^`, `~`, `*`, `>=`).
+const EXACT = /^(\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?|workspace:\*|https:\/\/\S+\.tgz)$/;
+const SECTIONS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "resolutions"];
+const SKIPPED = new Set(["node_modules", "target", "build", "dist", "results", "run", "fixtures"]);
+const ranges = [];
+let looked = 0;
+const look = (dir) => {
+  for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+    if (e.isDirectory() && !SKIPPED.has(e.name) && !e.name.startsWith(".")) look(join(dir, e.name));
+    else if (e.isFile() && e.name === "package.json") {
+      const d = manifest(dir);
+      looked++;
+      for (const section of SECTIONS) {
+        for (const [name, version] of Object.entries(d[section] ?? {})) {
+          if (!EXACT.test(version)) ranges.push(`${relative(".", join(dir, e.name))}: ${section}: ${name}: ${JSON.stringify(version)}`);
+        }
+      }
+    }
+  }
+};
+for (const dir of ["kit", "desktop", "apps", "tools"]) if (existsSync(join(root, dir))) look(dir);
+for (const section of SECTIONS) {
+  for (const [name, version] of Object.entries(pkg[section] ?? {})) {
+    if (!EXACT.test(version)) ranges.push(`package.json: ${section}: ${name}: ${JSON.stringify(version)}`);
+  }
+}
+if (ranges.length) {
+  console.error(`lock-check: a package.json asks for one version, never a range (D567)\n  ${ranges.join("\n  ")}`);
+}
+if (manifests.length || missing.length || ranges.length) process.exit(1);
+console.log(`lock-check: ${folders.length} workspace packages, all in yarn.lock; ${looked + 1} package.json files ask for exact versions`);

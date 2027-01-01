@@ -41,6 +41,9 @@
 #   line for web links added here (AppChooser). Only with the front end's patch
 #   (rouge/xdg-desktop-portal-files.bst), which asks it for every link and takes
 #   web links alone, may the interface be named.
+#   And the line for file dialogs (FileChooser, T2950), only with a Files that
+#   serves them: without one an app's Open shows nothing for 30 s. A product
+#   image names it once T1701 is closed (os/tools/product-absent holds that).
 #
 # And, from os/files/services/portal/, the image's rouge-portals.conf, read
 # because the session's XDG_CURRENT_DESKTOP is Rouge (spec 34): each portal is
@@ -64,10 +67,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: c921faf3daea42bca26aa81d0b2dd05a87380d6c
+  ref: 28792d7962a5e446a4a06b97a926b2fe7a8dbc3c
 - kind: cargo-vendor
   manifest: desktop/portal/Cargo.toml
-  ref: 64c7b8b3dd202d60f77f0a1c8b453068393f0c98de82a37181d297c16f5c7890
+  ref: c6319eb03690e1a034d7f97659631172d0ee482f242fe8afa27e86a3331d85a0
 - kind: local
   path: files/services/portal/rouge-portals.conf
   directory: image
@@ -118,7 +121,7 @@ config:
   - ln -s ../rouge-portal-notices.socket "%{install-root}%{userunitdir}/graphical-session.target.wants/rouge-portal-notices.socket"
   - install -Dm644 -t "%{install-root}%{datadir}/dbus-1/services" desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge.service desktop/portal/units/org.freedesktop.impl.portal.desktop.rouge-notices.service
   # The front end's patch is in this image, so the backend for web links is
-  # named (T2055). The shell alone: no sed. The build fails when the pinned
+  # named (T2055), and Files serves the file dialogs (T2950). The shell alone: no sed. The build fails when the pinned
   # line is another, so that this is read again.
   - |
     set -eu
@@ -126,7 +129,7 @@ config:
     n=0
     while IFS= read -r l || [ -n "$l" ]; do
       case "$l" in
-        "$was") n=$((n + 1)); printf '%sorg.freedesktop.impl.portal.AppChooser;\n' "$l" ;;
+        "$was") n=$((n + 1)); printf '%sorg.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.FileChooser;\n' "$l" ;;
         *) printf '%s\n' "$l" ;;
       esac
     done < desktop/portal/units/rouge.portal > rouge.portal

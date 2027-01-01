@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-29
-updated: 2026-12-29T07:38Z
+updated: 2026-12-30T04:16Z
 priority: high
 ---
 
@@ -105,3 +105,32 @@ Lean: 1
   - After a yes it can ask whether it is you and nothing else of that service; after a no it cannot reach it.
   - Tests on the elements pass, and it was tried with the real programs in a container. Not run on an image yet: it goes into image 26.
   - The dialog and Settings need the new word first (Kit), then the image switches it on. Left after that: the prompt itself.
+- 2026-12-29T19:15Z Base half of the question itself is being written on base/is-it-you: polkit's agent, the list, the question with the person's own password. Switched on in the test image alone.
+- 2026-12-29T19:39Z Base half of the question is on base/is-it-you: unit tests of the new parts pass. It has not run on an image yet, and is switched on in the test image alone.
+- 2026-12-29T19:40Z Coordinator: the base's half stands on base/is-it-you (73da2a2c0a): the program that asks the desktop, and the yes given to the system's rights service.
+  - It has only run in tests of its own, never on an image. That row comes next, then both outside readings.
+  - Decided: an administrator's question ends an app's standing question. A no given later in Settings counts for the very next question.
+- 2026-12-29T20:05Z The base half is being built as the image builds it and checked by the linter, on a hosted runner; the image test row is written and not yet run.
+- 2026-12-29T20:26Z The base half builds as the image builds it, and the linter passes. First image run: the agent stands and the app may ask, but the account service does not take the app as the caller yet; looking into it.
+- 2026-12-29T20:40Z Found on the image: polkit names the app's bus proxy as the caller, which the account service did not take as the app. Repaired; a second image run is going.
+- 2026-12-29T20:52Z The image test row is green on a test image: a sandboxed app asks, the person's desktop (a stand-in) is asked, and yes, no, a wrong password and a vanished app end as they should. Checking next that it fails with the switch off.
+- 2026-12-29T21:16Z The image row passes on the branch's last state, and fails with the repair or the switch taken out. Not yet seen with a real desktop or a built image of the branch; the outside readings are still to come.
+- 2026-12-29T21:16Z Coordinator: on a test image, an app in its sandbox asked whether it is really the person, the desktop's stand-in was asked, and the app heard yes or no (test G49, hosted, x86_64). A wrong password, an app that goes away, a restart of polkit and a sign-out were tried too.
+  - Next: an administrator's question goes before an app's, and a later no in Settings counts at once. Then both outside readings. The real prompt is Kit's and comes with its 77th.
+- 2026-12-29T21:22Z Base half: review points repaired in how the account service reads the app's bus proxy; crate tests pass. Next: the order of the two questions, then the answer read at each question.
+- 2026-12-29T21:41Z Base half: review points repaired; an administrator's question now comes before an app's, a later no counts at once, and polkit's helper is left to the test image. Unit tests pass; the image row is running on a hosted runner.
+- 2026-12-29T21:59Z Base half on base/is-it-you: the image row with the new checks is green on a test image (hosted), and red without the changes. Next: the two outside readings.
+- 2026-12-29T22:10Z Coordinator: the second round of outside readings is judged. No way to a yes without the person's password was found; one reader looked at correctness only. The review points, mostly on restarts, signing out and many questions at once, are being repaired.
+- 2026-12-29T22:12Z Repair round started: the review points of the second reading, on base/is-it-you.
+- 2026-12-29T22:28Z Review points repaired on the branch; new unit tests seen red then green. Next: the whole crates' tests, then the image rows on a hosted runner.
+- 2026-12-29T22:54Z Coordinator: the repairs after the second reading are read and accepted. What is left is their image run; it lands with image 31 if that is green.
+- 2026-12-29T23:09Z Image rows: G16 passed; one row on who registers an agent was red (rule read in the wrong order), repaired; second run gh-52634007299.
+- 2026-12-29T23:34Z Added: an image row with the real desktop, which does not know the question yet (run gh-52637846258).
+- 2026-12-29T23:38Z The rule on who registers an agent was dropped by the bus (it lacked an interface): repaired and tried on a private bus; new full run gh-52638483882.
+- 2026-12-30T00:05Z G16 passes with the rule in force. One fault of the new real-desktop row itself repaired; rerun gh-52642547013.
+- 2026-12-30T01:04Z Real-desktop rows of G49 now require the administrator's question to be shown, answered, cancelled and locked away (commit pushed). Waiting for the x86_64 TEST image of run 52635974972; one look every 4 minutes.
+- 2026-12-30T02:08Z Review points repaired (base/is-it-you, 23b2d1b37b). On image 30's own desktop G49 passes: the app gets a plain no, and the administrator's question is shown, answered by the right password, cancelled and locked away (gh-52658044382).
+- 2026-12-30T02:10Z Coordinator: seen in pictures on image 30's own desktop. The question "Restart the Computer?" is shown with the administrator's name and a password field; the right password goes through, Escape and locking the screen end it with a no, and an app's own question gets a plain no.
+  - Test G49 passes there with nothing red. It lands with image 31, switched on in the test image alone.
+  - Not tried yet: a wrong password on the real desktop, the Cancel button, arm64.
+- 2026-12-30T04:16Z The pace of an app's questions is already limited (5 s after one that is taken back); a test now holds it (base/is-it-you-pace). No program change.

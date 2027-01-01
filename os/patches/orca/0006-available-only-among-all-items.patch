@@ -1,0 +1,22 @@
+Rouge: say how many of a list's items are available only when all are its children (T2797)
+
+Of a list box Orca counts the sensitive children and calls them the available
+items. Where the children are not the items, that count is wrong: a list that
+holds its items in one panel said "1 available item" of three, and one that
+has only the items near its view would say those of thousands. The set's size
+is said then.
+
+diff --git a/src/orca/speech_generator.py b/src/orca/speech_generator.py
+index 9fd9fe4..dd3afb6 100644
+--- a/src/orca/speech_generator.py
++++ b/src/orca/speech_generator.py
+@@ -782,7 +782,8 @@ class SpeechGenerator(generator.Generator):
+             set_size = AXUtilities.get_set_size(obj)
+             if set_size:
+                 count_message = messages.list_item_count(set_size)
+-                if set_size > 0 and is_list_box:
++                # The sensitive children are the available items only where they are all the items.
++                if set_size > 0 and is_list_box and AXObject.get_child_count(obj) == set_size:
+                     available_count = AXUtilities.get_sensitive_child_count(obj)
+                     if 0 < available_count < set_size:
+                         count_message = messages.available_list_item_count(available_count)
