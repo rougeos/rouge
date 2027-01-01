@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T20:20Z
+updated: 2027-01-01T20:24Z
 ---
 
 ## Goal
@@ -28,7 +28,7 @@ Design & implementation requirements:
 ## Done when
 
 - [x] Notes debounces SQLite writes for body edits past the title/excerpt (and for keepPlace), avoiding per-keystroke SQLite writes and unnecessary sidebar list re-renders while keeping title/excerpt updates responsive
-- [ ] Pending debounced saves flush cleanly on note switch, create, blur, and Quit/onClosing with existing conflict detection, Retry, and unfinished-work guarantees intact (covered by automated tests)
+- [x] Pending debounced saves flush cleanly on note switch, create, blur, and Quit/onClosing with existing conflict detection, Retry, and unfinished-work guarantees intact (covered by automated tests)
 - [ ] Keystroke SQLite write count and render cost measured before vs after, and the debounced-save pattern documented in specs/10-reactive-data.md / kit/docs/app-structure.md
 
 ## Log
@@ -60,3 +60,8 @@ Design & implementation requirements:
 - 2027-01-01T20:20Z checked: Notes debounces SQLite writes for body edits past the title/excerpt (and for keepPlace), avoiding per-keystroke SQLite writes and unnecessary sidebar list re-renders while keeping title/excerpt updates responsive
 - 2027-01-01T20:20Z The loss that the reader found is repaired (7e0d7461ac), and it was real: without the repair, one of three tries in a window on x86_64 kept 555 of 1,501 typed keys. With it the window's check passes 44 of 44 on both processors, and 68 tests (53192321723, 53192331906).
   - As the fault comes only now and then, the passing runs alone do not prove it gone; a test that makes the order happen each time does. The same reader goes over the repair before it goes to Kit.
+- 2027-01-01T20:23Z Second reading, of the repair 7e0d7461ac: it may land; both findings are repaired and the three new tests fail without it. One case outside today's one-window app: a closing editor whose write is refused now drops text that a second editor was showing.
+- 2027-01-01T20:24Z checked: Pending debounced saves flush cleanly on note switch, create, blur, and Quit/onClosing with existing conflict detection, Retry, and unfinished-work guarantees intact (covered by automated tests)
+- 2027-01-01T20:24Z May land: the same reader went over the repair and found no loss that a person can meet (kit/t3099-review, e34ec4a9ea). The coordinator has read the change. It goes to Kit for desktop 95.
+  - One fault is left for later, as it needs a second window, which Notes does not have (T3111).
+  - Not tried: an input method for Chinese or Japanese, an installed image, the M1 Air.
