@@ -33,7 +33,7 @@ import { useProjectsFolder } from "./useProjectsFolder.ts";
 export interface EnvironmentPageProps {
   readonly environmentsService: Pick<
     DevelopmentEnvironmentsService,
-    "create" | "rename" | "setColor" | "setFolders"
+    "create" | "rename" | "setColor" | "setFolders" | "fetch"
   >;
   readonly linksService: Pick<EnvironmentLinksService, "link" | "unlink">;
 }
@@ -138,6 +138,8 @@ export const EnvironmentPage: FC<EnvironmentPageViewProps> = (props) => {
                     ? t`You don’t have permission to change environments.`
                     : problem === "unsupported"
                       ? t`Update the system to make this change.`
+                      : problem === "download"
+                        ? t`The download couldn’t be started. Try again later.`
                       : problem
                         ? t`The change couldn’t be saved. Try again later.`
                         : undefined;
@@ -232,7 +234,7 @@ export const EnvironmentPage: FC<EnvironmentPageViewProps> = (props) => {
               setup={item.setup}
               isDisabled={isBusy}
               testID={testID}
-              onDownload={download && (() => download(item.id))}
+              onDownload={() => download(item.id)}
             />
             <EnvironmentFolders
               key={item.id}

@@ -5,12 +5,14 @@ import type { developmentEnvironmentsService, EnvironmentSetup, SetupFailure } f
 import type { connectTerminal, listEnvironments, newSession, Environment, Session } from "./sessions.ts";
 import type { Layout } from "./layout.ts";
 import type { WindowState } from "./windowState.ts";
+import { useEnvironmentSetups, type EnvironmentSetups } from "./useEnvironmentSetups.ts";
 
 export interface Service {
   readonly list: typeof listEnvironments;
   readonly create: typeof newSession;
   readonly connect: typeof connectTerminal;
   readonly waitForSetup: typeof developmentEnvironmentsService.waitForSetup;
+  readonly setups: EnvironmentSetups;
 }
 
 /** The image that a press for a shell waits for, or why the wait ended without one. */
@@ -28,8 +30,8 @@ export const FAILURES: Readonly<Record<SetupFailure, Failure>> = {
 interface Listing {
   readonly environments: readonly (Pick<Environment, "id" | "name" | "state">
     & Partial<Pick<Environment, "folders" | "needsDownload">>
-    // T2987. How its software stands before any press. The live list does not give it yet, and
-    // Kit gives `isMetered` from desktop 89.
+    // T2987. How its software stands before any press, from useEnvironmentSetups. Kit gives
+    // `isMetered` from desktop 89.
     & { readonly setup?: EnvironmentSetup & { readonly isMetered?: boolean } })[];
   readonly isBusy: boolean;
   readonly problem?: "developerMode" | "unavailable" | "failed" | "missing" | "uncertain" | "uncertainUnavailable";
@@ -58,6 +60,9 @@ export const useSessions = controller(function useSessions(
   const shown = useRef<Listing>(listing);
   // A list asked for before the second request for a shell must not replace its outcome.
   const turn = useRef(0);
+  const followed = useEnvironmentSetups(
+    service?.setups, listing.environments, download?.state === "fetching" ? download.environment : undefined,
+  );
 
   function show(environments: Listing["environments"], problem?: Listing["problem"]) {
     const next = { environments, problem, isBusy: false };
@@ -125,14 +130,19 @@ export const useSessions = controller(function useSessions(
   }
 
   // Follows the download for the press that asked. Answers true when its shell can be asked for.
-  async function waitForDownload(environment: string, signal: AbortSignal) {
-    setDownload({ environment, state: "fetching" });
+  async function waitForDownload(environment: string, signal: AbortSignal, known: EnvironmentSetup | undefined) {
+    const { received, total } = known?.kind === "fetching" ? known : {};
+    setDownload({ environment, state: "fetching", received, total });
     // The list is usable again: other shells can be chosen, typed in and closed.
     show(shown.current.environments);
     const end = await service!.waitForSetup(environment, {
       signal,
       onSetup: setup => {
-        if (setup.kind === "fetching" && !signal.aborted) {
+        if (signal.aborted) {
+          return;
+        }
+        followed.record(environment, setup);
+        if (setup.kind === "fetching") {
           setDownload({ environment, state: "fetching", received: setup.received, total: setup.total });
         }
       },
@@ -144,6 +154,9 @@ export const useSessions = controller(function useSessions(
       return true;
     }
     const hosts = shown.current.environments;
+    if (end.kind === "unavailable") {
+      followed.record(environment, undefined);
+    }
     if (end.kind === "noEnvironment") {
       setDownload(undefined);
       show(hosts.filter(host => host.id !== environment), "missing");
@@ -173,10 +186,13 @@ export const useSessions = controller(function useSessions(
     if (download?.environment !== id) {
       setDownload(undefined);
     }
-    let result = await request(id, signal);
-    if (!signal.aborted && isPreparing(result)) {
+    // A download already known to run is followed first: the press then asks for its one shell.
+    const known = followed.environments.find(host => host.id === id)?.setup;
+    const isRunning = known?.kind === "fetching";
+    let result = isRunning ? undefined : await request(id, signal);
+    if (!signal.aborted && (isRunning || isPreparing(result))) {
       isWaiting.current = true;
-      const isReady = await waitForDownload(id, signal);
+      const isReady = await waitForDownload(id, signal, known);
       isWaiting.current = false;
       if (!isReady) {
         return;
@@ -192,6 +208,9 @@ export const useSessions = controller(function useSessions(
       return;
     }
     // Still preparing after a ready download: the image went again. A fresh press starts over.
+    if (isPreparing(result)) {
+      followed.record(id, undefined);
+    }
     setDownload(isPreparing(result) ? { environment: id, state: "failed", reason: "interrupted" } : undefined);
     if (result?.kind === "done") {
       onCreated(result.value);
@@ -218,5 +237,11 @@ export const useSessions = controller(function useSessions(
     }
   }
 
-  return { ...listing, download, refresh, create, acknowledge, save: layout => saved?.save(layout) };
+  // A failure that the list has since moved past: the download runs again, or the image is there.
+  const setup = followed.environments.find(host => host.id === download?.environment)?.setup;
+  const isOutdated = download?.state === "failed" && (setup?.kind === "fetching" || setup?.kind === "ready");
+  return {
+    ...listing, environments: followed.environments, download: isOutdated ? undefined : download,
+    refresh, create, acknowledge, save: layout => saved?.save(layout),
+  };
 });

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
+import { startFakeEnvironments } from "@rouge-kit/system/testing";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
@@ -21,6 +22,8 @@ await build({
       export { Terminal } from "./terminal.tsx";
       export { Restored } from "./terminal.canvas.tsx";
       export { openWindowState } from "./windowState.ts";
+      export { listEnvironments, newSession } from "./sessions.ts";
+      export { environmentsAt } from "@rouge-kit/system/environments";
       export { LiveDb } from "@rouge-kit/live-query";
       export { native, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
@@ -40,14 +43,20 @@ await build({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.KIT_LANG = "en";
-const { Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
+const { environmentsAt, listEnvironments, newSession, Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
   Button, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
 
 function host(id, sessions = [], state = "running") {
   return { id, name: id, state, folders: [], ended: [], sessions: sessions.map(id => ({ id, name: "", windows: 0 })) };
 }
 
-async function mount(t, environments, saved, { sample, hasLayout = true } = {}) {
+// Where no test says otherwise, nothing is said of any environment's setup.
+const SILENT = {
+  list: { family: "silent", name: "environments.list", observe: () => () => {} },
+  refresh: async () => ({ isCurrent: true }),
+};
+
+async function mount(t, environments, saved, { sample, hasLayout = true, live } = {}) {
   const shown = new Set();
   const notify = new Map();
   const answers = [];
@@ -84,6 +93,7 @@ async function mount(t, environments, saved, { sample, hasLayout = true } = {}) 
   const detached = [];
   const waits = [];
   const service = {
+    setups: SILENT,
     waitForSetup: t.mock.fn((environment, { signal, onSetup }) => {
       const { promise, resolve } = Promise.withResolvers();
       waits.push({
@@ -117,6 +127,7 @@ async function mount(t, environments, saved, { sample, hasLayout = true } = {}) 
       };
     },
   };
+  Object.assign(service, live);
   let root;
   const stop = async () => {
     if (root) {
@@ -665,3 +676,195 @@ test("a new tab whose image went missing opens in its session after the download
   assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
   assert.deepEqual(ui.props(Tabs).tabs.map(tab => tab.id), ["one", "new2"]);
 });
+
+// T2987. A download that the system started by itself, over Kit's stand-in for the service: Terminal's
+// own List and NewSession, Kit's followed list and Kit's wait. The list is followed as from the
+// sandbox, which does not see the service's file.
+const ID = "0123456789ab";
+const pause = ms => act(() => new Promise(resolve => setTimeout(resolve, ms)));
+
+async function until(isSo, what) {
+  const giveUp = performance.now() + 5000;
+  while (!isSo()) {
+    assert.ok(performance.now() < giveUp, `not seen: ${what}`);
+    await pause(20);
+  }
+}
+
+async function early(t, setup, { onCall, environment } = {}) {
+  const fake = await startFakeEnvironments(
+    { environments: [{ id: ID, name: "Development", folders: ["/home/ada/Projects"], setup, ...environment }] }, onCall,
+  );
+  const previous = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = fake.folder;
+  const { developmentEnvironments, developmentEnvironmentsService } =
+    environmentsAt({ file: "/nonexistent/requests", socket: { path: fake.path } });
+  const ui = await mount(t, [], undefined, { live: {
+    list: listEnvironments, create: newSession, setups: developmentEnvironments,
+    waitForSetup: developmentEnvironmentsService.waitForSetup,
+  } });
+  // After the screen's own end, which the harness registered first.
+  t.after(async () => {
+    await ui.stop();
+    if (previous === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = previous;
+    await fake.stop();
+  });
+  const row = () => ui.control(SectionRow, `terminal-environment-${ID}`);
+  const count = method => fake.calls.filter(name => name === method).length;
+  /** The calls that come in `ms`. */
+  const during = async ms => {
+    const before = fake.calls.length;
+    await pause(ms);
+    return fake.calls.slice(before);
+  };
+  await until(() => !ui.has("terminal-loading"), "the first list");
+  return { ...ui, fake, row, count, during };
+}
+
+const press = ui => ui.press(`terminal-new-${ID}`);
+
+test("a download that already runs shows before a press, and its bytes follow about once a second", async t => {
+  const ui = await early(t, { kind: "fetching", received: 96_000_000, total: 320_000_000 });
+  await until(() => ui.row()?.value, "the bytes");
+  assert.equal(String(ui.row().detail), "Downloading…");
+  assert.equal(ui.row().isStatus, true);
+  assert.match(String(ui.row().value), /96\sMB.* of about .*320\sMB/);
+  ui.fake.setSetup(ID, { kind: "fetching", received: 128_000_000, total: 320_000_000 });
+  await until(() => /128/.test(ui.row().value), "the next bytes");
+  const calls = await ui.during(3000);
+  t.diagnostic(`calls in 3 s of a download, not pressed: ${calls.join(" ")}`);
+  assert.ok(calls.length >= 2 && calls.length <= 4, String(calls));
+  assert.deepEqual([...new Set(calls)], ["List"]);
+  // Of unknown size.
+  ui.fake.setSetup(ID, { kind: "fetching", received: 48_000_000 });
+  await until(() => /downloaded/.test(ui.row().value), "no total");
+  assert.match(String(ui.row().value), /^\W*48\sMB\W* downloaded$/);
+  ui.fake.setSetup(ID, { kind: "ready" });
+  await until(() => String(ui.row().detail) === "Stopped", "ready");
+  assert.equal(ui.row().value, undefined);
+  await pause(300);
+  assert.deepEqual(await ui.during(2500), []);
+});
+
+test("one press on a running download follows it from its bytes and opens one shell", async t => {
+  const ui = await early(t, { kind: "fetching", received: 96_000_000, total: 320_000_000 });
+  await until(() => ui.row()?.value, "the bytes");
+  await press(ui);
+  // At once: no wait, no "Checking" row and no request for a shell.
+  assert.match(String(downloadRow(ui).value), /96\sMB.* of about .*320\sMB/);
+  assert.equal(ui.has("terminal-loading"), false);
+  assert.equal(ui.control(Spinner, "terminal-download").value, 0.3);
+  assert.equal(ui.count("NewSession"), 0);
+  await pause(300);
+  const calls = await ui.during(3000);
+  t.diagnostic(`calls in 3 s of a download, pressed: ${calls.join(" ")}`);
+  assert.ok(calls.length >= 2 && calls.length <= 4, String(calls));
+  assert.deepEqual([...new Set(calls)], ["List"]);
+  ui.fake.setSetup(ID, { kind: "ready" });
+  await until(() => ui.sessions.length === 1, "the shell");
+  assert.equal(ui.count("NewSession"), 1);
+  await pause(300);
+  assert.deepEqual(await ui.during(2500), []);
+});
+
+test("closing the window or losing the environment ends the following", async t => {
+  await t.test("closed", async t => {
+    const ui = await early(t, { kind: "fetching" });
+    await until(() => ui.count("List") >= 3, "following");
+    await ui.stop();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const before = ui.fake.calls.length;
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    assert.equal(ui.fake.calls.length, before);
+  });
+  await t.test("removed", async t => {
+    const ui = await early(t, { kind: "fetching" });
+    await until(() => ui.count("List") >= 3, "following");
+    ui.fake.set({ environments: [] });
+    await until(() => !ui.row(), "the row gone");
+    await pause(300);
+    assert.deepEqual(await ui.during(2500), []);
+  });
+});
+
+for (const [reason, message] of [
+  ["noNetwork", /reach the download server/], ["diskFull", /disk is full/], ["notFound", /isn’t available/],
+  ["broken", /download failed/], ["failed", /download failed/],
+]) {
+  test(`a download that failed by itself says why before a press: ${reason}`, async t => {
+    const ui = await early(t, { kind: "failed", reason });
+    await until(() => downloadRow(ui), "the failure");
+    assert.match(String(downloadRow(ui).detail), message);
+    assert.equal(ui.has("terminal-download"), false);
+    await pause(300);
+    assert.deepEqual(await ui.during(1500), []);
+    // Retry is one press: one request, which starts the download again, then one for the shell.
+    await act(async () => {
+      downloadRow(ui).children.props.onPress();
+      downloadRow(ui).children.props.onPress();
+    });
+    await until(() => ui.has("terminal-download") && ui.count("NewSession") === 1, "fetching again");
+    await pause(1200);
+    ui.fake.setSetup(ID, { kind: "ready" });
+    await until(() => ui.sessions.length === 1, "the shell");
+    assert.equal(ui.count("NewSession"), 2);
+  });
+}
+
+test("a download that fails under a press keeps the reason, and one restarted elsewhere shows again", async t => {
+  const ui = await early(t, { kind: "fetching", received: 1_000_000 });
+  await until(() => ui.row()?.value, "the bytes");
+  await press(ui);
+  ui.fake.setSetup(ID, { kind: "failed", reason: "diskFull" });
+  await until(() => ui.has("terminal-download") === false, "failed");
+  assert.match(String(downloadRow(ui).detail), /disk is full/);
+  assert.equal(ui.count("NewSession"), 0);
+  // Settings pressed Retry. The list is read again at a press of Refresh.
+  ui.fake.setSetup(ID, { kind: "fetching", received: 2_000_000 });
+  await ui.press("terminal-refresh");
+  await until(() => ui.row()?.value, "following again");
+  assert.equal(downloadRow(ui), undefined);
+  assert.equal(ui.count("NewSession"), 0);
+});
+
+test("waiting with no reason, and with a reason this reader does not know, are as before", async t => {
+  for (const reason of [undefined, "metered"]) {
+    await t.test(String(reason), async t => {
+      const raw = { environments: [{ id: ID, name: "Development", folders: [], state: "stopped", apps: [], sessions: [], ended: [],
+        setup: { state: "waiting", ...(reason && { reason }) } }] };
+      const ui = await early(t, { kind: "waiting" }, { onCall: (call, serve) => call.method === "List" ? call.answer(raw) : serve() });
+      await pause(300);
+      assert.equal(String(ui.row().detail), "The first shell needs a download.");
+      assert.deepEqual(await ui.during(2500), []);
+      const read = await ui.fake.developmentEnvironmentsService.read();
+      assert.deepEqual(read.environments[0].setup, { kind: "waiting" });
+    });
+  }
+});
+
+test("a held download says so once Kit's reader gives isMetered", async t => {
+  const setups = {
+    family: "held", name: "environments.list",
+    observe(report) {
+      const timer = setTimeout(() => report({ kind: "read", environments: [{ id: ID, setup: { kind: "waiting", isMetered: true } }] }));
+      return () => clearTimeout(timer);
+    },
+  };
+  const ui = await mount(t, [{ ...host(ID, [], "stopped"), needsDownload: true }], undefined, {
+    live: { setups: { list: setups, refresh: async () => ({ isCurrent: true }) } },
+  });
+  await pause(50);
+  assert.equal(String(ui.control(SectionRow, `terminal-environment-${ID}`).detail), "To save data, waits for another network.");
+});
+
+for (const [name, setup] of [["ready", { state: "ready" }], ["from a service that says nothing of setup", undefined]]) {
+  test(`nothing more is asked of an environment ${name}`, async t => {
+    const raw = { environments: [{ id: ID, name: "Development", folders: [], state: "stopped", apps: [], sessions: [], ended: [], setup }] };
+    const ui = await early(t, { kind: "ready" }, { onCall: (call, serve) => call.method === "List" ? call.answer(raw) : serve() });
+    assert.equal(String(ui.row().detail), "Stopped");
+    await pause(300);
+    assert.deepEqual(ui.fake.calls, ["List"]);
+    assert.deepEqual(await ui.during(2500), []);
+  });
+}
