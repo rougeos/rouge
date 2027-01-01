@@ -92,8 +92,22 @@ No build had a network. All 600 picked compiles of each target succeeded. The wh
 | Run | What | Billed | Result |
 | --- | --- | --- | --- |
 | 53059132943 | x86_64, build and rebuilds, 2027-01-01 | 36 min, $5.83 | Failed: `v8_context_snapshot_generator` could not load `libglib-2.0.so.0` |
+| 53070578835 | x86_64, build and rebuilds, 2027-01-01 | 67 min, $10.85 | Passed |
 
 The machine: 64 processors, 251 GB of memory, 1.9 TB free. Build machine, fetch, unpack and configure took 2.3 minutes. The build stopped after 33.3 minutes at step 47,513 of 57,873, the browser not linked, with 54.5 GB of memory at most and 98 GB of disk in use (56 GB of it before the job).
+
+**x86_64, run 53070578835.** The whole browser built and linked with no network.
+
+| Stage | Minutes | Dollars | Peak memory GB | Disk in use GB |
+| --- | ---: | ---: | ---: | ---: |
+| Build machine | 0.6 | 0.10 | 4.9 | 61 |
+| Fetch, unpack, configure | 2.5 | 0.41 | 32.7 | 94 |
+| Build from nothing, 57,873 steps | 48.5 | 7.85 | 57.6 | 102 |
+| Package and compress | 0.1 | 0.01 | 5.4 | 102 |
+| Rebuild after one line in a `.cc` of content/, 2 steps | 3.5 | 0.57 | 16.3 | 102 |
+| Rebuild after one line in `web_contents.h`, 3,538 steps | 11.2 | 1.82 | 63.6 | 103 |
+
+The package: 4,867 files, 777 MB unpacked, 209 MB compressed. The link of `chrome` took 296 s in the build from nothing and 184 and 218 s in the rebuilds (ninja's times). The link's own peak memory is not measured: a stage's peak covers all that runs in it. A build from nothing with no rebuild would be about 52 minutes of stages (estimate below: 55). Whether two builds are the same bit for bit is not measured yet.
 
 ### Estimate for the whole browser, not measured
 
