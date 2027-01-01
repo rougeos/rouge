@@ -365,8 +365,12 @@ fn with_user_as<T>(name: &str, despite_repair: bool, f: impl FnOnce() -> Res<T>)
 }
 
 /// The same for a request that derives a key from a password (sign-in,
-/// password change, repair).
+/// password change, repair). Not for an account of an earlier layout, which is
+/// refused before anything of it is recovered or opened, and left as it is.
 fn with_password_user(name: &str, despite_repair: bool, caller: Option<&UnixStream>, f: impl FnOnce() -> R) -> R {
+    if is_old_layout(name) {
+        return Err(home::OLD.to_string());
+    }
     let ul = user_lock(name);
     let _u = lock_behind(&ul, name, caller.map(|c| (c, Instant::now() + CHECK_WAIT)))?;
     with_user_locked(name, despite_repair, f)
@@ -792,6 +796,12 @@ pub(crate) fn sign_in_for_tests(user: &str, password: &str) -> Result<Value, Str
     op_signin(&json!({"user": user, "password": password}))
 }
 
+/// Any request, as the socket makes it.
+#[cfg(all(test, feature = "test-hook"))]
+pub(crate) fn request_for_tests(req: Value) -> Result<Value, String> {
+    dispatch(&req)
+}
+
 /// Root's wipe, as a request makes it.
 #[cfg(all(test, feature = "test-hook"))]
 pub(crate) fn wipe_for_tests(user: &str) -> Result<Value, String> {
@@ -818,11 +828,6 @@ impl Secret for signin::Password {
 /// The sign-in itself. `noted`: whether it is this person's sign-in from now
 /// on; the sign-in screen notes its own when the session has been shown.
 fn signin_with(name: &str, mut pw: impl Secret, noted: bool, caller: Option<&UnixStream>) -> R {
-    // Before anything is recovered, looked at or opened: such an account is left
-    // as it is.
-    if is_old_layout(name) {
-        return Err(home::OLD.to_string());
-    }
     with_password_user(name, true, caller, move || {
         let t0 = Instant::now();
         let rec = record(name)?;

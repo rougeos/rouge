@@ -2286,6 +2286,17 @@ fn the_services_sign_in_that_fails_gives_its_room_back() {
     assert_eq!(e, crate::home::OLD);
     assert_eq!(of(), before);
     assert!(!folder::is_open("fc").unwrap() && !mounts::is_mounted(&folder::home_of("fc")));
+    // So are a password change and a repair, before a key slot is tried.
+    for req in [serde_json::json!({"op": "passwd", "user": "fc", "password": "correct horse battery", "new_password": "another horse battery"}),
+                serde_json::json!({"op": "repair", "user": "fc", "recovery_key": "no key", "new_password": "another horse battery"})] {
+        assert_eq!(crate::own::request_for_tests(req.clone()), Err(crate::home::OLD.to_string()), "{req}");
+        assert_eq!(of(), before, "{req}");
+    }
+    // Removing it is as for any account (not an administrator's here: it is
+    // the only account).
+    area.write_record(&crate::record::Record { admin: false, ..old }).unwrap();
+    crate::own::wipe_for_tests("fc").unwrap();
+    assert!(!std::path::Path::new(&image).exists() && area.read_record("fc").unwrap().is_none());
 }
 
 /// A growth that a request stops while its room is being set aside grows
