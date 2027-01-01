@@ -479,15 +479,15 @@ def closed_and_quit(account, bundle):
     def there(name):
         return len(os.listdir(home / name)) if (home / name).is_dir() else 0
 
-    def pasting(name):
+    def pasting(name, mod="ctrl"):
         app = App(bundle=bundle, cwd=APP, size=None, env={**env, "KIT_LANG": "en"})
         app.wait_first_frame()
         app.wait_sockets()
         app.inspect.idle(5)
         account.chmod(0o555)
         click(app, "files-table-Big")
-        key("ctrl+c")
-        key("ctrl+v")
+        key(f"{mod}+c")
+        key(f"{mod}+v")
         wait_for(lambda: there(name) > 0)
         return app
 
@@ -506,10 +506,10 @@ def closed_and_quit(account, bundle):
         app = None
         shutil.rmtree(home / "Big 2")
 
-        # Command-Q is Quit on our desktop alone (T3030).
+        # Command-Q is Quit on our desktop alone (T3030), where Command is the logo key.
         env["XDG_CURRENT_DESKTOP"] = "Rouge"
-        app = pasting("Big 2")
-        key("ctrl+q")
+        app = pasting("Big 2", "logo")
+        key("logo+q")
         asked = wait_for(lambda: node(app, "stop-quit"))
         # Not `capture`: the window is not idle while the copy reports its progress.
         app.inspect.snapshot(str(KIT.parent / "build" / "ci-logs" / "files-home" / "quit-during-copy.png"))
