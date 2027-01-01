@@ -539,7 +539,7 @@ def permissions(s, test):
                                       f"{options} python3 -I {WORK}/rules.py {apps['all']}")
     got = {how: s.read(out) for how, out in asked.items()}
     note("shut in like the service, the same program cannot read the rules", "Ok" in (got["open"].get("said") or {}).get("gets", {}) and got["open"].get("root") == 0
-         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"declares": [], "folders": None, "gets": {"Err": "rules-not-readable"}}, asked)
+         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"declares": [], "folders": [], "gets": {"Err": "rules-not-readable"}}, asked)
 
     # A file of the person's that is not one of the rules is closed to it: the
     # app's override, a link out of its folder, is followed by Flatpak's own
