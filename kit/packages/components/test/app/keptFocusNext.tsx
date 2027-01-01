@@ -1,7 +1,8 @@
 // A page that gives way to another on a button's press, whose button of the same testID is switched
 // off from the start (test/kept_focus.py, T3089): the one before had the keyboard, this one never
 // had. The app answers with a second change before a frame is drawn, as a panel that takes the
-// focus does.
+// focus does. And on the first page a button that switches itself off by its press while the app
+// moves the keyboard elsewhere: it had it and does not have it.
 import { useLayoutEffect, useRef, useState, type FC } from "react";
 import { native, render, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -44,13 +45,27 @@ const Second: FC = () => {
   );
 };
 
-const App: FC = () => {
-  const [isSecond, setSecond] = useState(false);
-  return isSecond ? <Second /> : (
+const First: FC<{ readonly onNext: () => void }> = props => {
+  const { onNext } = props;
+  const aside = useRef<HostNode>(null);
+  const [isOff, setOff] = useState(false);
+  useLayoutEffect(() => {
+    if (isOff && aside.current) native.focus(aside.current);
+  }, [isOff]);
+  return (
     <Page key="first">
-      <Button testID="next" onPress={() => setSecond(true)}>Continue</Button>
+      <Button testID="next" onPress={onNext}>Continue</Button>
+      <Button testID="stay" isDisabled={isOff} onPress={() => setOff(true)}>Stay</Button>
+      <Column ref={aside} focusable testID="aside" role="button" aria-label="Aside">
+        <Readout testID="out-off" role="status" aria-label={`out-off=${isOff ? "yes" : "no"}`}>Aside</Readout>
+      </Column>
     </Page>
   );
+};
+
+const App: FC = () => {
+  const [isSecond, setSecond] = useState(false);
+  return isSecond ? <Second /> : <First onNext={() => setSecond(true)} />;
 };
 
 render(<App />);
