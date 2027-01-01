@@ -249,7 +249,7 @@ struct Copying {
 enum ForSurface {
     Say(Arc<dyn SurfaceHold>, ToApp),
     /// A page's pointer picture, all its parts in.
-    Picture(Arc<dyn SurfaceHold>, u32, CursorPicture),
+    Picture(Arc<dyn SurfaceHold>, u32, Arc<CursorPicture>),
     /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
     Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
 }
