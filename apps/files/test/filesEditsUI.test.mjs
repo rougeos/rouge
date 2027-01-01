@@ -831,6 +831,16 @@ for (const view of ["list", "icons", "columns"]) {
     await act(async () => reply.resolve());
     assert.deepEqual(shown().selected, [names[3]]);
   });
+
+  test(`Undo during a search selects only what the search shows (${view})`, async t => {
+    const { names, shown, browser, ui, move, undo } = await returnPreview(t, view);
+    await move(names[0], names[1]);
+    await act(() => ui.toolbar().onSearch("002"));
+    await undo();
+    assert.deepEqual(browser.get().selected, [names[1]]);
+    assert.deepEqual(shown().selected, [names[1]]);
+    assert.equal(shown().reveal, names[1]);
+  });
 }
 
 test("Undo is off while items are still moving, and for an earlier move too", async t => {

@@ -99,7 +99,7 @@ async function browser(t, { cache, trash, volume }) {
     const { state } = useWindowState();
     const snapshot = cache.get(state.path);
     const { byName } = folderRows(snapshot, state.direction, search);
-    app.current = useTrashSelection(state, snapshot, byName, cache);
+    app.current = useTrashSelection(state, snapshot, byName, cache, false, search);
     return null;
   };
   let root;
@@ -222,6 +222,33 @@ test("a window closed during an Undo record read cannot start Put Back", async t
   await act(async () => { reply.resolve(record); await pending; });
   assert.equal(restore.mock.callCount(), 0);
   assert.equal(app.handles.length, 2);
+});
+
+// The toolbar takes no typing while Undo runs, so only the controller can be given this.
+test("a search that arrives while Undo runs decides what it selects", async t => {
+  const home = await fixture(t);
+  const app = await browser(t, home);
+  const saved = join(home.volume, files, target.key);
+  home.trash.fs.moveToTrash = async () => {
+    await rename(home.note, saved);
+    return { kind: "trashed", name: Buffer.from(target.key) };
+  };
+  await act(() => app.current.move());
+  await act(() => app.view.update({ selected: [] }));
+  const reply = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  home.trash.fs.putBack = async () => {
+    started.resolve();
+    await reply.promise;
+    await rename(saved, home.note);
+    return { kind: "restored", isRecordLeft: false };
+  };
+  let pending;
+  await act(async () => { pending = app.current.undo(); await started.promise; });
+  await app.render("zzz");
+  await act(async () => { reply.resolve(); await pending; });
+  assert.equal(app.current.answer.kind, "restored");
+  assert.deepEqual(app.view.get().selected, []);
 });
 
 test("Undo keeps the exact numbered move through refresh, a new selection and refusal", async t => {
