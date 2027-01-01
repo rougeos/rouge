@@ -79,7 +79,7 @@ def ui():
     out = {"windows": [], "trees": {}, "shell": [], "errors": []}
     try:
         control = os.path.join(run, sorted(n for n in os.listdir(run) if n.endswith(".control"))[0])
-        out["windows"] = [{**{k: w.get(k) for k in ("id", "app_id", "title", "focused", "x", "y", "width", "height", "minimized", "dialog")},
+        out["windows"] = [{**{k: w.get(k) for k in ("id", "app_id", "title", "focused", "x", "y", "width", "height", "minimized", "dialog", "attention")},
                            "box": (w.get("sandbox") or {}).get("app")}
                           for w in ask(control, {"cmd": "windows"})["windows"] if w.get("mapped")]
     except Exception as e:  # noqa: BLE001
