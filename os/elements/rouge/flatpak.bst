@@ -38,7 +38,8 @@
 # and given those alone (task T2882); 0024, a linked app is given a SHELL that
 # is the environment's at a terminal (task T2970); 0025, an app whose package
 # says that it only shows files is forwarded a document for reading alone
-# (task T3003, decision D239). Replaces
+# (task T3003, decision D239); 0026, an app with single folders is told where
+# each of them is, and not the person's user-dirs.dirs (task T3102). Replaces
 # freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or
 # of the image's other freedesktop-sdk elements depends on that one (its
 # portal frontend comes from rouge/xdg-desktop-portal.bst).
