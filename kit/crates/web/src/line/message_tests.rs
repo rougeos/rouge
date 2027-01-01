@@ -314,7 +314,7 @@ fn a_pointers_picture_out_of_bounds_is_refused_before_a_byte_of_it() {
     let check = |width, height, scale, from, length: usize| ToApp::CursorPicture { page: 1, width, height, hot: [0, 0], scale, from, pixels: "A".repeat(length) }.check().is_ok();
     // A part with the length that its place gives it, where it has a place.
     let said = |width: u32, height: u32, scale, from: u32| {
-        let all = (u64::from(width) * u64::from(height) * 4).saturating_sub(u64::from(from));
+        let all = u64::from(width).saturating_mul(u64::from(height)).saturating_mul(4).saturating_sub(u64::from(from));
         check(width, height, scale, from, (all.min(CURSOR_PART as u64) as usize).div_ceil(3) * 4)
     };
     assert!(said(1, 1, 1.0, 0) && said(128, 128, 1.0, 0) && said(256, 256, 2.0, 0) && said(256, 256, 4.0, 0));
