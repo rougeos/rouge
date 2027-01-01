@@ -504,8 +504,9 @@ def own(run):
     point = run.box("do-leave")
     picture("before-leaving-the-page", point)
     left = wait_for(lambda: out(run.app, "title") == "left", 10)
-    ok, seen = run.arrow(point)
-    check(f"web.cursor.own.none-after-the-page-went.{at}", bool(left) and ok, seen)
+    # The screen alone is read: the pointer does not move.
+    ok, off = run.shows("default", point, 6, ground=GROUND_RGB)
+    check(f"web.cursor.own.none-after-the-page-went.{at}", bool(left) and ok, {"went": bool(left), "arrow's pixels off": off})
 
 
 def at_scale(scale, base, work):
