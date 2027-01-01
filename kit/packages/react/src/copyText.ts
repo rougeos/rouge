@@ -1,22 +1,43 @@
-// Putting text on the clipboard (`native.copy`, docs/protocol.md): the request goes to the drawing
-// thread, which answers with one `copied` event of the same number.
+// Putting text and files on the clipboard (`native.copy`, docs/protocol.md): the request goes to the
+// drawing thread, which answers with one `copied` event of the same number.
 import { loadHost, log } from "./platform.ts";
+
+/** Files for the clipboard: whole paths, and the text that goes beside them (their names when it is
+ *  not given). */
+export interface FilesCopy {
+  readonly files: readonly string[];
+  readonly text?: string;
+}
 
 const asked = new Map<number, (isTaken: boolean) => void>();
 let lastAsked = 0;
 
-export function askCopy(text: string): Promise<boolean> {
+/** Sends one `copy`. Resolves with whether the clipboard took it; rejects when it is refused before
+ *  that, and the reason says why. */
+function send(what: FilesCopy | { readonly text: string }): Promise<boolean> {
   const req = ++lastAsked;
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     asked.set(req, resolve);
     try {
-      loadHost().request(JSON.stringify({ op: "copy", req, text }));
+      loadHost().request(JSON.stringify({ op: "copy", req, ...what }));
     } catch (e) {
-      // (Nothing of what was to be copied is said.)
-      log(`[react] text could not be copied: ${(e as Error)?.message ?? e}`);
-      answerCopy(req, false);
+      asked.delete(req);
+      reject(e as Error);
     }
   });
+}
+
+export const askCopy = (text: string): Promise<boolean> =>
+  send({ text }).catch((e: Error) => {
+    // (Nothing of what was to be copied is said.)
+    log(`[react] text could not be copied: ${e?.message ?? e}`);
+    return false;
+  });
+
+export async function askCopyFiles(copy: FilesCopy): Promise<void> {
+  if (!(await send({ files: copy.files, text: copy.text }))) {
+    throw new Error("the clipboard did not take the files");
+  }
 }
 
 /** The backend's `copied`: the caller that asked has its answer, once. */

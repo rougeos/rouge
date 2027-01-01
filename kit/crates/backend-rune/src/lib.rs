@@ -31,6 +31,7 @@ mod capture;
 mod chooser_parent;
 mod busy;
 mod clip_box;
+mod clipboard;
 mod closing;
 mod code_font;
 #[cfg(target_os = "linux")]
@@ -287,6 +288,7 @@ pub(crate) fn connected() -> bool {
 pub(crate) fn emit(e: Event) {
     let e = template::translate(e);
     rows::note_event(&e);
+    clipboard::note(&e);
     probe_log::sent(&e);
     moves::sent(&e);
     let s = SINK.lock().unwrap().clone();
@@ -975,11 +977,16 @@ impl Backend for RuneBackend {
                 });
                 json!(true)
             }
-            Request::Copy { req, text } => {
-                HANDLE.get().ok_or("not running")?.app.update_if(move |_, tx| {
-                    tx.copy_then(text, move |_: &mut Host, result, _| emit(Event::Copied { req, taken: result.is_ok() }));
-                    false
-                });
+            Request::Copy { req, text, files } => {
+                clipboard::copy(req, text, files)?;
+                json!(true)
+            }
+            Request::ReadClipboard { req } => {
+                clipboard::read(req)?;
+                json!(true)
+            }
+            Request::WatchClipboard { on } => {
+                clipboard::watch(on)?;
                 json!(true)
             }
             Request::ActivationToken { req, can_open_nothing } => {

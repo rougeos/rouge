@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Files and text through the clipboard (T3076; kit/docs/protocol.md, `copy`, `readClipboard`,
+`watchClipboard`), in test/app/clipboard.tsx under our compositor, with real presses and keys. Two
+instances of the app, and a program of another kind that speaks Wayland itself (clipboard_peer.py):
+
+- `files-across`: files copied with a key in one app are read in another, by a key, from a menu and by
+  a button, with their names as the text;
+- `files-out`: a program that is not ours gets the same list, and the names;
+- `not-pressed`: a read is refused outside a press, a key or a command: as the app starts, after an
+  await, and from the backend itself six seconds after the last key;
+- `text-over-files`: a text copied in another program takes the place of the files;
+- `kinds`: what useClipboard says follows a copy made elsewhere, once the window has the keyboard;
+- `our-text`: a text that one app copies is read as text with no files;
+- `bad-list`: of a list with lines that name no local file, those are left out;
+- `long-list`, `long-text`: more than 1 MiB of names, or of text, is refused and said; the whole of the
+  allowed length is read;
+- `silent`: a program that never answers: the read is refused, and the app draws and answers meanwhile;
+- `gone`: once the program that copied is gone, there is nothing.
+
+    python3 packages/components/test/clipboard.py   # after building test/app/clipboard.tsx
+
+UNJUDGED without our compositor's binary, except where the run must have one (painter.py).
+Exit status: the number of failures."""
+import json, os, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from checks import check, failures  # noqa: E402
+from compositor import COMPOSITOR, ask  # noqa: E402
+from edit_menu import OursHand  # noqa: E402
+from kitapp import App, find  # noqa: E402
+from reading import out  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "clipboard.mjs")
+PEER = os.path.join(HERE, "clipboard_peer.py")
+# Evdev's codes.
+CTRL, G, T, R, L, U, B = 29, 34, 20, 19, 38, 22, 48
+URIS, TEXT = "text/uri-list", "text/plain;charset=utf-8"
+MIB = 1 << 20
+
+
+def until(look, want, timeout=8.0):
+    """What `look()` gives once it is `want`, or after `timeout` seconds."""
+    end = time.time() + timeout
+    while True:
+        seen = look()
+        if seen == want or time.time() > end:
+            return seen
+        time.sleep(0.05)
+
+
+class Desk:
+    """Our compositor, and what is on it."""
+
+    def __init__(self, work, side, files):
+        self.work, self.side, self.files, self.procs, self.apps, self.n = work, side, files, [], [], 0
+
+    def request(self, req):
+        return ask(self.side.ctl, req)
+
+    def windows(self):
+        return {w["id"]: w for w in self.request({"cmd": "windows"})["windows"] if w["mapped"]}
+
+    def new_window(self, before):
+        found = until(lambda: bool(set(self.windows()) - before), True, 20)
+        assert found, "no window"
+        return (set(self.windows()) - before).pop()
+
+    def app(self):
+        before = set(self.windows())
+        env = {**self.side.env, "CLIP_FILES": json.dumps(self.files), "KIT_OVERLAY_SURFACES": "1", "KIT_NEW_INSTANCE": "1"}
+        app = App(bundle=BUNDLE, size="460x420", cwd=KIT, env=env, n=len(self.apps))
+        self.apps.append(app)
+        app.wait_first_frame(30)
+        app.wait_sockets()
+        app.window = self.new_window(before)
+        self.focus(app.window)
+        return app
+
+    def focus(self, window):
+        self.request({"cmd": "test_focus", "id": window})
+        assert until(lambda: self.windows()[window]["focused"], True), "the window did not get the keyboard"
+
+    def hand(self, app):
+        return OursHand(self.request, self.windows()[app.window])
+
+    def key(self, app, code):
+        self.focus(app.window)
+        app.inspect.idle(5)
+        self.hand(app).key(code, CTRL)
+
+    def press(self, app, id):
+        self.focus(app.window)
+        x, y, w, h = find(app.tree(), id)["bounds"]
+        self.hand(app).press(x + w / 2, y + h / 2)
+
+    def read(self, app, by="key"):
+        """What one read gives, asked by a key, from the menu bar or by the button."""
+        before = int(out(app, "reads"))
+        if by == "key":
+            self.key(app, R)
+        elif by == "button":
+            self.press(app, "read")
+        else:
+            self.press(app, "bar-clip")
+            assert until(lambda: bool(find(app.tree(), "bar-clip-menu-clip.read")), True), "the menu did not open"
+            app.inspect.idle(5)
+            self.press(app, "bar-clip-menu-clip.read")
+        assert until(lambda: out(app, "reads"), str(before + 1)) == str(before + 1), "the read was not answered"
+        said = out(app, "read")
+        return said if said.startswith("error") else json.loads(said)
+
+    def peer(self, mode, *args):
+        """The other program, with the keyboard: `offer` with a dict of kind to bytes or None, or
+        `read` with kinds."""
+        if mode == "offer":
+            self.n += 1
+            spec = {}
+            for i, (kind, data) in enumerate(args[0].items()):
+                if data is not None:
+                    path = os.path.join(self.work, f"offer-{self.n}-{i}")
+                    with open(path, "wb") as f:
+                        f.write(data)
+                    data = path
+                spec[kind] = data
+            args = [json.dumps(spec)]
+        before = set(self.windows())
+        said = os.path.join(self.work, f"peer-{len(self.procs)}.log")
+        with open(said, "w") as log:
+            proc = subprocess.Popen([sys.executable, PEER, mode, *args], env={**os.environ, **self.side.env}, stdout=log, stderr=subprocess.STDOUT)
+        self.procs.append(proc)
+        proc.said = lambda: open(said).read().split("\n")
+        proc.window = self.new_window(before)
+        self.focus(proc.window)
+        if mode == "offer":
+            assert until(lambda: "copied" in proc.said(), True), proc.said()
+        return proc
+
+    def end_peer(self, proc):
+        proc.kill()
+        proc.wait()
+        assert until(lambda: proc.window in self.windows(), False) is False, "the program's window stayed"
+
+    def end(self):
+        for proc in self.procs:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        for app in self.apps:
+            app.stop()
+
+
+def judge(name, got, want):
+    check(f"clipboard.{name}", got == want, {"got": got, "want": want} if got != want else got)
+
+
+def uris(*paths):
+    return "".join(f"file://{p}\r\n" for p in paths).encode()
+
+
+def checks(desk):
+    files = desk.files
+    names = "a b.txt\né#?%.txt"
+    whole = {"files": files, "text": names}
+
+    b = desk.app()
+    start = until(lambda: out(b, "start").startswith("error"), True)
+    a = desk.app()
+
+    desk.key(a, G)
+    copied = until(lambda: out(a, "copy"), "files")
+    desk.focus(b.window)
+    kinds = until(lambda: out(b, "kinds"), "files,text")
+    got = [copied, kinds, desk.read(b), desk.read(b, "menu"), desk.read(b, "button"), desk.read(a)]
+    judge("files-across", got, ["files", "files,text", whole, whole, whole, whole])
+
+    reader = desk.peer("read", URIS, TEXT)
+    desk.hand(a).key(R)
+    want = [f"read {URIS} {uris(files[0].replace(' ', '%20'), '/tmp/clip/%C3%A9%23%3F%25.txt').hex()}", f"read {TEXT} {names.encode().hex()}"]
+    got = until(lambda: [l for l in reader.said() if l.startswith("read ")], want)
+    judge("files-out", got, want)
+    desk.end_peer(reader)
+
+    desk.key(b, L)
+    late = until(lambda: out(b, "late").startswith("error"), True)
+    desk.key(b, U)
+    time.sleep(5.5)
+    said = until(lambda: out(b, "late") and "at no other time" in out(b, "late"), True)
+    judge("not-pressed", [start, out(b, "start").split(": ")[0], late, said], [True, "error", True, True])
+
+    # B has the keyboard no more: what it says of the clipboard is as it was, until it has it again.
+    other = desk.peer("offer", {TEXT: b"elsewhere"})
+    desk.focus(b.window)
+    kinds = until(lambda: out(b, "kinds"), ",text")
+    judge("kinds", kinds, ",text")
+    judge("text-over-files", desk.read(b), {"files": [], "text": "elsewhere"})
+    desk.end_peer(other)
+    desk.focus(b.window)
+    got = [until(lambda: out(b, "kinds"), ","), desk.read(b)]
+    judge("gone", got, [",", {"files": [], "text": None}])
+
+    desk.key(a, T)
+    copied = until(lambda: out(a, "copy"), "text")
+    desk.focus(b.window)
+    judge("our-text", [copied, until(lambda: out(b, "kinds"), ",text"), desk.read(b)], ["text", ",text", {"files": [], "text": "words"}])
+
+    def offered(offers):
+        peer = desk.peer("offer", offers)
+        desk.focus(b.window)
+        app_kinds = ("files" if URIS in offers else "") + "," + ("text" if TEXT in offers else "")
+        assert until(lambda: out(b, "kinds"), app_kinds) == app_kinds, ("kinds", out(b, "kinds"), app_kinds)
+        seen = desk.read(b)
+        desk.end_peer(peer)
+        desk.focus(b.window)
+        assert until(lambda: out(b, "kinds"), ",") == ",", "the copy stayed"
+        return seen
+
+    bad = (b"# a list\r\nhttps://example.org/a\r\nfile://elsewhere/etc/x\r\nfile:///ok%20one\r\nfile:relative\r\nfile:///a%00b\r\n"
+           b"file:///a%2Fb\r\nfile:///half%2\r\nfile://localhost/two\r\n")
+    judge("bad-list", offered({URIS: bad}), {"files": ["/ok one", "/two"], "text": None})
+
+    # 1024 names of 1024 bytes are the most.
+    line = "/" + "n" * 1023
+    most = offered({URIS: uris(*[line] * 1024)})
+    over = offered({URIS: uris(*[line] * 1025)})
+    judge("long-list", [most, over], [{"files": 1024, "text": None}, "error: the names of the files are more than 1 MiB"])
+    most = offered({TEXT: b"t" * MIB})
+    over = offered({TEXT: b"t" * (MIB + 1)})
+    judge("long-text", [most, over], [{"files": [], "text": MIB}, "error: the text is more than 1 MiB"])
+
+    silent = desk.peer("offer", {URIS: None, TEXT: b"x"})
+    desk.focus(b.window)
+    until(lambda: out(b, "kinds"), "files,text")
+    before = int(out(b, "reads"))
+    desk.key(b, R)
+    asked = until(lambda: f"asked {URIS}" in silent.said(), True)
+    # The app goes on while it waits: another key of its is heard and drawn.
+    desk.hand(b).key(B, CTRL)
+    meanwhile = [until(lambda: out(b, "beats"), "1", 1.0), int(out(b, "reads")) - before]
+    answered = until(lambda: int(out(b, "reads")) - before, 1)
+    said = out(b, "read")
+    judge("silent", [asked, meanwhile, answered, said], [True, ["1", 0], 1, "error: the clipboard's content could not be read"])
+    desk.end_peer(silent)
+
+
+def main():
+    from several_windows import Ours
+    if not os.path.exists(BUNDLE):
+        check("clipboard.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
+        return len(failures)
+    if not os.access(COMPOSITOR, os.X_OK):
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("clipboard", False, {"error": "no compositor, and this run must have one"})
+        else:
+            print("UNJUDGED clipboard: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
+        return len(failures)
+    os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="cl-", dir=os.path.join(KIT, "build")) as work:
+        desk = Desk(work, Ours(work), ["/tmp/clip/a b.txt", "/tmp/clip/é#?%.txt"])
+        try:
+            checks(desk)
+        except AssertionError as e:
+            seen = {n: {r: out(app, r) for r in ("kinds", "read", "reads", "copy", "start", "late", "beats")} for n, app in enumerate(desk.apps)}
+            check("clipboard.stuck", False, {"why": str(e), "apps": seen})
+        finally:
+            desk.end()
+            desk.side.end()
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
