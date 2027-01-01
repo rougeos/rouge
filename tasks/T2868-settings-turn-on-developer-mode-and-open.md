@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T20:01Z
+updated: 2027-01-01T16:12Z
 blocked: Waiting for image 38 on both processors. Turn on Developer Mode, open Development in Terminal, sign in again, turn it off and check stopped sessions, retained folders and startup retry with T2867 and T2866.
 parent: T498
 preview: canvas kit/t2868-developer-mode: Apps/Settings/Developer Mode; Apps/Settings/Developer Mode password; Apps/Settings/Developer Mode on; Apps/Settings/Developer Mode stop warning; Apps/Settings/Developer Mode standard account
@@ -109,3 +109,6 @@ Use the existing account service and Kit controls (T2352, T2458). Explain that t
 - 2026-12-31T13:10Z blocked: Kit included Account and Developer Mode in the desktop 87 branch at 9f10333ff8. Waiting for the combined checks and an installed image. Check the first environment, sign-in, stopping and startup retry with T2867 and T2866 on both processors.
 - 2026-12-31T20:01Z I verified that desktop 87 landed on main at 8c1d063d72 with the checked Settings tree. Both combined runs passed. Account and the Developer Mode switch can be tested with Terminal on image 38.
 - 2026-12-31T20:01Z blocked: Waiting for image 38 on both processors. Turn on Developer Mode, open Development in Terminal, sign in again, turn it off and check stopped sessions, retained folders and startup retry with T2867 and T2866.
+- 2027-01-01T15:15Z Image 40, x86_64 (run 53154104640): Developer Mode on, a shell in Development opens in files/Projects, both still so after sign-out and sign-in; turning it off ends a running command and the engine and keeps the folder and its files; on again the same environment is back. The arm64 half of the last line is not seen on an installed image.
+- 2027-01-01T16:12Z Image 40, x86_64 (53154104640): the first environment opens in Terminal by itself, signing in and turning off work.
+  - When Developer Mode is turned off under an open shell, the screen says that it is off, while the bar below says “Connection lost. Refresh to check whether the shell is still running.” Two words for one thing; for the round of T2987, which has the better words for a lost connection.

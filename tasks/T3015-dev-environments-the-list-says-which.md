@@ -1,11 +1,11 @@
 ---
 id: T3015
 title: Dev environments: the list says which environment still has its old folders
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T12:24Z
+updated: 2027-01-01T16:01Z
 parent: T2726
 ---
 
@@ -21,7 +21,7 @@ Settings will then show the note as long as it is true, with a way to restart fr
 
 - [x] List tells it for each environment, and no longer once the new folders are in force
 - [x] It is right after Settings or the service was started again
-- [ ] Kit’s reader gives it to apps
+- [x] Kit’s reader gives it to apps
 
 ## Log
 
@@ -44,3 +44,12 @@ Settings will then show the note as long as it is true, with a way to restart fr
 - 2027-01-01T12:24Z checked: List tells it for each environment, and no longer once the new folders are in force
 - 2027-01-01T12:24Z checked: It is right after Settings or the service was started again
 - 2027-01-01T12:24Z Read and accepted: List says which environment keeps its old folders, by the same rule as SetFolders, worked out each time. It goes into image 41. Settings can drop its remembered note once Kit's reader passes the field on.
+- 2027-01-01T14:18Z assigned: os-coordinator
+- 2027-01-01T14:18Z Finished and read; it is in image 41, whose full run is under way. The task closes when 41 is on main.
+- 2027-01-01T15:15Z checked: Kit’s reader gives it to apps
+- 2027-01-01T15:15Z done
+- 2027-01-01T16:01Z Seen on image 41, x86_64 hosted (run 53160458335): List's restart_needed follows a folder change, its being taken back, the shell ending and a stop, and Settings shows the note from it.
+
+## Result
+
+On main with image 41. The list says which environment still has its old folders and needs a restart, and Settings shows it. On a metered line it says that the download waits for that reason.

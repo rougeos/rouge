@@ -1,11 +1,11 @@
 ---
 id: T3047
 title: Dev environments: List says whether Developer Mode is on for the account
-status: in-progress
-owner: agent-env-folders
+status: done
+owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T12:38Z
+updated: 2027-01-01T15:15Z
 parent: T3044
 ---
 
@@ -37,3 +37,10 @@ It is small, and not urgent: it matters once Settings can remove an environment 
 - 2027-01-01T12:24Z Read and accepted, for image 41: List answers dev_mode, true or false, and leaves it out where it is not known.
 - 2027-01-01T12:26Z Kit's reader has it: isDeveloperModeOn beside the environments, left out where it is not known; also in the stand-in for tests. On kit/t3047-dev-mode (b887644760), for desktop 92. Terminal's half is T3044
 - 2027-01-01T12:38Z checked: Kit’s reader has it, and Terminal uses it (T3044)
+- 2027-01-01T14:18Z assigned: os-coordinator
+- 2027-01-01T14:18Z Finished and read; it is in image 41, whose full run is under way. The task closes when 41 is on main.
+- 2027-01-01T15:15Z done
+
+## Result
+
+On main with image 41. The list says whether Developer Mode is on for the account; Terminal uses it from desktop 92 on.

@@ -322,6 +322,9 @@ pub struct Host {
     /// The display server's own word on whether the window is the active one, once it has given
     /// it (Wayland windows); None where it never does, and the look follows the keyboard.
     pub window_activated: Option<bool>,
+    /// Whether the window has the keyboard now, as the renderer said it last: at once, ahead of
+    /// what it queues for the window's next frame (activation.rs). None before it has said.
+    pub has_keyboard: Option<bool>,
     /// The window was active or had the keyboard since it was last left: only then does leaving
     /// it close the open overlays (`overlay::window_left`), never in a window that starts behind.
     pub window_in_use: bool,

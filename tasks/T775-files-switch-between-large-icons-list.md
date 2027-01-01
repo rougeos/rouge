@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-30T14:29Z
+updated: 2027-01-01T16:21Z
 blocked: Check a late result after navigating away during a nested Columns read in T776. The PC completed the read before it could be interrupted. Quick Look remains in T650.
 parent: T117
 preview: canvas kit/t775-files-art: Folder Views
@@ -231,3 +231,5 @@ Use the same folder, selection and search across three views. Large icons follow
 - 2026-12-29T07:36Z Reviewed the installed pictures of editing in all three views. The name fields stayed inside the current view. Columns and Large Icons showed .txt outside the selected stem. List showed the shortened name.
 - 2026-12-30T14:29Z The image 31 PC showed inline Rename in all views. Focus returned to the renamed item. List can shorten an unambiguous .txt name while Columns and Large Icons show the complete name. This matches D560 and the initial extension list in spec 16. New Window opened the same folder with no selection and left both title bars reachable. Commands followed the front window.
 - 2026-12-30T14:29Z blocked: Check a late result after navigating away during a nested Columns read in T776. The PC completed the read before it could be interrupted. Quick Look remains in T650.
+- 2027-01-01T15:19Z Image 40, x86_64 (runs 53151555182, 53155620894): large icons, list and columns show the same real names (case, both accent forms, raw bytes, a newline), follow outside changes, reach the last of 20000 files, and come back after sign-out. Open: Quick Look is only in an app's Open and Save dialogs, not in Files windows (T650), and windows do not come back after Quit (T3033). arm64 not seen.
+- 2027-01-01T16:21Z Image 40, x86_64 (run 53162280271): with a folder or a file selected in the second column, the window came back after sign-out with the same columns and selection. arm64 not seen.

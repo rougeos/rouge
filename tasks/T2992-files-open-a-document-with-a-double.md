@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:40Z
+updated: 2027-01-01T15:07Z
 waiting: the owner
 parent: T644
 preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
@@ -105,3 +105,4 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
   - The owner’s look at the nine messages stays open.
 - 2027-01-01T13:40Z Read to the end by kit's coordinator and joined into desktop 92 (84422ebaa5): opening documents from Files
 - 2027-01-01T13:40Z Kit has read it to the end and joined it into desktop 92 (kit/joint-92, 613f0049c5), unchanged.
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.
