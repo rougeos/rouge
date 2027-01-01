@@ -447,7 +447,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
               ? t`${plural(processes, { one: "# process", other: "# processes" })} of “${name}” will close immediately. Unsaved work in these processes will be lost.`
               : t`“${name}” will close immediately. Unsaved work in this app will be lost.`}
           confirmLabel={t`Force Quit`}
-          isDestructive
+          loss="chosen"
           testID={`${testID}-confirm`}
           onConfirm={quit}
           onCancel={() => {

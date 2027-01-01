@@ -293,10 +293,10 @@ export const Groups = entry("Button group and toolbar group", () => (
         <Button>Duplicate</Button>
         <Button isDefault>Save</Button>
       </ButtonGroup>
-      {/* A destructive action is never the default: Return keeps the safe choice. */}
+      {/* Cancel is never the default (dialog.tsx); the red button is a warning's. */}
       <ButtonGroup>
-        <Button size="large">Delete</Button>
-        <Button size="large" isDefault isCancel>Cancel</Button>
+        <Button size="large" isCancel>Cancel</Button>
+        <Button size="large" variant="danger">Delete</Button>
       </ButtonGroup>
       <ToolbarGroup label="Formatting">
         <IconButton icon={plus} label="New" />

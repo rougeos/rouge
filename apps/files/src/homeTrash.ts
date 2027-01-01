@@ -33,6 +33,8 @@ interface TrashWarning {
 export interface TrashEntry extends TrashWarning {
   readonly key: string;
   readonly kind: FolderEntry["kind"];
+  /** Which item this row was read from, where the system can say. */
+  readonly identity: Uint8Array | undefined;
   readonly target: TrashItem | undefined;
   readonly deletedAt: string | undefined;
 }
@@ -101,18 +103,22 @@ function trashTarget(key: string, record: TrashRecord): TrashItem | undefined {
   return { key, path: parts.join("/"), name, parent, item };
 }
 
+export function entryKind(entry: Pick<Dirent, "isDirectory" | "isFile" | "isSymbolicLink">): FolderEntry["kind"] {
+  return entry.isDirectory() ? "directory" : entry.isFile() ? "file" : entry.isSymbolicLink() ? "symlink" : "other";
+}
+
 // Keep the payload visible even if a record is missing or belongs to a previous occupant.
-export function trashEntry(entry: Dirent<Buffer>, identity: EntryIdentity, record: TrashRecordResult): TrashEntry {
+export function trashEntry(entry: Dirent<Buffer>, found: EntryIdentity, record: TrashRecordResult): TrashEntry {
   const key = nameKey(entry.name);
-  const kind = entry.isDirectory() ? "directory" : entry.isFile() ? "file" : entry.isSymbolicLink() ? "symlink" : "other";
-  if (identity.kind !== "identified" || record.kind !== "read" || !record.item?.length
-    || !Buffer.from(record.item).equals(identity.identity)) {
-    return { key, kind, target: undefined, deletedAt: undefined };
+  const kind = entryKind(entry);
+  const identity = found.kind === "identified" && found.identity.length ? found.identity : undefined;
+  if (!identity || record.kind !== "read" || !record.item?.length || !Buffer.from(record.item).equals(identity)) {
+    return { key, kind, identity, target: undefined, deletedAt: undefined };
   }
   // Kit checks the shape. Validate the calendar without assigning a zone to the local time.
   const time = record.deletedAt;
   const date = time && new Date(time + "Z");
   const deletedAt = date && Number.isFinite(date.getTime()) && date.toISOString().slice(0, 19) === time ? time : undefined;
-  const row: TrashEntry = { key, kind, target: trashTarget(key, record), deletedAt };
+  const row: TrashEntry = { key, kind, identity, target: trashTarget(key, record), deletedAt };
   return record.isPartial === true ? { ...row, isPartial: true } : row;
 }

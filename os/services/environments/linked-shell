@@ -7,8 +7,48 @@ if [ ! -t 0 ] || [ ! -t 1 ]; then
   [ -x /bin/bash ] && exec /bin/bash "$@"
   exec /bin/sh "$@"
 fi
+# The terminal's modes, put back before anything is said here: what is killed in
+# the middle leaves them raw.
+modes=$(stty -g 2>/dev/null)
+# This shell stays, to say why one ended. It must outlive a Control-C that is
+# meant for the command, which flatpak-spawn passes on. A hang-up ends it, and
+# the kernel then hangs up flatpak-spawn too.
+trap : INT QUIT
 # The environment's shell is chosen as for a Terminal session: bash where there
 # is one, else sh. The words are passed on as they are, none read as script.
-exec flatpak-spawn --host --watch-bus --env=TERM="${TERM:-xterm-256color}" \
+flatpak-spawn --host --watch-bus --env=TERM="${TERM:-xterm-256color}" \
   ${COLORTERM:+"--env=COLORTERM=$COLORTERM"} \
   /bin/sh -c 's=/bin/sh; [ -x /bin/bash ] && s=/bin/bash; SHELL=$s exec "$s" "$@"' sh "$@"
+status=$?
+trap - INT QUIT
+# A refused start ends with 1, and a command that an Unlink killed with 137. A
+# shell can end with either by itself, so the service is asked: with this
+# variable it runs nothing and only says whether the app is linked.
+case $status in 1 | 137) ;; *) exit "$status" ;; esac
+[ "$status" = 1 ] || [ -z "$modes" ] || stty "$modes" 2>/dev/null
+said=$(flatpak-spawn --host --env=ROUGE_LINK_ASKED=1 true </dev/null 2>&1) && exit "$status"
+case $said in *'not linked to a dev environment'*) ;; *) exit "$status" ;; esac
+
+[ -n "$modes" ] && stty "$modes" 2>/dev/null
+# \r\n, as the modes may still be raw where there is no stty.
+if [ "$status" = 1 ]; then
+  printf '\r\n%s\r\n' 'This app is not linked to a dev environment. You can link it in Settings, under Environments.'
+else
+  # A killed full-screen program leaves its screen, cursor and mouse as it had them.
+  printf '\033[?1047l\033[?25h\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?1l\033>\033[0m'
+  printf '\r\n%s\r\n' 'The link between this app and its dev environment has ended. You can link it again in Settings, under Environments.'
+fi
+# One key, where stty can have the terminal give it. What was typed before, or
+# by the editor itself, is not that key. Control-C is one.
+if stty -icanon -echo -isig min 0 time 3 2>/dev/null; then
+  n=0
+  while [ "$n" -lt 20 ] && [ "$(dd bs=256 count=1 2>/dev/null | wc -c)" -gt 0 ]; do n=$((n + 1)); done
+  stty min 1 time 0
+  printf 'Press any key to close this terminal.'
+else
+  printf 'Press Enter to close this terminal.'
+fi
+dd bs=1 count=1 >/dev/null 2>&1 || read -r _
+[ -n "$modes" ] && stty "$modes" 2>/dev/null
+printf '\r\n'
+exit "$status"

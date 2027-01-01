@@ -5,10 +5,11 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T17:23Z
+updated: 2027-01-01T19:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T826
+priority: high
 ---
 
 ## Goal
@@ -122,3 +123,4 @@ Lean: 1
   - Quit and opened again: the terminal is the app's own sandbox shell, with no words, and ~/files/Alpha is not in it. The Explorer still lists the folder: the app keeps the read and write grant that Open Folder's dialog gave (seen in flatpak documents); that it reads through that grant is inferred.
   - For comparison, the earlier check of a linked VS Code (run 53142853048, image 40) was Flathub's package, installed by command.
 - 2027-01-01T17:23Z Flatport’s package, the one that Software installs, works once it is linked (14 of 14, 53169426590), and the packagers have been told. So “Request Refused” for org.freedesktop.Flatpak on the page before the install is not the whole truth: the app gets commands in an environment, and only there, when a person links it. The words of T3053 should say that.
+- 2027-01-01T19:30Z priority: high

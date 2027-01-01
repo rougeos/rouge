@@ -24,6 +24,8 @@ export interface DiscardedItem extends FolderEntry {
   readonly trashedAt: number | undefined;
   readonly size?: number;
   readonly isPartial?: true;
+  /** Which item this row is, where the system can say. */
+  readonly identity: Uint8Array | undefined;
   readonly target: TrashItem | undefined;
 }
 
@@ -66,7 +68,7 @@ export function keyLabel(key: string) {
 }
 
 async function discardedItem(trash: HomeTrash, entry: TrashEntry): Promise<DiscardedItem> {
-  const { key, kind, target, deletedAt, isPartial } = entry;
+  const { key, kind, identity, target, deletedAt, isPartial } = entry;
   const name = target?.name ?? key;
   const label = keyLabel(name);
   // The size is only shown. A change meanwhile brings another read.
@@ -74,7 +76,7 @@ async function discardedItem(trash: HomeTrash, entry: TrashEntry): Promise<Disca
     : await lstat(Buffer.concat([Buffer.from(join(trash.volume, "trash/files/")), entryBytes(key)]))
       .then(info => info.size, () => undefined);
   return {
-    id: key, name, kind, target, size, isPartial, folder: target?.path,
+    id: key, name, kind, identity, target, size, isPartial, folder: target?.path,
     label: label === name ? undefined : label,
     // The record has local time and no zone.
     trashedAt: deletedAt ? new Date(deletedAt).getTime() : undefined,
@@ -111,7 +113,7 @@ function problemOf(result: Exclude<Result, { kind: "restored" | "exists" }>): Tr
 }
 
 export const useTrash = controller(function useTrash(
-  isShown: boolean, onRestored: (folder: string, name: string) => void, onLeftTrash: (item: TrashItem) => void,
+  isShown: boolean, selected: string | undefined, onRestored: (folder: string, name: string) => void, onLeftTrash: (item: TrashItem) => void,
 ): TrashController {
   const reader = useContext(FolderCacheContext)?.trashReader;
   const window = useContext(FilesWindowContext);
@@ -234,6 +236,24 @@ export const useTrash = controller(function useTrash(
       setQuestion(undefined);
     };
   }, [isShown, reader]);
+
+  // The selection is a name. It stays only while that name holds the item that was selected (D517).
+  const picked = useRef<{ key: string; identity: Uint8Array }>(undefined);
+  useLayoutEffect(() => {
+    if (!isShown || selected === undefined) {
+      picked.current = undefined;
+      return;
+    }
+    const identity = listing.items.find(item => item.id === selected)?.identity;
+    if (!identity) return;
+    const before = picked.current;
+    if (before?.key === selected && !Buffer.from(before.identity).equals(identity)) {
+      picked.current = undefined;
+      if (window?.isOpen) window.update({ selected: [] });
+    } else {
+      picked.current = { key: selected, identity };
+    }
+  }, [isShown, selected, listing]);
 
   const restore = async (item: DiscardedItem, keptAs?: string) => {
     const { target } = item;

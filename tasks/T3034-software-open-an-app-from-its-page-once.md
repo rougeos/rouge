@@ -5,10 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T17:07Z
+updated: 2027-01-01T19:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t3034-only93: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
+priority: high
 ---
 
 ## Goal
@@ -66,3 +67,4 @@ Lean: 1
 - 2027-01-01T16:57Z A join without the folder access of T2891 is ready: kit/t3034-only93 at 18c3700f41, not to be landed before your answer. Open and Update that come where another button was (after a job, or where Remove stood alone) take no press in their first second. Where nothing has stood above Remove, it is now at the top, with no empty place; once something has, the place stays while the page is open. Software 363 tests and the window check pass on both processors (runs 53168658895, 53168666599; the Command-key part unjudged), and the press on Open made at once opens it when the wait is taken out. Pictures beside the preview's are drawn for Install, Open with Update and Remove alone.
 - 2027-01-01T17:07Z kit/t3034-only93 is at 360ae4fd86: the buttons of an app's page stand in the icon's height again. Open with an update ready is the preview's to the pixel, as are Library, Updates and the Check for Updates entries; Install and a lone Remove stand at the icon's top. Open on a Library row that a job left waits a second too. Software 364 tests and the window check pass on both processors (runs 53169639479, 53169645516; the Command-key part unjudged). Software has no German yet: the German pictures used a temporary list of its header words, not committed.
 - 2027-01-01T17:07Z preview: canvas kit/t3034-only93: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
+- 2027-01-01T19:30Z priority: high

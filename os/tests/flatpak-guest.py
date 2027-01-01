@@ -32,6 +32,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 
@@ -959,13 +960,16 @@ def f33_image(tar, bash=True):
 # cat and sleep: everything else these rows say is bash's own.
 
 # Runs a command at a terminal of its own, types the first word there, and
-# says what was heard and how it ended.
+# says what was heard and how it ended. Each time the app's SHELL waits for a
+# key before it closes, one is typed: Enter where it asks for that, as it does in
+# a platform without stty, like this one.
 F38_PTY = r"""
 import os, subprocess, sys
 ours, theirs = os.openpty()
 run = subprocess.Popen(sys.argv[2:], stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
 os.close(theirs)
 os.write(ours, sys.argv[1].encode())
+heard, pressed = b"", 0
 while True:
     try:
         more = os.read(ours, 4096)
@@ -974,6 +978,10 @@ while True:
     if not more:
         break
     sys.stdout.buffer.write(more.replace(b"\r", b""))
+    heard += more
+    if heard.count(b"to close this terminal.") > pressed:
+        pressed += 1
+        os.write(ours, b"\n" if b"Press Enter" in heard else b"q")
 print("status=%d" % run.wait())
 """
 # The app's SHELL, and whether it has the program that it names.
@@ -1164,6 +1172,25 @@ def links(user, pw):
         res["unlink_starting"] = ours("Unlink", app=F32_TALK)
         res["start_end"] = logged("f38-start", "ended=", 60)
         as_user(user, f"rm -r {slow} && systemctl --user daemon-reload")
+        ours("Link", app=F32_TALK, environment=env)
+
+        # A terminal of the app's that is open when the link ends, then a new one
+        # in the same run of the app: each says so and waits for a key.
+        up = f"{work}/up"
+
+        def unlink_once_up():
+            for _ in range(240):
+                if os.path.exists(up):
+                    break
+                time.sleep(0.5)
+            ours("Unlink", app=F32_TALK)
+
+        unlinking = threading.Thread(target=unlink_once_up)
+        unlinking.start()
+        res["shell_ended"] = terminal(f'cd {work} && "$SHELL" -c ": > up; sleep 600"; echo first=$?; '
+                                      '"$SHELL"; echo second=$?')
+        unlinking.join()
+        as_user(user, f"rm -f {up}")
         ours("Link", app=F32_TALK, environment=env)
 
         # Taken away while a command runs.

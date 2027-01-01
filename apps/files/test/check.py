@@ -774,6 +774,18 @@ def trash_removed(account, bundle):
         removal(env, bundle, account)
 
 
+def option_command_delete():
+    """Option-Command-Delete (Ctrl+Alt+Backspace here) from vinput's keyboard, whose US keymap has
+    Alt as a keyboard of the desktop does. wtype's own keymap does not, and the app is told no Alt."""
+    pipe = Path(os.environ.get("SESS_STATE") or Path.home() / "kit" / "sess") / "vinput"
+    control, alt, backspace = 29, 56, 14
+    for line in (f"key {control} down", f"key {alt} down", "mods 12", f"key {backspace} down", f"key {backspace} up",
+                 "mods 0", f"key {alt} up", f"key {control} up", "key-stop"):
+        pipe.write_text(line + "\n")
+        time.sleep(0.05)
+    time.sleep(0.25)
+
+
 def removal(env, bundle, account):
     home, files, info = account / "files", account / "trash" / "files", account / "trash" / "info"
     env = {**env, "KIT_NEW_INSTANCE": None}
@@ -843,12 +855,12 @@ def removal(env, bundle, account):
         pictures("trash-asked")
 
         click(app, "files-trash-A.txt")
-        key("ctrl+alt+BackSpace")
+        option_command_delete()
         dialog("delete-asks", "Delete Immediately?", "“A.txt” will be permanently deleted.")
         pictures("trash-delete")
         key("Escape")
         check("files-home.delete-escape", closed() and "A.txt" in held(), held())
-        key("ctrl+alt+BackSpace")
+        option_command_delete()
         wait_for(lambda: node(app, "files-removal"))
         key("Return")
         check("files-home.delete-return", closed() and wait_for(lambda: held() == ["B.txt", "C.txt", "Photos", "Z.txt"]
@@ -872,12 +884,12 @@ def removal(env, bundle, account):
 
         # Replaced under its name while the question is up: it stays, and that is said.
         click(app, "files-trash-B.txt")
-        key("ctrl+alt+BackSpace")
+        option_command_delete()
         wait_for(lambda: node(app, "files-removal"))
         (files / "other").write_bytes(b"another")
         (files / "other").rename(files / "B.txt")
         key("Return")
-        dialog("delete-replaced", "Couldn’t Delete", "Nothing was deleted.", "has changed")
+        dialog("delete-replaced", "Couldn’t Delete", "“B.txt” was not deleted.", "has changed")
         pictures("trash-delete-problem")
         check("files-home.delete-replaced-kept", (files / "B.txt").read_bytes() == b"another", held())
         key("Return")

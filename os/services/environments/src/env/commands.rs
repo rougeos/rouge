@@ -147,7 +147,7 @@ fn may_link(person: &Person) -> bool {
 /// The environment where `caller`'s command runs, if the person linked it: the
 /// sandbox's install, the link's and the one installed now are the same. Where
 /// there is no link and could be, the request for one is kept.
-fn environment_of(person: &Person, caller: &Caller) -> Option<String> {
+fn environment_of(person: &Person, caller: &Caller, is_asking: bool) -> Option<String> {
     if !may_link(person) || link::install_of(&caller.app).as_ref() != Some(&caller.install) {
         return None;
     }
@@ -160,7 +160,9 @@ fn environment_of(person: &Person, caller: &Caller) -> Option<String> {
             return Some(id.clone());
         }
     }
-    link::ask_for(person, &caller.app, &caller.instance);
+    if is_asking {
+        link::ask_for(person, &caller.app, &caller.instance);
+    }
     None
 }
 
@@ -356,22 +358,32 @@ struct Taken {
     _place: Place,
 }
 
-/// Takes the call of an app that is linked, or says why not.
-fn take(person: &Person, message: &[u8], mut fds: Vec<OwnedFd>) -> Result<Taken, &'static str> {
+/// A variable with which a linked app's shell (linked-shell) asks, once its
+/// command has ended, whether the app is still linked. Nothing is run for such
+/// a call, and the person is not asked to link.
+const ASKS: &str = "ROUGE_LINK_ASKED";
+
+/// Takes the call of an app that is linked, or says why not. None where the
+/// call only asked that.
+fn take(person: &Person, message: &[u8], mut fds: Vec<OwnedFd>) -> Result<Option<Taken>, &'static str> {
     let call: Call = serde_json::from_slice(message).map_err(|_| "failed")?;
     if call.argv.is_empty() || fds.len() != call.fds.len() + 1 || call.fds.iter().any(|&n| n > 2) {
         return Err("failed");
     }
     let pidfd = fds.remove(0);
     let caller = identify(person, &pidfd).ok_or("denied")?;
-    let environment = environment_of(person, &caller).ok_or("denied")?;
+    let is_only_asked = call.env.contains_key(ASKS);
+    let environment = environment_of(person, &caller, !is_only_asked).ok_or("denied")?;
+    if is_only_asked {
+        return Ok(None);
+    }
     let place = Place::of(&caller.app).ok_or("limit")?;
     let mut given: HashMap<u32, OwnedFd> = call.fds.iter().copied().zip(fds).collect();
     // SAFETY: no conditions.
     let is_terminal = [0, 1].iter().all(|n| given.get(n).is_some_and(|fd| unsafe { libc::isatty(fd.as_raw_fd()) } == 1));
     let terminal = given.get(&0).filter(|_| is_terminal).map(OwnedFd::try_clone).transpose().map_err(|_| "failed")?;
     let stdio = [0, 1, 2].map(|n| given.remove(&n).map_or_else(Stdio::null, Stdio::from));
-    Ok(Taken { caller, environment, call, stdio, is_terminal, terminal, _place: place })
+    Ok(Some(Taken { caller, environment, call, stdio, is_terminal, terminal, _place: place }))
 }
 
 /// Long, as an image may have to be fetched and unpacked.
@@ -608,7 +620,7 @@ fn connection(person: &Person, conn: UnixStream) {
         Ok(taken) => {
             // A call whose answer is not taken is not run.
             if line.say(&json!({"ok": true})).is_ok() {
-                let status = run(person, &mut line, taken).unwrap_or_else(|status| status);
+                let status = taken.map_or(0, |taken| run(person, &mut line, taken).unwrap_or_else(|status| status));
                 let _ = line.say(&json!({ "exit": status }));
             }
         }

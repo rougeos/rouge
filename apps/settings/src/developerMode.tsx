@@ -64,7 +64,7 @@ export const DeveloperMode: FC<DeveloperModeProps> = props => {
         <Dialog title={t`Turn Off Developer Mode?`}
           description={t`Running environments and their Terminal sessions will stop now.\nLinked apps will lose access to your environments.\nYou’ll keep your folders.`}
           confirmLabel={isPending ? t`Turning Off…` : t`Turn Off`} cancelLabel={isPending ? t`Hide` : undefined}
-          isConfirmDisabled={!canChange} isDestructive isWide
+          isConfirmDisabled={!canChange} loss="chosen" isWide
           testID="settings-developer-stop" onConfirm={onSubmit} onCancel={onCancel} />
       ) : (
         <Dialog title={t`Turn On Developer Mode?`}

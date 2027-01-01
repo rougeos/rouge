@@ -22,7 +22,8 @@ export interface TrashRemovalController {
   readonly question: RemovalQuestion | undefined;
   /** What stayed in Trash. */
   readonly problem: TrashRemoval | undefined;
-  readonly askToDelete: (item: DiscardedItem) => void;
+  /** `listed`: the whole list, by which an item of a shared name is told apart. */
+  readonly askToDelete: (item: DiscardedItem, listed: readonly DiscardedItem[]) => void;
   readonly askToEmpty: (items: readonly DiscardedItem[]) => void;
   /** `onRemoved` hears of each item that is gone for good. */
   readonly confirm: (onRemoved: (item: Pick<TrashItem, "key" | "item">) => void) => void;
@@ -33,11 +34,22 @@ const never = () => () => {};
 const no = () => false;
 
 function allLeft(items: readonly ConfirmedTrash[], reason: RemovalReason): TrashRemoval {
-  return { removed: [], left: items.map(item => ({ item, reason, isPartly: false })) };
+  return { removed: [], gone: [], left: items.map(item => ({ item, reason, isPartly: false })) };
 }
 
-function asShown({ id, name, label, kind, target }: DiscardedItem) {
-  return { id, name: label ?? name, kind, target };
+function asShown({ id, name, label, kind, identity }: DiscardedItem) {
+  return { id, name: label ?? name, kind, identity };
+}
+
+// What tells a row from the others of its shown name: the folder it came from where that differs,
+// else when it was trashed, else both.
+function twinOf(item: DiscardedItem, listed: readonly DiscardedItem[]): ConfirmedTrash["twin"] {
+  const twins = listed.filter(other => other.id !== item.id && (other.label ?? other.name) === (item.label ?? item.name));
+  if (!twins.length) return;
+  const { folder, trashedAt } = item;
+  const show = twins.every(other => other.folder !== folder) ? "folder"
+    : twins.every(other => other.trashedAt !== trashedAt) ? "date" : "both";
+  return { show, folder, trashedAt };
 }
 
 export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemovalController {
@@ -55,7 +67,7 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
     busy.current = false;
     setPending(false);
   };
-  const ask = async (kind: RemovalQuestion["kind"], shown: readonly DiscardedItem[]) => {
+  const ask = async (kind: RemovalQuestion["kind"], shown: readonly DiscardedItem[], listed = shown) => {
     if (busy.current || !shown.length || !reader || !window?.isOpen) return;
     busy.current = true;
     setPending(true);
@@ -65,7 +77,8 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
       key: row.id, name: row.name, isFolder: row.kind === "directory", proof: "unsupported" as const,
     }));
     try {
-      const items = await reader.confirmTrash(rows);
+      const found = await reader.confirmTrash(rows);
+      const items = found?.map(item => ({ ...item, twin: twinOf(shown.find(row => row.id === item.key)!, listed) }));
       if (!window.isOpen) return;
       if (!items) {
         setProblem(allLeft(unproven(), "noTrash"));
@@ -101,7 +114,7 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
           window.update({ selected: state.selected.filter(key => !gone.has(key)) });
         }
       }
-      if (result.left.length) setProblem(result);
+      if (result.left.length || result.gone.length) setProblem(result);
     } catch {
       setProblem(allLeft(confirmed.items, "unknown"));
     } finally {
@@ -114,7 +127,7 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
     isRemoving,
     question,
     problem,
-    askToDelete: item => { void ask("delete", [item]); },
+    askToDelete: (item, listed) => { void ask("delete", [item], listed); },
     askToEmpty: items => { void ask("empty", items); },
     confirm: onRemoved => { void remove(onRemoved); },
     cancel: () => {

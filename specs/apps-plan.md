@@ -37,8 +37,16 @@
 
 1. **A failed install is seen, and can be tried again (T3094).** The owner met it on the M1 Air: Blender from Flatport was refused within a second, and Software showed one grey line, no button and nothing in Library. Install comes back after every failure, together with T3051. How progress in percent and a failure look is shown to the owner first. The refusal itself is OS’s (T3093).
 2. Return in the setup’s search for a time zone never goes on with the zone from before (T3089, with Kit).
-3. **Copy and Paste in Files (T3072).** Files and folders copy, with the window for transfers that the owner approved (T797). A reader who tried to make it lose data found that nothing existing is ever replaced; what is repaired before it lands: a folder cut off by a crash says so, Finished comes only when all is on the disk, and thousands of files go faster. It lands after Kit’s T3079 and over the system’s clipboard (T3076). Then the notice after an interruption (T1689, the owner), Copy To and Move To, drags (D563) and other disks (D548).
+3. **Copy and Paste in Files (T3072).** Files and folders copy, with the window for transfers that the owner approved (T797). A reader who tried to make it lose data found that nothing existing is ever replaced; what is repaired before it lands: a folder cut off by a crash says so, Finished comes only when all is on the disk, and thousands of files go faster. It is expected in desktop 95: Kit’s T3079 is in, and it still needs the system’s clipboard (T3076), the owner’s word on the preview and a second reading. Then the notice after an interruption (T1689, the owner), Copy To and Move To, drags (D563) and other disks (D548).
 4. A long destination is shown whole in the small Save dialog (T948), drawn for the owner first.
+
+**For desktop 95: Notes writes after a pause in typing and not at every key (T3099).** A reader proved a rare loss of text before it landed. It is repaired and is being read again.
+
+**For desktop 95 or later: settings of our own apps inside Settings ([D578](../decisions/D578-settings-of-our-apps-inside-settings.md), T3098).** The [spec](18-settings.md#settings-of-our-own-apps) is agreed with Kit and OS, and the lead coordinator approved it on January 1. No app of ours builds a window for its settings. In this order:
+
+1. The Apps section of Settings and a page for one app, drawn for the owner, with Terminal’s text size as the first row (Apps).
+2. A small database that two processes may open and a full disk does not break (Kit, T3106). The call that opens an app’s own page, with Command-comma (Kit, T3107). The program that starts a page in its sandbox, with the reader of descriptions (OS).
+3. Terminal’s page on all three, tried on an installed image on both processors. Then the other apps, one at a time.
 
 **Being checked:** image 42 on the M1 Air, with new parts for Preview, Cosmos and Developer Mode turned off (T3028). After it: an editor linked to an environment on arm64, and a real install from Flatport in every batch.
 
@@ -196,7 +204,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    The [first window](17-first-party-apps.md#cosmos) followed a link and went Back on Linux arm64, Linux x86_64 and Apple silicon macOS. On both Linux targets, the development window kept the page and history through a layout change (T2685), kept two profiles’ cookies separate (T2686) and copied text to another app (T2342). Check that cookies survive reopening and a link can open in another tab. Image 33 gives Cosmos no folder access. Check a download when its tab closes with Kit’s live engine (T2097, T2799) before choosing how to save the file in Downloads. Uploads need the system chooser.
 
-   Review all four combinations of tab placement and address entry (T2058). Check horizontal sidebar swipes with Kit (T2061). The [browser study](cosmos-comparison.md) and Favorites comparison (T2189, T2064) separate open choices from the requested controls. Easels are excluded.
+   Show the owner the second design, with the two layouts of [D581](../decisions/D581-two-layouts-for-cosmos.md) (T2058; `kit/t2058-cosmos-2`, at work since January 1). Check horizontal sidebar swipes with Kit (T2061). The [browser study](cosmos-comparison.md) holds the workflows that are still to be chosen. How pinned tabs and bookmarks work is decided ([D582](../decisions/D582-pinned-tabs-and-bookmarks-in-cosmos.md), T2064) and is part of the second design. Easels are excluded.
 
 3. **Check Files on the installed desktop with OS.** Verify external drives (T2031) and the system chooser (T659, T935) on arm64. Both close orders passed on desktop 64 (T1490, T1706). On image 31 both title bars stayed accessible (T2589). Check menu commands while a dialog is open and after a window closes (T2369). Check thumbnail reuse across sign-out, the cache limit and eviction order (T1735). Verify access and storage before enabling Trash and Put Back (T1451).
 
