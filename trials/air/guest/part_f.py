@@ -26,14 +26,40 @@ def row(app):
     return name, words
 
 
-def pick(box, app, settle=1.0):
-    name = until(lambda: row(app)[0], 20, 0.2)
+def notes_row(app):
+    """The nodes now, the Notes row's name among them, and the words of its line."""
+    nodes = [n for n in app.nodes() if n.get("bounds")]
+    name = next((n for n in nodes if str(n.get("label") or n.get("value")) == "Notes"), None)
     if not name:
+        return nodes, None, []
+    middle = name["bounds"][1] + name["bounds"][3] / 2
+    line = [str(n.get("label") or n.get("value") or "") for n in nodes
+            if abs(n["bounds"][1] + n["bounds"][3] / 2 - middle) < 10 and n["bounds"][3] < 60]
+    return nodes, name, line
+
+
+def pick(box, app, victim=None, started=None, settle=1.0, say_it=False):
+    """Presses the Notes row, and says what stood under the pointer as it was pressed."""
+    found = until(lambda: row(app)[0], 20, 0.2)
+    if not found:
         return False
     w = box.desk.window(APP)
-    x, y, wide, high = name["bounds"]
-    box.desk.click(w["x"] + x + wide / 2, w["y"] + y + high / 2)
+    x, y, wide, high = found["bounds"]
+    point = (x + wide / 2, y + high / 2)
+    # Read once more at the moment of the press: a list sorted by processor time moves.
+    nodes, name, line = notes_row(app)
+    under = [str(n.get("label") or n.get("value")) for n in nodes if (n.get("label") or n.get("value")) and n["bounds"][3] < 60
+             and n["bounds"][0] <= point[0] <= n["bounds"][0] + n["bounds"][2]
+             and n["bounds"][1] <= point[1] <= n["bounds"][1] + n["bounds"][3]]
+    after_start = round(time.monotonic() - started, 1) if started else None
+    box.desk.click(w["x"] + point[0], w["y"] + point[1])
     time.sleep(settle)
+    if say_it:
+        fact("F.pick", {"s after Notes' window": after_start, "row's top when found": round(y), "at the press": name and round(name["bounds"][1]),
+                        "under the pointer": under[:4], "the Notes line": " ".join(dict.fromkeys(line))[:80],
+                        "its processes": victim and len(measure.processes(victim)), "its units": victim and len(victim.units()),
+                        "its windows": victim and len(box.desk.windows(victim.id))})
+        fact("F.pick: then", state(app))
     return True
 
 
@@ -54,38 +80,44 @@ def state(app):
 
 
 def ask(app):
-    """Presses Force Quit and watches for its question: "stays", "never came" or "closed by itself";
-    and what was shown before and after."""
+    """Presses Force Quit and watches five seconds: its question "stays", "never came" or "closed by
+    itself"; and each change of what was shown, with its time."""
     before = state(app)
     app.press("taskManager-force")
-    if not until(lambda: QUESTION in app.ids(), 6, 0.2):
-        outcome = "never came"
-    elif until(lambda: QUESTION not in app.ids(), 3, 0.2):
-        outcome = "closed by itself"
-    else:
-        outcome = "stays"
-    return outcome, {"before": before, "after": state(app)}
+    began, seen, came, gone = time.monotonic(), [], False, False
+    while time.monotonic() - began < 5:
+        now = state(app)
+        came, gone = came or now["question"], gone or (came and not now["question"])
+        short = [now["status"][:70], now["question"], now["button"]]
+        if not seen or seen[-1][1:] != short:
+            seen.append([round(time.monotonic() - began, 1), *short])
+        time.sleep(0.2)
+    outcome = "closed by itself" if gone else "stays" if came else "never came"
+    return outcome, {"before": before, "after": state(app)}, seen
 
 
-def force(box, app, victim):
+def force(box, app, victim, started):
     desk = box.desk
-    # Settled first, as for Quit.
-    time.sleep(8)
-    if not pick(box, app):
+    # At once after both starts, as before.
+    if not pick(box, app, victim, started, say_it=True):
         check("F.force: the app is listed again", False, app.texts()[:20])
         return
-    outcome, seen = ask(app)
+    outcome, seen, changes = ask(app)
+    fact("F.force: five seconds after the press", changes[:6])
     if outcome != "stays":
         desk.shot("F-no-question")
-        dropped = outcome == "never came" and CHANGED in seen["after"]["status"]
-        if dropped:
+        if outcome == "never came" and CHANGED in seen["after"]["status"]:
             fact("F.force: the selection was dropped, and the line says so", seen)
         else:
             check("F.force: Force Quit asks, and its question stays", False, {"outcome": outcome, **seen})
-        if not pick(box, app):
+        if QUESTION in app.ids():
+            desk.key("esc")
+        time.sleep(8)
+        if not pick(box, app, victim, started, say_it=True):
             check("F.force: the app is listed after the selection was dropped", False, app.texts()[:20])
             return
-        outcome, seen = ask(app)
+        outcome, seen, changes = ask(app)
+        fact("F.force: five seconds after the second press", changes[:6])
     if not check("F.force: Force Quit asks, and its question stays (selected again if dropped)", outcome == "stays", {"outcome": outcome, **seen}):
         desk.shot("F-no-question-again")
         return
@@ -105,15 +137,16 @@ def at_once(box, app, victim, times=10):
         until(lambda: not row(app)[0], 10, 0.5)
         if victim.start() is None:
             continue
+        started = time.monotonic()
         # Task Manager comes to the front as a person brings it.
         desk.key("meta+spc")
         time.sleep(0.5)
         desk.type("task manager")
         time.sleep(0.7)
         desk.key("ret")
-        if not until(lambda: (desk.window(APP) or {}).get("focused"), 10, 0.2) or not pick(box, app, settle=0.1):
+        if not until(lambda: (desk.window(APP) or {}).get("focused"), 10, 0.2) or not pick(box, app, victim, started, settle=0.1, say_it=n < 2):
             continue
-        outcome, seen = ask(app)
+        outcome, seen, changes = ask(app)
         tries += 1
         outcomes[outcome] = outcomes.get(outcome, 0) + 1
         if outcome != "stays":
@@ -122,7 +155,8 @@ def at_once(box, app, victim, times=10):
             silent += not status
             if tries - outcomes.get("stays", 0) == 1 or outcome == "closed by itself" or not status:
                 desk.shot(f"F-at-once-{n}")
-                fact("F.force at once: one that did not stay", {"outcome": outcome, **seen})
+                fact("F.force at once: one that did not stay", {"try": n, "outcome": outcome, **seen})
+                fact("F.force at once: its five seconds", changes[:6])
         if QUESTION in app.ids():
             desk.key("esc")
             until(lambda: QUESTION not in app.ids(), 5, 0.2)
@@ -156,10 +190,14 @@ def run(box):
         if not check("F.quit: Quit ends the app", until(lambda: not desk.windows(VICTIM) and not measure.processes(victim), 20, 1),
                      {"windows": len(desk.windows(VICTIM))}):
             desk.shot("F-quit")
-        if victim.start() is None or app.start() is None:
-            check("F.force: Notes and Task Manager open again", False)
+        if victim.start() is None:
+            check("F.force: Notes opens again", False)
             return
-        force(box, app, victim)
+        started = time.monotonic()
+        if app.start() is None:
+            check("F.force: Task Manager opens again", False)
+            return
+        force(box, app, victim, started)
         victim.start()
         if app.start() is not None:
             at_once(box, app, victim)
