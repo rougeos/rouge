@@ -27,7 +27,7 @@ The owner, 2026-12-26: "The tech stack is cloudflare/tanstack start/vite/react/t
 
 - **Feature showcase inspiration — Apple 2022–2023 WWDC OS preview pages (Ventura / Sonoma era):**
   - The owner, 2026-12-26: "I think because of our OS design, we'll take inspiration from the pages Apple uses to list new OS features when they announce the betas at WWDC" and "(I like the Apple's web design from 3-4 years ago more than the latest crop, to be clear)."
-  - Calm, airy editorial pacing; strong high-contrast typography (`Inter` and `Fira Code`); neutral light and dark surfaces and hairlines sourced directly from [kit/design/tokens.md](../kit/design/tokens.md) and [kit/design/theme.css](../kit/design/theme.css); bento highlight cards with generous continuous corners and real app/OS screenshots; scannable multi-column "All features" breakdowns linked to real decision records and guide pages.
+  - Calm, airy editorial pacing; strong high-contrast typography (`Inter` and `Commit Mono`); neutral light and dark surfaces and hairlines sourced directly from [kit/design/tokens.md](../kit/design/tokens.md) and [kit/design/theme.css](../kit/design/theme.css); bento highlight cards with generous continuous corners and real app/OS screenshots; scannable multi-column "All features" breakdowns linked to real decision records and guide pages.
   - Matches [D63](../decisions/D063-the-classic-macos-guidelines-are-the-ux-reference.md): classic clarity and usability before visual effect — no Liquid Glass gimmicks.
 - **Motion and interaction — modern and futuristic, never heavy:**
   - The owner, 2026-12-26: "modern, futuristic, but not too heavy: I don't want full scroll hacking with 3D visuals. I prefer a straightforward scrolling page with delightful touches everywhere (except maybe for the user guide)."
@@ -119,7 +119,7 @@ The owner, 2026-12-26: "Also: we'll publish some apps standalone. One will be th
   - **Tether:** Cross-device sharing and continuity. Review the standalone package name and compatibility wording before public launch.
   - **Future standalone apps:** Designed as a reusable sub-site pattern so additional standalone first-party apps (`D92`, such as Mail/Calendar) plug in cleanly.
 - **Shared family identity, distinct product accent:**
-  - Inherits the full Rouge foundation (`Inter`, `Fira Code`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
+  - Inherits the full Rouge foundation (`Inter`, `Commit Mono`, neutral `surface-1/2/3`, hairlines, radii, shadows, Base UI + Tiwi components, mobile-first layout, light/dark modes, and day-one localization).
   - Scopes each standalone product's own accent palette (`--color-accent`, `--color-accent-hover`, `--color-accent-active`, `--color-accent-tint`, `--color-focus-ring`, `--color-selection`, `--color-accent-ink`, `--color-on-accent`) via `data-product="<id>"` so each product has its own unmistakable visual character without breaking visual harmony with the OS site.
 - **Easy discovery of the main OS page:**
   - Quiet family header linking back to the main OS site (`Rouge / Cosmos`) and consistent cross-links in the hero and footer ("Built by Rouge — also included in Rouge OS").

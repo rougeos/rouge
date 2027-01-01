@@ -108,6 +108,7 @@ mod ready;
 mod recognize;
 mod record;
 mod render;
+mod replaced;
 mod restore;
 mod row;
 mod sandbox;
