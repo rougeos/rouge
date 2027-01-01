@@ -3,6 +3,8 @@
 import os, sys, time, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import signal
+os.environ["ROUGE_COMPOSITOR_TEST_PING_MS"] = "600"
 import link_question as L
 from painter import ask
 
@@ -28,6 +30,28 @@ def mark(words):
     print(f"MARK {words}", flush=True)
     q.d.log.write(f"MARK {words}\n")
     q.d.log.flush()
+
+
+def another_question_first():
+    """The card for a window that does not answer is pressed once: "Wait". Its flow counts its own presses."""
+    window = q.window("org.example.Notes")
+    time.sleep(1.5)
+    w = next(w for w in ask(q.d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "org.example.Notes")
+    mx, my = w["x"] + w["width"] // 2, w["y"] + w["height"] // 2
+    os.kill(window.p.pid, signal.SIGSTOP)
+    move(mx, my)
+    press(mx, my)
+    came = bool(L.wait_for(lambda: q.d.node("stuck-question"), 10, 0.05))
+    mark(f"stuck came {came}")
+    if came:
+        time.sleep(1.5)
+        (cx, cy, cw, ch), (x, y, bw, bh) = q.d.node("stuck-question")["bounds"], q.d.node("stuck-question-cancel")["bounds"]
+        press(round(mx - cx - cw / 2 + x + bw / 2), round(my - cy - ch / 2 + y + bh / 2))
+        time.sleep(1.5)
+        print("RESULT another question answered:", q.d.node("stuck-question") is None, flush=True)
+    os.kill(window.p.pid, signal.SIGCONT)
+    window.close()
+    time.sleep(1)
 
 
 def scenario(service, name, target, window=None, settle=8, draw_ms=0, rest=2):
@@ -79,14 +103,16 @@ def scenario(service, name, target, window=None, settle=8, draw_ms=0, rest=2):
 try:
     time.sleep(3)
     service = q.serve()
-    for draw_ms in (0, 300, 1200):
-        for target in ("link-confirm", "link-refuse", "link-close"):
-            scenario(service, f"bare/{target}/draw{draw_ms}", target, draw_ms=draw_ms)
-        scenario(service, f"window/link-confirm/draw{draw_ms}", "link-confirm", window=(L.EDITOR, (1200, 800)), draw_ms=draw_ms)
+    another_question_first()
+    scenario(service, "after-another-question", "link-confirm")
+    for target in ("link-confirm", "link-refuse", "link-close"):
+        scenario(service, f"bare/{target}", target)
+    scenario(service, "window/link-confirm", "link-confirm", window=(L.EDITOR, (1200, 800)))
+    scenario(service, "slow/link-confirm", "link-confirm", draw_ms=300)
 finally:
     print("LOG-BEGIN", flush=True)
     for line in q.d.text().splitlines():
-        if "MARK" in line or "TRACE" in line or "press on a question" in line or "[links]" in line:
+        if any(w in line for w in ("MARK", "TRACE", "press on a question", "[links]", "window ")):
             print(line[:300], flush=True)
     print("LOG-END", flush=True)
     q.stop("repro")
