@@ -803,10 +803,22 @@ def what_an_app_may_answer():
     calls = a.calls()
     report(calls == ["Event 0 closed"], "a-menu-that-is-left-is-closed", calls)
 
+    # What is passed over still comes through the one connection, before what is asked for after it: the
+    # checks wait for the whole of it to have come through.
+    def passed_over(before):
+        end, length = time.monotonic() + 60, len(relay.said)
+        while time.monotonic() < end:
+            time.sleep(1)
+            if len(relay.said) >= before + 70_000_000 and len(relay.said) == length:
+                return
+            length = len(relay.said)
+
     # Far longer than is looked at.
     huge = App([item(1, "Small")])
     huge.tell({"menu": [item(1, "x" * 70_000_000)]})
+    before = len(relay.said)
     got = desk.front(304, is_process(huge), huge.name)
+    passed_over(before)
     alive = desk.proc.poll() is None
     then = desk.front(305, is_process(a), a.name) if alive else None
     report(alive and state_of(got) in ("none", "silent") and titles(then) == TOP, "an-answer-of-any-length",
@@ -815,8 +827,9 @@ def what_an_app_may_answer():
     if not alive:
         desk = Program(on=relay)
         desk.front(305, is_process(a), a.name)
+    before = len(relay.said)
     a.tell({"bigSignal": 70_000_000})
-    time.sleep(1.5)
+    passed_over(before)
     alive = desk.proc.poll() is None
     then = None
     if alive:

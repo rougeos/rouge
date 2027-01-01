@@ -143,17 +143,18 @@ def step(hc, renderer, target, work):
         c("app-menus give :1.9 /Taken/1")
         becomes((":1.9", "/Taken/1"))
         taken = []
+        # (It has 8 objects now, so each of these is the ninth, and goes again.)
         for i in range(2, 7):
             c(f"app-menus give :1.9 /Taken/{i}")
             becomes((":1.9", f"/Taken/{i}"))
             start = time.monotonic()
-            c("app-menus drop 3")
+            c("app-menus drop 8")
             hc.wait_for(lambda: menus() is None, 3)
             taken.append(time.monotonic() - start)
         say(menus() is None and max(taken) < 0.15, f"an address taken back is told at once: after {[round(t, 2) for t in taken]} s (T2981)")
         # (Its other objects go too.)
         for _ in range(2):
-            c("app-menus drop 1")
+            c("app-menus drop 6")
         # An address that it changes without end is told as a title is.
         c("app-menus give :1.9 /Boxed/1")
         becomes((":1.9", "/Boxed/1"))
