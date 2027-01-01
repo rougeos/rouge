@@ -4,10 +4,35 @@
   "version": "0.0.0",
   "type": "module",
   "license": "GPL-3.0-only",
-  "description": "Load images and PDF pages for Preview",
+  "description": "View pictures and PDFs",
+  "kit": {
+    "id": "com.rougeos.Preview",
+    "name": "Preview",
+    "summary": "View pictures and PDFs",
+    "description": "Open JPEG and PNG pictures and PDF documents, zoom in and move through pages.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "opens": [
+      "image/jpeg",
+      "image/png",
+      "application/pdf"
+    ],
+    "opensReadOnly": true,
+    "size": [
+      920,
+      620
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      500,
+      320
+    ]
+  },
   "scripts": {
-    "build": "tsc -p .",
-    "test": "node --test test/*.test.mjs"
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
     "@rouge-kit/commands": "workspace:*",
@@ -20,6 +45,7 @@
     "@rouge-kit/style": "workspace:*"
   },
   "devDependencies": {
+    "@rouge-kit/cli": "workspace:*",
     "react": "19.3.1",
     "react-test-renderer": "19.3.1",
     "typescript": "7.1.2"

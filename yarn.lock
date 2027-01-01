@@ -896,6 +896,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@rouge-apps/preview@workspace:apps/preview"
   dependencies:
+    "@rouge-kit/cli": "workspace:*"
     "@rouge-kit/commands": "workspace:*"
     "@rouge-kit/components": "workspace:*"
     "@rouge-kit/fs": "workspace:*"
