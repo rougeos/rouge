@@ -506,7 +506,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
-    let bar = crate::scroll_bar::wraps(n).then(|| p.horizontal && !p.vertical);
+    let bar = crate::scroll_bar::wraps(n).then_some(p.horizontal && !p.vertical);
     e = crate::shape::element(e, h, n, id, &st, bar);
     // The window's content, whose size the window may first be shown at (content_size.rs).
     e = crate::content_size::element(e, n, id, h.slot);
