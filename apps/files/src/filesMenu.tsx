@@ -14,7 +14,7 @@ import type { DockFoldersController } from "./useDockFolders.ts";
 export interface TrashActions {
   readonly selection: readonly string[];
   readonly canMove: boolean;
-  readonly canMoveItem: (keys: readonly string[]) => boolean;
+  readonly canMoveItems: (keys: readonly string[]) => boolean;
   readonly onMove: (keys?: readonly string[]) => void;
 }
 
@@ -56,7 +56,7 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
   });
   const move = useCommand(MoveToTrash);
   const canMove = (keys: readonly string[]) => isCurrent && (!opened || opened.selection === trash?.selection)
-    && trash?.canMoveItem(keys);
+    && trash?.canMoveItems(keys);
   const canRename = (keys: readonly string[]) =>
     !!onRename && isCurrent && !!renameTarget(byName, keys);
   const folderAction = (keys: readonly string[]) => {

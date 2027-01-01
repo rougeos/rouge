@@ -467,3 +467,12 @@ test("a Developer Mode refusal never retries creation or offers a fallback", asy
   assert.deepEqual(await newSession(pair.environment, size, window().signal), { kind: "failed", ...refused });
   assert.deepEqual(calls.map(call => call.method), [api + "NewSession"]);
 });
+
+test("the list says which environment still needs its download", async t => {
+  const environments = ["waiting", "fetching", "failed", "ready", undefined].map((state, i) => ({
+    ...environment, id: `env${i}`, sessions: [], setup: state && { state },
+  }));
+  await service(t, socket => socket.end(reply({ environments })));
+  const listed = await listEnvironments();
+  assert.deepEqual(listed.value.map(row => !!row.needsDownload), [true, true, true, false, false]);
+});

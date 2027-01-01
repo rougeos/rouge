@@ -15,6 +15,7 @@ import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.
 import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
+import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
 import type { FilesView, WindowState } from "./windowState.ts";
@@ -600,6 +601,27 @@ export const KeepInDock = entry("Keep a folder in the dock", () => (
   <Fakes fakes={DOCK}>
     <SampleFiles initial={{ ...HOME, selected: ["Documents"] }} />
   </Fakes>
+), WINDOW);
+
+const STOPPED: readonly Fake[] = [
+  fake(useTrashSelection, function usePreviewTrash() {
+    const [answer, setAnswer] = useState<TrashSelectionController["answer"]>({
+      kind: "failed", code: "EACCES",
+      batch: { isRestore: false, done: 2, total: 3, name: "Lake at dusk.jpg", isStillInTrash: false },
+    });
+    return {
+      canMove: false, canUndo: true, isPending: false, answer, canMoveItems: () => false,
+      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined),
+    };
+  }),
+];
+
+export const TrashStopped = entry("Move to Trash stops part way", () => (
+  <Preview>
+    <Fakes fakes={STOPPED}>
+      <SampleFiles initial={{ ...HOME, selected: ["Lake at dusk.jpg"] }} />
+    </Fakes>
+  </Preview>
 ), WINDOW);
 
 export const Views = entry("Folder views", () => (
