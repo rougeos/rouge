@@ -617,6 +617,7 @@ async function dockPreview(t, listing, parent = "") {
   };
   const { browser, ui } = await browserPreview(t, cache, parent);
   await act(() => standard({ downloads: "Downloads" }));
+  ui.standard = found => act(() => standard(found));
   return {
     browser, ui, writes,
     show: next => act(() => show(next)),
@@ -625,6 +626,15 @@ async function dockPreview(t, listing, parent = "") {
     replace: next => { listing = next; },
   };
 }
+
+test("the sidebar has Files and the account's standard folders, as Open and Save do (T3060)", async t => {
+  const listing = { entries: ["Desktop", "Documents", "Downloads", "Projects"].map(name => ({ name, kind: "directory" })) };
+  const { ui } = await dockPreview(t, listing);
+  const places = () => ui.sidebar().sections[0].items.map(item => [item.id, String(item.label)]);
+  assert.deepEqual(places(), [["/", "Files"], ["Downloads", "Downloads"]], "no place for a role the account has not");
+  await ui.standard({ documents: "Documents", downloads: "Downloads", projects: "Projects" });
+  assert.deepEqual(places(), [["/", "Files"], ["Documents", "Documents"], ["Downloads", "Downloads"], ["Projects", "Projects"]]);
+});
 
 const labels = (menu, ...keys) => menu.entries(keys).map(item => String(item.label));
 const pick = (menu, value, key) => act(() => menu.onAction(value, [key]));
@@ -1099,12 +1109,15 @@ test("both menus follow the dock, including a missing helper and a stale Add or 
   await show([{ word: "downloads" }]);
   await pick(ui.menu(), "addToDock", "Downloads");
   await redirect("Work");
-  assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Add to Dock"]);
+  // The sidebar's Downloads follows the account, as the dock's does.
+  assert.deepEqual(ui.sidebar().sections[0].items.map(item => item.id), ["/", "Work"]);
+  assert.deepEqual(labels(ui.sidebarMenu(), "Work"), ["Remove from Dock"]);
   assert.deepEqual(labels(ui.menu(), "Work"), ["Rename", "Remove from Dock"]);
   await away();
   await pick(ui.menu(), "removeFromDock", "Work");
   assert.deepEqual(writes, [["Downloads", false], ["Downloads", true]]);
   assert.equal(browser.get(), before);
+  await redirect("Downloads");
   assert.deepEqual(ui.sidebar().sections[0].items, favorites);
   assert.equal(ui.table().edit, undefined);
 });

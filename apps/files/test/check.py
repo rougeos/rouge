@@ -37,6 +37,8 @@ def account_folder(account):
     env = launch_env(account)
     for name in ("files", "config"):
         (account / name).mkdir(exist_ok=True)
+    # The standard folders as the system names them for a new account (D407). The sidebar's places are these.
+    (account / "config" / "user-dirs.dirs").write_text('XDG_DOCUMENTS_DIR="$HOME/files/Documents"\n')
     account.chmod(0o555)
     return {**env, "XDG_CONFIG_HOME": str(account / "config"),
             "XDG_CACHE_HOME": str(account / "apps" / MANIFEST["kit"]["id"] / "cache")}
