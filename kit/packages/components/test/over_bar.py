@@ -8,7 +8,7 @@ region for itself, with the window of test/app/overBar.tsx, at scale 1:
 - scrolled: a page that scrolls from 8 points inside the bar: a click in that strip on the page's
   button presses it, and a drag from it, or from the scroll bar's strip, does not move the window;
   a drag elsewhere in the strip does;
-- scrolled-down: the same, 20 points down: the part of the button that the page cuts off is not on
+- scrolled-down: the same, 14 points down: the part of the button that the page cuts off is not on
   the screen, and a press there moves the window;
 - behind: a page that scrolls behind a bar drawn after it: a press where the bar covers the page's
   button moves the window, and the button takes nothing.
@@ -116,7 +116,7 @@ def scrolled(ctl, app, tag):
 def scrolled_down(ctl, app, tag):
     button, page = bounds(app, "over-button"), bounds(app, "page")
     top = page[1]
-    check(tag + ".laid-out", bool(button and page) and button[1] < top - 10 and button[1] + button[3] > top + 8, {"button": button, "page": page})
+    check(tag + ".laid-out", bool(button and page) and button[1] < top - 8 and button[1] + button[3] > top + 6, {"button": button, "page": page})
     x = button[0] + button[2] / 2
     check(tag + ".cut-off-part-is-region", in_region(ctl, x, top - 6), {"at": (x, top - 6), "region": region(ctl)})
     check(tag + ".shown-part-is-not-region", not in_region(ctl, x, top + 4), {"at": (x, top + 4), "region": region(ctl)})

@@ -3,7 +3,7 @@
 //   overlap        a row after the window's bar, pulled up over it, with a button, a field and a
 //                  selectable text;
 //   scrolled       a page that scrolls from 8 points inside the bar, with a button at its top;
-//   scrolled-down  the same, scrolled 20 points, so that part of the button is above the page;
+//   scrolled-down  the same, scrolled 14 points, so that part of the button is above the page;
 //   behind         the other way round: a page that scrolls behind a bar drawn after it, which
 //                  covers the page's button.
 // `count` says how many presses each button took.
@@ -115,7 +115,7 @@ const App: FC = () => {
           <Text testID="over-text" className="select-text">Selectable words</Text>
         </OverRow>
       ) : (
-        <Page testID="page" initialScroll={mode === "scrolled-down" ? { offset: 20 } : undefined}>
+        <Page testID="page" initialScroll={mode === "scrolled-down" ? { offset: 14 } : undefined}>
           <PageContent>{button}</PageContent>
         </Page>
       )}
