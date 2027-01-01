@@ -14,7 +14,7 @@ them (inspect `menuitem`), and what the window publishes (`commands`).
 - `.after.*`: closed, the key and the item run again;
 - `.panel`: keys go to the same panel after a dialog as before it;
 - `.returns`: the focus goes back to the command button that opened the dialog;
-- `.close`: with no dialog, Close Window's key closes the window;
+- `.close`: with no dialog, Close Window's key closes the window, and with it the app;
 - `.quit.*`: Command-Q with a dialog open runs the app's own Quit, or quits.
 
 Linux, in the headless session. Exit status: the number of failures."""
