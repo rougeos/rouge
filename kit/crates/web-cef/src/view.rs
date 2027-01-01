@@ -227,6 +227,15 @@ impl CefView {
         MouseEvent { x: x.round() as i32, y: y.round() as i32, modifiers: keys::flags(mods) | *self.buttons.lock().unwrap() }
     }
 
+    /// The pointer is on the page no more: its shape is not kept, or it would show for a moment where the
+    /// pointer comes back, over something else. The engine says it again when the pointer does. With a
+    /// button held the shape is the drag's and stays.
+    fn forget_cursor(&self) {
+        if *self.buttons.lock().unwrap() == 0 {
+            self.surface.cursor(ks::Cursor::Default);
+        }
+    }
+
     fn present(&self, layer: Layer, info: &AcceleratedPaintInfo) {
         let (w, h) = (info.extra.coded_size.width.max(0) as u32, info.extra.coded_size.height.max(0) as u32);
         #[cfg(target_os = "macos")]
@@ -714,6 +723,7 @@ impl CefView {
             Input::PointerLeave => {
                 let e = self.mouse(-1.0, -1.0, ks::Mods::default());
                 self.with_host(|h| h.send_mouse_move_event(Some(&e), 1));
+                self.forget_cursor();
             }
             Input::Button { x, y, button, down, clicks, mods } => {
                 let (t, flag) = match button {
@@ -727,6 +737,11 @@ impl CefView {
                     if down { *b |= flag } else { *b &= !flag }
                 }
                 self.with_host(|h| h.send_mouse_click_event(Some(&e), t, (!down) as i32, clicks as i32));
+                // Let go beside the page: the pointer left it while the button was held.
+                let size = *self.size.lock().unwrap();
+                if !down && (x < 0.0 || y < 0.0 || x >= size.width || y >= size.height) {
+                    self.forget_cursor();
+                }
             }
             Input::Wheel { x, y, dx, dy, precise, phase, mods } => {
                 let ph = |p: ks::WheelPhase| match p {

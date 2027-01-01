@@ -92,7 +92,11 @@ they type) and focus, and hands them to the producer through `SurfaceClient::inp
 drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
-cursor is shown over the element.
+cursor is shown over the element, as our own cursor of that kind: the engine says which kind, and
+its picture is never taken (`view.rs`, `fn cursor`; the names that share one of ours are in
+`desktop/compositor/docs/cursors.md`). A page's own picture (`cursor: url(…)`) shows our arrow for
+now. `packages/web/test/web_cursors.py` checks every CSS value over a real page
+(`packages/web/test/web_cursors.sh`, in a hosted job).
 
 **Quit is the window's.** While the window's Quit command can run, its chord (Control+Q, or Command+Q with the
 command key at the logo key, or what the app's table gives it) goes to the window's commands and not to the page:

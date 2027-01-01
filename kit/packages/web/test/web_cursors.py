@@ -58,7 +58,7 @@ def picture_url():
 # The other boxes: (id, what is in it, its style, our cursor there, whether the picture is looked at).
 OTHERS = (
     ("auto-text", "words words words words words words words words", "", "text", False),
-    ("auto-link", "<a href='#x' style='display:block;width:112px;height:68px'></a>", "", "pointer", True),
+    ("auto-link", "<a href='#x' style='display:block;width:88px;height:68px'></a>", "", "pointer", True),
     ("auto-field", "<input style='display:block;width:100%;height:68px;border:0;padding:0;outline:0;background:#3355aa'>", "", "text", True),
     # A picture that cannot be loaded: the page's next choice, as CSS says.
     ("url-missing", "", "cursor:url(/nothing.png), pointer", "pointer", True),
@@ -75,8 +75,8 @@ def page():
     ids = [b[0] for b in BOXES] + [t[0] for t in TURNING]
     for n, name in enumerate(ids):
         body, style = next(((b[1], b[2]) for b in BOXES if b[0] == name), ("", ""))
-        cells.append(f"<div id='{name}' style='position:absolute;left:{n % 6 * 120 + 4}px;top:{n // 6 * 76 + 4}px;"
-                     f"width:112px;height:68px;overflow:hidden;background:{GROUND};color:#fff;{style}'>{body}</div>")
+        cells.append(f"<div id='{name}' style='position:absolute;left:{n % 8 * 90 + 1}px;top:{n // 8 * 76 + 4}px;"
+                     f"width:88px;height:68px;overflow:hidden;background:{GROUND};color:#fff;{style}'>{body}</div>")
     turning = "".join(f"turn('{i}', '{a}', '{b}');" for i, a, b in TURNING)
     return f"""<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;overflow:hidden;background:{GROUND};font:14px sans-serif">
 {''.join(cells)}<script>
@@ -157,9 +157,9 @@ class Run:
     def box(self, name):
         """The middle of a box of the page, on the screen; `blank` is the page beside its boxes."""
         if name == "blank":
-            return (self.page[0] + 719, self.page[1] + 559)
+            return (self.page[0] + 360, self.page[1] + 510)
         n = self.ids.index(name)
-        return (self.page[0] + n % 6 * 120 + 60, self.page[1] + n // 6 * 76 + 38)
+        return (self.page[0] + n % 8 * 90 + 45, self.page[1] + n // 8 * 76 + 38)
 
     def native(self, id):
         x, y, w, h = find(self.app.tree(), id)["bounds"]
@@ -184,6 +184,22 @@ class Run:
                 return got == want, seen
             time.sleep(0.02)
 
+    def watch(self, point, seconds=0.8):
+        """The pointer moved to `point` and left there: every shape shown for `seconds`, in order."""
+        seen = []
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            got = self.move(point)
+            if not seen or seen[-1] != got:
+                seen.append(got)
+            time.sleep(0.01)
+        return seen
+
+    def button(self, point, state):
+        answer = ask(self.ctl, {"cmd": "test_button", "x": point[0], "y": point[1], "state": state, "still": True})
+        if not answer.get("ok"):
+            raise RuntimeError(f"the compositor refused a button: {answer}")
+
     def pixels(self, point):
         return Screen(self.ctl), math.floor(point[0] * self.scale + 0.5), math.floor(point[1] * self.scale + 0.5)
 
@@ -194,7 +210,7 @@ class Run:
 
         def look():
             screen, px, py = self.pixels(point)
-            ground = screen.at(px - 44 * self.scale, py)
+            ground = screen.at(px - 30 * self.scale, py)
             if kind is None:
                 seen.append(screen.untouched(px, py, self.scale, ground))
             else:
@@ -207,7 +223,7 @@ class Run:
     def kind_at(self, point, kinds):
         """Which of `kinds` the screen has at `point` now, without moving the pointer."""
         screen, px, py = self.pixels(point)
-        ground = screen.at(px - 44 * self.scale, py)
+        ground = screen.at(px - 30 * self.scale, py)
         for kind in kinds:
             if kind is None:
                 if screen.untouched(px, py, self.scale, ground) == 0:
@@ -239,39 +255,45 @@ def cases(run):
 
 
 def crossings(run):
-    """From the page to the window and back: what is shown goes straight to what is under the pointer."""
+    """From the page to the window and back: what is shown goes straight to what is under the pointer.
+    For the moment it takes the page to answer a motion, what was there before may stay, or the arrow;
+    any other shape on the way is an old one of the page's coming back."""
     at = f"{run.scale}x"
     steps = (
-        # (name, where to, our cursor there)
-        ("start", ("box", "wait"), "wait"),
-        ("to-window-plain", ("native", "n-plain"), "default"),
-        ("back-to-blank", ("box", "blank"), "default"),
-        ("page", ("box", "grabbing"), "grabbing"),
-        ("to-window-text", ("native", "n-text"), "text"),
-        ("back-to-another", ("box", "cell"), "cell"),
-        ("to-window-grab", ("native", "n-grab"), "grab"),
-        ("back-to-the-same", ("box", "cell"), "cell"),
-        ("outside-the-window", ("outside", None), "default"),
-        ("in-again-to-blank", ("box", "blank"), "default"),
-        ("page-again", ("box", "none"), None),
-        ("from-hidden-to-window", ("native", "n-plain"), "default"),
-        ("back-to-hidden", ("box", "none"), None),
-        ("from-hidden-to-page", ("box", "crosshair"), "crosshair"),
+        # (name, where to, our cursor there, the button)
+        ("start", ("box", "wait"), "wait", None),
+        ("to-window-plain", ("native", "n-plain"), "default", None),
+        ("back-to-blank", ("box", "blank"), "default", None),
+        ("page", ("box", "grabbing"), "grabbing", None),
+        ("to-window-text", ("native", "n-text"), "text", None),
+        ("back-to-another", ("box", "cell"), "cell", None),
+        ("to-window-grab", ("native", "n-grab"), "grab", None),
+        ("back-to-the-same", ("box", "cell"), "cell", None),
+        ("outside-the-window", ("outside", None), "default", None),
+        ("in-again-to-blank", ("box", "blank"), "default", None),
+        ("page-again", ("box", "none"), None, None),
+        ("from-hidden-to-window", ("native", "n-plain"), "default", None),
+        ("back-to-hidden", ("box", "none"), None, None),
+        ("from-hidden-to-page", ("box", "crosshair"), "crosshair", None),
+        # A button held from the page: its shape stays beside it, until the button lets go there.
+        ("held-on-the-page", ("box", "grab"), "grab", "press"),
+        ("held-beside-the-page", ("native", "n-plain"), "grab", None),
+        ("let-go-beside-the-page", ("native", "n-plain"), "default", "release"),
+        ("back-after-letting-go", ("box", "cell"), "cell", None),
     )
-    last = None
-    for name, (kind, which), want in steps:
+    last = "default"
+    for name, (kind, which), want, button in steps:
         point = run.box(which) if kind == "box" else run.native(which) if kind == "native" else (run.window["x"] + run.window["width"] + 40, 40)
-        first = run.move(point)
-        ok, seen = run.to(point, want)
-        seen = [first] + [s for s in seen if s != first]
-        time.sleep(0.4)
-        stays = run.move(point)
+        if button == "release":
+            run.button(point, button)
+        seen = run.watch(point)
+        if button == "press":
+            run.button(point, button)
+            seen += run.watch(point, 0.3)
         drawn, off = run.shows(want, point) if kind != "outside" else (True, None)
-        # Of the shapes on the way, the one that was there before may show for the moment it takes to
-        # answer a motion; any other is an old one coming back.
-        old = [s for s in seen if s not in (want, last)]
-        check(f"web.cursor.cross.{name}.{at}", ok and stays == want and drawn and not old,
-              {"want": want, "on the way": seen, "stays": stays, "pixels off": off})
+        old = [s for s in seen if s not in (want, last, "default")]
+        check(f"web.cursor.cross.{name}.{at}", seen[-1] == want and drawn and not old,
+              {"want": want, "on the way": seen, "pixels off": off})
         print(f"MEASURE cursor {at} cross {name}: before {last}, on the way {seen}", flush=True)
         last = want
 
