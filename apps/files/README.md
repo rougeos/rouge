@@ -152,6 +152,24 @@ The desktop entry, user unit and manual start all read those defaults.
   cache and transfers continue running.
   Quitting or ending the session keeps the saved rows for open browsers.
 
+### Quit
+
+Files runs without a window, so Quit closes its windows and the process
+stays. Kit tells each window why it closes. After a Quit the rows stay,
+with their folders, views, sizes and places, and Files keeps their order
+from front to back in `quit_windows`, since the desktop forgets an app's
+windows at a Quit. The next opening with no window brings them back:
+
+- The dock or the launcher brings back exactly the kept windows.
+- A folder asked for (the dock's Open Folder, another app) or Show in
+  Files opens in its own window first, with the kept windows beside it.
+- Another app's file dialog opens alone. The windows wait.
+
+A window the person closed, and a temporary window, do not come back.
+A crash and the end of the session follow the rules under Restoring a
+window. `quit_windows` is made at the first Quit and is outside the
+schema version: an older Files ignores it.
+
 ## External disks
 
 The Linux app shares Kit’s disk service across windows. The Files folder stays
