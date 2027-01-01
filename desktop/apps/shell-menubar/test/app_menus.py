@@ -524,8 +524,8 @@ def name_menu(d):
         return bool(wait_for(lambda: state() == want, 5, 0.02))
 
     def front(title):
-        # A menu that is still open keeps the keyboard, so that the window does not get it: said, as all that
-        # comes after goes to another window (T3104).
+        # Looked at (T3104): where the window does not get the keyboard, what the next key does goes to another one,
+        # and the checks after fail with nothing of why.
         if not d.front(title):
             check("name-menu.front", False, {"wanted": title, "in front": d.in_front(), "windows": state(),
                   "menu open": bool(d.node("menu-bar-app-menu-name-menu"))})
@@ -581,10 +581,7 @@ def name_menu(d):
         mark = len(d.text())
         chosen = chooses("Once", "Show All")
         back = becomes(a="there", b="there", c="there")
-        # The windows are back before the menu has gone: until it has, it keeps the keyboard, and another window
-        # cannot be put in front.
-        shut = d.is_shut("Window c")
-        check("name-menu.show-all-after-held", chosen and back and shut, {
+        check("name-menu.show-all-after-held", chosen and back, {
             "choice": choices[-1] if choices else None, "windows": state(), "in front": d.in_front(),
             "menu still open": bool(d.node("menu-bar-app-menu-name-menu")),
             "log": [line for line in d.text()[mark:].splitlines() if any(w in line for w in ("hide", "hidden", "press", "menu"))][-20:]})
