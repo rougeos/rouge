@@ -38,7 +38,7 @@ one by one.
 | c | Files: Trash and Undo, windows after Quit, Open Folder from the dock | 100 s |
 | d | Notes takes typing; Software installs, opens and removes Pixelorama | 90 s |
 | e | Settings against the system: battery, Wi-Fi, Bluetooth, sound outputs, environments, Back | 90 s |
-| h | Preview (PNG, JPEG, a PDF of three pages, damaged files, two windows); Cosmos; ten quick picks in Task Manager; Developer Mode off under an open shell, and on again | TIME |
+| h | Preview (PNG, JPEG, a PDF of three pages, damaged files, two windows); Cosmos; ten quick picks in Task Manager; Developer Mode off under an open shell, and on again | 5 min, the download included |
 | clean | takes away what the parts made and lists what is left | 5 s |
 | account-close | signs the account out and wipes it | 5 s |
 
