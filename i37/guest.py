@@ -1,6 +1,8 @@
 """Guest side of the installed Files check of TEST image 37 (T2885, T2769, T2760).
 Runs as root inside a disposable test VM. Copied beside first-question-guest.py (as g38.py)
 and guest_lib.py. Every answer is one JSON line."""
+import base64
+import gzip
 import hashlib
 import json
 import os
@@ -171,7 +173,8 @@ def main():
         out = {"rc": r.returncode, "out": (r.stdout + r.stderr)[-6000:]}
     else:
         sys.exit(__doc__)
-    print("@@" + json.dumps(out))
+    packed = base64.b64encode(gzip.compress(json.dumps(out).encode())).decode()
+    print("\n".join(["@@<"] + [packed[i:i + 120] for i in range(0, len(packed), 120)] + [">@@"]))
 
 
 main()

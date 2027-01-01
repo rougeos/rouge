@@ -1,6 +1,8 @@
 """Host side: a person's keyboard and pointer on the test VM (QMP), and what the guest shows.
 A backend gives `guest(*words) -> stdout` and `qsock` (the path of the QMP socket)."""
+import base64
 import contextlib
+import gzip
 import json
 import shlex
 import socket
@@ -18,9 +20,10 @@ class Desk:
     # -- the guest
     def call(self, *words, timeout=240):
         text = self.guest(f"python3 -I {self.base}/probe.py " + " ".join(shlex.quote(w) for w in words), timeout)
-        for line in reversed(text.splitlines()):
-            if line.startswith("@@"):
-                return json.loads(line[2:])
+        lines = [l.strip() for l in text.replace("\r", "").splitlines()]
+        if "@@<" in lines and ">@@" in lines:
+            body = lines[lines.index("@@<") + 1:lines.index(">@@")]
+            return json.loads(gzip.decompress(base64.b64decode("".join(body))))
         raise RuntimeError(f"no answer to {words[:1]}: {text[-1500:]}")
 
     def ui(self):
