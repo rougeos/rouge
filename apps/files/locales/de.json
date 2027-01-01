@@ -90,8 +90,8 @@
     "10kqOpJT": {
       "source": "Read Only",
       "where": [
-        "src/dialogTable.tsx:69",
-        "src/dialogTable.tsx:70"
+        "src/dialogTable.tsx:70",
+        "src/dialogTable.tsx:71"
       ],
       "state": "draft",
       "translation": "Schreibgeschützt"
@@ -893,7 +893,7 @@
       "source": "“{$name}” is still in Trash.",
       "where": [
         "src/filesBrowser.tsx:113",
-        "src/removalDialog.tsx:61"
+        "src/removalDialog.tsx:66"
       ],
       "state": "draft",
       "translation": "„{$name}“ liegt noch im Papierkorb."
@@ -1155,7 +1155,7 @@
       "source": "Trash Unavailable",
       "where": [
         "src/filesBrowser.tsx:745",
-        "src/removalDialog.tsx:163",
+        "src/removalDialog.tsx:135",
         "src/trashDialog.tsx:64",
         "src/trashTable.tsx:114"
       ],
@@ -1823,13 +1823,13 @@
       "state": "draft",
       "translation": "Ein Teil davon liegt auf einem anderen Laufwerk."
     },
-    "qx7VVx2w": {
-      "source": "Files couldn’t delete it. Check Trash and try again.",
+    "4MLgd8k2": {
+      "source": "Check Trash and try again.",
       "where": [
         "src/removalDialog.tsx:21"
       ],
       "state": "draft",
-      "translation": "Dateien konnte es nicht löschen. Prüfe den Papierkorb und versuche es erneut."
+      "translation": "Prüfe den Papierkorb und versuche es erneut."
     },
     "WakjrXtk": {
       "source": "{$text} {$next}",
@@ -1853,140 +1853,82 @@
         "src/removalDialog.tsx:37"
       ],
       "state": "draft",
-      "translation": "Gelöscht am: {$date}."
+      "translation": "Im Papierkorb seit: {$date}."
     },
-    "lHH7asfX": {
-      "source": "Deleted {$done} of {$total} items.",
+    "5_ybNt42": {
+      "source": "Files couldn’t delete everything.",
       "where": [
-        "src/removalDialog.tsx:49"
+        "src/removalDialog.tsx:47"
       ],
       "state": "draft",
-      "translation": "{$done} von {$total} Objekten gelöscht."
+      "translation": "Dateien konnte nicht alles löschen."
     },
-    "4OdG377y": {
-      "source": "Nothing was deleted.",
+    "__vV9SJH": {
+      "source": "Some items may be gone or missing contents.",
       "where": [
-        "src/removalDialog.tsx:52"
+        "src/removalDialog.tsx:47"
       ],
       "state": "draft",
-      "translation": "Es wurde nichts gelöscht."
-    },
-    "D8wNjl9o": {
-      "source": "Files couldn’t confirm whether “{$name}” was deleted.",
-      "where": [
-        "src/removalDialog.tsx:57"
-      ],
-      "state": "draft",
-      "translation": "Dateien konnte nicht bestätigen, ob „{$name}“ gelöscht wurde."
-    },
-    "6IUkO32v": {
-      "source": "“{$name}” was not deleted.",
-      "where": [
-        "src/removalDialog.tsx:59"
-      ],
-      "state": "draft",
-      "translation": "„{$name}“ wurde nicht gelöscht."
-    },
-    "xdcWEQz8": {
-      "source": "Some of its contents may already be deleted.",
-      "where": [
-        "src/removalDialog.tsx:63"
-      ],
-      "state": "draft",
-      "translation": "Ein Teil des Inhalts ist möglicherweise schon gelöscht."
-    },
-    "0cgJUBDK": {
-      "source": {
-        "match": [
-          "there"
-        ],
-        "one": "{$there} other item is still in Trash.",
-        "other": "{$there} other items are still in Trash."
-      },
-      "where": [
-        "src/removalDialog.tsx:73"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "there"
-        ],
-        "one": "{$there} weiteres Objekt liegt noch im Papierkorb.",
-        "other": "{$there} weitere Objekte liegen noch im Papierkorb."
-      }
-    },
-    "kpA01eQk": {
-      "source": {
-        "match": [
-          "kept"
-        ],
-        "one": "{$kept} other item was not deleted.",
-        "other": "{$kept} other items were not deleted."
-      },
-      "where": [
-        "src/removalDialog.tsx:76"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "kept"
-        ],
-        "one": "{$kept} weiteres Objekt wurde nicht gelöscht.",
-        "other": "{$kept} weitere Objekte wurden nicht gelöscht."
-      }
-    },
-    "LOv3twR0": {
-      "source": {
-        "match": [
-          "unsure"
-        ],
-        "one": "It is not known whether {$unsure} other item was deleted.",
-        "other": "It is not known whether {$unsure} other items were deleted."
-      },
-      "where": [
-        "src/removalDialog.tsx:79"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "unsure"
-        ],
-        "one": "Ob {$unsure} weiteres Objekt gelöscht wurde, ist nicht bekannt.",
-        "other": "Ob {$unsure} weitere Objekte gelöscht wurden, ist nicht bekannt."
-      }
-    },
-    "rhBwfbJW": {
-      "source": {
-        "match": [
-          "partly"
-        ],
-        "one": "Some contents of {$partly} other item may already be deleted.",
-        "other": "Some contents of {$partly} other items may already be deleted."
-      },
-      "where": [
-        "src/removalDialog.tsx:84"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "partly"
-        ],
-        "one": "Bei {$partly} weiterem Objekt ist möglicherweise schon ein Teil des Inhalts gelöscht.",
-        "other": "Bei {$partly} weiteren Objekten ist möglicherweise schon ein Teil des Inhalts gelöscht."
-      }
+      "translation": "Manche Objekte sind vielleicht weg oder unvollständig."
     },
     "RcmN-wOl": {
       "source": "Check Trash.",
       "where": [
-        "src/removalDialog.tsx:91"
+        "src/removalDialog.tsx:48",
+        "src/removalDialog.tsx:57",
+        "src/removalDialog.tsx:63"
       ],
       "state": "draft",
       "translation": "Prüfe den Papierkorb."
     },
+    "7bvE-JlH": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Files didn’t delete {$count} item.",
+        "other": "Files didn’t delete {$count} items."
+      },
+      "where": [
+        "src/removalDialog.tsx:56"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Dateien hat {$count} Objekt nicht gelöscht.",
+        "other": "Dateien hat {$count} Objekte nicht gelöscht."
+      }
+    },
+    "D8wNjl9o": {
+      "source": "Files couldn’t confirm whether “{$name}” was deleted.",
+      "where": [
+        "src/removalDialog.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Dateien konnte nicht bestätigen, ob „{$name}“ gelöscht wurde."
+    },
+    "ctQHSvQd": {
+      "source": "Files didn’t delete “{$name}”.",
+      "where": [
+        "src/removalDialog.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "Dateien hat „{$name}“ nicht gelöscht."
+    },
+    "xdcWEQz8": {
+      "source": "Some of its contents may already be deleted.",
+      "where": [
+        "src/removalDialog.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Ein Teil des Inhalts ist möglicherweise schon gelöscht."
+    },
     "wgPc-Zn6": {
       "source": "“{$name}” was no longer in Trash.",
       "where": [
-        "src/removalDialog.tsx:96"
+        "src/removalDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "„{$name}“ war nicht mehr im Papierkorb."
@@ -1994,7 +1936,7 @@
     "6QXTBeM_": {
       "source": "Files didn’t delete it.",
       "where": [
-        "src/removalDialog.tsx:96"
+        "src/removalDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "Dateien hat es nicht gelöscht."
@@ -2008,7 +1950,7 @@
         "other": "{$count} items were no longer in Trash."
       },
       "where": [
-        "src/removalDialog.tsx:101"
+        "src/removalDialog.tsx:75"
       ],
       "state": "draft",
       "translation": {
@@ -2022,7 +1964,7 @@
     "bxSRLVQu": {
       "source": "Files didn’t delete them.",
       "where": [
-        "src/removalDialog.tsx:102"
+        "src/removalDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "Dateien hat sie nicht gelöscht."
@@ -2030,7 +1972,7 @@
     "nyzCq0Ys": {
       "source": "The first is “{$name}”.",
       "where": [
-        "src/removalDialog.tsx:102"
+        "src/removalDialog.tsx:77"
       ],
       "state": "draft",
       "translation": "Das erste ist „{$name}“."
@@ -2038,7 +1980,7 @@
     "9-m25_0g": {
       "source": "Empty Trash?",
       "where": [
-        "src/removalDialog.tsx:135"
+        "src/removalDialog.tsx:107"
       ],
       "state": "draft",
       "translation": "Papierkorb leeren?"
@@ -2052,7 +1994,7 @@
         "other": "All {$count} items in Trash will be permanently deleted, including everything in each folder when deletion starts. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:136"
+        "src/removalDialog.tsx:108"
       ],
       "state": "draft",
       "translation": {
@@ -2072,7 +2014,7 @@
         "other": "All {$count} items in Trash will be permanently deleted. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:139"
+        "src/removalDialog.tsx:111"
       ],
       "state": "draft",
       "translation": {
@@ -2086,7 +2028,7 @@
     "cHYx4EKX": {
       "source": "Empty Trash",
       "where": [
-        "src/removalDialog.tsx:143"
+        "src/removalDialog.tsx:115"
       ],
       "state": "draft",
       "translation": "Papierkorb leeren"
@@ -2094,7 +2036,7 @@
     "tlCUdTkG": {
       "source": "Delete Immediately?",
       "where": [
-        "src/removalDialog.tsx:151"
+        "src/removalDialog.tsx:123"
       ],
       "state": "draft",
       "translation": "Sofort löschen?"
@@ -2102,7 +2044,7 @@
     "y9XNQqEu": {
       "source": "The folder “{$name}” will be permanently deleted, including everything in it when deletion starts.",
       "where": [
-        "src/removalDialog.tsx:153"
+        "src/removalDialog.tsx:125"
       ],
       "state": "draft",
       "translation": "Der Ordner „{$name}“ wird endgültig gelöscht, mit allem, was beim Start des Löschens darin ist."
@@ -2110,7 +2052,7 @@
     "arQcDKhp": {
       "source": "“{$name}” will be permanently deleted.",
       "where": [
-        "src/removalDialog.tsx:154"
+        "src/removalDialog.tsx:126"
       ],
       "state": "draft",
       "translation": "„{$name}“ wird endgültig gelöscht."
@@ -2118,7 +2060,7 @@
     "ty19s6R4": {
       "source": "You can’t undo this.",
       "where": [
-        "src/removalDialog.tsx:154"
+        "src/removalDialog.tsx:126"
       ],
       "state": "draft",
       "translation": "Das kann nicht widerrufen werden."
@@ -2126,7 +2068,7 @@
     "ibndNM3C": {
       "source": "Delete Immediately",
       "where": [
-        "src/removalDialog.tsx:155"
+        "src/removalDialog.tsx:127"
       ],
       "state": "draft",
       "translation": "Sofort löschen"
@@ -2134,7 +2076,7 @@
     "gCeeYJYR": {
       "source": "Couldn’t Delete",
       "where": [
-        "src/removalDialog.tsx:163"
+        "src/removalDialog.tsx:135"
       ],
       "state": "draft",
       "translation": "Löschen nicht möglich"
@@ -2935,7 +2877,7 @@
         "src/trashTable.tsx:24"
       ],
       "state": "draft",
-      "translation": "Gelöscht am"
+      "translation": "Im Papierkorb seit"
     },
     "ZkDTp2B2": {
       "source": "Trash Actions",

@@ -177,6 +177,11 @@ export interface TrashRemoval {
   readonly left: readonly { readonly item: ConfirmedTrash; readonly reason: RemovalReason; readonly isPartly: boolean }[];
 }
 
+// One name's one item: two names of one file share an identity.
+function deletedKey(key: string, item: Uint8Array) {
+  return `${key}\0${Buffer.from(item).toString("hex")}`;
+}
+
 function removalReason(code: string): RemovalReason {
   return code === "EACCES" || code === "EPERM" || code === "EROFS" ? "denied" : "failed";
 }
@@ -841,7 +846,7 @@ export class FolderCache extends FolderListings {
 
   // Moves to Trash, Put Back and removal from Trash take turns, across every window.
   private trashTail: Promise<unknown> = Promise.resolve();
-  // The items this session has removed for good, by identity.
+  // The items this session has removed for good, each by name and identity.
   private readonly deletedItems = new Set<string>();
   private removals = 0;
   private readonly removalListeners = new Set<() => void>();
@@ -1912,12 +1917,12 @@ export class FolderCache extends FolderListings {
             switch (result.kind) {
               case "removed":
                 removed.push(item);
-                this.deletedItems.add(Buffer.from(item.proof.item).toString("hex"));
+                this.deletedItems.add(deletedKey(item.key, item.proof.item));
                 break;
               // Removed by this session's other window: deleted, as confirmed. Anything else is another's
               // doing, a Put Back or a removal, and is said.
               case "missing":
-                (this.deletedItems.has(Buffer.from(item.proof.item).toString("hex")) ? removed : gone).push(item);
+                (this.deletedItems.has(deletedKey(item.key, item.proof.item)) ? removed : gone).push(item);
                 break;
               case "changed": keep("changed"); break;
               case "stopped": keep("stopped", result.removed > 0); break;

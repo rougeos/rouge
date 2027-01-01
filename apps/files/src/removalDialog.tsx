@@ -18,7 +18,7 @@ function reasonText(reason: TrashRemoval["left"][number]["reason"]): Text {
     case "denied": return t`You don’t have permission to make this change.`;
     case "otherDisk": return t`Part of it is on another disk.`;
     case "noTrash": return t`Files can’t access Trash for this account. Try signing out and back in.`;
-    case "failed": case "unknown": case "stopped": return t`Files couldn’t delete it. Check Trash and try again.`;
+    case "failed": case "unknown": case "stopped": return t`Check Trash and try again.`;
   }
 }
 
@@ -37,72 +37,44 @@ function told(text: Text, { twin }: ConfirmedTrash): Text {
   return twin.show === "folder" ? from : followed(from, t`Date trashed: ${date}.`);
 }
 
-// What became of each item. Nothing is said of one item that is true only of another: "still in
-// Trash" only where that is known, and a reason only beside the item it belongs to.
-function problemText({ removed, gone, left }: TrashRemoval): Text {
-  const parts: Text[] = [];
-  const done = removed.length;
-  const total = done + gone.length + left.length;
-  // The one named: one with no answer comes first, as it is the one to look for.
-  const lead = left.find(entry => entry.reason === "unknown") ?? left[0];
-  if (done) {
-    parts.push(t`Deleted ${done} of ${total} items.`);
-  } else if (!gone.length && lead && !["unknown", "changed", "noTrash"].includes(lead.reason)
-    && !left.some(entry => entry.isPartly || entry.reason === "unknown")) {
-    parts.push(t`Nothing was deleted.`);
-  }
-  if (lead) {
-    const { item: { name }, reason, isPartly } = lead;
-    if (reason === "unknown") {
-      parts.push(told(t`Files couldn’t confirm whether “${name}” was deleted.`, lead.item));
-    } else if (reason === "changed" || reason === "noTrash") {
-      parts.push(told(t`“${name}” was not deleted.`, lead.item), reasonText(reason));
-    } else {
-      parts.push(told(t`“${name}” is still in Trash.`, lead.item));
-      if (isPartly) {
-        parts.push(t`Some of its contents may already be deleted.`);
-      }
-      parts.push(reasonText(reason));
+// What is said of what stayed, short. Of several: no names and no counts by reason. "Still in Trash"
+// is said only of an item that Kit answered for.
+function problemText({ gone, left }: TrashRemoval): Text {
+  const [first] = left;
+  if (left.length > 1) {
+    if (left.some(entry => entry.isPartly || entry.reason === "unknown")) {
+      return followed(
+        followed(t`Files couldn’t delete everything.`, t`Some items may be gone or missing contents.`),
+        t`Check Trash.`,
+      );
     }
-    const rest = left.filter(entry => entry !== lead);
-    const there = rest.filter(entry => !["unknown", "changed", "noTrash"].includes(entry.reason)).length;
-    const kept = rest.filter(entry => entry.reason === "changed" || entry.reason === "noTrash").length;
-    const unsure = rest.filter(entry => entry.reason === "unknown").length;
-    const partly = rest.filter(entry => entry.isPartly).length;
-    if (there) {
-      parts.push(t`${plural(there, { one: "# other item is still in Trash.", other: "# other items are still in Trash." })}`);
-    }
-    if (kept) {
-      parts.push(t`${plural(kept, { one: "# other item was not deleted.", other: "# other items were not deleted." })}`);
-    }
-    if (unsure) {
-      parts.push(t`${plural(unsure, {
-        one: "It is not known whether # other item was deleted.", other: "It is not known whether # other items were deleted.",
-      })}`);
-    }
-    if (partly) {
-      parts.push(t`${plural(partly, {
-        one: "Some contents of # other item may already be deleted.",
-        other: "Some contents of # other items may already be deleted.",
-      })}`);
-    }
-    // The reasons that already say so are left to say it.
-    if ((rest.length || reason === "unknown") && !["changed", "failed", "stopped"].includes(reason)) {
-      parts.push(t`Check Trash.`);
-    }
-  }
-  if (gone.length === 1) {
-    const { name } = gone[0];
-    parts.push(told(t`“${name}” was no longer in Trash.`, gone[0]), t`Files didn’t delete it.`);
-  } else if (gone.length) {
-    const { name } = gone[0];
-    const count = gone.length;
-    parts.push(
-      t`${plural(count, { one: "# item was no longer in Trash.", other: "# items were no longer in Trash." })}`,
-      t`Files didn’t delete them.`, told(t`The first is “${name}”.`, gone[0]),
+    const count = left.length;
+    // A reason that holds for all of them and reads so is said; else where to look.
+    const shared = (first.reason === "denied" || first.reason === "noTrash")
+      && left.every(entry => entry.reason === first.reason);
+    return followed(
+      t`${plural(count, { one: "Files didn’t delete # item.", other: "Files didn’t delete # items." })}`,
+      shared ? reasonText(first.reason) : t`Check Trash.`,
     );
   }
-  return parts.reduce(followed);
+  if (first) {
+    const { item: { name }, reason, isPartly } = first;
+    if (reason === "unknown") {
+      return followed(told(t`Files couldn’t confirm whether “${name}” was deleted.`, first.item), t`Check Trash.`);
+    }
+    const isThere = isPartly || reason === "denied" || reason === "kept" || reason === "otherDisk";
+    const said = told(isThere ? t`“${name}” is still in Trash.` : t`Files didn’t delete “${name}”.`, first.item);
+    return followed(isPartly ? followed(said, t`Some of its contents may already be deleted.`) : said, reasonText(reason));
+  }
+  const { name } = gone[0];
+  if (gone.length === 1) {
+    return followed(told(t`“${name}” was no longer in Trash.`, gone[0]), t`Files didn’t delete it.`);
+  }
+  const count = gone.length;
+  return followed(followed(
+    t`${plural(count, { one: "# item was no longer in Trash.", other: "# items were no longer in Trash." })}`,
+    t`Files didn’t delete them.`,
+  ), told(t`The first is “${name}”.`, gone[0]));
 }
 
 //

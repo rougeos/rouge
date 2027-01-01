@@ -90,8 +90,8 @@
     "10kqOpJT": {
       "source": "Read Only",
       "where": [
-        "src/dialogTable.tsx:69",
-        "src/dialogTable.tsx:70"
+        "src/dialogTable.tsx:70",
+        "src/dialogTable.tsx:71"
       ],
       "state": "draft",
       "translation": "읽기 전용"
@@ -888,7 +888,7 @@
       "source": "“{$name}” is still in Trash.",
       "where": [
         "src/filesBrowser.tsx:113",
-        "src/removalDialog.tsx:61"
+        "src/removalDialog.tsx:66"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 항목은 아직 휴지통에 있습니다."
@@ -1149,7 +1149,7 @@
       "source": "Trash Unavailable",
       "where": [
         "src/filesBrowser.tsx:745",
-        "src/removalDialog.tsx:163",
+        "src/removalDialog.tsx:135",
         "src/trashDialog.tsx:64",
         "src/trashTable.tsx:114"
       ],
@@ -1817,13 +1817,13 @@
       "state": "draft",
       "translation": "일부 내용이 다른 디스크에 있습니다."
     },
-    "qx7VVx2w": {
-      "source": "Files couldn’t delete it. Check Trash and try again.",
+    "4MLgd8k2": {
+      "source": "Check Trash and try again.",
       "where": [
         "src/removalDialog.tsx:21"
       ],
       "state": "draft",
-      "translation": "파일 앱에서 삭제하지 못했습니다. 휴지통을 확인한 다음 다시 시도하세요."
+      "translation": "휴지통을 확인한 다음 다시 시도하세요."
     },
     "WakjrXtk": {
       "source": "{$text} {$next}",
@@ -1849,134 +1849,79 @@
       "state": "draft",
       "translation": "버린 날짜: {$date}."
     },
-    "lHH7asfX": {
-      "source": "Deleted {$done} of {$total} items.",
+    "5_ybNt42": {
+      "source": "Files couldn’t delete everything.",
       "where": [
-        "src/removalDialog.tsx:49"
+        "src/removalDialog.tsx:47"
       ],
       "state": "draft",
-      "translation": "{$total}개 항목 중 {$done}개를 삭제했습니다."
+      "translation": "파일 앱에서 모두 삭제하지 못했습니다."
     },
-    "4OdG377y": {
-      "source": "Nothing was deleted.",
+    "__vV9SJH": {
+      "source": "Some items may be gone or missing contents.",
       "where": [
-        "src/removalDialog.tsx:52"
+        "src/removalDialog.tsx:47"
       ],
       "state": "draft",
-      "translation": "삭제한 항목이 없습니다."
-    },
-    "D8wNjl9o": {
-      "source": "Files couldn’t confirm whether “{$name}” was deleted.",
-      "where": [
-        "src/removalDialog.tsx:57"
-      ],
-      "state": "draft",
-      "translation": "파일 앱에서 ‘{$name}’ 항목이 삭제되었는지 확인하지 못했습니다."
-    },
-    "6IUkO32v": {
-      "source": "“{$name}” was not deleted.",
-      "where": [
-        "src/removalDialog.tsx:59"
-      ],
-      "state": "draft",
-      "translation": "‘{$name}’ 항목은 삭제되지 않았습니다."
-    },
-    "xdcWEQz8": {
-      "source": "Some of its contents may already be deleted.",
-      "where": [
-        "src/removalDialog.tsx:63"
-      ],
-      "state": "draft",
-      "translation": "내용 일부가 이미 삭제되었을 수 있습니다."
-    },
-    "0cgJUBDK": {
-      "source": {
-        "match": [
-          "there"
-        ],
-        "one": "{$there} other item is still in Trash.",
-        "other": "{$there} other items are still in Trash."
-      },
-      "where": [
-        "src/removalDialog.tsx:73"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "there"
-        ],
-        "other": "다른 항목 {$there}개가 아직 휴지통에 있습니다."
-      }
-    },
-    "kpA01eQk": {
-      "source": {
-        "match": [
-          "kept"
-        ],
-        "one": "{$kept} other item was not deleted.",
-        "other": "{$kept} other items were not deleted."
-      },
-      "where": [
-        "src/removalDialog.tsx:76"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "kept"
-        ],
-        "other": "다른 항목 {$kept}개는 삭제되지 않았습니다."
-      }
-    },
-    "LOv3twR0": {
-      "source": {
-        "match": [
-          "unsure"
-        ],
-        "one": "It is not known whether {$unsure} other item was deleted.",
-        "other": "It is not known whether {$unsure} other items were deleted."
-      },
-      "where": [
-        "src/removalDialog.tsx:79"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "unsure"
-        ],
-        "other": "다른 항목 {$unsure}개는 삭제되었는지 알 수 없습니다."
-      }
-    },
-    "rhBwfbJW": {
-      "source": {
-        "match": [
-          "partly"
-        ],
-        "one": "Some contents of {$partly} other item may already be deleted.",
-        "other": "Some contents of {$partly} other items may already be deleted."
-      },
-      "where": [
-        "src/removalDialog.tsx:84"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "partly"
-        ],
-        "other": "다른 항목 {$partly}개는 내용 일부가 이미 삭제되었을 수 있습니다."
-      }
+      "translation": "일부 항목은 없어졌거나 내용이 빠져 있을 수 있습니다."
     },
     "RcmN-wOl": {
       "source": "Check Trash.",
       "where": [
-        "src/removalDialog.tsx:91"
+        "src/removalDialog.tsx:48",
+        "src/removalDialog.tsx:57",
+        "src/removalDialog.tsx:63"
       ],
       "state": "draft",
       "translation": "휴지통을 확인하세요."
     },
+    "7bvE-JlH": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Files didn’t delete {$count} item.",
+        "other": "Files didn’t delete {$count} items."
+      },
+      "where": [
+        "src/removalDialog.tsx:56"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "파일 앱에서 항목 {$count}개를 삭제하지 않았습니다."
+      }
+    },
+    "D8wNjl9o": {
+      "source": "Files couldn’t confirm whether “{$name}” was deleted.",
+      "where": [
+        "src/removalDialog.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "파일 앱에서 ‘{$name}’ 항목이 삭제되었는지 확인하지 못했습니다."
+    },
+    "ctQHSvQd": {
+      "source": "Files didn’t delete “{$name}”.",
+      "where": [
+        "src/removalDialog.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "파일 앱에서 ‘{$name}’ 항목을 삭제하지 않았습니다."
+    },
+    "xdcWEQz8": {
+      "source": "Some of its contents may already be deleted.",
+      "where": [
+        "src/removalDialog.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "내용 일부가 이미 삭제되었을 수 있습니다."
+    },
     "wgPc-Zn6": {
       "source": "“{$name}” was no longer in Trash.",
       "where": [
-        "src/removalDialog.tsx:96"
+        "src/removalDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 항목은 이미 휴지통에 없었습니다."
@@ -1984,7 +1929,7 @@
     "6QXTBeM_": {
       "source": "Files didn’t delete it.",
       "where": [
-        "src/removalDialog.tsx:96"
+        "src/removalDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "파일 앱에서 삭제한 것이 아닙니다."
@@ -1998,7 +1943,7 @@
         "other": "{$count} items were no longer in Trash."
       },
       "where": [
-        "src/removalDialog.tsx:101"
+        "src/removalDialog.tsx:75"
       ],
       "state": "draft",
       "translation": {
@@ -2011,7 +1956,7 @@
     "bxSRLVQu": {
       "source": "Files didn’t delete them.",
       "where": [
-        "src/removalDialog.tsx:102"
+        "src/removalDialog.tsx:76"
       ],
       "state": "draft",
       "translation": "파일 앱에서 삭제한 것이 아닙니다."
@@ -2019,7 +1964,7 @@
     "nyzCq0Ys": {
       "source": "The first is “{$name}”.",
       "where": [
-        "src/removalDialog.tsx:102"
+        "src/removalDialog.tsx:77"
       ],
       "state": "draft",
       "translation": "첫 번째 항목: ‘{$name}’."
@@ -2027,7 +1972,7 @@
     "9-m25_0g": {
       "source": "Empty Trash?",
       "where": [
-        "src/removalDialog.tsx:135"
+        "src/removalDialog.tsx:107"
       ],
       "state": "draft",
       "translation": "휴지통을 비울까요?"
@@ -2041,7 +1986,7 @@
         "other": "All {$count} items in Trash will be permanently deleted, including everything in each folder when deletion starts. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:136"
+        "src/removalDialog.tsx:108"
       ],
       "state": "draft",
       "translation": {
@@ -2060,7 +2005,7 @@
         "other": "All {$count} items in Trash will be permanently deleted. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:139"
+        "src/removalDialog.tsx:111"
       ],
       "state": "draft",
       "translation": {
@@ -2073,7 +2018,7 @@
     "cHYx4EKX": {
       "source": "Empty Trash",
       "where": [
-        "src/removalDialog.tsx:143"
+        "src/removalDialog.tsx:115"
       ],
       "state": "draft",
       "translation": "휴지통 비우기"
@@ -2081,7 +2026,7 @@
     "tlCUdTkG": {
       "source": "Delete Immediately?",
       "where": [
-        "src/removalDialog.tsx:151"
+        "src/removalDialog.tsx:123"
       ],
       "state": "draft",
       "translation": "즉시 삭제할까요?"
@@ -2089,7 +2034,7 @@
     "y9XNQqEu": {
       "source": "The folder “{$name}” will be permanently deleted, including everything in it when deletion starts.",
       "where": [
-        "src/removalDialog.tsx:153"
+        "src/removalDialog.tsx:125"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 폴더와 삭제를 시작할 때 그 안에 있는 모든 항목이 영구적으로 삭제됩니다."
@@ -2097,7 +2042,7 @@
     "arQcDKhp": {
       "source": "“{$name}” will be permanently deleted.",
       "where": [
-        "src/removalDialog.tsx:154"
+        "src/removalDialog.tsx:126"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 항목이 영구적으로 삭제됩니다."
@@ -2105,7 +2050,7 @@
     "ty19s6R4": {
       "source": "You can’t undo this.",
       "where": [
-        "src/removalDialog.tsx:154"
+        "src/removalDialog.tsx:126"
       ],
       "state": "draft",
       "translation": "이 작업은 실행 취소할 수 없습니다."
@@ -2113,7 +2058,7 @@
     "ibndNM3C": {
       "source": "Delete Immediately",
       "where": [
-        "src/removalDialog.tsx:155"
+        "src/removalDialog.tsx:127"
       ],
       "state": "draft",
       "translation": "즉시 삭제"
@@ -2121,7 +2066,7 @@
     "gCeeYJYR": {
       "source": "Couldn’t Delete",
       "where": [
-        "src/removalDialog.tsx:163"
+        "src/removalDialog.tsx:135"
       ],
       "state": "draft",
       "translation": "삭제할 수 없음"
