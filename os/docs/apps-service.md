@@ -599,7 +599,7 @@ One file in the app's package, `/app/share/rouge/settings.json`: UTF-8, at most 
 - Texts are by language tag, `en` always there, plain text, not empty, with no control characters: at most 120 characters, a `detail` 200. At most 8 keywords a language.
 - At most 16 groups, 64 rows in all, 64 languages for a text.
 - No value, no default and no range: those are the page's to say. It names no command: every app's page has the same one.
-- **The build of the image is strict:** a key or a kind of row that it does not know stops it (`rouge-apps --check-settings`, in `os/elements/delivery/core.bst`). **The computer is lenient:** it passes over such a key, leaves out such a row (and a group that is left with none) and keeps the rest, as an older image meets a newer app. Limits, ids and texts are strict everywhere. `version` goes up only when an old reader could not read the file at all.
+- **The build of the image is strict:** a key or a kind of row that it does not know stops it (`rouge-apps --check-settings`, in `os/elements/delivery/core.bst`). **The computer is lenient:** it passes over such a key, leaves out such a row (and a group that is left with none) and keeps the rest, as an older image meets a newer app. Limits and ids are strict everywhere, and so are the texts of a row whose kind is known (and of a group). A group with no row, and a file with no group, stop the build; the computer leaves them out. `version` goes up only when an old reader could not read the file at all.
 
 ### SettingsPages()
 
@@ -610,10 +610,11 @@ One file in the app's package, `/app/share/rouge/settings.json`: UTF-8, at most 
 `/usr/libexec/rouge-apps/settings-page APP-ID COMMIT`, started by Settings with both pipes.
 
 - **stdin and stdout** are the command's, `/app/bin/settings-page`, as they are. The starter reads and writes nothing on them.
-- **stderr** goes to the journal under the app's id, whatever the caller gave.
+- **stderr** goes to the journal under the app's id, whatever the caller gave. Only when the journal cannot be reached does it stay the caller's.
+- **The command** is a file of the app's package that can be run, not a link.
 - **The sandbox** is `flatpak run --sandbox` with one folder handed back: the app's `~/apps/<id>/data`, at the path that the app itself sees, as `XDG_DATA_HOME`. No network, no bus, no devices beyond a sandbox's own `/dev`, no window, no dev environments, nothing of `config`, `cache` or the person's folders. An app keeps no setting outside `data`.
 - **The folder** is opened from `~/apps` down with no link followed and no mount crossed, and must be the person's. For an app that never ran, Flatpak makes it first, by a start of the runtime's `/usr/bin/true`, which has 10 seconds and asks the person nothing.
-- **It ends** when the page ends. When the starter is killed, every process of the sandbox ends.
+- **It ends** when the page ends. When the starter is killed, every process of the sandbox ends; the last of them may still be ending while a new page starts.
 - **One page of an app at a time.** The lock is the kernel's and goes with its holder.
 - **An update meanwhile:** a page that runs goes on with its build.
 
@@ -625,7 +626,9 @@ One file in the app's package, `/app/share/rouge/settings.json`: UTF-8, at most 
 | 67 | a page of this app is still open |
 | 69 | it could not be started |
 
-Any other status is the page's own, 128 and the signal's number when a signal ended it.
+A start that fails with 66 or 69 is 65 instead when the build that a start takes changed meanwhile.
+
+Any other status is the page's own, 128 and the signal's number when a signal ended it. A page does not itself end with 64 to 69. When Flatpak has named the sandbox and it then cannot be made, or the command cannot be started, the status is Flatpak's own (1, 126 or 127), not 69.
 
 While a page is open, it is one of the app's open instances to Flatpak, so `List` says that the app is running.
 

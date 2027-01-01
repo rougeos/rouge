@@ -791,12 +791,18 @@ impl Apps {
     pub fn page(&self, id: &str) -> Result<Option<PageApp>, Reason> {
         let (account, image) = (self.in_account()?, self.in_image());
         let (app, place) = Self::installed(id, &account, &image)?;
-        Ok(self.page_of(app, place))
+        Ok(self.page_of(app, place, &self.our_sources()))
     }
 
-    fn page_of(&self, app: &Installed, place: Place) -> Option<PageApp> {
-        let is_ours = place == Place::Image
-            || sources::of_image(&self.folders).iter().any(|s| s.name == app.source && s.is_ours && sources::check(s, &self.account).is_ok());
+    /// The names of the sources of ours that the account's installation has as
+    /// the image does.
+    fn our_sources(&self) -> Vec<String> {
+        let sources = sources::of_image(&self.folders).into_iter();
+        sources.filter(|s| s.is_ours && sources::check(s, &self.account).is_ok()).map(|s| s.name).collect()
+    }
+
+    fn page_of(&self, app: &Installed, place: Place, our_sources: &[String]) -> Option<PageApp> {
+        let is_ours = place == Place::Image || our_sources.contains(&app.source);
         let installation = if place == Place::Account { &self.account } else { &self.image };
         is_ours.then(|| PageApp {
             arch: app.piece.arch.clone(),
@@ -813,9 +819,11 @@ impl Apps {
         let theirs = image.as_deref().map_err(|_| Reason::Failed)?;
         let ids: BTreeSet<&str> = current(&account).into_keys().chain(current(theirs).into_keys()).collect();
         let (mut pages, mut room) = (Vec::new(), PAGES_MAX);
+        // Once for the whole call: of the image's sources, not of each app.
+        let our_sources = self.our_sources();
         for id in ids {
             let (app, place) = Self::installed(id, &account, &image)?;
-            let Some(page) = self.page_of(app, place) else { continue };
+            let Some(page) = self.page_of(app, place, &our_sources) else { continue };
             let Some(read) = description::read(&page.build, false) else { continue };
             // All of them go in one answer, which has an end.
             let read = read.and_then(|d| match room.checked_sub(d.to_string().len()) {

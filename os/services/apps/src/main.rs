@@ -346,13 +346,13 @@ fn die(what: &str, e: impl std::fmt::Display) -> ! {
 }
 
 fn main() -> std::process::ExitCode {
-    let mut words = std::env::args();
+    let mut words = std::env::args_os();
     // The same program under the name that Settings starts (page.rs).
     if words.next().is_some_and(|this| std::path::Path::new(&this).file_name() == Some("settings-page".as_ref())) {
         return page::work(&words.collect::<Vec<_>>()).into();
     }
     // The build of the image's check of its apps' descriptions.
-    if std::env::args().nth(1).as_deref() == Some("--check-settings") {
+    if std::env::args_os().nth(1).is_some_and(|w| w == "--check-settings") {
         let wrong = description::check(&std::env::args_os().skip(2).map(PathBuf::from).collect::<Vec<_>>());
         wrong.iter().for_each(|sentence| rouge_peer::log!("{sentence}"));
         return u8::from(!wrong.is_empty()).into();

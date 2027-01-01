@@ -103,6 +103,9 @@ pub fn parse(bytes: &[u8], is_strict: bool) -> Result<Value, Unusable> {
     };
     only(all, &["version", "groups"], "the file")?;
     let groups = list(all.get("groups"), "groups", GROUPS_MAX)?;
+    if is_strict && groups.is_empty() {
+        return Err(broken("the file has no group"));
+    }
     let (mut group_ids, mut row_ids, mut count, mut kept) = (BTreeSet::new(), BTreeSet::new(), 0, Vec::new());
     for group in groups {
         let group = object(group, "a group")?;
@@ -137,6 +140,9 @@ pub fn parse(bytes: &[u8], is_strict: bool) -> Result<Value, Unusable> {
         }
         let title = texts(group.get("title"), "title", |v| text(v, TEXT_MAX))?;
         if rows.is_empty() {
+            if is_strict {
+                return Err(broken(format!("the group {group_id} has no row")));
+            }
             continue;
         }
         let mut known = json!({ "id": group_id, "rows": rows });
@@ -195,9 +201,15 @@ fn texts(value: Option<&Value>, what: &str, is_right: impl Fn(&Value) -> bool) -
 
 /// The build of the image's check: each build folder's description, strictly.
 /// The sentences of what is wrong.
+/// None at all, and a folder that cannot be opened, are wrong too: a pattern
+/// that found nothing must not pass.
 pub fn check(builds: &[std::path::PathBuf]) -> Vec<String> {
+    if builds.is_empty() {
+        return vec!["no build to check".into()];
+    }
     let wrong = |build: &std::path::PathBuf| {
-        let e = read(build, true)?.err()?;
+        let folder = std::fs::read_dir(build).map_err(|e| unusable("failed", e.to_string()));
+        let e = folder.err().or_else(|| read(build, true)?.err())?;
         Some(format!("{}: {}: {}", build.display(), e.word, e.why.escape_debug()))
     };
     builds.iter().filter_map(wrong).collect()
@@ -308,6 +320,22 @@ mod tests {
         assert_eq!(words(b"{\"version\":1,\"groups\":[]}\xff"), BROKEN);
         let deep = format!("{{\"version\":1,\"groups\":{}{}}}", "[".repeat(1000), "]".repeat(1000));
         assert_eq!(words(deep.as_bytes()), BROKEN);
+    }
+
+    #[test]
+    fn the_build_stops_at_no_apps_and_at_a_page_with_nothing_on_it() {
+        let dir = std::env::temp_dir().join(format!("rouge-apps-description-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(check(&[]).len(), 1, "no build at all");
+        // What a pattern that found nothing leaves.
+        assert_eq!(check(&[dir.join("*/current/active")]).len(), 1);
+        std::fs::write(dir.join("file"), "").unwrap();
+        assert_eq!(check(&[dir.join("file")]).len(), 1);
+        assert_eq!(check(std::slice::from_ref(&dir)), Vec::<String>::new(), "an app with no description");
+        assert_eq!(words(&file(json!([]))), STRICT, "no group");
+        assert_eq!(words(&file(json!([group("g", vec![])]))), STRICT, "no row");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

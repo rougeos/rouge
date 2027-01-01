@@ -296,13 +296,14 @@ def run(user, note, call, restart):
         status, said = p.end()
         return status, said
 
+    odd = Live(user, ["bash", "-c", f"exec {STARTER} {APP} \"`printf '\\377'`\""])
     statuses = {
-        "words": refused(APP), "commit": refused(APP, "0" * 64), "nothing": refused("org.rouge.Nothing", image_commit),
+        "not text": odd.end(), "words": refused(APP), "commit": refused(APP, "0" * 64), "nothing": refused("org.rouge.Nothing", image_commit),
         "not ours": refused(OTHER, fg.as_user(user, f"flatpak info -c {OTHER}")[1].strip()),
         "broken": refused(BROKEN, first.get(BROKEN, {}).get("commit", "")), "large": refused(LARGE, first.get(LARGE, {}).get("commit", "")),
     }
     check("wrong words are 64, another build 65, no app of ours or no usable description 66",
-          [s[0] for s in statuses.values()] == [64, 65, 66, 66, 66, 66], statuses)
+          [s[0] for s in statuses.values()] == [64, 64, 65, 66, 66, 66, 66], statuses)
 
     # Never started: the page opens all the same, and nothing else takes the
     # app for one that was opened.
@@ -321,7 +322,10 @@ def run(user, note, call, restart):
     # What the page's process has.
     server = subprocess.Popen([sys.executable, "-c", "import socket; s=socket.socket(); s.bind(('127.0.0.1',8013)); s.listen(); import time; time.sleep(3600)"])
     time.sleep(1)
-    p = page(image_commit, env=("CANARY=of-the-caller", "DISPLAY=:0", "WAYLAND_DISPLAY=wayland-0"))
+    # With files that the caller leaves open, at the starter's own two numbers too.
+    left_open = "exec 5</etc/os-release 100</etc/os-release 101</etc/os-release"
+    p = Live(user, ["bash", "-c", f"{left_open}; exec {STARTER} {APP} {image_commit}"],
+             ("CANARY=of-the-caller", "DISPLAY=:0", "WAYLAND_DISPLAY=wayland-0"))
     seen = p.ask(do="report", port=8013) or {}
     server.kill()
     env = seen.get("env", {})
