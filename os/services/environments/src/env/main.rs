@@ -430,7 +430,38 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
         done_with.args(["untag", KEPT]);
         ask(done_with, "podman untag")?;
     }
+    name_person(person, &record.id);
     folders_of_main(person, &record.id)
+}
+
+/// Gives the person's account name a user in the main container, which is its
+/// root: an app that is a terminal asks for the shell of that name. At each
+/// start, so containers made before have it too. One that cannot be given it
+/// runs all the same.
+fn name_person(person: &Person, id: &str) {
+    let Some(name) = account_name(person.uid) else { return };
+    let mut add = client(person, id);
+    // As the container's root, whoever the image says its user is.
+    add.args(["exec", "--user", "0:0", "-w", "/", MAIN, sessions::PROGRAM, "--account", &name]);
+    if let Err(e) = ask(add, "the account's name was not added") {
+        rouge_peer::log!("rouge-env: {id}: {e}");
+    }
+}
+
+/// The name of the account `uid`, as this computer says it.
+fn account_name(uid: u32) -> Option<String> {
+    let mut buffer = vec![0 as libc::c_char; 16 << 10];
+    // SAFETY: zeroed is an entry to be filled.
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found = std::ptr::null_mut();
+    // SAFETY: room of the length said, and the name is read while it lives.
+    unsafe {
+        let failed = libc::getpwuid_r(uid, &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut found);
+        if failed != 0 || found.is_null() {
+            return None;
+        }
+        std::ffi::CStr::from_ptr(entry.pw_name).to_str().ok().map(str::to_owned)
+    }
 }
 
 /// A name, if it may be an environment's.

@@ -13,14 +13,15 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE52; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE54; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
 in the person's network. EE49 is the list of images to choose from and EE50 the
 installed apps that ask to run commands (T2937). The download starts when the
 environment is made (T2986): EE42, EE43 and EE51. EE52 is folders changed
-while an engine runs for nobody.
+while an engine runs for nobody. EE53 is the person's account name in the
+environment and EE54 a linked app's terminal that is gone (T2988).
 """
 import fcntl
 import glob
@@ -53,7 +54,7 @@ ACCOUNT = f"/run/rouge/accounts-list/{UID}.json"
 NETCONF = "/usr/share/rouge/person-net/containers.conf"
 UNITS = f"{HOME}/.config/systemd/user"
 TMP = "/run/t2353-test"
-BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln", "env"]
+BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln", "env", "getent", "nohup"]
 IMAGE = "localhost/env-test"
 # Where the image names the image of a new environment, and the test's registry.
 NAMED = "/usr/share/rouge-environments/image"
@@ -3004,6 +3005,195 @@ def ee52():
           {"said": said, "journal": journal("*")})
 
 
+def ee53():
+    """The shell of the person's account, asked for by its name (T2988)."""
+    env = create("named", WORK)
+    engine_socket(env)
+    inside = lambda *words: env_cmd("run", env, *words)
+
+    def with_passwd(text):
+        """Has this file at the next start, and asks for the name there."""
+        write(f"{WORK}/passwd", text)
+        inside("sh", "-c", f"cat {WORK}/passwd >/etc/passwd")
+        env_cmd("stop", env)
+        return inside("getent", "passwd", USER)
+
+    first = inside("getent", "passwd", USER)
+    zero = inside("getent", "passwd", "0")
+    env_cmd("stop", env)
+    again = inside("sh", "-c", f"cat /etc/passwd")
+    no_shell = with_passwd("root:x:0:0::/root:/bin/none\n")
+    own = with_passwd(f"root:x:0:0::/root:/bin/sh\n{USER}:x:1000:1000::/tmp:/bin/none\n")
+    whole = inside("cat", "/etc/passwd")
+    inside("sh", "-c", "rm /etc/passwd")
+    env_cmd("stop", env)
+    without = inside("sh", "-c", "echo runs")
+    env_cmd("remove", env)
+    os.unlink(f"{WORK}/passwd")
+    check("EE53 the person's account name has a shell in the environment", {
+        "the name is root's other, with its folder and shell": first == (0, f"{USER}:x:0:0:{USER}:/root:/bin/sh"),
+        "number 0 is still root": zero == (0, "root:x:0:0::/root:/bin/sh"),
+        "added once, at each start": again[1].count(f"{USER}:") == 2 and again[1].count("\n") == 2,
+        "a shell that is not there is /bin/sh": no_shell == (0, f"{USER}:x:0:0:{USER}:/root:/bin/sh"),
+        "an entry of the image's own is left": own == (0, f"{USER}:x:1000:1000::/tmp:/bin/none")
+        and whole[1].count(f"{USER}:") == 1,
+        "with no /etc/passwd it still starts": without == (0, "runs"),
+    }, {"first": first, "zero": zero, "again": again, "no shell": no_shell, "own": own, "without": without,
+        "journal": journal(env)})
+
+
+# A linked app with a terminal, or with none: it makes one, calls as FRONT does,
+# types, and is gone when told. `owned`: the terminal is a process's controlling
+# one already, as it is flatpak-spawn's where an app gives a terminal to it.
+TERMINAL_APP = """
+import fcntl, json, os, select, signal, socket, sys, termios, time
+pid, mode, flag, typed = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+owner = 0
+if mode == "none":
+    ours, theirs = zip(*(os.pipe() for _ in range(3)))
+    given, kept = [ours[0], theirs[1], theirs[2]], [theirs[0], ours[1], ours[2]]
+else:
+    master, slave = os.openpty()
+    given, kept = [slave] * 3, [master]
+    if mode == "owned":
+        ready, told = os.pipe()
+        owner = os.fork()
+        if not owner:
+            os.close(master)
+            os.setsid()
+            fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+            os.write(told, b"y")
+            time.sleep(600)
+            os._exit(0)
+        os.read(ready, 1)
+conn = socket.socket(socket.AF_UNIX)
+conn.connect(os.environ["XDG_RUNTIME_DIR"] + "/rouge-environments/commands.sock")
+call = json.dumps({"argv": sys.argv[5:], "cwd": "/", "env": {}, "fds": [0, 1, 2]}).encode() + b"\\0"
+socket.send_fds(conn, [call], [os.pidfd_open(pid), *given])
+for fd in set(given):
+    os.close(fd)
+print(conn.recv(4096).decode().strip("\\0"), flush=True)
+reads = [] if mode == "none" else [master]
+while not os.path.exists(flag):
+    if typed and reads:
+        os.write(master, typed.encode())
+        typed = ""
+    if select.select(reads, [], [], 0.1)[0]:
+        os.read(master, 4096)
+for fd in kept:
+    os.close(fd)
+if owner:
+    os.kill(owner, signal.SIGKILL)
+    os.waitpid(owner, 0)
+conn.settimeout(60)
+try:
+    print(conn.recv(4096).decode().strip("\\0"), flush=True)
+except TimeoutError:
+    print("still running", flush=True)
+"""
+
+
+def ee54():
+    """A linked app's terminal that is gone hangs up on what ran in it (T2988)."""
+    env = create("hung", WORK)
+    engine_socket(env)
+    sh(["usermod", "-aG", "wheel", USER])
+    ctl("start", "rouge-environments-sessions.socket", "rouge-environments-commands.socket")
+    write(f"{TMP}/terminal.py", TERMINAL_APP, uid=0)
+    app = "a.b.Shell"
+    install = installed(app, at="54-")[app]
+    folder(f"{HOME}/apps/{app}")
+    write(f"{HOME}/apps/{app}/rouge-link",
+          f"[link]\ninstall={install}\nenvironments={env};\nfolders={WORK};\nrefused=false\n")
+    scope, pid = stand_in(app, 61, install)
+
+    def runs():
+        """The words of each process of the environment."""
+        said = podman(env, "exec", "main", "sh", "-c",
+                      "for f in /proc/[0-9]*/cmdline; do cat $f 2>/dev/null; echo; done")[1]
+        return [" ".join(line.split("\0")).strip() for line in said.splitlines()]
+
+    def commands():
+        return [line for line in runs() if line.startswith("/run/rouge-session --run")]
+
+    def gone(mode, up, *command, typed="", left=()):
+        """Runs a command, has its app gone once `up` runs, and gives how it
+        went: whether it began, what the app heard of its end, and whether only
+        `left` runs then."""
+        flag = f"{TMP}/gone-{len(os.listdir(TMP))}"
+        args = prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", sys.executable, "-I",
+                           f"{TMP}/terminal.py", str(pid), mode, flag, typed, *command]
+        front = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+        taken = front.stdout.readline().strip()
+        began = bool(waited(lambda: all(word in runs() for word in up), 30))
+        write(flag, "")
+        ran = lambda: [w for w in (*up, *left) if w in runs()]
+        # What is to end is given its moment, and what is to stay is still there.
+        ended = bool(waited(lambda: ran() == list(left), 15))
+        found = {"taken": taken, "began": began, "ran": ran(), "ended": ended}
+        return front, found
+
+    def finish(front):
+        try:
+            return front.communicate(timeout=90)[0].strip()
+        except subprocess.TimeoutExpired:
+            front.kill()
+            return "no end"
+
+    checks, said = {}, {}
+    # The shell at its prompt, one with a job in front and one behind, and a
+    # program that is no shell.
+    for mode in ("free", "owned"):
+        for name, up, command, typed in (
+                ("a shell", ["sh"], ["sh"], ""),
+                ("a shell and its jobs", ["sleep 64", "sleep 65"], ["sh"], "sleep 65 &\nsleep 64\n"),
+                ("a program", ["sleep 66"], ["sleep", "66"], ""),
+                ("a script and what it runs", ["sleep 69"], ["sh", "-c", "sleep 69; :"], "")):
+            front, found = gone(mode, up, *command, typed=typed)
+            found["heard"] = finish(front)
+            said[f"{mode}: {name}"] = found
+            checks[f"{mode}: {name} ends"] = (found["began"] and found["ended"] and found["ran"] == []
+                                              and '"exit"' in found["heard"] and commands() == [])
+        # What ignores the hang-up goes on, and writes on to no terminal.
+        front, found = gone(mode, ["sleep 68"], "sh", "-c", "nohup sleep 67 >/dev/null 2>&1 & exec sleep 68",
+                            left=["sleep 67"])
+        found["heard"] = finish(front)
+        time.sleep(1)
+        checks[f"{mode}: nohup goes on"] = (found["began"] and found["ended"] and "sleep 67" in runs()
+                                            and '"exit"' in found["heard"])
+        said[f"{mode}: nohup"] = found
+        podman(env, "exec", "main", "sh", "-c", "for p in /proc/[0-9]*; do case $(cat $p/cmdline 2>/dev/null | "
+               "env LC_ALL=C cat -v) in 'sleep^@67^@') kill ${p#/proc/};; esac; done")
+        wrote = f"{WORK}/wrote-{mode}"
+        front, found = gone(mode, ["sleep 3"], "sh", "-c",
+                            f"trap '' HUP; sleep 3; seq 200000; touch {wrote}")
+        checks[f"{mode}: one that ignores it writes on and ends"] = bool(waited(lambda: os.path.exists(wrote), 40))
+        found["heard"] = finish(front)
+        said[f"{mode}: writer"] = found
+        if os.path.exists(wrote):
+            os.unlink(wrote)
+    # With no terminal nothing is hung up on, as Flatpak's own service has it.
+    marker = f"{WORK}/went-on"
+    front, found = gone("none", ["sleep 4"], "sh", "-c", f"sleep 4; touch {marker}", left=["sleep 4"])
+    checks["with no terminal it goes on"] = bool(found["began"] and waited(lambda: os.path.exists(marker), 20))
+    found["heard"] = finish(front)
+    said["none"] = found
+    if os.path.exists(marker):
+        os.unlink(marker)
+
+    os.kill(pid, signal.SIGKILL)
+    scope.wait(timeout=10)
+    env_cmd("remove", env)
+    sh(["gpasswd", "-d", USER, "wheel"])
+    # EE40 installs a runtime of the same name.
+    for step in (["uninstall", "-y", "--noninteractive", app, "a.b.Platform"], ["remote-delete", "ee4054-"]):
+        rc, out = as_user(["flatpak", step[0], "--user", *step[1:]])
+        checks[f"what it installed is taken away: {step[0]}"] = rc == 0 or out
+    shutil.rmtree(f"{HOME}/apps/{app}")
+    check("EE54 a linked app's terminal that is gone: what ran in it is hung up on", checks,
+          {"said": said, "journal": journal(env)})
+
+
 def cleanup():
     try:
         pwd.getpwnam(USER)
@@ -3050,6 +3240,8 @@ def main():
         guard("EE50", ee50)
         guard("EE51", ee51)
         guard("EE52", ee52)
+        guard("EE53", ee53)
+        guard("EE54", ee54)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))
