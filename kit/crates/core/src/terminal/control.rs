@@ -108,6 +108,8 @@ pub enum News {
     /// The paste of that question is dropped, by something that its host did not itself ask for:
     /// the way to the program is over, or the terminal gave up.
     PasteDropped(u64),
+    /// Something is selected now, or nothing is. Told only when it changes; after a reset nothing is.
+    Selection(bool),
 }
 
 /// Each piece of news comes with the number of the reset it was made after (0 before the first):
@@ -279,6 +281,8 @@ struct Inner {
     wanted: AtomicUsize,
     /// The window was told of a change and has not drawn since.
     is_changed: AtomicBool,
+    /// Whether something was selected when it was last told ([`News::Selection`]).
+    is_selected: AtomicBool,
     wake: Mutex<Option<Wake>>,
     tell: Tell,
     last_bell: Mutex<Option<Instant>>,
@@ -363,8 +367,19 @@ impl Inner {
         }
     }
 
+    /// Tells whether something is selected, if that is another answer than the last one. Under the
+    /// engine's lock, so that two threads tell in the order they looked.
+    fn tell_selection(&self) {
+        let engine = self.engine();
+        let is_selected = engine.has_selection();
+        if self.is_selected.swap(is_selected, Ordering::AcqRel) != is_selected {
+            self.say(engine.reset, [News::Selection(is_selected)]);
+        }
+    }
+
     /// Asks for one drawing, however many changes come before it.
     fn changed(&self) {
+        self.tell_selection();
         if !self.is_changed.swap(true, Ordering::AcqRel) {
             let wake = lock(&self.wake).clone();
             match wake {
@@ -593,6 +608,7 @@ impl Terminal {
             engine: Mutex::new(Held { engine, reset: 0 }),
             wanted: AtomicUsize::new(0),
             is_changed: AtomicBool::new(false),
+            is_selected: AtomicBool::new(false),
             wake: Mutex::new(None),
             tell,
             last_bell: Mutex::new(None),
@@ -686,6 +702,8 @@ impl Terminal {
                 return queue.epoch;
             }
             queue.epoch += 1;
+            // The new session has nothing selected, and is not told so.
+            self.inner.is_selected.store(false, Ordering::Release);
             queue.is_history = true;
             queue.is_live = false;
             queue.said = None;
@@ -945,6 +963,13 @@ impl Terminal {
         };
         self.input_of(reset, &bytes);
         is_taken
+    }
+
+    /// Whether what the person does here still reaches a program: it does not once the way to it is
+    /// over, without a view, or when the terminal is gone.
+    pub fn hears_input(&self) -> bool {
+        let queue = lock(&self.inner.queue);
+        !queue.is_closed && queue.is_live && queue.has_view && !queue.is_over
     }
 
     /// The wheel by rows (positive: towards older lines): the program's if it takes the mouse,

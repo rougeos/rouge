@@ -72,6 +72,19 @@ test("a reason or a cause not known yet is read, and a state not known is not", 
   assert.deepEqual(await service.read(), { kind: "notRead", reason: "unreadable" });
 });
 
+test("a download that waits for a connection that is not metered is told, and no other reason is", async (t) => {
+  const { fake, state, service } = await started(t);
+  fake.setSetup(ID, { kind: "waiting", isMetered: true });
+  assert.deepEqual((await only(service)).setup, { kind: "waiting", isMetered: true });
+  const answer = (setup) => (call) => call.answer({ environments: [{ ...ONE, state: "stopped", sessions: [], ended: [], setup }] });
+  for (const setup of [{ state: "waiting" }, { state: "waiting", reason: "a_word_to_come" }]) {
+    state.end = answer(setup);
+    assert.deepEqual((await only(service)).setup, { kind: "waiting" });
+  }
+  state.end = answer({ state: "ready", reason: "metered" });
+  assert.deepEqual((await only(service)).setup, { kind: "ready" });
+});
+
 // As in the Terminal's sandbox too, which does not see the service's file.
 for (const [where, isFileThere] of [["beside the file", true], ["without the file", false]]) {
   test(`while an image is fetched the followed list keeps its bytes, and stops asking after (${where})`, async (t) => {
