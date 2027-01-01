@@ -7,8 +7,8 @@ import { Button, Column, Preview, Row } from "@rouge-kit/components";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import { Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { OpenWithApp, OpenWithAsked, OpenWithFile, OpenWithLink, OpenWithLinkApp } from "./openWith.ts";
-import { OpenWithDialog } from "./openWithDialog.tsx";
+import type { OpenWithApp, OpenWithAsked, OpenWithFile, OpenWithLink, OpenWithLinkApp } from "@rouge-kit/open-with/asked";
+import { OpenWithDialog } from "@rouge-kit/open-with/dialog";
 
 //
 // Constants.
@@ -20,6 +20,7 @@ const PREVIEW = app("org.example.Preview", "Preview", "Photos");
 const FILE: OpenWithFile = {
   kind: "file",
   fileName: "Lease.pdf",
+  fileCount: 1,
   fileType: "PDF Document",
   suggested: [app("org.example.Books", "Books", "Notes"), PREVIEW, app("org.example.Quill", "Quill", "Mail")],
   others: [app("org.example.Browser", "Browser", "Browser"), app("org.example.Player", "Player", "Videos")],
