@@ -9,6 +9,10 @@ never removes it. `ask`: something would be lost, or could not be read; removed 
 path is given to --yes-ask. `remove` judges each path again at that moment. It never deletes a
 branch, a ref or a tag.
 
+The folder of a task that is not done is `keep`, until it has rested for REST_HOURS and nothing else
+speaks for it: nothing in it would be lost, its commits are on origin and no open task's preview
+shows its branch. Then it can go; the branch brings it back.
+
 build/folders-keep.txt in the main checkout lists more folders to keep, one a line:
 `<path or prefix> # <reason>`, relative to the main checkout.
 
@@ -38,6 +42,7 @@ IN_PROGRESS = ("rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD",
 TASK_IN_NAME = re.compile(r"(?<![a-z0-9])t(\d{2,5})(?!\d)", re.IGNORECASE)
 AREA_OF_PREFIX = (("kit/", "kit"), ("apps", "apps"), ("base/", "os"), ("os/", "os"), ("mac/", "mac"))
 RECENT_HOURS = 3
+REST_HOURS = 48
 # How deep links from one worktree into another are looked for, and what is not entered. A link
 # that is itself named so (a shared node_modules) is still seen.
 LINK_DEPTH = 4
@@ -144,7 +149,7 @@ class Facts:
             with open(os.path.join(folder, name), encoding="utf-8") as f:
                 head = f.read().split("\n---", 1)[0]
             fields = dict(re.findall(r"^([a-z]+): (.*?)\s*$", head, re.MULTILINE))
-            preview = re.match(r"canvas (\S+): ", fields.get("preview", ""))
+            preview = re.match(r"(?:canvas|web) (\S+): ", fields.get("preview", ""))
             tasks[int(m[1])] = {"id": f"T{m[1]}", "status": fields.get("status"), "area": fields.get("area"),
                                 "preview": preview[1] if preview else None}
         return tasks
@@ -313,7 +318,7 @@ def judge(row, facts):
     # The task, by the branch's name, the folder's name, or the board's preview branch.
     numbers = {int(n) for n in TASK_IN_NAME.findall(f"{row['branch'] or ''} {os.path.basename(path)}")}
     numbers |= {n for n, t in facts.tasks.items() if row["branch"] and t["preview"] == row["branch"]}
-    tasks = []
+    tasks, open_tasks = [], []
     for n in sorted(numbers):
         task = facts.tasks.get(n)
         if n in facts.rounds:
@@ -323,9 +328,22 @@ def judge(row, facts):
             continue
         tasks.append(task)
         if task["status"] != "done":
-            keep("task", f"{task['id']} is {task['status']}")
+            open_tasks.append(task)
+            if row["branch"] and task["preview"] == row["branch"]:
+                keep("preview", f"{task['id']}'s preview shows its branch")
 
     used = [0]
+
+    def idle_hours():
+        last = max(used)
+        if not last and os.path.isdir(path):
+            last = os.path.getmtime(path)
+        return round((time.time() - last) / 3600, 1) if last else None
+
+    def has_rested():
+        idle = idle_hours()
+        return idle is not None and idle >= REST_HOURS
+
     try:
         if not os.path.isdir(path):
             raise Unreadable("its folder is gone")
@@ -357,7 +375,7 @@ def judge(row, facts):
         if lost["untracked"]:
             ask("untracked", f"files git does not know: {some(lost['untracked'])}")
         # Not for a folder that stays anyway: walking what it ignores is the slow part.
-        if not any(verdict == "keep" for verdict, _, _ in reasons):
+        if not any(verdict == "keep" for verdict, _, _ in reasons) and (not open_tasks or has_rested()):
             lost["ignored"] = ignored_items(path, ignored)
             if lost["ignored"]:
                 names = [f"{name} ({size_text(size)})" for name, size in lost["ignored"]]
@@ -381,15 +399,21 @@ def judge(row, facts):
     except (Unreadable, OSError) as e:
         ask("unread", f"cannot be read: {e}")
 
-    if len(used) == 1 and os.path.isdir(path):
-        used.append(os.path.getmtime(path))
-    idle = round((time.time() - max(used)) / 3600, 1) if max(used) else None
+    idle = idle_hours()
     # An agent working here with `git -C` shows neither as registered nor to lsof.
     if idle is not None and idle < RECENT_HOURS and path != facts.main:
         ask("recent", f"it was used {idle} h ago")
     linking = sorted(os.path.relpath(source, facts.main) for source in facts.links.get(path, ()))
     if linking and path != facts.main:
         ask("linked", f"a link into it is held by {some(linking)}")
+    # Last, since an open task holds a folder that anything else speaks for, or that has not rested.
+    rests = not reasons and has_rested()
+    for task in open_tasks:
+        text = f"{task['id']} is {task['status']}"
+        if rests:
+            reasons.append(("can go", "rested", f"{text}, but all of it is on origin and it was not used for two days"))
+        else:
+            keep("task", text)
 
     verdict = max((r[0] for r in reasons), key=ORDER.get, default="can go")
     area = next((t["area"] for t in tasks if t["area"]), None)
