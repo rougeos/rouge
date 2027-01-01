@@ -1,3 +1,4 @@
+// Software's commands and menus (T2982, T3035).
 import {
   Back, CloseWindow, command, Copy, Cut, defineShortcuts, item, Paste, Quit, Redo, role, SelectAll, separator,
   STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, type MenuBarMenu,
@@ -8,11 +9,13 @@ import { t } from "@rouge-kit/intl";
 // Constants.
 //
 
+export const CheckForUpdates = command("software.checkForUpdates", { title: t`Check for Updates` });
 export const FindApps = command("edit.find", { title: t`Find` });
 
 export const STORE_KEYMAP = defineShortcuts([
-  FindApps, Back, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit,
+  CheckForUpdates, FindApps, Back, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit,
 ], {
+  "software.checkForUpdates": "none",
   "edit.find": "Mod+F",
   "go.back": STANDARD_SHORTCUTS["go.back"],
   "edit.undo": STANDARD_SHORTCUTS["edit.undo"],
@@ -29,7 +32,7 @@ export const STORE_KEYMAP = defineShortcuts([
 });
 
 export const STORE_MENUS: readonly MenuBarMenu[] = [
-  { title: t`Software`, items: [role("quit")] },
+  { title: t`Software`, items: [item(CheckForUpdates), separator, role("quit")] },
   { title: t({ context: "menu title" })`File`, items: [role("close")] },
   {
     title: t({ context: "menu title" })`Edit`,

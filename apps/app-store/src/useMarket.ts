@@ -109,6 +109,17 @@ export interface LiveMarket {
   readonly isRemovedButOpen: boolean;
   readonly selectionFor: (app: Listing) => Selection | undefined;
   readonly stateOf: ReturnType<typeof updateStatus>["stateOf"];
+  /** Present while the last answer stays and the next is read. No action is given out then;
+   *  this says which buttons stay where they are, turned off. */
+  readonly held: {
+    readonly install: boolean;
+    readonly update: boolean;
+    readonly remove: boolean;
+    readonly cancel: boolean;
+    readonly updateAll: boolean;
+    readonly updateNow: boolean;
+    readonly cancelAll: boolean;
+  } | undefined;
 }
 
 // Every view uses the same observation and request owner for this process.
@@ -119,6 +130,25 @@ export function marketSession(
   return { mode, source, shared: storeRefreshes(source, follow, mode), call, follow, read, readIcon };
 }
 const session = marketSession("manage");
+
+/** What a page showed when its answer was last whole, and where that was. */
+interface Held {
+  readonly view: string;
+  readonly marks: string;
+  readonly choice: Route["selection"];
+  readonly items: Listing[];
+  readonly total: number;
+  readonly hasMissing: boolean;
+  readonly missingReason: MissingReason | undefined;
+  readonly selected: Listing | undefined;
+  readonly page: StoreInventoryController["page"];
+  readonly actions: StoreActionsController;
+  readonly stateOf: ReturnType<typeof updateStatus>["stateOf"];
+  readonly canManage: boolean;
+  readonly recent: readonly { readonly app: Listing }[];
+  readonly hasActiveUpdate: boolean;
+  readonly canCheckUpdates: boolean;
+}
 
 export const useMarket = controller(function useMarket(route: Route, services = session): MarketController {
   const { mode, call, follow, source, shared, read, readIcon } = services;
@@ -151,8 +181,24 @@ export const useMarket = controller(function useMarket(route: Route, services = 
   const updating = new Set(jobs.flatMap(job =>
     job.kind === "update" && installed.get(job.id)?.source === job.source ? [job.id] : []));
   const { page } = store;
-  const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
+  // A List that is read again, and the catalog's import after it, would empty the page for a
+  // moment and lose the person's place. The last answer stays meanwhile, with everything that
+  // acts on it off, unless a source is another one.
   const choice = route.selection;
+  const view = JSON.stringify([route.section, route.query, route.limit]);
+  const marks = JSON.stringify(store.inventory?.sources.map(item =>
+    [item.name, item.isOn, item.mark.kind === "value" && item.mark.value]));
+  const held = useRef<Held>(undefined);
+  const last = held.current;
+  const isFitting = last?.view === view && last.marks === marks && last.choice === choice;
+  // The reports of an app's page are asked again after its List.
+  const isRelooking = !!choice && isFitting &&
+    ((page?.offered?.kind === "loading" && !!last.page?.offered && last.page.offered.kind !== "loading") ||
+      (page?.access?.kind === "loading" && !!last.page?.access && last.page.access.kind !== "loading"));
+  const isRereading = !!store.inventory && !store.failure &&
+    (store.isStale || actions.catalogs.isStale || (choice ? isRelooking : isReading));
+  const shown = isRereading && isFitting ? last : undefined;
+  const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
   const supplier = page?.source?.name;
   // The read-only service can list an app before it can answer Look. Show
   // the selected catalog label until a real offer identifies its own branch.
@@ -160,20 +206,6 @@ export const useMarket = controller(function useMarket(route: Route, services = 
     : page?.choices?.available.find(row => row.origin === page.source) ??
       index.matches.find(row => row.id === choice?.id && row.origin === page?.source);
   const isReadOnly = !store.canManage || page?.isLookDeferred;
-  // A List that is read again, and the catalog's import after it, would empty the page for a
-  // moment and lose the person's place. The last rows stay meanwhile, unless a source is
-  // another one. A press on them does nothing, as selectionFor answers from the new reading.
-  const view = JSON.stringify([route.section, route.query, route.limit]);
-  const marks = JSON.stringify(store.inventory?.sources.map(item =>
-    [item.name, item.isOn, item.mark.kind === "value" && item.mark.value]));
-  const isRereading = !choice && !!store.inventory && !store.failure &&
-    (store.isStale || actions.catalogs.isStale || isReading);
-  const held = useRef<{
-    view: string; marks: string; items: Listing[]; total: number;
-    hasMissing: boolean; missingReason: MissingReason | undefined;
-  }>(undefined);
-  const last = held.current;
-  const shown = isRereading && last?.view === view && last.marks === marks ? last : undefined;
   const icons = useStoreIcons(catalog, !local && !choice ? index.matches : [],
     !local ? index.pageCatalog : undefined, readIcon, !local && isReadOnly ? description : undefined, !!shown);
   const items: Listing[] = local ? [...installed.values()].filter(app =>
@@ -209,33 +241,63 @@ export const useMarket = controller(function useMarket(route: Route, services = 
     if (store.isCurrent() && installed.get(app.id)?.source === app.source) return { id: app.id };
   }
   function change(id: string, action: Action) {
-    if (id !== page?.selection.id) return;
+    if (shown || id !== page?.selection.id) return;
     if (action === "remove") actions.remove?.();
     else if (action === "cancel") actions.cancel?.();
     else (actions.install ?? actions.update)?.();
   }
-  const now = { view, marks, items, total: local ? items.length : index.total, hasMissing, missingReason };
-  useLayoutEffect(() => {
-    if (!isRereading) held.current = inventory && !choice ? now : undefined;
-  });
-  return {
-    apps: shown?.items ?? (inventory ? items : undefined), sample: undefined, state: {}, jobs,
+  const now: Held = {
+    view, marks, choice, items, total: local ? items.length : index.total, hasMissing, missingReason,
+    selected, page, actions, stateOf, canManage: store.canManage,
     recent: recent.flatMap(item => {
       const app = installed.get(item.id);
       return app && app.source === item.source ? [{ app: copy(app) }] : [];
     }),
-    group: group && { isAutomatic: group.isAutomatic, updateNow: updates.updateNow, cancel: updates.cancel },
+    hasActiveUpdate: updating.size > 0,
+    canCheckUpdates: inventory?.imageApps === "known" && !actions.catalogs.isStale &&
+      inventory.apps.every(app => app.place === "image" ||
+        (app.hasUpdate.kind === "value" && (!app.hasUpdate.value || stateOf(app.id, app.source) === "new"))),
+  };
+  useLayoutEffect(() => {
+    if (!isRereading) held.current = inventory && (!choice || page) ? now : undefined;
+  });
+  const answer = shown ?? now;
+  // While the answer is held, no action is given out at all. This says which buttons to keep,
+  // turned off, where they are: the page's from the last answer, and Updates' own.
+  const buttons = shown && {
+    install: !!shown.actions.install, update: !!shown.actions.update,
+    remove: !!shown.actions.remove, cancel: !!shown.actions.cancel,
+    updateAll: !!updates.updateAll, updateNow: !!updates.updateNow, cancelAll: !!updates.cancel,
+  };
+  return {
+    apps: shown?.items ?? (inventory ? items : undefined), sample: undefined, state: {}, jobs,
+    recent: answer.recent,
+    group: group && {
+      isAutomatic: group.isAutomatic,
+      updateNow: shown ? undefined : updates.updateNow, cancel: shown ? undefined : updates.cancel,
+    },
     live: {
-      store: catalog, actions, updates, selected, selectionFor, stateOf,
-      total: (shown ?? now).total, isReading, hasMissing: (shown ?? now).hasMissing,
-      missingReason: (shown ?? now).missingReason,
-      hasActiveUpdate: updating.size > 0,
-      // A reread keeps the last answer, so that the line does not come and go.
+      store: shown ? {
+        ...catalog, canManage: shown.canManage,
+        page: shown.page && {
+          ...shown.page, isCurrent: () => false,
+          choices: shown.page.choices && { ...shown.page.choices, choose: () => undefined },
+        },
+      } : catalog,
+      // The request and its job are ours, not part of the answer, and go on meanwhile.
+      actions: shown ? {
+        ...shown.actions, catalogs: actions.catalogs, request: actions.request, job: actions.job,
+        install: undefined, update: undefined, remove: undefined, cancel: undefined,
+      } : actions,
+      updates: shown ? { ...updates, updateAll: undefined, updateNow: undefined, cancel: undefined } : updates,
+      // The picture is the one that useStoreIcons keeps, never one that was let go.
+      selected: shown?.selected ? { ...shown.selected, icon: icons.page } : selected,
+      selectionFor, stateOf: answer.stateOf, held: buttons,
+      total: answer.total, isReading, hasMissing: answer.hasMissing, missingReason: answer.missingReason,
+      hasActiveUpdate: answer.hasActiveUpdate,
       isRemovedButOpen: !store.failure && store.inventory?.kept.kind === "value" &&
         store.inventory.kept.value.some(app => app.id === choice?.id && app.isRunning === true),
-      canCheckUpdates: snapshot.kind === "value" && inventory?.imageApps === "known" &&
-        !actions.catalogs.isStale && inventory.apps.every(app => app.place === "image" ||
-          (app.hasUpdate.kind === "value" && (!app.hasUpdate.value || stateOf(app.id, app.source) === "new"))),
+      canCheckUpdates: snapshot.kind === "value" && answer.canCheckUpdates,
     },
     change,
   };

@@ -10,6 +10,10 @@ import { AppTile } from "./appTile.tsx";
 import { SettledButton } from "./settledButton.tsx";
 import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
+import { LibraryTile } from "./libraryTile.tsx";
+import { CheckCommand } from "./checkCommand.tsx";
+import { CheckStatus } from "./checkStatus.tsx";
+import { useUpdateCheck } from "./useUpdateCheck.ts";
 import { Product } from "./product.tsx";
 import { categories, selections } from "./categories.ts";
 import { FindApps, STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
@@ -84,9 +88,17 @@ const Heading = tiwi.text`
   font-bold
 `;
 
+// The Updates header lines up at the top: the lines under its title come and go, and the
+// buttons beside them must not move.
 const Header = tiwi(Row)`
-  items-center
   gap-3
+
+  ${{
+    align: {
+      middle: "items-center",
+      top: "items-start",
+    },
+  }}
 `;
 
 const Title = tiwi(Column)`
@@ -194,6 +206,7 @@ export const AppStore: FC<AppStoreProps> = props => {
   const current = trail.at(-1)!;
   const { query, section, item, publisher, limit, top } = current;
   const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
+  const updateCheck = useUpdateCheck();
   const body = useRef<HostNode>(null);
   const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
   const measured = useViewSize(body, { when: "settled" });
@@ -337,6 +350,13 @@ export const AppStore: FC<AppStoreProps> = props => {
     : section === "library" ? t`Apps installed on this device.`
     : collection >= 0 ? [t`From a pencil draft to a print-ready illustration.`, t`Record a melody and build a mix around it.`, t`Pack a guide for your next walk under the stars.`][collection]
     : t`${plural(count, { one: "# app", other: "# apps" })}`;
+  // Until the sources have answered, Software can't say that the apps are up to date.
+  const isUnsure = section === "updates" && !available && !isUpdating &&
+    ["checking", "offline", "unreachable"].includes(updateCheck.status);
+  function checkNow() {
+    if (section !== "updates" || item) browse("updates");
+    updateCheck.check?.();
+  }
   const isCatalog = section === "discover" || section === "search";
   const isReading = live && !item && isCatalog && !count && (live.isReading ||
     live.store.refreshState?.status.kind === "following");
@@ -478,20 +498,27 @@ export const AppStore: FC<AppStoreProps> = props => {
                     </>
                   ) : (
                     <>
-                      <Header>
+                      <Header $align={section === "updates" ? "top" : "middle"}>
                         <Title>
                           <Heading role="heading">{title}</Heading>
-                          {!showsChart && <Subhead>{intro}</Subhead>}
+                          {!showsChart && !isUnsure && <Subhead>{intro}</Subhead>}
+                          {section === "updates" && !isUpdating && !group &&
+                            <CheckStatus status={updateCheck.status} checkedAt={updateCheck.checkedAt} count={count} />}
                         </Title>
-                        {section === "updates" && group?.updateNow && (
-                          <Button variant="primary" onPress={group.updateNow}><Tr>Update All</Tr></Button>
+                        {section === "updates" && updateCheck.check && (
+                          <Button isDisabled={updateCheck.status === "checking"} onPress={updateCheck.check}>
+                            <Tr>Check for Updates</Tr>
+                          </Button>
                         )}
-                        {section === "updates" && group?.cancel && (
-                          <SettledButton isInPlaceOfAnother onPress={group.cancel}><Tr>Cancel</Tr></SettledButton>
+                        {section === "updates" && group && (group.updateNow || live?.held?.updateNow) && (
+                          <Button variant="primary" isDisabled={!!live?.held} onPress={group.updateNow}><Tr>Update All</Tr></Button>
                         )}
-                        {live && !group && available && live.updates.updateAll && (
+                        {section === "updates" && group && (group.cancel || live?.held?.cancelAll) && (
+                          <SettledButton isInPlaceOfAnother isDisabled={!!live?.held} onPress={group.cancel}><Tr>Cancel</Tr></SettledButton>
+                        )}
+                        {live && !group && available && (live.updates.updateAll || live.held?.updateAll) && (
                           <SettledButton variant="primary" isInPlaceOfAnother={!!live.updates.request?.cancelReply}
-                            onPress={live.updates.updateAll}><Tr>Update All</Tr></SettledButton>
+                            isDisabled={!!live.held} onPress={live.updates.updateAll}><Tr>Update All</Tr></SettledButton>
                         )}
                         {!live && !group && available && !isUpdating && (
                           <Button variant="primary" onPress={() => request(available, "start")}><Tr>Update All</Tr></Button>
@@ -517,7 +544,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                             ))}
                             <Icon icon={chevronRight} size={18} className="text-secondary" />
                           </Selection>
-                          <Header>
+                          <Header $align="middle">
                             <ShelfTitle role="heading"><Tr>Top Apps</Tr></ShelfTitle>
                             <Subhead><Tr>Most downloaded this week</Tr></Subhead>
                           </Header>
@@ -539,6 +566,17 @@ export const AppStore: FC<AppStoreProps> = props => {
                                 : currentState === "new" ? t`Update available`
                                 : currentState === "ready" ? t`Ready on next launch`
                                 : currentState === "installed" ? t`Installed` : undefined;
+                              if (section === "library" && !job) {
+                                return (
+                                  <LibraryTile
+                                    key={app.id}
+                                    app={app}
+                                    status={status}
+                                    showsPublisher
+                                    onPress={() => select(app)}
+                                  />
+                                );
+                              }
                               return (
                                 <AppTile
                                   key={app.id}
@@ -617,6 +655,7 @@ export const AppStore: FC<AppStoreProps> = props => {
             onCancel={() => setConfirmation(undefined)}
           />
         )}
+        <CheckCommand isEnabled={!isCovered && !!updateCheck.check && updateCheck.status !== "checking"} onCheck={checkNow} />
         <StoreCommands canGoBack={canGoBack && !isCovered} onBack={back} />
       </WindowFrame>
     </CommandWindow>

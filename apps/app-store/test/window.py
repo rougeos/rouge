@@ -1,8 +1,10 @@
 """Software's window, pressed for real. Cancel takes no press that follows Install at once (T3074).
 And its keys (T3035): Find puts the keyboard in the search field,
 with its words selected (T3055),
-Back goes back with the field in use and without, and Close Window and Quit end the app from both. Then the same on our desktop, under our
+Back goes back with the field in use and without, and Close Window and Quit end the app from both.
+Open and Check for Updates are pressed by the keyboard (T3034). Then the same on our desktop, under our
 compositor, where the key is Command (T1796): UNJUDGED without its binary (KIT_COMPOSITOR)."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -164,6 +166,35 @@ def twice(app):
     check("software.cancel.by-key", bool(wait_for(lambda: button(app, "Install"))), "still installing")
 
 
+def says(app, words):
+    app.inspect.idle(3)
+    # A tile says its status in its description, a page in a line of its own.
+    return words in json.dumps(app.tree(), ensure_ascii=False)
+
+
+def tab_to(app, label):
+    """Tab until the button whose name starts so has the keyboard."""
+    for _ in range(40):
+        if any(str(seen).startswith(label) for _, _, seen in focused(app)):
+            return True
+        key("Tab")
+    return False
+
+
+def presses(app):
+    """Open and Check for Updates by the keyboard (T3034), from the Library and from Updates."""
+    check("software.keys.open.library", library(app), page(app))
+    check("software.keys.open.focus", tab_to(app, "Open "), focused(app))
+    key("space")
+    check("software.keys.open", wait_for(lambda: says(app, "Couldn’t open")), focused(app))
+    item = next(n for n in nodes(app.tree()) if n.get("label") == "Updates" and n.get("id"))
+    click(app, item["id"])
+    check("software.keys.updates", wait_for(lambda: page(app) == "Updates"), page(app))
+    check("software.keys.check.focus", tab_to(app, "Check for Updates"), focused(app))
+    key("space")
+    check("software.keys.check", wait_for(lambda: says(app, "You’re offline")), focused(app))
+
+
 def ends(n, name, stroke, isSearching):
     app = start(n)
     try:
@@ -238,6 +269,11 @@ def main():
     app = start(70)
     try:
         keys(app)
+    finally:
+        app.stop()
+    app = start(79)
+    try:
+        presses(app)
     finally:
         app.stop()
     for n, (name, stroke, isSearching) in enumerate([
