@@ -49,13 +49,14 @@ const bundle = join(dir, "state.mjs");
 await build({
   stdin: {
     contents: `export { LiveDb } from "@rouge-kit/live-query";
-      export { FilesWindows } from "./src/windowState.ts";`,
+      export { FilesWindows } from "./src/windowState.ts";
+      export { transferReadings } from "./src/useTransfers.ts";`,
     resolveDir: app,
   },
   outfile: bundle, platform: "node", format: "esm", bundle: true,
   external: ["react", "react/*", "bun:*", "@rouge-kit/react/platform"],
 });
-const { LiveDb, FilesWindows } = await import(pathToFileURL(bundle).href);
+const { LiveDb, FilesWindows, transferReadings } = await import(pathToFileURL(bundle).href);
 
 const kit = {
   copyAttributes, copyWithoutReplacing: fs.copyWithoutReplacing, createFolder: fs.createFolder,
@@ -249,7 +250,8 @@ for (const moved of ["the whole output", "a finished part"]) {
   });
 }
 
-test("a finished part moved into a folder already read is said to be missing", { skip }, async t => {
+// T3072. What others do at the destination after an item arrived is no failure of the copy.
+test("a finished part moved away by someone else is no failure", { skip }, async t => {
   const s = await setup(t);
   await tree(s.from, { "A/a/f": "f", "A/b/g": "g", "A/c/h": "h" });
   let done = false;
@@ -263,8 +265,7 @@ test("a finished part moved into a folder already read is said to be missing", {
     }),
   });
   assert.ok(done);
-  assert.equal(result.kind, "failed", JSON.stringify(result));
-  assert.deepEqual(reasons(result), ["b:missing"]);
+  assert.equal(result.kind, "copied", JSON.stringify(result));
 });
 
 test("a folder swapped for a link under the walk is not read through it", { skip }, async t => {
@@ -401,7 +402,7 @@ test("a file that changes or goes while it is its turn is missing", { skip }, as
   assert.deepEqual(await names(join(s.to, "A")), ["stays"]);
 });
 
-test("a copy that is gone or replaced at the destination is found, and what others add there is theirs", { skip }, async t => {
+test("what others delete, save over or add at the destination is theirs", { skip }, async t => {
   const s = await setup(t);
   await tree(s.from, { "A/a/f": "f", "A/a/g": "g", "A/b/h": "h" });
   const result = await copy(s.from, "A", s.to, {
@@ -414,7 +415,9 @@ test("a copy that is gone or replaced at the destination is found, and what othe
       },
     }),
   });
-  assert.deepEqual(reasons(result), ["a/f:missing", "a/g:changed"]);
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.equal(result.folder.failures, 0);
+  assert.equal(await readFile(join(s.to, "A/a/g"), "utf8"), "other");
 
   await tree(s.from, { "B/f": "f" });
   const beside = await copy(s.from, "B", s.to, {
@@ -498,6 +501,40 @@ test("two copies never read what the other is making", { skip }, async t => {
   const copier = folderCopier(ops);
   assert.equal((await copy(s.from, "A", s.to, { copier })).kind, "copied");
   assert.deepEqual(inner, { kind: "failed", side: "from", code: "EBUSY" });
+});
+
+test("an empty folder that goes while the copy runs is no loss", { skip }, async t => {
+  const s = await setup(t);
+  await tree(s.from, { "A/a/f": "f", "A/empty": null });
+  const result = await copy(s.from, "A", s.to, {
+    ops: hooked({ copyWithoutReplacing: () => rm(join(s.from, "A/empty"), { recursive: true, force: true }) }),
+  });
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+});
+
+test("a folder that a later paste is making in the source is not part of it", { skip }, async t => {
+  const s = await setup(t);
+  await tree(s.home, { "From/A/a/f": "f", "Other/o": "o", "To2": null });
+  let later, started, release;
+  const held = new Promise(done => { release = done; });
+  const making = new Promise(done => { started = done; });
+  const copier = folderCopier(hooked({
+    copyWithoutReplacing: async from => {
+      if (entryName(from) === "o") { started(); await held; }
+      // "A" has started: "Other" is pasted into it now, before it is read there.
+      if (entryName(from) === "f" && !later) {
+        later = copy(s.home, "Other", join(s.from, "A"), { copier });
+        await making;
+      }
+    },
+  }));
+  await mkdir(join(s.from, "A/z"));
+  await writeFile(join(s.from, "A/z/last"), "l");
+  const result = await copy(s.from, "A", join(s.home, "To2"), { copier });
+  release();
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.deepEqual(await names(join(s.home, "To2/A")), ["a", "z"]);
+  assert.equal((await later).kind, "copied");
 });
 
 async function deep(folder, levels) {
@@ -746,6 +783,18 @@ if (isChild) {
     assert.equal((await readdir(join(s.to, "A"))).length, left);
     assert.deepEqual(next.queue.snapshot().transfers, []);
     assert.equal(next.requests.read()[0].state, "claimed");
+
+    // T3072. It is said: as a stopped folder, with the count last saved, until dismissed.
+    const readings = transferReadings(next.queue);
+    const stop = readings.subscribe({}, () => {});
+    t.after(stop);
+    const [record, ...others] = readings.get().evidence;
+    assert.deepEqual(others, []);
+    assert.equal(record.isCutFolder, true);
+    assert.equal(record.result.kind, "canceled");
+    assert.ok(record.result.folder.isUncounted || record.result.folder.copied <= left, JSON.stringify(record.result));
+    next.queue.forget(record.request);
+    assert.deepEqual(next.requests.read(), []);
   });
 }
 

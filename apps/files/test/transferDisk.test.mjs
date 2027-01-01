@@ -293,3 +293,35 @@ if (process.argv[2] === "child") {
     }
   });
 }
+
+test("a folder stopped before anything was made is still known for a folder", { skip }, async t => {
+  const s = await setup(t);
+  await mkdir(join(s.from, "Trip"));
+  await writeFile(join(s.from, "Trip/a"), "a");
+  await paste(s, ["From/Trip"]);
+  s.queue.cancel(s.queue.snapshot().transfers[0]);
+  const [row] = await settle(s.queue);
+  assert.equal(row.isFolder, true);
+});
+
+test("a name at the length limit is shortened for its copy beside it", { skip }, async t => {
+  const s = await setup(t);
+  // 254 bytes, with two-byte characters where the cut falls.
+  const long = "n".repeat(240) + "é".repeat(5) + ".jpg";
+  await writeFile(join(s.from, long), "photo");
+  await paste(s, [`From/${long}`], "From");
+  const [row] = await settle(s.queue);
+  assert.equal(row.result.kind, "copied", JSON.stringify(row.result));
+  const [copied] = (await names(s.from)).filter(name => name !== long);
+  assert.ok(Buffer.byteLength(copied) <= 255 && copied.endsWith(" 2.jpg") && !copied.includes("\ufffd"), copied);
+});
+
+test("Show in Files is told which item is there now", { skip }, async t => {
+  const s = await setup(t);
+  await mkdir(join(s.to, "Trip"));
+  const item = await s.cache.shownItem("To", "Trip");
+  assert.equal(String(item.folder), "To");
+  assert.equal(String(item.name), "Trip");
+  assert.equal(item.was.item.identity.length > 0, true);
+  assert.equal(await s.cache.shownItem("To", "gone"), undefined);
+});
