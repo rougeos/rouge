@@ -2,7 +2,8 @@
 // of environments.ts. The service replaces its `requests` file at every change of the links and of the
 // environments; the file's words mean nothing, and each replacement is a reason to read. It is
 // followed as stateFile.ts says. The bytes of an image's download do not replace it, so while one is
-// being downloaded it is also read about once a second.
+// being downloaded it is also read about once a second. Where the file is not there, as in a sandbox,
+// the service says when to read (environmentsChanges.ts).
 //
 // One reading at a time; what comes meanwhile is one more after it. A reading that fails leaves the
 // value `unknown`, never what was there before, and a refusal is a value of its own, never an empty
@@ -10,6 +11,7 @@
 // other waits for the file's next word, or `refresh`.
 //
 // The value names apps, folders and environments: it is in no log line and no error.
+import type { Changes } from "./environmentsChanges.ts";
 import type { EnvironmentsRead, EnvironmentsState, LinksRead, LinksState } from "./environments.ts";
 import { retries, type Clock } from "./retry.ts";
 import { followStateFile, type Followed } from "./stateFile.ts";
@@ -21,9 +23,10 @@ const MAX_FILE = 256;
 const FETCH_PAUSE_MS = 1000;
 
 /** The source over `read`, asked again as `file` says. `following` gets each watch of it, for who has
- *  to have it read again (`reread`, stateFile.ts). `clock` times the next reading. */
+ *  to have it read again (`reread`, stateFile.ts). `clock` times the next reading; `changes` is the
+ *  service's word of a change, taken while there is no file. */
 export function environmentsListOf<S extends LinksState | EnvironmentsState>(
-  name: string, file: string, read: () => Promise<S | Exclude<LinksRead | EnvironmentsRead, LinksState | EnvironmentsState>>, following: Set<Followed>, clock: Clock,
+  name: string, file: string, read: () => Promise<S | Exclude<LinksRead | EnvironmentsRead, LinksState | EnvironmentsState>>, following: Set<Followed>, clock: Clock, changes: Changes,
 ): OwnSource<S> {
   return {
     family: `${name} ${file}`,
@@ -49,6 +52,9 @@ export function environmentsListOf<S extends LinksState | EnvironmentsState>(
       /** The last reading that was understood had a download under way. */
       let isFetching = false;
 
+      /** Leaves the service's word of changes: there while there is no file. */
+      let leave: (() => void) | undefined;
+
       const ask = async () => {
         if (isReading) {
           hasNews = true;
@@ -67,6 +73,7 @@ export function environmentsListOf<S extends LinksState | EnvironmentsState>(
           if (isOver) return;
           isClosedNow = answer.kind === "notRead" && (answer.reason === "closed" || answer.reason === "noConnection");
           isLost = answer.kind === "notRead";
+          if (leave && (answer.kind === "read" || answer.kind === "refused")) changes.found();
           if (answer.kind !== "notRead") isFetching = answer.kind === "read" && answer.environments.some(({ setup }) => setup.kind === "fetching");
           if (answer.kind === "read" || answer.kind === "refused") {
             pauses.reset();
@@ -91,12 +98,22 @@ export function environmentsListOf<S extends LinksState | EnvironmentsState>(
 
       // The first word of the watch is the first reading. A file that is not there, and a folder
       // that is not, are read for too: the service may be there and have written nothing yet.
-      const followed = followStateFile({ file, maxBytes: MAX_FILE, read: (text) => text }, () => void ask(), () => void ask(), () => void ask());
+      const unfiled = () => {
+        leave ??= changes.join(() => void ask());
+        void ask();
+      };
+      const filed = () => {
+        leave?.();
+        leave = undefined;
+        void ask();
+      };
+      const followed = followStateFile({ file, maxBytes: MAX_FILE, read: (text) => text }, filed, unfiled, unfiled);
       const own: Followed = {
         end: () => {
           isOver = true;
           callOff();
           followed.end();
+          leave?.();
           for (const resolve of [...asked, ...waiting]) resolve();
           waiting = [];
         },

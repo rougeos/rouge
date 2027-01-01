@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T18:21Z
-blocked: waiting for the owner's answer
+updated: 2027-01-01T21:52Z
 waiting: the owner
 parent: T851
 preview: canvas kit/t3053-app-access: Apps/Software/Installed app that asks for much; Apps/Software/Installed app that asks for nothing; Apps/Software/Installed app whose permissions can’t be read
@@ -63,3 +62,4 @@ Lean: 1
 - 2027-01-01T13:41Z asked: An installed app’s page in Software said that its permissions are unavailable. It can now show them, in a section called Permissions: - what the app has without asking, one line each (Network, Display, Audio, Graphics) - one sentence with what it asks you for first: “It asks you first before it uses: files in your folders, the microphone, notifications.” - where your answer about the microphone is: in Settings, under App Permissions - for an app that asks for nothing, only “This app has no access without asking you.” The technical names are under Show Permission Details. Open Preview shows three apps. Is this right? (1: Yes, as it is. The page before installing then gets the same words; 2: Yes, as it is, and leave the page before installing alone; 3: Not yet, I write in the thread what to change)
 - 2027-01-01T17:23Z For the same words on the page before an install: an editor’s request to run commands outside is shown as refused today, and a person could think that the editor won’t work with an environment. It does once it is linked (T2980).
 - 2027-01-01T18:21Z Merges cleanly into desktop 93 as it is; types and Software's tests pass on the Mac; stills identical to the preview. Its join with T2891 is kit/t2891-t3053-on93 (af3e2108ab). Nothing landed.
+- 2027-01-01T21:52Z unblocked: The question is withdrawn. The owner, 2027-01-01, wants Software’s page for an app redesigned in a task of its own: T3124. How this page looks is asked there.

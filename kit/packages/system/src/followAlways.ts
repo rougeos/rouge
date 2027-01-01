@@ -2,7 +2,7 @@
 // is asked for again after a pause (1 s, doubling to 30 s; back to 1 s once one has held a minute). A
 // service that is not there is `noService`: found so at the start, or still so after that first pause,
 // as one that starts again takes a moment.
-import { retries, STEADY_MS } from "./retry.ts";
+import { CLOCK, retries, STEADY_MS, type Clock } from "./retry.ts";
 import { followService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
 
 /** Why there is nothing to ask: no such service here, or none for this app. */
@@ -28,19 +28,21 @@ export interface Follower<T> {
   readonly isFinal?: (result: ServiceResult<T>) => boolean;
   /** How a subscription is made: `followService`, or a stand-in's. */
   readonly follow?: typeof followService;
+  /** Times the pauses. */
+  readonly clock?: Clock;
 }
 
 /** Follows until the returned function is called. */
 export function followAlways<T>(
   subscription: ServiceMethod<Record<string, never>, T>,
-  { name, onValue, onLost, onNoService, onUnknown, isFinal, follow = followService }: Follower<T>,
+  { name, onValue, onLost, onNoService, onUnknown, isFinal, follow = followService, clock = CLOCK }: Follower<T>,
 ): () => void {
   const over = new AbortController();
-  const pauses = retries({ signal: over.signal });
+  const pauses = retries({ signal: over.signal, clock });
   let lastReason: string | undefined;
 
   const ask = async () => {
-    const startedAt = performance.now();
+    const startedAt = clock.now();
     const result = await follow(subscription, {}, { signal: over.signal, onProgress: onValue });
     if (over.signal.aborted) return;
     onLost();
@@ -53,7 +55,7 @@ export function followAlways<T>(
       lastReason = reason;
     }
     if (isFinal?.(result)) return;
-    if (performance.now() - startedAt > STEADY_MS) pauses.reset();
+    if (clock.now() - startedAt > STEADY_MS) pauses.reset();
     pauses.later(ask);
   };
 

@@ -424,9 +424,9 @@ test("left and come back to ten times quickly: one helper at the end, none after
   plan("quick", { lines: [first("quick"), value("quick", "value", { n: 1 })], then: "wait" });
   for (let i = 0; i < 10; i++) {
     watch(s, () => {})();
-    // Ever quicker: the first have ended before the next starts, the last few are still running
-    // when the one that stays does.
-    await sleep((9 - i) * 15);
+    // The first have ended before the next starts; the last are still running when the one that
+    // stays does.
+    if (i < 5) await until(() => ends("quick") === i + 1, "its end");
   }
   const seen = [];
   const stop = watch(s, () => seen.push(current(s).kind));

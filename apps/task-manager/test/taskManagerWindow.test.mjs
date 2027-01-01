@@ -130,3 +130,22 @@ test("a failed save keeps the edit for the next change", async t => {
   await act(() => window.view.setSort({ column: "name", direction: "ascending" }));
   assert.deepEqual(db.run.mock.calls[1].arguments[1], ["Mail", "name", "ascending", null, null]);
 });
+
+test("a window database that the last start still holds is asked for again, and what was saved comes back", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const open = t.mock.method(LiveDb, "openState", async () => ({ db }));
+  await openWindowState();
+  db.raw.exec("INSERT INTO windows (id, search, sort_column, direction, width, height) VALUES (1, 'Mail', 'name', 'ascending', 735, 500)");
+  open.mock.resetCalls();
+  open.mock.mockImplementationOnce(async () => ({ reason: "inUse" }));
+  const saved = await openWindowState();
+  assert.deepEqual(saved?.view, { search: "Mail", sort: { column: "name", direction: "ascending" }, size: { width: 735, height: 500 } });
+  assert.equal(open.mock.callCount(), 2);
+});
+
+test("a window database that stays in use is given up after twenty more tries", async t => {
+  const open = t.mock.method(LiveDb, "openState", async () => ({ reason: "inUse" }));
+  assert.equal(await openWindowState(), undefined);
+  assert.equal(open.mock.callCount(), 21);
+});

@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { messageId } from "../../../kit/packages/intl/src/transform.mjs";
 import { build } from "esbuild";
 import { addonPath } from "@rouge-kit/react/addon";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
@@ -26,6 +27,7 @@ await build({
       export { LiveDb, setDb } from "@rouge-kit/live-query";
       export { LOCAL_LIBRARY, openNotesDb, prepareLibrary } from "./library.ts";
       export { trackDrafts, useNotes } from "./useNotes.ts";
+      export { setLanguage } from "@rouge-kit/intl";
     `,
     resolveDir: fileURLToPath(new URL("../src/", import.meta.url)),
   },
@@ -44,6 +46,7 @@ const {
   LiveDb, LOCAL_LIBRARY, openNotesDb, prepareLibrary, setDb, trackDrafts, useNotes,
   Notes, List, DocumentEditor, SearchField, Button, native, SurfaceContext, WindowActionsContext, CommandWindow, CloseWindow, Quit,
 } = await import(url);
+const { setLanguage } = await import(url);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const APP = "com.rougeos.Notes";
@@ -949,6 +952,68 @@ test("Search reads past excerpts and keeps bounce on a short note and empty resu
   search("");
   act(() => list().onSelectionChange(["sample"]));
   assert.equal(editor().value, document);
+});
+
+test("Search finds a note whose accents are apart by typing it, and the other way round, in the language of now", async t => {
+  const db = await openFixture(join(dir, "accents"));
+  setDb(db);
+  const insert = (id, document) => db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, ?, ?)", [id, document], ["notes"]);
+  insert("apart", "Caf\u00e9\nBeans".normalize("NFD"));
+  insert("composed", "Trip\nSend the r\u00e9sum\u00e9");
+  insert("dotless", "KIRIK");
+  db.run("INSERT INTO selections VALUES (1, 'dotless')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  act(() => { tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" })); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const find = words => {
+    act(() => tree.root.findByType(SearchField).props.onChange(words));
+    return tree.root.findByType(List).props.items.map(item => item.id);
+  };
+  assert.deepEqual(find("caf\u00e9"), ["apart"]);
+  assert.deepEqual(find("r\u00e9sum\u00e9".normalize("NFD")), ["composed"]);
+
+  // Turkish lowers I to a dotless i: the rows follow a change of language while the app runs.
+  assert.deepEqual(find("k\u0131r\u0131k"), []);
+  const catalogs = join(dir, "catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "tr.json"), JSON.stringify({ language: "tr", isDeclared: true, messages: {} }));
+  assert.equal(setLanguage("tr", catalogs), "tr");
+  t.after(() => setLanguage("en"));
+  assert.deepEqual(find("k\u0131r\u0131k "), ["dotless"]);
+});
+
+test("the words of a note without a title or text follow a change of language while the window is open", async t => {
+  const db = await openFixture(join(dir, "words"));
+  setDb(db);
+  db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'empty', '')", [], ["notes"]);
+  db.run("INSERT INTO selections VALUES (1, 'empty')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  const window = () => createElement(Notes, { isAppWindow: true, testID: "notes" });
+  act(() => { tree = create(window()); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const row = () => {
+    const [first] = tree.root.find(node => node.type === "tlist").props.items;
+    return [first.title, first.subtitle];
+  };
+  assert.deepEqual(row(), ["Untitled", "No additional text"]);
+  const catalogs = join(dir, "words-catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "de.json"), JSON.stringify({ language: "de", isDeclared: true, messages: {
+    [messageId("Untitled")]: "Ohne Titel", [messageId("No additional text")]: "Kein weiterer Text",
+  } }));
+  assert.equal(setLanguage("de", catalogs), "de");
+  t.after(() => setLanguage("en"));
+  // Drawn again, as the renderer does after a change.
+  act(() => tree.update(window()));
+  assert.deepEqual(row(), ["Ohne Titel", "Kein weiterer Text"]);
 });
 
 test("a refused Close keeps the same editor mounted and editable through Retry", async t => {

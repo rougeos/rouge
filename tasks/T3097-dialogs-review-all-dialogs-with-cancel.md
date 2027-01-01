@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T20:52Z
+updated: 2027-01-01T21:48Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ Scope:
 - 2027-01-01T20:51Z checked: Deterministic check and updated guidelines (component-style.md / review-checklist.md) added to prevent any future dialog from making Cancel primary
 - 2027-01-01T20:52Z The repaired check of the message on an app that does not answer is green alone on both processors, 16 of 16 (53195997462, 53196018386), and is in desktop 94.
   - A change the owner should know: in that message, Return used to mean Wait. Now Return does nothing there and Escape waits, as in every dialog that warns of a loss. The owner had approved the message as it was. It follows T2938's answer
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
