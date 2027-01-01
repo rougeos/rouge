@@ -228,7 +228,7 @@ for f in "$dir"/*.flatpakrepo; do
     rc=1
     continue
   fi
-  collection=$(sed -n 's/^CollectionID=//p' "$f")
+  collection=$(sed -n 's/^CollectionID=//p' "$f") || { rc=1; continue; }
   keep "$name" "$url" "$title" "$keys/$name.gpg" "$collection" || rc=1
 done
 

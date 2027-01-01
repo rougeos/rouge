@@ -39,12 +39,12 @@ pub fn reason(e: &Error, is_offline: impl FnOnce() -> bool) -> Reason {
     const NO_SPACE: i32 = 12;
     match (e.domain.as_str(), e.code) {
         ("flatpak-error-quark", 12) | ("OstreeGpgError", _) => Reason::BadSignature,
-        // What came was not published under the name that the source has
-        // (its collection): both libraries say it in these words only.
-        ("flatpak-error-quark", 11) | ("g-io-error-quark", 0) if e.message.contains("collection ID ") => Reason::BadSignature,
         ("flatpak-error-quark", 18) | ("g-io-error-quark", NO_SPACE) => Reason::NoRoom,
         // A server answered: there is a network.
         ("g-io-error-quark", _) if e.message.contains("Server returned ") => Reason::SourceDown,
+        // What came was not published under the name that the source has
+        // (its collection): both libraries say it in these words only.
+        ("flatpak-error-quark", 11) | ("g-io-error-quark", 0) if e.message.contains("collection ID ") => Reason::BadSignature,
         ("g-io-error-quark", code) if is_of_network(code, &e.message) => of_network(is_offline),
         // No list where the source should have one.
         ("g-io-error-quark", NOT_FOUND) if e.message.contains("no summary found") => Reason::SourceDown,
@@ -107,6 +107,7 @@ mod tests {
         ] {
             assert_eq!(of(&e(domain, code, message), false), Reason::BadSignature, "{message}");
         }
+        assert_eq!(of(&e("g-io-error-quark", 0, "Server returned status 503: no collection ID here"), false), Reason::SourceDown);
         assert_eq!(of(&e("flatpak-error-quark", 11, "Summary has invalid or corrupted data"), false), Reason::Failed);
         assert_eq!(of(&e("flatpak-error-quark", 1, "x"), true), Reason::Failed);
     }
