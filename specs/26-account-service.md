@@ -1140,7 +1140,7 @@ P is the password, R the recovery key, T the third key; 2 is the new one.
 
 #### A change between two people
 
-**Agreed between the base system and the desktop (T1939), and built (task T1940, `os/accounts/src/between.rs`; the desktop's half is T2315).** No image switches it on yet. The reasons, and what a compositor does by itself at each word, are in the desktop's page, `desktop/compositor/docs/proposals/between-people-line.md`.
+**Agreed between the base system and the desktop (T1939), and built (task T1940, `os/accounts/src/between.rs`; the desktop's half is T2315).** The TEST image, which is also the development image, switches it on (`os/files/test-session/41-rouge-test-between.conf`); the product image does not yet. The reasons, and what a compositor does by itself at each word, are in the desktop's page, `desktop/compositor/docs/proposals/between-people-line.md`.
 
 Mei is in front and her screen is locked. She picks Tom, who is signed in behind. The account service alone changes who is in front, one change at a time. It brings Tom's locked screen forward, and his own password opens it.
 

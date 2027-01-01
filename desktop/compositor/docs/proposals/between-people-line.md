@@ -2,7 +2,7 @@
 
 A proposal of T2315 for [several-people.md](several-people.md), section 3 (its piece 5; piece 4 is the base's, which has
 agreed to it). The compositor's half is built (T2315, `src/between.rs`), and the service's for two people who are signed
-in, off in every image (T1940, `os/accounts/src/between.rs`). **(R)** is read in the source of before. **(B)** marks what
+in, on in the TEST and development image alone (T1940, `os/accounts/src/between.rs`). **(R)** is read in the source of before. **(B)** marks what
 the service does otherwise than this page said before, or more exactly; it changes no line that the compositor says or
 hears. The same lines are in spec 26, section 18.4; this page has the
 reasons, and what a compositor does by itself at each word. Mei is in front, locked; Tom is behind, or not signed in. The

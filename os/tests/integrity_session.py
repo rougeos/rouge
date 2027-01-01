@@ -287,7 +287,7 @@ def t_setup():
         v.run(f"chmod 644 /run/g20/greeter-guest.py && mkdir -p /run/systemd/system/{session}.d "
               "/run/systemd/system/rouge-greeter.service.d && "
               "{ printf '[Service]\\n'; "
-              "grep '^ExecStart=' /usr/lib/systemd/system/rouge-session@.service.d/40-rouge-test-open.conf; } "
+              "grep '^ExecStart=' /usr/lib/systemd/system/rouge-session@.service.d/40-rouge-test-control.conf; } "
               f"> /run/systemd/system/{session}.d/95-g26.conf && "
               f"echo {stand} | base64 -d > /run/systemd/system/rouge-greeter.service.d/90-g26.conf && "
               "systemctl daemon-reload && systemctl restart rouge-greeter.service", check=True)

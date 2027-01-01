@@ -39,6 +39,8 @@ Is a plain file on the ESP acceptable for a dev image? Yes. It is public keys on
 
 The machine starts to the sign-in screen (tasks T1306, T2326): Left and Right choose a person, then their password and Return. The test account `dev` signs in there with its published password. On a new computer the first start's setup comes in its place ([setup.md](setup.md)), but not on a machine given a developer's key.
 
+A desktop begun there starts as the product's does: locked but for that sign-in. While it is locked, a round button beside the bar (Sign In as Someone Else) leads to the sign-in screen, and from there to another person, each with their own password; the product image does not have this yet (T1940). So a lock can be opened with the password alone, not over the compositor's control socket, and a desktop that crashed comes back locked. `rouge-session start` (below) still starts a desktop open; one started so takes no part in changing between people.
+
 So no root console stands on the screen any more; root is reached over SSH, and on the serial line. To have the console in the sign-in screen's place, from the next start on: the credential `rouge.test.text-login`, for a real machine as a file of any content, `loader/credentials/rouge.test.text-login.cred` on the ESP (in a VM also through SMBIOS). The image's own tests start their machines so (`os/tools/vmtest.py`), but for those of the sign-in screen and the setup.
 
 ## The host key

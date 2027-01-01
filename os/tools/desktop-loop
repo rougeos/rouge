@@ -66,8 +66,8 @@ AT_START = (COMPOSITOR, "kit-system", MODULE, *SHELL)
 ARTIFACTS = {"desktop-bin-arm64": {COMPOSITOR: COMPOSITOR},
              "kit-bin-ARM64": {"kit-system": "addon/kit-system", "rouge-menus": "addon/rouge-menus",
                                MODULE: "addon/" + MODULE}}
-# The command of the TEST image's session (os/files/test-session/
-# 40-rouge-test-open.conf), with our program's path; self-test holds them alike.
+# The command of rouge-session's session (os/files/test-session/), with our
+# program's path; self-test holds them alike.
 OPTIONS = "--control --start open --cursor-theme /usr/share/icons/rouge"
 # A build for people has neither the control socket nor its option.
 PLAIN_OPTIONS = "--start open --cursor-theme /usr/share/icons/rouge"
@@ -924,9 +924,8 @@ def self_test():
            all(t in u for t in [*PROGRAMS.values(), f"{APPS}/*/dist"])
            and 0 <= u.find("umount") < u.find(f"rm -f {dropin_of('dev')}") < u.find("daemon-reload")
            < u.find("rouge-session start dev"))
-    with open(os.path.join(CHECKOUT, "os", "files", "test-session", "40-rouge-test-open.conf")) as f:
-        expect("the options are those of the TEST image's session",
-               f"ExecStart=/usr/libexec/rouge-compositor {OPTIONS}\n" in f.read())
+    with open(os.path.join(CHECKOUT, "os", "files", "test-session", "rouge-session")) as f:
+        expect("the options are those of rouge-session's session", f"%s {OPTIONS}%s" in f.read())
 
     def of(branch, when, commit="x", expired=False, repository=1):
         return {"workflow_run": {"head_branch": branch, "head_sha": commit, "head_repository_id": repository,
