@@ -357,6 +357,11 @@ def setup(repo, tool, option=None):
     sh(f"systemd-run --quiet --unit=app-delivery-server -- python3 -m http.server -b 127.0.0.1 -d {SERVED} {PORT}", check=True)
     code, out = sh(f"for i in $(seq 20); do sleep 0.5; [ \"$(python3 -c 'import urllib.request as u; print(u.urlopen(\"{URL}summary.idx\").status)' 2>/dev/null)\" = 200 ] && exit 0; done; exit 1")
     checks["the repository is served"] = code == 0
+    if option is None:
+        # The stand-in Platform is taken from our source only while no other has
+        # one: Flatport comes first for a runtime (T3093), and its real one
+        # fills this machine's disk. Nothing here is of the two real sources.
+        sh("echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts", check=True)
 
 
 # 60 by 40, quarters of these colors.
@@ -581,9 +586,9 @@ def install(user):
     _, refs = u("flatpak list --user --columns=ref,origin")
     note("installed", refs)
     framework = json.load(open(f"{WORK}/framework.json"))["ref"].split("/", 1)[1]
-    # The stock Platform comes from Flathub, as it would for a person.
-    origin = "flathub" if is_stock() else NAME
-    said = ("the app and the framework are installed from it, the platform from Flathub" if is_stock()
+    # The stock Platform comes from Flatport, as it does for a person (T3093).
+    origin = "flatport" if is_stock() else NAME
+    said = ("the app and the framework are installed from it, the platform from Flatport" if is_stock()
             else "the app, the framework and the platform are installed from it")
     checks[said] = rc == 0 and all(
         re.search(rf"^{re.escape(r)}\S*\s+{o}$", refs, re.M)
