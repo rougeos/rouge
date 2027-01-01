@@ -23,7 +23,7 @@ set +e
 export KIT_COMPOSITOR=$T/desktop/compositor/target/checked/rouge-compositor
 cd "$T/kit"
 crates/node-host/build-addon.sh > /tmp/addon.log 2>&1 || { tail -30 /tmp/addon.log; exit 1; }
-packages/components/test/behaviour.sh link-question > /tmp/b.log 2>&1 || true
-grep -E "^(PASS|FAIL|UNJUDGED)" /tmp/b.log; tail -25 /tmp/b.log
+packages/components/test/behaviour.sh --only link-question > /tmp/b.log 2>&1 || true
+grep -E "^(PASS|FAIL|UNJUDGED)" /tmp/b.log | cut -c1-600; tail -25 /tmp/b.log | cut -c1-300
 eval "$(tests/lib/session.sh start 1)"
 python3 ../desktop/apps/shell-questions/test/repro_3023.py

@@ -103,6 +103,7 @@ def scenario(service, name, target, window=None, settle=8, draw_ms=0, rest=2):
 
 try:
     time.sleep(3)
+    print("desktop up:", q.up, flush=True)
     service = q.serve()
     another_question_first()
     scenario(service, "after-another-question", "link-confirm")

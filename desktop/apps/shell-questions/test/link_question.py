@@ -5,6 +5,7 @@ under our compositor (T2357), over a stand-in for com.rougeos.Environments:
 - with no service there is nothing, and a request brings the dialog by itself: in the middle, with the
   sentence of D457, and the keyboard stays where it was;
 - a press that comes at once does nothing, and one half a second on is the answer;
+- one press on Link is enough after another question's press was judged (T3023);
 - "Don't Link" is a no; Escape and the close button are no answer, and the service is told that the
   dialog was closed;
 - with several environments the first is chosen, and what is chosen is named and linked;
@@ -21,7 +22,7 @@ The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launc
     python3 ../desktop/apps/shell-questions/test/link_question.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, socket, sys, threading, time, traceback
+import json, os, signal, socket, sys, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
@@ -147,7 +148,7 @@ class Links:
             self.service = None
             self.folder = desktop.at("rouge-environments")
 
-        self.d = Desktop(BUNDLE, {}, prepare=prepare)
+        self.d = Desktop(BUNDLE, {}, prepare=prepare, compositor_env={"ROUGE_COMPOSITOR_TEST_PING_MS": "600"})
         self.up = bool(wait_for(lambda: self.d.node("menu-bar-clock"), 30)) and bool(self.d.is_ready())
 
     def serve(self):
@@ -159,6 +160,29 @@ class Links:
         opened = Window(self.d, app)
         self.windows.append(opened)
         return opened
+
+    def another_question(self):
+        """The card for a window that does not answer (T2857), and its Force Quit: a press that the
+        compositor is asked about, by a question that is not the link's. Whether the card went."""
+        window = self.window("org.example.Notes")
+        listed = lambda: next((w for w in ask(self.d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "org.example.Notes"), None)
+        w = wait_for(listed, 10, 0.05)
+        x, y = w["x"] + w["width"] // 2, w["y"] + w["height"] // 2
+        time.sleep(1.5)
+        os.kill(window.p.pid, signal.SIGSTOP)
+        ask_ok(self.d.ctl, {"cmd": "test_click", "x": x, "y": y})
+        came = bool(wait_for(lambda: self.d.node("stuck-question"), 10, 0.05))
+        if came:
+            time.sleep(1.5)
+            # Its place in the tree is in the surface, which the compositor has moved over the window.
+            cx, cy, cw, ch = self.d.node("stuck-question")["bounds"]
+            bx, by, bw, bh = self.d.node("stuck-question-confirm")["bounds"]
+            ask_ok(self.d.ctl, {"cmd": "test_click", "x": round(x - cx - cw / 2 + bx + bw / 2), "y": round(y - cy - ch / 2 + by + bh / 2)})
+        gone = came and bool(wait_for(lambda: self.d.node("stuck-question") is None, 5, 0.05))
+        window.close()
+        self.windows.remove(window)
+        time.sleep(1)
+        return gone
 
     def surface(self):
         return self.d.node("question-surface")
@@ -212,7 +236,21 @@ def the_dialog():
         service.changed()
         time.sleep(1.5)
         check("link.a-change-with-nothing-asking-shows-nothing", q.surface() is None and service.asked > 0 and not service.calls, {"asked": service.asked, "calls": service.calls})
+        # The first press on Link of the whole run, after another question's: one is enough.
+        answered = q.another_question()
         service.ask(EDITOR)
+        came = q.settled()
+        q.press("link-confirm")
+        linked = q.says("Run the command again.")
+        check("link.one-press-after-another-question", answered and came and linked and service.calls == [("Answer", {"app": EDITOR, "environment": WORK["id"]})],
+              {"the other was answered": answered, "came": came, "calls": service.calls, "card": q.card()})
+        time.sleep(0.8)
+        q.press("link-later" if q.d.node("link-later") else "link-done")
+        q.goes()
+        service.calls.clear()
+        wait_for(lambda: q.focused() == mine, 5)
+
+        service.anew(EDITOR)
         came = q.settled()
         sentence = SENTENCE.format(app="Editor", environment="work")
         card = q.d.node("link-card") or {"bounds": [0, 0, 0, 0]}
