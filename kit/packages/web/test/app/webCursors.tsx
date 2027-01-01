@@ -53,7 +53,7 @@ const Words = tiwi.view`
 const Place = tiwi.view`
   w-180
   h-140
-  ${{ isShorter: "h-130" }}
+  ${{ height: { short: "h-130" } }}
 `;
 
 // Cuts the page off at 400 points, without changing its size.
@@ -61,7 +61,7 @@ const Clip = tiwi.view`
   relative
   overflow-hidden
   w-180
-  ${{ isClipped: "w-100" }}
+  ${{ width: { cut: "w-100" } }}
 `;
 
 // Drawn over the page, at (500, 500) of it.
@@ -106,8 +106,8 @@ const App: FC = () => {
         <Grab testID="n-grab" />
         <Words testID="n-text" />
       </Strip>
-      <Clip $isClipped={done === "do-clip"}>
-        <Place testID="page" $isShorter={done === "do-resize"}>
+      <Clip $width={done === "do-clip" ? "cut" : undefined}>
+        <Place testID="page" $height={done === "do-resize" ? "short" : undefined}>
           <WebView src={ADDRESS} onStateChange={setState} />
         </Place>
         <Badge />
