@@ -127,6 +127,8 @@ def main():
             person = Person(a.account)
             if a.part == "clean":
                 importlib.import_module("clean").run(Box(person, None, ()))
+            elif a.part == "g-after":
+                importlib.import_module("part_g").after(Box(person, None, ()))
             else:
                 desk = Desk(person, Devices)
                 stopper.front = desk.front
@@ -135,7 +137,7 @@ def main():
                 desk.move(desk.width - 20, desk.height / 2)
                 time.sleep(0.5)
                 module = importlib.import_module("part_" + a.part[0])
-                run = module.run if not a.part.startswith("g-") else getattr(module, a.part[2:])
+                run = module.before if a.part == "g-before" else module.run
                 run(Box(person, desk, tuple(w for w in a.only.split(",") if w)))
     except Stop as e:
         report.line("STOP", a.part, str(e))

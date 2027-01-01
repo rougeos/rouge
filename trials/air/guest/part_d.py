@@ -1,0 +1,147 @@
+"""D. Notes: a reopened note takes typing with no click (T496). Software: one small app from Flathub
+is installed, opened and removed, in the account alone (T851)."""
+import os
+import time
+
+from report import check, fact, skip
+from session import App, until
+from shell import Shell
+
+NOTES, STORE = "com.rougeos.Notes", "com.rougeos.Store"
+# The words of each note, read from a copy of Notes' database.
+NOTESDB = """
+import json, os, shutil, sqlite3, sys, tempfile
+d = tempfile.mkdtemp()
+at = os.path.expanduser("~/apps/com.rougeos.Notes/data/notes.sqlite")
+for ext in ("-wal", ""):
+    if os.path.exists(at + ext):
+        shutil.copyfile(at + ext, d + "/db" + ext)
+db = sqlite3.connect(d + "/db")
+print(json.dumps([r[0] for r in db.execute("SELECT document FROM notes")]))
+shutil.rmtree(d)
+"""
+
+
+def notes_hold(person, words):
+    rc, out = person.run("python3", "-I", "-c", NOTESDB)
+    return rc == 0 and words in out
+
+
+def notes(box):
+    desk, person = box.desk, box.person
+    app = App(desk, NOTES, "notes")
+    had = person.run("test", "-e", f"{person.home}/apps/{NOTES}/data/notes.sqlite")[0] == 0
+    try:
+        if not check("D.notes: opens", app.start() is not None):
+            return
+        app.press("notes-toolbar-new")
+        desk.type("air note ")
+        if not check("D.notes: New Note takes typing with no click", until(lambda: notes_hold(person, "air note "), 8)):
+            desk.shot("D-notes-new")
+        desk.key("mod+w")
+        until(lambda: not desk.windows(NOTES), 15)
+        app.start()
+        time.sleep(3)
+        desk.type("zq")
+        if not check("D.notes: T496, the reopened note takes typing with no click", until(lambda: notes_hold(person, "zq"), 8),
+                     {"focused": app.focused()}):
+            desk.shot("D-notes-reopened")
+    finally:
+        app.quit_hard()
+        if not had:
+            person.run("rm", "-rf", f"{person.home}/apps/{NOTES}/data")
+
+
+def installed(person):
+    rc, out = person.in_manager("flatpak", "list", "--user", "--app", "--columns=application")
+    return {x for x in out.split("\n") if "." in x} if rc == 0 else set()
+
+
+def button(app, *labels):
+    for n in app.nodes():
+        if n.get("role") == "button" and str(n.get("label")) in labels and n.get("bounds"):
+            return n
+    return None
+
+
+def press_node(box, app, n):
+    w = box.desk.window(app.id)
+    x, y, wide, high = n["bounds"]
+    box.desk.click(w["x"] + x + wide / 2, w["y"] + y + high / 2)
+    time.sleep(1)
+
+
+def software(box):
+    desk, person = box.desk, box.person
+    wanted = os.environ.get("AIR_APP", "Pixelorama")
+    before = installed(person)
+    app = App(desk, STORE, "software")
+    try:
+        if not check("D.software: opens", app.start() is not None):
+            return
+        app.press("software-search")
+        desk.type(wanted)
+
+        def result():
+            return next((n for n in app.nodes() if str(n.get("label", "")).startswith(wanted) and n.get("bounds")
+                         and n.get("role") not in ("text", "window", "heading", "textbox", "searchbox")), None)
+        found = until(result, 90, 2)
+        if not check("D.software: the app is found in the catalog", found, wanted):
+            desk.shot("D-software-search")
+            return
+        press_node(box, app, found)
+        install = until(lambda: button(app, "Install"), 30, 1)
+        if not check("D.software: its page offers Install", install):
+            desk.shot("D-software-page")
+            return
+        press_node(box, app, install)
+        began = time.monotonic()
+        done = until(lambda: button(app, "Remove…"), 240, 3)
+        new = installed(person) - before
+        if not check("D.software: Install installs it in the account", done and new, {"seconds": round(time.monotonic() - began), "new": sorted(new)}):
+            desk.shot("D-software-install")
+            return
+        opener = button(app, "Open")
+        if opener:
+            press_node(box, app, opener)
+            ours = lambda: [w for w in desk.windows() if (w.get("sandbox") or {}).get("app") in new or w.get("app_id") in new]
+            came = until(ours, 15, 1)
+            if not came:
+                # The desktop may ask before a first start.
+                try:
+                    shell = Shell(person)
+                    for surface, items in shell.surfaces():
+                        at = next((p for n, p in items if n == "Open"), None)
+                        if at:
+                            ext, whole = shell.extents(at), shell.extents(surface)
+                            desk.click((ext[0] + ext[2] / 2) / whole[2] * desk.width, (ext[1] + ext[3] / 2) / whole[3] * desk.height)
+                            break
+                except LookupError as e:
+                    fact("D.software: the desktop's question", str(e))
+                came = until(ours, 40, 1)
+            time.sleep(3)
+            if not check("D.software: the installed app opens", came):
+                desk.shot("D-software-open")
+            for ident in new:
+                person.run("flatpak", "kill", ident)
+        else:
+            skip("D.software: the installed app opens", "the page shows no Open button")
+        time.sleep(2)
+        remove = until(lambda: button(app, "Remove…"), 20, 1)
+        press_node(box, app, remove)
+        confirm = until(lambda: button(app, "Remove", "Remove App"), 10, 1)
+        if confirm:
+            press_node(box, app, confirm)
+        gone = until(lambda: not (installed(person) - before), 60, 2)
+        if not check("D.software: Remove takes it away", gone, sorted(installed(person) - before)):
+            desk.shot("D-software-remove")
+    finally:
+        app.quit_hard()
+        for ident in installed(person) - before:
+            person.in_manager("flatpak", "uninstall", "--user", "--noninteractive", ident, timeout=180)
+        person.in_manager("flatpak", "uninstall", "--user", "--unused", "--noninteractive", timeout=180)
+
+
+def run(box):
+    box.step("D.notes", lambda: notes(box))
+    box.step("D.software", lambda: software(box))

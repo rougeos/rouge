@@ -1,0 +1,161 @@
+"""C. Files: made files go to the Trash and come back with Undo, unchanged (T2885); each window comes
+back at its own size (T2769); Open Folder from the dock (T2760)."""
+import os
+import time
+
+from report import check, say, skip
+from session import App, until
+from shell import Shell
+
+APP = "com.rougeos.Files"
+NAMES = ["air-one.txt", "air-two.txt", "air-three.bin"]
+HOLD = "air-files"
+
+
+def make(person):
+    person.sh(f'mkdir -p "$HOME/user/Documents/{HOLD}" && cd "$HOME/user/Documents/{HOLD}" && echo one >air-one.txt && '
+              'echo two >air-two.txt && head -c 3000000 /dev/urandom >air-three.bin')
+
+
+def state(person):
+    """name -> (inode, mode, sha256) of the made files that are in their folder."""
+    rc, out = person.run("sh", "-c", f'cd "$HOME/user/Documents/{HOLD}" && for f in air-*; do [ -e "$f" ] && '
+                                     'echo "$f $(stat -c "%i %a" "$f") $(sha256sum "$f" | cut -c1-16)"; done')
+    return {x.split()[0]: x.split()[1:] for x in out.split("\n") if len(x.split()) == 4}
+
+
+def in_trash(person):
+    rc, out = person.run("ls", "-1", f"/home/.volume/{person.uid}/trash/files")
+    return out.split() if rc == 0 else []
+
+
+def row(app, name):
+    return next((i for i in app.ids() if i.startswith(("files-table-", "files-icons-", "files-columns-")) and i.endswith("-" + name)), None)
+
+
+def open_at_folder(box, app):
+    if app.start() is None:
+        raise RuntimeError("Files did not open")
+    app.press("files-sidebar-Documents")
+    found = until(lambda: row(app, HOLD), 20)
+    app.press(found, count=2)
+    if not until(lambda: row(app, NAMES[0]), 20):
+        raise RuntimeError("the made folder did not open")
+
+
+def trash(box, app):
+    person, desk = box.person, box.desk
+    before = state(person)
+    open_at_folder(box, app)
+    desk.key("mod+a")
+    time.sleep(0.8)
+    desk.key("delete")
+    gone = until(lambda: not state(person), 15, 0.5)
+    there = in_trash(person)
+    if not check("C.trash: every made file goes to the Trash", gone and set(NAMES) <= set(there), {"left": sorted(state(person)), "trash": there}):
+        desk.shot("C-trash")
+    desk.key("mod+z")
+    back = until(lambda: state(person) == before, 20, 0.5)
+    if not check("C.trash: one Undo brings all back unchanged (inode, mode, sha256)", back and len(before) == 3,
+                 {"before": before, "after": state(person)}):
+        desk.shot("C-undo")
+    app.quit_hard()
+
+
+def sizes(desk):
+    return sorted((w.get("title"), w["width"], w["height"]) for w in desk.windows(APP))
+
+
+def resize(desk, dw, dh):
+    w = desk.window(APP)
+    x, y = w["x"] + w["width"] - 2, w["y"] + w["height"] - 2
+    desk.drag((x, y), (min(desk.width - 5, x + dw), min(desk.usable[1] + desk.usable[3] - 5, y + dh)))
+    time.sleep(1.5)
+
+
+def windows(box, app):
+    desk = box.desk
+    open_at_folder(box, app)
+    resize(desk, -180, -90)
+    desk.key("mod+n")
+    until(lambda: len(desk.windows(APP)) == 2, 20)
+    time.sleep(2)
+    resize(desk, 60, 40)
+    before = sizes(desk)
+    if not check("C.windows: two windows of two sizes", len(before) == 2 and before[0][1:] != before[1][1:], before):
+        desk.shot("C-two-windows")
+        app.quit_hard()
+        return
+    desk.key("mod+q")
+    until(lambda: not desk.windows(APP), 20)
+    desk.key("meta+spc")
+    time.sleep(1)
+    if desk.ask("launcher")["launcher"].get("open"):
+        desk.type("files")
+        time.sleep(1.2)
+        desk.key("ret")
+    until(lambda: len(desk.windows(APP)) == 2, 30)
+    time.sleep(4)
+    got = sizes(desk)
+    if not check("C.windows: after Quit each window comes back at its own size and folder", got == before, {"before": before, "after": got}):
+        desk.shot("C-windows-back")
+    app.quit_hard()
+
+
+def dock_place(desk, shell, surface, path):
+    """The dock's surface is at the foot of the screen, 28 points above the room it keeps
+    (desktop/apps/shell-dock/test/dock.py)."""
+    x, y, w, h = shell.extents(path)
+    unit = shell.extents(surface)[2] / desk.width or 1
+    top = desk.usable[1] + desk.usable[3] - 28
+    return (x + w / 2) / unit, top + (y + min(h, w) / 2) / unit
+
+
+def named(shell, want):
+    for surface, items in shell.surfaces():
+        if any(n == "System menu" for n, _ in items):
+            continue
+        for n, path in items:
+            if n == want:
+                return surface, path
+    return None
+
+
+def open_folder(box, app):
+    desk = box.desk
+    try:
+        shell = Shell(box.person)
+    except LookupError as e:
+        skip("C.dock: Open Folder", str(e))
+        return
+    app.quit_hard()
+    tile = named(shell, "Downloads")
+    if not check("C.dock: the Downloads tile is in the dock", tile, [n for _, items in shell.surfaces() for n, _ in items if n][:30]):
+        return
+    desk.click(*dock_place(desk, shell, *tile))
+    button = until(lambda: named(shell, "Open Folder"), 10, 1)
+    if not check("C.dock: its card offers Open Folder", button):
+        desk.shot("C-dock-card")
+        desk.key("esc")
+        return
+    x, y = dock_place(desk, shell, *button)
+    desk.click(x, y)
+    came = until(lambda: desk.windows(APP), 30)
+    time.sleep(2)
+    titles = [w.get("title") for w in desk.windows(APP)]
+    if not check("C.dock: Open Folder opens one window at Downloads, with the keyboard",
+                 came and titles == ["Downloads"] and desk.window(APP).get("focused"), titles):
+        desk.shot("C-open-folder")
+    app.quit_hard()
+
+
+def run(box):
+    app = App(box.desk, APP, "files")
+    make(box.person)
+    try:
+        for name, fn in (("C.trash", trash), ("C.windows", windows), ("C.dock", open_folder)):
+            box.step(name, lambda: fn(box, app))
+    finally:
+        app.quit_hard()
+        box.person.run("sh", "-c", f'rm -rf "$HOME/user/Documents/{HOLD}"; rm -rf /home/.volume/{box.person.uid}/trash/files/air-* '
+                                   f'/home/.volume/{box.person.uid}/trash/info/air-*')
