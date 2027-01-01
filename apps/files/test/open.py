@@ -231,7 +231,9 @@ def in_columns(app, home, log):
     time.sleep(0.6)
     point(app, "files-columns-1-Albums")
     time.sleep(0.8)
-    check("files-open.columns-scroll-kept", before and where() == before, [before, where()])
+    # The strip may move for the preview. The list's rows stay at their height.
+    there = where()
+    check("files-open.columns-scroll-kept", before and there and there[1] == before[1], [before, there])
     for dark in (True, False):
         app.inspect.call("appearance", dark=dark)
         app.inspect.idle(5)
@@ -242,7 +244,11 @@ def in_columns(app, home, log):
     wait_for(lambda: node(app, "files-columns-1-Albums"))
     double(app, "files-columns-1-Albums")
     wait_for(lambda: node(app, "files-columns-2-Side.png"))
+    # Back to the top of that column's list, which kept its place.
+    x, y = centre(app, "files-columns-2-Z12.txt")
+    pointer("move", int(x), int(y))
     pointer("scroll", -4000)
+    app.inspect.idle(5)
     time.sleep(0.6)
     point(app, "files-columns-2-Side.png")
     time.sleep(0.6)
