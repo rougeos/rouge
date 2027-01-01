@@ -2,6 +2,7 @@ import { currentLanguage, languageTag } from "@rouge-kit/intl";
 import { useLayoutEffect, useRef } from "react";
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import { callService, followService, type InstalledApp } from "@rouge-kit/system";
+import type { AppDetails } from "./appDetails.ts";
 import type { Listing as CatalogRow } from "./listings.ts";
 import { readCatalog } from "./readCatalog.ts";
 import { updateStatus } from "./updateStatus.ts";
@@ -31,6 +32,8 @@ export interface Listing {
   readonly version?: string;
   readonly size?: number;
   readonly license?: string;
+  /** What the redesigned page shows besides (T3124). Only the sample has it yet. */
+  readonly details?: AppDetails;
 }
 
 export type State = "installed" | "ready" | "new" | "removed" | "blocked";
@@ -51,6 +54,10 @@ export interface Examples {
     readonly picks: readonly Listing[];
     readonly chart: readonly Listing[];
   }[];
+  /** An app opens on the redesigned page (T3124). */
+  readonly hasPages?: boolean;
+  /** The first install of each app fails. */
+  readonly failsOnce?: boolean;
   readonly automatic?: { readonly app: string; readonly downloadPercent: number; readonly needsRestart: boolean };
 }
 export type Stage = "waiting" | "preparing" | "downloading" | "installing" | "removing";
@@ -74,6 +81,8 @@ export interface MarketState {
   readonly state: Readonly<Record<string, State>>;
   readonly recent: readonly RecentUpdate[];
   readonly jobs: readonly Job[];
+  /** Apps whose last install failed. Only the sample has it. */
+  readonly failed?: readonly string[];
 }
 
 export interface MarketController extends MarketState {

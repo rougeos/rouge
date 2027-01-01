@@ -13,6 +13,8 @@ interface SettledButtonProps {
   readonly variant?: ButtonVariant;
   readonly size?: ControlSize;
   readonly isPill?: boolean;
+  readonly isDisabled?: boolean;
+  readonly testID?: string;
   readonly children: ReactNode;
   readonly onPress: () => void;
 }
@@ -32,12 +34,12 @@ const SETTLE_MS = 1000;
 /** A button that, where it takes another's place, counts only a press that began once it had been
  *  there for a moment. It looks no different; a press that does not count is not kept. */
 export const SettledButton: FC<SettledButtonProps> = props => {
-  const { isInPlaceOfAnother, variant, size, isPill, children, onPress } = props;
+  const { isInPlaceOfAnother, variant, size, isPill, isDisabled, testID, children, onPress } = props;
   const [shownAt] = useState(() => Date.now());
   const press = () => {
     // Assistive technology's press has no time of its own: it counts as it arrives.
     const input = inputBegan() ?? { at: Date.now(), isRepeat: false };
     if (!isInPlaceOfAnother || countsFrom(input, shownAt + SETTLE_MS)) onPress();
   };
-  return <Button variant={variant} size={size} isPill={isPill} onPress={press}>{children}</Button>;
+  return <Button variant={variant} size={size} isPill={isPill} isDisabled={isDisabled} testID={testID} onPress={press}>{children}</Button>;
 };

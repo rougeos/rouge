@@ -6,8 +6,11 @@ import { native, useViewSize, type HostNode } from "@rouge-kit/react";
 import { plural, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Discover } from "./discover.tsx";
+import { AppPage } from "./appPage.tsx";
+import type { AppPicture } from "./appDetails.ts";
 import { AppTile } from "./appTile.tsx";
 import { SettledButton } from "./settledButton.tsx";
+import { PictureDialog } from "./pictureDialog.tsx";
 import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { Product } from "./product.tsx";
@@ -193,7 +196,7 @@ export const AppStore: FC<AppStoreProps> = props => {
   });
   const current = trail.at(-1)!;
   const { query, section, item, publisher, limit, top } = current;
-  const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
+  const { apps, sample, state, recent, jobs, failed, group, change, live } = useMarket(current);
   const body = useRef<HostNode>(null);
   const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
   const measured = useViewSize(body, { when: "settled" });
@@ -203,7 +206,10 @@ export const AppStore: FC<AppStoreProps> = props => {
   const [shot, setShot] = useState<number>();
   const returnToPage = useRef(false);
   const [isBrowsing, setBrowsing] = useState(false);
-  const isCompact = (isAppWindow && measured ? measured.width : width) < 800;
+  const space = isAppWindow && measured ? measured.width : width;
+  const isCompact = space < 800;
+  // The sidebar takes a part of it: under this the text of an app's page would be as narrow as its cards.
+  const hasColumns = space >= 900;
   const scroll = useRef<HostNode>(null);
   const offset = useRef(0);
   const page = JSON.stringify([section, query, item, publisher]);
@@ -379,6 +385,10 @@ export const AppStore: FC<AppStoreProps> = props => {
   const columns = isCompact || section === "chart" || section === "updates" ? 1 : 2;
   const pictures = !sample || !selected?.publisher ? []
     : selected === sample.items[0] ? [sample.art.CHART, sample.art.ECLIPSE] : sample.art.SCREENS[selected.category];
+  // The redesigned page (T3124), with the pictures that a catalog lists for the app.
+  const hasNewPage = !!sample?.hasPages;
+  const shots: readonly AppPicture[] = selected?.details?.pictures ??
+    pictures.map(source => ({ source, width: 480, height: 284 }));
   // Opening a confirmation causes a render, so the action itself is
   // renewed. Dismiss the sheet if the original installed copy went away.
   // What was pressed during a reread opens with the answer's offer. An app that the answer no
@@ -464,7 +474,24 @@ export const AppStore: FC<AppStoreProps> = props => {
             ) : (
               <Scroll key={page} ref={scroll} focusable role="main" aria-label={selected?.name ?? title} onScroll={position => { offset.current = position.y; }}>
                 <Page $compact={isCompact ? "yes" : "no"}>
-                  {selected ? (
+                  {selected && hasNewPage ? (
+                    <AppPage
+                      key={selected.id}
+                      app={selected}
+                      pictures={selected.isSystem ? [] : shots}
+                      siblings={selected.publisher ? apps!.filter(app => app.publisher === selected.publisher && app !== selected) : []}
+                      state={stateOf(selected)}
+                      stage={selectedJob?.stage}
+                      percent={selectedJob?.stage === "downloading" ? selectedJob.downloadPercent : undefined}
+                      hasFailed={!!failed?.includes(selected.id)}
+                      isCompact={isCompact}
+                      hasColumns={hasColumns}
+                      onPublisher={publisher => visit({ ...first, section: "publisher", publisher })}
+                      onSelect={select}
+                      onEnlarge={setShot}
+                      onChange={action => request(selected, action)}
+                    />
+                  ) : selected ? (
                     <Product
                       app={kept?.app ?? selected}
                       live={live && kept ? { ...live, store: kept.store } : live}
@@ -602,7 +629,11 @@ export const AppStore: FC<AppStoreProps> = props => {
             )}
           </WindowContent>
         </Body>
-        {selected && shot !== undefined && pictures[shot] && (
+        {selected && hasNewPage && shot !== undefined && shots[shot] && (
+          <PictureDialog name={selected.name} pictures={shots} index={shot} width={width} height={height}
+            onSelect={setShot} onClose={() => setShot(undefined)} />
+        )}
+        {selected && !hasNewPage && shot !== undefined && pictures[shot] && (
           <ScreenshotDialog
             name={selected.name}
             images={pictures}

@@ -55,6 +55,10 @@ export function useSampleMarket(sample?: Examples): MarketController {
           return old;
         }
         const remaining = old.jobs.slice(1);
+        // The first install of an app fails on the way, where the entry asks for it.
+        if (sample?.failsOnce && percent !== undefined && percent >= 40 && !old.state[active.id] && !old.failed?.includes(active.id)) {
+          return { ...old, jobs: remaining, failed: [...old.failed ?? [], active.id] };
+        }
         if (percent !== undefined && percent < 100) {
           const downloadPercent = Math.min(100, percent + (active.group ? 2 : 5));
           return { ...old, jobs: [{ ...active, downloadPercent }, ...remaining] };
@@ -75,6 +79,7 @@ export function useSampleMarket(sample?: Examples): MarketController {
             ? [{ app, daysAgo: 0 }, ...old.recent.filter(update => update.app.id !== active.id)]
             : old.recent,
           jobs: remaining,
+          failed: old.failed,
         };
       });
     }, delay);
@@ -100,6 +105,7 @@ export function useSampleMarket(sample?: Examples): MarketController {
         state: { ...old.state, [id]: "removed" },
         recent: old.recent.filter(update => update.app.id !== id),
         jobs,
+        failed: old.failed,
       };
     });
   }
