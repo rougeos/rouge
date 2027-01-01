@@ -12,9 +12,24 @@
 //! - the radius: the `window_radius` of the tree (the components' frame gives the
 //!   `rounded-window` token);
 //! - the controls: the `window_controls` node's start edge, as drawn, and its center line;
-//! - the drag region: the `moves_window` nodes as drawn, less the nodes inside them that take
-//!   presses, the `window_controls` node and the overlays (a menu drawn over the bar). A press
-//!   there is the compositor's: it moves the window with no round trip, also when we do not answer.
+//! - the drag region: the `moves_window` nodes as drawn, less what is drawn over them and takes
+//!   presses, wherever it is in the tree, and less the `window_controls` node and the overlays
+//!   (a menu drawn over the bar). A press there is the compositor's: it moves the window with no
+//!   round trip, also when we do not answer.
+//!
+//! "Drawn over" is the tree's own order: a node is drawn over every node before it (an ancestor
+//! or an earlier sibling's subtree), and the overlays, which have a layer of their own, over all.
+//! Nothing else reorders what we draw (the styles have no `z`, `sticky` or `fixed`). So the
+//! region is built in that order, adding each mover and taking out each such node that follows
+//! it: a page that scrolls behind a bar drawn after it is covered again by the bar. A node is cut
+//! by the scroll areas and clipping boxes around it, as on the screen, and a scroll area that
+//! lies over a mover also keeps the strip where its scroll bar is drawn. Other systems decide by
+//! the renderer's own hit test (window.rs, `mover`).
+//!
+//! What a node costs: its drawn rectangle, which the renderer writes on each frame. The nodes in
+//! a scroll area that lies over no mover are not asked for theirs (`Made::pruned`), so a long list
+//! under a bar costs what it did. An area is not known to lie over none until it has been drawn:
+//! one with many nodes in it has its window built once more then (`Made::unsure`, [`MANY`]).
 //!
 //! The line just inside the window's edge is ours to draw ([`rim`]): the compositor draws the one
 //! just outside, with the window's shadow. We tell it whether the window is drawn light or dark
@@ -38,13 +53,14 @@
 //! (`windows::native`), as the renderer does for its own extensions. Each window has its own.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use kit_core::NodeId;
 use kit_core::protocol::listen;
 use kit_core::protocol::Kind;
+use kit_core::style::Style;
 use kit_core::tree::Node;
 use rune::{El, Live};
 
@@ -59,6 +75,9 @@ pub(crate) const PROBE_BOUND: Duration = Duration::from_secs(5);
 /// The protocol's bounds: a radius up to 32 points, a region of up to 64 rectangles.
 const RADIUS_MAX: f32 = 32.0;
 const RECTS_MAX: usize = 64;
+/// More nodes than this asked for their rectangles in a scroll area that lies over no mover are
+/// worth one more build of the window, which leaves them out.
+const MANY: usize = 64;
 
 /// The windows are opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -76,18 +95,47 @@ static HAS_WORD: AtomicBool = AtomicBool::new(false);
 enum Part {
     /// It moves the window (`moves_window`).
     Mover,
-    /// It keeps its presses: a node inside a mover that takes them, an overlay.
-    Hole,
+    /// It takes presses: they are its own where it is drawn over a mover.
+    Press,
+    /// An overlay: drawn over everything.
+    Overlay,
     /// It holds the window's controls, their center line this far from the window's top.
     Controls(f32),
+    /// None of these: it cuts off what is inside it.
+    Box,
+}
+
+/// A node that makes the shape.
+struct Piece {
+    part: Part,
+    /// Its rectangle as drawn, not cut by what is around it (window points).
+    drawn: Live<[f32; 4]>,
+    /// What is inside it is cut at its edges.
+    is_clip: bool,
+    /// The axis of the scroll bar it draws: `Some(true)` across, `Some(false)` down.
+    bar: Option<bool>,
+    /// Its place in the order of drawing: which child it is, from the top down.
+    order: Vec<u32>,
+    /// What it is inside of, the nearest first.
+    around: Vec<NodeId>,
 }
 
 /// What makes a window's shape, as last built.
 #[derive(Default)]
 struct Made {
-    /// The nodes that make it, with their rectangles as drawn (window points).
-    #[allow(clippy::type_complexity, reason = "one map, said by its comment")]
-    parts: RefCell<HashMap<NodeId, (Part, Live<[f32; 4]>)>>,
+    /// The nodes that make it.
+    parts: RefCell<HashMap<NodeId, Piece>>,
+    /// Which of them move the window.
+    movers: RefCell<HashSet<NodeId>>,
+    /// Scroll areas not yet drawn when a node inside one was asked for its rectangle.
+    unsure: RefCell<HashSet<NodeId>>,
+    /// The tree's revision their places in it were last taken at.
+    placed: Cell<u64>,
+    /// Scroll areas that lay over no mover when a node inside one was built, which was not asked
+    /// for its rectangle. One that lies over a mover later has them built again.
+    pruned: RefCell<HashSet<NodeId>>,
+    /// How often that happened: part of what an element is built from ([`generation`]).
+    generation: Cell<u64>,
     /// Its `window_radius` and the node that gives it.
     radius: Cell<Option<(NodeId, f32)>>,
     /// The appearance its view was last built in ([`drawn_in`]).
@@ -192,8 +240,9 @@ pub(crate) fn window_view() {
     WINDOW_THREAD.with(|w| w.set(true));
 }
 
-/// A node as it is built: what it is to the shape, with its drawn rectangle published.
-pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId) -> El {
+/// A node as it is built: what it is to the shape, with its drawn rectangle published. `st` is
+/// its style, and `bar` the axis of the scroll bar it draws (`Some(true)`: across).
+pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId, st: &Style, bar: Option<bool>) -> El {
     if !active() || !WINDOW_THREAD.with(Cell::get) {
         return e;
     }
@@ -202,46 +251,123 @@ pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId) -> El {
     if let Some(r) = p.window_radius {
         made.radius.set(Some((id, r)));
     }
+    let is_scroll = matches!(n.kind, Kind::Scroll | Kind::VList | Kind::TList);
+    let is_clip = is_scroll || (st.clip == Some(true) && !n.children.is_empty() && n.kind != Kind::Text);
     let part = if p.moves_window {
-        Some(Part::Mover)
+        Part::Mover
     } else if let Some(c) = p.window_controls {
-        Some(Part::Controls(c.center))
-    } else if p.overlay.is_some() || (takes_presses(n) && inside_mover(h, n)) {
-        Some(Part::Hole)
+        Part::Controls(c.center)
+    } else if p.overlay.is_some() {
+        Part::Overlay
+    } else if takes_presses(h, n, st) {
+        Part::Press
     } else {
-        None
+        Part::Box
     };
-    let Some(part) = part else {
-        made.parts.borrow_mut().remove(&id);
-        return e;
+    let is_needed = match part {
+        Part::Box if !is_clip => false,
+        Part::Box | Part::Press => !is_out_of_reach(h, n, &made),
+        Part::Mover | Part::Overlay | Part::Controls(_) => true,
     };
     let mut parts = made.parts.borrow_mut();
+    if is_needed && part == Part::Mover {
+        made.movers.borrow_mut().insert(id);
+    } else {
+        made.movers.borrow_mut().remove(&id);
+    }
+    if !is_needed {
+        parts.remove(&id);
+        return e;
+    }
+    let (order, around) = place(&h.tree(), id);
     let entry = parts.entry(id).or_insert_with(|| {
-        // A password field publishes its place to one value, which captures read too (capture.rs).
-        let live = if crate::capture::is_secret(n) { crate::live::shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone() } else { Live::new([0.0; 4]) };
-        (part, live)
+        Piece { part, drawn: Live::new([0.0; 4]), is_clip, bar, order: Vec::new(), around: Vec::new() }
     });
-    entry.0 = part;
-    e.drawn_rect_into(&entry.1)
+    // An element publishes its rectangle to one value, the last one given it. Where another of
+    // ours gives it the shared one later (a measured element, view.rs; a password field,
+    // capture.rs; a swiped one, swipe.rs), that one is read here too.
+    if is_published_elsewhere(h, n) {
+        entry.drawn = crate::live::shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
+    }
+    (entry.part, entry.is_clip, entry.bar, entry.order, entry.around) = (part, is_clip, bar, order, around);
+    e.drawn_rect_into(&entry.drawn)
+}
+
+/// Whether the node's drawn rectangle goes to the shared value of its, as well as here.
+fn is_published_elsewhere(h: &Host, n: &Node) -> bool {
+    let p = &n.props;
+    crate::capture::is_secret(n)
+        || p.listens(listen::MEASURE)
+        || p.measure
+        || p.zoomable.is_some()
+        || p.draggable.is_some()
+        || p.handle_of.is_some()
+        || (p.listens(listen::SWIPE) && !p.disabled)
+        || {
+            let tree = h.tree();
+            n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()))
+        }
 }
 
 /// Whether a press on the node is its own: it listens for one (a press, a double press, a held
-/// press, a track, an adjustment, typing), is a field, is dragged or drags another, or takes the
-/// focus.
-fn takes_presses(n: &Node) -> bool {
+/// press, a secondary one, a track, an adjustment, typing), is a field, shows what takes presses
+/// of its own, has text that can be selected, is dragged or drags another, or takes the focus.
+fn takes_presses(h: &Host, n: &Node, st: &Style) -> bool {
     let p = &n.props;
-    let bits = listen::PRESS | listen::DOUBLE_PRESS | listen::LONG_PRESS | listen::TRACK | listen::ADJUST | listen::INPUT | listen::SUBMIT;
-    p.ev & bits != 0 || n.kind == Kind::Input || p.drag.is_some() || p.handle_of.is_some() || p.focusable == Some(true)
+    let bits = listen::PRESS | listen::DOUBLE_PRESS | listen::LONG_PRESS | listen::CONTEXT | listen::TRACK | listen::ADJUST | listen::INPUT | listen::SUBMIT;
+    p.ev & bits != 0
+        || matches!(n.kind, Kind::Input | Kind::Surface | Kind::Terminal)
+        || st.select == Some(true)
+        || p.drag.is_some()
+        || p.handle_of.is_some()
+        || p.focusable == Some(true)
+        || p.floating_panel
+        // A text's links are runs of it, with no element of their own.
+        || (n.kind == Kind::Text && !n.children.is_empty() && {
+            let tree = h.tree();
+            n.children.iter().any(|c| tree.nodes.get(c).is_some_and(|c| c.props.ev & bits != 0))
+        })
 }
 
-/// Whether a node is inside a `moves_window` node.
-fn inside_mover(h: &Host, n: &Node) -> bool {
+/// A node's place in the order of drawing, and what it is inside of, the nearest first.
+fn place(tree: &kit_core::tree::Tree, id: NodeId) -> (Vec<u32>, Vec<NodeId>) {
+    let (mut order, mut around, mut at) = (Vec::new(), Vec::new(), id);
+    for _ in 0..256 {
+        let Some(n) = tree.nodes.get(&at) else { break };
+        let among = tree.nodes.get(&n.parent).map_or(&tree.root, |up| &up.children);
+        order.push(among.iter().position(|c| *c == at).unwrap_or(0) as u32);
+        if n.parent == at || !tree.nodes.contains_key(&n.parent) {
+            break;
+        }
+        at = n.parent;
+        around.push(at);
+    }
+    order.reverse();
+    (order, around)
+}
+
+/// Whether nothing at this node can be over a mover for a press: it is inside an overlay, which
+/// keeps all of it, or inside a scroll area that lies over no mover as last drawn.
+fn is_out_of_reach(h: &Host, n: &Node, made: &Made) -> bool {
     let tree = h.tree();
+    let parts = made.parts.borrow();
     let mut at = n.parent;
     for _ in 0..256 {
         let Some(up) = tree.nodes.get(&at) else { return false };
-        if up.props.moves_window {
+        if up.props.overlay.is_some() {
             return true;
+        }
+        if matches!(up.kind, Kind::Scroll | Kind::VList | Kind::TList) {
+            match parts.get(&at).map(|piece| piece.drawn.get()).filter(shown) {
+                Some(area) if is_over_no_mover(made, &parts, &area) => {
+                    made.pruned.borrow_mut().insert(at);
+                    return true;
+                }
+                Some(_) => {}
+                None => {
+                    made.unsure.borrow_mut().insert(at);
+                }
+            }
         }
         if up.parent == at {
             return false;
@@ -249,6 +375,50 @@ fn inside_mover(h: &Host, n: &Node) -> bool {
         at = up.parent;
     }
     false
+}
+
+fn shown(r: &[f32; 4]) -> bool {
+    r[2] > 0.0 && r[3] > 0.0
+}
+
+fn meets(a: &[f32; 4], b: &[f32; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+}
+
+/// Whether the movers are known and none of them is met by `area`.
+fn is_over_no_mover(made: &Made, parts: &HashMap<NodeId, Piece>, area: &[f32; 4]) -> bool {
+    let ids = made.movers.borrow();
+    let mut movers = ids.iter().filter_map(|id| parts.get(id)).map(|p| p.drawn.get()).filter(shown).peekable();
+    movers.peek().is_some() && !movers.any(|m| meets(&m, area))
+}
+
+/// After a frame: whether the window is to be built again, as a scroll area whose nodes were left
+/// out lies over a mover now, or one that many were kept in has been drawn over none.
+fn is_to_rebuild(slot: Slot) -> bool {
+    let made = of(slot);
+    let is_to = {
+        let parts = made.parts.borrow();
+        let area = |id: &NodeId| parts.get(id).map(|p| p.drawn.get()).filter(shown);
+        let is_reached = made.pruned.borrow().iter().any(|id| area(id).is_some_and(|a| !is_over_no_mover(&made, &parts, &a)));
+        let mut unsure = made.unsure.borrow_mut();
+        let mut has_many = false;
+        unsure.retain(|id| {
+            let Some(a) = area(id) else { return parts.contains_key(id) };
+            has_many |= is_over_no_mover(&made, &parts, &a) && parts.values().filter(|p| p.around.contains(id)).nth(MANY).is_some();
+            false
+        });
+        is_reached || has_many
+    };
+    if is_to {
+        made.pruned.borrow_mut().clear();
+        made.generation.set(made.generation.get() + 1);
+    }
+    is_to
+}
+
+/// Changes when what was left out of the shape is to be built again.
+pub(crate) fn generation(slot: Slot) -> u64 {
+    if active() { of(slot).generation.get() } else { 0 }
 }
 
 /// The window's corner radius as told to the compositor, in whole points (0: square).
@@ -289,7 +459,17 @@ pub(crate) fn after_build(h: &Host) {
     }
     let (tree, made) = (h.tree(), of(h.slot));
     let is_in_it = |id: NodeId| tree.root_of(id).is_some_and(|root| h.draws(root));
-    made.parts.borrow_mut().retain(|id, _| is_in_it(*id));
+    let mut parts = made.parts.borrow_mut();
+    parts.retain(|id, _| is_in_it(*id));
+    made.pruned.borrow_mut().retain(|id| parts.contains_key(id));
+    made.movers.borrow_mut().retain(|id| parts.contains_key(id));
+    // An element built before its place in the tree changed, and not built again: its place.
+    if made.placed.replace(tree.root_ver) != tree.root_ver {
+        for (id, piece) in parts.iter_mut() {
+            (piece.order, piece.around) = place(&tree, *id);
+        }
+    }
+    drop(parts);
     if made.radius.get().is_some_and(|(id, _)| !is_in_it(id) || tree.nodes.get(&id).is_none_or(|n| n.props.window_radius.is_none())) {
         made.radius.set(None);
     }
@@ -323,47 +503,61 @@ fn current(slot: Slot, last: Option<&Declared>) -> Declared {
     if !active() {
         return Declared { dark, is_close_off, is_minimize_off, is_busy, ..Declared::default() };
     }
-    let parts: Vec<(Part, [f32; 4])> = made.parts.borrow().values().map(|(p, l)| (*p, l.get())).collect();
-    let shown = |r: &[f32; 4]| r[2] > 0.0 && r[3] > 0.0;
+    let parts = made.parts.borrow();
+    // Only what can be in the shape: what meets a mover as drawn, before anything cuts it.
+    let movers: Vec<[f32; 4]> = made.movers.borrow().iter().filter_map(|id| parts.get(id)).map(|p| p.drawn.get()).filter(shown).collect();
+    let mut in_order: Vec<&Piece> = parts
+        .values()
+        .filter(|p| matches!(p.part, Part::Mover | Part::Overlay | Part::Controls(_)) || {
+            let r = p.drawn.get();
+            (p.part == Part::Press || p.bar.is_some()) && movers.iter().any(|m| meets(m, &r))
+        })
+        .collect();
+    in_order.sort_unstable_by(|a, b| a.order.cmp(&b.order));
+    // A node's rectangle as it is on the screen: cut by the boxes around it.
+    let on_screen = |p: &Piece| {
+        let mut r = p.drawn.get();
+        for up in p.around.iter().filter_map(|id| parts.get(id)).filter(|up| up.is_clip) {
+            let c = up.drawn.get();
+            if shown(&c) {
+                let (x0, y0) = (r[0].max(c[0]), r[1].max(c[1]));
+                let (x1, y1) = ((r[0] + r[2]).min(c[0] + c[2]), (r[1] + r[3]).min(c[1] + c[3]));
+                r = [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)];
+            }
+        }
+        r
+    };
     let mut controls = None;
     let mut has_controls_node = false;
-    let mut movers = Vec::new();
-    let mut holes = Vec::new();
-    for (part, r) in &parts {
-        match part {
+    let mut region = Region::default();
+    let mut last_of_all = Vec::new();
+    for piece in &in_order {
+        let r = on_screen(piece);
+        match piece.part {
+            Part::Mover => region.add(r),
+            Part::Press => region.take_out(r),
+            Part::Overlay => last_of_all.push(r),
             Part::Controls(center) => {
                 has_controls_node = true;
-                if shown(r) {
+                if shown(&r) {
                     controls = Some((r[0].round() as i32, center.round() as i32));
                 }
-                holes.push(*r);
+                last_of_all.push(r);
             }
-            Part::Mover if shown(r) => movers.push(*r),
-            Part::Hole => holes.push(*r),
-            _ => {}
+            Part::Box => {}
+        }
+        if let Some(is_across) = piece.bar {
+            region.take_out(bar_strip(r, is_across));
         }
     }
+    last_of_all.into_iter().for_each(|r| region.take_out(r));
     if controls.is_none() && has_controls_node {
         controls = last.and_then(|l| l.controls);
     }
-    let region = if movers.is_empty() {
+    let region = if region.movers.is_empty() {
         None
     } else {
-        let meets = |h: &[f32; 4]| movers.iter().any(|m| h[0] < m[0] + m[2] && m[0] < h[0] + h[2] && h[1] < m[1] + m[3] && m[1] < h[1] + h[3]);
-        let mut rects: Vec<(bool, i32, i32, i32, i32)> = movers
-            .iter()
-            .map(|m| {
-                let (x0, y0, x1, y1) = (m[0].round(), m[1].round(), (m[0] + m[2]).round(), (m[1] + m[3]).round());
-                (true, x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32)
-            })
-            .collect();
-        // A hole is taken out whole: its edges outward, so that a press on it is always its own.
-        rects.extend(holes.iter().filter(|h| shown(h) && meets(h)).map(|h| {
-            let (x0, y0, x1, y1) = (h[0].floor(), h[1].floor(), (h[0] + h[2]).ceil(), (h[1] + h[3]).ceil());
-            (false, x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32)
-        }));
-        rects.sort();
-        rects.sort_by_key(|r| !r.0);
+        let rects = region.rects;
         if rects.len() > RECTS_MAX {
             TOO_COMPLEX.with(|said| {
                 if !said.replace(true) {
@@ -376,6 +570,49 @@ fn current(slot: Slot, last: Option<&Declared>) -> Declared {
         }
     };
     Declared { radius: radius(slot), controls, region, dark, is_close_off, is_minimize_off, is_busy }
+}
+
+/// The strip of a scroll area where its scroll bar is drawn: at its end side, or its bottom.
+fn bar_strip(area: [f32; 4], is_across: bool) -> [f32; 4] {
+    let t = kit_core::theme::scroll_bar();
+    let [x, y, w, h] = area;
+    let wide = t.width_hover + t.edge;
+    if is_across { [x, y + h - wide.min(h), w, wide.min(h)] } else { [x + w - wide.min(w), y, wide.min(w), h] }
+}
+
+/// The drag region as it is built, in the order of drawing.
+#[derive(Default)]
+struct Region {
+    /// Added or subtracted, then x, y, width, height, as the protocol takes them.
+    rects: Vec<(bool, i32, i32, i32, i32)>,
+    movers: Vec<[f32; 4]>,
+    /// Where the taken-out rectangles since the last mover begin.
+    since: usize,
+}
+
+impl Region {
+    fn add(&mut self, m: [f32; 4]) {
+        if !shown(&m) {
+            return;
+        }
+        let (x0, y0, x1, y1) = (m[0].round(), m[1].round(), (m[0] + m[2]).round(), (m[1] + m[3]).round());
+        self.rects.push((true, x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32));
+        self.movers.push(m);
+        self.since = self.rects.len();
+    }
+
+    /// Takes out what meets a mover added before it. A hole is taken out whole: its edges
+    /// outward, so that a press on it is always its own.
+    fn take_out(&mut self, h: [f32; 4]) {
+        if !shown(&h) || !self.movers.iter().any(|m| meets(m, &h)) {
+            return;
+        }
+        let (x0, y0, x1, y1) = (h[0].floor() as i32, h[1].floor() as i32, (h[0] + h[2]).ceil() as i32, (h[1] + h[3]).ceil() as i32);
+        let is_out = self.rects[self.since..].iter().any(|&(_, x, y, w, h)| x <= x0 && y <= y0 && x + w >= x1 && y + h >= y1);
+        if !is_out {
+            self.rects.push((false, x0, y0, x1 - x0, y1 - y0));
+        }
+    }
 }
 
 thread_local! {
@@ -402,7 +639,7 @@ pub(crate) fn frame_drawn(slot: Slot) {
         return;
     }
     #[cfg(target_os = "linux")]
-    if wl::declare(slot) | of(slot).is_told.replace(false) {
+    if wl::declare(slot) | of(slot).is_told.replace(false) | is_to_rebuild(slot) {
         crate::drawers::draw_anyway(slot);
     }
     #[cfg(not(target_os = "linux"))]
