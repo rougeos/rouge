@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T02:49Z
+updated: 2027-01-01T04:02Z
 parent: T2983
 ---
 
@@ -43,3 +43,4 @@ Coordinate exact paths and cutover timing with OS (T2983) and Apps:
   - Only the two test machines can meet it: no product image has been given to anyone. They are reset by hand, each on the owner's word.
 - 2027-01-01T02:47Z Built on kit/home-files: one name for the folder in each language, the dialogs' refusal of everything in Home outside Files (both halves), and the Trash opened by its path. kit-core tests pass on arm64 in a Linux machine and the new ones fail with the rules taken out; the portal's are running.
 - 2027-01-01T02:49Z First commit pushed to kit/home-files. Unit tests green, both new dialog tests seen failing with their rule taken out. Behaviour parts on hosted runners wait for 04:00Z. Now: the sign-in's sentence for an account of an earlier version.
+- 2027-01-01T04:02Z Head d95c644110 pushed: sign-in sentence for an account of an earlier version, services' folder words, OS's interface matched. Hosted jobs started: parts gh-53085574582 (arm64), gh-53085596921 (x86_64); rust gh-53085585450 (arm64), gh-53085607957 (x86_64).

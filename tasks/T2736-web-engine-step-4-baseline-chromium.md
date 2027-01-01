@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-30
-updated: 2027-01-01T02:54Z
+updated: 2027-01-01T05:00Z
 parent: T1656
 priority: high
 ---
@@ -103,3 +103,16 @@ In Actions, Runner groups, the machine's group: give it the repository rougeos/r
 - 2027-01-01T02:54Z Coordinator's go for arm64: paid build-and-rebuild started on c4bd3d0e21, run 53078572047. Billed before it: $16.68; cancelled if it would pass about $22.
   - The x64 package (run 53070578835) is kept until about 02:30Z on 4 January 2027: the second x64 build and its comparison come before then.
   - The link's own peak memory is left out of this run: measuring it needs a change to the workflow, and the run is on the commit as it is.
+- 2027-01-01T03:58Z Paid arm64 build-and-rebuild PASSED, run 53078572047, 02:53:21Z to 03:57:20Z: 64 billed minutes, $10.37. Billed sum of step 4: $27.05.
+  - Build from nothing 51.8 min, peak memory 55.7 GB, disk in use 109 GB; chrome link 164 s.
+  - Package 4,867 files, 757 MB unpacked, 212 MB compressed; kept until about 03:48Z on 4 January 2027 (the x64 one until about 02:30Z).
+  - Rebuild after one line: .cc 1.9 min ($0.30), web_contents.h 7.2 min ($1.17), both passed.
+  - The two second builds are not started: waiting for the coordinator's word.
+- 2027-01-01T03:59Z Coordinator: the arm64 build is read and accepted (64 minutes, 10.37 dollars; 27.05 in all). Go given for the second x64 build and its comparison. The second arm64 build waits for that comparison.
+- 2027-01-01T04:00Z Coordinator's go: x64 second build alone, run 53085448354 on e21fb222b6 (differs from the first package's commit bedb65d047 in README.md only). Billed before it: $27.05; cancelled past about $13. Then the free comparison.
+- 2027-01-01T04:52Z x64 second build passed, run 53085448354, 03:59:23Z to 04:50:57Z: 52 billed minutes, $8.42. Billed sum of step 4: $35.47. Starting the free comparison with run 53070578835.
+- 2027-01-01T04:54Z x86_64: two builds from nothing are the same bit for bit: all 4,867 files of runs 53070578835 and 53085448354 (free comparison, run 53090930220). Same kind of runner, folder and pinned inputs.
+  - Billed sum of step 4: $35.47. arm64 second build not started: waiting for the coordinator's word; its first package is kept until about 03:48Z on 4 January 2027.
+- 2027-01-01T04:54Z Coordinator: the second x64 build is read and accepted (52 minutes, 8.42 dollars; 35.47 in all). All 4,867 files are the same, bit for bit (comparison 53090930220). Go given for the second arm64 build alone, about 9 dollars.
+- 2027-01-01T04:56Z Coordinator's go: arm64 second build alone, run 53091175155 on 0c5a53dd87, which differs from the first arm64 build's commit c4bd3d0e21 in tools/chromium/README.md only (checked). Billed before it: $35.47; cancelled past about $13.
+- 2027-01-01T05:00Z The two x64 archives differ by 635 bytes because of times only: same 5,202 entries, order, owners, modes and sizes (compare run 53091297606). Packed again with fixed order, times and owners they have one SHA-256 (run 53091472416). The packing step changes after the paid run ends.
