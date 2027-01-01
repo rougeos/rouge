@@ -109,7 +109,7 @@ if (process.argv[2] === "child") {
   const free = await import("node:fs").then(fs => fs.statfsSync("/dev/shm"));
   const mb = Math.floor(free.bavail * free.bsize / 1024 / 1024);
   console.log("shm free MB", mb);
-  if (mb < 2000) await run("full disk", from => big(join(from, "big"), Math.ceil(mb * 0.6)), ["big"], { base: "/dev/shm" });
+  if (mb < 4000) await run("full disk", from => big(join(from, "big"), Math.ceil(mb * 0.6)), ["big"], { base: "/dev/shm" });
 
   const dir = home();
   big(join(dir, "From/big"), 900);
