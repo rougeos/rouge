@@ -157,7 +157,8 @@ class Tabs:
         ends = [at[ids[0]], at[ids[-1]]]
         at_left, at_right = min(e[0] for e in ends) >= left - 1, max(e[0] + e[1] for e in ends) <= right + 1
         full = min(40, 0.12 * view[2])
-        before, after = x - view[0], view[0] + view[2] - x - w
+        # Of the tab's drawn shape, 1pt in from its place at each side.
+        before, after = x + 1 - view[0], view[0] + view[2] - x - w + 1
         ok = before >= 1.4 and after >= 1.4 and (at_left or before >= full - 0.6) and (at_right or after >= full - 0.6)
         self.check(name, ok, {"selected": sel[0], "before": round(before, 1), "after": round(after, 1), "fade": round(full, 1),
                               "row_at_left": at_left, "row_at_right": at_right})

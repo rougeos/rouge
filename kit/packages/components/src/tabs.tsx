@@ -282,13 +282,15 @@ const Separator = tiwi.view`
   bg-line-2
 `;
 
-// Out of the layout, so that a long title makes no tab, and no row, wider than its share.
+// Out of the layout, so that a long title makes no tab, and no row, wider than its share. Never of no
+// width: a closing tab keeps a size, so that a dialog that asked can give it the focus back.
 const TabFrame = tiwi(Pressable)`
   absolute
   top-0
   bottom-0
   start-px
   end-px
+  min-w-px
   flex
   flex-row
   corner-continuous
