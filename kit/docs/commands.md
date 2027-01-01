@@ -163,7 +163,10 @@ file.newFolder"): `file.newFolder`, `go.enclosingFolder`, `edit.selectAll`, `win
   `CommandWindow` is the window's.
 - **A part.** `CommandScope` marks a part: a note, a list, a dialog. A scope can be disabled (no
   command reaches it or its descendants) or modal (while it is mounted and active, only it and
-  what is under it are reached; the latest modal scope wins).
+  what is under it are reached; the latest modal scope wins). The library's `Dialog` is one
+  such scope by itself: while it is open, nothing behind it runs by a key or a menu.
+- **A search field.** `SearchField findCommand={Find}` handles the app's Find: the keyboard goes to
+  the field with its words selected. `isFindDisabled` turns it off where the field cannot be used.
 - **A panel.** `CommandScope isFocusScope` marks a panel of a window with several, each of which
   can have the focus (a sidebar and a list, two lists side by side). Below.
 - **A window that is not the key window.** Its registry keeps its handlers and keeps publishing its
