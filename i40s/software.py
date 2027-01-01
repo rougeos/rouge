@@ -21,8 +21,8 @@ def sleep_read_only():
     say("the account:", root("id g38"))
     p.open_settings()
     p.area("battery")
-    p.wait_node("settings-sleep-plugged-row", seconds=30)
-    time.sleep(1)
+    p.until("the sleep times", lambda u: p.find("When Plugged In"), 30)
+    time.sleep(3)
     p.ui()
     p.shot("sleep-standard")
     rows = [[n[0], n[2]] for n in p.nodes() if "sleep" in str(n[0])]
@@ -117,21 +117,35 @@ def software():
     # One press while the source does not answer: the request stays open, and further presses add none.
     root("systemctl kill -s STOP g7-software-source")
     since = now()
-    click(install, 0.4)
-    for _ in range(3):
-        p.d.click(*p.point(windows(p, STORE)[-1], install))
-        time.sleep(0.6)
-    time.sleep(3)
+    at = install[3]
+    click(install, 2)
     see("s-installing")
-    say("while installing, buttons:", [n[2] for n in nodes() if n[1] == "button"])
+    during = [[n[2], n[3]] for n in nodes() if n[1] == "button"]
+    cancel = next((n for n in nodes() if n[2] == "Cancel" and n[1] == "button"), None)
+    say("while installing, buttons:", during, "Install was at", at)
+    verdict("T851 while one install runs the page offers no second Install",
+            not find("Install", "button"), buttons=during, cancel_stands_where_install_was=bool(cancel) and abs(cancel[3][0] - at[0]) < at[2] and abs(cancel[3][1] - at[1]) < at[3])
     root("systemctl kill -s CONT g7-software-source")
     wait(lambda: find("Remove…"), 180)
+    time.sleep(3)
     see("s-installed")
     log = jobs("install", since)
     say("service journal:", log)
-    say("history:", p.sh("flatpak history --user --columns=change,application 2>&1 | grep Keeper; true"))
-    verdict("T851 four presses while one install runs install once, and the page ends on Remove…",
-            installed() and find("Remove…") and not find("Install", "button"), journal=log[-600:])
+    verdict("T851 one press on Install starts one request, installs, and the page ends on Remove…",
+            installed() and find("Remove…") and not find("Install", "button") and log.count(": install ") == 1, journal=log[-600:])
+
+    # Two presses, as a person who saw nothing happen at first.
+    def second_press():
+        again = page()
+        root("systemctl kill -s STOP g7-software-source")
+        since = now()
+        click(again, 0.8)
+        p.d.click(*p.point(windows(p, STORE)[-1], again))
+        time.sleep(1)
+        root("systemctl kill -s CONT g7-software-source")
+        time.sleep(15)
+        see("s-two-presses")
+        say("after two presses 0.8s apart at the same spot:", installed(), words()[:30], jobs("install", since))
 
     # The service dies while an install is open: its reply is lost.
     def remove():
@@ -141,7 +155,6 @@ def software():
         wait(lambda: not installed(), 60)
         see("s-removed")
 
-    p.sh(f"flatpak info --user {KEEPER} >/dev/null")
     remove()
     # Back to the app's page by its search tile.
     def page():
@@ -160,6 +173,12 @@ def software():
             click(find("A test source") or starts("A test source"), 5)
         return wait(lambda: find("Install", "button"), 40)
 
+    second_press()
+    if installed():
+        library_page()
+        remove()
+    else:
+        click(find("Reload", "button"), 4)
     install = page()
     see("s-page-again")
     root("systemctl kill -s STOP g7-software-source")
