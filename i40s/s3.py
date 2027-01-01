@@ -245,7 +245,7 @@ def image():
     open_page()
     install()
     has, seen = gone("image")
-    verdict("control: the image's own Software has no Install after Remove", not has, said=seen)
+    verdict("control: the image's own Software says App removed and has no Install", not has and "App removed." in words(), said=seen)
 
 
 def repaired():
