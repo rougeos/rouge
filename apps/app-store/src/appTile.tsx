@@ -1,7 +1,7 @@
 import type { FC } from "react";
-import { AppIcon, Column, Icon, Pressable, Row, Spinner } from "@rouge-kit/components";
+import { AppIcon, Button, Column, Icon, Pressable, Row, Spinner } from "@rouge-kit/components";
 import { chevronRight } from "@rouge-kit/icons";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { Listing } from "./useMarket.ts";
 
@@ -16,12 +16,26 @@ interface AppTileProps {
   readonly percent?: number;
   readonly status?: Text;
   readonly showsPublisher?: boolean;
+  /** The app has been asked to open and has not answered. */
+  readonly isOpening?: boolean;
   readonly onPress: () => void;
+  /** Where given, Open stands at the row's end. */
+  readonly onOpen?: () => void;
 }
 
 //
 // Style.
 //
+
+// A row with Open holds two controls side by side, so the card is drawn around both.
+const Card = tiwi(Row)`
+  flex-1
+  items-center
+  pe-3
+  rounded-xl
+  corner-continuous
+  bg-fill-1
+`;
 
 const Tile = tiwi(Pressable)`
   flex
@@ -33,10 +47,13 @@ const Tile = tiwi(Pressable)`
   p-3
   rounded-xl
   corner-continuous
-  bg-fill-1
   active:bg-fill-3
   focus-visible:ring-2
   ring-focus-ring
+
+  ${{
+    alone: "bg-fill-1",
+  }}
 `;
 
 const Meter = tiwi(Row)`
@@ -86,12 +103,12 @@ const Summary = tiwi.text`
 //
 
 export const AppTile: FC<AppTileProps> = props => {
-  const { app, rank, isBusy, percent, status, showsPublisher, onPress } = props;
+  const { app, rank, isBusy, percent, status, showsPublisher, isOpening, onPress, onOpen } = props;
   const { name, publisher, summary } = app;
   const detail = showsPublisher && publisher ? status ? t`${publisher} · ${status}` : publisher : status;
   const description = summary && detail ? t`${summary}. ${detail}` : detail || summary;
-  return (
-    <Tile label={rank ? t`${rank}. ${name}` : name} description={description} onPress={onPress}>
+  const tile = (
+    <Tile label={rank ? t`${rank}. ${name}` : name} description={description} $alone={!onOpen} onPress={onPress}>
       {rank && <Rank>{rank}</Rank>}
       <AppIcon icon={app.icon} size={showsPublisher ? 52 : 44} />
       <Copy>
@@ -105,7 +122,13 @@ export const AppTile: FC<AppTileProps> = props => {
           <Spinner size={32} tone="accent" label={status} value={percent === undefined ? undefined : percent / 100} />
         </Meter>
       )}
-      <Icon icon={chevronRight} size={14} className="text-secondary" />
+      {!onOpen && <Icon icon={chevronRight} size={14} className="text-secondary" />}
     </Tile>
+  );
+  return !onOpen ? tile : (
+    <Card role="none">
+      {tile}
+      <Button variant="base" isPill isDisabled={isOpening} label={t`Open ${name}`} onPress={onOpen}><Tr>Open</Tr></Button>
+    </Card>
   );
 };

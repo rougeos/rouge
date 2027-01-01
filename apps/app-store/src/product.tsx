@@ -7,6 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { FlatPortDetails } from "./flatPortDetails.tsx";
 import { ProductAccess } from "./productAccess.tsx";
 import { JobNotice } from "./jobNotice.tsx";
+import { useOpenApp } from "./useOpenApp.ts";
 import { categories } from "./categories.ts";
 import { type LiveMarket, type Listing, type Action, type Stage, type State, type Selection } from "./useMarket.ts";
 
@@ -75,6 +76,11 @@ const Action = tiwi(Column)`
 const Controls = tiwi(Row)`
   items-center
   gap-2
+`;
+
+// Removal stands apart from what is pressed often, under it and never beside it.
+const Removal = tiwi.view`
+  pt-3
 `;
 
 const Shots = tiwi(Row)`
@@ -149,6 +155,7 @@ export const Product: FC<ProductProps> = props => {
   const [isExpanded, setExpanded] = useState(false);
   const isInstalled = state === "installed" || state === "ready" || state === "new";
   const { name, publisher } = app;
+  const { availability, status: opening, open } = useOpenApp(app.id);
   const page = live?.store.page;
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
   const actions = live?.actions;
@@ -162,6 +169,16 @@ export const Product: FC<ProductProps> = props => {
   const downloadSize = offer && formatSize(offer.download);
   const diskSize = offer && formatSize(offer.disk);
   const installedSize = page?.installed && formatSize(page.installed.disk);
+  // The real window takes these from the service's actions; the sample from its own states.
+  const isSettled = !actions && isSample && !app.isSystem && !stage;
+  const onInstall = actions ? actions.install
+    : isSettled && state !== "blocked" && !isInstalled ? () => onChange("start") : undefined;
+  const onUpdate = actions ? actions.update : isSettled && state === "new" ? () => onChange("start") : undefined;
+  const onRemove = actions ? actions.remove && (() => onChange("remove"))
+    : isSettled && isInstalled ? () => onChange("remove") : undefined;
+  const onCancel = actions ? actions.cancel
+    : isSample && !app.isSystem && stage && stage !== "installing" && !isGroupUpdate ? () => onChange("cancel") : undefined;
+  const isOpenable = availability === "open" && !stage && (isInstalled || !!app.isSystem);
   return (
     <>
       <Header>
@@ -192,42 +209,26 @@ export const Product: FC<ProductProps> = props => {
           )}
         </Identity>
         <Action>
-          {actions ? (
-            <>
-              {app.isSystem && <Meta><Tr>System App</Tr></Meta>}
-              {stage && <Tagline role="status">{stage === "removing" ? t`Removing…`
-                : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
-                : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
-              {actions.install && <Button variant="primary" size="large" isPill onPress={actions.install}><Tr>Install</Tr></Button>}
-              {actions.cancel && <Button onPress={actions.cancel}><Tr>Cancel</Tr></Button>}
-              {(actions.remove || actions.update) && (
-                <Controls role="group" aria-label={t`Manage ${name}`}>
-                  {actions.remove && <Button size="large" onPress={() => onChange("remove")}><Tr>Remove…</Tr></Button>}
-                  {actions.update && <Button variant="primary" size="large" onPress={actions.update}><Tr>Update</Tr></Button>}
-                </Controls>
-              )}
-            </>
-          ) : app.isSystem ? <Meta><Tr>System App</Tr></Meta>
-            : !isSample ? undefined
-            : stage ? (
-              <>
-                <Tagline role="status">{stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…` : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>
-                {stage !== "installing" && !isGroupUpdate && <Button onPress={() => onChange("cancel")}><Tr>Cancel</Tr></Button>}
-              </>
-            ) : state === "blocked" ? <Tagline><Tr>Install Unavailable</Tr></Tagline>
-            : isInstalled ? (
-              <Controls role="group" aria-label={t`Manage ${name}`}>
-                <Button size="large" onPress={() => onChange("remove")}><Tr>Remove…</Tr></Button>
-                {state === "new" && (
-                  <Button variant="primary" size="large" onPress={() => onChange("start")}><Tr>Update</Tr></Button>
-                )}
-              </Controls>
-            ) : (
-              <>
-                <Button variant="primary" size="large" isPill onPress={() => onChange("start")}><Tr>Install</Tr></Button>
-                {app.size && <Meta>{t`${app.size} MB`}</Meta>}
-              </>
-            )}
+          {app.isSystem && <Meta><Tr>System App</Tr></Meta>}
+          {stage && (actions || isSample) && <Tagline role="status">{stage === "removing" ? t`Removing…`
+            : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
+            : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
+          {!actions && isSettled && state === "blocked" && <Tagline><Tr>Install Unavailable</Tr></Tagline>}
+          {onInstall && <Button variant="primary" size="large" isPill onPress={onInstall}><Tr>Install</Tr></Button>}
+          {!actions && onInstall && app.size && <Meta>{t`${app.size} MB`}</Meta>}
+          {onCancel && <Button onPress={onCancel}><Tr>Cancel</Tr></Button>}
+          {(onUpdate || isOpenable) && (
+            <Controls role="group" aria-label={t`Manage ${name}`}>
+              {onUpdate && <Button variant="primary" size="large" isPill onPress={onUpdate}><Tr>Update</Tr></Button>}
+              {isOpenable && <Button variant={onUpdate ? "base" : "primary"} size="large" isPill
+                isDisabled={opening === "opening"} onPress={open}><Tr>Open</Tr></Button>}
+            </Controls>
+          )}
+          {onRemove && (
+            <Removal role="none">
+              <Button onPress={onRemove}><Tr>Remove…</Tr></Button>
+            </Removal>
+          )}
         </Action>
       </Header>
       {actions?.reservation ? (
@@ -259,7 +260,10 @@ export const Product: FC<ProductProps> = props => {
       {state === "blocked" && <Body role="status"><Tr>Software couldn’t verify this app’s signature. Nothing was installed.</Tr></Body>}
       {state === "ready" && <Body role="status"><Tr>Quit and reopen the app to use the update.</Tr></Body>}
       {state === "new" && !stage && <Body role="status"><Tr>An update is available.</Tr></Body>}
-      {state === "installed" && <Body role="status"><Tr>Installed. Find this app in your Library.</Tr></Body>}
+      {state === "installed" && availability === "unknown" && <Body role="status"><Tr>Installed. Find this app in your Library.</Tr></Body>}
+      {state === "installed" && availability === "noWindow" && <Body role="status"><Tr>Installed. This app has no window to open.</Tr></Body>}
+      {isOpenable && opening === "failed" && <Body role="status"><Tr>Software couldn’t open this app. Try again.</Tr></Body>}
+      {isOpenable && opening === "unanswered" && <Body role="status"><Tr>This app hasn’t answered. It may still open.</Tr></Body>}
       {state === "removed" && !stage && <Body role="status"><Tr>App removed.</Tr></Body>}
       {!!screenshots.length && (
         <Shots>

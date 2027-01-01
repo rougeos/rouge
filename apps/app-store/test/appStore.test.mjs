@@ -11,9 +11,9 @@ const { controllers } = await bundleControllers("navigation", `
   export { Product } from "./src/product.tsx";
   export { useMarket } from "./src/useMarket.ts";
   export { IconButton, Sidebar } from "@rouge-kit/components";
-  export { fake, Fakes } from "@rouge-kit/react";
+  export { fake, Fakes, native } from "@rouge-kit/react";
 `, [styleCompilerEsbuild()]);
-const { AppStore, AppTile, Product, useMarket, IconButton, Sidebar, fake, Fakes } = controllers;
+const { AppStore, AppTile, Product, useMarket, IconButton, Sidebar, fake, Fakes, native } = controllers;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 test("pressing the selected Library returns to its list once and Back revisits the app", async t => {
@@ -21,6 +21,8 @@ test("pressing the selected Library returns to its list once and Back revisits t
   const market = fake(useMarket, () => ({
     apps: [app], state: { [app.id]: "installed" }, jobs: [], recent: [],
   }));
+  // The window publishes its menus to the host, which is not here.
+  t.mock.method(native, "publishCommands", () => {});
   let screen;
   await act(() => {
     screen = create(createElement(Fakes, { fakes: [market] }, createElement(AppStore, {

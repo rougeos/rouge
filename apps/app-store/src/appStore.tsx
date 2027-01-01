@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
@@ -8,6 +9,11 @@ import { Discover } from "./discover.tsx";
 import { AppTile } from "./appTile.tsx";
 import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
+import { LibraryTile } from "./libraryTile.tsx";
+import { CheckCommand } from "./checkCommand.tsx";
+import { CheckStatus } from "./checkStatus.tsx";
+import { KEYMAP, MENUS } from "./commands.ts";
+import { useUpdateCheck } from "./useUpdateCheck.ts";
 import { Product } from "./product.tsx";
 import { categories, selections } from "./categories.ts";
 import { useMarket, type Action, type Listing, type Selection, type LiveMarket } from "./useMarket.ts";
@@ -190,6 +196,8 @@ export const AppStore: FC<AppStoreProps> = props => {
   const current = trail.at(-1)!;
   const { query, section, item, publisher, limit, top } = current;
   const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
+  const updateCheck = useUpdateCheck();
+  const registry = useCommandRegistry(KEYMAP, MENUS);
   const body = useRef<HostNode>(null);
   const measured = useViewSize(body, { when: "settled" });
   function stateOf(app: Listing) {
@@ -320,6 +328,13 @@ export const AppStore: FC<AppStoreProps> = props => {
     : section === "library" ? t`Apps installed on this device.`
     : collection >= 0 ? [t`From a pencil draft to a print-ready illustration.`, t`Record a melody and build a mix around it.`, t`Pack a guide for your next walk under the stars.`][collection]
     : t`${plural(count, { one: "# app", other: "# apps" })}`;
+  // Until the sources have answered, Software can't say that the apps are up to date.
+  const isUnsure = section === "updates" && !available && !isUpdating &&
+    ["checking", "offline", "unreachable"].includes(updateCheck.status);
+  function checkNow() {
+    if (section !== "updates" || item) browse("updates");
+    updateCheck.check?.();
+  }
   const isCatalog = section === "discover" || section === "search";
   const isReading = live && !item && isCatalog && !count && (live.isReading ||
     live.store.refreshState?.status.kind === "following");
@@ -372,6 +387,8 @@ export const AppStore: FC<AppStoreProps> = props => {
     />
   );
   return (
+    <CommandWindow registry={registry}>
+    <CheckCommand isEnabled={!!updateCheck.check && updateCheck.status !== "checking"} onCheck={checkNow} />
     <WindowFrame
       title={t`Software`}
       isAppWindow={isAppWindow}
@@ -440,8 +457,15 @@ export const AppStore: FC<AppStoreProps> = props => {
                     <Header>
                       <Title>
                         <Heading role="heading">{title}</Heading>
-                        {!showsChart && <Subhead>{intro}</Subhead>}
+                        {!showsChart && !isUnsure && <Subhead>{intro}</Subhead>}
+                        {section === "updates" && !isUpdating && !group &&
+                          <CheckStatus status={updateCheck.status} checkedAt={updateCheck.checkedAt} count={count} />}
                       </Title>
+                      {section === "updates" && updateCheck.check && (
+                        <Button isDisabled={updateCheck.status === "checking"} onPress={updateCheck.check}>
+                          <Tr>Check for Updates</Tr>
+                        </Button>
+                      )}
                       {section === "updates" && group?.updateNow && (
                         <Button variant="primary" onPress={group.updateNow}><Tr>Update All</Tr></Button>
                       )}
@@ -494,6 +518,17 @@ export const AppStore: FC<AppStoreProps> = props => {
                               : currentState === "new" ? t`Update available`
                               : currentState === "ready" ? t`Ready on next launch`
                               : currentState === "installed" ? t`Installed` : undefined;
+                            if (section === "library" && !job) {
+                              return (
+                                <LibraryTile
+                                  key={app.id}
+                                  app={app}
+                                  status={status}
+                                  showsPublisher
+                                  onPress={() => select(app)}
+                                />
+                              );
+                            }
                             return (
                               <AppTile
                                 key={app.row?.indexKey ?? app.id}
@@ -573,5 +608,6 @@ export const AppStore: FC<AppStoreProps> = props => {
         />
       )}
     </WindowFrame>
+    </CommandWindow>
   );
 };
