@@ -1,8 +1,9 @@
 // T2872. An environment's row while the image for its first shell is downloaded, or after that failed.
 import type { FC } from "react";
 import { Button, SectionRow, Spinner } from "@rouge-kit/components";
-import { formatSize, select, t } from "@rouge-kit/intl";
+import { select, t } from "@rouge-kit/intl";
 import { isolated } from "@rouge-kit/system";
+import { downloadedSize } from "./downloadedSize.ts";
 import type { Download } from "./useSessions.ts";
 
 //
@@ -26,11 +27,7 @@ export const DownloadRow: FC<DownloadRowProps> = props => {
   const name = isolated(environment);
   const received = download.state === "fetching" ? download.received : undefined;
   const total = download.state === "fetching" ? download.total : undefined;
-  // Only what the service says. The total is of the parts known so far, so it can grow.
-  const done = received === undefined ? undefined : formatSize(received);
-  const size = total === undefined ? undefined : formatSize(total);
-  const value = done === undefined ? undefined
-    : size === undefined ? t`${done} downloaded` : t`${done} of about ${size}`;
+  const value = downloadedSize(received, total);
   const detail = download.state === "fetching" ? t`Downloading…` : t`${select(download.reason, {
     network: "Can’t reach the download server. Check your internet connection.",
     disk: "Your disk is full. Free up some space and try again.",

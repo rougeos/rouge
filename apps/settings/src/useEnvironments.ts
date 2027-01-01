@@ -39,6 +39,9 @@ export interface EnvironmentsController {
   readonly setColor: (before: DevelopmentEnvironment, color: EnvironmentColor) => void;
   readonly setFolders: (before: DevelopmentEnvironment, folders: readonly string[]) => void;
   readonly refresh: () => void;
+  /** Downloads an environment's software. Not connected yet (T2987): the list alone says how it
+   *  stands. */
+  readonly download: ((environment: string) => void) | undefined;
   readonly clearProblem: () => void;
 }
 
@@ -65,6 +68,7 @@ const loading: EnvironmentsController = {
   setColor: () => {},
   setFolders: () => {},
   refresh: () => {},
+  download: undefined,
   clearProblem: () => {},
 };
 
