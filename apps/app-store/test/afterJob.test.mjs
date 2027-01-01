@@ -101,6 +101,38 @@ for (const section of ["library", "discover"]) {
   });
 }
 
+// The page a search leads to has its source chosen before the app is installed, so a removal there
+// changes nothing it was chosen by. Seen on an installed image, where the tests above passed.
+for (const isReplyLate of [false, true]) test(`T3051 Install is offered once the app is removed from the page that installed it${isReplyLate ? ", the job ending before the reply" : ""}`, async t => {
+  const s = await open(t, `same-page-${isReplyLate}`, { defaultSection: "discover" });
+  await s.watch();
+  await s.list([]);
+  await act(() => s.screen.root.findAllByType(AppTile)[0].props.onPress());
+  while (s.pending(appsService.list).length) await s.list([]);
+  await s.answer(appsService.look, offer);
+  await s.press("Install");
+  await s.answer(appsService.install, { job: "i1" });
+  const job = { job: "i1", kind: "install", id, source: "primary", by: "person", step: "done", changed: true, restart: false };
+  await s.watch(job);
+  while (s.pending(appsService.list).length) await s.list([copy]);
+  await s.watch(job);
+  while (s.pending(appsService.list).length) await s.list([copy]);
+  await s.press("Remove…");
+  await act(() => s.screen.root.find(n => n.props.confirmLabel && n.props.onConfirm).props.onConfirm());
+  const removed = { ...job, job: "r1", kind: "remove" };
+  if (!isReplyLate) await s.answer(appsService.remove, { job: "r1" });
+  await s.watch(removed, job);
+  if (isReplyLate) await s.answer(appsService.remove, { job: "r1" });
+  while (s.pending(appsService.list).length) await s.list([]);
+  await s.watch(removed, job);
+  while (s.pending(appsService.list).length) await s.list([]);
+  assert.ok(!s.button("Install"), "no Install before the permissions are read anew");
+  assert.ok(!s.says("Reload this page"), "nothing to do by hand");
+  assert.equal(s.pending(appsService.look).length, 1, "the page asks the source again");
+  await s.answer(appsService.look, offer);
+  assert.ok(s.button("Install"), "Install");
+});
+
 test("T3051 a removed app that no source has: the page says so", async t => {
   const other = [{ bundle: "app/org.example.Other/ARCH/stable", name: "Other" }];
   const s = await open(t, "gone", { defaultSection: "library" }, other);

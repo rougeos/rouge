@@ -177,7 +177,7 @@ const MAY_PASS: readonly string[] = ["Offline", "SourceDown", "NoRoom", "NoFrame
 export const useStoreActions = controller(function useStoreActions(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreActionsController {
-  const { inventory, selectedId, page, restartCheckId, isLoading, failure, rereadLocal, recheckLocal } = store;
+  const { inventory, selectedId, page, restartCheckId, isLoading, failure, rereadLocal, recheckLocal, lookAgain } = store;
   const snapshot = useSystemValue(source);
   const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
   const id = page?.selection.id ?? restartCheckId;
@@ -244,9 +244,14 @@ export const useStoreActions = controller(function useStoreActions(
     const shouldRead = needsCheck && (!!restartCheckId || isCurrent?.());
     if (shouldRead && request?.isPending && job && finished(job)) {
       requests.revise(request, { isPending: false });
-      // Canceled, or stopped by what passes: the offer still fits, so the page
-      // looks again and the person may press once more (T3074).
-      if (job.step === "cancelled" || (job.step === "failed" && MAY_PASS.includes(job.error))) {
+      // Removed by the person on this page: the source is asked again, so that
+      // Install follows from permissions read anew (T3051).
+      if (request.kind === "remove" && job.step === "done") {
+        affected.current = new Set();
+        lookAgain();
+      } else if (job.step === "cancelled" || (job.step === "failed" && MAY_PASS.includes(job.error))) {
+        // Canceled, or stopped by what passes: the offer still fits, so the page
+        // looks again and the person may press once more (T3074).
         affected.current = new Set();
         recheckLocal();
       } else reconcile();
@@ -257,7 +262,7 @@ export const useStoreActions = controller(function useStoreActions(
       // inventory, keeping only an unaffected current page on overflow.
       affected.current = { except: needsCheck ? undefined : id };
     }
-  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, recheckLocal, requests]);
+  }, [source, jobs, id, inventory, page?.installed, store.listOrder, request, job, restartCheckId, isCurrent, reconcile, recheckLocal, lookAgain, requests]);
 
   // Watch samples the whole account. A short start and exit may show
   // up only in List, so compare both readings, even on an unchanged Watch.
