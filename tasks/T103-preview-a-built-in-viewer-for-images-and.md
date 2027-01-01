@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2027-01-01T04:31Z
+updated: 2027-01-01T04:49Z
 blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
@@ -161,3 +161,4 @@ Lean: 1
   - Its menus are in the window, because the desktop's bar shows none of a sandboxed app. Once T2981 is in, look at them again, or they show twice.
   - Evidence of the last state: 53084547713, 53084542565, 53084537829, 53087177695.
 - 2027-01-01T04:31Z The public log of one trial run, 53078754862, showed the password and recovery key of a throwaway account in a virtual machine that is gone. With the lead's word its log and its attached files are deleted from GitHub. The other 16 runs of the branch were read and show none.
+- 2027-01-01T04:49Z Kit repaired the cause of the refused documents (T2993), in the small build after desktop 89. Preview's own way round stays correct beside it, and can go once that build is on main. A document from the real portal has to be tried again on the next image.

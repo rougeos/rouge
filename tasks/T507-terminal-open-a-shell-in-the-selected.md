@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T04:18Z
+updated: 2027-01-01T04:45Z
 blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
 waiting: the owner
 parent: T118
@@ -550,3 +550,11 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2027-01-01T04:06Z t507-menu: started the context menu on Kit's T2989 commits (kit/t507-menu). Brought over the two menu commits.
 - 2027-01-01T04:08Z t507-menu: b40a8e4572 on kit/t507-menu uses Kit's selection, menu opening and tab pieces. 78 Terminal tests pass, and each new one fails without its change. Window checks started on both processors: focus gh-53086390022 and gh-53086399362, menu gh-53086408286 and gh-53086417248.
 - 2027-01-01T04:18Z t507-menu: first window runs found that closing a shell's menu gave the keyboard back to the other pane. Fixed at 7cd06bd7aa. The arrow failures were the check's own key input. Reruns: focus gh-53087490860 and gh-53087500156, menu gh-53087509437 and gh-53087519082.
+- 2027-01-01T04:43Z t507-menu finished at 7cd06bd7aa on kit/t507-menu. Window checks on both processors: focus 72 of 72 (gh-53089270268, gh-53089279394), menu 42 of 42 (gh-53088327971, gh-53088337166). 79 Terminal tests pass. Not landed.
+  - A right press that a program got in another pane does not move the keyboard there, because Kit tells the app nothing of it.
+- 2027-01-01T04:44Z The shell's context menu and the keyboard in the tabs are ready for Kit to take, kit/t507-menu at 7cd06bd7aa. I read the code and the four last runs, all green.
+  - Keyboard: 53089270268 (arm64) and 53089279394 (x86_64). Menu: 53088327971 (arm64) and 53088337166 (x86_64). 79 tests of Terminal pass.
+  - The keyboard check first expected Return to press a tab. In Kit only Space does, so the check now tests both.
+  - Limit: where a program in another pane uses the mouse, a right press there goes to the program and does not select that pane.
+  - Open on an installed image: a real environment's shell with a program that uses the mouse, a real touchpad and real arrow keys. The text size still waits for the owner.
+- 2027-01-01T04:45Z Kit took the context menu and the keyboard change into the small build after desktop 89, kit/joint-89b. It also repaired the fault with onOpenChange there. Next for us: the installed check, once an image has that build.

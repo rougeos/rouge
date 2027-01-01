@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T03:40Z
+updated: 2027-01-01T04:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2983
@@ -92,3 +92,7 @@ Lean: 1
   - The question is whether Files may change things inside Apps and Config; I lean to looking only.
 - 2027-01-01T03:40Z OS settled the layout's behavior (T2983): one writable mount, with Home and trash locked by the immutable attribute. A change there is refused as not permitted, no longer as read-only. Files to Trash and back is one rename; between files and apps or config it is a copy.
   - Files already took both answers in two places. The third, which tells whether a file can be saved, takes it since 469f81f075 on kit/t2985-files. Types pass; a test would need administrator rights, so check it on the installed image.
+- 2027-01-01T04:44Z Step 1 is green on desktop 89, kit/t2985-on89 at 2d10419b16. I read both runs: x86_64 53088418277 and arm64 53088427128.
+  - Each has 209 window checks passed and none failed. Files 961 tests passed and 1 skipped, Settings 159, Software 294.
+  - They ran with a stand-in for Kit's half of the folder change. The real halves meet on the joint branch for desktop 90, and it must be checked there again.
+  - Step 2, Home in the Go menu, waits for the owner's answer.

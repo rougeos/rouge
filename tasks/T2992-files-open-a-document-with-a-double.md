@@ -5,8 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T04:40Z
+updated: 2027-01-01T05:01Z
+waiting: the owner
 parent: T644
+preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
 ---
 
 ## Goal
@@ -17,11 +19,21 @@ Today Files opens folders only. On image 37 a person cannot open a picture, a PD
 
 The parts are built and tested, and nothing on screen uses them: the call to open a file, the choice between apps, and several files at once. Which app opens a file was decided in D506.
 
+## Thread
+
+- 2027-01-01T05:01Z agent, iteration 1: Files opens documents. Until now it opened folders only.
+  - Try “Open a picture” first: a double click, or Open in the File menu or the menu of the row. The app that would open is only named in the preview.
+  - “Open: no default app” shows what comes when several apps can open the file and none is chosen.
+  - The other seven show what Files says when a file does not open. Each is one short message with OK.
+  - Look at the words above all, such as “Program Not Started” for a downloaded program.
+  - A double click in Columns comes later. Kit is building it.
+  - I wait for your word on the messages before this goes into a desktop build.
+
 ## Done when
 
 - [ ] A double click, Return where it opens folders today, File > Open and the row's menu open a document in the default app, in all three views.
-- [ ] Where several apps could and nobody chose, the desktop's Open With dialog asks. Cancel changes nothing and the file stays selected.
-- [ ] A file that no app opens, a program, and an app that does not answer are each told in one plain sentence. The file is never changed.
+- [x] Where several apps could and nobody chose, the desktop's Open With dialog asks. Cancel changes nothing and the file stays selected.
+- [x] A file that no app opens, a program, and an app that does not answer are each told in one plain sentence. The file is never changed.
 - [ ] The owner has seen the messages.
 - [ ] It works on an installed image on both processors, with Preview for pictures and PDFs.
 
@@ -33,3 +45,18 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
 - 2027-01-01T04:31Z Wiring the double click, Open and the messages on kit/t2992-open. In Columns, Kit's plain list has no double click: to be checked for a Kit task.
 - 2027-01-01T04:37Z Wired on kit/t2992-open: 882 node tests pass, 104 Linux ones skipped here. Columns double click waits on T2997. Next: hosted window check and stills.
 - 2027-01-01T04:40Z Open With (T2994) wired on the branch: 897 node tests pass, 104 Linux ones skipped here. First hosted window runs under way on both processors.
+- 2027-01-01T04:43Z preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: other default apps changed; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
+- 2027-01-01T04:56Z Hosted runs gh-53090043110 (arm64) and gh-53090051918 (x86_64) at aa9ea113b3: Files suite 1001 pass, 0 fail, 1 skipped; window check of opening 40 pass, 0 fail; stills in light and dark looked at.
+  - check.py: 124 pass, 1 fail (files-show.first-window), the same on kit/t2985-on89 without this work (gh-53090900891), so it belongs to T2985.
+  - Open: a second double click hands the file over again (T2998); Columns has no double click (T2997).
+- 2027-01-01T04:56Z checked: Where several apps could and nobody chose, the desktop's Open With dialog asks. Cancel changes nothing and the file stays selected.
+- 2027-01-01T04:56Z checked: A file that no app opens, a program, and an app that does not answer are each told in one plain sentence. The file is never changed.
+- 2027-01-01T04:56Z Branch head now also has the last two commits of kit/open-with-call (its own checks and note only). Ticked items 2 and 3 as checked on the branch, not yet landed.
+- 2027-01-01T04:57Z Correction on files-show.first-window: it is no fault of T2985. Kit's half of the folder change is not in this branch, so Kit still looks in the old folder there. With the stand-in for that half the check passes on both processors (53088418277, 53088427128). Run this branch again with Kit's real half on the joint branch for desktop 90.
+  - I read the code of the opening and found nothing to send back.
+- 2027-01-01T04:58Z Before the owner looks, two messages change. The one that says other default apps changed is dropped, since the person can do nothing with it. “No Answer” becomes two plain sentences.
+- 2027-01-01T04:58Z Kit works on both gaps together for desktop 90, on kit/list-open: an item opens on the second press only (T2998), and a double click works in Columns (T2997). When it is pushed, Files takes the List's onOpen in Columns.
+- 2027-01-01T04:58Z preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
+- 2027-01-01T05:01Z Two message changes on c4c2aced00: no message when other defaults changed with a saved choice; No Answer is now two sentences, one file or several.
+  - Nine preview entries remain, each rendered by its exact title in light and dark (gh-53091511478). Types, Files tests (897 pass, 104 Linux ones skipped) and translation check pass on the Mac.
+- 2027-01-01T05:01Z Correction: files-show.first-window is not a fault of T2985. My runs had Kit's old folder name; the coordinator says it passes with the stand-in, which I did not run.
