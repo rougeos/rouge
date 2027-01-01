@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2027-01-01T01:52Z
+updated: 2027-01-01T02:30Z
 parent: T935
 ---
 
@@ -21,7 +21,7 @@ They come together with a Files that serves them, first in image 37, after a tri
 
 - [ ] On an image, on both processors: a sandboxed app and one outside a sandbox open and save through Files, and Cancel works
 - [ ] With Files ended or not answering, the app hears so and nothing hangs longer than the 30 s of today
-- [ ] The build stops when a product image offers the dialogs before T1701 is closed
+- [x] The build stops when a product image offers the dialogs before T1701 is closed
 
 ## Log
 
@@ -44,3 +44,5 @@ They come together with a Files that serves them, first in image 37, after a tri
   - Left: the same rows on a built image, on x86_64, in 37's run. And one look: a dialog once opened behind other windows, without the keyboard, and did not do so the second time.
 - 2027-01-01T00:40Z Image 37's full run on x86_64: the file dialogs' own test passes on a built image (G53, all rows). One older check was red: it made an Open that was not well formed, which was enough as long as it had to be refused. Repaired, and running again.
 - 2027-01-01T01:52Z All 39 rows for sandboxed apps pass on image 37 (run 53068177072), the file dialog's row with them: an app's question for a dialog is answered at once, and refused within a second where the portal's service is switched off.
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
+- 2027-01-01T02:30Z checked: The build stops when a product image offers the dialogs before T1701 is closed

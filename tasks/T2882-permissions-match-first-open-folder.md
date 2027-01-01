@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2027-01-01T01:19Z
+updated: 2027-01-01T02:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
@@ -114,3 +114,4 @@ Lean: 1
 - 2026-12-31T22:31Z priority: high
 - 2027-01-01T00:40Z Image 37's full run: two checks of the apps service were red because the tests still asked its rules program in the old form, without the new field. Repaired, and running again on the built image.
 - 2027-01-01T01:19Z The apps service's checks pass on image 37 with the questions in their new form (F14, 97 checks, run 53063707336).
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).

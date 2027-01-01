@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T02:26Z
+updated: 2027-01-01T02:32Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ Requirements:
   - A sandboxed app that is given the files sees no Trash.
   - An account of the old form is not moved and not touched: the sign-in says that an earlier version made it.
   - Kit, Apps and OS land together, with desktop 90. Images 37, 38 and the next one keep the old folders.
+- 2027-01-01T02:32Z Step 1 (account service) in hand on base/home-layout.

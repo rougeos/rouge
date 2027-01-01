@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T13:09Z
+updated: 2027-01-01T02:30Z
 parent: T2726
 ---
 
@@ -37,3 +37,4 @@ Agree with Kit and Apps where to keep this choice per environment and how to rea
 - 2026-12-31T12:46Z Built and read by the coordinator. It goes into image 37. Tried on arm64 with real downloads: Debian 13, Ubuntu 26.04 and Fedora 45. Not yet run on x86_64 or in an image; both come with 37's build.
 - 2026-12-31T13:09Z Apps reports that the owner approved the design with the eight colors in T2726 (12:59Z). They are the ones that are built, so nothing changes here. It goes into image 37.
 - 2026-12-31T13:09Z checked: Describe the shared value and how it reaches Settings and Terminal. Agree with Apps and Kit on handling an absent or unknown color.
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).

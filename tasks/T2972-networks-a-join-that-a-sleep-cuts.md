@@ -1,11 +1,11 @@
 ---
 id: T2972
 title: Networks: a join that a sleep cuts sometimes runs on to 'no address' (NW8)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2027-01-01T02:17Z
+updated: 2027-01-01T02:30Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Just before that step the test restarts NetworkManager. The report does not show
 
 - [x] NW8 shows both journals from the sleep on when this row is red
 - [x] The cause is shown by a run that has it, and not only guessed
-- [ ] It is repaired where it belongs, and the step passes many times in a row
+- [x] It is repaired where it belongs, and the step passes many times in a row
 
 ## Log
 
@@ -46,3 +46,10 @@ Just before that step the test restarts NetworkManager. The report does not show
 - 2027-01-01T02:17Z checked: NW8 shows both journals from the sleep on when this row is red
 - 2027-01-01T02:17Z checked: The cause is shown by a run that has it, and not only guessed
 - 2027-01-01T02:17Z Image 37's second full run carries the repair: the groups with this row, network-life and sleep, are green in it (53067251393).
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a). Green there in the normal test too.
+- 2027-01-01T02:30Z checked: It is repaired where it belongs, and the step passes many times in a row
+- 2027-01-01T02:30Z done
+
+## Result
+
+A join to a network that a sleep cuts now ends as interrupted, and the computer is back on its network some 9 seconds after the sleep. NetworkManager sometimes dropped its own step for going to sleep; our network service now waits for the truth and not for that step. 191 rounds under load on an image, 64 of them with the dropped step, none red. Before: 8 of 33.

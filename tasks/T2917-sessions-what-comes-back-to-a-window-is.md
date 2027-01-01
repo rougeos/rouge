@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T10:34Z
+updated: 2027-01-01T02:30Z
 parent: T2916
 ---
 
@@ -39,3 +39,4 @@ The sizes are kept in order with the output and are told to the window as the ou
 - 2026-12-31T10:31Z Coordinator: at most 64 changes of size are kept for each screen, not 256: Kit measured that each one costs a window 1 to 1.4 ms with a full history.
   - All 130 tests of the service pass on arm64; both processors run again on GitHub.
 - 2026-12-31T10:34Z Coordinator: the session tests are green on both processors with the limit of 64 (run 52948490052).
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
