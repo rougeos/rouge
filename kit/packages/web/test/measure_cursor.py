@@ -27,8 +27,7 @@ def cases(run):
         run.to(run.box("blank"), "default")
         print(f"MEASURE case {run.scale}x {name}", flush=True)
         run.watch(run.box(name), 1.0)
-        with open(run.app.err_path, errors="replace") as log:
-            said = [line.strip() for line in log if "MEASURE custom" in line]
+        said = [line.strip() for line in open("/tmp/t3006-measure.log") if "MEASURE custom" in line] if os.path.exists("/tmp/t3006-measure.log") else []
         print(f"MEASURE case {run.scale}x {name}: {len(said)} so far; last: {said[-1] if said else None}", flush=True)
 
 
