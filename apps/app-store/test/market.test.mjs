@@ -835,3 +835,20 @@ test("T851 another source under the chosen name drops the answer, with no Instal
   assert.equal(s.view.live.store.page.offered, undefined);
   assert.equal(s.all(appsService.look).length, 1);
 });
+
+test("T851 a removed app's page keeps the name it had, not its ID", async t => {
+  const s = await open(t, "removed-name", async () => undefined);
+  const copy = { id, name: "Map", source: "primary", branch: "stable", commit: "c1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: false, update: false, others: [] };
+  const list = apps => s.answer(appsService.list,
+    { apps, sources: [publisher], image_apps: "known", sources_mark: "v1" });
+  await list([copy]);
+  await s.render({ section: "library" });
+  await s.render({ section: "library", selection: s.view.live.selectionFor(s.view.apps[0]) });
+  await act(() => s.view.live.actions.remove());
+  await act(() => s.view.live.store.reload());
+  assert.equal(s.view.live.selected.name, "Map", "while the List is pending");
+  await list([]);
+  assert.equal(s.view.live.store.page.installed, undefined);
+  assert.equal(s.view.live.selected.name, "Map");
+});
