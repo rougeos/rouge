@@ -14,10 +14,19 @@ class Scrub:
     def write(self, text):
         for s in self.secrets:
             text = text.replace(s, "***")
-        return self.to.write(text)
+        try:
+            return self.to.write(text)
+        except OSError:  # the caller is gone; the run still has to end in order
+            return 0
 
     def flush(self):
-        self.to.flush()
+        try:
+            self.to.flush()
+        except OSError:
+            pass
+
+
+sys.stdout, sys.stderr = Scrub(sys.stdout), Scrub(sys.stderr)
 
 
 def line(word, name, detail=""):
@@ -47,5 +56,3 @@ def say(*words):
 
 def hide(secret):
     Scrub.secrets.append(secret)
-    if not isinstance(sys.stdout, Scrub):
-        sys.stdout, sys.stderr = Scrub(sys.stdout), Scrub(sys.stderr)
