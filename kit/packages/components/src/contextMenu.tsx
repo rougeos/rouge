@@ -98,7 +98,8 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
     }
   }, [asked, isEmpty, close]);
   const isOpen = open !== undefined;
-  useEffect(() => onOpenChange?.(isOpen), [isOpen]);
+  // (A block: what the caller's function returns is no cleanup.)
+  useEffect(() => { onOpenChange?.(isOpen); }, [isOpen]);
   // A choice runs a frame after it is made (menuList.tsx). If the menu was closed meanwhile, for a row
   // that went, nothing is done.
   const openNow = useRef(open);
