@@ -51,6 +51,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
   const {
     environments,
     images,
+    pastImages,
     status,
     imagesStatus,
     problem,
@@ -77,7 +78,8 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
   const testID = "settings-environments";
 
   const imageName = (one: DevelopmentEnvironment) => {
-    const image = images.find((option) => option.image === one.image)?.name ?? one.image;
+    const image =
+      [...images, ...pastImages].find((option) => option.image === one.image)?.name ?? one.image;
     return image && isolated(cleaned(image));
   };
   const unavailable =

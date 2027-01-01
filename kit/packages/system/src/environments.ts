@@ -49,6 +49,9 @@ export interface EnvironmentImage {
   readonly isDefault: boolean;
 }
 
+/** An image that was offered once. */
+export type PastEnvironmentImage = Pick<EnvironmentImage, "name" | "image">;
+
 /** Why the image's last download did not finish. `failed`: all else, and a reason that this file does
  *  not know. */
 export type SetupFailure = "noNetwork" | "diskFull" | "notFound" | "broken" | "failed";
@@ -132,8 +135,9 @@ export type EnvironmentAnswer<Answer extends object> =
   /** It could not be read this time. `reason` is a word for a log, not for the person. */
   | { readonly kind: "notRead"; readonly reason: string };
 
-/** `images`: in the order to show, one of them the default. */
-export type EnvironmentImagesRead = EnvironmentAnswer<{ readonly images: readonly EnvironmentImage[] }>;
+/** `images`: in the order to show, one of them the default. `past`: those offered once, for the name of
+ *  an environment made from one; none can be chosen. Empty from a service before image 44. */
+export type EnvironmentImagesRead = EnvironmentAnswer<{ readonly images: readonly EnvironmentImage[]; readonly past: readonly PastEnvironmentImage[] }>;
 
 /** `apps`: the ids of the installed apps whose package asks to run commands, sorted. */
 export type LinkableAppsRead = EnvironmentAnswer<{ readonly apps: readonly string[] }>;
@@ -400,7 +404,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
   const foldersSet = long("SetFolders", (o) => ({ isRestartNeeded: truthOf(fieldsOf(o).restart_needed) }));
   const [renamed, stopped, removed] = ["Rename", "Stop", "Remove"].map((name) => long(name, () => ({})));
   const colored = method("SetColor", () => ({}));
-  const images = method("Images", (o) => ({ images: listOf(fieldsOf(o).images, imageOf) }));
+  const images = method("Images", (o) => ({ images: listOf(fieldsOf(o).images, imageOf), past: pastImagesOf(fieldsOf(o).past) }));
   // The service asks Flatpak about each installed app.
   const apps: ServiceMethod<object, { readonly apps: readonly string[] }> = {
     ...method("Apps", (o) => ({ apps: listOf(fieldsOf(o).apps, textOf) })), timeoutMs: APPS_MS,
@@ -578,6 +582,18 @@ function environmentOf(item: unknown): DevelopmentEnvironment {
 /** An environment as the links and the requests name it. */
 function namedOf({ id, name, color }: Environment): Environment {
   return { id, name, ...(color && { color }) };
+}
+
+/** Names alone: a list that is not there or not understood is empty, and takes nothing else with it. */
+function pastImagesOf(value: unknown): PastEnvironmentImage[] {
+  try {
+    return listOf(value, (item) => {
+      const { name, image } = fieldsOf(item);
+      return { name: textOf(name), image: textOf(image) };
+    });
+  } catch {
+    return [];
+  }
 }
 
 function imageOf(item: unknown): EnvironmentImage {

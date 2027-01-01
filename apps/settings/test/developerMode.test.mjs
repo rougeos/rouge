@@ -305,11 +305,13 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
     environments: [
       { id: "dev", name: "Development", folders: [projects], image: "old.example/system:1" },
       { id: "tools", name: "Tools", folders: [second] },
+      { id: "earlier", name: "Earlier", folders: [], image: "example/past:13" },
     ],
     images: [
       { id: "small", name: "Small", image: "example/small:1", isDefault: false },
       { id: "full", name: "Full", image: "example/full:1", isDefault: true },
     ],
+    pastImages: [{ name: "Debian 13", image: "example/past:13" }],
     links: { [editor]: ["dev", "tools"] },
     linkableApps: [editor],
   }, (call, serve) => {
@@ -376,10 +378,15 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
   await act(async () => eligibility.resolve());
   await ready();
   assert.ok(text("1 folder, 1 app"));
+  assert.ok(text("Debian 13"));
+  assert.ok(!text("example/past:13"));
   await hit("new");
   assert.ok(text("Full"));
   await type("Website");
   await hit("image");
+  const choices = ops.filter(op => op[0] === "c" && /^settings-environments-image-list-.+-label$/.test(op[3].id))
+    .map(op => op[3].id.slice("settings-environments-image-list-".length, -"-label".length));
+  assert.deepEqual([...new Set(choices)].sort(), ["full", "small"]);
   await hit("image-list-small");
   await hit("draft-add"); // Cancel
   chosen = second;
