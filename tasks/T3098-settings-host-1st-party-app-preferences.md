@@ -1,11 +1,11 @@
 ---
 id: T3098
 title: Settings: host 1st-party app preferences in Settings -> Apps -> <App> via adapter protocol and deep links
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:20Z
+updated: 2027-01-01T19:57Z
 ---
 
 ## Goal
@@ -38,3 +38,8 @@ Coordinate across Apps, Kit, and OS:
   - Pilot, first thought: Terminal, as it has few settings, has them already in its own data and is open while one changes them. Notes has too few, Files too many.
 - 2027-01-01T19:20Z What Kit has already: links to a page of Settings with a closed list of pages (D234), and the standard command for settings, with Command-comma on a Mac and no key yet on our desktop.
   - Missing in Kit: a page for each app in that list, the key on our desktop, and that the link names an app by what the system says of the sender, never by what it writes itself. One task of area kit, once the spec says what it needs. Kit reads the spec before.
+- 2027-01-01T19:57Z started
+- 2027-01-01T19:57Z The spec is written: 18-settings.md, “Settings of our own apps”, with the owner’s decision recorded as D578. Kit and OS read it before any code.
+  - Two things are corrected from the first thoughts:
+  - An app’s database belongs to one process at a time, so the page cannot write to it while the app is open. Proposed is a small database of its own for settings, which both may open.
+  - Terminal saves no setting today. It stays the proposed pilot, as it is sandboxed and open while one changes it; its first row is the text size (T507).
