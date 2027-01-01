@@ -284,13 +284,15 @@ def dock_folder():
             p.sidebar("Documents")
             p.pick(p.front(p.ui()), "keep.txt")
         p.pick(p.front(p.ui()), "trials-natural")
-        count = len(p.ui()["wins"])
+        u = p.ui()
+        count = len(u["wins"])
+        other = next((w for w in u["wins"] if w["id"] != target["id"]), None)
+        want = other["id"] if switch else target["id"]
         open_downloads("refused")
         if switch:
+            # The other window's title bar, which shows above the front one.
             time.sleep(0.2)
-            u = p.ui()
-            other = next(w for w in u["wins"] if w["id"] != target["id"])
-            d.click(other["x"] + 8, other["y"] + other["height"] - 40)
+            d.click(other["x"] + 300, other["y"] + 10)
             time.sleep(0.3)
         seen = []
         start_at = time.monotonic()
@@ -310,8 +312,9 @@ def dock_folder():
         changed = [i for i in now if now[i] != was.get(i)]
         d.shot(f"refused-{'switch' if switch else 'once'}-later")
         verdict(f"T2760 unreadable folder, {attempt}: no new window and typing reaches the window the person is in",
-                len(p.u["wins"]) == count and len(changed) == 1, focus=seen, was=was, after_arrow=now, notes=notes,
-                opened_from=target["id"])
+                len(p.u["wins"]) == count and changed == [want] and seen[-1][1] == [want], focus=seen, was=was, after_arrow=now, notes=notes,
+                opened_from=target["id"], expected=want,
+                refusals=p.d.call("root", "journalctl -b -o cat --no-pager | grep -a -c 'a folder did not open' || true")["out"].strip())
         d.key("esc")
         time.sleep(3)
     d.sh("rmdir Downloads && mv Held Downloads")
