@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T18:15Z
+updated: 2027-01-01T19:23Z
 ---
 
 ## Goal
@@ -59,3 +59,13 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
   - Finished is said only once everything is safely on the disk.
   - Thousands of single files take far too long.
   - Two sentences that are not true in rare cases.
+- 2027-01-01T19:15Z Reviewer's findings 1 to 6 are fixed on kit/files-copy (82b33018de), each with a test.
+  - A folder copy that was cut off is said at the next start; its folders are written out to disk before it is called copied; many items now take time in step with their number (1,000 in 5 s, 4,000 in 10 s, 16,000 in 52 s); a stopped or incomplete folder has Show in Files.
+  - Node tests 1,123 pass, 0 fail, 5 skipped, and the Files window check 240 pass, on both processor types. Quit during a copy is covered by the queue's test only, not in a real window.
+- 2027-01-01T19:23Z Everything that the reader found is repaired (82b33018de), and the same reader looks again.
+  - After a crash or a sign-out Files says at its next start which folder was cut off, with the count, and leads to it.
+  - Finished comes when everything is on the disk: 200 of 200 after a simulated power cut.
+  - 4,000 loose files take 10 seconds instead of three minutes.
+  - 1,123 tests, 241 with real files on two file systems, and 240 in the window pass on both processors (53185572916, 53185588931, 53185604781, 53185607612, 53185647105, 53185654945).
+  - The preview is nearly ready for the owner; the coordinator sent back two things in it: a folder’s row has a file’s icon, and the clipboard’s sentences are to be shown where they would appear.
+- 2027-01-01T19:23Z Kit makes windows that open by themselves leave the keyboard where it is (T3100, desktop 95 or sooner). Until then the variant without a window for a quick paste also avoids it. Which of the two it is stays the owner’s choice, in the preview.

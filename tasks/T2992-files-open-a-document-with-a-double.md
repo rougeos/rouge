@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T18:56Z
+updated: 2027-01-01T19:44Z
 waiting: the owner
 parent: T644
 preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
@@ -35,7 +35,7 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
 - [x] Where several apps could and nobody chose, the desktop's Open With dialog asks. Cancel changes nothing and the file stays selected.
 - [x] A file that no app opens, a program, and an app that does not answer are each told in one plain sentence. The file is never changed.
 - [ ] The owner has seen the messages.
-- [ ] It works on an installed image on both processors, with Preview for pictures and PDFs.
+- [x] It works on an installed image on both processors, with Preview for pictures and PDFs.
 
 ## Log
 
@@ -110,3 +110,6 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
 - 2027-01-01T18:47Z Image 42, x86_64 hosted (runs 53178293493, 53181691923), a text file with two apps: 'Open With' lists them; Cancel and Escape leave it selected and open nothing; Text Editor, Open Once, then the desktop's 'Open New App' question, then the file opens in it. Hash unchanged. An app that does not answer was not brought about: not seen.
 - 2027-01-01T18:56Z Image 42: the report's summary is done; Return opens no file in any view (it renames), so 'by Return' has nothing to check.
 - 2027-01-01T18:56Z Image 42, x86_64: a double click, File > Open and the row’s menu open pictures and PDFs in Preview, in front and unchanged; Open With and the sentence for a file that no app opens are right. Return renames in every view, folders too. Not seen: an app that does not answer. The M1 Air tries the same today.
+- 2027-01-01T19:31Z M1 Air, image 42: a PNG, a JPEG and a PDF of three pages open from Files by a double click in Preview, in front, and the files stay unchanged. A damaged one gets its sentence.
+- 2027-01-01T19:31Z checked: It works on an installed image on both processors, with Preview for pictures and PDFs.
+- 2027-01-01T19:44Z Image 42 on the test PC and the M1 Air: a double click in Files opens a PNG, a JPEG and a PDF in Preview, in front.

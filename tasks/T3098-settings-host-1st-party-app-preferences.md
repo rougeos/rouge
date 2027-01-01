@@ -1,0 +1,40 @@
+---
+id: T3098
+title: Settings: host 1st-party app preferences in Settings -> Apps -> <App> via adapter protocol and deep links
+status: queued
+owner: apps-coordinator
+area: apps
+created: 2027-01-01
+updated: 2027-01-01T19:20Z
+---
+
+## Goal
+
+Spec and design how 1st-party app settings live inside the main Settings app (extending specs/18-settings.md's typed-tree adapter protocol and D234 rouge-settings: deep links).
+
+Owner direction (2027-01-01):
+- "how settings for 1st party apps would take shape. One thing we could try is having these settings within the main settings app, with the same sort of protocol that we imagined for account adapters. And the ability for apps to directly open the right settings page in the main settings app through a deep link."
+- Navigation placement: "Just Apps -> App for now." (inside Settings -> Apps -> <App> alongside Permissions, Storage, Defaults, and Environments, with Cmd+, and Settings search as fast paths).
+- Rich/complex app-specific settings UI: "Let's wait for the need to come first." (start with the typed-row protocol from specs/18-settings.md without designing custom escape hatches prematurely).
+- Window behavior on Cmd+,: "Yes." (focus/navigate the single shared Settings window to that app's page via a rouge-settings: deep link, returning smoothly when closed).
+
+Coordinate across Apps, Kit, and OS:
+- Protocol & manifest: reuse the sandboxed typed-tree protocol from specs/18-settings.md (static localized search manifest indexed at install/update without launching the app + sandboxed settings entry point over private pipes writing to the app's own SQLite DB in ~/apps/<id> so open app windows react live via spec 10).
+- Deep links (Kit / D234): extend rouge-settings: URIs so an app's Cmd+, ('Settings…') opens Settings directly to its own Apps -> <App> page (with optional section/row focus, scoped safely so an app cannot spoof another app).
+- First pilot app: identify the cleanest 1st-party pilot (e.g. Terminal, Files, or Notes) to prove the protocol end-to-end before rolling it out across the first-party app suite.
+
+## Done when
+
+- [ ] Spec section extending specs/18-settings.md written and reviewed across Apps, Kit, and OS (protocol, static search manifest, live SQLite sync, Settings -> Apps -> <App> placement, and rouge-settings: deep-link contract)
+- [ ] Kit rouge-settings: deep-link + Cmd+, handoff contract agreed and filed (if framework changes are needed)
+- [ ] Pilot 1st-party app selected and implementation plan sequenced in specs/apps-plan.md
+
+## Log
+
+- 2027-01-01T19:20Z Taken by the apps coordinator. It is placed after Copy and Paste in the plan. First comes the spec, written in one piece and read by Kit and OS, before any code:
+  - The owner’s three answers settle where the settings stand (Q208) and that the pilot has typed rows only; they go into the spec and the list of questions with it.
+  - To settle with OS: who may ask for which page, so that no app can open the page of another or write another’s settings, and how the page’s process reaches the app’s own data while the app is open.
+  - To settle with Kit: the link with a page and a row, and where the keyboard goes when Settings closes.
+  - Pilot, first thought: Terminal, as it has few settings, has them already in its own data and is open while one changes them. Notes has too few, Files too many.
+- 2027-01-01T19:20Z What Kit has already: links to a page of Settings with a closed list of pages (D234), and the standard command for settings, with Command-comma on a Mac and no key yet on our desktop.
+  - Missing in Kit: a page for each app in that list, the key on our desktop, and that the link names an app by what the system says of the sender, never by what it writes itself. One task of area kit, once the spec says what it needs. Kit reads the spec before.

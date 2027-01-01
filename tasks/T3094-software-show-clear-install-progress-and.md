@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:08Z
+updated: 2027-01-01T19:37Z
 ---
 
 ## Goal
@@ -44,3 +44,8 @@ Check both:
   - At 0.5, 1, 3 and 10 seconds the page says the one grey line “Software couldn’t finish the operation.”, there is no Install, and the permissions box says “Reload this page to check the package’s permissions online.”
   - Library has no trace of it. Back to the page by the Back button: Install is there again and the grey line still is.
   - The front page has no Steam tile, so the way from a tile of the front page was not tried.
+- 2027-01-01T19:20Z The behaviour is ready on its branch (6c91991065): after every failed or canceled install Software asks the source again and Install comes back; the message stays until the next press, also after leaving the page, and is said once to a screen reader. 367 tests pass on the Mac; both processors and a real image come next.
+  - Seen with it: the whole page shows “Loading the Catalog” for a moment when a job ends. It is looked into in the same piece.
+  - The preview of progress and failure for the owner is being built.
+- 2027-01-01T19:37Z The behaviour is read and handed to Kit for desktop 94 (13e32c8501): after a failure Install comes back, the message stays, and the page no longer vanishes while the apps are listed again. Tests pass on both processors (53187098130, 53187154998). The preview of how progress and failure look is next.
+- 2027-01-01T19:37Z Kit: read at 13e32c8501 and joined into desktop 94, with T3051
