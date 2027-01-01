@@ -535,7 +535,7 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
     // Text that an input method makes, where no field of ours takes it (surface.rs).
     let app = app.on_ime(|h, ime, tx| terminal::composed(h, ime, tx) || surface::composed(h, ime, tx));
     // The display server's word on whether the window is the active one (activation.rs).
-    app.on_activated(activation::activated)
+    app.on_activated(activation::activated).on_focus(activation::keyboard_now)
 }
 
 pub use graphics_drivers::keep_graphics_drivers;

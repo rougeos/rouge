@@ -58,13 +58,21 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
     look(h, !active, tx);
 }
 
-/// The renderer tells a window of the keyboard with its next frame, which for a window behind is
-/// late; the display server's word that it is not active is heard at once. So a gain that comes
-/// while that word stands is an old one: the app would be told of a window that is behind, and keep
-/// it as the one used last (T3057). Where the word follows the gain, [`activated`] does all that the
-/// gain left. With no word at all (None) the keyboard is all there is.
-fn is_old_gain(activated: Option<bool>) -> bool {
-    activated == Some(false)
+/// The renderer's word on the keyboard as it is now, heard at once ([`Host::has_keyboard`]).
+pub(crate) fn keyboard_now(h: &mut Host, focused: bool, tx: &mut Tx) {
+    h.has_keyboard = Some(focused);
+    tx.live_only();
+}
+
+/// [`keyboard`] is run with the window's next frame, which for a window behind is late: the app
+/// was then told of a window that is behind, and kept it as the one used last (T3057). A gain is an
+/// old one where the keyboard has gone again since and the display server says that the window is
+/// not active. Neither word alone will do: the keyboard gone to a popup of the window's own leaves
+/// it active, and a display server may give the keyboard and leave the active window as it was
+/// (our compositor's `test_focus`). Where the word "active" follows the gain, [`activated`] does all
+/// that the gain left.
+fn is_old_gain(activated: Option<bool>, has_keyboard: Option<bool>) -> bool {
+    activated == Some(false) && has_keyboard == Some(false)
 }
 
 /// The window gained or lost the keyboard.
@@ -76,9 +84,9 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     let to_popup = false;
     if focused {
         h.focus_moved(tx);
-        // A window that is behind by now: the gain is an old one. It still counts for the fields
-        // and for the keys, and not as the person's use of the window.
-        if !is_old_gain(h.window_activated) {
+        // An old gain still counts for the fields and for the keys, and not as the person's use of
+        // the window.
+        if !is_old_gain(h.window_activated, h.has_keyboard) {
             crate::launches::heard_keyboard(h.slot);
             set_in_use(h, true);
             if !crate::shell::active() {
@@ -124,6 +132,7 @@ pub(crate) fn left_from_popup(h: &mut Host) {
 pub(crate) fn opened(h: &mut Host) {
     crate::front::set(h.slot, false);
     h.window_activated = None;
+    h.has_keyboard = None;
     set_in_use(h, false);
     h.window_inactive = false;
     crate::signals::focus(h);
@@ -155,7 +164,9 @@ mod tests {
     use super::is_old_gain;
 
     #[test]
-    fn a_gain_is_old_only_where_the_display_says_not_active() {
-        assert_eq!([None, Some(true), Some(false)].map(is_old_gain), [false, false, true]);
+    fn a_gain_is_old_only_with_the_keyboard_gone_and_the_window_not_active() {
+        let words = [None, Some(true), Some(false)];
+        let old: Vec<_> = words.iter().flat_map(|a| words.iter().map(move |k| (*a, *k))).filter(|(a, k)| is_old_gain(*a, *k)).collect();
+        assert_eq!(old, [(Some(false), Some(false))]);
     }
 }
