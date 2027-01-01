@@ -55,7 +55,7 @@ class Account:
         p = pwd.getpwnam(name)
         self.name, self.uid, self.gid, self.home = name, p.pw_uid, p.pw_gid, p.pw_dir
         self.flatpak = f"{p.pw_dir}/config/flatpak"
-        self.work = f"{p.pw_dir}/user/sweep-work"
+        self.work = f"{p.pw_dir}/files/sweep-work"
 
     def as_user(self, cmd, check=True, timeout=600):
         rt = f"/run/user/{self.uid}"
