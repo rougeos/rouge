@@ -1392,7 +1392,8 @@ def t_play():
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). "
             "Preview (T2995) is the default for JPEG, PNG and PDF; a picture and a PDF made for the test, opened as Files opens "
-            "them, are drawn, and from Preview's sandbox neither can be changed (G7-preview-*.png). "
+            "them, are drawn, and from Preview's sandbox neither can be changed (G7-preview-*.png); while each is open the "
+            "desktop's menu bar has Preview's name, File and View, each as something that opens, and after its end no longer its name. "
             "Then Settings (T2387), typed in the launcher and later called by its name on the session bus, opens one window "
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
@@ -4505,7 +4506,8 @@ G7_ANSWERED, G7_RESUMED = (183, 55, 155), (46, 167, 109)
 def g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks, ev):
     """T2995: Preview, a Flatpak of the image's own installation, the default for pictures and PDFs.
     A picture and a PDF made here are opened as Files opens them, seen on the screen by their
-    colour, and tried from Preview's own sandbox (os/tests/preview-guest.py)."""
+    colour, and tried from Preview's own sandbox (os/tests/preview-guest.py). Its menus are looked
+    for in the desktop's bar, where a sandboxed app's are since T2981."""
     t0 = time.time()
     app = "com.rougeos.Preview"
     folder = f"/home/{u}/files/g7-preview"
@@ -4531,14 +4533,15 @@ def g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks
         _, _, data = screendump(qsock, name)
         return data.count(bytes(rgb) * 4)
 
-    made = guest("make", folder)
+    made, reader = guest("make", folder), {"was": True}
     try:
         said = guest("defaults")
         _, tags = v.run(f"grep ^X-Flatpak-Tags= /usr/share/rouge/flatpak/core/exports/share/applications/{app}.desktop", timeout=60)
         checks["Preview is the default for JPEG, PNG and PDF, and its installed entry says that it only shows files"] = (
             said == {k: f"{app}.desktop" for k in ("image/jpeg", "image/png", "application/pdf")}
             and "X-Flatpak-Tags=opens-read-only;" in tags)
-        ev.append(f"--- Preview: made {made}; defaults {said}; {tags.strip()!r}")
+        reader = guest("reads", "yes")
+        ev.append(f"--- Preview: made {made}; defaults {said}; {tags.strip()!r}; a screen reader is said to be there {reader}")
         for kind, name, rgb in (("PNG picture", "picture.png", (0, 255, 255)), ("PDF document", "page.pdf", (255, 0, 255))):
             path, shot = f"{folder}/{name}", f"G7-preview-{name.split('.')[0]}"
             clear = app_gone(app) and cells(f"{shot}-before", rgb) < 25
@@ -4546,6 +4549,9 @@ def g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks
             drawn = (clear and '"delivered"' in str(answer.get("answer"))
                      and wait_for(lambda: shown() and cells(shot, rgb) >= 100, 90))
             checks[f"a {kind} opened as Files opens it is drawn in a window of Preview's ({shot}.png)"] = drawn
+            there = guest("bar", "Preview", "File", "View").get("titles") or []
+            checks[f"with the {kind} open, the desktop's menu bar has Preview's name and then its menus File and View"] = (
+                "Preview" in there and there[there.index("Preview"):][:3] == ["Preview", "File", "View"])
             tried = guest("probe", path)
             can = tried.get("said", {})
             checks[f"Preview is given the {kind} for reading only: its sandbox cannot write, shorten, replace or remove it, "
@@ -4556,8 +4562,14 @@ def g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks
             ev.append(f"--- Preview, {name}: opened {answer}; windows {json.dumps(shown())[:600]}; in its sandbox {tried}")
             rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
             wait_for(lambda: app_gone(app), 30)
+            after = guest("bar")
+            checks[f"and not Preview's name once the {kind}'s window is gone"] = (
+                isinstance(after.get("titles"), list) and "Preview" not in after["titles"])
+            ev.append(f"--- Preview, {name}: the bar had {there}, and after the end {after}")
     finally:
-        # Only what this made: the window, the three files and the app's folders.
+        # Only what this made: the word of a screen reader, the window, the three files and the app's folders.
+        if not reader.get("was"):
+            guest("reads", "no")
         if not app_gone(app):
             rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
         rc, _ = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'rm -rf "{folder}" "$HOME/apps/{app}" "$HOME/.var/app/{app}"'""", timeout=60, lines=3)
