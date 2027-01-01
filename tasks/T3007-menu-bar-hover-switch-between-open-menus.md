@@ -2,10 +2,10 @@
 id: T3007
 title: Menu bar: hover-switch between open menus on the left strip only
 status: in-progress
-owner: t3007-bar-follow
+owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T09:18Z
+updated: 2027-01-01T10:58Z
 ---
 
 ## Goal
@@ -44,3 +44,6 @@ Owner (2026-12-31): "Menu bar feedback: when I open a menu from the left strip, 
   - app-menus and bar-walk on their own: arm64 53114027613 and x86_64 53114035474, 46 PASS, 0 FAIL each.
   - No desktop run: nothing its workflow watches changed. Left: the third item's live session, on an image.
 - 2027-01-01T09:18Z Read by the coordinator: 9b7114e8a2 on kit/t3007-bar-follow is good and joins build 91. The library has a MenuGroup, and the bar's left side is one. 46 of 46 bar checks are green on both processors; the branch's kit run has only the known red of main (T3012). What is left is a look on an image that has it.
+- 2027-01-01T10:58Z The work is finished and read by the coordinator. It is in the joint branch of build 91 and waits for that build's whole runs. No agent is at work on it.
+  - It closes once 91 is on main and it was seen on an image.
+- 2027-01-01T10:58Z assigned: kit-coordinator

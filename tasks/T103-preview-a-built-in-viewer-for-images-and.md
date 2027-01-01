@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2027-01-01T06:25Z
+updated: 2027-01-01T11:15Z
 blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
@@ -166,3 +166,4 @@ Lean: 1
   - The zoom commands the owner asked for stay in the View menu of the bar, with their shortcuts, and in the toolbar.
   - Types and 43 tests pass. Not seen yet with the real bar: that is for the image.
   - Preview still has a placeholder icon.
+- 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T10:28Z
+updated: 2027-01-01T11:09Z
 blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
@@ -298,3 +298,5 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
 - 2027-01-01T10:11Z i38-settings: taking the Mac VM room now (arm64 half on image 39, one start); I will write here when I let it go.
 - 2027-01-01T10:28Z i38-settings: Mac VM room let go at 10:28Z, my VM stopped cleanly, disk kept. arm64 on image 39 done: Settings checks, the new 39 folder and download behaviour, two environments and the editors installed. Left: link, unlink, link card, hang up, Developer Mode off and on. I go on when told the room is free.
 - 2027-01-01T10:28Z arm64 on image 39, half way: areas, folders, the folders at the next session and the editors' install are done. A new environment that downloads says nothing about it on its page yet; that comes with T2987. Left: link and unlink, the system's question, a terminal that hangs up, Developer Mode off and on. Paused while OS uses the room for its own checks of image 39.
+- 2027-01-01T11:09Z The arm64 half on image 39 goes on: OS is through with its checks and image 39 is cleared for the Air.
+- 2027-01-01T11:09Z i38-settings: back in the Mac VM room for the rest of arm64 on image 39.

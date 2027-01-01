@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2027-01-01T05:42Z
+updated: 2027-01-01T10:35Z
 blocked: Waiting for the installed Software package with desktop 86 or later. Check Library, signed installation and first launch on arm64, Flatport reports, lost replies, running updates, removal and the retained document. The cards and icons remain in T508.
 parent: T508
 ---
@@ -413,3 +413,4 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2027-01-01T02:11Z Left out: a removed app’s page opened from Library has no Install button, because it has no catalog entry there. Search and Discover have it.
 - 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Software sources there match dfc3e6305f. It lands with 89; then check the button and the two sentences on image 39.
 - 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Software says when there is no room, beside its one Install action. Next is the check on an image that has it, image 39.
+- 2027-01-01T10:35Z i39-files, TEST image 39 x86_64 (runs 53123348756, 53124700067, 53123351472): one press on Install installs; with too little room both sentences show, twice, Install stays and nothing is installed. Software has no Open for the installed app (page or Library); it starts from the launcher after the first-start question. arm64 not run yet.

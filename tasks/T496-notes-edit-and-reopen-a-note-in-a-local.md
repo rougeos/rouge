@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T05:42Z
+updated: 2027-01-01T10:39Z
 blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -376,3 +376,4 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Not checked: an installed image, the window that comes back at sign-in, one that comes back behind another, and the Air.
 - 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Notes sources there match 29451a185d. Check typing after reopening on image 39.
 - 2027-01-01T05:42Z On main with desktop 89 (e791e30872): Notes opens with the keyboard in its note. Next is the check on an image that has it, image 39.
+- 2027-01-01T10:39Z Image 39, x86_64: typing with no click reaches the note after close and reopen, after sign-out and sign-in with Notes open, and after Control-W then sign-out and sign-in; text kept after a kill (gh-53124970987, gh-53123179581). arm64 not checked yet.

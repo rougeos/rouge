@@ -1,11 +1,11 @@
 ---
 id: T3012
 title: Checks: four reds on main and on desktop 90 that are not the work's own
-status: in-progress
-owner: t3012-reds
+status: done
+owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T09:36Z
+updated: 2027-01-01T11:15Z
 ---
 
 ## Goal
@@ -19,9 +19,9 @@ Main's runs of 58d9383cfd (kit 53109324273, desktop 53109324291) and desktop 90'
 
 ## Done when
 
-- [ ] The password check is green on main's tree, with the example in
-- [ ] For each of the two menus checks it is shown whether the program or the check is wrong, and that one is repaired
-- [ ] The helper thread's traceback is explained and does not come again
+- [x] The password check is green on main's tree, with the example in
+- [x] For each of the two menus checks it is shown whether the program or the check is wrong, and that one is repaired
+- [x] The helper thread's traceback is explained and does not come again
 
 ## Log
 
@@ -33,3 +33,16 @@ Main's runs of 58d9383cfd (kit 53109324273, desktop 53109324291) and desktop 90'
   - Seen with a logging copy: the closed check red in 156 of 1734 runs on arm64 and 185 of 1698 on x86_64, every time after that answer failed (jobs 53113978258, 53113983298).
   - Relay repaired (273d5c8b0a). Compositor thread repaired too (a6b002893e). Proof with the relay made slow on purpose, before and after, plus repeats: jobs 53116723494 (arm64) and 53116732704 (x86_64).
 - 2027-01-01T09:36Z Menu cause proven on both processors (jobs 53116723494 arm64, 53116732704 x86_64): with the relay made slow, before the repair both checks red 10 of 10, the program's own error 'File descriptor not in the given FD index'; after it 0 of 10, and 0 red in about 930 closed and 180 silent repeats on each. The one red of the whole check in those jobs (a-line-for-each-reason) came from the logging line the job added. Running the whole check as committed, and the compositor steps that use the changed function: jobs 53120268307 (arm64) and 53120278431 (x86_64).
+- 2027-01-01T10:11Z All green on a6b002893e, both processors: whole menus check as committed 3 of 3 runs, 145 of 145 (jobs 53120268307, 53120278431); the compositor's dark_wake, declared_press, lock_moves, lock_line and buffers_held twice, no fail and no traceback (jobs 53122228227, 53122237394). Ready to land: kit/main-reds at a6b002893e. The desktop program is unchanged, so no whole run was started.
+- 2027-01-01T10:11Z checked: The password check is green on main's tree, with the example in
+- 2027-01-01T10:11Z checked: For each of the two menus checks it is shown whether the program or the check is wrong, and that one is repaired
+- 2027-01-01T10:11Z checked: The helper thread's traceback is explained and does not come again
+- 2027-01-01T10:12Z Read by the coordinator: all three repairs are right, and every fault was in the checks, not in the system. They are in desktop 90's tree now (kit/joint-90 5891289f5d) and land on main with it.
+- 2027-01-01T10:58Z assigned: kit-coordinator
+- 2027-01-01T11:15Z done
+
+## Result
+
+All four reds on main were faults in the checks, not in the system. Each is repaired.
+
+They are on main with desktop 90 (411d25c039). Before the landing the kit run 53109323320 and the desktop run 53109325631 were green in every job.

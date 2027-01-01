@@ -50,7 +50,13 @@ Use **Edit → Undo** in the same window to put back everything from the
 most recent move, last moved first. If another file has taken a name,
 both items are kept and the rest stays in Trash. Rename the new file and
 try Undo again. Closing the window or switching to an external
-drive clears Undo. Browsing Trash and emptying it are still unavailable.
+drive clears Undo.
+
+Undo selects what it put back and scrolls to the first of them, when
+their folder is still shown and you haven’t selected something else
+since the move. Undo is off while items are still moving.
+
+Browsing Trash and emptying it are still unavailable.
 An account without a private Trash gets an explanation. Files never
 deletes an item in place as a fallback.
 

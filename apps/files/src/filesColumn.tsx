@@ -13,6 +13,7 @@ export interface FilesColumnProps {
   readonly title: Text;
   readonly rows: readonly FolderEntry[];
   readonly selected: readonly string[];
+  readonly reveal?: string;
   readonly edit?: ItemEdit;
   readonly shouldAutoFocus?: boolean;
   readonly emptyText?: Text;
@@ -32,7 +33,7 @@ export interface FilesColumnProps {
 //
 
 export const FilesColumn: FC<FilesColumnProps> = props => {
-  const { contentKey, title, rows, selected, edit, shouldAutoFocus, emptyText, emptyContent, testID, onSelect } = props;
+  const { contentKey, title, rows, selected, reveal, edit, shouldAutoFocus, emptyText, emptyContent, testID, onSelect } = props;
   const { direction } = useLocale();
   const arrow = direction === "rtl" ? "‹" : "›";
   const items = useMemo(() => rows.map(row => ({
@@ -49,7 +50,7 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
       selectionMode="multiple"
       selected={selected}
       titleCut="middle"
-      reveal={selected.length === 1 ? selected[0] : undefined}
+      reveal={reveal ?? (selected.length === 1 ? selected[0] : undefined)}
       contentKey={contentKey}
       emptyText={emptyText}
       emptyContent={emptyContent}

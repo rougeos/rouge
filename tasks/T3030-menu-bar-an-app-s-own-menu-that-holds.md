@@ -1,0 +1,46 @@
+---
+id: T3030
+title: Menu bar: an app's own menu that holds only Quit is not shown beside the app's name
+status: in-progress
+owner: t3030-name-once
+area: kit
+created: 2027-01-01
+updated: 2027-01-01T11:13Z
+parent: T2981
+---
+
+## Goal
+
+Seen on image 39, installed: “Notes Notes File” and “Terminal Terminal File Edit”. The first name is the desktop’s, with its own menu (T2537). The second is a menu of the app that holds only role("quit").
+
+Notes, Terminal, Settings and Task Manager have such a menu. They can’t just take it out: an app with a window answers Command-Q only where its menus have the role (registry.ts, resolveHandlers).
+
+Proposal: on our desktop, a menu whose only item is role("quit") is not published as a title. The role stays in the registry, so Command-Q goes on working. It is decided by what is in the menu and not by its name, as an app’s name is only a claim. On macOS nothing changes.
+
+To decide with it: where an app’s own items of that kind go, such as About or Settings. On a Mac they stand under the app’s name.
+
+One question: Files and Preview have no such menu. Does Command-Q quit them on our desktop?
+
+## Done when
+
+- [ ] The bar shows the app’s name once for the four apps
+- [ ] Command-Q and Quit under the name quit an app of each kind, with and without such a menu
+- [ ] A check reads the bar of an app in a sandbox
+
+## Log
+
+- 2027-01-01T10:40Z Apps' proposal is taken, for build 91: a menu that holds only Quit is not published as a title, judged by what is in it. Command-Q goes on working. Whether it quits Files and Preview is looked at first, with real keys.
+  - Where About and Settings of an app go stays open: no app of ours has them yet.
+- 2027-01-01T10:40Z started
+- 2027-01-01T10:46Z Before the change, by reading the code (the real-key run follows):
+  - Command-Q quit Notes, Terminal, Settings, Task Manager (their menus have the role) and Cosmos (its own handler).
+  - Files: it closed the windows and the app stayed (it runs without one, T2754).
+  - Preview: nothing. Its table names the key, no menu has the role and nothing handles it.
+  - Software and any app with no commands: nothing.
+  - Doing: a Quit-only menu is left out of what goes to the bar; Command-Q asks an ordinary window's app to quit on our desktop.
+- 2027-01-01T10:46Z Code and checks pushed: kit/t3030-name-once d91f6f873c. Node tests of commands and react pass on the Mac. Next: hosted jobs on both processors, and the same checks on the old code to see them red.
+- 2027-01-01T10:47Z Hosted jobs running: new code and old code, arm64 53127568170 / 53127578527, x86_64 53127591085 / 53127604202; the branch's kit run 53127529049.
+- 2027-01-01T10:58Z Node and Rust checks seen red on the old code, on both processors (53127578527, 53127604202), and green on the new (53127568170, 53127591085). Those jobs had no compositor, so the screen checks were not judged there.
+  - The first kit run found that the new code read a variable the framework's interface does not list. Now a piece of the desktop is known by its shell surfaces instead: 95ab60bedf.
+  - Running: kit run 53128746795, both processors.
+- 2027-01-01T11:13Z Screen checks seen red on the old code, real keys under our compositor, arm64 (53129771933): Command-Q did not quit an app with no Quit in its menus, nor one with no commands; a Quit-only menu was a title of the bar, also read from a sandbox.

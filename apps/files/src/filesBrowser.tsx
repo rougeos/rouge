@@ -176,7 +176,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const cache = useContext(FolderCacheContext);
   const writer = !volume && cache && !("volumeOpening" in cache) ? cache.trash : undefined;
   const isTrashDisabled = !!editing || isSaving || !!problem || !!children || !!openingVolume;
-  const trash = useTrashSelection(state, snapshot, byName, writer, isTrashDisabled);
+  const trash = useTrashSelection(state, snapshot, byName, writer, isTrashDisabled, search);
+  // A view brings a single selected row into view. What Undo put back is shown from its first row.
+  const returned = trash.returned;
+  const reveal = returned && rows.find(row => returned.has(row.name))?.name;
   const trashFailure = trashProblem(trash.answer);
   const isTrashBusy = trash.isPending || !!trashFailure;
   const [hasListFocus, setListFocus] = useState(false);
@@ -421,6 +424,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   rows={rows}
                   byName={byName}
                   selected={shown}
+                  reveal={reveal}
                   sort={sort}
                   edit={edit}
                   isBusy={holdEdit}
@@ -439,6 +443,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 rows={rows}
                 byName={byName}
                 selected={shown}
+                reveal={reveal}
                 entry={single}
                 sort={sort}
                 edit={edit}
@@ -479,6 +484,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   details={details}
                   byName={byName}
                   selected={shown}
+                  reveal={reveal}
                   sort={sort}
                   edit={edit && { ...edit, row: edit.item, column: "name" }}
                   isBusy={holdEdit}
