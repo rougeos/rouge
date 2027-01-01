@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES, settingsPageOf } from "../src/rules.ts";
+import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES, settingsPageOf, focusAfter } from "../src/rules.ts";
 import { sqlite, store } from "../../shell-db/test/sqlite.mjs";
 import { startFakeDisks } from "../../../../kit/packages/system/src/testing.ts";
 import { BUILT_SETTINGS_PAGES } from "../../../../kit/packages/apps/src/settingsLink.ts";
@@ -1014,4 +1014,23 @@ test("the words name the app as its entry does, and nothing of the request", () 
     ["Chat wanted to save a file, but Files is not responding.", "Try again."],
     ["Chat did not get the file you chose.", "Try again."],
   ]);
+});
+
+test("the next notice takes the keyboard", () => {
+  assert.equal(focusAfter([1, 2, 3], [1, 3], 2), 3);
+  assert.equal(focusAfter([1, 2, 3], [2, 3], 1), 2);
+});
+
+test("the one before where it was the last", () => {
+  assert.equal(focusAfter([1, 2, 3], [1, 2], 3), 2);
+});
+
+test("nothing moves where it is still shown, was not there, or nothing is left", () => {
+  assert.equal(focusAfter([1, 2], [2, 1], 1), undefined);
+  assert.equal(focusAfter([1, 2], [1], 7), undefined);
+  assert.equal(focusAfter([1], [], 1), undefined);
+});
+
+test("a newer one in the group takes the place of the one that had it", () => {
+  assert.equal(focusAfter([1, 2], [9, 2], 1), 9);
 });

@@ -658,3 +658,12 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
     },
   };
 }
+
+/** Where the keyboard goes in the column's list when the notice that has it is cleared: the one to
+ *  give it, of those shown `now`: the one that has come to the place of the
+ *  one that had it, which is the next one, or the one before where it was the last. None where it is
+ *  still shown, was not in the list, or nothing is shown. */
+export function focusAfter(before: readonly number[], now: readonly number[], had: number): number | undefined {
+  const at = before.indexOf(had);
+  return at < 0 || now.includes(had) ? undefined : now[Math.min(at, now.length - 1)];
+}

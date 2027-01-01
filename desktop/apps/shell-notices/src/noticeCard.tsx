@@ -91,6 +91,8 @@ interface NoticeCardProps {
   readonly isUnread: boolean;
   /** The keyboard is not on the card's surface, whatever has the focus in it. Default: not known. */
   readonly isKeyboardAway?: boolean;
+  /** The keyboard came into the card or left it. */
+  readonly onKeyboardWithin?: (hasFocus: boolean) => void;
   /** The text area, for the focus to be moved to. */
   readonly focusRef?: RefObject<HostNode | null>;
   readonly testID: string;
@@ -359,7 +361,7 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
   const {
     appName, title, body, time, tile, actions, picture, footer, place, isOverDesktop, controls, motion, isAnnounced, isCritical, isUnread, isKeyboardAway,
     focusRef, testID,
-    onOpen, onClose, onAction, onPointerOver,
+    onOpen, onClose, onAction, onPointerOver, onKeyboardWithin,
   } = props;
   const [isOver, setIsOver] = useState(false);
   // The focus anywhere in the card: its body, an action, the close control.
@@ -427,7 +429,10 @@ export const NoticeCard: FC<NoticeCardProps> = props => {
         setIsOver(over);
         onPointerOver?.(over);
       }}
-      onFocusWithin={setHasKeyboard}
+      onFocusWithin={(hasFocus: boolean) => {
+        setHasKeyboard(hasFocus);
+        onKeyboardWithin?.(hasFocus);
+      }}
       // Delete clears from anywhere in the card, its close control and actions too; but not while
       // a field is written in.
       keys={hasFooter ? undefined : keys}

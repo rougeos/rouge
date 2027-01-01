@@ -2,15 +2,15 @@
 // fake of the list's controller. Each of the five the desktop says by itself (T1781), an app that quit twice
 // over, so that the button under its newest is there, and two that an app sent (T1832), one of them with no
 // text under its title. Every value is made up.
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { Column, Row } from "@rouge-kit/components";
+import { Button, Column, Row } from "@rouge-kit/components";
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { NoticeBanner } from "./noticeBanner.tsx";
 import { NoticeList } from "./noticeList.tsx";
 import { noticeView, type NoticeView } from "./noticeView.ts";
-import type { NoticeRow } from "./rules.ts";
+import { groupsOf, type NoticeRow } from "./rules.ts";
 import { useNoticeList } from "./useNoticeList.ts";
 
 //
@@ -60,6 +60,11 @@ const LITTLE = [
   notice(12, { kind: "spaceOut", data: JSON.stringify({ bytes: 1.3e9 }) }),
 ];
 
+// What the entry "Notices come and go" starts with, newest first, and what Fill adds.
+const START: readonly NoticeView[] = [BATTERY, MESSAGE, CALL, QUIT, LOW];
+const many = (count: number, from: number): readonly NoticeView[] =>
+  Array.from({ length: count }, (_, i) => notice(from + i, { app: `com.example.App${from + i}`, title: `Notice ${count - i}`, body: "One of many.", posted: TODAY + from + i })).reverse();
+
 //
 // Props.
 //
@@ -98,6 +103,31 @@ const Black = tiwi.view`
   text-primary
 `;
 
+// The end of the screen: the presses that make things happen at the left, the column at the right.
+const Screenful = tiwi(Row)`
+  items-start
+  justify-between
+  w-[912px]
+  h-[776px]
+  rounded-xl
+  bg-accent/30
+`;
+
+const Presses = tiwi(Column)`
+  items-start
+  gap-2
+  p-4
+`;
+
+const Side = tiwi.scroll`
+  w-[392px]
+  h-full
+  px-4
+  py-3
+  bg-black
+  text-primary
+`;
+
 const Desk = tiwi(Column)`
   items-end
   w-[392px]
@@ -125,12 +155,47 @@ const Notices: FC<NoticesProps> = props => {
       </Screen>
       <Fakes fakes={[fake(useNoticeList, () => ({ groups, open: noop, clear: noop }))]}>
         <Black appearance="dark">
-          <NoticeList testID="notices" onOpened={noop} />
+          <NoticeList testID="notices" onOpened={noop} onEmptied={noop} />
         </Black>
       </Fakes>
     </Layout>
   );
 };
+
+/** The column with its presses: each one changes what the list is given, as the desktop's tables would. */
+const ComingAndGoing: FC = () => {
+  const [views, setViews] = useState(START);
+  const [isOpen, setIsOpen] = useState(true);
+  const [next, setNext] = useState(100);
+  const add = (over: Partial<NoticeRow>) => {
+    setViews(now => [notice(next, { posted: TODAY + next, isSeen: 0, ...over }), ...now]);
+    setNext(next + 1);
+  };
+  const clear = (ids: readonly number[]) => setViews(now => now.filter(view => !ids.includes(view.id)));
+
+  return (
+    <Screenful>
+      <Presses role="none">
+        <Button testID="demo-message" onPress={() => add({ app: "com.example.Chat", title: "Mia", body: `Message ${next - 99}: are you there?` })}>New message from Chat</Button>
+        <Button testID="demo-disk" onPress={() => add({ kind: "changesLost" })}>New notice from System</Button>
+        <Button testID="demo-first" onPress={() => clear((groupsOf(views)[0] ?? []).slice(0, 1).map(view => view.id))}>Clear the first one</Button>
+        <Button testID="demo-group" onPress={() => clear(views.filter(view => view.app === "com.example.Chat").map(view => view.id))}>Clear all of Chat's</Button>
+        <Button testID="demo-many" onPress={() => { setViews([...many(50, next), ...views]); setNext(next + 50); }}>Add 50</Button>
+        <Button testID="demo-reset" onPress={() => setViews(START)}>Start again</Button>
+        <Button testID="demo-column" onPress={() => setIsOpen(!isOpen)}>{isOpen ? "Close the column" : "Open the column"}</Button>
+      </Presses>
+      <Fakes fakes={[fake(useNoticeList, () => ({ groups: groupsOf(views), open: notice => clear([notice.id]), clear }))]}>
+        {isOpen ? (
+          <Side scrollBar appearance="dark" testID="demo-side">
+            <NoticeList testID="notices" onOpened={noop} onEmptied={noop} />
+          </Side>
+        ) : null}
+      </Fakes>
+    </Screenful>
+  );
+};
+
+export const NoticesComeAndGo = entry("Notices come and go", () => <ComingAndGoing />, { group: GROUP, padding: 16, background: "sunken" as const, size: [944, 808] });
 
 export const DesktopNotices = entry("Banners and the column", () => <Notices banners={BANNERS} groups={GROUPS} />, { group: GROUP, padding: 24, background: "sunken" as const, size: [944, 808] });
 

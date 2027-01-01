@@ -133,7 +133,7 @@ export const ControlColumn: FC<ControlColumnProps> = props => {
           <BrightnessBar testID={`${testID}-brightness`} />
           <VolumeBar testID={`${testID}-volume`} />
         </Bars>
-        <NoticeList testID={`${testID}-notices`} onOpened={onClose} />
+        <NoticeList testID={`${testID}-notices`} onOpened={onClose} onEmptied={() => first.current && native.focus(first.current)} />
       </Layout>
     </Scroller>
   );
