@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:15Z
+updated: 2027-01-01T12:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2983
@@ -115,3 +115,5 @@ Lean: 1
   - On image 40 an account made before is refused and has to be made anew. So the Air and the test PC get it only after the owner’s yes.
 - 2027-01-01T11:12Z Correction to the entry before: image 40 does not wait for the owner’s yes on the Air. The owner, 2027-01-01, through the lead coordinator: “There's no hold, I said multiple times that [the M1 Air] is fair game. That's the whole point of this machine. This cannot be a bottleneck.” The files of the old account are backed up first.
 - 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
+- 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
+- 2027-01-01T12:46Z Checked on TEST image 40 (x86_64): Files opens on Files, the sidebar and the Downloads tile lead into ~/files, Open and Save start there, and Home takes nothing directly. A test app's ask for ~/trash is answered as delivered but shows nothing.

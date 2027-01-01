@@ -28,6 +28,14 @@
       "state": "draft",
       "translation": "Neuer Ordner"
     },
+    "KujtjC5y": {
+      "source": "Find",
+      "where": [
+        "src/commands.ts:14"
+      ],
+      "state": "draft",
+      "translation": "Suchen"
+    },
     "2wxgfttl": {
       "source": "Rename",
       "where": [

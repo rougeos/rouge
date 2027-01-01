@@ -28,6 +28,14 @@
       "state": "draft",
       "translation": "새 폴더"
     },
+    "KujtjC5y": {
+      "source": "Find",
+      "where": [
+        "src/commands.ts:14"
+      ],
+      "state": "draft",
+      "translation": "찾기"
+    },
     "2wxgfttl": {
       "source": "Rename",
       "where": [

@@ -553,6 +553,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             title={title}
             subtitle={subtitle}
             search={search}
+            canFind={!editing && !holdEdit}
             canGoBack={!holdEdit && (canGoBack || !!volume)}
             canGoForward={!holdEdit && canGoForward}
             hasParent={!holdEdit && hasParent}

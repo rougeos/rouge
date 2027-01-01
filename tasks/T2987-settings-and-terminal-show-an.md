@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T08:26Z
+updated: 2027-01-01T11:37Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2986
@@ -112,3 +112,4 @@ If you stop a download yourself, Settings shows nothing about it today. The next
 - 2027-01-01T08:26Z I looked at the new state in both apps, light and dark, and read the code. The product’s version is kit/t2987-offline at d7d291b192: Settings 165 and Terminal 103 tests, and both apps’ window checks, on both processors (53111121305, 53111131333, 53111136520, 53111146061).
   - It holds all of T2987 on desktop 90, and replaces kit/t2987-on90 for landing.
   - It needs Kit’s reader (T3011) and, to be seen for real, the service (T3010).
+- 2027-01-01T11:37Z For image 41 the system says that a download waits for the network, and goes on by itself when it is back. On a metered connection it says so, and no longer that it failed. The design that waits for the owner already has words for both.

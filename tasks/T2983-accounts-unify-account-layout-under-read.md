@@ -1,11 +1,11 @@
 ---
 id: T2983
 title: Accounts — Unify account layout under read-only Home (~/): files, apps, config, and visible trash (supersedes D415)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T11:12Z
+updated: 2027-01-01T11:43Z
 ---
 
 ## Goal
@@ -27,9 +27,9 @@ Requirements:
 
 ## Done when
 
-- [ ] Settle exact mount layout keeping ~/files and ~/trash visible under read-only ~/ with instant same-volume rename and strict app privacy (zero hidden /home/.volume)
-- [ ] Replace ~/user with ~/files and update Trash to ~/trash across os/accounts, os/services/environments, Flatpak grants/ceiling, tests, and specs (no legacy migration needed)
-- [ ] Record the decision superseding D415 and coordinate the paired cutover image with Kit and Apps
+- [x] Settle exact mount layout keeping ~/files and ~/trash visible under read-only ~/ with instant same-volume rename and strict app privacy (zero hidden /home/.volume)
+- [x] Replace ~/user with ~/files and update Trash to ~/trash across os/accounts, os/services/environments, Flatpak grants/ceiling, tests, and specs (no legacy migration needed)
+- [x] Record the decision superseding D415 and coordinate the paired cutover image with Kit and Apps
 
 ## Log
 
@@ -72,3 +72,15 @@ Requirements:
   - Only two rows were red, both new: they looked for Preview's menus in the bar while another window was in front. Nothing was wrong with the image.
   - The test now brings Preview forward first, and G7 runs again alone on the same image (53130169059).
   - If it is green, this tree becomes image 40, once desktop 90 is on main.
+- 2027-01-01T11:43Z checked: Settle exact mount layout keeping ~/files and ~/trash visible under read-only ~/ with instant same-volume rename and strict app privacy (zero hidden /home/.volume)
+- 2027-01-01T11:43Z checked: Replace ~/user with ~/files and update Trash to ~/trash across os/accounts, os/services/environments, Flatpak grants/ceiling, tests, and specs (no legacy migration needed)
+- 2027-01-01T11:43Z checked: Record the decision superseding D415 and coordinate the paired cutover image with Kit and Apps
+- 2027-01-01T11:43Z done
+
+## Result
+
+One Home is on main with image 40 (4699e2b22a).
+- A person's Home holds files, apps, config and trash, in one mount. The hidden place for the Trash is gone, and a move to the Trash and back is one rename.
+- Home itself cannot be written in, renamed or emptied, by the person or by an app.
+- An account of the earlier layout is not opened and not changed. There is no migration, as the owner decided; the M1 Air's and the test PC's accounts are made anew when they get this image.
+- D577 replaces D415. The full run is green on both processors, G7 after a repair of two new test rows.

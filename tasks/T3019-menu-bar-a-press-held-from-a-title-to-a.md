@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T09:59Z
+updated: 2027-01-01T11:35Z
 parent: T3007
 ---
 
@@ -17,9 +17,9 @@ On the Mac that runs the row, and it is how many people use menus (D63). It is s
 
 ## Done when
 
-- [ ] A press held from a title to a row runs that row once on letting go, in the system menu, the menu under the app's name and the app's own menus, also after the pointer went over another title
-- [ ] Let go outside every menu, it closes and nothing runs; let go on the title, it stays open
-- [ ] A check under the compositor, seen red before, on both processors
+- [x] A press held from a title to a row runs that row once on letting go, in the system menu, the menu under the app's name and the app's own menus, also after the pointer went over another title
+- [x] Let go outside every menu, it closes and nothing runs; let go on the title, it stays open
+- [x] A check under the compositor, seen red before, on both processors
 
 ## Log
 
@@ -32,3 +32,13 @@ On the Mac that runs the row, and it is how many people use menus (D63). It is s
   - bar checks red without the repair: arm64 53119888358, x86_64 53119893731.
   - desktop workflow 53120627491 (arm64): all jobs green.
   - full kit run 53122308704 (arm64 then x86_64) going.
+- 2027-01-01T11:34Z checked: A press held from a title to a row runs that row once on letting go, in the system menu, the menu under the app's name and the app's own menus, also after the pointer went over another title
+- 2027-01-01T11:34Z checked: Let go outside every menu, it closes and nothing runs; let go on the title, it stays open
+- 2027-01-01T11:34Z checked: A check under the compositor, seen red before, on both processors
+- 2027-01-01T11:34Z Ready for the coordinator: head c3ffd435bf on kit/held-menu-row.
+  - kit run 53128027117, both processors: every app-menus and name-menu check green. Red: password-call.ends (known, T3012) on both; menus.its-own-stay-when-the-bus-is-late-with-the-name once on arm64 (in desktop/system, which this change does not touch; green on x86_64 and in the run before).
+  - desktop workflow 53120627491 (arm64) all green; compositor unchanged since. Held-press compositor steps green on x86_64 and arm64, red without the repair.
+- 2027-01-01T11:35Z assigned: kit-coordinator
+- 2027-01-01T11:35Z Read by the coordinator: c3ffd435bf on kit/held-menu-row is good and joins build 91. While the left button is held, the bar goes on hearing the press over its own menus. Apps' own menus stay as they were.
+  - The two reds in its kit run were faults of the checks that came with desktop 90's repair (T3012), which this branch did not have yet.
+  - It closes once 91 is on main and it was seen on an image.
