@@ -43,7 +43,8 @@
 // dialog that scrolls, and to none behind it.
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Children, useCallback, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { CommandPlaceContext, CommandScope } from "@rouge-kit/commands";
+import { Children, useCallback, useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -272,13 +273,16 @@ const Pair = tiwi.view`
  *  first control and stays inside; Return presses the default button, Escape the cancel button;
  *  focus goes back to where it was when it closes. `hasNoDefaultButton` and `isUnasked` are for a
  *  question that comes by itself. In a preview it draws in place, over its
- *  container, and is not modal. */
+ *  container, and is not modal. In a `CommandWindow`, only commands handled inside it run while it
+ *  is open. */
 export const Dialog: FC<DialogProps> = props => {
   const {
     title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, size, isWide, shouldFocusButtons, hasNoDefaultButton, isUnasked, hasOwnSurface, alternate, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
+  // In a window with commands, an open dialog takes them: nothing behind it runs by a key or a menu.
+  const hasCommands = !!useContext(CommandPlaceContext);
   const hasMiddle = !!description || !!children;
   const middle = useRef<HostNode>(null);
   const pair = useRef<HostNode>(null);
@@ -338,7 +342,7 @@ export const Dialog: FC<DialogProps> = props => {
     const offset = middle.current ? native.scroll(middle.current) : null;
     if (middle.current && offset) native.scrollTo(middle.current, 0, offset[1] + (e.key === "ArrowUp" ? -LINE : LINE));
   };
-  return (
+  const scrim = (
     <Scrim $ground={hasOwnSurface ? "surface" : "window"} overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ? counted(onCancel) : isConfirmDisabled ? undefined : counted(onConfirm)} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
@@ -374,4 +378,5 @@ export const Dialog: FC<DialogProps> = props => {
       </Panel>
     </Scrim>
   );
+  return hasCommands && !isPreview ? <CommandScope name="dialog" isModal>{scrim}</CommandScope> : scrim;
 };
