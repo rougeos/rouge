@@ -393,8 +393,6 @@ pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
 /// The folder of the account that holds the person's own files, which they see as Files (`~/files`). Its
 /// name is here and nowhere else in Rust; the desktop's portal reads it too.
 pub const FILES_FOLDER: &str = "files";
-/// The account's Trash, beside it (`~/trash`).
-const TRASH_FOLDER: &str = "trash";
 
 /// The one place an app opens files and folders in (`kit.opensWithin`), as the environment names
 /// it: absolute, its links not followed.
@@ -409,9 +407,6 @@ const TRASH_FOLDER: &str = "trash";
 ///    there included.
 ///
 /// Where the place itself cannot be found, every path is refused.
-///
-/// The account's Trash, `~/trash` beside the place, is opened too: the folder itself, by its own
-/// name and no other, so that the Trash can be shown as any folder is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Within(Option<PathBuf>);
 
@@ -455,22 +450,12 @@ impl Within {
         let place = self.0.as_deref().ok_or(Refusal::NotInHome)?;
         let real_place = std::fs::canonicalize(place).map_err(|_| Refusal::NotInHome)?;
         let written = without_dots(path);
-        if is_the_trash(place, &real_place, &written, path) {
-            return Ok(());
-        }
         if !written.starts_with(place) && !written.starts_with(&real_place) {
             return Err(Refusal::NotInHome);
         }
         let real = std::fs::canonicalize(path).map_err(|_| Refusal::Unreadable { path: launch::shown(path) })?;
         if real.starts_with(&real_place) { Ok(()) } else { Err(Refusal::NotInHome) }
     }
-}
-
-/// Whether `path`, written as `written`, is the Trash beside the place, and leads where that does.
-fn is_the_trash(place: &Path, real_place: &Path, written: &Path, path: &Path) -> bool {
-    let beside = |place: &Path| place.parent().map(|account| account.join(TRASH_FOLDER));
-    let (Some(named), Some(real)) = (beside(place), beside(real_place)) else { return false };
-    (written == named || written == real) && std::fs::canonicalize(path).is_ok_and(|found| found == real)
 }
 
 /// An absolute path with its `.` and `..` parts worked out by its text alone.
