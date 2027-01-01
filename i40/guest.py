@@ -157,7 +157,7 @@ def ui():
             out["errors"].append(f"{app}: {e!r}")
     if out["shell"] is not None:
         tree = out["shell"]
-        out["shell"] = [x for top in (tree if isinstance(tree, list) else [tree]) for x in flat(top)]
+        out["shell"] = [x + [i] for i, top in enumerate(tree if isinstance(tree, list) else [tree]) for x in flat(top)]
     return out
 
 
