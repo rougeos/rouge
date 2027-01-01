@@ -2,3 +2,7 @@
 # ([browser-x64], [d8-x64]). Written by hand after reading the run that kept
 # it: `run` is its id, `sha256` the digest its log printed. Nothing else is
 # taken up.
+
+[d8-x64]
+run = 53203670818
+sha256 = "93a20b11f27842f96af8700911be280ff4251c42a276474196da6887785ce8ae"
