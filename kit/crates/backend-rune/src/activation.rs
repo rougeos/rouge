@@ -58,6 +58,15 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
     look(h, !active, tx);
 }
 
+/// The renderer tells a window of the keyboard with its next frame, which for a window behind is
+/// late; the display server's word that it is not active is heard at once. So a gain that comes
+/// while that word stands is an old one: the app would be told of a window that is behind, and keep
+/// it as the one used last (T3057). Where the word follows the gain, [`activated`] does all that the
+/// gain left. With no word at all (None) the keyboard is all there is.
+fn is_old_gain(activated: Option<bool>) -> bool {
+    activated == Some(false)
+}
+
 /// The window gained or lost the keyboard.
 pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     crate::trace_window("keyboard", &format!(r#""slot":{},"focused":{focused}"#, h.slot));
@@ -66,11 +75,15 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     #[cfg(not(feature = "overlay-surfaces"))]
     let to_popup = false;
     if focused {
-        crate::launches::heard_keyboard(h.slot);
         h.focus_moved(tx);
-        set_in_use(h, true);
-        if !crate::shell::active() {
-            crate::windows::note_used(h.slot);
+        // A window that is behind by now: the gain is an old one. It still counts for the fields
+        // and for the keys, and not as the person's use of the window.
+        if !is_old_gain(h.window_activated) {
+            crate::launches::heard_keyboard(h.slot);
+            set_in_use(h, true);
+            if !crate::shell::active() {
+                crate::windows::note_used(h.slot);
+            }
         }
     } else if !to_popup {
         left(h);
@@ -135,4 +148,14 @@ fn look(h: &mut Host, inactive: bool, tx: &mut Tx) {
     }
     h.window_inactive = inactive;
     crate::trace_window("look", &format!(r#""inactive":{inactive}"#));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_old_gain;
+
+    #[test]
+    fn a_gain_is_old_only_where_the_display_says_not_active() {
+        assert_eq!([None, Some(true), Some(false)].map(is_old_gain), [false, false, true]);
+    }
 }
