@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T11:38Z
+updated: 2027-01-01T02:47Z
 blocked: Does Terminal explain why you have to wait the first time you open a shell in Development? Terminal needs to download about 400 MB of software. Check whether you can tell where the shell will open when the download finishes and what to do if it fails.
 waiting: the owner
 parent: T507
 preview: canvas kit/t507-focus: Apps/Terminal/First download; Apps/Terminal/Retry download
+priority: high
 ---
 
 ## Goal
@@ -27,7 +28,7 @@ Keep the selected environment through the wait. If the download fails, explain w
 ## Done when
 
 - [ ] Review the first download, unknown size and retry states in the Terminal preview with the owner.
-- [ ] On both processors, open the requested shell once after preparation. Check failure, retry, closing, removal and a lost reply without creating an extra shell.
+- [x] On both processors, open the requested shell once after preparation. Check failure, retry, closing, removal and a lost reply without creating an extra shell.
 - [ ] On a clean installation, turn on Developer Mode in Settings and reach the first shell in Projects. Confirm reattachment and no second download on reopen.
 
 ## Log
@@ -52,3 +53,30 @@ Keep the selected environment through the wait. If the download fails, explain w
 - 2026-12-31T11:37Z The example of about 400 MB describes the current test download. OS is evaluating a different default in T2939. Kit’s T2871 reader provides byte counts only during a download.
   - For live Terminal, omit a size when the service has no estimate. Keep the requested environment through the wait. Check the estimate and destination with the image chosen in Settings (T2726).
 - 2026-12-31T11:38Z OS confirmed there is no estimate before the download begins. During the download, the estimated total can grow. The service can report progress even when that total is unknown.
+- 2026-12-31T22:13Z On image 36 the first shell of a fresh account says it couldn’t start while the environment’s image is still downloading. The service answers “preparing” and Terminal has no case for it. Read in the code, not yet seen on a machine.
+  - An agent is connecting the wait on kit/t2872-live, from desktop 88 at 68d3baf9c9. It uses the look of iteration 1. The question about that look stays open.
+  - I asked the lead coordinator whether it may land before the owner’s answer.
+- 2026-12-31T22:14Z The lead coordinator approved landing the wait and its progress display in desktop 88 with the look of iteration 1 (#21264). This is not the owner’s answer. The design question stays open and changes to the look follow after it.
+- 2026-12-31T22:15Z t2872-live: started on kit/t2872-live. Connecting Kit's waitForSetup to Terminal's two ways of starting a shell.
+- 2026-12-31T22:21Z t2872-live: pushed 77aaad6d85 on kit/t2872-live. Terminal now follows the download and asks for the shell once more when it is ready. Terminal's tests and types pass on the Mac. The download, unknown size and failed pictures rendered off screen in light and dark. Started hosted runs on both processors with a running window and a test environments service.
+- 2026-12-31T22:27Z t2872-live: hosted runs passed on 77aaad6d85, arm64 53047738484 and x86_64 53047754383. Types and 70 Terminal tests passed on each, and I looked at the running window on x86_64.
+  - With a test environments service, a failed download and Retry ended in exactly one shell. Closing during the wait started none. Removal and a lost reply are covered by the tests.
+  - Not yet seen: a real download on an installed image. Terminal ships no translations yet, so the new text is English only.
+- 2026-12-31T22:27Z checked: On both processors, open the requested shell once after preparation. Check failure, retry, closing, removal and a lost reply without creating an extra shell.
+- 2026-12-31T22:28Z Reviewed 77aaad6d85 and read both hosted runs (53047738484 arm64, 53047754383 x86_64). Both passed at that commit, including the running window against a test service.
+  - One fix before it goes to Kit. If the person moved to another shell during the download, its end switched the window while they typed. The new shell should wait in the menu instead.
+  - Terminal has no translations yet, so the new text is in English like the rest of the app.
+- 2026-12-31T22:29Z t2872-live: fixed a fault found in review. A download that ended after another shell was chosen switched the window to the new shell, or replaced the current one with the failure.
+  - It now leaves the shell, tab and pane in use. The new shell waits in the menu, and Retry there shows the reason. The new tests fail on 77aaad6d85 and pass with the fix, 73 in all on the Mac. Hosted runs on both processors started.
+- 2026-12-31T22:31Z priority: high
+- 2026-12-31T22:34Z t2872-live: hosted runs passed on 3360833014, arm64 53048649848 and x86_64 53048660902. Types, all 73 Terminal tests and the running-window check passed on each.
+- 2026-12-31T22:35Z Reviewed 3360833014 and sent it to Kit for desktop 88. A shell that arrives while the person is in another one now waits in the menu.
+  - Both processors passed at that commit (53048649848 arm64, 53048660902 x86_64), with 73 tests and the running window. It joins kit/joint-88 without a conflict.
+  - The case with another shell in front is covered by unit tests only. A real download on an installed image is still to be checked.
+- 2026-12-31T22:35Z blocked: Waiting for desktop 88 to land and an installed image that carries it. On a fresh account, open the first shell during the real download on both processors. The owner’s answer on the look (iteration 1) is still open.
+- 2026-12-31T22:35Z blocked: Does Terminal explain why you have to wait the first time you open a shell in Development? Terminal needs to download about 400 MB of software. Check whether you can tell where the shell will open when the download finishes and what to do if it fails.
+- 2027-01-01T00:38Z Terminal named the wrong Settings page for Developer Mode: General instead of Account. Found while reading image 37’s log. Repaired on kit/t2872-live at d704879d53 and sent to Kit for desktop 88. Types and 73 tests pass on the Mac; no hosted run of its own.
+- 2027-01-01T01:35Z OS saw the fault on the test PC with image 36: the first press says it couldn’t start a shell while the 388 MB download runs well, and a second press opens the shell in Projects. The repair is in desktop 88. OS looks at it again on image 38.
+- 2027-01-01T02:33Z The owner asked that an environment is prepared as soon as it is created (T2986, OS). Terminal’s wait then follows a download that already runs. What Settings and Terminal show before the press is T2987.
+- 2027-01-01T02:46Z On main with the 88th desktop build (ab0611d25c), green on both processors. It stays open until it is seen on image 38.
+- 2027-01-01T02:47Z On main with desktop 88 (ab0611d25c). The Terminal sources match d704879d53. Check a real first download on image 38, on a fresh account. The question about the look stays open.

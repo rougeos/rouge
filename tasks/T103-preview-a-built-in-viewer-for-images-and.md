@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-31T16:49Z
+updated: 2027-01-01T02:46Z
 blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
@@ -147,3 +147,6 @@ Lean: 1
 - 2026-12-31T16:49Z Desktop 86 is on main at 77bfc5ef59. I checked that the packaging code and document tests match the T2904 revision a926ec8df5. The packager writes opens-read-only into the Flatpak tags when the app requests it.
   - The installed entry and access from Files must still be checked on image 37. That route can be tested separately from Open.
 - 2026-12-31T16:49Z blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
+- 2027-01-01T02:30Z Image 37 is on main, so the installed check can start. Preview’s source on main has no package manifest yet and is in no image. An agent packages the current source with the tools of desktop 86 and tries it on both processors: pictures and PDF from Files, windows, and no change to an opened file. T844 passed with the test viewer already.
+- 2027-01-01T02:33Z t103-preview37: Preview's package declaration and entry are on branch kit/t103-image37: JPEG, PNG and PDF, read-only, no permission for folders or network. Tests and types pass on the Mac. Next: build the Flatpak with desktop 86 and try it on image 37.
+- 2027-01-01T02:46Z t103-preview37: Flatpak folders of Preview built for both processors with the tools of desktop 86 (hosted run 53077076455): opens-read-only tag and X-Rouge-OpensReadOnly in the entry, JPEG, PNG and PDF, sockets wayland and devices dri only. Preview's 44 tests: 43 pass, 1 skipped on each processor (runs 53077076455, 53076643167). Installed check next.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T10:52Z
+updated: 2027-01-01T01:58Z
 blocked: On the next Air update with desktop 84 or later, open Downloads from the dock while Home has a selection. Check keyboard focus immediately after a refused folder, including a switch to another window.
 parent: T1709
 ---
@@ -89,3 +89,7 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2026-12-31T08:20Z blocked: On the next Air update with desktop 84 or later, open Downloads from the dock while Home has a selection. Check keyboard focus immediately after a refused folder, including a switch to another window.
 - 2026-12-31T10:52Z The released image 35 uses c21330eeac, desktop 83. I checked the compositor. The unopened message is absent there and present in desktop 84 on main at fe5e9bc3b7 and image 36 candidate a5f51c6c77. The fix was written in e84a0bf2b0. The earlier reference 41a5315ed3 is the final test change.
   - Keep the next Air visit for the real check. Type immediately in Home after an unreadable folder fails. Separately, switch to another window and check that typing goes there.
+- 2027-01-01T01:57Z i37-files: TEST image 37 on x86_64 (run 53071312429): Open Folder opens a new window and the first keeps its selection; after an unreadable folder, typing at once reaches the window in use, also after switching windows. arm64 checked only the new window and kept selection.
+- 2027-01-01T01:58Z I read both logs of TEST image 37. Open Folder in the dock opened a new window on both processors, and the first window kept its folder and selection. On x86_64 (53071312429) an unreadable folder opened no window, and typing reached the window in use, also after switching windows.
+  - On arm64 the unreadable folder was not checked, because the script stopped on an old folder name.
+  - Left: that case on arm64, on the first image with desktop 88, and the Air.

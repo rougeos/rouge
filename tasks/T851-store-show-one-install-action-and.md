@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T16:46Z
+updated: 2027-01-01T02:11Z
 blocked: Waiting for the installed Software package with desktop 86 or later. Check Library, signed installation and first launch on arm64, Flatport reports, lost replies, running updates, removal and the retained document. The cards and icons remain in T508.
 parent: T508
 ---
@@ -391,3 +391,23 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-31T16:44Z The Library check runs with Notes in 53001954484 and 53001962146 at the exact main commit 3b0e815221. Both use the Kit modules from 52989867073. Check any delay by 16:57 UTC. The catalog and installed list are generated for these checks.
 - 2026-12-31T16:46Z I checked the running Software windows from main on both processors. All 284 tests passed on each. All four accessibility trees showed Library selected, including the app page. Pressing Library from that page returned to the list. Another press stayed there. One Back returned to the app. Both pairs of pictures matched.
   - Kit has the T2926 result. The installed catalog and signed app trial remain open.
+- 2027-01-01T00:40Z i37-notes: checking Software on TEST image 37: signed install, Library, start, update while running, removal with a document open.
+- 2027-01-01T01:18Z x86_64: Software finds the test app of a signed source. With the first source out of reach the page asks the person to choose a source before it offers Install. Continuing.
+- 2027-01-01T01:58Z TEST image 37: install, Library, start and removal with an open document pass on x86_64 and arm64; the document stays. Update while running passes on arm64; on x86_64 the new build was never offered, so not done.
+- 2027-01-01T01:58Z Faults seen: a job that fails for lack of room says only that it could not finish; once no Install button after choosing the source; a removed running app keeps running unannounced; the removed app's page shows its raw id. Lost replies not checked.
+- 2027-01-01T01:59Z I read the logs of TEST image 37. Install with one press, Library, start and removal with the document kept passed on both processors. An update while the app runs passed on arm64. On x86_64 (53071305002) the new build was never offered, cause not known.
+  - The Install button was missing twice on x86_64, in 53069491629 and 53071305002. The page asked for a reload. In the second run Reload brought the button back after 45 s without it. This corrects the agent’s note, which says once and not tried.
+  - Likely cause, from the code: a reread of local data in the background, for example when a source ends its fetch, turns off the page’s look at the package and never on again. Not yet reproduced.
+  - With too little room, Install fails without saying so, and the button goes.
+  - An agent works on these for desktop 89. Still open: lost replies, cancel, Update All, the real sources.
+- 2027-01-01T02:04Z t851-install: missing Install after choosing a source reproduced in tests. A source's fetch word is part of the service's sources mark; its change makes Software reread, which dropped the page's Look. Fixed on kit/t851-install; 289 app tests and types pass locally.
+- 2027-01-01T02:07Z OS confirms that an app removed while it runs is meant to go on until it is closed, so that no unsaved work is lost. The service reports it. Software is to say so after the removal. The agent adds it after the other repairs, for desktop 89.
+- 2027-01-01T02:08Z t851-install: kit/t851-install at dfc3e6305 also says when there is no room and keeps Install, keeps a removed app's name, and says when a removed app is still open. The missing Update on x86_64 is not a Software fault: the service says what it last asked, and the trial's own fetch did not run. Waiting for hosted runs on both processors.
+- 2027-01-01T02:10Z t851-install: kit/t851-install at dfc3e6305 passes 294 app tests and types on arm64 (gh-53073713396) and x86_64 (gh-53073723668). No running-window check: Software has none, and the installed trial was not run again.
+- 2027-01-01T02:11Z kit/t851-install dfc3e6305f is ready for desktop 89. I read the change. 294 tests pass on arm64 (53073713396) and x86_64 (53073723668), none skipped.
+  - The Install button: reproduced in a test. While a page was open, the end of any source’s fetch made Software reread its lists and drop the page’s check of the package. Now a check that still fits is kept. A failed check, a replaced source or a changed catalog still gives no Install. A normal PC could meet the fault shortly after Software opens.
+  - No room: “There isn’t enough space on the disk. Free up space, then try again.” Install stays for another try.
+  - A removed app that is still open: “App removed. It’s still open and goes away when you close it.” Its page keeps the app’s name.
+  - The update not offered on x86_64 was no fault of Software or the service. The service had last asked the source before the new build was published, and the script’s own request most likely never ran. That last part was not rerun.
+  - Not checked: a running window. The next image with these changes must show the button and both sentences. The owner has not seen the sentences.
+- 2027-01-01T02:11Z Left out: a removed app’s page opened from Library has no Install button, because it has no catalog entry there. Search and Discover have it.

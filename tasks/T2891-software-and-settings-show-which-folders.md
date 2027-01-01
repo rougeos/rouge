@@ -5,11 +5,12 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T10:36Z
+updated: 2026-12-31T22:31Z
 blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
 waiting: the owner
 parent: T2882
 preview: canvas kit/t2891-folder-access: Apps/Software/Downloads request; Apps/Settings/Folder access in Settings; Apps/Software/Mixed folder request; Apps/Software/Request for four folders
+priority: high
 ---
 
 ## Goal
@@ -80,3 +81,4 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - Software already checks for files in the questions before drawing the request. Settings still uses sample data. In the live change, use the installed app’s questions as well. If files is present without a list, keep the existing all-folders or unspecified wording. Test a disk-only request separately.
 - 2026-12-31T08:57Z Include the pending first-launch check from T506 and T2649 in the installed permission trial on both processors. While the question is open, check that Task Manager shows no extra app or process, including with one copy already running. Check the collapsed and expanded group, cancellation and acceptance. The earlier five starts used a test desktop.
 - 2026-12-31T10:36Z OS accepted the service work for T2882 at 6b2eaef10b. The system and the question that names each folder arrive together in image 37 with desktop 86. The first installed Settings and Software check must use that pair. The handling of an absent folder still awaits the owner’s choice.
+- 2026-12-31T22:31Z priority: high

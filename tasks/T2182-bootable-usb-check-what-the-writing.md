@@ -5,7 +5,7 @@ status: done
 owner: apps-disk-queue
 area: apps
 created: 2026-12-27
-updated: 2026-12-27T20:02Z
+updated: 2026-12-31T04:34Z
 parent: T745
 ---
 
@@ -34,6 +34,7 @@ Use published primary documentation only. Record the evidence and its limits. Th
 - 2026-12-27T20:02Z Reviewed the five stages and the linked host interfaces. On Windows a dismount can be reversed unless a lock succeeds. On Linux direct I/O and completion are separate checks. On macOS a claim alone does not establish raw access or how reads are cached.
   - I sent OS the comparison and the limits of verification. No device was touched.
 - 2026-12-27T20:02Z done
+- 2026-12-31T04:34Z OS coordinator, from the daily reading: NIST's transition page (https://csrc.nist.gov/projects/crypto-transitions) gives dates after which Ed25519 and RSA are no longer allowed for US federal use. Before the format of the signed list is fixed, it should be able to carry a second signature by another method. Read by an agent, the dates not checked again.
 
 ## Result
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T22:01Z
+updated: 2027-01-01T02:43Z
 blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
 waiting: the owner
 parent: T118
@@ -523,3 +523,25 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2026-12-31T20:13Z blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
 - 2026-12-31T21:32Z TEST image 36 artifacts arrived in run 53006420722. Desktop 85 at 08d9aadffa includes the approved warning. The build is still under test. The final installation check needs a clean build from main and the Air’s 16 KiB pages. Keep the default size open in iteration 13.
 - 2026-12-31T22:01Z Image 36 landed at ac8e24c499. I checked the Terminal and native module pins at 08d9aadffa. The base run passed 74 jobs, including the x86_64 desktop trial. Eleven jobs were skipped and this run did not exercise apps on arm64. Wait for the clean installation and the 16 KiB variant before judging keyboard focus and Paste.
+- 2027-01-01T00:19Z Kit’s settled tab design (T2814) may join desktop 88. The X moves to the end of a tab, and a tab is at least 100 points wide, so the row scrolls sooner. Terminal needs no change, and none of its checks reads the old places. Look at the tabs and the Close Tab focus on the first installed image with desktop 88.
+- 2027-01-01T00:23Z Correction from Kit on the new tabs (T2814): the least width on main today is 120 points, so with 100 the row scrolls later than now, not sooner. Nothing else in the last entry changes.
+- 2027-01-01T00:39Z TEST image 37 is built (base run 53051025424, desktop 86), not yet green. An agent checks this app on the installed image, x86_64 on a hosted machine and arm64 on a virtual machine with 4 KiB pages. The Air’s 16 KiB pages are not part of it.
+- 2027-01-01T00:44Z Started the installed Terminal trial on TEST image 37 (x86_64 first): resize and reopen, paste, keyboard focus. Script in kit/i37-terminal.
+- 2027-01-01T01:21Z TEST image 37, both processors: paste warnings, Cancel, Escape and Return send nothing; Paste sends once; one line, bracketed paste, copy keys under both shortcut settings, copy from history into Notes, and front program across close and reopen all worked. Arm64 draws Cyrillic and ❯ (4 KiB pages; the M1 Air's 16 KiB is not checked).
+- 2027-01-01T01:21Z TEST image 37: closing a tab behind the one in front leaves the shell without the keyboard (outlined cursor, typed text lost). The Edit menu is not there: sandboxed apps get no menu bar, so Select All and Clear History cannot be reached.
+- 2027-01-01T01:46Z Details of the image 37 check: build/apps/image37-terminal.md in the main checkout. Script on kit/i37-terminal (a trial, not for landing).
+- 2027-01-01T01:47Z The installed Terminal on TEST image 37, x86_64 and arm64 with 4 KiB pages. Paste, its warning, the copy keys, splits and reattaching to a waiting program all work.
+  - Closing the tab behind leaves the shell without the keyboard until a click. I looked at the picture. An agent repairs it for desktop 89.
+  - Edit and File menus do not appear for Terminal on the installed desktop, so Select All and Clear History cannot be reached. Asked Kit.
+- 2027-01-01T01:49Z Started: closing a tab behind leaves the shell without the keyboard. Checking this and the other ways to lose it in a running window on both processors (kit/t507-tabfocus).
+- 2027-01-01T01:49Z Terminal’s missing File and Edit menus are Kit’s T2981, for desktop 89. Nothing to change in the app for it.
+  - Terminal has no context menu either, so Clear History and Select All cannot be reached, and Copy and Paste only by keyboard. A right click in a shell gets a menu with these four, in the words of the Edit menu. Kit agreed. The agent on the keyboard fault does it next, for desktop 89.
+- 2027-01-01T02:04Z Reproduced on both processors in the running window (runs gh-53072476693, gh-53072486742): keys are lost after closing the tab behind, pressing the selected tab, and closing the dropdown with Escape or the session in front. Fix 98fdda5783 is being checked.
+- 2027-01-01T02:17Z Focus fix 98fdda5783 passed all 20 cases with real keys on arm64 (gh-53074084653); x86_64 still running. Choice: after any close, by pointer or key, the keyboard goes to the shell.
+- 2027-01-01T02:33Z Context menu on 88a3d34d6b passed 23 of 24 cases on both processors. One needs Kit: a program that asked for the mouse gets the right click and the menu opens too. Rerunning the focus cases on this head.
+- 2027-01-01T02:42Z Terminal fixes ready on kit/t507-tabfocus at 88a3d34d6b: focus 20 of 20 on arm64 and x86_64 (gh-53076489428, gh-53076495498), context menu 23 of 24 (gh-53075512187, gh-53075518545). Not landed.
+- 2027-01-01T02:43Z The keyboard stays in the shell after closing the tab behind: 98fdda5783 on kit/t507-tabfocus, ready for desktop 89. I read the change and the runs. With real keys in a window, 24 of 24 checks pass on arm64 (53074084653) and x86_64 (53074091446); two cases were red before.
+  - Also repaired: pressing the tab that is already selected, and closing the sessions menu with Escape, give the keyboard back to the shell.
+  - The context menu is built: Copy, Paste, Select All, Clear History. I looked at it in light and dark. It is held back: in a program that uses the mouse, such as vim, it opens on top of the program’s own right click. Kit is asked for the repair.
+  - The owner has not seen the menu yet.
+- 2027-01-01T02:43Z Kit has 98fdda5783 for desktop 89 and works on what the context menu needs (T2989). If the repair for programs that use the mouse is green in time, our two menu commits join 89 right after it, otherwise 90.
