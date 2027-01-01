@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-28T06:24Z
+updated: 2027-01-01T15:21Z
 blocked: Waiting for the live chooser in T659 and the installed portal check with T935 and T941.
 parent: T659
 ---
@@ -19,7 +19,7 @@ Files currently knows that a row is a link. The row alone does not say what it p
 ## Done when
 
 - [x] Keep links to files visible and disabled. Never select one or replace it with Save. Check broken links and loops in a generated folder.
-- [ ] Open the real destination of a folder link and show its name and location. Preserve the Save draft and navigation history. Check inaccessible targets and a late answer when changing folders.
+- [x] Open the real destination of a folder link and show its name and location. Preserve the Save draft and navigation history. Check inaccessible targets and a late answer when changing folders.
 - [ ] Review the chooser with T935 and T941. Check the look with the owner through T659 and run both Linux targets before landing any production change.
 
 ## Log
@@ -128,3 +128,5 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-27T00:14Z T1860 confirmed the existing Save controller discards an earlier Replace approval when the person changes only the spelling of Café. The 30 simulated dialogs covered changes during lookup, a pending final check and a delayed folder update. The native chooser still needs checking.
 - 2026-12-28T06:24Z T659 iteration 7 is approved. The integration uses the existing link reader. Check that the linked folder’s real destination appears while a typed Save name survives. The installed portal still waits on T935.
 - 2026-12-28T06:24Z blocked: Waiting for the live chooser in T659 and the installed portal check with T935 and T941.
+- 2027-01-01T15:21Z Image 40, x86_64 (runs 53151677385, 53155720461): in a Save dialog a folder link opens the real folder under its real name, the typed name stays, Back and Forward work, and Save writes there. Broken, looping and unreadable links are dimmed. Leaving a 150000-file linked folder at once changed nothing later.
+- 2027-01-01T15:21Z checked: Open the real destination of a folder link and show its name and location. Preserve the Save draft and navigation history. Check inaccessible targets and a late answer when changing folders.

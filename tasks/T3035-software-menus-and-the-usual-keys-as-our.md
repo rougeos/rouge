@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:10Z
+updated: 2027-01-01T16:01Z
 parent: T2981
 ---
 
@@ -19,8 +19,8 @@ No new button and no new look in the window. Checking for updates now has its ow
 
 ## Done when
 
-- [ ] Close Window and Quit work by their keys, also with the search field in use
-- [ ] The bar shows Software’s menus while it is in front, and each command works from there
+- [x] Close Window and Quit work by their keys, also with the search field in use
+- [x] The bar shows Software’s menus while it is in front, and each command works from there
 - [ ] Seen on an installed image, on both processors
 
 ## Log
@@ -37,3 +37,6 @@ No new button and no new look in the window. Checking for updates now has its ow
   - Two smaller things have tasks: Alt-Left where the shortcut key is Control (T3054, Kit), and Find that selects the old words (T3055).
   - Left: the menus in the bar, and the keys, on an installed image from 41 on.
 - 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.
+- 2027-01-01T16:01Z Seen on image 41, x86_64 hosted (runs 53157809326, 53159646112, 53161366604): Control-W and Control-Q close and quit, also with the cursor in Search; the bar's Software, File, Edit and Go commands work. Alt-Left does nothing while the sidebar has the keyboard (T3054); Control-[ and the menu's Back work. arm64 not seen.
+- 2027-01-01T16:01Z checked: Close Window and Quit work by their keys, also with the search field in use
+- 2027-01-01T16:01Z checked: The bar shows Software’s menus while it is in front, and each command works from there

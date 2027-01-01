@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings permissions agent
 area: apps
 created: 2026-12-26
-updated: 2026-12-29T07:25Z
+updated: 2027-01-01T15:15Z
 blocked: The actual caller and installed Settings check need the T090 service on an image and the T372 design review. Check a computer with no battery as well as a portable computer.
 parent: T498
 ---
@@ -20,7 +20,7 @@ Review the visible controls through T372 before checking the installed window.
 
 ## Done when
 
-- [ ] Show the current values, a missing service and read-only access. Check the signed-in user’s authority to change either value. Preserve exact seconds, including unfamiliar durations.
+- [x] Show the current values, a missing service and read-only access. Check the signed-in user’s authority to change either value. Preserve exact seconds, including unfamiliar durations.
 - [x] Check an update from a second window before and during a change, a refusal and an uncertain reply. Avoid overwriting a newer value or repeating a save after a lost reply.
 - [ ] After review, verify the installed Settings window against the system service. Confirm both power sources and a computer with no battery.
 
@@ -66,3 +66,5 @@ Review the visible controls through T372 before checking the installed window.
 - 2026-12-26T22:38Z OS T090 landed in 10bfb5ad3 with the same Sleep interface as the private trial. The defaults are ten minutes on battery and thirty on mains power. The two-minute return to sleep after an unattended wake is separate.
   - Test and development images inhibit automatic sleep. The controls and real hardware still need checking after T372.
 - 2026-12-29T07:25Z On installed image 23, OS saw “Only an administrator can change sleep times.” in Power for a non-administrator. The administrator controls and hardware behavior still need verification.
+- 2027-01-01T15:15Z Image 40, x86_64 (runs 53151714433, 53153374143): with no battery only When Plugged In shows and matches the service; 1,234 seconds set elsewhere shows at once; a choice is saved and the battery time kept; a stopped service is said and Try Again works; a standard account reads the time and cannot change it. The on-battery time needs a computer with a battery.
+- 2027-01-01T15:15Z checked: Show the current values, a missing service and read-only access. Check the signed-in user’s authority to change either value. Preserve exact seconds, including unfamiliar durations.

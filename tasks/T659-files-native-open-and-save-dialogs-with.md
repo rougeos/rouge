@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T21:32Z
+updated: 2027-01-01T15:37Z
 blocked: Waiting for the OS dialog trials in T2950 on both processors. Its current schedule uses desktop 86 Files on TEST image 36 for arm64, then the packaged Files on image 37 for x86_64. Product images wait for T1701.
 parent: T651
 preview: canvas kit/t659-save-layout: Save with File Type; Save with Name Above; Save in Downloads; Simple Save with File Type; Save Dialog Unavailable; File Not Delivered; Open a Mixed Selection; Open an Editable File; Simple Save; Attach a Picture; Save with Quick Look; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Save a Picture
@@ -690,3 +690,6 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-31T18:40Z Image 36 is rebuilding after a cache loss. OS estimates TEST artifacts around 21:30 UTC at the earliest. The installed Open and Save checks still depend on T2950 passing with the private Files package on both processors.
 - 2026-12-31T21:29Z Both TEST image 36 artifacts are available. OS is running the Open and Save trials in T2950. I supplied the Files package and matched its app.mjs byte for byte by digest against both Linux jobs (52963717363 and 52963636287). Their logs do not include translation file hashes.
 - 2026-12-31T21:32Z blocked: Waiting for the OS dialog trials in T2950 on both processors. Its current schedule uses desktop 86 Files on TEST image 36 for arm64, then the packaged Files on image 37 for x86_64. Product images wait for T1701.
+- 2027-01-01T15:21Z Image 40, x86_64 (runs 53151677385, 53155720461, and G53 in 53133603452): with and without a Files window, cold start, a caller that ends (inside and outside a sandbox), failed previews, two requests at once and grant only on confirm all pass. arm64 not seen, so line 3 stays open. Fault: after Browse in a Save dialog, Cancel and Save are off a 1280x800 screen.
+- 2027-01-01T15:22Z The Save dialog that leaves a 1280 by 800 screen after Browse is T3070, for Kit: the desktop keeps a growing dialog on the screen only where it has a parent window. Files asks for the right size.
+- 2027-01-01T15:37Z The Save dialog after Browse (run 53158192194): with a parent window it stays on the screen (150,119 980x600). Without one it leaves it; that is T3070.
