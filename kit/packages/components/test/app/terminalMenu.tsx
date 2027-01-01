@@ -2,7 +2,7 @@
 // "Ask" has the program ask for the mouse; after "End" the app answers that its input is over. Each
 // thing that happens is a line on the error output, "tm: {…}".
 import { useEffect, useRef, useState, type FC } from "react";
-import { command, CommandWindow, item, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
+import { command, CommandWindow, defineShortcuts, item, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import {
   Button, CommandContextMenu, Tabs, TerminalView, useHasTerminalSelection, useTerminal, type TerminalHandle,
 } from "@rouge-kit/components";
@@ -14,6 +14,7 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 const Mark = command("edit.mark", { title: "Mark" });
+const KEYMAP = defineShortcuts([Mark], { "edit.mark": "Mod+M" });
 
 /** Each engine reads its own half and leaves the other: the title says which it was. */
 const ASKING = "t stand-in\n\u001b]0;real\u0007\n";
@@ -114,7 +115,7 @@ const Contents: FC = () => {
 };
 
 const App: FC = () => (
-  <CommandWindow registry={useCommandRegistry()}>
+  <CommandWindow registry={useCommandRegistry(KEYMAP)}>
     <Handled />
     <Contents />
   </CommandWindow>
