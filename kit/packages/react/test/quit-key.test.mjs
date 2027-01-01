@@ -24,7 +24,6 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 Object.defineProperty(process, "platform", { value: "linux" });
 process.env.XDG_CURRENT_DESKTOP = "Rouge";
-delete process.env.KIT_SHELL;
 const requests = [];
 let send;
 let isCommandLogo = true;
@@ -39,7 +38,7 @@ globalThis.__kitHost = {
   dropBytes() {},
   isCommandLogo: () => isCommandLogo,
 };
-const { addKeyListener, render } = await import(pathToFileURL(join(dir, "react.mjs")).href);
+const { addKeyListener, render, ShellSurface } = await import(pathToFileURL(join(dir, "react.mjs")).href);
 
 render(h("view"));
 for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
@@ -76,10 +75,16 @@ test("a listener that took it, or says itself what it does, keeps it", () => {
   stop();
 });
 
-test("never in a piece of the desktop, nor on another desktop", () => {
-  process.env.KIT_SHELL = "1";
+const settle = async (element) => {
+  render(element);
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+};
+
+test("never in a piece of the desktop, which draws shell surfaces, nor on another desktop", async () => {
+  await settle(h(ShellSurface, { name: "bar", level: "top" }));
   assert.equal(asks(), 0);
-  delete process.env.KIT_SHELL;
+  await settle(h("view"));
+  assert.equal(asks(), 1);
   process.env.XDG_CURRENT_DESKTOP = "GNOME";
   assert.equal(asks(), 0);
   process.env.XDG_CURRENT_DESKTOP = "Rouge";

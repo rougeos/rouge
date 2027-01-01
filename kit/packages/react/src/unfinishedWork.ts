@@ -4,7 +4,7 @@
 import { createContext } from "react";
 import { isCommandLogo, loadHost } from "./platform.ts";
 import type { KeyPress } from "./reconciler.ts";
-import type { Surface } from "./surfaces.ts";
+import { hasShellSurfaces, type Surface } from "./surfaces.ts";
 
 /** What the app is doing that a quit would cut short. */
 export interface UnfinishedWork {
@@ -91,10 +91,10 @@ export const WindowActionsContext = createContext<WindowActions | undefined>({
   },
 });
 
-/** Whether this process is an app on our desktop: a piece of the desktop (`kit.hasWindow` false,
- *  which the launcher says) has no window to quit from. */
+/** Whether this process is an app on our desktop: a piece of the desktop, which draws shell
+ *  surfaces, has no window to quit from. */
 const isQuitByKeyHere = (): boolean =>
-  process.platform === "linux" && process.env.KIT_SHELL !== "1" && (process.env.XDG_CURRENT_DESKTOP ?? "").split(":").includes("Rouge");
+  process.platform === "linux" && !hasShellSurfaces() && (process.env.XDG_CURRENT_DESKTOP ?? "").split(":").includes("Rouge");
 
 /** The dialogs over other programs' windows: Command-Q there would close this app's other windows,
  *  which are not the ones in front. */
