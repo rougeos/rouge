@@ -42,8 +42,9 @@ export const BookmarksBar: FC<BookmarksBarProps> = props => {
         <Menu
           key={item.id}
           label={item.name}
+          testID={`cosmos-folder-${item.id}`}
           entries={bookmarksOf(item.children).map(child => ({ value: child.id, label: child.name, icon: child.page.icon }))}
-          trigger={<Button icon={folder} variant="light" size="small" isBare testID={`cosmos-folder-${item.id}`}>{item.name}</Button>}
+          trigger={<Button icon={folder} variant="light" size="small" isBare>{item.name}</Button>}
           onAction={onOpen}
         />
       ) : (
