@@ -24,6 +24,8 @@ await build({
       export { dockFolders } from "@rouge-kit/system/dock-folders";
       export { folders } from "@rouge-kit/system";
       export { Files } from "./src/files.tsx";
+      export { FilesWindow } from "./src/filesWindow.tsx";
+      export { WindowStorageDialog } from "./src/windowStorageDialog.tsx";
       export { FilesWindowContext } from "./src/useWindowState.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
       export { FolderCache } from "./src/folderCache.ts";
@@ -47,7 +49,7 @@ await build({
 });
 const {
   Actions, Columns, KeepInDock, dockFolders, folders, Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb,
-  FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
+  FilesWindow, WindowStorageDialog, FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
 } = await import(pathToFileURL(bundle).href);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -1388,7 +1390,7 @@ test("New Folder retries a late conflict only after editing and reports disk fai
     edits: { prepareCreateFolder: async () => apply },
   };
   const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", isAppWindow: true }))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
@@ -1423,7 +1425,7 @@ test("a late conflict restores the draft, a completed write with no verification
     edits: { prepareRename: t.mock.fn(async () => apply) },
   };
   const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", isAppWindow: true }))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
@@ -1468,7 +1470,7 @@ test("a pending dialog focuses its completed selection once and leaves a later v
     },
   };
   const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", isAppWindow: true }))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
@@ -1639,4 +1641,47 @@ test("Find gives the search field the keyboard with its words selected, and leav
   assert.deepEqual(asked, []);
   await act(() => ui.dialog().onCancel());
   assert.equal(await find(), true);
+});
+
+test("the question of a window that cannot be saved holds the commands of the window it is asked in", async t => {
+  const db = await LiveDb.open(":memory:");
+  const browser = new FilesWindows(db).open();
+  browser.activate();
+  const listing = { entries: [{ name: "Work", kind: "directory" }] };
+  const cache = {
+    get: () => listing, subscribe: () => () => {}, preload: async () => {},
+    readThumbnail: async () => undefined, observeDetails: () => () => {},
+  };
+  const answers = [];
+  const question = createElement(WindowStorageDialog, {
+    folder: "Work", reason: "inUse", retry: "ready", testID: "files-window-storage",
+    onOpenTemporary: () => {}, onRetry: () => {}, onCancel: () => answers.push("cancel"),
+  });
+  const frame = dialog => createElement(FilesWindow, {
+    id: "window", isRestorable: true, shownSize: { current: undefined }, dialog,
+    onResizeEnd: () => {}, onShown: () => {}, onClose: () => {},
+  }, createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", isAppWindow: true }))));
+  t.after(() => {
+    browser.finish("ended");
+    db.raw.close();
+  });
+  let tree;
+  t.after(() => act(() => tree?.unmount()));
+  await act(() => { tree = create(frame(question), { createNodeMock: () => null }); });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  const closes = [];
+  await act(() => registry.setWindowActions({ close: () => closes.push("close"), quit: () => {} }));
+  const pressClose = async () => {
+    await act(() => {
+      registry.key({ key: "w", cmd: true, ctrl: registry.platform === "other", alt: false, shift: false });
+    });
+    return closes.length;
+  };
+  assert.equal(tree.root.findAllByType(Dialog).length, 1);
+  assert.equal(await pressClose(), 0, "the window stays under its question");
+  await act(() => tree.update(frame(undefined)));
+  assert.equal(tree.root.findAllByType(Dialog).length, 0);
+  assert.equal(await pressClose(), 1);
+  assert.deepEqual(answers, []);
 });
