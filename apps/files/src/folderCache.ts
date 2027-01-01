@@ -1142,12 +1142,14 @@ export class FolderCache extends FolderListings {
             if (item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
             const at = `/proc/self/fd/${from.fd}/${name}`;
             const found = await lstat(at);
-            // Folders wait for the folder copy, which also keeps one from going into itself.
-            if (!found.isFile()) return { kind: "unsupported" };
+            // The folder copy itself keeps a folder from going into itself.
+            if (!found.isFile() && !found.isDirectory()) return { kind: "unsupported" };
             await access(at, constants.R_OK);
             let targetName = name;
             if (isSameFolder) {
-              for (let number = 2; taken.has(targetName); number++) targetName = numberedName(name, number);
+              for (let number = 2; taken.has(targetName); number++) {
+                targetName = numberedName(name, number, found.isDirectory());
+              }
               taken.add(targetName);
             }
             group.add({ operation: "copy", source, destination: target, name, targetName }, {

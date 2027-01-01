@@ -33,7 +33,36 @@ export function transferTitle(row: QueuedTransfer | TransferEvidence) {
   return activeTransferTitle(request.operation, name, destination);
 }
 
-export function outcome(result: TransferResult) {
+/** Whether a folder copy made its folder and did not put everything in it. */
+export function isPartial(result: TransferResult | undefined) {
+  return !!result?.folder && result.kind !== "copied";
+}
+
+// D549's form of words: why it ended, and how much of the folder is there.
+function partialOutcome(result: TransferResult) {
+  const { copied, total } = result.folder!;
+  if (result.kind === "canceled") {
+    return total === undefined ? t`Stopped · ${copied} copied` : t`Stopped · ${copied} of ${total} copied`;
+  }
+  if (result.kind === "noSpace") {
+    return total === undefined ? t`Not enough space · ${copied} copied` : t`Not enough space · ${copied} of ${total} copied`;
+  }
+  return total === undefined ? t`Incomplete · ${copied} copied` : t`Incomplete · ${copied} of ${total} copied`;
+}
+
+/** The first thing a folder copy could not put there, and how many more. */
+export function missingText(result: TransferResult | undefined) {
+  const first = result?.folder?.missing[0];
+  if (!first) { return undefined; }
+  const path = first.path.split("/").map(displayName).join("/");
+  const more = result!.folder!.failures - 1;
+  return more > 0
+    ? t`Not copied: ${path} and ${plural(more, { one: "# more", other: "# more" })}`
+    : t`Not copied: ${path}`;
+}
+
+export function outcome(result: TransferResult, operation: QueuedTransfer["operation"]) {
+  if (isPartial(result)) { return partialOutcome(result); }
   switch (result.kind) {
     case "copied": return result.isFolderUnverified ? t`Copied. Check the destination folder.` : t`Finished`;
     case "moved": return result.destinationStatus === "changed" ? t`Moved. The destination changed.`
@@ -46,7 +75,7 @@ export function outcome(result: TransferResult) {
     case "otherItem": return t`The selected file was replaced.`;
     case "sourceChanged": return t`The source file changed.`;
     case "otherVolume": return t`Can’t move between disks`;
-    case "intoItself": return t`Can’t move into itself`;
+    case "intoItself": return operation === "move" ? t`Can’t move into itself` : t`Can’t copy into itself`;
     case "invalidName": return t`Invalid name`;
     case "unsupported": return t`Transfer not supported`;
     case "failed": return t`Transfer failed`;

@@ -96,7 +96,7 @@ export const TransferSidebar: FC<TransferSidebarProps> = props => {
   const isPreparing = transfers.some(row => row.phase === "discovering");
   const isDeterminate = !isPreparing && written < total && copies.every(row => row.totalBytes !== undefined);
   const text = single?.isCanceling ? t`Stopping…`
-    : single?.result ? outcome(single.result)
+    : single?.result ? outcome(single.result, single.operation)
     : needsReview ? t`Review transfers`
     : isDone ? t`Finished` : isDeterminate ? percent.format(written / total)
     : isPreparing ? t`Preparing…` : single?.phase === "renaming" ? t`Renaming…`

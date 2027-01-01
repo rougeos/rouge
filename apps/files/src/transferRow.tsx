@@ -8,7 +8,7 @@ import { fileKind } from "./fileIcon.ts";
 import type { TransferAction } from "./useTransferWindow.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 import { isConfirmed, type QueuedTransfer } from "./transferQueue.ts";
-import { activeTransferTitle, displayName, formatRate, location, outcome, transferred, transferTitle } from "./transferText.ts";
+import { activeTransferTitle, displayName, formatRate, location, missingText, outcome, transferred, transferTitle } from "./transferText.ts";
 
 //
 // Props.
@@ -152,10 +152,13 @@ export const TransferRow: FC<TransferRowProps> = props => {
   const alternative = conflict?.proposal && displayName(conflict.proposal.key);
   const choice = row && conflict && conflictText(row, file, alternative);
   const isStopped = result?.kind === "canceled" && !result.isSkipped;
+  const missing = missingText(result);
+  // Red where something is not there that should be. A stop that the person asked for is not that.
+  const isFailed = row?.phase === "failed" || !!result?.folder?.failures;
   const original = location(source);
   const action = operation === "move" ? t`Stop Moving ${file}` : t`Stop Copying ${file}`;
   const detail = row?.isCanceling ? t`Stopping…`
-    : result ? outcome(result)
+    : result ? outcome(result, operation)
     : row?.phase === "finalizing" ? t`Finishing…`
     : row?.phase === "discovering" ? t`Preparing…`
     : row?.phase === "renaming" ? t`Renaming…`
@@ -196,7 +199,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
         ) : (
           <>
             <Line role="none">
-              <Name $failed={row?.phase === "failed"} role="status" aria-description={choice?.title}>
+              <Name $failed={isFailed} role="status" aria-description={choice?.title}>
                 {notice?.status === "unstarted" ? t`Not started`
                   : notice?.status === "uncertain" ? t`Result unknown` : choice?.status ?? detail}
               </Name>
@@ -217,7 +220,8 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </>
               ) : (
                 <>
-                  {row?.phase === "failed" && (
+                  {/* A folder that was made stays: it is not copied over again. */}
+                  {row?.phase === "failed" && !result?.folder && (
                     <Button size="regular" isDisabled={!canRetry} testID={`retry-${id}`} onPress={() => onAction(row, "retry")}>
                       <Tr>Retry</Tr>
                     </Button>
@@ -239,7 +243,8 @@ export const TransferRow: FC<TransferRowProps> = props => {
             <Details role="none">
               <Amount $proposal={!!alternative}>
                 {alternative ? keepBothLabel(alternative)
-                  : isStopped ? t`The original file is unchanged.` : t`From ${original}/${file}`}
+                  : missing ?? (!isStopped ? t`From ${original}/${file}`
+                    : result?.folder ? t`The original folder is unchanged.` : t`The original file is unchanged.`)}
               </Amount>
             </Details>
           </>

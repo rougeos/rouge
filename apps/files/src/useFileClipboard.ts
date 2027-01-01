@@ -30,9 +30,12 @@ export const useFileClipboard = controller(function useFileClipboard(
   const visit = useMemo(() => Symbol(), [writer, path]);
   const [last, setLast] = useState<{ visit: symbol; problem: FileClipboardController["problem"] }>();
   const canUse = !isDisabled && !!writer && !!snapshot && !snapshot.error;
-  // Folders wait for the folder copy. A name that is not text has no path to hand on.
-  const canCopy = (keys: readonly string[]) => canUse && keys.length > 0
-    && keys.every(key => byName.get(key)?.kind === "file" && !key.startsWith("\0"));
+  // Files and folders. A link is copied only as part of a folder. A name that is not text has no
+  // path to hand on.
+  const canCopy = (keys: readonly string[]) => canUse && keys.length > 0 && keys.every(key => {
+    const kind = byName.get(key)?.kind;
+    return (kind === "file" || kind === "directory") && !key.startsWith("\0");
+  });
   const copy = async (keys: readonly string[]) => {
     if (!canCopy(keys)) {
       return;

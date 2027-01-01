@@ -43,12 +43,13 @@ await build({
 const { LiveDb, FilesWindows } = await import(pathToFileURL(bundle).href);
 
 async function session(home, database) {
+  const app = { work: undefined };
   const db = await LiveDb.open(database);
   new FilesWindows(db);
   const requests = new TransferRequests(db);
   const cache = new FolderCache(home, undefined, undefined, undefined,
-    { setUnfinishedWork: () => true, quit: () => {} }, requests);
-  return { db, requests, cache, queue: cache.transfers };
+    { setUnfinishedWork: work => { app.work = work; return true; }, quit: () => {} }, requests);
+  return { db, requests, cache, queue: cache.transfers, app };
 }
 
 async function paste(s, files, to = "To") {
@@ -143,7 +144,6 @@ if (process.argv[2] === "child") {
 
   for (const [what, file, kind] of [
     ["a file that is gone", "From/gone", "staleListing"],
-    ["a folder", "From/folder", "unsupported"],
     ["a link", "From/link", "unsupported"],
     ["a path out of Files", "../outside", "unsupported"],
   ]) {
@@ -157,6 +157,70 @@ if (process.argv[2] === "child") {
       assert.equal(s.queue.snapshot().transfers.length, 0);
     });
   }
+
+  async function tree(folder, files) {
+    await mkdir(join(folder, "inner"), { recursive: true });
+    for (let i = 0; i < files; i++) await writeFile(join(folder, i % 2 ? "inner" : "", `file ${i}`), `text ${i}`);
+  }
+
+  test("files and a folder arrive together", { skip }, async t => {
+    const s = await setup(t);
+    await tree(join(s.from, "Photos.2024"), 4);
+    await writeFile(join(s.from, "note"), "text");
+    assert.equal((await paste(s, ["From/Photos.2024", "From/note"])).kind, "queued");
+    assert.deepEqual(kinds(await settle(s.queue)), ["copied", "copied"]);
+    assert.equal(await readFile(join(s.to, "Photos.2024", "inner", "file 3"), "utf8"), "text 3");
+    assert.equal(await readFile(join(s.to, "note"), "utf8"), "text");
+  });
+
+  test("a folder pasted beside itself keeps its whole name before the number", { skip }, async t => {
+    const s = await setup(t);
+    await tree(join(s.from, "Photos.2024"), 2);
+    await paste(s, ["From/Photos.2024"], "From");
+    assert.deepEqual(kinds(await settle(s.queue)), ["copied"]);
+    assert.deepEqual(await names(s.from), ["Photos.2024", "Photos.2024 2"]);
+  });
+
+  for (const [where, to] of [["onto itself", "From/folder"], ["into its own child", "From/folder/inner"]]) {
+    test(`a folder pasted ${where} copies nothing`, { skip }, async t => {
+      const s = await setup(t);
+      await tree(join(s.from, "folder"), 2);
+      assert.equal((await paste(s, ["From/folder"], to)).kind, "queued");
+      assert.deepEqual(kinds(await settle(s.queue)), ["intoItself"]);
+      assert.deepEqual((await readdir(s.from, { recursive: true })).sort(),
+        ["folder", "folder/inner", "folder/inner/file 1", "folder/file 0"].sort());
+    });
+  }
+
+  test("two pastes at once take two names", { skip }, async t => {
+    const s = await setup(t);
+    await tree(join(s.from, "folder"), 40);
+    await writeFile(join(s.from, "note"), "text");
+    await s.cache.preload("From");
+    const listing = { path: "From", listing: s.cache.get("From") };
+    const answers = await Promise.all([1, 2].map(() => s.cache.paste(["From/folder", "From/note"], listing)));
+    assert.deepEqual(answers.map(answer => answer.kind), ["queued", "queued"]);
+    assert.deepEqual(kinds(await settle(s.queue)), ["copied", "copied", "copied", "copied"]);
+    assert.deepEqual(await names(s.from), ["folder", "folder 2", "folder 3", "note", "note 2", "note 3"]);
+  });
+
+  test("Quit during a folder copy asks, and Stop keeps what arrived and says so", { skip }, async t => {
+    const s = await setup(t);
+    await tree(join(s.from, "folder"), 3000);
+    await paste(s, ["From/folder"]);
+    for (let i = 0; !s.queue.snapshot().transfers[0].items?.copied; i++) {
+      assert.ok(i < 30_000 && !s.queue.snapshot().transfers[0].result, "never seen at work");
+      await delay(1);
+    }
+    s.app.work.onQuitRequest();
+    const { quit } = s.queue.snapshot();
+    assert.equal(quit?.phase, "question");
+    s.queue.answerQuit(quit, "stop");
+    const [row] = await settle(s.queue);
+    assert.equal(row.result.kind, "canceled");
+    assert.ok(row.result.folder.copied > 0 && row.result.folder.copied < 3000);
+    assert.ok((await names(s.to)).includes("folder"));
+  });
 
   const isRoot = process.getuid?.() === 0;
   test("a folder that cannot be written to is said before any row", { skip: skip || (isRoot && "root writes anywhere") }, async t => {
