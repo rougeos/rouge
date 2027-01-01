@@ -28,7 +28,9 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesToolbar } from "./src/filesToolbar.tsx";
       export { CommandWindow } from "@rouge-kit/commands";
-      export { native } from "@rouge-kit/react";
+      export { fake, Fakes, native } from "@rouge-kit/react";
+      export { OpenWithFiles } from "@rouge-kit/open-with";
+      export { useOpenWithFiles } from "../../desktop/apps/open-with/src/useOpenWithFiles.ts";
       export { Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table } from "@rouge-kit/components";`,
     resolveDir: app,
   },
@@ -45,11 +47,15 @@ await build({
 const {
   Files, FilesWindowContext, FilesWindows, FolderCacheContext, BROWSER_MENUS, Open, LiveDb,
   FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
+  fake, Fakes, OpenWithFiles, useOpenWithFiles,
 } = await import(pathToFileURL(bundle).href);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // The host the icons are drawn by. Each test adds what records.
 const drawing = globalThis.__kitHost;
+// The desktop's dialog is its own to check (open_with_files.py). Here: what it is given, and what is
+// made of what it says.
+const ASKING = [fake(useOpenWithFiles, () => ({ asked: undefined, open: () => {}, cancel: () => {} }))];
 after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
 beforeEach(t => {
   t.mock.method(native, "publishCommands", () => {});
@@ -93,6 +99,7 @@ async function preview(t, screen = Actions.render()) {
     sidebar: () => tree.root.findByType(Sidebar).props,
     menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
     sidebarMenu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID === "files-sidebar-folder-menu").props,
+    all: type => tree.root.findAllByType(type),
     hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
     recoveryActions: () => tree.root.findAllByType(EmptyState)
       .flatMap(state => state.findAllByType(Button).map(button => button.props.testID)),
@@ -126,8 +133,8 @@ async function browserPreview(t, cache, path, disks, isAppWindow = false) {
   const browser = windows.open();
   browser.activate();
   browser.update({ path });
-  const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", disks, isAppWindow }))));
+  const ui = await preview(t, createElement(Fakes, { fakes: ASKING }, createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", disks, isAppWindow })))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
@@ -196,6 +203,8 @@ async function browser(t, view = "list", { rows = ROWS, home = HOME } = {}) {
     menu: (action, ...keys) => act(() => ui.menu().onAction(action, keys)),
     entries: (...keys) => ui.menu().entries(keys).map(item => item.value),
     replace: next => act(() => { listing = { entries: next }; for (const notify of listeners) notify(); }),
+    // Open With, while it is drawn.
+    asking: () => ui.all(OpenWithFiles)[0]?.props,
     message: () => ui.dialogs().map(dialog => [String(dialog.props.title), String(dialog.props.description)]),
     dismiss: () => act(() => ui.dialog().onConfirm()),
   };
@@ -306,9 +315,6 @@ test("File has Open, before its way to the Trash", () => {
 const choice = reason => ({ kind: "needsChoice", reason, fileKind: "image/jpeg", apps: [viewer] });
 const said = (text, title = "Couldn’t Open") => [title, text];
 const MESSAGES = [
-  [choice("noDefault"), said("No default app is chosen for “Lake.jpg”.", "No Default App")],
-  [choice("savedAppUnavailable"), said("The app you chose for “Lake.jpg” can’t open it anymore.", "No Default App")],
-  [choice("choicesUnreadable"), said("Files couldn’t read which app you chose for “Lake.jpg”.", "No Default App")],
   [{ kind: "noApp", fileKind: "image/jpeg", reason: "noDefault" }, said("No installed app can open “Lake.jpg”.")],
   ...["application/x-executable", "application/vnd.appimage", "application/x-iso9660-appimage"].map(fileKind => [
     { kind: "noApp", fileKind, reason: "noDefault" },
@@ -403,8 +409,74 @@ test("several files say one sentence for what did not open", async t => {
     [["Couldn’t Open", `“${other.name}” is no longer there.`]]);
   assert.deepEqual(await open([{ kind: "fileMissing" }, { kind: "fileMissing" }]),
     [["Couldn’t Open", "2 of the 2 files couldn’t be opened."]]);
-  assert.deepEqual(await open([choice("noDefault"), choice("noDefault")]),
-    [["Couldn’t Open", "No default app is chosen for 2 of the 2 files."]]);
   assert.deepEqual(await open([{ kind: "noAnswer", app: viewer }, { kind: "fileMissing" }]),
     [["Couldn’t Open", "An app didn’t answer, so some of the 2 files may not have opened."]]);
+});
+
+const answered = (opened, kept) => ({ kind: "answered", appId: viewer.id, opened, kept });
+
+test("with no app used without asking, Open With is asked about that file, and Cancel changes nothing", async t => {
+  for (const reason of ["noDefault", "savedAppUnavailable", "choicesUnreadable"]) {
+    await t.test(reason, async t => {
+      const sent = host(t, () => choice(reason));
+      const b = await browser(t);
+      assert.equal(b.asking(), undefined);
+      await b.doublePress(picture.name);
+      assert.deepEqual(b.asking().paths, [path(picture.name)]);
+      assert.deepEqual(b.message(), []);
+      await act(() => b.asking().onDone({ kind: "canceled" }));
+      assert.equal(b.asking(), undefined);
+      assert.deepEqual(b.message(), []);
+      assert.deepEqual(b.browser.get().selected, [picture.name]);
+      await b.doublePress(picture.name);
+      assert.ok(b.asking(), "asked again the next time");
+      assert.equal(sent.length, 2);
+      assert.ok(sent.every(request => request.appId === undefined), "Files picks no app");
+    });
+  }
+});
+
+const OUTCOMES = [
+  ["taken", answered([delivered]), []],
+  ["taken and kept", answered([delivered], { kind: "saved", didOthersChange: false }), []],
+  ["taken, not kept", answered([delivered], { kind: "failed", didOthersChange: false }),
+    [["Default Not Saved", "Files couldn’t confirm that your choice of default app was saved."]]],
+  ["taken, not known to be kept", answered([delivered], { kind: "unknown" }),
+    [["Default Not Saved", "Files couldn’t confirm that your choice of default app was saved."]]],
+  ["others changed", answered([delivered], { kind: "saved", didOthersChange: true }),
+    [["Default Apps Changed", "Your choice was saved, but other default apps changed at the same time."]]],
+  ["not taken, whatever was kept", answered([{ kind: "startFailed", app: viewer }], { kind: "unknown" }),
+    [["Couldn’t Open", "Preview couldn’t be started to open “Lake.jpg”."]]],
+  ["no app", { kind: "noApp", fileKind: "image/jpeg" }, [["Couldn’t Open", "No installed app can open “Lake.jpg”."]]],
+  ["gone", { kind: "unopenable", result: { kind: "fileMissing" } }, [["Couldn’t Open", "“Lake.jpg” is no longer there."]]],
+  ["kinds", { kind: "severalKinds" },
+    [["Couldn’t Open", "No default app is chosen for these files, and they are of different kinds."]]],
+];
+
+test("what Open With came to is told, opening and keeping apart", async t => {
+  for (const [name, outcome, message] of OUTCOMES) {
+    await t.test(name, async t => {
+      host(t, () => choice("noDefault"));
+      const b = await browser(t);
+      await b.doublePress(picture.name);
+      const { onChosen, onDone } = b.asking();
+      if (outcome.kind === "answered") {
+        await act(() => onChosen(viewer.id));
+        assert.equal(String(b.ui.toolbar().subtitle), "Opening…");
+      }
+      await act(() => (b.asking()?.onDone ?? onDone)(outcome));
+      assert.equal(b.asking(), undefined);
+      assert.notEqual(String(b.ui.toolbar().subtitle), "Opening…");
+      assert.deepEqual(b.message(), message);
+    });
+  }
+});
+
+test("of several files, Open With is asked about those that need it, once", async t => {
+  host(t, () => [delivered, choice("noDefault")]);
+  const b = await browser(t);
+  await b.select(picture.name, other.name);
+  await b.command();
+  assert.deepEqual(b.asking().paths, [path(other.name)]);
+  assert.deepEqual(b.message(), []);
 });

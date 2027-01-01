@@ -847,6 +847,7 @@ __metadata:
     "@rouge-kit/icons": "workspace:*"
     "@rouge-kit/intl": "workspace:*"
     "@rouge-kit/live-query": "workspace:*"
+    "@rouge-kit/open-with": "workspace:*"
     "@rouge-kit/pictures": "workspace:*"
     "@rouge-kit/react": "workspace:*"
     "@rouge-kit/style": "workspace:*"
