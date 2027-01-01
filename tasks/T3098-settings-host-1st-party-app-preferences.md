@@ -1,11 +1,11 @@
 ---
 id: T3098
 title: Settings: host 1st-party app preferences in Settings -> Apps -> <App> via adapter protocol and deep links
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T20:00Z
+updated: 2027-01-01T20:01Z
 ---
 
 ## Goal
@@ -25,9 +25,9 @@ Coordinate across Apps, Kit, and OS:
 
 ## Done when
 
-- [ ] Spec section extending specs/18-settings.md written and reviewed across Apps, Kit, and OS (protocol, static search manifest, live SQLite sync, Settings -> Apps -> <App> placement, and rouge-settings: deep-link contract)
-- [ ] Kit rouge-settings: deep-link + Cmd+, handoff contract agreed and filed (if framework changes are needed)
-- [ ] Pilot 1st-party app selected and implementation plan sequenced in specs/apps-plan.md
+- [x] Spec section extending specs/18-settings.md written and reviewed across Apps, Kit, and OS (protocol, static search manifest, live SQLite sync, Settings -> Apps -> <App> placement, and rouge-settings: deep-link contract)
+- [x] Kit rouge-settings: deep-link + Cmd+, handoff contract agreed and filed (if framework changes are needed)
+- [x] Pilot 1st-party app selected and implementation plan sequenced in specs/apps-plan.md
 
 ## Log
 
@@ -49,3 +49,13 @@ Coordinate across Apps, Kit, and OS:
   - An app asks for its own page with a call and not with a link, as only then the system knows who asks (Kit, T3107).
   - A small program of the image starts the page’s process in a sandbox and decides which copy of the app it takes (OS).
   - Nothing is built before a word on the proposal.
+- 2027-01-01T20:01Z Approved architecture proposal in specs/18-settings.md (lead-coordinator, 2027-01-01): dedicated rollback-journal settings.sqlite with watchExternal (T3106), sandboxed settings-page launcher, authenticated caller-checked 'my settings' IPC call instead of spoofable links (T3107), and Terminal text-size pilot for Desktop 95+. Visual design of the page still goes to the owner as a preview.
+- 2027-01-01T20:01Z Approved by the lead coordinator on 2027-01-01 (“Approved to proceed for Desktop 95+ with Terminal's text size as the pilot”). The order of the work is in the Apps plan.
+- 2027-01-01T20:01Z checked: Spec section extending specs/18-settings.md written and reviewed across Apps, Kit, and OS (protocol, static search manifest, live SQLite sync, Settings -> Apps -> <App> placement, and rouge-settings: deep-link contract)
+- 2027-01-01T20:01Z checked: Kit rouge-settings: deep-link + Cmd+, handoff contract agreed and filed (if framework changes are needed)
+- 2027-01-01T20:01Z checked: Pilot 1st-party app selected and implementation plan sequenced in specs/apps-plan.md
+- 2027-01-01T20:01Z done
+
+## Result
+
+The settings of our own apps stand inside Settings (D578). The spec is agreed between Apps, Kit and OS and approved by the lead coordinator. The pilot is Terminal (T3109); Kit's parts are T3106 and T3107.
