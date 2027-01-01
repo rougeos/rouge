@@ -852,3 +852,36 @@ test("T851 a removed app's page keeps the name it had, not its ID", async t => {
   assert.equal(s.view.live.store.page.installed, undefined);
   assert.equal(s.view.live.selected.name, "Map");
 });
+
+test("T851 a removed app is said to be open only while the service says so", async t => {
+  const s = await open(t, "removed-open", async () => undefined);
+  const copy = { id, name: "Map", source: "primary", branch: "stable", commit: "c1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: true, update: false, others: [] };
+  const kept = running => ({ id, name: "Map", removed: 50, has_data: "yes", running,
+    branches: [{ branch: "stable", source: "primary", installation: "first" }] });
+  const list = (fields, open_mark) => s.answer(appsService.list, { apps: [], sources: [publisher],
+    image_apps: "known", kept_apps: "known", sources_mark: "v1", open_mark, ...fields });
+  const opened = open_mark => act(() => s.all(appsService.watch)[0].onProgress(
+    appsService.watch.read({ jobs: [done], updates: "on", sources_mark: "v1", open_mark })));
+  const done = { job: "gone", id, kind: "remove", by: "person", source: "primary", step: "done", changed: true, restart: false };
+  await list({ apps: [copy] }, "open");
+  await s.render({ section: "library" });
+  await s.render({ section: "library", selection: s.view.live.selectionFor(s.view.apps[0]) });
+  await act(() => s.view.live.actions.remove());
+  await act(async () => s.all(appsService.remove)[0].resolve({ kind: "done", value: { job: "gone" } }));
+  await opened("open");
+  assert.equal(s.view.live.isRemovedButOpen, false, "the List has not said it yet");
+  await list({ kept: [kept(true)] }, "open");
+  assert.equal(s.view.live.isRemovedButOpen, true);
+  // Closing it changes the mark of what is open, which asks for one List.
+  await opened("closed");
+  assert.equal(s.view.live.isRemovedButOpen, true, "until the next List answers");
+  await list({ kept: [kept(false)] }, "closed");
+  assert.equal(s.view.live.isRemovedButOpen, false);
+  // What is open cannot be told: nothing is claimed.
+  await act(() => s.view.live.store.reload());
+  await s.answer(appsService.list, { apps: [], sources: [publisher], image_apps: "known", kept_apps: "known",
+    sources_mark: "v1", open_mark_missing: "not-known", kept: [kept(false)] });
+  assert.equal(s.view.live.isRemovedButOpen, false);
+  assert.equal(s.all(appsService.look).length, 0);
+});

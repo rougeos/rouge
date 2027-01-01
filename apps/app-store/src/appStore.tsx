@@ -455,7 +455,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                         <Button variant="primary" onPress={() => request(available, "start")}><Tr>Update All</Tr></Button>
                       )}
                     </Header>
-                    {live && section === "updates" && <JobNotice controller={live.updates} />}
+                    {live && section === "updates" && <JobNotice controller={live.updates} isStillOpen={false} />}
                     {live && isCatalog && live.hasMissing && <Subhead role="status"><Tr>Some app sources are unavailable.</Tr></Subhead>}
                     {live && section === "library" && live.store.inventory?.imageApps !== "known" &&
                       <Subhead role="status"><Tr>Some system apps may be missing.</Tr></Subhead>}
