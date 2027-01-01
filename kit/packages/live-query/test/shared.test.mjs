@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -162,6 +162,8 @@ test("each of two processes follows the other's change, and no file is mapped", 
   }
   took.sort((a, b) => a - b);
   t.diagnostic(`a change was seen by the other process after ${took[10].toFixed(1)} ms at the median of 20, ${took[19].toFixed(1)} ms at most`);
+  // A few milliseconds as a rule. A file that cannot be watched is looked at once a second instead.
+  assert.ok(took[10] < 200, `${took[10]} ms`);
   assert.ok(!existsSync(`${file}-shm`) && !existsSync(`${file}-wal`), "no log and no index of one");
 });
 
@@ -262,7 +264,8 @@ test("a look at another's change while it commits neither waits nor ends anythin
     longest = Math.max(longest, performance.now() - last);
     last = performance.now();
   }, 5);
-  await sleep(1500);
+  // Longer than all the checks of the write, the last 4 s after it.
+  await sleep(4500);
   clearInterval(beat);
   committing.exec("COMMIT");
   t.diagnostic(`the longest the thread stood still while it was shut out: ${Math.round(longest)} ms`);
@@ -320,11 +323,8 @@ for (const [what, damage] of [
       const db = new DatabaseSync(file);
       db.exec("CREATE TABLE setting (name TEXT PRIMARY KEY, value); INSERT INTO setting VALUES ('a', zeroblob(20000))");
       db.close();
-      writeFileSync(file, Buffer.alloc(statSync(file).size - 4096, 0x5a), { flag: "a" });
-      const bytes = Buffer.alloc(statSync(file).size, 0x5a);
-      const whole = new Uint8Array(bytes);
-      whole.set(process.getBuiltinModule("node:fs").readFileSync(file).subarray(0, 4096));
-      writeFileSync(file, whole);
+      // All but the first page, which holds the header and the list of tables.
+      writeFileSync(file, readFileSync(file).fill(0x5a, 4096));
     },
   ],
 ]) {

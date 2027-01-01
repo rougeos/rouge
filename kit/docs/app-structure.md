@@ -549,12 +549,47 @@ write throws "database or disk is full", which the app shows as it shows any wri
 
 - **Another process is refused** with "database is locked". A new start of the app waits up to five
   seconds for the last one, which may still be ending. A database that another process has to open says so:
-  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be.
+  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be. For
+  a few values that two processes write, use the small shared database below, which has not.
 - **Nothing else in the app may open the file**, not even to read or copy it. As such a reader closes the
   file, the system takes away the lock that keeps other processes out, without a word, and two writers can
   then lose each other's rows. `VACUUM INTO 'path'` writes a copy through the connection that is open.
 - A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
   the copy, as `apps/files/test/reopen.py` does.
+
+### A small database that two processes share
+
+For a few values that a second process of the app writes while the app is open: the app's settings,
+which the process of its page in Settings changes (specs/18-settings.md). Both open it the same way, and
+follow it:
+
+```ts
+const path = `${appFolders().data}/settings.sqlite`;
+const opened = await LiveDb.open(path, {
+  isSmallShared: true,
+  steps: [{ change: schema => schema.exec("CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value)") }],
+});
+if (opened instanceof LiveDb) {
+  opened.watchExternal(path);
+} // else the disk is full and there is no file yet: the defaults, and the next start tries again.
+```
+
+It keeps SQLite's rollback journal, which maps no file, so a full disk is an error of the one write and
+the old value stays. The price is that a reading and a commit shut each other out:
+
+- **Only for something tiny that is written seldom.** Never the app's main database, and never window
+  places or drafts: those are written often, by one process (`open`, `openState`). A database that keeps
+  a write-ahead log is refused.
+- **Every process opens it this way**, each time.
+- **A write waits up to a second** for the other's, with the thread that writes standing still (the app
+  goes on scrolling, and draws nothing new from its JavaScript). Past that it throws "database is
+  locked": show it as any write that failed. Keep transactions short.
+- **The steps only add** (a locking one is refused): an older and a newer version of the app may both
+  have it open. A value that a version does not know is left alone, and one that is missing is the
+  default.
+- A change of the other's is seen within a few milliseconds; one that follows another within a quarter
+  of a second may take as long.
+- A power cut loses the last change at most. A damaged file is emptied.
 
 ## A database that a newer version made
 

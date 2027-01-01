@@ -30,12 +30,17 @@ async function holder(bundle) {
   const said = (error) => ({ isFull: isDiskFull(error), error: `${error.errcode ?? error.errno}: ${error.message}` });
   const does = {
     async open({ path }) {
-      const steps = [{ change: (schema) => schema.exec("CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT)") }];
+      const table = "CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT)";
       try {
-        const opened = await LiveDb.open(path, FAULT === "wal" ? { isShared: true, steps } : { isSmallShared: true, steps });
-        if (!(opened instanceof LiveDb)) return { reason: opened.reason };
-        db = opened;
-        if (FAULT !== "wal") db.raw.exec(`PRAGMA journal_mode = ${JOURNAL}`);
+        if (FAULT === "wal") {
+          db = await LiveDb.open(path, { isShared: true });
+          db.raw.exec(table);
+        } else {
+          const opened = await LiveDb.open(path, { isSmallShared: true, steps: [{ change: (schema) => schema.exec(table) }] });
+          if (!(opened instanceof LiveDb)) return { reason: opened.reason };
+          db = opened;
+          db.raw.exec(`PRAGMA journal_mode = ${JOURNAL}`);
+        }
         db.watchExternal(path);
         entry = db.entry("SELECT name, value FROM setting ORDER BY name", [], ["setting"]);
         db.subscribe(entry, () => {});
@@ -124,7 +129,7 @@ function start(bundle) {
       const answer = await Promise.race([answers.next(), new Promise((resolve) => (timer = setTimeout(resolve, 60_000)))]);
       clearTimeout(timer);
       if (!answer) return { died: `hung in ${step}` };
-      if (answer.done) return { died: `${await ended} at ${step}: ${errors.slice(0, 200)}` };
+      if (answer.done) return { died: `${await ended} at ${step}: ${errors.split("\n").filter((line) => /Error|error/.test(line)).join(" ").slice(0, 200)}` };
       return JSON.parse(answer.value);
     },
     isAlive: () => child.exitCode === null && child.signalCode === null,
