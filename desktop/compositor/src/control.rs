@@ -494,7 +494,8 @@ enum Request {
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
     TestUnits { entries: std::path::PathBuf, group: Option<String>, starts: Option<std::path::PathBuf> },
-    Close { id: u64 },
+    /// As the person's close of the window; with `quit`, as the close that a quit of its app sends it.
+    Close { id: u64, #[serde(default)] quit: bool },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
     /// each frame (blur.rs), as when all behind them moves; `watched`: each
@@ -1881,7 +1882,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such window"}),
             }
         }
-        Request::Close { id } => {
+        Request::Close { id, quit: _ } => {
             let w = state.windows().find(|w| crate::state::win_id(w) == id).cloned();
             match w {
                 Some(w) => {
