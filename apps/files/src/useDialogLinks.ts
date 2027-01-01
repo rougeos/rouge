@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { linkedFolders } from "@rouge-kit/fs";
+import { useLocale } from "@rouge-kit/intl";
 import { controller } from "@rouge-kit/react";
 import { hasNavigationSelection, isFolderChoice, type dialogRequest, type DialogState } from "./dialogRequest.ts";
 import type { FolderCache } from "./folderCache.ts";
@@ -34,7 +35,9 @@ export const useDialogLinks = controller(function useDialogLinks(
 ): DialogLinksController {
   const { path, snapshot, visible, selected } = shown;
   const { search, go } = navigation;
-  const rows = useMemo(() => folderRows(visible, shown.direction, search), [visible, shown.direction, search]);
+  // The names are in the order of the app's language, which can change.
+  const { language } = useLocale();
+  const rows = useMemo(() => folderRows(visible, shown.direction, search), [visible, shown.direction, search, language]);
   const openChoice = useMemo(() => {
     if (search && selected.some(key => !rows.byName.has(key))) return;
     return request.openChoice(shown);
