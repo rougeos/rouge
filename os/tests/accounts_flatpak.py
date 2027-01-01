@@ -1290,7 +1290,12 @@ def part_fp():
     di = r.get("dirs", {})
     given, not_given = kv_lines(di.get("given", "")), kv_lines(di.get("not_given", ""))
     said = lambda d, k: d.get(k, [""])[0]
-    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/files/Downloads")
+    single = di.get("single", {})
+    folders = kv_lines(single.get("told", ""))
+    single_ok = (said(folders, "videos").endswith("/files/Videos") and said(folders, "save_videos") == "yes"
+                 and said(folders, "music").endswith("/files/Music") and said(folders, "save_music") == "no"
+                 and [l.split("/files/")[-1] for l in single.get("files", "").splitlines()] == ["Videos/fg-video"])
+    dirs_ok = (single_ok and said(given, "told") == "yes" and said(given, "download").endswith("/files/Downloads")
                and said(given, "save") == "yes" and said(given, "wrote") == "no"
                and "saved" in di.get("file", "").splitlines()
                and di.get("before") and di.get("before") == di.get("after")
@@ -1299,7 +1304,9 @@ def part_fp():
            "a test app reads user-dirs.dirs at its own XDG_CONFIG_HOME, takes XDG_DOWNLOAD_DIR from it, saves a file "
            "there and ends: the file is in the person's Downloads; the app cannot write what it was told, and the "
            "person's own user-dirs.dirs is unchanged; an app started without ~/files is told nothing (our Flatpak's "
-           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
+           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends). "
+           "An app that is given Videos and not Music is told both at their own places, saves into Videos and cannot "
+           "save into Music (patch 0026; without it both are the empty ~/files and nothing is saved)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
     # F29: an app's own Home (patch 0016, D448).
