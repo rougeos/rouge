@@ -11,18 +11,18 @@ const app = (words) => ({ folderAnswers: Object.entries(words).map(([word, state
 const given = (...folders) => ({ kind: "given", folders: folders.map(([name, level]) => ({ name, level })) });
 const ALL = { kind: "given", folders: undefined };
 
-test("files is all folders, whatever else is said; ro:user is all, only seen", () => {
+test("files is all folders, whatever else is said; ro:files is all, only seen", () => {
   assert.deepEqual(grantedFolders(app({ files: "yes", "folder:rw:xdg-download": "no", "folder:xx:y": "yes" })), ALL);
-  assert.deepEqual(grantedFolders(app({ files: "no", "folder:ro:user": "yes" })), given(["user", "read"]));
+  assert.deepEqual(grantedFolders(app({ files: "no", "folder:ro:files": "yes" })), given(["files", "read"]));
 });
 
 test("the folders said yes to, in the service's order, none inside another that covers it", () => {
   assert.deepEqual(grantedFolders(app({
-    files: "no", "folder:rw:~/user/Games": "yes", "folder:ro:xdg-pictures": "yes", "folder:rw:~/user/Projects": "yes",
+    files: "no", "folder:rw:~/files/Games": "yes", "folder:ro:xdg-pictures": "yes", "folder:rw:~/files/Projects": "yes",
     "folder:rw:xdg-download": "yes", "folder:ro:xdg-download": "yes", "folder:rw:xdg-download/a": "yes",
     "folder:ro:xdg-documents": "yes", "folder:rw:xdg-documents/Zoom": "yes", "folder:rw:xdg-music": "no",
-  })), given(["xdg-documents", "read"], ["xdg-download", "write"], ["~/user/Projects", "write"], ["xdg-pictures", "read"],
-    ["xdg-documents/Zoom", "write"], ["~/user/Games", "write"]));
+  })), given(["xdg-documents", "read"], ["xdg-download", "write"], ["~/files/Projects", "write"], ["xdg-pictures", "read"],
+    ["xdg-documents/Zoom", "write"], ["~/files/Games", "write"]));
 });
 
 test("a name is all after the second colon", () => {
@@ -109,7 +109,7 @@ test("what the build gets: the folder words' yeses cut to what it asks, in place
   assert.deepEqual(foldersBuildGets(said("folder:rw:xdg-documents/Zoom"), build(asks(["xdg-documents", "write"]))), gets(["xdg-documents/Zoom", "write"]));
   assert.deepEqual(foldersBuildGets(said("folder:ro:xdg-documents"), build(asks(["xdg-documents/Zoom", "write"]))), gets(["xdg-documents/Zoom", "read"]));
   assert.deepEqual(foldersBuildGets(said("folder:rw:xdg-download"), build(asks(["xdg-download", "read"]))), gets(["xdg-download", "read"]));
-  assert.deepEqual(foldersBuildGets(said("folder:ro:user"), build(asks(["xdg-music", "write"]))), gets(["xdg-music", "read"]));
+  assert.deepEqual(foldersBuildGets(said("folder:ro:files"), build(asks(["xdg-music", "write"]))), gets(["xdg-music", "read"]));
   // All asked: what was said.
   const all = app({ files: "yes" });
   assert.deepEqual(foldersBuildGets(said("folder:rw:xdg-music"), build(undefined)), gets(["xdg-music", "write"]));

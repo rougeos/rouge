@@ -8,7 +8,7 @@ import type { AnswersService, AppAnswers, FolderWordName } from "./answersServic
 import type { InstalledAccess } from "./appsService.ts";
 
 export interface GrantedFolder {
-  /** As Flatpak writes it, a folder of the person's own as `~/user/…`, `user` for all. */
+  /** As Flatpak writes it, a folder of the person's own as `~/files/…`, `files` for all. */
   readonly name: string;
   readonly level: "read" | "write";
 }
@@ -30,7 +30,7 @@ const LEVELS = { rw: "write", ro: "read" } as const;
  *  Save does not name when there would be more. */
 const FOLDER_WORDS_MAX = 24;
 /** The service's order. What is not here comes after, by name. */
-const ORDER = ["user", "Documents", "Downloads", "Projects", "Pictures", "Music", "Videos", "Desktop"];
+const ORDER = ["files", "Documents", "Downloads", "Projects", "Pictures", "Music", "Videos", "Desktop"];
 const FLATPAK: Readonly<Record<string, string>> = {
   "xdg-documents": "Documents", "xdg-download": "Downloads", "xdg-pictures": "Pictures", "xdg-music": "Music",
   "xdg-videos": "Videos", "xdg-desktop": "Desktop",
@@ -42,7 +42,7 @@ function folderOf(word: string): GrantedFolder | undefined {
 }
 
 function placeOf(name: string): number {
-  const at = ORDER.indexOf(FLATPAK[name] ?? (name === "user" ? name : name.replace(/^~\/user\//, "")));
+  const at = ORDER.indexOf(FLATPAK[name] ?? (name === "files" ? name : name.replace(/^~\/files\//, "")));
   return at < 0 ? ORDER.length : at;
 }
 
@@ -50,7 +50,7 @@ function placeOf(name: string): number {
 function listed(folders: readonly GrantedFolder[]): readonly GrantedFolder[] {
   const isCovered = ({ name, level }: GrantedFolder) => folders.some(other =>
     (other.name === name ? level === "read" && other.level === "write"
-      : (other.name === "user" || name.startsWith(`${other.name}/`)) && (level === "read" || other.level === "write")));
+      : (other.name === "files" || name.startsWith(`${other.name}/`)) && (level === "read" || other.level === "write")));
   return folders
     .filter((folder, at) => !isCovered(folder) && folders.findIndex(one => one.name === folder.name && one.level === folder.level) === at)
     .sort((a, b) => placeOf(a.name) - placeOf(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -90,7 +90,7 @@ export type BuildFolders =
   | { readonly kind: "given"; readonly gets: readonly GrantedFolder[] | undefined }
   | { readonly kind: "notKnown" };
 
-const isWithin = (inner: string, outer: string): boolean => outer === "user" || inner === outer || inner.startsWith(`${outer}/`);
+const isWithin = (inner: string, outer: string): boolean => outer === "files" || inner === outer || inner.startsWith(`${outer}/`);
 
 /** The one rule of what the folder words give a build: cut to what the build asks, in place and in
  *  level. Where one lies in the other it gets the inner one, and changes it only if both say so. */
