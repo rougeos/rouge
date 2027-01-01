@@ -776,6 +776,8 @@ test("the readers and the interface file name the same fields, words and errors"
   // one of their first drafts not the later ones. Once it has one, it is held to it.
   const isOlder = !methods.List.answer.fields.kept;
   const later = [
+    // The folders of `files` (T2882), until the interface file has them.
+    ...["Look", "Access"].filter((method) => !methods[method].answer.fields.folders).map((method) => `${method}.folders`),
     ...(isOlder ? ["List.apps.has_data", "List.kept", "List.kept_left_out"] : []),
     ...(methods.List.answer.fields.kept_apps ? [] : ["List.kept_apps"]),
     ...(types.Kept?.fields.running ? [] : ["List.kept.running", "Read.kept.running"]),
@@ -835,7 +837,9 @@ test("the readers and the interface file name the same fields, words and errors"
   }
   // What only a NoFramework failure has.
   appsService.watch.read(make(methods.Watch.answer, "Watch", { words: { "Watch.jobs.step": "failed", "Watch.jobs.error": "NoFramework" } }));
-  assert.deepEqual([...declared].filter((f) => !read.has(f)), [], "fields of the file that are not read");
+  // `Look` has the folder's type of `Access`, but never says which folders the person has.
+  const unsaid = ["Look.folders.missing"];
+  assert.deepEqual([...declared].filter((f) => !read.has(f)), unsaid, "fields of the file that are not read");
   assert.deepEqual([...read].filter((f) => !declared.has(f) && !later.includes(f)), [], "fields read that the file does not have");
   for (const [name, parameters] of [
     ["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["About", ["id"]], ["Refresh", ["source"]], ["Watch", []],

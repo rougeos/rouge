@@ -27,10 +27,22 @@ export interface AnswerWord {
   readonly mayAsk: boolean;
 }
 
+/** The word `files`, or a folder's: `folder:rw:NAME`, `folder:ro:NAME`. */
+export type FolderWordName = "files" | `folder:${string}`;
+
+/** One of those words as it was said. `not-known` is a state that this file does not know. */
+export interface FolderAnswer {
+  readonly word: FolderWordName;
+  readonly state: AnswerState | "not-known";
+}
+
 export interface AppAnswers {
   readonly id: string;
   /** The service's words that this file knows, with a state it knows; the others are left out. */
   readonly words: readonly AnswerWord[];
+  /** What was said of the person's folders; left out where the service says no word of them. Read it
+   *  with `grantedFolders` (folderAnswers.ts). */
+  readonly folderAnswers?: readonly FolderAnswer[];
 }
 
 export type AnswersRead =
@@ -64,7 +76,7 @@ export interface AnswersService {
    *  it the app cannot ask by itself. */
   readonly save: (
     app: string,
-    answers: readonly { readonly word: AnswerWordName; readonly yes: boolean }[],
+    answers: readonly { readonly word: AnswerWordName | FolderWordName; readonly yes: boolean }[],
     options: { readonly revision: number; readonly signal?: AbortSignal },
   ) => Promise<AnswersSave>;
 }
@@ -163,11 +175,16 @@ function once(names: readonly string[]): void {
   if (new Set(names).size !== names.length) throw new Error("said twice");
 }
 
+const isFolderWord = (word: string): boolean => word === "files" || word.startsWith("folder:");
+
 function readApp(item: unknown): AppAnswers {
   const o = fieldsOf(item);
   const known = listOf(o.words, fieldsOf).filter((w) => oneOf(w.word, WORDS) !== "not-known");
-  once(known.map((w) => textOf(w.word)));
+  const folders = listOf(o.words, fieldsOf).filter((w) => isFolderWord(textOf(w.word)));
+  once([...known, ...folders].map((w) => textOf(w.word)));
+  const folderAnswers = folders.map((w): FolderAnswer => ({ word: w.word as FolderWordName, state: oneOf(w.state, STATES) }));
   return {
+    ...(folderAnswers.length > 0 ? { folderAnswers } : {}),
     id: textOf(o.id),
     words: known.flatMap((w) => {
       const state = oneOf(w.state, STATES);

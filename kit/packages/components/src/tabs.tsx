@@ -36,7 +36,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { plus, x, type Icon as IconData } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
-import { native, notifyOnNextCommit, useIsMotionReduced, useViewSize, type HostNode } from "@rouge-kit/react";
+import { native, notifyOnNextCommit, useIsMotionReduced, useViewSize, type HostNode, type PressEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon, IconContext } from "./icon.tsx";
 import { IconButton } from "./iconButton.tsx";
@@ -131,6 +131,10 @@ const ICON_STROKE = 1.75;
 // Props.
 //
 
+/** What chose a tab: `"arrow"`, an arrow key, Home or End moving along the row; `"press"`, the
+ *  pointer, Return, Space or assistive technology. */
+export type TabChoice = "arrow" | "press";
+
 export interface TabsProps {
   /** The tab list's accessible name. */
   readonly label: Text;
@@ -141,7 +145,9 @@ export interface TabsProps {
   /** A lone tab is not drawn; the New button stays. */
   readonly isHiddenWhenAlone?: boolean;
   readonly testID?: string;
-  readonly onSelect: (id: string) => void;
+  /** `by`: what chose it. An app that puts the keyboard into a tab's content does so for a
+   *  `"press"` only, or the arrows leave the row after one step. */
+  readonly onSelect: (id: string, by: TabChoice) => void;
   /** Without it no tab can be closed. `next` is the tab to select if the closed one was the
    *  selected one: the one after it, or else the one before. */
   readonly onClose?: (id: string, next: string | undefined) => void;
@@ -712,7 +718,8 @@ export const Tabs: FC<TabsProps> = props => {
                       $press={id !== selected}
                       style={{ radius: metrics.radius }}
                       testID={testID && `${testID}-${id}`}
-                      onPress={item.isGone ? undefined : () => onSelect(id)}
+                      // The element calls it with its PressEvent, which Pressable's type leaves out.
+                      onPress={item.isGone ? undefined : (event?: PressEvent) => onSelect(id, event?.isByArrow ? "arrow" : "press")}
                       onKeyDown={() => {
                         asked.current = id;
                         close(id);
