@@ -78,7 +78,10 @@ function words(row: NoticeRow, appName: string): Pick<NoticeView, "title" | "bod
     case "changesLost":
       return { title: t`Recent changes may be missing`, body: t`The computer lost power before everything was saved. Check your latest work.` };
     case "spaceLow":
-      return { title: t`Disk space is low`, body: t`${size} ${unit} is left. Delete files you no longer need.` };
+      // What follows from little space, as far as it is true of the image. From the image with swap
+      // files (T2785, D583) on, one more sentence belongs here: fewer apps can stay open, and Rouge
+      // asks sooner to quit one.
+      return { title: t`Disk space is low`, body: t`${size} ${unit} is left. Once it is used up, apps may not be able to save your work.` };
     case "spaceOut":
       return { title: t`The disk is almost full`, body: t`${size} ${unit} is left. Apps may not be able to save your work.` };
     case "appsLeft": {
