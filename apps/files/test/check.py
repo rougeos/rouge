@@ -1342,6 +1342,13 @@ def main():
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
         return
+    # So has the Trash view (T2885): `check.py trash`.
+    if sys.argv[1:] == ["trash"]:
+        for prefix, scene in (("files-trash-", trash_view), ("files-trash-many-", trash_many),
+                              ("files-trash-removal-", trash_removed)):
+            with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
+                scene(Path(root).resolve(), bundle)
+        return
     with tempfile.TemporaryDirectory(dir=output, prefix="files-home-") as root:
         account = Path(root).resolve()
         home = account / "files"
@@ -1376,12 +1383,6 @@ def main():
     show_item(bundle)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-back-") as root:
         trash_back(Path(root).resolve(), bundle)
-    with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-") as root:
-        trash_view(Path(root).resolve(), bundle)
-    with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-many-") as root:
-        trash_many(Path(root).resolve(), bundle)
-    with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-removal-") as root:
-        trash_removed(Path(root).resolve(), bundle)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-disks-") as root:
         disk_scenes(Path(root).resolve())
 
