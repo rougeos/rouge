@@ -193,7 +193,7 @@ pictures)
 # Files and Settings behaviour parts, and a copy of the repository installed clean with every canvas entry drawn.
 apps-screens)
   setup
-  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,software-window,app-menus,setup-walk" || failed=1
+  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,software-window,task-manager,app-menus,setup-walk" || failed=1
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)
