@@ -88,7 +88,17 @@ def main():
             browse(app, root, 4)
             press(app, "Down")
             press(app, "Down")
-            press(app, "Return")
+            before = (focused(app), (find(app.tree(), "file-dialog-name") or {}).get("value"))
+            key("Return")
+            for n in range(6):
+                time.sleep(2)
+                try:
+                    app.inspect.idle(2)
+                    print("probe idle", n, "at rest", flush=True)
+                    break
+                except Exception as e:
+                    print("probe idle", n, e, before, focused(app), (find(app.tree(), "file-dialog-name") or {}).get("value"),
+                          events(root)[-2:], open(app.err_path, errors="replace").read()[-900:].replace("\n", " / "), flush=True)
             field = find(app.tree(), "file-dialog-name") or {}
             check("files.save-return.picked-file-gives-its-name",
                   field.get("value") == "other.txt" and len(chosen(root)) == 2 and len([e for e in events(root) if "result" in e]) == 4,
