@@ -12,7 +12,7 @@ sys.path.insert(0, str(KIT / "packages/components/test"))
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
-from kitapp import App, find  # noqa: E402
+from kitapp import App, find, pointer, window_rect  # noqa: E402
 
 SEARCH = "software-search"
 
@@ -35,6 +35,20 @@ def page(app):
 def searching(app):
     app.inspect.idle(3)
     return "focused" in ((find(app.tree(), SEARCH) or {}).get("states") or [])
+
+
+def focused(app):
+    app.inspect.idle(3)
+    return [(n.get("id"), n.get("role"), n.get("label")) for n in nodes(app.tree()) if "focused" in (n.get("states") or [])]
+
+
+def click_page(app):
+    """A press in an empty corner of the page: it takes the keyboard out of the sidebar."""
+    box = next(n["bounds"] for n in nodes(app.tree()) if n.get("role") == "main" and n.get("bounds"))
+    window = window_rect(app.p.pid)
+    pointer("move", int(window["x"] + box[0] + box[2] - 8), int(window["y"] + box[1] + box[3] - 8))
+    pointer("click")
+    app.inspect.idle(3)
 
 
 def start(n):
@@ -60,9 +74,10 @@ def keys(app):
     check("software.keys.back", wait_for(lambda: page(app) == first), page(app))
     check("software.keys.library-again", library(app), page(app))
     # Out of the sidebar, which takes an arrow whatever Alt says (the kit's claims_key).
-    key("Tab")
+    click_page(app)
+    print("NOTE software.keys.back-alternate: the keyboard is on", focused(app), flush=True)
     key("alt+Left")
-    check("software.keys.back-alternate", wait_for(lambda: page(app) == first), page(app))
+    check("software.keys.back-alternate", wait_for(lambda: page(app) == first), (page(app), focused(app)))
 
     before = page(app)
     key("ctrl+f")

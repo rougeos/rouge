@@ -33,7 +33,9 @@ async function open(t, market = {}) {
   await act(() => {
     screen = create(createElement(Fakes, { fakes }, createElement(AppStore, {
       testID: "software", isAppWindow: true, defaultSection: "library",
-    })), { createNodeMock: element => ({ element }) });
+      // Only the box around the search field is there to be given the keyboard: nothing else of a
+      // test's renderer is a node of a window.
+    })), { createNodeMock: element => element.props.children?.props?.testID === "software-search" ? { element } : null });
   });
   t.after(() => act(() => screen.unmount()));
   const registry = screen.root.findByType(CommandWindow).props.registry;
@@ -59,7 +61,7 @@ test("the bar has Software's menus", async t => {
   assert.deepEqual(registry.resolveMenuBar().map(m => [String(m.title), m.items.filter(i => i.kind !== "separator").map(i => `${i.title} ${i.shortcut ?? ""}`.trim())]), [
     ["Software", ["Quit Mod+Q"]],
     ["File", ["Close Window Mod+W"]],
-    ["Edit", ["Undo Mod+Z", "Redo Mod+Shift+Z", "Cut Mod+X", "Copy Mod+C", "Paste Mod+V", "Select All Mod+A", "Find Mod+F"]],
+    ["Edit", ["Undo Mod+Z", "Redo Shift+Mod+Z", "Cut Mod+X", "Copy Mod+C", "Paste Mod+V", "Select All Mod+A", "Find Mod+F"]],
     ["Go", ["Back Mod+["]],
   ]);
 });
@@ -79,13 +81,18 @@ for (const isInUse of [false, true]) {
     await field(isInUse);
     assert.equal(await key("["), true);
     assert.equal(isProduct(), false);
+    // The Library was itself a step from Discover.
+    assert.equal(await key("["), true);
     assert.equal(await key("["), false, "nothing to go back to");
   });
 }
 
 test("a command that cannot run is off in the menu, and the field's edits are the field's", async t => {
-  const { ran, states, field, openProduct, registry } = await open(t);
+  const { ran, key, states, field, openProduct, registry } = await open(t);
   assert.deepEqual(states("Edit"), { Undo: false, Redo: false, Cut: false, Copy: false, Paste: false, "Select All": false, Find: true });
+  // Back to Discover, where the window begins: nothing is left to go back to.
+  assert.deepEqual(states("Go"), { Back: true });
+  await key("[");
   assert.deepEqual(states("Go"), { Back: false });
   await openProduct();
   assert.deepEqual(states("Go"), { Back: true });
