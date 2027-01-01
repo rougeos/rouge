@@ -1022,13 +1022,17 @@ def comes_forward(work, side):
         s.rest("a", "b")
         wrong = []
         for n in range(12):
-            ids = ["b", "a"] if n % 2 else ["a", "b"]
-            s.cmd("bring", ids=ids)
-            came = wait_for(lambda: is_at(ids[-1]), 3, 0.01)
+            front, behind = ("a", "b") if n % 4 < 2 else ("b", "a")
+            s.focus(front)
+            wait_for(lambda: is_at(front), 3, 0.01)
             time.sleep(QUIET_S)
-            want = ([ids[-1]], {ids[0]: "blur", ids[-1]: "focus"})
-            if not came or told(ids) != want:
-                wrong.append({"round": n, "asked": ids, "told": told(ids), "state": state()})
+            # Both in one go: the one behind has the keyboard for a moment.
+            s.cmd("bring", ids=[behind, front])
+            came = wait_for(lambda: is_at(front), 3, 0.01)
+            time.sleep(QUIET_S)
+            want = ([front], {behind: "blur", front: "focus"})
+            if not came or told([behind, front]) != want:
+                wrong.append({"round": n, "front": front, "told": told([behind, front]), "state": state()})
         judge(f"{at}.bring.told", not wrong, wrong[:3], s)
 
         # The keyboard goes back and forth with nothing pressed in either window: each field takes
@@ -1039,7 +1043,7 @@ def comes_forward(work, side):
             wait_for(lambda: is_at(id), 3, 0.01)
             s.click(id, "field")
             wait_for(lambda: "focused" in (find(s.tree(id), "field") or {}).get("states", []), 3, 0.02)
-        before = {i: s.said(i, "field") or "" for i in "ab"}
+        before = {i: s.said(i, "field") for i in "ab"}
         heard = []
         for id in "abab":
             s.focus(id)
@@ -1048,7 +1052,8 @@ def comes_forward(work, side):
             time.sleep(QUIET_S)
             heard.append(told("ab")[0] == [id])
         typed = {i: s.said(i, "field") or "" for i in "ab"}
-        judge(f"{at}.bring.typed", all(heard) and typed == {i: before[i] + "kk" for i in "ab"}, {"before": before, "after": typed, "told": heard}, s)
+        nodes = {i: {k: v for k, v in (find(s.tree(i), "field") or {}).items() if k in ("value", "label", "states", "bounds")} for i in "ab"}
+        judge(f"{at}.bring.typed", all(heard) and typed == {i: "kk" for i in "ab"}, {"before": before, "after": typed, "told": heard, "fields": nodes, "windows": s.windows()}, s)
         s.set("a", "b")
         s.cmd("bring", ids=["b", "a"])
         wait_for(lambda: is_at("a"), 3, 0.02)
