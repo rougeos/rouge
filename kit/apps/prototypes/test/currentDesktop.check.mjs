@@ -154,6 +154,15 @@ try {
     await picture("control-center");
     return isShown("control-center-wifi");
   });
+  await check("column.escape", async () => {
+    await call(sock, { op: "input", type: "key", name: "Escape" });
+    await settle();
+    const isClosed = !(await node("control-center-wifi"));
+    if (isClosed) {
+      await click("menu-bar-clock");
+    }
+    return isClosed;
+  });
   await check("column.close", async () => { await click("column-away"); return !(await node("control-center-wifi")); });
 
   await check("menu.open-close", async () => {
@@ -176,6 +185,9 @@ try {
     await click(n.id);
     await picture(`press-${what}`);
     await escape();
+    if (await node("column-away")) {
+      await click("column-away");
+    }
     return isWhole();
   });
   const bar = all(await node("menu-bar")).filter((n) => n.id && ["button", "menuitem"].includes(n.role));
