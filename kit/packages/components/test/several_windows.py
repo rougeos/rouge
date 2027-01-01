@@ -75,7 +75,9 @@ Which window comes forward (ours; `a` and `b`, with another app's window in fron
   keyboard, also where that one is in front and has not heard yet that another was asked (T3057).
   `.bring.order.no-press`: the same with no press since. `.bring.order.three`: three of them, the one in
   front asked for last, and `.three.back`: first. `.bring.front`: asked for alone, the window in front
-  already is left as it is, and no press is spent.
+  already is left as it is, and no press is spent. `.bring.told`: after each of twelve turns about,
+  the app was last told of the window in front, not of the one behind it. `.bring.typed`: the keyboard
+  goes back and forth with nothing pressed, and each field takes what is typed.
 
 An app that ends with its last window (`plain`):
 
@@ -1005,6 +1007,46 @@ def comes_forward(work, side):
         press("a")
         judge_order("bring.order.three", ["b", "c", "a"])
         judge_order("bring.order.three.back-again", ["a", "c", "b"])
+
+        def told(ids):
+            """The window that the app was last told has the keyboard, and what each was told last."""
+            signals = [e for e in s.events("signal") if e["kind"] in ("focus", "blur")]
+            last = [e["id"] for e in signals if e["kind"] == "focus"][-1:]
+            return last, {i: ([e["kind"] for e in signals if e["id"] == i] or ["blur"])[-1] for i in ids}
+
+        # One forward and then the other, over and over: a window's word that it had the keyboard for a
+        # moment in between comes with its next frame, long after, and counts for nothing (T3057).
+        s.set("a", "b")
+        s.rest("a", "b")
+        wrong = []
+        for n in range(12):
+            ids = ["b", "a"] if n % 2 else ["a", "b"]
+            s.cmd("bring", ids=ids)
+            came = wait_for(lambda: is_at(ids[-1]), 3, 0.01)
+            time.sleep(QUIET_S)
+            want = ([ids[-1]], {ids[0]: "blur", ids[-1]: "focus"})
+            if not came or told(ids) != want:
+                wrong.append({"round": n, "asked": ids, "told": told(ids), "state": state()})
+        judge(f"{at}.bring.told", not wrong, wrong[:3], s)
+
+        # The keyboard goes back and forth with nothing pressed in either window: each field takes
+        # what is typed at once, and the app is told of the one that has it.
+        s.cmd("bring", ids=["b", "a"])
+        for id in ("a", "b"):
+            s.focus(id)
+            wait_for(lambda: is_at(id), 3, 0.01)
+            s.click(id, "field")
+            wait_for(lambda: "focused" in (find(s.tree(id), "field") or {}).get("states", []), 3, 0.02)
+        before = {i: s.said(i, "field") or "" for i in "ab"}
+        heard = []
+        for id in "abab":
+            s.focus(id)
+            wait_for(lambda: is_at(id), 3, 0.01)
+            s.side.key("k")
+            time.sleep(QUIET_S)
+            heard.append(told("ab")[0] == [id])
+        typed = {i: s.said(i, "field") or "" for i in "ab"}
+        judge(f"{at}.bring.typed", all(heard) and typed == {i: before[i] + "kk" for i in "ab"}, {"before": before, "after": typed, "told": heard}, s)
         s.set("a", "b")
         s.cmd("bring", ids=["b", "a"])
         wait_for(lambda: is_at("a"), 3, 0.02)
