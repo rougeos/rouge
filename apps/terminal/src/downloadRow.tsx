@@ -1,8 +1,9 @@
 // T2872. An environment's row while the image for its first shell is downloaded, or after that failed.
 import type { FC } from "react";
 import { Button, SectionRow, Spinner } from "@rouge-kit/components";
-import { formatSize, select, t } from "@rouge-kit/intl";
+import { select, t } from "@rouge-kit/intl";
 import { isolated } from "@rouge-kit/system";
+import { downloadedSize } from "./downloadedSize.ts";
 import type { Download } from "./useSessions.ts";
 
 //
@@ -26,12 +27,10 @@ export const DownloadRow: FC<DownloadRowProps> = props => {
   const name = isolated(environment);
   const received = download.state === "fetching" ? download.received : undefined;
   const total = download.state === "fetching" ? download.total : undefined;
-  // Only what the service says. The total is of the parts known so far, so it can grow.
-  const done = received === undefined ? undefined : formatSize(received);
-  const size = total === undefined ? undefined : formatSize(total);
-  const value = done === undefined ? undefined
-    : size === undefined ? t`${done} downloaded` : t`${done} of about ${size}`;
-  const detail = download.state === "fetching" ? t`Downloading…` : t`${select(download.reason, {
+  const isWaitingForNetwork = download.state === "fetching" && download.isWaitingForNetwork;
+  const value = downloadedSize(received, total);
+  const detail = isWaitingForNetwork ? t`Waiting for the network…`
+    : download.state === "fetching" ? t`Downloading…` : t`${select(download.reason, {
     network: "Can’t reach the download server. Check your internet connection.",
     disk: "Your disk is full. Free up some space and try again.",
     interrupted: "The download was interrupted. Try again to finish setup.",
@@ -49,7 +48,7 @@ export const DownloadRow: FC<DownloadRowProps> = props => {
       ) : (
         <Spinner size={20} tone="accent" label={t`Downloading ${name}`}
           value={received !== undefined && total ? Math.min(1, received / total) : undefined}
-          isImmediate testID="terminal-download" />
+          isImmediate isStill={isWaitingForNetwork} testID="terminal-download" />
       )}
     </SectionRow>
   );

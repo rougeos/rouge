@@ -4,8 +4,9 @@ import { refreshCw } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
+import { downloadedSize } from "./downloadedSize.ts";
 import { DownloadRow } from "./downloadRow.tsx";
-import type { Download, SessionsController } from "./useSessions.ts";
+import { FAILURES, type Download, type SessionsController } from "./useSessions.ts";
 
 //
 // Props.
@@ -94,11 +95,25 @@ export const SessionPicker: FC<SessionPickerProps> = props => {
                   canRetry={canCreate} onRetry={() => onStart(environment.id)} />
               );
             }
+            const { setup } = environment;
+            // A download that failed by itself looks as one that a press waited for.
+            if (setup?.kind === "failed") {
+              return (
+                <DownloadRow key={environment.id} environment={environment.name}
+                  download={{ environment: environment.id, state: "failed", reason: FAILURES[setup.reason] }}
+                  canRetry={canCreate} onRetry={() => onStart(environment.id)} />
+              );
+            }
             const isStopped = environment.state === "stopped";
-            const detail = environment.needsDownload ? t`The first shell needs a download.`
+            const isFetching = setup?.kind === "fetching";
+            const detail = setup?.kind === "fetching"
+              ? setup.isWaitingForNetwork ? t`Waiting for the network…` : t`Downloading…`
+              : setup?.kind === "waiting" && setup.isMetered ? t`To save data, waits for another network.`
+              : environment.needsDownload ? t`The first shell needs a download.`
               : isStopped ? t`Stopped` : t`Running`;
             return (
-              <SectionRow key={environment.id} label={isolated(environment.name)} detail={detail}
+              <SectionRow key={environment.id} label={isolated(environment.name)} detail={detail} isStatus={isFetching}
+                value={isFetching ? downloadedSize(setup.received, setup.total) : undefined}
                 testID={`terminal-environment-${environment.id}`}>
                 <Button isDisabled={!canCreate} label={isStopped
                   ? t`Start ${environment.name} and open a shell` : t`New shell in ${environment.name}`}

@@ -18,7 +18,9 @@ import type {
 import { EnvironmentApps } from "./environmentApps.tsx";
 import { EnvironmentColors } from "./environmentColors.tsx";
 import { EnvironmentDialog } from "./environmentDialog.tsx";
+import { EnvironmentDownload } from "./environmentDownload.tsx";
 import { EnvironmentFolders } from "./environmentFolders.tsx";
+import { setupSummary } from "./environmentSetup.ts";
 import { SettingsPage } from "./settingsPage.tsx";
 import { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
 import { useEnvironments } from "./useEnvironments.ts";
@@ -31,9 +33,14 @@ import { useProjectsFolder } from "./useProjectsFolder.ts";
 export interface EnvironmentPageProps {
   readonly environmentsService: Pick<
     DevelopmentEnvironmentsService,
-    "create" | "rename" | "setColor" | "setFolders"
+    "create" | "rename" | "setColor" | "setFolders" | "fetch"
   >;
   readonly linksService: Pick<EnvironmentLinksService, "link" | "unlink">;
+}
+
+interface EnvironmentPageViewProps extends EnvironmentPageProps {
+  /** The environment whose page is shown first. */
+  readonly defaultSelected?: string;
 }
 
 //
@@ -46,8 +53,8 @@ export interface EnvironmentPageProps {
 // Component.
 //
 
-export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
-  const { environmentsService, linksService } = props;
+export const EnvironmentPage: FC<EnvironmentPageViewProps> = (props) => {
+  const { environmentsService, linksService, defaultSelected } = props;
   const {
     environments,
     images,
@@ -63,13 +70,14 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
     setColor,
     clearProblem,
     refresh,
+    download,
   } = useEnvironments(environmentsService);
   const links = useEnvironmentLinks(linksService);
   const projects = useProjectsFolder();
   const [{ selected, editing }, navigate] = useState<{
     readonly selected?: string;
     readonly editing?: { readonly before: DevelopmentEnvironment | undefined };
-  }>({});
+  }>({ selected: defaultSelected });
   const item = environments.find((one) => one.id === selected);
   const environmentName = item && isolated(cleaned(item.name));
   const isBusy = isSaving || !!links.saving;
@@ -130,6 +138,8 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                     ? t`You don’t have permission to change environments.`
                     : problem === "unsupported"
                       ? t`Update the system to make this change.`
+                      : problem === "download"
+                        ? t`The download couldn’t be started. Try again later.`
                       : problem
                         ? t`The change couldn’t be saved. Try again later.`
                         : undefined;
@@ -219,6 +229,13 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                 </SectionRow>
               )}
             </Section>
+            <EnvironmentDownload
+              name={environmentName}
+              setup={item.setup}
+              isDisabled={isBusy}
+              testID={testID}
+              onDownload={() => download(item.id)}
+            />
             <EnvironmentFolders
               key={item.id}
               folders={item.folders}
@@ -284,7 +301,8 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                 <SectionRow
                   key={one.id}
                   label={isolated(cleaned(one.name))}
-                  detail={imageName(one)}
+                  detail={setupSummary(one.setup) ?? imageName(one)}
+                  isWarning={one.setup.kind === "failed"}
                   value={
                     hasCount
                       ? t`${plural(folders, { one: "# folder", other: "# folders" })}, ${plural(apps, { one: "# app", other: "# apps" })}`

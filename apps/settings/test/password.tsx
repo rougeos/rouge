@@ -60,7 +60,7 @@ const permissions = fake(useAppPermissions, () => {
 });
 const answersService = { save: async () => { throw new Error("Unexpected permission write in Settings test"); } };
 const unexpected = async () => { throw new Error("Unexpected environment change in Settings test"); };
-const environmentsService = { create: unexpected, rename: unexpected, setColor: unexpected, setFolders: unexpected };
+const environmentsService = { create: unexpected, rename: unexpected, setColor: unexpected, setFolders: unexpected, fetch: unexpected };
 const linksService = { link: unexpected, unlink: unexpected };
 const sleep = { interface: "com.rougeos.Sleep", socket: { path: join(home, "no-sleep-service") } };
 render(

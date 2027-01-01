@@ -28,7 +28,7 @@ const environments = fake(useEnvironments, () => ({
     id: "tools", name: "Tools", color: "blue", image: "example/full:1", folders: [], state: "stopped",
     sessions: [], ended: [], setup: { kind: "ready" },
   }],
-  create: done, rename: async () => false, setColor: () => {}, setFolders: () => {},
+  create: done, rename: async () => false, setColor: () => {}, setFolders: () => {}, download: () => {},
   refresh: () => {}, clearProblem: () => {},
 }));
 const links = fake(useEnvironmentLinks, () => ({
@@ -47,7 +47,7 @@ render(
       sleep={{ interface: "com.rougeos.Sleep", socket: { path: join(home, "no-sleep-service") } }}
       accounts={accountsAt(join(home, "accounts.json"))} accountsService={accountsService}
       answersService={{ save: unexpected }}
-      environmentsService={{ create: unexpected, rename: unexpected, setColor: unexpected, setFolders: unexpected }}
+      environmentsService={{ create: unexpected, rename: unexpected, setColor: unexpected, setFolders: unexpected, fetch: unexpected }}
       linksService={{ link: unexpected, unlink: unexpected }}
       network={networkAt({ file: join(home, "network.json"), socket: join(home, "network") })}
       bluetooth={bluetoothAt({ file: join(home, "bluetooth.json"), socket: join(home, "bluetooth") })}

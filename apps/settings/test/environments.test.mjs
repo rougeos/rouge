@@ -5,6 +5,8 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+import { startFakeEnvironments } from "@rouge-kit/system/testing";
 import { build } from "esbuild";
 import { act, createElement } from "react";
 
@@ -16,8 +18,12 @@ after(() => rm(dir, { recursive: true, force: true }));
 const bundle = join(dir, "environments.mjs");
 await build({
   stdin: {
-    contents:
-      'export { useEnvironments } from "./useEnvironments.ts"; export { Window, render } from "@rouge-kit/react";',
+    contents: `
+      export { useEnvironments } from "./useEnvironments.ts";
+      export { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
+      export { setupSummary } from "./environmentSetup.ts";
+      export { Window, render } from "@rouge-kit/react";
+      export { environmentsAt } from "@rouge-kit/system/environments";`,
     resolveDir: join(app, "src"),
   },
   outfile: bundle,
@@ -46,7 +52,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { useEnvironments, render, Window } = await import(pathToFileURL(bundle).href);
+const { useEnvironments, useEnvironmentLinks, environmentsAt, render, setupSummary, Window } = await import(pathToFileURL(bundle).href);
 
 const images = [
   { id: "z", image: "example/z:1", name: "Z 1", isDefault: false },
@@ -98,7 +104,7 @@ async function open(t, overrides = {}) {
     },
   };
   const writer = Object.fromEntries(
-    ["create", "rename", "setColor", "setFolders"].map((method) => [
+    ["create", "rename", "setColor", "setFolders", "fetch"].map((method) => [
       method,
       async (...args) => {
         state.writes.push([method, ...args]);
@@ -309,4 +315,199 @@ test("a reply after closing the page cannot navigate it or start a new reading",
   assert.equal(await saved, undefined);
   assert.equal(state.reads, before);
   assert.equal(state.writes.length, 1);
+});
+
+// T2987.
+const failed = { ...tools, setup: { kind: "failed", reason: "noNetwork" } };
+
+test("Retry and Download Anyway ask for the download once a press, and for none that runs or is there", async (t) => {
+  const state = await open(t);
+  for (const setup of [{ kind: "failed", reason: "diskFull" }, { kind: "waiting", isMetered: true }]) {
+    await act(async () => state.list({ ...tools, setup }));
+    state.writes.length = 0;
+    await act(async () => {
+      state.page.download("a");
+      state.page.download("a");
+    });
+    assert.deepEqual(state.writes, [["fetch", "a"]]);
+    assert.equal(state.page.problem, undefined);
+  }
+  state.writes.length = 0;
+  for (const setup of [{ kind: "fetching", received: 1 }, { kind: "ready" }]) {
+    await act(async () => state.list({ ...tools, setup }));
+    await act(async () => state.page.download("a"));
+  }
+  await act(async () => state.page.download("gone"));
+  assert.deepEqual(state.writes, []);
+  assert.equal(state.page.problem, undefined);
+});
+
+test("a lost or refused download is said, never shown as done or asked again by itself", async (t) => {
+  const state = await open(t);
+  await act(async () => state.list(failed));
+  for (const [result, problem] of [
+    [{ kind: "notKnown" }, "notKnown"],
+    [{ kind: "refused", reason: "failed" }, "download"],
+    [{ kind: "refused", reason: "notSent" }, "download"],
+    [{ kind: "refused", reason: "noEnvironment" }, "noEnvironment"],
+  ]) {
+    state.result = result;
+    state.writes.length = 0;
+    const reads = state.reads;
+    await act(async () => state.page.download("a"));
+    assert.equal(state.page.problem, problem);
+    // The list is read again and is what says how it stands.
+    assert.equal(state.reads, reads + 1);
+    assert.deepEqual(state.page.environments, [failed]);
+    await act(async () => sleep(1100));
+    assert.deepEqual(state.writes, [["fetch", "a"]]);
+    await act(async () => state.page.clearProblem());
+  }
+});
+
+test("over Kit's stand-in: no call at rest, and during a download only the lists about once a second", async (t) => {
+  const id = "0123456789ab";
+  const fake = await startFakeEnvironments({ environments: [{ id, name: "Development", setup: { kind: "failed", reason: "noNetwork" } }] });
+  const own = environmentsAt({ file: fake.file, socket: { path: fake.path } });
+  const appNames = { family: "names", name: "apps.names", observe: () => () => {} };
+  const links = {
+    links: own.links, linkableApps: own.linksService.linkableApps, names: appNames,
+    list: async () => ({ kind: "done", value: { apps: [], imageApps: "known" } }),
+    follow: () => ({ mark: () => () => true, stop: () => {} }),
+    readApp: async () => ({ kind: "failed" }),
+  };
+  const source = { environments: own.developmentEnvironments, images: own.developmentEnvironmentsService.images };
+  const page = {};
+  const linkStates = [];
+  function Read() {
+    page.environments = useEnvironments(own.developmentEnvironmentsService, source);
+    linkStates.push(useEnvironmentLinks(own.linksService, links).status);
+    return null;
+  }
+  t.after(async () => {
+    await act(async () => render(null));
+    await fake.stop();
+  });
+  await act(async () => render(createElement(Window, { title: "Test", onClose() {} }, createElement(Read))));
+  const during = async (ms) => {
+    const before = fake.calls.length;
+    await act(async () => sleep(ms));
+    return fake.calls.slice(before);
+  };
+  const until = async (isSo) => {
+    const end = performance.now() + 5000;
+    while (!isSo()) {
+      assert.ok(performance.now() < end, String(isSo));
+      await act(async () => sleep(10));
+    }
+  };
+  await until(() => page.environments.status === "ready" && linkStates.at(-1) === "ready");
+  await act(async () => sleep(300));
+  assert.deepEqual(await during(2500), []);
+
+  await act(async () => page.environments.download(id));
+  await until(() => page.environments.environments[0].setup.kind === "fetching" && !page.environments.isSaving);
+  assert.equal(fake.calls.filter((name) => name === "Fetch").length, 1);
+  await act(async () => sleep(1200));
+  linkStates.length = 0;
+  fake.setSetup(id, { kind: "fetching", received: 5, total: 9 });
+  const calls = await during(3000);
+  t.diagnostic(`calls in 3 s of a download: ${calls.join(" ")}`);
+  assert.deepEqual([...new Set(calls)].sort(), ["Links", "List"]);
+  assert.ok(calls.length >= 6 && calls.length <= 12, String(calls));
+  // The bytes arrive, and the app links are not started over.
+  assert.equal(page.environments.environments[0].setup.received, 5);
+  assert.deepEqual([...new Set(linkStates)], ["ready"]);
+  // Neither does the network going or coming.
+  for (const isWaitingForNetwork of [true, undefined]) {
+    fake.setSetup(id, { kind: "fetching", received: 5, total: 9, isWaitingForNetwork });
+    await until(() => page.environments.environments[0].setup.isWaitingForNetwork === isWaitingForNetwork);
+  }
+  assert.deepEqual([...new Set(linkStates)], ["ready"]);
+
+  fake.setSetup(id, { kind: "ready" });
+  await until(() => page.environments.environments[0].setup.kind === "ready");
+  await act(async () => sleep(1500));
+  assert.deepEqual(await during(2500), []);
+});
+
+test("over Kit's stand-in: a download held on a metered connection is said so, and can be started", async (t) => {
+  const id = "0123456789ab";
+  const fake = await startFakeEnvironments({ environments: [{ id, name: "Development", setup: { kind: "waiting", isMetered: true } }] });
+  const own = environmentsAt({ file: fake.file, socket: { path: fake.path } });
+  const source = { environments: own.developmentEnvironments, images: own.developmentEnvironmentsService.images };
+  const page = {};
+  function Read() {
+    page.environments = useEnvironments(own.developmentEnvironmentsService, source);
+    return null;
+  }
+  t.after(async () => {
+    await act(async () => render(null));
+    await fake.stop();
+  });
+  await act(async () => render(createElement(Window, { title: "Test", onClose() {} }, createElement(Read))));
+  const until = async (isSo) => {
+    const end = performance.now() + 5000;
+    while (!isSo()) {
+      assert.ok(performance.now() < end, String(isSo));
+      await act(async () => sleep(10));
+    }
+  };
+  await until(() => page.environments.status === "ready");
+  const setup = () => page.environments.environments[0].setup;
+  assert.deepEqual(setup(), { kind: "waiting", isMetered: true });
+  assert.equal(String(setupSummary(setup())), "Download on hold");
+  assert.equal(fake.calls.filter((name) => name === "Fetch").length, 0);
+
+  await act(async () => page.environments.download(id));
+  await until(() => setup().kind === "fetching" && !page.environments.isSaving);
+  assert.equal(fake.calls.filter((name) => name === "Fetch").length, 1);
+});
+
+test("over Kit's stand-in: a download that waits for the network is said so, until it goes on or ends", async (t) => {
+  const id = "0123456789ab";
+  const running = (isWaitingForNetwork) => ({ kind: "fetching", received: 96_000_000, total: 320_000_000, isWaitingForNetwork });
+  const fake = await startFakeEnvironments({ environments: [{ id, name: "Development", setup: running() }] });
+  const own = environmentsAt({ file: fake.file, socket: { path: fake.path } });
+  const source = { environments: own.developmentEnvironments, images: own.developmentEnvironmentsService.images };
+  const page = {};
+  function Read() {
+    page.environments = useEnvironments(own.developmentEnvironmentsService, source);
+    return null;
+  }
+  t.after(async () => {
+    await act(async () => render(null));
+    await fake.stop();
+  });
+  await act(async () => render(createElement(Window, { title: "Test", onClose() {} }, createElement(Read))));
+  const until = async (isSo) => {
+    const end = performance.now() + 5000;
+    while (!isSo()) {
+      assert.ok(performance.now() < end, String(isSo));
+      await act(async () => sleep(10));
+    }
+  };
+  await until(() => page.environments.status === "ready");
+  const line = () => String(setupSummary(page.environments.environments[0].setup));
+  for (let time = 0; time < 2; time++) {
+    fake.setSetup(id, running(true));
+    await until(() => /^Waiting for the network… .*96\sMB.* of about .*320\sMB/.test(line()));
+    // Nothing to press: a press asks for nothing.
+    await act(async () => page.environments.download(id));
+    fake.setSetup(id, running());
+    await until(() => /^Downloading… .*96\sMB/.test(line()));
+  }
+  fake.setSetup(id, { kind: "fetching", isWaitingForNetwork: true });
+  await until(() => line() === "Waiting for the network…");
+  fake.setSetup(id, { kind: "failed", reason: "noNetwork" });
+  await until(() => line() === "Download failed");
+  fake.setSetup(id, running(true));
+  await until(() => line().startsWith("Waiting"));
+  fake.setSetup(id, { kind: "ready" });
+  await until(() => page.environments.environments[0].setup.kind === "ready");
+  fake.setSetup(id, running(true));
+  await until(() => line().startsWith("Waiting"));
+  fake.set({ environments: [] });
+  await until(() => page.environments.environments.length === 0);
+  assert.equal(fake.calls.filter((name) => name === "Fetch").length, 0);
 });

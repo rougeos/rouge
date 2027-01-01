@@ -1,6 +1,6 @@
 // addon-features: terminal-engine
 // The only terminal data in these entries is the scripted output below.
-import { useEffect, useRef, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Preview, Row, WindowContent, WindowFrame, useTerminal } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
@@ -9,7 +9,7 @@ import { Shell } from "./shell.tsx";
 import { useShell, type ShellData } from "./useShell.ts";
 import type { WorkspaceSession } from "./layout.ts";
 import { Terminal } from "./terminal.tsx";
-import { useSessions, type Download } from "./useSessions.ts";
+import { useSessions, type Download, type SessionsController } from "./useSessions.ts";
 
 //
 // Constants.
@@ -71,7 +71,7 @@ const SAMPLE: readonly Fake[] = [
   fake(useShell, function useOutput(pair): ShellData {
     const terminal = useTerminal({ onInput: async () => "written", onTitleChange: () => {}, onBell: () => {} });
     useEffect(() => {
-      const project = pair.environment === "rust" ? "tools" : pair.session === "docs" ? "docs" : "site";
+      const project = pair.environment === "development" ? "Projects" : pair.environment === "rust" ? "tools" : pair.session === "docs" ? "docs" : "site";
       const prompt = `\x1b[32m~/${project}\x1b[0m $ `;
       const output = pair.session === "docs" || pair.session === "site"
         ? [prompt + "git status --short", " \x1b[31mM\x1b[0m src/index.ts", "", prompt + "ls",
@@ -102,6 +102,55 @@ const downloading = (download: Download): readonly Fake[] => [
         id: "development", name: "Development", state: "stopped", folders: ["/home/ada/files/Projects"], needsDownload: true,
       }],
       download, isBusy: false, refresh: () => {}, create: () => {}, acknowledge: () => {}, save: () => {},
+    };
+  }),
+];
+
+// T2987. A download that the system started by itself. It moves on a little each second, a press
+// for a shell follows it, and the shell opens when it ends.
+type Setup = NonNullable<SessionsController["environments"][number]["setup"]>;
+
+const TOTAL = 320_000_000;
+
+const early = (start: Setup): readonly Fake[] => [
+  ...SAMPLE,
+  fake(useSessions, function useSampleEarlyDownload(): SessionsController {
+    const [setup, setSetup] = useState(start);
+    const [waiting, setWaiting] = useState<{ readonly done: Parameters<SessionsController["create"]>[1] }>();
+    useEffect(() => {
+      if (setup.kind !== "fetching") {
+        return;
+      }
+      const timer = setTimeout(() => {
+        const received = (setup.received ?? 0) + 8_000_000;
+        setSetup(received >= (setup.total ?? TOTAL) ? { kind: "ready" } : { ...setup, received });
+      }, 1000);
+      return () => clearTimeout(timer);
+    }, [setup]);
+    useEffect(() => {
+      if (waiting && setup.kind === "ready") {
+        setWaiting(undefined);
+        waiting.done({ environment: "development", session: "pane-1" });
+      }
+    }, [waiting, setup]);
+    const isFollowing = !!waiting && setup.kind === "fetching";
+    return {
+      environments: [{
+        id: "development", name: "Development", state: "stopped", folders: ["/home/ada/Projects"],
+        needsDownload: setup.kind !== "ready", setup,
+      }],
+      download: isFollowing
+        ? { environment: "development", state: "fetching", received: setup.received, total: setup.total } : undefined,
+      isBusy: false,
+      refresh: () => {},
+      create: (_, done) => {
+        if (setup.kind === "waiting" || setup.kind === "failed") {
+          setSetup({ kind: "fetching", received: 8_000_000, total: TOTAL });
+        }
+        setWaiting({ done });
+      },
+      acknowledge: () => {},
+      save: () => {},
     };
   }),
 ];
@@ -203,6 +252,38 @@ export const RetryDownload = entry("Retry download", () => (
 export const NoEnvironment = entry("No environment", () => (
   <Preview>
     <Fakes fakes={NONE}>
+      <Terminal />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken" });
+
+export const EarlyDownload = entry("Download already running", () => (
+  <Preview>
+    <Fakes fakes={early({ kind: "fetching", received: 96_000_000, total: TOTAL })}>
+      <Terminal />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken", moving: true });
+
+export const EarlyUnknownSize = entry("Running download of unknown size", () => (
+  <Preview>
+    <Fakes fakes={early({ kind: "fetching", received: 48_000_000 })}>
+      <Terminal />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken", moving: true });
+
+export const EarlyFailure = entry("Failed before a press", () => (
+  <Preview>
+    <Fakes fakes={early({ kind: "failed", reason: "noNetwork" })}>
+      <Terminal />
+    </Fakes>
+  </Preview>
+), { group: "Apps/Terminal", size: [848, 568], padding: 24, background: "sunken" });
+
+export const EarlyHold = entry("On hold before a press", () => (
+  <Preview>
+    <Fakes fakes={early({ kind: "waiting", isMetered: true })}>
       <Terminal />
     </Fakes>
   </Preview>
