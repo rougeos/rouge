@@ -1380,7 +1380,7 @@ fn pointing(picture: &CursorPicture) -> Option<Pointing> {
 }
 
 fn straight_rgba(bgra: &[u8]) -> Vec<u8> {
-    bgra.chunks_exact(4)
+    bgra.as_chunks::<4>().0.iter()
         .flat_map(|p| {
             let a = u32::from(p[3]);
             let straight = |c: u8| (u32::from(c) * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;
@@ -2019,7 +2019,7 @@ mod tests {
                 AROUND.with_borrow_mut(|a| a.push(format!("{}{:?} {} {}", if w.momentum { "glide " } else { "" }, w.phase, w.dx, w.dy)));
                 w.dx != 0.0 || w.dy != 0.0
             });
-            around.child(element(1, "k", &name, [0.0; 4]).size(200.0, 100.0))
+            around.child(element(1, "k", &name, [0.0; 4], false).size(200.0, 100.0))
         }
         let mut said = None;
         rune::credentials::scoped_headless(|| {
