@@ -190,7 +190,7 @@ async function cases(work, bundle, system) {
 
     // Almost full: a write may go into the last blocks. Whatever each is told, both go on reading the
     // same, and neither ends.
-    const seen = { writes: 0, saved: 0, refused: 0, other: [] };
+    const tally = { writes: 0, saved: 0, refused: 0, other: [] };
     let last = expected;
     for (let blocks = 1; statSync(slack).size >= blocks * 4096 && others.every((each) => each.isAlive()); blocks = (blocks % 6) + 1) {
       truncateSync(slack, statSync(slack).size - blocks * 4096);
@@ -207,7 +207,7 @@ async function cases(work, bundle, system) {
       else if (theirs.values.size !== last) seen.other.push(`${theirs.values.size} where ${last} was saved`);
       if (seen.other.length > 0) break;
     }
-    say(name("almost-full"), seen.other.length === 0 && seen.saved > 0 && others.every((each) => each.isAlive()), seen);
+    say(name("almost-full"), seen.other.length === 0 && seen.saved > 0 && others.every((each) => each.isAlive()), tally);
 
     empty(volume);
     const again = await page.ask("set", { name: "note", length: LARGE });
