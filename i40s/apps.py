@@ -451,32 +451,45 @@ PROBED = []
 
 
 def probe():
-    """What the renderer says of a table whose rows are told elsewhere than drawn (T3075)."""
-    if len(PROBED) >= 4:
+    """Dump, picture, dump, with their times and nothing pressed between, at once and 2 s and 10 s
+    later; then Task Manager alone, quiet, and again after one read of every app (T3075)."""
+    if len(PROBED) >= 3:
         return
     n = len(PROBED)
     PROBED.append(1)
-    def tm(**req):
+    zero = time.monotonic()
+
+    def rows(tag):
+        began = round(time.monotonic() - zero, 2)
         try:
-            return p.d.call("tm", json.dumps(req), timeout=60)
+            tree = p.d.call("tm", json.dumps({"op": "tree"}), timeout=60)["ok"]
         except Exception as e:  # noqa: BLE001
-            return {"failed": str(e)[:300]}
-    def keep(name, what):
-        with open(f"{OUT}/probe-{n}-{name}.json", "w") as f:
-            json.dump(what, f)
-    keep("tree", tm(op="tree"))
-    ids = ["taskManager-table-com.rougeos." + x for x in ("TaskManager", "Files", "Notes")]
-    say("probe drawn:", n, [tm(op="drawn", id=i) for i in ids])
-    say("probe frames:", tm(op="frames"))
-    say("probe present:", tm(op="present"))
+            return say("probe", n, tag, "failed", str(e)[:200])
+        got = []
+
+        def walk(x):
+            if str(x.get("id", "")).startswith("taskManager-table-com."):
+                got.append([x["bounds"][1], str(x.get("label", "")).replace("\u2068", "").replace("\u2069", "")])
+            for c in x.get("children", []) or []:
+                walk(c)
+        for top in tree if isinstance(tree, list) else [tree]:
+            walk(top)
+        say("probe", n, tag, "at", began, "to", round(time.monotonic() - zero, 2), json.dumps(got))
+
+    for tag, wait in (("now", 0), ("after2", 2), ("after10", 8)):
+        time.sleep(wait)
+        rows(tag + "-dump1")
+        p.shot(f"probe-{n}-{tag}")
+        say("probe", n, tag, "picture taken by", round(time.monotonic() - zero, 2))
+        rows(tag + "-dump2")
+    for i in range(10):
+        time.sleep(1)
+        rows(f"quiet{i}")
     p.ui()
-    say("probe places after present:", places())
-    say("probe drawn on:", p.sh("journalctl --user -b --no-pager 2>/dev/null | grep -i 'drawn on' | tail -3; true")[-600:])
-    time.sleep(6)
-    p.ui()
-    say("probe places after 6 s:", places())
-    p.shot(f"probe-{n}-later")
-    keep("tree-later", tm(op="tree"))
+    say("probe", n, "every app was read, done at", round(time.monotonic() - zero, 2))
+    for i in range(8):
+        rows(f"read{i}")
+        time.sleep(0.4)
 
 
 def select_notes():
@@ -510,7 +523,7 @@ def force():
     time.sleep(3)
     outcomes, quits = {}, []
     for n in range(1, 25):
-        if len(PROBED) >= 4:
+        if len(PROBED) >= 3:
             break
         # Quit in Task Manager, as the Air's steps have it.
         to_front(TM, "task manager")
