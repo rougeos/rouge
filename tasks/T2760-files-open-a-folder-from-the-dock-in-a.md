@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2027-01-01T01:58Z
+updated: 2027-01-01T08:39Z
 blocked: On the next Air update with desktop 84 or later, open Downloads from the dock while Home has a selection. Check keyboard focus immediately after a refused folder, including a switch to another window.
 parent: T1709
 ---
@@ -93,3 +93,5 @@ Follow Open Folder from the dock to Files. A person working in an existing windo
 - 2027-01-01T01:58Z I read both logs of TEST image 37. Open Folder in the dock opened a new window on both processors, and the first window kept its folder and selection. On x86_64 (53071312429) an unreadable folder opened no window, and typing reached the window in use, also after switching windows.
   - On arm64 the unreadable folder was not checked, because the script stopped on an old folder name.
   - Left: that case on arm64, on the first image with desktop 88, and the Air.
+- 2027-01-01T08:38Z i38-files: TEST image 38: dock Open Folder opens a new window, the first keeps its selection, and after an unreadable folder typing reaches the window in use, on arm64 (local VM) and x86_64 (run 53102511466). Not repeated on 38: Open Folder with no window open, a missing folder; the M1 Air.
+- 2027-01-01T08:39Z The cases that are left on a test machine are on the list for image 39 (build/apps/image39-plan.md). The M1 Air steps stay with the Mac team.

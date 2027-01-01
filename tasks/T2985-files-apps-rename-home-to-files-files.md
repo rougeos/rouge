@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T08:06Z
+updated: 2027-01-01T09:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2983
@@ -109,3 +109,5 @@ Lean: 1
   - The head for desktop 90 is kit/apps-90 at 7c06c93ecd. Since those runs it has one check and comments of Kit, and Setup's keyboard (T2999), which has its own green runs.
   - Left for step 1: an installed image with the real account service.
 - 2027-01-01T08:06Z kit/apps-90 at 0936f92142 is green on our side on both processors: the tests of all seven apps and 209 window checks each (53109326370, 53109336364). Kit’s whole runs of the same head are going.
+- 2027-01-01T08:44Z OS has read its first trial image with one Home and desktop 90 to the end. Eleven tests were red, each because of the test itself: old folder names, an order, a changed sentence. No fault of the image. The next trial has kit/apps-90 at 0936f92142 and starts when most of image 39's tests are through.
+- 2027-01-01T09:31Z Desktop 90 is judged by Kit: both whole runs are green on both processors and on macOS. The head for OS's next trial with one Home is kit/joint-90 at 72fe67ec1c: this work, Settings' Back (T3013) and repairs of checks. Kit lands it on main once image 39 is there and that trial is read.

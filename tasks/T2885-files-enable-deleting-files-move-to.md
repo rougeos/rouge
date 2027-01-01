@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T08:06Z
+updated: 2027-01-01T08:39Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -271,3 +271,6 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
   - Smaller: after Undo nothing is selected and a long list does not return to its place. Undo pressed while items are still moving does nothing and says nothing.
   - Open on arm64: 50 items in a scrolled Columns list.
 - 2027-01-01T08:06Z The Undo repair is green on both Linux processors: 964 Files tests, 1 skipped, and 209 window checks each, at 0936f92142 (53109326370, 53109336364). It lands with desktop 90.
+- 2027-01-01T08:37Z Joined with opening documents (T2992) on kit/t2885-t2992-join at 6d53f9461d, green on both processors. If the owner approves both, they land from there together.
+- 2027-01-01T08:38Z i38-files: arm64 scrolled Columns list, 50 items and one Undo, passes on TEST image 38, so the several-item checks pass on both processors. The Undo fault with an item gone from Trash is repaired on a later branch and not checked by me.
+- 2027-01-01T08:39Z Several items on image 38 are checked on both processors, the scrolled Columns list with 50 items too. What is left of this task: the Trash view, which waits for the owner, and the Undo repair, which comes with desktop 90.

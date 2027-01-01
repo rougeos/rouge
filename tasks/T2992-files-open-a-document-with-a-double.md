@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T07:57Z
+updated: 2027-01-01T08:37Z
 waiting: the owner
 parent: T644
 preview: canvas kit/t2992-open: Open a picture; Open: no app for this kind; Open: a program; Open: no default app; Open: the default was not saved; Open: files of several kinds; Open: the app does not answer; Open: the file is gone; Open: no permission to read
@@ -80,3 +80,11 @@ The parts are built and tested, and nothing on screen uses them: the call to ope
   - 1013 tests, 58 opening checks and 153 window checks pass on each processor (53108678304, 53108689749).
   - The owner's preview is as it was. Next it goes onto desktop 90 and is joined with the Trash view.
   - Seen in a test: a sideways wheel did not move the columns. Being looked at.
+- 2027-01-01T08:37Z Opening documents is on desktop 90 (kit/t2992-on90, 60357dbaa3) and joined with the Trash view (kit/t2885-t2992-join, 6d53f9461d). Hosted runs on both processors pass for both: 58 opening checks, and 153 window checks (181 in the join).
+  - A horizontal wheel and a touchpad do scroll the column strip. The earlier report that a wheel did not was a mistake in the test script's pointer position. Not landed.
+- 2027-01-01T08:37Z Ready on desktop 90 for the owner's answer: kit/t2992-on90 at 60357dbaa3. I read the changes and the runs.
+  - 1017 Files tests, 58 opening checks and 153 window checks on each processor (53110344355, 53110355015). No words changed.
+  - Repaired on the way: after an app was chosen in Open With, a name change that failed could make the dialog ask again.
+  - Joined with the Trash view: kit/t2885-t2992-join at 6d53f9461d, 1048 tests, 58 and 181 checks on each (53110607986, 53110621068). Nothing opens from Trash, and its question comes before those of opening. Whichever of the two lands second, lands from there.
+  - The sideways wheel works in Columns, with a wheel and a touchpad. The earlier remark was the test’s own mistake.
+  - Not seen on an installed image.
