@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T06:25Z
+updated: 2027-01-01T08:44Z
 ---
 
 ## Goal
@@ -61,3 +61,9 @@ Requirements:
   - Left: desktop 90 with the other two halves, one joint image, and the reset of the two computers.
 - 2027-01-01T05:55Z assigned: os-coordinator
 - 2027-01-01T06:25Z All parts are joined: the base, the desktop, the apps and Preview. A trial image of them is being built and tested (branch base/home-trial). It does not land from there; it is to find faults early, while images 38 and 39 go first.
+- 2027-01-01T08:32Z First trial of one Home on an image (run 53100295172), six jobs still running: nothing found wrong in the image so far.
+  - Six jobs red, all in the tests: five places that still named the old folders, and the harness, which asked a virtual machine before it was ready. One row needs no change of the program either: an account of the earlier layout is refused after an update with its plain sentence, and the test now also shows that the earlier image opens it again unharmed.
+  - The setup's first field has the keyboard (T2999 holds on the image).
+- 2027-01-01T08:44Z The first trial on an image is read to its end (run 53100295172): eleven rows red, each traced to its test, none to the image.
+  - Repaired: the old folder names, the order of an example, a restored snapshot put under the protected top of the folder, a changed sentence, a log line read too early, and a reading of what the apps' service may write, which now asks the file system itself.
+  - check-sources passes. The repairs have not run on an image yet: the next trial does that, with desktop 90's final head, when most of image 39's tests are through.

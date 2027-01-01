@@ -1,0 +1,37 @@
+---
+id: T3010
+title: Dev environments: say when a download waits for the network
+status: in-progress
+owner: os-coordinator
+area: os
+created: 2027-01-01
+updated: 2027-01-01T08:31Z
+parent: T2872
+---
+
+## Goal
+
+Found on image 38 with a real first download, on both processors. The network was taken away at about 200 MB. For the four minutes watched, the service kept saying fetching with the same count, so Terminal said “Downloading…” and nothing else. When the network came back the download went on by itself, which is right.
+
+A person cannot tell a slow download from a lost network. From image 39 downloads start by themselves, so this is seen without any press.
+
+Asked for: the list says that a running download has received nothing for a while, for example 15 seconds, or that there is no network. The download keeps trying as now. Terminal and Settings then show it; the words and the look are designed with the owner in T2987.
+
+Steps: a fresh account, Developer Mode on, open Terminal, New Shell, unplug the network in the middle, wait.
+
+## Done when
+
+- [ ] The list tells a download that receives nothing from one that runs, and says so again when it goes on
+- [ ] It still goes on by itself when the network is back, and it is known whether it ever gives up
+- [ ] Kit’s reader gives it to Terminal and Settings
+
+## Log
+
+- 2027-01-01T07:58Z assigned: os-coordinator
+- 2027-01-01T08:01Z started
+- 2027-01-01T08:01Z Started: reading how the download's counts are learnt, and podman's retries
+- 2027-01-01T08:18Z Built on a local branch: List says fetching with reason no_network after 15 s with nothing received; unpacking is not said (checked with real Podman). EE55 passes; whole suite running
+- 2027-01-01T08:29Z Signed commit 19e4c10786 on local branch base/env-quiet, not pushed. Unit tests, clippy, check-sources and the whole engine suite pass (EE39 skipped)
+- 2027-01-01T08:29Z Does it give up: refused or unreachable network ends within seconds (failed, no_network). A silent connection is ended by the service after 10 minutes, as failed with reason failed, which is not retried by itself. Remedy proposed to the coordinator
+- 2027-01-01T08:29Z The list says it now: 19e4c10786, local, read and accepted. Measured on the way: a download gives up when the network stays away for ten minutes, or stays silent after it is back, and is then not tried again by itself. That is repaired next in the same branch: it asks again on new connections, and one that failed for lack of network starts again by itself.
+- 2027-01-01T08:31Z Building the remedy as a second commit: drop a silent pull after 2 min, retry after an outage, retry a failed one on a later List

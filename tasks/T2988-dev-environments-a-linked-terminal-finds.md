@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T05:55Z
+updated: 2027-01-01T07:54Z
 parent: T2867
 ---
 
@@ -37,3 +37,4 @@ A linked app that vanishes without ending its commands can leave its shells runn
   - When a linked app's terminal goes away, what ran in it hears a hang-up and ends. What is meant to go on, goes on, and commands without a terminal are as before.
   - 53 checks with real containers pass on arm64, each new one seen red without its change. Left: an image, and Ghostty on the test PC with no setting.
 - 2027-01-01T05:55Z assigned: os-coordinator
+- 2027-01-01T07:54Z In image 39; its full run has started (base/fdsdk-next, 9497e81373).
