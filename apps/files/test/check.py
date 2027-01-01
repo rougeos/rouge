@@ -8,11 +8,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import quote
 
 from PIL import Image, ImageStat
 
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
+PEER = KIT / "packages/components/test/clipboard_peer.py"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from kitapp import App, CLI, NODE, centre, find, pointer, window_rect
 from checks import check, failures
@@ -465,6 +467,228 @@ def copied_and_pasted(account, bundle):
             app.stop()
         # So that the temporary folder can be removed.
         account.chmod(0o755)
+
+
+def through_the_clipboard(account, bundle):
+    """T3072. The system's clipboard, by real keys: between two windows, with a program that is not
+    ours, and after Files has quit. Only this generated folder is read or written."""
+    home = account / "files"
+    (home / "Documents" / "Trip").mkdir(parents=True)
+    (home / "Documents" / "Guide.md").write_bytes(b"guide")
+    (home / "Documents" / "Trip" / "plan.txt").write_bytes(b"plan")
+    (home / "Documents" / "Trip" / "latest").symlink_to("plan.txt")
+    (home / "Locked").mkdir()
+    (home / "Z.txt").write_bytes(b"last")
+    (home / "Locked").chmod(0o555)
+    env = account_folder(account)
+    peers = []
+    app = None
+
+    def start():
+        app = App(bundle=bundle, cwd=APP, size=None, env={**env, "KIT_LANG": "en"})
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        return app
+
+    def to(pid):
+        subprocess.run(["swaymsg", f"[pid={pid}] focus"], capture_output=True, timeout=5, check=True)
+        time.sleep(0.5)
+
+    def uri(path):
+        return ("file://" + quote(os.fsencode(path)) + "\r\n").encode()
+
+    def peer(mode, *args):
+        """Kit's program of another kind (T3076). It needs the keyboard to copy and to read."""
+        said = account.parent / f"{account.name}-peer-{len(peers)}.log"
+        log = open(said, "w")
+        proc = subprocess.Popen([sys.executable, str(PEER), mode, *args], stdout=log, stderr=subprocess.STDOUT)
+        log.close()
+        proc.log = said
+        proc.said = lambda: said.read_text().split("\n")
+        peers.append(proc)
+        check("files-home.clipboard-peer", wait_for(lambda: ("copied" if mode == "offer" else "window") in proc.said(), 40),
+              proc.said())
+        return proc
+
+    def end_peers():
+        while peers:
+            proc = peers.pop()
+            proc.kill()
+            proc.wait()
+            proc.log.unlink()
+
+    def offer(uris=None, text=b"words"):
+        """Another program copies, and the keyboard comes back to Files."""
+        end_peers()
+        kinds = {"text/plain;charset=utf-8": text}
+        if uris is not None:
+            kinds["text/uri-list"] = uris
+        spec = {}
+        for number, (kind, data) in enumerate(kinds.items()):
+            path = account.parent / f"{account.name}-offer-{number}"
+            path.write_bytes(data)
+            spec[kind] = str(path)
+        peer("offer", json.dumps(spec))
+        to(app.p.pid)
+
+    def beside():
+        """The menu beside the items, by a right press under the last row."""
+        rect = window_rect(app.p.pid)
+        pointer("move", int(rect["x"] + rect["width"] * 0.7), int(rect["y"] + rect["height"] - 40))
+        pointer("rclick")
+        time.sleep(0.6)
+        return node(app, "files-table-context-menu-paste")
+
+    def told():
+        dialog = wait_for(lambda: node(app, "files-paste-problem"), 40)
+        return [item.get("label") for item in walk(dialog or {}) if item.get("label")]
+
+    def refused(name, sentence):
+        before = sorted(os.listdir(home))
+        key("ctrl+v")
+        said = told()
+        capture(app, name)
+        check(f"files-home.{name}", sentence in said and sorted(os.listdir(home)) == before, [said, os.listdir(home)])
+        key("Return")
+        check(f"files-home.{name}-closes", wait_for(lambda: not node(app, "files-paste-problem")), told())
+
+    def quiet():
+        return wait_for(lambda: not node(app, "files-transfer-window"), 100)
+
+    def select(name):
+        time.sleep(0.6)
+        click(app, f"files-table-{name}")
+
+    try:
+        app = start()
+        select("Z.txt")
+
+        # A text is no file: nothing to paste.
+        offer()
+        check("files-home.text-no-paste-item", not beside(), focused(app))
+        key("Escape")
+        key("ctrl+v")
+        time.sleep(1)
+        check("files-home.text-pastes-nothing", not node(app, "files-paste-problem")
+              and not node(app, "files-transfer-window") and sorted(os.listdir(home)) == ["Documents", "Locked", "Z.txt"],
+              os.listdir(home))
+
+        # What another program put there is pasted the same, from the menu and by the key.
+        offer(uri(home / "Documents" / "Guide.md"))
+        item = wait_for(beside)
+        check("files-home.other-paste-item", bool(item) and item.get("label") == "Paste", item)
+        capture(app, "paste-menu-other")
+        click(app, "files-table-context-menu-paste")
+        check("files-home.other-paste-menu", wait_for(lambda: (home / "Guide.md").is_file(), 40)
+              and (home / "Guide.md").read_bytes() == b"guide", os.listdir(home))
+        quiet()
+        (home / "Guide.md").unlink()
+        wait_for(lambda: "Guide.md" not in rows(app))
+        select("Z.txt")
+        key("ctrl+v")
+        check("files-home.other-paste-key", wait_for(lambda: (home / "Guide.md").is_file(), 40), focused(app))
+        quiet()
+        (home / "Guide.md").unlink()
+        wait_for(lambda: "Guide.md" not in rows(app))
+
+        select("Z.txt")
+        offer(uri(home / "Documents" / "Guide.md") + uri("/etc/hostname"))
+        refused("paste-outside", "Only items in your Files folder can be pasted here.")
+        offer(uri(home / "Documents" / "Guide.md") + uri(os.fsencode(home) + b"/bad\xff"))
+        refused("paste-unreadable-name", "One of the copied names can’t be read, so nothing was pasted.")
+        end_peers()
+        to(app.p.pid)
+
+        # Gone, and closed to reading, between Copy and Paste.
+        (home / "Passing.txt").write_bytes(b"soon gone")
+        wait_for(lambda: "Passing.txt" in rows(app))
+        select("Passing.txt")
+        key("ctrl+c")
+        (home / "Passing.txt").unlink()
+        wait_for(lambda: "Passing.txt" not in rows(app))
+        select("Z.txt")
+        refused("paste-gone", "The folder or item has changed. Check the folder and try again.")
+        if os.geteuid():
+            select("Z.txt")
+            key("ctrl+c")
+            (home / "Z.txt").chmod(0)
+            refused("paste-closed", "You don’t have permission to make this change.")
+            (home / "Z.txt").chmod(0o644)
+
+        # Nothing can be put into this folder: Paste is not offered.
+        select("Z.txt")
+        key("ctrl+c")
+        if os.geteuid():
+            select("Locked")
+            key("ctrl+o")
+            wait_for(lambda: not rows(app))
+            check("files-home.locked-no-paste-item", not beside(), focused(app))
+            key("Escape")
+            key("ctrl+Up")
+            wait_for(lambda: "Z.txt" in rows(app))
+
+        # A name typed into a field is the field's to copy: the file copied before is replaced by it.
+        click(app, "files-toolbar-search")
+        typed("word")
+        key("ctrl+a")
+        key("ctrl+c")
+        reader = peer("read", "text/plain;charset=utf-8", "text/uri-list")
+        key("a")
+        check("files-home.field-copy", wait_for(lambda: f"read text/plain;charset=utf-8 {b'word'.hex()}" in reader.said(), 40)
+              and not any(line.startswith("read text/uri-list") for line in reader.said()), reader.said())
+        end_peers()
+        to(app.p.pid)
+        key("Escape")
+        wait_for(lambda: "Documents" in rows(app))
+
+        # Copy in one window, Paste in a second one. An editor gets the names.
+        select("Documents")
+        key("ctrl+o")
+        wait_for(lambda: "Guide.md" in rows(app))
+        select("Guide.md")
+        modclick(app, "files-table-Trip", "ctrl")
+        key("ctrl+c")
+        reader = peer("read", "text/plain;charset=utf-8")
+        key("a")
+        names = [f"read text/plain;charset=utf-8 {text.encode().hex()}" for text in ("Guide.md\nTrip", "Trip\nGuide.md")]
+        check("files-home.names-for-an-editor", wait_for(lambda: any(line in reader.said() for line in names), 40), reader.said())
+        end_peers()
+        to(app.p.pid)
+        first, = app.inspect.call("window")["windows"]
+        key("ctrl+n")
+        check("files-home.second-window", wait_for(lambda: len(app.inspect.call("window")["windows"]) == 2, 50),
+              app.inspect.call("window")["windows"])
+        time.sleep(1)
+        key("ctrl+Up")
+        time.sleep(1)
+        key("ctrl+v")
+        check("files-home.paste-second-window", wait_for(lambda: (home / "Guide.md").is_file()
+              and (home / "Trip" / "plan.txt").is_file() and (home / "Trip" / "latest").is_symlink(), 60)
+              and os.readlink(home / "Trip" / "latest") == "plan.txt", os.listdir(home))
+        capture(app, "paste-second-window")
+        app.stop()
+
+        # Files quit: the clipboard was its own, and nothing is kept of it (what the system does).
+        shutil.rmtree(home / "Trip")
+        (home / "Guide.md").unlink()
+        app = start()
+        select("Z.txt")
+        check("files-home.after-quit-no-paste-item", not beside(), focused(app))
+        key("Escape")
+        key("ctrl+v")
+        time.sleep(1)
+        check("files-home.after-quit-pastes-nothing", sorted(os.listdir(home)) == ["Documents", "Locked", "Z.txt"]
+              and not node(app, "files-paste-problem"), os.listdir(home))
+    finally:
+        end_peers()
+        for path in account.parent.glob(f"{account.name}-offer-*"):
+            path.unlink()
+        if app:
+            app.stop()
+        # So that the temporary folder can be removed.
+        account.chmod(0o755)
+        (home / "Locked").chmod(0o755)
 
 
 def closed_during_copy(account, bundle):
@@ -1000,7 +1224,8 @@ def main():
     output.mkdir(exist_ok=True)
     # Copy and Paste have a run of their own (T3072): `check.py copy`.
     if sys.argv[1:] == ["copy"]:
-        for prefix, scene in (("files-copy-", copied_and_pasted), ("files-quit-", closed_during_copy)):
+        for prefix, scene in (("files-copy-", copied_and_pasted), ("files-clipboard-", through_the_clipboard),
+                              ("files-quit-", closed_during_copy)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
         return

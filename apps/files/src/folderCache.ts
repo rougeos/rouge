@@ -1108,6 +1108,17 @@ export class FolderCache extends FolderListings {
     }
   }
 
+  /** Whether anything can be put into this folder, for what a menu's Paste asks. */
+  async takesFiles(path: string): Promise<boolean> {
+    const folder = await this.pinFolder(path).catch(() => undefined);
+    if (!folder) { return false; }
+    try {
+      return await access(`/proc/self/fd/${folder.fd}`, constants.W_OK).then(() => true, () => false);
+    } finally {
+      await folder.close();
+    }
+  }
+
   async paste(
     files: readonly string[], target: string,
   ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
