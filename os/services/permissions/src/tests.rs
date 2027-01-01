@@ -144,11 +144,11 @@ impl World {
         });
         let service = Service {
             questions: Mutex::new(Questions::new(times, "1".into(), Instant::now())),
-            changed: Condvar::new(),
+            changed: Bell::default(),
             others,
             starts: AtomicUsize::new(0),
             uses: Mutex::default(),
-            told: Condvar::new(),
+            told: Bell::default(),
             teller: Mutex::default(),
             watchers: AtomicUsize::new(0),
             repeat: 100 * MS,
@@ -1039,4 +1039,78 @@ fn as_many_starts_as_there_is_room_for() {
     assert_eq!(heard, b"");
     waits.into_iter().for_each(Caller::leave);
     w.no_starts();
+}
+
+/// A thread of this process, by how often it went to sleep.
+fn sleeps(tid: i32) -> u64 {
+    let status = std::fs::read_to_string(format!("/proc/self/task/{tid}/status")).unwrap();
+    status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:")).unwrap().trim().parse().unwrap()
+}
+
+/// A call that stays, on a thread whose wakes can be counted.
+fn staying(w: &World, method: &str) -> (Caller, i32, std::thread::JoinHandle<()>) {
+    let (mut ours, mut its) = UnixStream::pair().unwrap();
+    ours.write_all(format!("{}\0", json!({"method": format!("com.rougeos.Permissions.{method}"), "parameters": {}, "more": true})).as_bytes()).unwrap();
+    let (service, (say_tid, tid)) = (w.service.clone(), channel());
+    let thread = std::thread::spawn(move || {
+        // SAFETY: no arguments, and it cannot fail.
+        say_tid.send(unsafe { libc::gettid() }).unwrap();
+        service.answer(&mut its);
+    });
+    let (say, heard) = channel();
+    let reader = BufReader::new(ours.try_clone().unwrap());
+    std::thread::spawn(move || {
+        for m in reader.split(0).map_while(Result::ok) {
+            if say.send(serde_json::from_slice(&m).unwrap()).is_err() {
+                return;
+            }
+        }
+    });
+    (Caller { s: ours, heard }, tid.recv().unwrap(), thread)
+}
+
+/// At rest the dialog and the sign hold their connections: neither is woken,
+/// each hears of a change at once, and each is let go at once when it leaves.
+#[test]
+fn a_dialog_and_a_sign_at_rest_are_not_woken() {
+    let w = World::calm("rest");
+    let mut rule = Rule::new(&w);
+    let (dialog, dialog_tid, dialog_thread) = staying(&w, "Watch");
+    assert_eq!(World::question(&dialog), Value::Null);
+    let (sign, sign_tid, sign_thread) = loop {
+        let (sign, tid, thread) = staying(&w, "Uses");
+        if let Ok(first) = sign.heard.recv_timeout(LONG) {
+            assert_eq!(first["parameters"]["uses"], json!([]));
+            break (sign, tid, thread);
+        }
+    };
+    std::thread::sleep(500 * MS);
+    let before = (sleeps(dialog_tid), sleeps(sign_tid));
+    std::thread::sleep(10_000 * MS);
+    assert_eq!((sleeps(dialog_tid), sleeps(sign_tid)), before, "woken with nothing to hear");
+
+    let begun = Instant::now();
+    rule.app(1, "open");
+    assert_eq!(states(&sign), ["open"]);
+    let start = w.start(|_| {});
+    assert_eq!(World::question(&dialog)["kind"], "first");
+    assert!(begun.elapsed() < 500 * MS, "{:?}", begun.elapsed());
+    start.leave();
+    assert_eq!(World::question(&dialog), Value::Null);
+
+    // A refused one goes from the list at its time, which nobody tells.
+    rule.ends(1);
+    assert_eq!(states(&sign), Vec::<String>::new());
+    let refused = Instant::now();
+    rule.app(2, "refused");
+    assert_eq!(states(&sign), ["refused"]);
+    assert_eq!(states(&sign), Vec::<String>::new());
+    assert!((9500 * MS..11_500 * MS).contains(&refused.elapsed()), "{:?}", refused.elapsed());
+
+    let left = Instant::now();
+    dialog.leave();
+    sign.leave();
+    dialog_thread.join().unwrap();
+    sign_thread.join().unwrap();
+    assert!(left.elapsed() < 500 * MS, "{:?}", left.elapsed());
 }

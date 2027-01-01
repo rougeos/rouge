@@ -7,12 +7,14 @@
 //! slot before anything of it is read. Only the person's own programs outside
 //! a sandbox get further than that.
 
+mod bell;
 mod calls;
 mod messages;
 mod others;
 mod questions;
 mod uses;
 
+use bell::Bell;
 use calls::Calls;
 use messages::{Call, Error, Folder, Kind, Level, Maker, NameFrom, Now, Permission, Question, Recording, Said, Start};
 use others::{About, Kept, Others, While};
@@ -26,7 +28,7 @@ use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use uses::{Program, Uses};
 
@@ -57,12 +59,12 @@ struct Tried {
 
 struct Service {
     questions: Mutex<Questions>,
-    changed: Condvar,
+    changed: Bell,
     others: Others,
     starts: AtomicUsize,
     uses: Mutex<Uses>,
     /// Of `uses`.
-    told: Condvar,
+    told: Bell,
     /// The caller of Tell, by its number.
     teller: Mutex<Option<(u64, UnixStream)>>,
     watchers: AtomicUsize,
@@ -258,13 +260,15 @@ impl Service {
     /// The dialog: hears of the question to show, at once and at each change,
     /// until it leaves or another one takes its place.
     fn watch(&self, s: &mut UnixStream) {
+        // Closed without a word: the dialog calls again.
+        let Ok(mut ear) = self.changed.listen() else { return };
         let mine = self.questions().watch(Instant::now());
         self.changed.notify_all();
         let mut told: Option<Option<String>> = None;
         loop {
-            let (is_mine, question) = {
+            let (is_mine, question, is_idle) = {
                 let mut questions = self.questions();
-                (questions.is_watching(mine), questions.current(Instant::now()).cloned())
+                (questions.is_watching(mine), questions.current(Instant::now()).cloned(), questions.is_empty())
             };
             if !is_mine || has_left(s) {
                 break;
@@ -276,7 +280,9 @@ impl Service {
                 }
                 told = Some(number);
             }
-            self.wait(|q| !q.is_watching(mine) || told != Some(q.current(Instant::now()).map(|q| q.number.clone())));
+            // A question has its times, which are looked at each second.
+            // With none in line only a change or the caller can matter.
+            ear.wait(s, (!is_idle).then_some(Duration::from_secs(1)));
         }
         self.questions().unwatch(mine, Instant::now());
         self.changed.notify_all();
@@ -284,7 +290,7 @@ impl Service {
 
     /// Until something is so, a second at the most.
     fn wait(&self, mut is_so: impl FnMut(&mut Questions) -> bool) {
-        drop(self.changed.wait_timeout_while(self.questions(), Duration::from_secs(1), |q| !is_so(q)));
+        drop(self.changed.condvar.wait_timeout_while(self.questions(), Duration::from_secs(1), |q| !is_so(q)));
     }
 
     /// Keeps the answer to the question that stands. A word that it does not
@@ -459,6 +465,7 @@ impl Service {
     /// that is known.
     fn watch_uses(&self, s: &mut UnixStream, more: bool) {
         let Some(_place) = Place::take(&self.watchers, WATCHERS) else { return };
+        let Ok(mut ear) = self.told.listen() else { return };
         let mut uses = self.uses();
         let Some(teller) = uses.known() else { return };
         let mut last = None;
@@ -476,8 +483,11 @@ impl Service {
             if has_left(s) {
                 return;
             }
-            let until = uses.next_change().map_or(Duration::MAX, |at| at.saturating_duration_since(now));
-            uses = self.told.wait_timeout(uses, until.min(Duration::from_secs(1))).unwrap_or_else(|e| e.into_inner()).0;
+            // The list changes by a tell, which rings, or at this time.
+            let until = uses.next_change().map(|at| at.saturating_duration_since(now));
+            drop(uses);
+            ear.wait(s, until);
+            uses = self.uses();
         }
     }
 
@@ -501,8 +511,8 @@ impl Service {
             tried.retain(|_, t| now < t.at + self.put_off);
             uses = match first_due(&uses.waiting(), tried, now) {
                 Ok(program) => return program,
-                Err(Some(at)) => self.told.wait_timeout(uses, at - now).unwrap_or_else(|e| e.into_inner()).0,
-                Err(None) => self.told.wait(uses).unwrap_or_else(|e| e.into_inner()),
+                Err(Some(at)) => self.told.condvar.wait_timeout(uses, at - now).unwrap_or_else(|e| e.into_inner()).0,
+                Err(None) => self.told.condvar.wait(uses).unwrap_or_else(|e| e.into_inner()),
             };
         }
     }
@@ -565,11 +575,11 @@ fn begin() -> Result<std::io::Error, String> {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?;
     let service = Service {
         questions: Mutex::new(Questions::new(TIMES, format!("{:x}", since.as_nanos()), Instant::now())),
-        changed: Condvar::new(),
+        changed: Bell::default(),
         others: Others { answers: "/run/rouge-answers/answers".into(), apps: folder.join("rouge-apps/apps") },
         starts: AtomicUsize::new(0),
         uses: Mutex::default(),
-        told: Condvar::new(),
+        told: Bell::default(),
         teller: Mutex::default(),
         watchers: AtomicUsize::new(0),
         repeat: REPEAT,
