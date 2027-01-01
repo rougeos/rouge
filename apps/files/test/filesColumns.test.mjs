@@ -305,6 +305,9 @@ test("a long trail reads the end, then the ancestors scrolled into view, with on
   await ui.select(ancestor, "Folder 4", "extra");
   assert.equal(ui.state().path, at(4));
   assert.deepEqual(ui.state().selected, ["Folder 4", "extra"]);
+  // The strip keeps its width until a double press could have ended, then shows the end.
+  assert.equal(ui.revealed(), "files-columns-32-pane");
+  await act(() => new Promise(resolve => setTimeout(resolve, 600)));
   assert.equal(ui.revealed(), "files-columns-4-pane");
   assert.deepEqual(ui.focused(), ["files-columns-4-pane"]);
   assert.equal(cache.readers(at(31)), 0);

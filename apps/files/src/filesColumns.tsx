@@ -190,8 +190,10 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
     return !!before && Date.now() - before.at < RUN_MS && (before.place !== place || before.key !== keys.join("/"));
   };
   // A press in another column visits it. Its list stays as it is until a double
-  // press could have ended: a list made anew counts no second press.
-  const [held, setHeld] = useState<{ place: string }>();
+  // press could have ended, and the strip as wide: a list made anew counts no
+  // second press, and a strip that shrinks moves the row from under it.
+  const [held, setHeld] = useState<{ place: string; panes: number }>();
+  const panes = paths.length + (entry && !folder ? 1 : 0);
   const focusedNow = useRef(focusedPane);
   focusedNow.current = focusedPane;
   useEffect(() => {
@@ -224,12 +226,13 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
 
   // A selection reveals the next pane without taking focus. Only an
   // accepted visit moves it, once, even when the listing arrives later.
+  const hasRoomKept = !!held && held.panes > panes;
   useLayoutEffect(() => {
     const pane = last.current ?? activePaneRef.current;
-    if (pane) {
+    if (pane && !hasRoomKept) {
       native.reveal(pane);
     }
-  }, [path, contentKey, entry?.name, entry?.kind, width]);
+  }, [path, contentKey, entry?.name, entry?.kind, width, hasRoomKept]);
   useLayoutEffect(() => {
     if (focus === undefined) {
       return;
@@ -320,7 +323,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                   chosen={place === path && !isBusy ? { keys: selected, onSelect } : undefined}
                   onPress={keys => {
                     press(place, keys);
-                    setHeld({ place });
+                    setHeld({ place, panes });
                   }}
                   onOpen={keys => {
                     if (canAct && !isStray(place, keys)) {
@@ -340,6 +343,9 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
             <Name>{entry.label ?? entry.name}</Name>
           </Details>
         ) : undefined}
+        {held ? Array.from({ length: Math.max(0, held.panes - panes) }, (_, index) => (
+          <Pane key={`held-${index}`} role="none" testID={`${testID}-held-${index}`} />
+        )) : undefined}
       </Trail>
     </Strip>
   );

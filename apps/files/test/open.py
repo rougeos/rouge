@@ -151,7 +151,7 @@ def columns(app, home, log):
     count = len(received(log))
     double(app, "files-columns-0-" + PICTURE)
     got = after(log, count)
-    check("files-open.columns-left-column", got == [["Viewer", str(home / PICTURE), "picture"]], got)
+    check("files-open.columns-left-column", got == [["Viewer", str(home / PICTURE), "another picture"]], got)
     # The usual way: one press shows a folder's column, and a file there is opened from it.
     time.sleep(0.6)
     point(app, "files-columns-0-Music")

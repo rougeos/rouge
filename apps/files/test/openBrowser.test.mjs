@@ -554,6 +554,21 @@ test("columns: the list pressed stays until a double press could end, then the f
   assert.equal(sent.length, 0);
 });
 
+test("columns: the strip is no narrower until a double press could end", async t => {
+  host(t);
+  const b = await browser(t, "columns", { within });
+  const c = columns(t, b);
+  await c.press(0, folder.name);
+  await c.wait();
+  await b.command();
+  await c.wait();
+  await act(() => b.ui.column(1).onSelectionChange([within[0].name]));
+  await c.press(0, picture.name);
+  assert.ok(b.ui.hasHost("files-columns-held-0"), "the pane that went leaves its room");
+  await c.wait();
+  assert.ok(!b.ui.hasHost("files-columns-held-0"));
+});
+
 test("columns: a column that is not the window's opens from its own folder", async t => {
   await t.test("the folder shown to the right, by a double press", async t => {
     const sent = host(t);
