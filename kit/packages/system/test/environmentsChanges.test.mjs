@@ -115,7 +115,8 @@ test("the connection closes as the last follower leaves, and not before", async 
   const { watching, follow, calls, at } = await sandboxed(t);
   const list = follow(at.developmentEnvironments.list);
   const links = follow(at.links.list);
-  await until(() => watching.length === 1, "the connection");
+  // A list has joined the connection once it has read.
+  await until(() => watching.length === 1 && list.name() === "work" && links.name() === "work", "both joined");
   let isGone = false;
   void watching[0].left.then(() => (isGone = true));
   list.stop();
