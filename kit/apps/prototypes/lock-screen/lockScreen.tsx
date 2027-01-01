@@ -27,7 +27,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Button, Column, CrossFade, Text } from "@rouge-kit/components";
 import {
   barInset, clockTop, dayTop, GoldBackground, LeavingScreen, LockClock, LockDay, LockPerson, PROMPT, promptTop,
-  type BackgroundDensity, type GoldLight, type LockLeaving, type TimeLook,
+  type BackgroundDensity, type GoldLight, type LockLeaving, type TimeLook, type LightMotion,
 } from "@rouge-kit/lock-look";
 import { LockBackground, type LockBackgroundKind } from "./lockBackground.tsx";
 import { UserRow } from "./userRow.tsx";
@@ -94,6 +94,9 @@ interface LockScreenProps {
   readonly rays?: number;
   readonly light?: GoldLight;
   readonly shine?: number;
+  /** How the gold's shafts move, and how fast (goldBackground.tsx; T3116). */
+  readonly motion?: LightMotion;
+  readonly motionSpeed?: number;
   /** How long the gold takes to change to another person's color, in seconds. */
   readonly colorLength?: number;
   /** How long the background takes to cross into another person's, in milliseconds (T310). */
@@ -178,7 +181,7 @@ const Done = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, colorLength, fadeLength = 600, timeLook, isTimeLit = true, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onArrive, onChoose, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
+  const { design, users, w, h, background, color, speed, density, isFrozen, frozenAt, hasGlows, focus, brightness, rays, light, shine, motion, motionSpeed, colorLength, fadeLength = 600, timeLook, isTimeLit = true, cornerRadius, isCapsLockOn, initialChosen, isInitiallyAtRest, initialText, initialCheck, onUnlock, onArrive, onChoose, sessionPlace = "name", minutes = LOCK_MINUTES, machine, leaving, testID = "lock" } = props;
   const [chosen, setChosen] = useState(Math.min(initialChosen, users.length - 1));
   const [isAtRest, setIsAtRest] = useState(!!isInitiallyAtRest);
   const [text, setText] = useState(initialText ?? "");
@@ -318,7 +321,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
   return (
     <LeavingScreen w={w} h={h} testID={testID} label={strings.lockScreen} leaving={leaving} isTimeInScene={isTimeInScene} onArrive={onArrive}>
       {scene => ({
-        background: <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={isTimeInScene ? timeID : undefined} isEntering={scene.isEntering} enterAt={scene.enterAt} enterLength={scene.enterLength} travel={scene.travel} isReversed={scene.isReversed} curve={scene.curve} streak={scene.streak} lensFade={scene.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} fadeLength={fadeLength} />,
+        background: <LockBackground kind={background} person={user} w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} isLean={!hasGlows} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} motion={motion} motionSpeed={motionSpeed} shapeOf={isTimeInScene ? timeID : undefined} isEntering={scene.isEntering} enterAt={scene.enterAt} enterLength={scene.enterLength} travel={scene.travel} isReversed={scene.isReversed} curve={scene.curve} streak={scene.streak} lensFade={scene.lensFade} cornerRadius={cornerRadius} colorLength={colorLength} fadeLength={fadeLength} />,
         clock: showsClock ? (
           <>
             <Across role="none" style={{ abs: [0, timeTop, 0, null] }}>
@@ -332,7 +335,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
           <Front role="none" style={{ w, h }}>
             <CrossFade contentKey={isTimeInScene && showsClock ? "gold" : "none"} duration={fadeLength} blurFade={12} resize="instant">
               <Whole role="none" style={{ w, h }}>
-                {isTimeInScene && showsClock ? <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={scene.isEntering} enterAt={scene.enterAt} enterLength={scene.enterLength} travel={scene.travel} isReversed={scene.isReversed} curve={scene.curve} streak={scene.streak} lensFade={scene.lensFade} cornerRadius={cornerRadius} timeBlur={scene.blur} /> : null}
+                {isTimeInScene && showsClock ? <GoldBackground w={w} h={h} color={sceneColor} speed={speed} density={density} isFrozen={isFrozen} time={frozenAt} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} motion={motion} motionSpeed={motionSpeed} colorLength={colorLength} timeLook={timeLook} shapeOf={timeID} layer="front" isEntering={scene.isEntering} enterAt={scene.enterAt} enterLength={scene.enterLength} travel={scene.travel} isReversed={scene.isReversed} curve={scene.curve} streak={scene.streak} lensFade={scene.lensFade} cornerRadius={cornerRadius} timeBlur={scene.blur} /> : null}
               </Whole>
             </CrossFade>
           </Front>

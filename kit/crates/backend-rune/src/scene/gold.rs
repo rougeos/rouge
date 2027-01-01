@@ -477,6 +477,9 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[9] = 0.04 * p.focus;
     u[27] = 0.0055 * p.focus;
     // The focal plane stays near the shape's depth: the mid field, around the clock, is sharp.
+    // How the light moves (gold.wgsl, fan_light); the compose puts its scissor here instead.
+    u[16] = p.motion as f32;
+    u[17] = p.motion_speed;
     u[12] = p.depth + 0.3 + 0.25 * (time * 0.017).sin();
     u[22] = NEAR as f32;
     u[23] = p.rays;

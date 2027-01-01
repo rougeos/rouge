@@ -85,6 +85,8 @@ It takes the dust's numbers (`red`, `green`, `blue` default 0.86, 0.67, 0.38; `d
 | --- | --- | --- |
 | `rays` | 1 | The light's strength in the shafts and on the flakes: 0 none, 3 at most. |
 | `light` | 0 | What the light passes through: 0 broad shafts (a window's frame), 1 many fine shafts (leaves), 2 one wide beam. |
+| `motion` | 0 | How the broad shafts move (`light` 0), the air, the flakes and the shape alike: 0 as shipped, 1 the whole fan sways, 2 each ray comes and goes, 3 two layers of rays pass each other, 4 a calm mix of 1 and 2 (T3116, a design round). |
+| `motionSpeed` | 1 | How fast motions 1 to 4 go: 1 as designed. |
 | `shine` | 1 | How much the flakes flare: 0 matte, 3 at most. |
 | `layer` | 0 | Around a shape (below): 0 the whole scene, 1 what lies deeper than the shape (under it), 2 what lies nearer, and the shape itself (over it). |
 | `depth` | 2.6 | The shape's depth in the scene, in the scene's units. |

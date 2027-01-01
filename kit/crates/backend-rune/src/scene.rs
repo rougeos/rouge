@@ -82,6 +82,10 @@ struct Params {
     rays: f32,
     shine: f32,
     light: u8,
+    /// Gold only: how the broad shafts move (`motion`, T3116: 0 as shipped, 1 sway, 2 breathing,
+    /// 3 two layers, 4 a calm mix) and how fast (`motionSpeed`, 1 as designed).
+    motion: u8,
+    motion_speed: f32,
     /// Gold only: one band of depth alone (0 all, 1 near, 2 mid, 3 far), for showing them apart.
     only: u8,
     /// Gold only: 0 the whole scene, 1 what lies behind the shape's depth, 2 what lies in front.
@@ -169,6 +173,8 @@ impl Params {
             rays: get("rays", 1.0).clamp(0.0, 3.0),
             shine: get("shine", 1.0).clamp(0.0, 3.0),
             light: get("light", 0.0).round().clamp(0.0, 2.0) as u8,
+            motion: get("motion", 0.0).round().clamp(0.0, 4.0) as u8,
+            motion_speed: get("motionSpeed", 1.0).clamp(0.1, 4.0),
             only: get("only", 0.0).round().clamp(0.0, 3.0) as u8,
             layer: get("layer", 0.0).round().clamp(0.0, 2.0) as u8,
             depth: get("depth", 2.6).clamp(1.0, 9.0),

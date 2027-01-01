@@ -36,7 +36,8 @@ struct U {
     // x: focal distance, y: tangent of half the vertical field of view, z: the dither's frame,
     // w: 1 when the target holds sRGB-encoded values (write encoded), 0 when it holds linear.
     cam: vec4f,
-    // Compose only: the scissor in target pixels (x0, y0, x1, y1).
+    // Compose: the scissor in target pixels (x0, y0, x1, y1). In the scene's own passes, x: how
+    // the broad shafts move, y: how fast (`fan_light`).
     clip: vec4f,
     // xy: compose only, the element's top-left in target pixels; z: the near flakes' count;
     // w: the light's strength.
@@ -160,6 +161,56 @@ fn light_plane(p: vec3f, s: vec3f) -> vec2f {
     return vec2f(dot(p, a), dot(p, b));
 }
 
+// A value that changes with time as well as along the line: each lattice point of `noise1` has a
+// life of its own, so that a ray comes, widens, fades and goes at its own time, and they never all
+// pause at once.
+fn live(x: f32, tt: f32) -> f32 {
+    let i = floor(x);
+    let f = x - i;
+    let v = mix(noise1(tt + i * 17.37), noise1(tt + (i + 1.0) * 17.37), f * f * (3.0 - 2.0 * f));
+    // Two interpolations flatten it: its contrast is given back.
+    return 0.5 + (v - 0.5) * 1.3;
+}
+
+// The broad shafts' light by their angle on the screen: bars of irregular widths, and inside each
+// gap finer streaks. Both the air (`fs_shafts`) and what stands in it (`reach`) ask here, so that
+// they move as one light.
+//
+// `u.clip.x` chooses how it moves (T3116; 0 is the shipped motion), `u.clip.y` how fast. Every
+// motion is a function of the time alone, so a held scene stands still.
+fn fan_light(th: f32, t: f32) -> f32 {
+    let motion = u32(u.clip.x);
+    let mt = t * u.clip.y;
+    let drift = t * 0.0045;
+    var a = th;
+    var bars: f32;
+    var streaks: f32;
+    var shade = 1.0;
+    if (motion == 0u) {
+        bars = 0.65 * noise1(a * 5.5 + 3.0) + 0.35 * noise1(a * 14.0 + 11.0 + drift);
+        streaks = noise1(a * 55.0 + drift * 3.0);
+    } else if (motion == 1u) {
+        // The whole fan sways (periods of 14 and 8 s, which do not meet again for minutes), and a
+        // soft shade passes over it, as leaves or a cloud would.
+        a += 0.075 * sin(mt * 0.449) + 0.030 * sin(mt * 0.757 + 1.7);
+        bars = 0.65 * noise1(a * 5.5 + 3.0) + 0.35 * noise1(a * 14.0 + 11.0);
+        streaks = noise1(a * 55.0);
+        shade = 0.72 + 0.56 * noise1(th * 2.6 - mt * 0.16);
+    } else if (motion == 2u) {
+        bars = 0.65 * live(a * 5.5 + 3.0, mt * 0.16) + 0.35 * live(a * 14.0 + 11.0, mt * 0.24);
+        streaks = live(a * 55.0, mt * 0.13);
+    } else if (motion == 3u) {
+        // Wide soft rays turn one way (1.4 degrees a second), thinner ones the other (2.1).
+        bars = 0.55 * noise1(a * 5.5 + 3.0 - mt * 0.13) + 0.45 * noise1(a * 14.0 + 11.0 + mt * 0.52);
+        streaks = noise1(a * 55.0 + mt * 0.9);
+    } else {
+        a += 0.038 * sin(mt * 0.40) + 0.016 * sin(mt * 0.67 + 1.7);
+        bars = 0.65 * live(a * 5.5 + 3.0, mt * 0.11) + 0.35 * live(a * 14.0 + 11.0, mt * 0.17);
+        streaks = live(a * 55.0, mt * 0.13);
+    }
+    return (0.2 + 0.8 * smoothstep(0.40, 0.64, bars)) * (0.65 + 0.35 * streaks) * shade;
+}
+
 // How much light reaches a place, 0 to 1: the occluder's gaps over a soft opening. Seen from the
 // camera, a tube of light whose place in the light's plane lies at an angle from the origin is a
 // shaft leaving the light's point on the screen at that angle: so the gaps are laid out by angle
@@ -179,10 +230,7 @@ fn reach(p: vec3f, t: f32) -> f32 {
         // Broad shafts: a fan from straight down-left to the right of the middle, crossed by bars of
         // irregular widths; inside each gap, finer streaks of brighter and dimmer light.
         let fan = smoothstep(-2.75, -2.45, th) * (1.0 - smoothstep(-0.30, -0.05, th)) * (1.0 - smoothstep(1.6, 3.2, rho));
-        let bars = 0.65 * noise1(th * 5.5 + 3.0) + 0.35 * noise1(th * 14.0 + 11.0 + drift);
-        let gap = 0.2 + 0.8 * smoothstep(0.40, 0.64, bars);
-        let streak = 0.65 + 0.35 * noise1(th * 55.0 + drift * 3.0);
-        return fan * gap * streak;
+        return fan * fan_light(th, t);
     }
     if (kind < 1.5) {
         // Leaves: many small gaps of every size, the light through them in fine shafts.
@@ -260,8 +308,7 @@ fn fs_shafts(@builtin(position) fc: vec4f) -> @location(0) vec4f {
         return vec4f(0.0);
     }
     if (kind < 0.5) {
-        let bars = 0.65 * noise1(th * 5.5 + 3.0) + 0.35 * noise1(th * 14.0 + 11.0 + drift);
-        along *= (0.2 + 0.8 * smoothstep(0.40, 0.64, bars)) * (0.65 + 0.35 * noise1(th * 55.0 + drift * 3.0));
+        along *= fan_light(th, t);
     } else if (kind > 1.5) {
         along *= 0.80 + 0.20 * noise1(th * 60.0 + drift * 3.0);
     }

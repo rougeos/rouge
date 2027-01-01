@@ -20,6 +20,10 @@ export type BackgroundDensity = "low" | "medium" | "high";
 /** Broad shafts through a window's frame, fine shafts through leaves, or one wide beam. */
 export type GoldLight = "shafts" | "leaves" | "beam";
 
+/** How the broad shafts of light move (T3116): as shipped, the whole fan swaying, each ray coming
+ *  and going, two layers of rays passing each other, or a calm mix of the first two. */
+export type LightMotion = "shipped" | "sway" | "breathe" | "layers" | "mix";
+
 /** How the scene lights the time (T310; docs/scenes.md, `timeTint` and the rest): its face's tint
  *  from the light toward the metal (0 to 1), its light where no shaft reaches it, what a shaft
  *  adds, how much of the flakes' glow it takes, and the least contrast it keeps against what is
@@ -35,6 +39,9 @@ export interface TimeLook {
 //
 // Constants.
 //
+
+/** The scene's numbers for the motions (docs/scenes.md, `motion`). */
+const MOTIONS: Record<LightMotion, number> = { shipped: 0, sway: 1, breathe: 2, layers: 3, mix: 4 };
 
 const DENSITY: Record<BackgroundDensity, number> = { low: 0.15, medium: 0.5, high: 1 };
 
@@ -82,6 +89,10 @@ interface GoldBackgroundProps {
   readonly rays?: number;
   /** What the light passes through. */
   readonly light?: GoldLight;
+  /** How the broad shafts move; without it, as shipped. */
+  readonly motion?: LightMotion;
+  /** How fast they move: 1 as designed. */
+  readonly motionSpeed?: number;
   /** How much the flakes flare: 0 none (matte), 1 designed. */
   readonly shine?: number;
   /** The id of the element the scene is drawn around (the clock's time): the flakes pass behind
@@ -138,7 +149,7 @@ const Layout = tiwi.view`
 //
 
 export const GoldBackground: FC<GoldBackgroundProps> = props => {
-  const { w, h, color, speed, density, isFrozen, isHeld, isSharedClock, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, timeIn, cornerRadius, veil, only, colorLength, timeLook } = props;
+  const { w, h, color, speed, density, isFrozen, isHeld, isSharedClock, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, motion, motionSpeed, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, timeIn, cornerRadius, veil, only, colorLength, timeLook } = props;
   const channel = (i: number) => parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
   const params: Record<string, number> = { red: channel(0), green: channel(1), blue: channel(2), density: DENSITY[density], speed, focus, brightness, rays, light: LIGHTS[light], shine, enterLength, travel };
   if (isFrozen || speed === 0) params.time = time ?? STILL;
@@ -157,6 +168,8 @@ export const GoldBackground: FC<GoldBackgroundProps> = props => {
   if (veil) params.veil = veil;
   if (colorLength !== undefined) params.colorLength = colorLength;
   if (timeLook) Object.assign(params, { timeTint: timeLook.tint, timeShade: timeLook.shade, timeLight: timeLook.light, timeGlow: timeLook.glow, timeContrast: timeLook.contrast });
+  if (motion) params.motion = MOTIONS[motion];
+  if (motionSpeed !== undefined) params.motionSpeed = motionSpeed;
   if (only) params.only = only === "near" ? 1 : only === "mid" ? 2 : 3;
 
   return (

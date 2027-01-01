@@ -4,7 +4,7 @@
 export { Avatar, type AvatarMeasure } from "./avatar.tsx";
 export { DesktopTransition, LOCKING, SIGN_IN } from "./desktopTransition.tsx";
 export { Frost } from "./frost.ts";
-export { GoldBackground, TIME_LOOK, type BackgroundDensity, type GoldLight, type TimeLook } from "./goldBackground.tsx";
+export { GoldBackground, TIME_LOOK, type BackgroundDensity, type GoldLight, type LightMotion, type TimeLook } from "./goldBackground.tsx";
 export { LeavingScreen, type LockLeaving, type SceneMotion } from "./leavingScreen.tsx";
 export { LockBar } from "./lockBar.tsx";
 export { LockBarItems, type LockBarItem, type LockBarKeys } from "./lockBarItems.tsx";

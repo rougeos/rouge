@@ -9,7 +9,7 @@
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { CrossFade } from "@rouge-kit/components";
-import { GoldBackground, type BackgroundDensity, type GoldLight } from "@rouge-kit/lock-look";
+import { GoldBackground, type BackgroundDensity, type GoldLight, type LightMotion } from "@rouge-kit/lock-look";
 import { Poster } from "../materials/poster.tsx";
 import { BandsBackground } from "./bandsBackground.tsx";
 import { DunesBackground } from "./dunesBackground.tsx";
@@ -51,6 +51,9 @@ interface LockBackgroundProps {
   readonly rays?: number;
   readonly light?: GoldLight;
   readonly shine?: number;
+  /** How the gold's shafts move, and how fast (goldBackground.tsx; T3116). */
+  readonly motion?: LightMotion;
+  readonly motionSpeed?: number;
   /** The gold: the clock's id, to be drawn around it, and the sign-in move (goldBackground.tsx). */
   readonly shapeOf?: string;
   readonly isEntering?: boolean;
@@ -116,7 +119,7 @@ const Veil = tiwi.view`
 //
 
 export const LockBackground: FC<LockBackgroundProps> = props => {
-  const { kind, person, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, curve, streak, lensFade, colorLength, cornerRadius, fadeLength = 600 } = props;
+  const { kind, person, w, h, color, speed, density, isFrozen, time, isLean, focus, brightness, rays, light, shine, motion, motionSpeed, shapeOf, isEntering, enterLength, travel, enterAt, isReversed, curve, streak, lensFade, colorLength, cornerRadius, fadeLength = 600 } = props;
   // What is drawn: a person's own wallpaper is one each; the others are one for everybody, and take
   // another person's color in place (the gold eases to it).
   const drawn = isOwnWallpaper(kind) && person ? `${kind}-${person.id}` : kind;
@@ -135,7 +138,7 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
           {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
           {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
           {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
-          {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} lensFade={lensFade} cornerRadius={cornerRadius} veil={0.3} colorLength={colorLength} /> : null}
+          {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} motion={motion} motionSpeed={motionSpeed} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} lensFade={lensFade} cornerRadius={cornerRadius} veil={0.3} colorLength={colorLength} /> : null}
           {isOwnWallpaper(kind) && person ? <PersonWallpaper user={person} w={w} h={h} isBlurred={kind === "ownBlurred"} /> : null}
           {kind === "wallpaper" || kind === "bright" || isOwnWallpaper(kind) ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
           {/* The gold draws its own, the same: a gradient over a whole moving screen is slow (T310). */}
