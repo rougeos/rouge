@@ -46,6 +46,13 @@ def settled(a):
     a.inspect.idle(10)
 
 
+def glided_out(a, was):
+    """What the page was given once its glide has ended. The app can be idle for a moment before that, on a busy machine (T2959)."""
+    wait_for(lambda: said(a)[2] > was[2], 10)
+    settled(a)
+    return said(a)
+
+
 def top(a):
     return find(a.tree(), "content")["bounds"][1]
 
@@ -69,8 +76,7 @@ def main():
         settled(a)
         was = said(a)
         pointer("flick", dy, n, ms)
-        settled(a)
-        now = said(a)
+        now = glided_out(a, was)
         fingers, momentum, ends = (now[i] - was[i] for i in range(3))
         check(f"glide.page.{name}", glided > 40 and ends == 1 and abs(fingers + dy * n) <= 1 and abs(-momentum / glided - 1) <= TOLERANCE,
               {"list after the lift": round(glided, 1), "page by momentum": round(-momentum, 1), "page by fingers": round(-fingers, 1), "ends": ends})
@@ -92,8 +98,7 @@ def main():
             pointer("click")
         elif how == "wheel":
             pointer("scroll", 1)
-        settled(a)
-        now = said(a)
+        now = glided_out(a, was)
         momentum, ends = -(now[1] - was[1]), now[2] - was[2]
         if how == "none":
             whole = momentum

@@ -25,6 +25,8 @@ interface SettingsPageProps {
 // Style.
 //
 
+// It lies over the window's empty bar. A control over a bar that moves the window keeps its
+// press only as a descendant of a mover, so the header says that it is one.
 const Header = tiwi(Row)`
   items-center
   shrink-0
@@ -68,7 +70,7 @@ export const SettingsPage: FC<SettingsPageProps> = (props) => {
 
   return (
     <>
-      <Header role="none" style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }}>
+      <Header role="none" style={{ h: 2 * (bar.lightCentre - TOOLBAR_INSET) }} movesWindow>
         {onBack && (
           <IconButton icon={chevronLeft} label={t`Back`} testID="settings-back" onPress={onBack} />
         )}

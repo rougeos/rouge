@@ -11,15 +11,20 @@
 //! by `List`, so that whoever lists right after the switch already has it.
 //! Neither needs a network. (A `.path` unit misses a change that comes while
 //! its service runs: seen with systemd 259.)
+//!
+//! Its image is wanted from then on (image.rs), which `serve` downloads:
+//! `rouge-env first` asks it for a list, which starts it where it does not run.
 
 use crate::life::Watch;
 use crate::record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
 use crate::{image, link};
 use std::fs::File;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::time::Duration;
 
 pub const NAME: &str = "Development";
 pub const FOLDER: &str = "user/Projects";
@@ -93,13 +98,34 @@ fn make(person: &Person, image: &str, dev_mode: &dyn Fn() -> Option<bool>) -> Re
         }
         // One that is there may be a file, or a link: then none is made.
         person.open_folder(&folder)?;
-        person.save(&Record { id: new_id()?, name: NAME.into(), image: image.into(), folders: vec![folder],
-                              color: person.new_color()?.into() })?;
+        let record = Record { id: new_id()?, name: NAME.into(), image: image.into(), folders: vec![folder],
+                              color: person.new_color()?.into() };
+        person.save(&record)?;
+        // It is made, whatever comes of this.
+        if let Err(e) = image::want(person, &record.id) {
+            rouge_peer::log!("rouge-env: {e}");
+        }
     }
     // After the record: cut off between the two, the next one finds it.
     mark(&held)?;
     link::changed(person);
     Ok(())
+}
+
+/// A `List` to `serve`, which starts it: its answer is waited for, as a caller
+/// that has gone is not answered.
+fn ask_serve(person: &Person) -> std::io::Result<()> {
+    let mut serve = UnixStream::connect(person.runtime.join("rouge-environments/sessions.sock"))?;
+    serve.set_read_timeout(Some(Duration::from_secs(30)))?;
+    serve.set_write_timeout(Some(Duration::from_secs(30)))?;
+    serve.write_all(b"{\"method\":\"com.rougeos.Environments.List\",\"parameters\":{}}\0")?;
+    let mut said = [0; 4096];
+    loop {
+        let n = serve.read(&mut said)?;
+        if n == 0 || said[..n].contains(&0) {
+            return Ok(());
+        }
+    }
 }
 
 /// Makes it when it is due, and ends once the mark is there: at once where it
@@ -112,6 +138,12 @@ pub fn watch(person: &Person) -> Res<()> {
             rouge_peer::log!("rouge-env: the first environment: {e}");
         }
         if person.environments().join(MARK).exists() {
+            // Also at a sign-in, for a download that is still to be made.
+            if image::is_any_wanted(person)
+                && let Err(e) = ask_serve(person)
+            {
+                rouge_peer::log!("rouge-env: the sessions' service is not asked: {e}");
+            }
             return Ok(());
         }
         watch.wait()?;
@@ -141,6 +173,7 @@ mod tests {
         assert_eq!(made.len(), 1);
         assert_eq!((made[0].name.as_str(), made[0].image.as_str()), (NAME, "a.io/b"));
         assert_eq!(made[0].folders, [home.join(FOLDER)]);
+        assert!(image::is_any_wanted(&person), "its image is not wanted");
         assert!(home.join(FOLDER).is_dir());
         std::fs::remove_dir_all(person.folder_of(&made[0].id)).unwrap();
         make(&person, "a.io/b", &|| Some(true)).unwrap();

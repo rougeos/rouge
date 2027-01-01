@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-30
-updated: 2026-12-31T20:01Z
+updated: 2027-01-01T10:28Z
 blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
 parent: T498
 preview: canvas kit/t2726-picker: Settings: Environments; Settings: Editor links
@@ -277,3 +277,24 @@ Kit owns the automatic offer in T2357. Software’s offer after installation sta
   - In VS Code use Ctrl+K followed by Ctrl+O. Try the Dock icon while the folder dialog is covered, then check the question after changing a setting. After linking, check that Start Again brings the editor forward. Record how long the editor takes to close because the focus request expires after ten seconds.
 - 2026-12-31T20:01Z I checked Kit run 53018120466 and desktop run 53018124087. Both succeeded for 538424b461 on both processors. Apps, Kit, desktop and the lock file match the landing 8c1d063d72. Settings matches e98c1e27b6, including the environment colors and the standard folder chooser.
 - 2026-12-31T20:01Z blocked: Waiting for installed Settings in image 38 with the environment services, editor support and folder chooser. Verify the chosen folder, linked VS Code and Zed, Start Again and the remaining link after unlinking on both processors.
+- 2027-01-01T07:00Z OS tried VS Code and Zed from Flathub on the test PC with image 37, both linked and with no setting changed (T2970). Commands that an editor sends and its own terminal both run in the environment. So the sentence “Commands will run there.” holds without an exception and stays as it is.
+- 2027-01-01T07:00Z started: Image 38 is on main. The installed check begins: folders, two links, unlinking one, Start Again.
+- 2027-01-01T07:05Z i38-settings: started the installed check of image 38 (base run 53094795839) on x86_64: two hosted trials from kit/i38-settings, runs 53104511912 (Settings, folders, outside changes, remove) and 53104515319 (VS Code and Zed linked to two environments). No result yet.
+- 2027-01-01T07:43Z i38-settings, x86_64 so far (runs 53105851878, 53107224314, 53107228475): Developer Mode on, Add with a chosen image and two folders through the folder dialog, and only those folders inside: pass. The Back button of an environment's page did nothing when pressed by the pointer; checking it on its own now. Links and unlink: not checked yet (the script stopped at Back). Reruns going.
+- 2027-01-01T08:00Z i38-settings run 53108562163 (x86_64), 28 pass, 2 fail. Fail: the Back button of an environment's page ignores the pointer at five points, and a drag on it moves the window (Tab then Space works). Fail: the note to restart the environment is gone after looking at another area, while it still has the old folders. Passed: folders inside, folder changes after a stop, outside changes, rename and remove with files unchanged.
+- 2027-01-01T08:29Z i38-settings run 53111320052 (x86_64): the four link questions and the link records are right; VS Code from Flathub starts while linked. What it sees, runs and keeps: not checked yet (the script stopped at VS Code's own welcome). Rerun going.
+- 2027-01-01T08:41Z Two faults found on image 38, no file lost: the Back button of an environment’s page takes no click (T3013), and the restart note disappears while it is still true, with nothing to restart with (T3015, T3016). The check with linked editors goes on.
+- 2027-01-01T08:53Z i38-settings run 53113312351 (x86_64), VS Code linked to Alpha and Beta: its terminal runs in the environment; unlinking the second leaves the command in the first running; unlinking the first ends it, and a new terminal, and one after reopening, run in the second; with no link a terminal runs nowhere; all six question sentences match that. Folder access of the running editor and plain commands: not checked (my script read a helper sandbox). Rerun going.
+- 2027-01-01T09:26Z i38-settings run 53115767278 (x86_64): the two-link unlink check holds with VS Code running: the other link stays, its command goes on or stops as the sentence says, folders change only after reopening; Start Again works; Zed too for folders. Not settled: plain commands (my probe), first terminal (editor's own trust question), Developer Mode off with an editor open. Rerun going.
+- 2027-01-01T09:27Z Image 38, x86_64: with VS Code running, taking away one link leaves the other, commands go where each sentence in Settings says, and changed folders reach the app after it is reopened (run 53115767278).
+  - One run is left there: plain commands, and Developer Mode turned off with a linked editor open. An early sign is that the open editor keeps its folders. Whether it can still reach the environment is measured apart from that.
+  - arm64 follows.
+- 2027-01-01T09:29Z i38-settings: on the coordinator's word, checking Developer Mode off and on with a linked editor open in a run of its own (53119507760); the unlink rerun is 53119210439. arm64 follows when both are read.
+- 2027-01-01T10:03Z Image 39 is on main. The arm64 half of this check is done on 39 and not on 38, with the folders that are had at the next session (T2986) added.
+- 2027-01-01T10:11Z Image 38, x86_64 is done. Developer Mode turned off with a linked VS Code open: nothing gets into the environment any more, and nothing of it is left running. Turned on again, the link is back by itself.
+  - The open editor keeps its linked folders until it is reopened, and the dialog does not say so (T3024).
+  - The system’s question “Link to an Environment?” takes only the second press on Link (T3023, Kit).
+  - The arm64 half runs on image 39.
+- 2027-01-01T10:11Z i38-settings: taking the Mac VM room now (arm64 half on image 39, one start); I will write here when I let it go.
+- 2027-01-01T10:28Z i38-settings: Mac VM room let go at 10:28Z, my VM stopped cleanly, disk kept. arm64 on image 39 done: Settings checks, the new 39 folder and download behaviour, two environments and the editors installed. Left: link, unlink, link card, hang up, Developer Mode off and on. I go on when told the room is free.
+- 2027-01-01T10:28Z arm64 on image 39, half way: areas, folders, the folders at the next session and the editors' install are done. A new environment that downloads says nothing about it on its page yet; that comes with T2987. Left: link and unlink, the system's question, a terminal that hangs up, Developer Mode off and on. Paused while OS uses the room for its own checks of image 39.

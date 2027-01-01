@@ -1,12 +1,11 @@
 ---
 id: T2349
 title: Terminal: Control-C and Control-V copy and paste
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-28
-updated: 2026-12-31T11:13Z
-blocked: Waiting for T507 with working keyboard and selection. Repeat with both shortcut settings and check Command-C and Command-V. Selection clearing and passing a literal Control-V remain open.
+updated: 2027-01-01T01:47Z
 priority: high
 ---
 
@@ -22,9 +21,9 @@ Worth settling on the way: whether a copy takes the selection away, so that the 
 
 ## Done when
 
-- [ ] Control-C with a selection copies it, and without one ends the running program, whichever key the person chose for shortcuts
-- [ ] Control-V pastes, whichever key the person chose
-- [ ] With Command chosen, Command-C and Command-V work as they do today
+- [x] Control-C with a selection copies it, and without one ends the running program, whichever key the person chose for shortcuts
+- [x] Control-V pastes, whichever key the person chose
+- [x] With Command chosen, Command-C and Command-V work as they do today
 
 ## Log
 
@@ -48,3 +47,9 @@ Worth settling on the way: whether a copy takes the selection away, so that the 
 - 2026-12-31T11:06Z In the live Terminal trials 52952546721 and 52952553666, Control-V read the test clipboard on both processors. The test service received plain text and a bracketed multiline paste directly. It received unmarked lines only after an explicit Paste click, in the chosen pane.
   - Those runs stopped at a later reconnect check. The second desktop shortcut configuration and the installed foreground child are still pending.
 - 2026-12-31T11:13Z The repeated runs 52953324531 and 52953330473 passed on arm64 and x86_64. Control-V read fresh clipboard text after reconnecting and sent nothing from the abandoned paste. This covered one shortcut setting with a test session service. Check both settings and a foreground program after installation.
+- 2027-01-01T01:46Z checked: Control-C with a selection copies it, and without one ends the running program, whichever key the person chose for shortcuts
+- 2027-01-01T01:46Z checked: Control-V pastes, whichever key the person chose
+- 2027-01-01T01:46Z checked: With Command chosen, Command-C and Command-V work as they do today
+- 2027-01-01T01:46Z TEST image 37, x86_64 and arm64: Control-C with a selection copies and the program goes on; without one it ends it (status 130); Control-V pastes, under both shortcut settings. Command-C and Command-V work with Command chosen and do nothing with Control chosen. Literal Control-V and what happens to a selection after copy were not judged.
+- 2027-01-01T01:47Z I read the output of both installed trials on TEST image 37 (53066234940 on x86_64 and the arm64 machine). With each of the two shortcut settings, Control-C copies a selection and the program goes on, and without a selection it ends the program. Control-V pastes, and the two-line warning appears. Command-C and Command-V work with Command chosen and do nothing with Control chosen. The code is on main.
+- 2027-01-01T01:47Z done

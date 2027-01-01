@@ -113,18 +113,58 @@ class Relay:
                 threading.Thread(target=self.pump, args=(way, source, sink), daemon=True).start()
 
     def pump(self, way, source, sink):
+        def passes(got, files=()):
+            if way in self.words and self.words[way] in got:
+                self.gates[way].clear()
+            self.gates[way].wait()
+            if way >= 0:
+                self.said += got
+            socket.send_fds(sink, [got], files)
+            [os.close(fd) for fd in files]
+
         try:
-            while (got := socket.recv_fds(source, 1 << 16, 16))[0]:
-                if way in self.words and self.words[way] in got[0]:
-                    self.gates[way].clear()
-                self.gates[way].wait()
-                if way >= 0:
-                    self.said += got[0]
-                socket.send_fds(sink, [got[0]], got[1])
-                [os.close(fd) for fd in got[1]]
+            if way >= 0:
+                self.whole_messages(source, passes)
+            else:
+                # (A program here sends no files.)
+                while got := source.recv(1 << 16):
+                    passes(got)
             sink.shutdown(socket.SHUT_WR)
         except OSError:
             pass
+
+    def whole_messages(self, source, passes):
+        """What the bus says, each message with the files that came with it. Passed on as it was read, two that had
+        waited together went as one, with the second one's file at the first: a program then had no process of who it
+        asked about (T3012)."""
+
+        read = lambda n: socket.recv_fds(source, n, 16)[:2]
+
+        # The bus first answers in lines, none of which begins as a message does.
+        at_start = True
+        while True:
+            got, files = read(1)
+            if not got or at_start and got in (b"l", b"B"):
+                break
+            passes(got, files)
+            at_start = got == b"\n"
+        while got:
+            while len(got) < 16:
+                more, came = read(16 - len(got))
+                if not more:
+                    return
+                got, files = got + more, files + came
+            number = lambda at: int.from_bytes(got[at:at + 4], "little" if got[:1] == b"l" else "big")
+            # (The body, and the header's fields, which end at a multiple of 8.)
+            left = number(4) + (number(12) + 7) // 8 * 8
+            passes(got, files)
+            while left:
+                got, files = read(min(left, 1 << 16))
+                if not got:
+                    return
+                left -= len(got)
+                passes(got, files)
+            got, files = read(16)
 
     def hears_nothing(self, n):
         """From now on: what the bus says to it waits."""

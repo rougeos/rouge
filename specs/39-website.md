@@ -154,7 +154,9 @@ Audience pages are surfaced cleanly in the footer and a quiet home-page section 
 - **Apps (`apps-coordinator`):**
   - Source app scope from [17-first-party-apps.md](17-first-party-apps.md); coordinate approved sample-data `<Fakes>` fixtures and screen exports for marketing canvas entries.
   - Google OAuth verification (`T1951` under `T405`, `specs/19-adapters.md`, `D500`/`D503`): once `Q79` settles the permanent domain, `web/` publishes the verified domain, live public homepage, Privacy Policy (including Google API Services User Data Policy / Limited Use wording), and Terms of Service early so Apps can submit free Google OAuth verification ahead of launch.
-  - Cosmos video DRM / Google Widevine outreach (`T1959`, `D69`/`D145`/`D159`, `T503`/`T1658`): trigger-gated on settled domain + live `/cosmos` page (`Q79`, `T1663`) and the first runnable signed Cosmos Chromium preview build so the founder can submit the Widevine browser agreement (WMLA) and parallel 3PL/CWIP VMP certification scoping for macOS/Windows 4–6 months ahead of Cosmos launch; zero public DRM/streaming claims on `/cosmos` until verified.
+  - **Protected video in Cosmos** (T1959, D69, D145). Under [D159](../decisions/D159-drm-launch-bar-and-first-steps.md), the owner applies to Google for a Widevine browser agreement once there is a public browser build. A copy running inside a signed development image alone does not meet that condition.
+    - Branding confirms that `/cosmos` is live on the chosen domain (T1663). Apps confirms that a runnable signed preview using Kit’s Chromium engine is available to the public (T503, T1658).
+    - Tell the owner when both are ready, aiming for four to six months before public beta. The owner can then apply and ask about certification for macOS and Windows. Keep playback claims off the page until the agreement is in place and the features have been tested.
 - **Mac (`mac-coordinator`):**
   - Source Apple Silicon hardware status from `hardware/apple/hil/SUPPORT.md` and `D300`–`D399`; keep all hardware wire-protocol notes out of public pages (`D195`).
 

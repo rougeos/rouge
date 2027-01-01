@@ -1511,10 +1511,10 @@ FA = {
             "left, and the computer is still new; the last of these is told to start again. So is one whose name root gave "
             "to another account meanwhile: that account and both files of ID ranges are untouched"),
     "FA3": ("The first account is whole, and the last of its kind", "Create and Confirm; the one account, an "
-            "administrator's, with its name, language, keyboard and ID ranges; it signs in with the password and with the recovery "
+            "administrator's, with its name, language, keyboard, privacy answers and ID ranges; when the session of the setup's sign-in starts its row says that the personal setup is due; it signs in with the password and with the recovery "
             "key, not with an earlier key; State says not new and a second Create is refused, after a restart of the service too"),
     "FA4": ("No key and no password in a log", "this start's journal and the service's own logs have none of the keys "
-            "that were shown, nor the password"),
+            "that were shown, nor the password, nor the city"),
 }
 
 
@@ -1811,7 +1811,8 @@ AC = {
     "AC2": ("A person's program changes their own account alone", "display name, language and keyboard, then the computer's again: the "
             "caller's file and the administrator's say so at the reply, the third person's is not written and the others' records are "
             "as they were; the same press again is refused as changed, a value that cannot be is named, a call that names an account "
-            "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call"),
+            "is none, and 8192 bytes are read and no more; the service's log has the changes and no other call; the privacy answers change "
+            "one at a time, are told to nobody else and among the events, and location on takes the city away"),
     "AC3": ("A right given or taken, and a record that cannot be read, show at once", "the right given: everybody in the file before the "
             "answer; taken: its own row alone, the other revisions as they were; an administrator's call is refused to anybody else "
             "and read for an administrator; a record that cannot be read: its account's file gone, the administrator's "
@@ -1863,7 +1864,7 @@ AC = {
              "and nothing left; while the key waits there is no account, and the name is taken for another administrator; the page closed, the right "
              "taken or the service killed before Confirm: nothing left; confirmed: the file says so at the reply; the service killed on each side of "
              "the record: no account, or a whole one; the new person is told what an administrator knows until each is replaced, which the same password again does not do, and then nothing of "
-             "it opens; no key and no first password is in a log"),
+             "it opens; its own row alone says that the personal setup is due, until its own call ends that; no key and no first password is in a log"),
     "AC16": ("An administrator gives somebody a new password", "refused with no try: anybody else, their own account, somebody without a third key, an "
              "old press, a value that cannot be, their own recovery key for the password; a wrong password is one; done: the file says so at the reply, "
              "the new one opens the folder and the old one does not, every file is whole, the counts of wrong tries are set back, and the person is told "

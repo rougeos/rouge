@@ -5,7 +5,7 @@ status: done
 owner: t2219-lock-works
 area: kit
 created: 2026-12-28
-updated: 2026-12-30T14:39Z
+updated: 2027-01-01T04:53Z
 parent: T1276
 ---
 
@@ -98,6 +98,9 @@ The design page wants it (`desktop/compositor/docs/proposals/lock-and-sign-in.md
 - 2026-12-29T08:51Z checked: Each has a line in the check, seen to fail once
 - 2026-12-29T08:51Z On main with image 24, the desktop's part with image 25. Left before this is closed: once by hand on the test computer, with image 25.
 - 2026-12-30T14:39Z done
+- 2027-01-01T04:53Z Coordinator: the check of a sign-in that ends a prepared restart was red once (x86_64, desktop run 53088269317). The fault was the check's, not the desktop's.
+  - The desktop tells its screen that the password is looked at, and a moment later that the restart is over. The check looked once, between the two.
+  - Proof, run gh-53089690909: with 60 ms put between the two, the old check is red 3 of 3 with the same words and the repaired one green 3 of 3. With the restart really not ended, the repaired check is red. Repaired on kit/joint-89b.
 
 ## Result
 

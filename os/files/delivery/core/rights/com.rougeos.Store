@@ -15,6 +15,11 @@ sockets=wayland;
 devices=dri;
 filesystems=xdg-run/rouge-apps/apps:ro;
 
+# To know that the desktop's reader of menus is there, for the menu bar (T2981):
+# the app may see that name on the bus and not call it.
+[Session Bus Policy]
+com.rougeos.Menus=see
+
 [Extension com.rougeos.Platform.Kit]
 directory=lib/kit
 version=@FRAMEWORK@

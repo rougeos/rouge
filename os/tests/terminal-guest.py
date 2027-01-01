@@ -114,7 +114,16 @@ def first():
                 made.append(json.load(f))
         except OSError:
             pass  # the mark, or no environment
-    return {"mark": os.path.exists(f"{at}/first-made"), "made": made,
+    # Its image is downloaded with nothing asking (T2986). Seen, and then
+    # stopped: this machine is not to take a Linux down.
+    began = lambda i: (os.path.exists(f"{os.environ['XDG_RUNTIME_DIR']}/rouge-environments/fetch-{i}")
+                       or os.path.exists(f"{at}/{i}/image-ready"))
+    while made and not began(made[0]["id"]) and time.time() < end:
+        time.sleep(0.5)
+    downloading = bool(made) and began(made[0]["id"])
+    for one in made:
+        run(ENV, "stop", one["id"])
+    return {"mark": os.path.exists(f"{at}/first-made"), "made": made, "downloading": downloading,
             "folder": os.path.isdir(os.path.expanduser("~/user/Projects"))}
 
 

@@ -2,19 +2,49 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Desktop 87 on main.** The Apps, Kit and desktop trees at `8c1d063d72` match `538424b461`. Both full runs passed on both processors (53018120466, 53018124087). On image 38, verify the first account and personal setup with OS (T497, T2944), then try Developer Mode and linked editors in Settings (T2868, T2726). Keep the setup stand-in and leave the new sign-in entry off until the installed trial passes.
+**Now (January 1).** Image 39 is on main at `523e09fb31`, with desktop 89 and its small build after it. Desktop 90 is judged and waits for OS’s trial with the new folders. Nothing goes on the Air or the test PC without the owner’s word.
+
+**In place, and seen on an installed image:**
+
+- Files moves a whole selection to Trash with one Undo (T2885, image 38, both processors).
+- Terminal follows the first download and opens the shell. Its lines keep their place when the window changes size (T2872, T2916, image 38, both processors).
+- Settings makes, names, colors and removes environments and sets their folders. With VS Code linked, commands run where Settings says. Developer Mode turned off leaves no way into an environment (T2726, image 38, x86_64).
+
+**Being checked on image 39.** x86_64 runs in hosted jobs, arm64 on the Mac, one machine at a time after OS’s own checks.
+
+- Terminal: a press on the tab in front, or the X of a tab behind, leaves the keyboard in the shell (T507). Its menus are in the bar (T2981). Opened during the early download, it joins it (T2986).
+- Notes: a reopened note takes typing with no click (T496).
+- Software: the Install button, and the words when there is no room (T851).
+- Files: each window comes back at its own size (T2769). A folder opens from the dock (T2760).
+- Settings on arm64: links, the system’s question about a link, Developer Mode.
+
+**Desktop 90 (`kit/joint-90` at `72fe67ec1c`).** The personal folder is `~/files`, called Files, and Home is the account folder above it (T2985, OS T2983, Kit T2984). Preview is an app of the image (T103, T2995). Setup keeps the keyboard (T2999). Undo in Files goes on when an item is gone from Trash (T2885). Back on an environment’s page takes a click (T3013). Kit lands it once OS has read its trial. Then check each of these on an installed image.
+
+**Ready, each waiting for the owner’s answer.** They are built on desktop 90 and land in this order:
+
+1. What Terminal and Settings say while an environment downloads, also with no network (T2987, `kit/t2987-offline`). It needs Kit’s T3011 and OS’s T3010.
+2. Opening a document from Files (T2992, `kit/t2992-on90`).
+3. The Trash view with Put Back (T2885, `kit/t2885-on90`). Whichever of 2 and 3 lands second comes from `kit/t2885-t2992-join`. Undo then selects what came back (T3017, `kit/t3017-undo`).
+4. Folder access in Settings and Software (T2891, `kit/t2891-on90`).
+5. Stopping an environment so that changed folders take effect (T3016, `kit/t3016-restart`). It needs OS’s T3015. The sentence on open apps in the Developer Mode dialog comes with it (T3024).
+
+Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
+
+**Known faults with others.** The first press on Link in the system’s question does nothing (T3023, Kit). A control drawn over the bar that moves a window loses its press (T3014, Kit).
+
+**Still off.** Keep the setup stand-in and leave the new sign-in entry off until the installed trial of first setup passes (T497, T2944).
 
 **Files on the Air (image 34).** The owner could not delete files or use Open and Save from Helion apps. Prioritize these two paths.
 
-- **Trash (T2885, T1451).** Desktop 86 landed at `77bfc5ef59`. The Files tree matches `545c66ee21`. Move one Home item to Trash from File, the row menu, Delete or Command-Delete. Undo covers the last move until the browser closes or switches to a disk. If Trash is unavailable, explain why and keep the file. On each processor 121 focused tests and 200 window checks passed. The shell menu check now expects File and Edit. Include the app-menus check when a menu title changes. Both final runs passed on both processors (52989867073, 52989870705). Try the commands on image 37.
+- **Trash (T2885, T1451).** Desktop 86 landed at `77bfc5ef59`. The Files tree matches `545c66ee21`. Move one Home item to Trash from File, the row menu, Delete or Command-Delete. Undo covers the last move until the browser closes or switches to a disk. If Trash is unavailable, explain why and keep the file. On each processor 121 focused tests and 200 window checks passed. The shell menu check now expects File and Edit. Include the app-menus check when a menu title changes. Both final runs passed on both processors (52989867073, 52989870705). On TEST image 37 one file or folder went to Trash and came back unchanged from the menus and the keys in all three views, on x86_64 and arm64 with 4 KiB pages (53066719829, 53068214053). The Air remains.
 
   Image 36 landed at `ac8e24c499` with private Trash for new accounts and migration at sign-in (T783). The OS elements match `9418578111` in run 53006420722. Of 85 jobs, 74 passed and 11 were skipped. That run built and linted arm64 without exercising the apps there. OS verified migration on plain arm64. The Air also needs the 16 KiB checks. Reopen folders by path after migration and recheck selections because file identities can change. Desktop 85 at `08d9aadffa` has the controller without window commands.
 
-  **Put Back after reopening (T1451).** On the plain arm64 and x86_64 TEST images, Files restored the original file with its identity, name, contents and metadata intact. When another file occupied a non-UTF-8 name, both files and the Trash record survived. The two probes used the pinned Files controller and the installed native modules. Both exited cleanly and the guests stopped. Check the installed window commands separately on image 37.
+  **Put Back after reopening (T1451).** On the plain arm64 and x86_64 TEST images, Files restored the original file with its identity, name, contents and metadata intact. When another file occupied a non-UTF-8 name, both files and the Trash record survived. The two probes used the pinned Files controller and the installed native modules. Both exited cleanly and the guests stopped.
 
-  **Aim for desktop 88** to open Trash and put an item back after closing the original window. The reader on `kit/t2885-restore` at `fa814fb564` lists items even without a readable record. Both the list and the fresh Put Back read keep the warning that a folder may be incomplete, even if its original path is missing. A replacement never inherits the previous item’s warning. All 110 folder and Trash checks passed on each processor (53010632804, 53010646427).
+  **The Trash view is ready and waits for the owner’s answer.** It opens Trash and puts an item back after the original window has closed. `kit/t2885-view` at `05480bd23f` passed 232 tests and 231 window checks on each processor (53057593234, 53057603082). It has no permanent deletion. With the new folders, its place in a saved window becomes the path `~/trash`. The reader on `kit/t2885-restore` at `fa814fb564` lists items even without a readable record. Both the list and the fresh Put Back read keep the warning that a folder may be incomplete, even if its original path is missing. A replacement never inherits the previous item’s warning. All 110 folder and Trash checks passed on each processor (53010632804, 53010646427).
 
-  The fourth preview at `37216172d6` shows two reports of the same name from different folders and explains why the notes can’t be put back. Connect the view after design review. Then cover multiple selections in Home. Never move a subset without telling the person what happened.
+  The fourth preview at `37216172d6` shows two reports of the same name from different folders and explains why the notes can’t be put back. A selection that cannot be moved whole stops at the first failure and says what was moved.
 
   The third preview at `18835fecb2` uses sample files. Compare Delete Immediately for the “Trip photos” folder with Empty Trash for all four items. The owner found both warnings clear. In this preview, Return confirms the command chosen in Trash. Option-Command-Delete opens the warning for one selected item in Trash. Kit T2938 covers the shared button rule. Check the suggested name again when the person chooses Keep Both.
 
@@ -98,7 +128,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **Open the first shell (T2872, T2867, T2871).** Turning on Developer Mode creates Development with Projects. The first preview at `a045c8f49c` uses the current test download of about 400 MB. Show a size only when the service supplies one for the selected environment. The total may change. Check progress with and without a total, explain a failed download and offer Retry.
 
-   When the service answers “preparing”, follow that environment with Kit’s `waitForSetup` once a second. Repeated unreadable replies should end the wait. Downloads with no estimate can still continue. Continue the original request once it is ready. If the window closes or the environment disappears, stop waiting. Never repeat a request whose outcome is unknown. Check with Kit’s test service and then with a fresh account on both processors.
+   When the service answers “preparing”, follow that environment with Kit’s `waitForSetup` once a second. Repeated unreadable replies should end the wait. Downloads with no estimate can still continue. Continue the original request once it is ready. If the window closes or the environment disappears, stop waiting. Never repeat a request whose outcome is unknown. With Kit’s test service this passed on both processors and is in desktop 88. On the test PC with image 36, the first press still reported a failure while the download ran well. Check a fresh account on image 38.
 
    Connect creation, folders and app links together in T2726. Check renaming, stopping and removal with OS T2867 and Kit.
 
@@ -110,7 +140,7 @@ Image 33 landed at `c7b8a5e273`, including the changes from image 32. The first 
 
    **Terminal for image 36 (T507, T2866).** The approved ninth preview, the shared control and the installed trial use identical tabs. Desktop 85 includes the session menu without tab counts and the approved paste warning at `ccb26e2734`. The desktop checks passed on both processors at the earlier `ecfaf25ace` (52949873917). The Kit run stopped when closing a tab with confirmation lost keyboard focus on arm64 (52949869768, T2814). The full Kit rerun 52954528971 passed on `625e50dce7`. Terminal landed at `5721de66cb` and matches the tested app at the final image 36 desktop revision `08d9aadffa`. Check the warning and tab focus on a clean installation.
 
-   **Terminal history after a resize (T2916).** The linked engine and control reproduced the displacements of 80 and 640 cells in run 52943608071. Only the replay at the original widths matched the live screen in both examples. Request the sizes that applied as each part was printed (OS T2917). Apply them in order without sending input during replay. Use Kit’s first measurement of the pane when attaching (T2918). At `24c8eb9336`, replay kept both prompts in place on both Linux processors with a test service. Reconnecting, a restored hidden tab and an older reply each worked. Use `9a0688740d` for desktop 86 to keep the approved paste warning. All 52 tests passed on both processors. The split sent nothing on Return and delivered one line only to the selected pane on Paste after reconnect. Creating a session still uses 24 rows by 80 columns before layout. Repeat with the installed service in image 37. Check the first retained line and the last size when the history reaches 64 changes per screen (T2917).
+   **Terminal history after a resize (T2916).** The linked engine and control reproduced the displacements of 80 and 640 cells in run 52943608071. Only the replay at the original widths matched the live screen in both examples. Request the sizes that applied as each part was printed (OS T2917). Apply them in order without sending input during replay. Use Kit’s first measurement of the pane when attaching (T2918). At `24c8eb9336`, replay kept both prompts in place on both Linux processors with a test service. Reconnecting, a restored hidden tab and an older reply each worked. Use `9a0688740d` for desktop 86 to keep the approved paste warning. All 52 tests passed on both processors. The split sent nothing on Return and delivered one line only to the selected pane on Paste after reconnect. Creating a session still uses 24 rows by 80 columns before layout. On TEST image 37 one resize came back right, but about 20 drags of the corner did not. The service kept 64 changes of size and 28 drags make about 114. OS now keeps 512 and drops the oldest first (`236281909e`, for image 38). Repeat the installed check there.
 
    All four arm64 input checks passed (T2721). Desktop 82 has the control. Image 33 has the library recipe (T2734), but its framework still omits the engine. Image 34 builds the host with the terminal engine (T2811). Typed input reached a test shell and drew its answer. Check the installed terminal on arm64 with 16 KiB pages.
 

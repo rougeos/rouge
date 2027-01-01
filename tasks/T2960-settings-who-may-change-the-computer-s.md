@@ -5,7 +5,7 @@ status: queued
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T16:48Z
+updated: 2027-01-01T05:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2947
@@ -56,3 +56,5 @@ Lean: 1
 - 2026-12-31T16:48Z Tried on the test PC with the rule put in for the moment, by the check that will run on images (G51): 11 of 11, three times. Without the rule it is red. A yes takes under 0.03 s.
   - The trial found one fault, now repaired: somebody made an administrator, or no longer one, was judged by what they were at their last sign-in. The rule now asks what they are at that moment.
   - Still open: the owner's answer, and G51 on a built image.
+- 2027-01-01T03:03Z The rule was read from outside too; nothing in it holds image 38 back. It still waits for the owner's answer: without one it is left out of 38 when that lands.
+- 2027-01-01T05:30Z Left out of image 38, since there is no answer yet: until then the system refuses these four changes to everybody, as before. Rule and check are kept whole and come with the next image after the answer.

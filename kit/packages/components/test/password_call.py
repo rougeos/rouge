@@ -187,7 +187,15 @@ def expected(answer):
     ours = {"NotYet": "notYet", "BadRequest": "other"}
     end = {"kind": "refused", "reason": ours.get(kind) or by_our_names(said.get("reason", ""))}
     if "field" in said:
-        others = {"account": "id", "name": "signInName", "app_data_changes": "hasAppDataChanges"}
+        # The names that are not the service's in camel case (`NAMES`, system/src/accountsService.ts).
+        others = {
+            "account": "id",
+            "name": "signInName",
+            "app_data_changes": "hasAppDataChanges",
+            "signed_in": "isSignedIn",
+            "administrator": "isAdministrator",
+            "personal_setup": "isPersonalSetupDue",
+        }
         end["field"] = others.get(said["field"]) or by_our_names(said["field"])
     if "account" in said:
         end["accountId"] = said["account"]

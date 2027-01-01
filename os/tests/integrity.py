@@ -117,6 +117,7 @@ TESTS["G29"] = t_external_disks  # external disks through the service rouge-disk
 TESTS["G20"] = t_greeter  # the sign-in screen (task T1306)
 TESTS["G26"] = t_setup  # the first start's setup (task T1757)
 TESTS["G30"] = t_first_account  # the setup's own operation against the account service (task T1817)
+TESTS["G52"] = t_setup_walk  # the setup program walked by the keyboard (task T2944)
 TESTS["G27"] = t_two_people  # two people signed in at once (task T1980)
 TESTS["G49"] = t_reauth  # a sandboxed app asks whether it is you (task T2530)
 TESTS["G28"] = t_app_view  # what an app of one person can learn about another's programs (task T1983)

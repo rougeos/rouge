@@ -18,6 +18,7 @@ sys.path.insert(0, HERE)
 import change  # noqa: E402
 import compare  # noqa: E402
 import guard  # noqa: E402
+import libs  # noqa: E402
 import package  # noqa: E402
 import sample  # noqa: E402
 import table  # noqa: E402
@@ -154,6 +155,35 @@ class Folders(unittest.TestCase):
             self.assertEqual(sample.readers(sources, [os.getcwd()])[sample.HEADERS[0]], 1)
         finally:
             os.chdir(before)
+
+    def test_a_library_the_machine_lacks_is_named_and_the_target_s_are_left(self):
+        ninja = ("build ./made: link a.o\n  ldflags = --sysroot=../sys-amd64-sysroot\n  libs = -lgone -lhere\n"
+                 "build ./unused: link a.o\n  ldflags = --sysroot=../sys-amd64-sysroot\n  libs = -lnone\n"
+                 "build ./for_arm: link a.o\n  ldflags = --sysroot=../sys-arm64-sysroot\n  libs = -lnone\n"
+                 # An action that only waits for the program, through a phony.
+                 "build phony/waits: phony ./made\nbuild gen/x: run x.py || phony/waits\n"
+                 "build goal: phony gen/x ./for_arm\n")
+        self.write("out/obj/a.ninja", ninja.encode())
+        for name in ("gone", "here"):
+            self.write(f"sys-amd64-sysroot/usr/lib/lib{name}.so", f"GROUP ( lib{name}.so.1 )".encode())
+        looked, missing = libs.judge(os.path.join(self.root, "out"), ["goal"],
+                                     load=lambda n: "no libgone" if "gone" in n else None)
+        self.assertEqual(looked, ["made"])
+        self.assertEqual(missing, {"no libgone": ["made"]})
+
+    def test_a_source_and_a_tool_that_are_not_there(self):
+        self.write("out/obj/a.ninja", b"build x.o: cxx ../here.cc | ../gone.h || phony/p\n"
+                                      b"build phony/p: phony ../gone.py\nbuild other: cxx ../unused.cc\n")
+        self.write("here.cc", b"")
+        out = os.path.join(self.root, "out")
+        self.assertEqual(libs.absent(out, libs.graph(out)[0], ["x.o"])[1], ["../gone.h", "../gone.py"])
+        called = libs.tools(['cd x && A=1 perl ./a.pl --bison=bison ../b/flex --name file\n', "../c/clang++ -o d\n"])
+        self.assertEqual(sorted(called), ["bison", "perl"])
+
+    def test_a_listed_file_that_no_step_writes(self):
+        out = os.path.join(self.root, "out")
+        deps = ["./chrome", "./locales/", "./lost.pak", "../../src.txt", "./x.TOC"]
+        self.assertEqual(list(package.unwritten(out, deps, {"chrome", "locales/en.pak"})), ["lost.pak"])
 
 
 class Table(unittest.TestCase):

@@ -1,11 +1,11 @@
 ---
 id: T2931
 title: Menu bar: for a moment no menu is there while going from one title to the next
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T22:48Z
+updated: 2027-01-01T02:46Z
 ---
 
 ## Goal
@@ -39,3 +39,8 @@ Seen on 29, 30 and 31 December, on both processors, so it is older than build 85
   - Left: the list for screen readers can hold neither menu for a moment. That is a task of its own.
 - 2026-12-31T22:48Z checked: What a person sees in that moment is known, by the frames that the compositor drew
 - 2026-12-31T22:48Z checked: If a frame without a menu is drawn, the two menus change in one step, with a check that is red without it; else the check reads drawn frames
+- 2027-01-01T02:46Z done
+
+## Result
+
+On main with the 88th desktop build (ab0611d25c), green on both processors. Going along the menu bar, a menu is drawn in every frame. What a screen reader finds in that moment is T2978.

@@ -140,10 +140,13 @@ fn must_not_begin(person: &Person) -> Option<&'static str> {
     }
 }
 
-/// The unit's cgroups, each with its processes.
-fn groups() -> Vec<(std::path::PathBuf, Vec<libc::pid_t>)> {
+/// The top of the unit's cgroups, as its own processes see it.
+const TOP: &str = "/sys/fs/cgroup";
+
+/// The cgroups at and below `top`, each with its processes.
+fn groups(top: &Path) -> Vec<(std::path::PathBuf, Vec<libc::pid_t>)> {
     let mut found = Vec::new();
-    let mut groups = vec![std::path::PathBuf::from("/sys/fs/cgroup")];
+    let mut groups = vec![top.to_owned()];
     while let Some(group) = groups.pop() {
         let inside = std::fs::read_dir(&group).into_iter().flatten().flatten();
         groups.extend(
@@ -164,7 +167,7 @@ fn processes(name: &str) -> Vec<libc::pid_t> {
         // As bytes: a name need not be UTF-8.
         std::fs::read(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim_ascii_end() == name.as_bytes())
     };
-    let all = groups().into_iter().flat_map(|(_, pids)| pids);
+    let all = groups(Path::new(TOP)).into_iter().flat_map(|(_, pids)| pids);
     all.filter(called).collect()
 }
 
@@ -187,7 +190,12 @@ fn connected(socket: &Path) -> Option<bool> {
     // not in ours.
     // SAFETY: no conditions.
     let manager = unsafe { libc::getppid() };
-    let table = std::fs::read(format!("/proc/{manager}/net/unix")).ok()?;
+    connected_in(&format!("/proc/{manager}/net/unix"), socket)
+}
+
+/// The same, by the table of sockets of the network that the socket is in.
+pub fn connected_in(table: &str, socket: &Path) -> Option<bool> {
+    let table = std::fs::read(table).ok()?;
     let socket = socket.to_str()?;
     let mut listens = false;
     let mut taken = false;
@@ -271,9 +279,9 @@ fn asks(at_terminal: bool, catches: u64, ignores: u64) -> Option<(bool, bool)> {
 
 /// What still runs in containers, but for what only holds the main one: the
 /// processes in the main container, and those in the others.
-fn in_containers() -> (Vec<libc::pid_t>, Vec<libc::pid_t>) {
+fn in_containers(top: &Path) -> (Vec<libc::pid_t>, Vec<libc::pid_t>) {
     let (mut main, mut others) = (Vec::new(), Vec::new());
-    for (group, pids) in groups() {
+    for (group, pids) in groups(top) {
         // A container's cgroup, and what it makes below it, is named by its
         // ID; the engine's own and its monitors' are not.
         let container = group.components().any(|c| {
@@ -298,6 +306,14 @@ fn in_containers() -> (Vec<libc::pid_t>, Vec<libc::pid_t>) {
     (main, others)
 }
 
+/// Whether anything of the person's runs in a container of the engine whose
+/// unit's cgroup is `group`: what a stop would ask to end. From outside its
+/// view.
+pub fn programs_run(group: &Path) -> bool {
+    let (main, others) = in_containers(group);
+    !main.is_empty() || !others.is_empty()
+}
+
 /// A client of the engine, to ask it to stop containers. Not waited for: a
 /// Podman that was told to end itself, at a sign-out, answers nobody.
 fn podman(socket: &Path, args: &[&str]) -> Option<Child> {
@@ -320,7 +336,7 @@ fn ask_to_end(person: &Person, socket: &Path) {
     let began = Instant::now();
     let mut asked = Vec::new();
     let mut shells = Vec::new();
-    for pid in in_containers().0 {
+    for pid in in_containers(Path::new(TOP)).0 {
         let at_terminal = stat(pid).get(4).is_some_and(|tty| tty != "0");
         let (catches, ignores) = dispositions(pid);
         match asks(at_terminal, catches, ignores) {
@@ -340,7 +356,7 @@ fn ask_to_end(person: &Person, socket: &Path) {
     let mut list = None;
     let mut listed = false;
     while began.elapsed() < GRACE && dev_mode_of(person.uid) != Some(false) {
-        let (main, others) = in_containers();
+        let (main, others) = in_containers(Path::new(TOP));
         if main.is_empty() && others.is_empty() {
             break;
         }

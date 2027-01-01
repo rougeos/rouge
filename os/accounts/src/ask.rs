@@ -14,7 +14,8 @@ use crate::first;
 use crate::own;
 use crate::pair::{self, Pair};
 use crate::people::REVISION_MAX;
-use crate::record::{self, Record, Res, KIND_PASSWORD, KIND_RECOVERY};
+use crate::events::{Event, What};
+use crate::record::{self, given, Privacy, Record, Res, KIND_PASSWORD, KIND_RECOVERY};
 use crate::signin::Password;
 use crate::steps::{self, Ctx, Did, NewKey, RecoveryKey};
 use crate::store::Area;
@@ -180,6 +181,11 @@ pub struct Change {
     formats: Option<String>,
     #[serde(default, deserialize_with = "given")]
     keyboard: Option<Keyboard>,
+    #[serde(default, deserialize_with = "given")]
+    privacy: Option<Privacy>,
+    /// "" alone: take "due" away.
+    #[serde(default, deserialize_with = "given")]
+    personal_setup: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -187,11 +193,6 @@ pub struct Change {
 struct Keyboard {
     layout: String,
     variant: String,
-}
-
-/// A field that is there has a value: null is none.
-fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
-    T::deserialize(d).map(Some)
 }
 
 fn valid_display_name(n: &str) -> bool {
@@ -221,6 +222,12 @@ impl Change {
             Some("formats")
         } else if !self.keyboard.as_ref().is_none_or(keyboard) {
             Some("keyboard")
+        } else if self.privacy.as_ref().is_some_and(|p| p.location == Some(true) && p.place.is_some()) {
+            Some("place")
+        } else if !self.privacy.as_ref().is_none_or(Privacy::is_askable) {
+            Some("privacy")
+        } else if !self.personal_setup.as_ref().is_none_or(String::is_empty) {
+            Some("personal_setup")
         } else {
             None
         }
@@ -245,6 +252,12 @@ impl Change {
             if now != (layout, variant) {
                 (r.layout, r.variant) = if layout.is_empty() { (None, None) } else { (Some(layout.clone()), Some(variant.clone())) };
             }
+        }
+        if let Some(privacy) = &self.privacy {
+            r.privacy.change(privacy);
+        }
+        if self.personal_setup.is_some() {
+            r.is_setup_due = false;
         }
     }
 }
@@ -805,6 +818,10 @@ pub fn change(ctx: &Ctx, uid: u32, name: &str, want: &Change, begin: impl FnOnce
             if after.language.is_none() && !after.more_languages.is_empty() {
                 return Said::Value("language");
             }
+            // A city while the computer is to find the place itself.
+            if after.privacy.location == Some(true) && after.privacy.place.is_some() {
+                return Said::Value("place");
+            }
             put(op, ctx, &r, after, begin)
         }
         Err(e) => not_begun(op, name, &e),
@@ -857,8 +874,13 @@ fn put(op: &str, ctx: &Ctx, before: &Record, mut after: Record, begin: impl FnOn
     if before.generation == REVISION_MAX {
         return not_begun(op, name, "there is no revision after this one");
     }
+    // Told to their person: any program of theirs can ask for it, with no password.
+    let entry = match (after.privacy != before.privacy).then(|| Event::now(What::PrivacyChanged, None)).transpose() {
+        Ok(entry) => entry,
+        Err(e) => return not_begun(op, name, &e),
+    };
     begin();
-    let updated = steps::update(ctx, name, |r| r.clone_from(&after));
+    let updated = steps::update_told(ctx, name, entry, |r| r.clone_from(&after));
     after.generation += 1;
     match updated {
         Ok(r) => Said::Done(r.generation),
@@ -1382,7 +1404,7 @@ mod tests {
             assert_eq!(revision, 7, "{call}");
             now += 1;
         }
-        assert_eq!(now, 24);
+        assert_eq!(now, 27);
     }
 
     #[test]
@@ -1396,6 +1418,9 @@ mod tests {
             ("refused-value-more-languages", Said::Value("more_languages")),
             ("refused-value-formats", Said::Value("formats")),
             ("refused-value-keyboard", Said::Value("keyboard")),
+            ("refused-value-privacy", Said::Value("privacy")),
+            ("refused-value-place", Said::Value("place")),
+            ("refused-value-personal-setup", Said::Value("personal_setup")),
             ("refused-value-new-password", Said::Value("new_password")),
             ("set-password-done", Said::Done(8)),
             ("remove-own-begun", Said::Begun),
@@ -1476,6 +1501,11 @@ mod tests {
             r#"{"revision":7,"keyboard":null}"#, r#"{"revision":7,"keyboard":{"layout":"ch"}}"#, r#"{"revision":7,"keyboard":"ch"}"#,
             r#"{"revision":7,"keyboard":{"layout":"ch","variant":"","model":""}}"#, r#"{"revision":7,"administrator":true}"#,
             r#"{"revision":7,"account":"4f0c6a52-9d1e-4b7a-8c35-2e6f1b90d7a1"}"#, r#"{"revision":7,"display_name":7}"#,
+            r#"{"revision":7,"privacy":null}"#, r#"{"revision":7,"privacy":{"location":null}}"#, r#"{"revision":7,"privacy":{"usage":1}}"#,
+            r#"{"revision":7,"privacy":{"telemetry":true}}"#, r#"{"revision":7,"privacy":{"place":null}}"#, r#"{"revision":7,"privacy":{"place":{}}}"#,
+            r#"{"revision":7,"privacy":{"place":{"city":1,"name":"A","latitude":0,"longitude":0,"country":"x"}}}"#,
+            r#"{"revision":7,"privacy":{"place":{"city":-1,"name":"A","latitude":0,"longitude":0}}}"#,
+            r#"{"revision":7,"personal_setup":null}"#, r#"{"revision":7,"personal_setup":false}"#,
         ].map(of)) {
             assert_eq!(said(bad.as_bytes()), (Said::BadRequest, false), "{bad}");
         }
@@ -1960,6 +1990,56 @@ mod tests {
     }
 
     #[test]
+    fn privacy_answers_are_changed_one_at_a_time() {
+        use crate::record::Place;
+        let b = Bed::new("privacy-change");
+        ann_and_ben(&b);
+        let imgs = Imgs(b.disk.clone());
+        let ctx = b.ctx(&imgs, &NoHook);
+        let record = || b.area.read_record("ann").unwrap().unwrap();
+        b.area.write_record(&Record { is_setup_due: true, ..record() }).unwrap();
+        let first = record();
+        let ask = |v: Value| changed(&ctx, first.uid, "ann", v).0;
+        // How often the person is told of a change.
+        let told = || b.area.events("ann").unwrap().told().1.as_array().unwrap().iter()
+            .find(|c| c["what"] == "privacy_changed").map_or(0, |c| c["count"].as_u64().unwrap());
+        let start = first.generation;
+        let zurich = json!({"city": 2657896, "name": "Zürich", "latitude": 47.3744, "longitude": 8.5410});
+        let kept = Place { city: 2657896, name: "Zürich".into(), latitude: 47.37, longitude: 8.54 };
+        let none = json!({"city": 0, "name": "", "latitude": 0.0, "longitude": 0});
+
+        assert_eq!(ask(json!({"revision": start, "privacy": {"usage": true}})), Said::Done(start + 1));
+        assert_eq!((record().privacy, told()), (Privacy { usage: Some(true), ..Privacy::default() }, 1));
+        let all = json!({"revision": start + 1, "privacy": {"location": false, "errors": false, "place": zurich}});
+        assert_eq!(ask(all), Said::Done(start + 2));
+        let full = Privacy { location: Some(false), usage: Some(true), errors: Some(false), place: Some(kept.clone()) };
+        assert_eq!((record().privacy, told()), (full.clone(), 2));
+        // Nothing, or what is so already: the revision stays and nothing is told.
+        for nothing in [json!({"usage": true}), json!({"place": zurich}), json!({})] {
+            assert_eq!(ask(json!({"revision": start + 2, "privacy": nothing})), Said::Done(start + 2), "{nothing}");
+        }
+        assert_eq!((record().privacy, told()), (full.clone(), 2));
+        assert_eq!(ask(json!({"revision": start + 2, "privacy": {"place": none}})), Said::Done(start + 3));
+        assert_eq!(record().privacy, Privacy { place: None, ..full.clone() });
+        assert_eq!(ask(json!({"revision": start + 3, "privacy": {"place": zurich}})), Said::Done(start + 4));
+        // The computer finds the place from now on.
+        assert_eq!(ask(json!({"revision": start + 4, "privacy": {"location": true}})), Said::Done(start + 5));
+        assert_eq!(record().privacy, Privacy { location: Some(true), place: None, ..full.clone() });
+        // A city meanwhile is refused, also in a call that does not name location.
+        assert_eq!(changed(&ctx, first.uid, "ann", json!({"revision": start + 5, "privacy": {"place": zurich}})), (Said::Value("place"), false));
+        assert_eq!(ask(json!({"revision": start + 5, "privacy": {"place": none}})), Said::Done(start + 5));
+        assert_eq!(ask(json!({"revision": start + 5, "privacy": {"location": false, "place": zurich}})), Said::Done(start + 6));
+        assert_eq!((record().privacy.place, told()), (Some(kept), 6));
+
+        // The setup is finished: nothing is told of it, and it stays finished.
+        assert!(record().is_setup_due);
+        for revision in [start + 6, start + 7] {
+            assert_eq!(ask(json!({"revision": revision, "personal_setup": ""})), Said::Done(start + 7));
+        }
+        assert_eq!((record().is_setup_due, told()), (false, 6));
+    }
+
+    #[test]
     fn a_value_that_cannot_be_is_named_as_the_call_names_it() {
         let long = |n: usize| "é".repeat(n);
         for (parameters, want) in [
@@ -1980,6 +2060,18 @@ mod tests {
             (json!({"more_languages": []}), None),
             (json!({"formats": "de CH"}), Some("formats")),
             (json!({"formats": ""}), None),
+            (json!({"personal_setup": "due"}), Some("personal_setup")),
+            (json!({"personal_setup": "done"}), Some("personal_setup")),
+            (json!({"personal_setup": ""}), None),
+            (json!({"privacy": {}}), None),
+            (json!({"privacy": {"location": true}}), None),
+            (json!({"privacy": {"location": true, "place": {"city": 1, "name": "A", "latitude": 0, "longitude": 0}}}), Some("place")),
+            (json!({"privacy": {"location": true, "place": {"city": 0, "name": "", "latitude": 0, "longitude": 0}}}), Some("place")),
+            (json!({"privacy": {"place": {"city": 0, "name": "", "latitude": 0, "longitude": 0}}}), None),
+            (json!({"privacy": {"place": {"city": 0, "name": "A", "latitude": 0, "longitude": 0}}}), Some("privacy")),
+            (json!({"privacy": {"place": {"city": 1, "name": "", "latitude": 0, "longitude": 0}}}), Some("privacy")),
+            (json!({"privacy": {"place": {"city": 1, "name": "A\"B", "latitude": 0, "longitude": 0}}}), Some("privacy")),
+            (json!({"privacy": {"place": {"city": 1, "name": "A", "latitude": 90.1, "longitude": 0}}}), Some("privacy")),
             (json!({"keyboard": {"layout": "", "variant": "fr"}}), Some("keyboard")),
             (json!({"keyboard": {"layout": "ch\nX", "variant": ""}}), Some("keyboard")),
             (json!({"keyboard": {"layout": "ch", "variant": "f r"}}), Some("keyboard")),

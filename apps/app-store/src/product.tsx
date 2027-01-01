@@ -67,20 +67,29 @@ const Meta = tiwi.text`
   whitespace-normal
 `;
 
+// The header keeps one height. Remove stands apart from what is pressed often, under a place
+// kept for it and never beside it: no new answer brings Remove to where Install or Update was.
 const Action = tiwi(Column)`
   items-end
   gap-1
   shrink-0
+  ${{
+    keeps: {
+      place: "min-h-[84px]",
+      none: "",
+    },
+  }}
+`;
+
+const Primary = tiwi(Column)`
+  items-end
+  gap-1
+  min-h-[52px]
 `;
 
 const Controls = tiwi(Row)`
   items-center
   gap-2
-`;
-
-// Removal stands apart from what is pressed often, under it and never beside it.
-const Removal = tiwi.view`
-  pt-3
 `;
 
 const Shots = tiwi(Row)`
@@ -157,6 +166,8 @@ export const Product: FC<ProductProps> = props => {
   const { name, publisher } = app;
   const { availability, status: opening, open } = useOpenApp(app.id);
   const page = live?.store.page;
+  const held = live?.held;
+  const isHeld = !!held;
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
   const actions = live?.actions;
   const choices = page?.installed || actions?.reservation ? undefined : page?.choices;
@@ -190,7 +201,7 @@ export const Product: FC<ProductProps> = props => {
             <Controls role="group" aria-label={t`App source`}>
               <Meta><Tr>Source</Tr></Meta>
               <Select label={t`App source`} value={chosen ?? ""} testID="software-source"
-                isDisabled={!!stage || !!actions?.request?.isPending}
+                isDisabled={isHeld || !!stage || !!actions?.request?.isPending}
                 options={[
                   ...(!chosen ? [{ value: "", label: t`Choose a Source`, isDisabled: true }] : []),
                   ...choices.available.map(row => ({ value: row.source, label: row.origin.title || row.source })),
@@ -208,27 +219,25 @@ export const Product: FC<ProductProps> = props => {
             </Meta>
           )}
         </Identity>
-        <Action>
+        <Action $keeps={(actions || isSample) && !app.isSystem ? "place" : "none"}>
           {app.isSystem && <Meta><Tr>System App</Tr></Meta>}
-          {stage && (actions || isSample) && <Tagline role="status">{stage === "removing" ? t`Removing…`
-            : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
-            : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
-          {!actions && isSettled && state === "blocked" && <Tagline><Tr>Install Unavailable</Tr></Tagline>}
-          {onInstall && <Button variant="primary" size="large" isPill onPress={onInstall}><Tr>Install</Tr></Button>}
-          {!actions && onInstall && app.size && <Meta>{t`${app.size} MB`}</Meta>}
-          {onCancel && <Button onPress={onCancel}><Tr>Cancel</Tr></Button>}
-          {(onUpdate || isOpenable) && (
-            <Controls role="group" aria-label={t`Manage ${name}`}>
-              {onUpdate && <Button variant="primary" size="large" isPill onPress={onUpdate}><Tr>Update</Tr></Button>}
-              {isOpenable && <Button variant={onUpdate ? "base" : "primary"} size="large" isPill
-                isDisabled={opening === "opening"} onPress={open}><Tr>Open</Tr></Button>}
-            </Controls>
-          )}
-          {onRemove && (
-            <Removal role="none">
-              <Button onPress={onRemove}><Tr>Remove…</Tr></Button>
-            </Removal>
-          )}
+          <Primary>
+            {stage && (actions || isSample) && <Tagline role="status">{stage === "removing" ? t`Removing…`
+              : stage === "installing" ? t`Installing…` : stage === "downloading" ? t`Downloading…`
+              : stage === "preparing" ? t`Preparing…` : t`Waiting…`}</Tagline>}
+            {!actions && isSettled && state === "blocked" && <Tagline><Tr>Install Unavailable</Tr></Tagline>}
+            {(onInstall || held?.install) && <Button variant="primary" size="large" isPill isDisabled={isHeld} onPress={onInstall}><Tr>Install</Tr></Button>}
+            {!actions && onInstall && app.size && <Meta>{t`${app.size} MB`}</Meta>}
+            {(onCancel || held?.cancel) && <Button isDisabled={isHeld} onPress={onCancel}><Tr>Cancel</Tr></Button>}
+            {(onUpdate || held?.update || isOpenable) && (
+              <Controls role="group" aria-label={t`Manage ${name}`}>
+                {(onUpdate || held?.update) && <Button variant="primary" size="large" isPill isDisabled={isHeld} onPress={onUpdate}><Tr>Update</Tr></Button>}
+                {isOpenable && <Button variant={onUpdate || held?.update ? "base" : "primary"} size="large" isPill
+                  isDisabled={isHeld || opening === "opening"} onPress={open}><Tr>Open</Tr></Button>}
+              </Controls>
+            )}
+          </Primary>
+          {(onRemove || held?.remove) && <Button isDisabled={isHeld} onPress={onRemove}><Tr>Remove…</Tr></Button>}
         </Action>
       </Header>
       {actions?.reservation ? (
