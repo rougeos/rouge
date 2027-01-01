@@ -1,5 +1,5 @@
 //! A window's menus in the desktop's form (menu_export.rs).
-use kit_core::menu_export::{BAR, Changed, Item, Said, Says};
+use kit_core::menu_export::{BAR, Item, Said, Says};
 use serde_json::{Value, json};
 
 fn doc(platform: &str, menus: Value) -> Value {
@@ -89,29 +89,25 @@ fn what_is_no_item_is_left_out() {
 }
 
 #[test]
-fn what_an_item_says_is_told_of_the_menu_it_is_in() {
+fn a_menu_is_read_otherwise_where_its_own_items_say_something_else() {
     let old = Item::read(&menus("File", json!({}), json!({ "isChecked": true })));
     let new = Item::read(&menus("Fichier", json!({ "isEnabled": false }), json!({ "shortcut": "Mod+L" })));
-    let told = |menu: i32| Changed::between(old.find(menu).unwrap(), new.find(menu).unwrap());
-    let says_now = |item: (i32, Says, Vec<&'static str>)| Changed { is_another_list: false, says: vec![item] };
-    assert_eq!(told(BAR), says_now((7, says([("label", text("Fichier"))]), vec![])));
-    assert_eq!(told(7), says_now((8, says([("enabled", Said::Is(false))]), vec![])));
-    assert_eq!(told(10), Changed::default());
-    let large = (13, says([("shortcut", Said::Strokes(vec![vec!["Super".into(), "L".into()]]))]), vec!["toggle-state", "toggle-type"]);
-    assert_eq!(told(12), says_now(large));
+    let is = |menu: i32| old.find(menu).unwrap().is_read_otherwise(new.find(menu).unwrap());
+    // (10 has only menus in it whose own words are the same.)
+    assert_eq!([BAR, 7, 10, 12].map(is), [true, true, false, true]);
 }
 
 #[test]
-fn a_menu_with_other_items_is_read_anew() {
+fn a_menu_with_other_items_is_read_otherwise() {
     let list = |items: Value| Item::read(&doc("mac", json!([{ "number": 1, "title": "A", "items": items }])));
     let old = list(json!([command(2, "Two", json!({})), command(3, "Three", json!({}))]));
     for items in [
         json!([command(2, "Two", json!({}))]),
-        json!([command(3, "Three", json!({})), command(2, "Other", json!({}))]),
+        json!([command(3, "Three", json!({})), command(2, "Two", json!({}))]),
         json!([command(2, "Two", json!({})), command(3, "Three", json!({})), command(4, "Four", json!({}))]),
     ] {
         let new = list(items);
-        assert_eq!(Changed::between(old.find(1).unwrap(), new.find(1).unwrap()), Changed { is_another_list: true, says: vec![] });
-        assert_eq!(Changed::between(&old, &new), Changed::default());
+        assert!(old.find(1).unwrap().is_read_otherwise(new.find(1).unwrap()));
+        assert!(!old.is_read_otherwise(&new));
     }
 }
