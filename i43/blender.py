@@ -84,7 +84,8 @@ def app(name, term, appid, shortname):
         if any(w == "Open" or w.startswith("Remove") for w in words):
             done = True
             break
-        if "Cancel" not in words and time.monotonic() - t0 > 20:
+        busy = "Cancel" in words or any(str(x).startswith(("Installing", "Downloading", "Waiting")) for x in s)
+        if not busy and time.monotonic() - t0 > 20:
             failed = True
             break
         time.sleep(2)
@@ -144,11 +145,20 @@ def app(name, term, appid, shortname):
         say(shortname, "no Remove on the page:", texts(p, STORE))
         return verdict(f"{shortname}: Remove is offered", False)
     since = now_()
-    d.click(*at(p, STORE, b))
-    time.sleep(2)
-    p.shot(shortname + "-remove-confirm")
-    p.ui()
-    got = [n for n in nodes(p, STORE) if n[1] == "button" and str(n[2]) in ("Remove", "Remove App")]
+    pressed = 0
+    got = []
+    for pressed in (1, 2, 3):
+        b = find(p, STORE, lambda n: n[1] == "button" and str(n[2]).startswith("Remove"))
+        say(shortname, "press", pressed, "on", b and b[:5], brief(p), "job lines so far:", journal(since)[-300:])
+        d.click(*at(p, STORE, b))
+        time.sleep(5)
+        p.shot(f"{shortname}-remove-press{pressed}")
+        p.ui()
+        got = [n for n in nodes(p, STORE) if n[1] == "button" and str(n[2]) in ("Remove", "Remove App")]
+        if got:
+            break
+        say(shortname, "press", pressed, "on Remove brought no question:", texts(p, STORE)[-15:])
+    verdict(f"{shortname}: the first press on Remove asks", bool(got) and pressed == 1, presses=pressed, asked=bool(got))
     if got:
         d.click(*at(p, STORE, got[-1]))
     end = time.monotonic() + 120
@@ -163,9 +173,7 @@ def app(name, term, appid, shortname):
     verdict(f"{shortname}: removed", appid not in p.sh("flatpak list --app --columns=application", check=False))
 
 
-part(p, "blender", lambda: app("Blender", "blender", "org.blender.Blender", "blender"))
+part(p, "stremio", lambda: app("Stremio", "stremio", "com.stremio.Stremio", "stremio"))
 if time.monotonic() - BEGAN < 12 * 60:
-    part(p, "stremio", lambda: app("Stremio", "stremio", "com.stremio.Stremio", "stremio"))
-else:
-    say("no time left for Stremio")
+    part(p, "blender", lambda: app("Blender", "blender", "org.blender.Blender", "blender"))
 summary()
