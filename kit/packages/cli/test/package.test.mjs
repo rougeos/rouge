@@ -73,6 +73,9 @@ command=start
 sockets=wayland;
 devices=dri;
 
+[Session Bus Policy]
+com.rougeos.Menus=see
+
 [Extension com.example.Platform.Kit]
 directory=lib/kit
 version=0123456789ab-26.08
@@ -418,6 +421,7 @@ test("the check refuses a package that is not what the declaration gives, each b
     ["another id in the metainfo", swap(info, "<id>com.rougeos.Sample<", "<id>com.rougeos.Other<"), /metainfo\.xml names the app com\.rougeos\.Other/],
     ["another id in package.json", swap("files/lib/app/package.json", '"com.rougeos.Sample"', '"com.rougeos.Other"'), /package\.json names the app com\.rougeos\.Other/],
     ["one more permission", swap("metadata", "sockets=wayland;", "sockets=wayland;session-bus;"), /metadata is not what the declaration gives/],
+    ["a call to the desktop's reader of menus", swap("metadata", "com.rougeos.Menus=see", "com.rougeos.Menus=talk"), /metadata is not what the declaration gives/],
     ["a later interface than the bundle's", swap("metadata", `needs=${INTERFACE}`, "needs=9.9"), new RegExp(`needs the interface 9\\.9, and its bundle was built for ${INTERFACE.replace(".", "\\.")}`)],
     ["no word of the interface", swap("metadata", `needs=${INTERFACE}\n`, ""), /metadata does not say which interface the app needs/],
     ["a bundle of another interface", swap("files/lib/app/dist/app.mjs", `// kit-interface ${INTERFACE}\n`, "// kit-interface 9.9\n"), /and its bundle was built for 9\.9/],
