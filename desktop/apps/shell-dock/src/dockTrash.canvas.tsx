@@ -49,8 +49,6 @@ const FILES: readonly MadeUpFile[] = [{ name: "Old notes.txt", kind: "text" }, {
 const VERSION_OPTIONS = [{ value: "frosted" as const, label: "1: Frosted" }, { value: "grooved" as const, label: "2: With Grooves" }];
 const VERSIONS: readonly (readonly [TrashFront, string])[] = [["frosted", "1: Frosted (our pick)"], ["grooved", "2: With grooves"]];
 
-const GROUNDS: readonly WallpaperId[] = ["bright", "warm", "vivid", "night"];
-
 const app = (name: ApprovedApp): DockApp => ({
   id: `com.rougeos.${name}`, name, icon: approvedIconFile(name), condition: "closed", isKept: true, isSystem: true, isInFront: false, state: undefined, windows: [],
 });
@@ -70,8 +68,9 @@ const downloads: DockFolder = {
   contents: { now: () => NOTHING_IN_IT, subscribe: () => () => {}, setSide: () => {}, setIsOpen: () => {}, end: () => {} },
 };
 
-/** Of the page with the large ones: a large tile, and the space between two. */
-const LARGE = 192, LARGE_GAP = 40;
+/** Of the page with the large ones: a large tile, and the space between two. All six fit beside the
+ *  thread in a window of 1440 points. */
+const LARGE = 144, LARGE_GAP = 20;
 /** The made-up pictures of apps are too small for it, so here they are drawn from their own files. */
 const largeApp = (drawing: string) => ({ pixels: drawOwnSvg(drawing, Math.round(LARGE * DRAWN * 2)) });
 /** One wallpaper of the page with every size, and the sizes of a tile: the two that a person chooses, and
@@ -398,18 +397,19 @@ export const Large = entry("Trash in the dock (T2884): large", () => (
 ), { group: GROUP, size: "content" });
 
 export const Sizes = entry("Trash in the dock (T2884): every size", () => {
+  const { wallpaper } = useKnobs({ wallpaper: knob<WallpaperId>("warm", ["warm", "bright", "vivid", "night"]) });
   const [front, setFront] = useState<TrashFront>("frosted");
   return (
     <Around>
       <Sheet role="none">
         <Line role="none" className="gap-4">
           <SegmentedControl label="Version" options={VERSION_OPTIONS} value={front} testID="version" onChange={setFront} />
-          <Title role="heading">The dock at 48, 40, 32, 24 and 16 points: the Trash empty, then full</Title>
+          <Title role="heading">The dock at 48, 40, 32, 24 and 16 points: the Trash empty and full</Title>
         </Line>
         {SIZES.map(tile => (
-          <Column key={tile} role="none" className="gap-2">
-            {[false, true].map(isFull => <Line key={String(isFull)} role="none" className="gap-2">{GROUNDS.map(wallpaper => <SmallDock key={wallpaper} front={front} isFull={isFull} wallpaper={wallpaper} tile={tile} />)}</Line>)}
-          </Column>
+          <Line key={tile} role="none" className="gap-4">
+            {[false, true].map(isFull => <SmallDock key={String(isFull)} front={front} isFull={isFull} wallpaper={wallpaper} tile={tile} />)}
+          </Line>
         ))}
       </Sheet>
     </Around>
