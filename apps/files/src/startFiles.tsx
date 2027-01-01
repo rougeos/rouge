@@ -25,6 +25,7 @@ import type { VisitHandler } from "./useNavigation.ts";
 import type { VolumeLocation } from "./useExternalDisks.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
+import { Transfers } from "./transfers.tsx";
 import { VisibleDetails } from "./visibleDetails.ts";
 import { FilesWindows, type SavedWindow } from "./windowState.ts";
 import { WindowStorageDialog } from "./windowStorageDialog.tsx";
@@ -224,12 +225,12 @@ export async function startFiles(
       }
 
       render() {
-        if (!choices) { return this.props.children; }
+        const open = Array.from(browsers).flatMap(browser => browser.frame && browser.active ? [browser.active] : []);
         return (
-          <>
+          <Transfers queue={cache.transfers} browsers={open}>
             {this.props.children}
-            <FileDialogs requests={choices} cache={cache} />
-          </>
+            {choices && <FileDialogs requests={choices} cache={cache} />}
+          </Transfers>
         );
       }
     }
@@ -261,7 +262,8 @@ export async function startFiles(
         if (!question) { return frame; }
         return active && frame ? cloneElement(frame, { dialog: question }) : question;
       }).filter(Boolean);
-      render(choices || frames.length ? <FilesRoot>{frames.length ? frames : null}</FilesRoot> : null);
+      // A transfer can be admitted after the last browser has closed.
+      render(<FilesRoot>{frames.length ? frames : null}</FilesRoot>);
     };
     // A failed database write must not keep a closed browser alive.
     const retire = (row: string | Controller | undefined, reason: "closed" | "failed", saved?: SavedWindow) => {
@@ -800,7 +802,7 @@ export async function startFiles(
       if (!isStarted) {
         isStarted = true;
         const hidden = <Window isShown={false} onClose={() => {}} />;
-        render(choices ? <FilesRoot>{hidden}</FilesRoot> : hidden);
+        render(<FilesRoot>{hidden}</FilesRoot>);
       }
     };
     const reserveSaved = (row: SavedWindow) => {

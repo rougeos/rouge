@@ -1,0 +1,157 @@
+import { useLayoutEffect, useRef, useState, type FC } from "react";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
+import {
+  barMetrics, Button, Column, CutTextTooltip, Row, TITLE_BAR_HEIGHT, ToolbarSpace, useMetrics, WindowFrame,
+} from "@rouge-kit/components";
+import { t, Tr } from "@rouge-kit/intl";
+import { bringForward, Window } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { FILES_KEYMAP, FILES_MENUS } from "./commands.ts";
+import type { QueuedTransfer, QueueSnapshot } from "./transferQueue.ts";
+import { TransferRow } from "./transferRow.tsx";
+import { formatRate, transferCount, transferTitle } from "./transferText.ts";
+import type { TransferEvidence } from "./useTransfers.ts";
+import type { TransferAction, QuitChoice } from "./useTransferWindow.ts";
+
+//
+// Constants.
+//
+
+const WIDTH = 428;
+const WINDOW_ID = "transfers";
+const MAX_ROWS = 6;
+
+//
+// Props.
+//
+
+interface TransferWindowProps {
+  readonly transfers: readonly QueuedTransfer[];
+  readonly notices: readonly TransferEvidence[];
+  readonly bytesPerSecond: number | undefined;
+  readonly quit: QueueSnapshot["quit"];
+  readonly canClose: boolean;
+  readonly canMinimize: boolean;
+  readonly testID: string;
+  readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
+  readonly onDismissNotice: (notice: TransferEvidence) => void;
+  readonly onAnswerQuit: (shown: NonNullable<QueueSnapshot["quit"]>, choice: QuitChoice) => void;
+  readonly onClose: () => void;
+}
+
+//
+// Style.
+//
+
+const CutNames = tiwi(CutTextTooltip)`
+  grow
+  min-h-0
+`;
+
+const Scroll = tiwi.scroll`
+  grow
+  min-h-0
+`;
+
+const Body = tiwi(Column)`
+  px-4
+  pb-3
+  gap-3
+`;
+
+const Question = tiwi(Row)`
+  shrink-0
+  items-center
+  justify-end
+  px-4
+  gap-2
+  h-10
+`;
+
+//
+// Component.
+//
+
+export const TransferWindow: FC<TransferWindowProps> = props => {
+  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onAnswerQuit, onClose } = props;
+  const registry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
+  const wasMinimizable = useRef(canMinimize);
+  useLayoutEffect(() => {
+    // Closing the last browser must also restore an already minimized group.
+    if (wasMinimizable.current && !canMinimize) bringForward(WINDOW_ID);
+    wasMinimizable.current = canMinimize;
+  }, [canMinimize]);
+
+  const rows = [...transfers, ...notices];
+  const [initialIds] = useState(() => new Set(rows.map(row => "request" in row ? row.request.id : row.id)));
+  const count = rows.length;
+  const jobs = transferCount(count);
+  const speed = bytesPerSecond === undefined ? undefined : formatRate(bytesPerSecond);
+  const title = count === 1 ? transferTitle(rows[0]) : speed ? t`${jobs} · ${speed}` : jobs;
+  const controls = barMetrics(useMetrics("small").height);
+  const bar = count === 1 ? controls.height : TITLE_BAR_HEIGHT.regular;
+  const hasQuestion = quit?.phase === "question" || quit?.phase === "finish";
+  const height = bar + Math.min(count, MAX_ROWS) * (18 + 24 + 18 + 12) + (hasQuestion ? 40 : 0);
+
+  return (
+    <Window
+      id={WINDOW_ID}
+      title={title}
+      size={{ width: WIDTH, height }}
+      shouldAnimateResize
+      minSize={{ width: WIDTH, height: bar + 72 + (hasQuestion ? 40 : 0) }}
+      isRestorable={false}
+      isClosable={canClose}
+      isMinimizable={canMinimize}
+      onClose={onClose}
+    >
+      <CommandWindow registry={registry}>
+        <WindowFrame
+          title={title}
+          isAppWindow
+          toolbar={count === 1 ? <ToolbarSpace /> : undefined}
+          toolbarSize="small"
+          layout="unified"
+          testID={testID}
+        >
+          {hasQuestion && (
+            <Question role="none">
+              <Button size="regular" testID="cancel-quit" onPress={() => onAnswerQuit(quit, "cancel")}>
+                {quit.phase === "question" ? <Tr>Cancel</Tr> : <Tr>Cancel Finish</Tr>}
+              </Button>
+              {quit.phase === "question" && (
+                <>
+                  <Button size="regular" isDestructive testID="stop-quit" onPress={() => onAnswerQuit(quit, "stop")}>
+                    <Tr>Stop and Quit</Tr>
+                  </Button>
+                  <Button size="regular" testID="finish-quit" onPress={() => onAnswerQuit(quit, "finish")}>
+                    <Tr>Finish and Quit</Tr>
+                  </Button>
+                </>
+              )}
+            </Question>
+          )}
+          <CutNames isEnabled testID={`${testID}-names`}>
+            <Scroll testID={`${testID}-scroll`}>
+              <Body role="none">
+                {rows.map(transfer => {
+                  const id = "request" in transfer ? transfer.request.id : transfer.id;
+                  return (
+                    <TransferRow
+                      key={id}
+                      transfer={transfer}
+                      isNew={!initialIds.has(id)}
+                      canRetry={!quit}
+                      onAction={onAction}
+                      onDismissNotice={onDismissNotice}
+                    />
+                  );
+                })}
+              </Body>
+            </Scroll>
+          </CutNames>
+        </WindowFrame>
+      </CommandWindow>
+    </Window>
+  );
+};

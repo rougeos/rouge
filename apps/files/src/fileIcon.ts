@@ -6,7 +6,6 @@ import { isImageName, suffix } from "./fileKinds.ts";
 import type { FolderEntry } from "./folderCache.ts";
 
 // The picker uses glyphs, as does Columns for a file without a preview.
-// Kit has no standalone file drawing yet (T2386).
 const GLYPHS = {
   folder, file, archive, image, pdf: fileText, text: fileText, sheet: fileSpreadsheet,
   slides: presentation, audio: fileMusic, video: filePlay, code: fileCode,
@@ -19,8 +18,12 @@ function iconKind(entry: FolderEntry): keyof typeof GLYPHS {
   if (entry.kind !== "file") {
     return "file";
   }
+  return fileKind(entry.name);
+}
+
+export function fileKind(name: string) {
   // A label may omit the suffix or end with a byte-name collision marker.
-  switch (suffix(entry.name)) {
+  switch (suffix(name)) {
     case "zip": case "gz": case "tar":
       return "archive";
     case "pdf":
@@ -38,7 +41,7 @@ function iconKind(entry: FolderEntry): keyof typeof GLYPHS {
     case "ts": case "tsx": case "js": case "jsx": case "mjs": case "rs": case "py": case "sh":
       return "code";
     default:
-      return isImageName(entry.name) ? "image" : "file";
+      return isImageName(name) ? "image" : "file";
   }
 }
 

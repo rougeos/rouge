@@ -288,7 +288,10 @@ The transfer queue shares the window database. A reader sees progress
 and results only after the write commits. A request left by another
 session can still be in progress. Files retains both locations but
 does not start the work again, report a live speed or offer controls
-for that request. The transfer window design is separate (T797).
+for that request. Files shows
+one transfer window for all of them, or its summary at the foot of the sidebar (D550, T797).
+Not done yet: work that an earlier run of Files did not finish stays recorded here and is not
+shown, until the notice for it is approved (T1689).
 
 ## Session activation
 

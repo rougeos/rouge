@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
 import type { UnfinishedWork } from "@rouge-kit/react";
-import { byteNames, isNameKey, nameBytes } from "./byteNames.ts";
+import { byteNames, isNameKey, nameBytes, nameKey } from "./byteNames.ts";
 import { ClaimBlocked, type TransferRequests } from "./transferRequests.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
@@ -50,10 +50,17 @@ export type TransferResult =
   // The rename committed even when a later look cannot confirm the
   // selected item at the new name. Never offer a retry for that result.
   | { readonly kind: "moved"; readonly destinationStatus: "confirmed" | "changed" | "unverified" }
-  | { readonly kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "canceled" | "unsupported" }
+  // An older canceled answer carries no evidence of a deliberate Skip.
+  | { readonly kind: "canceled"; readonly isSkipped?: true }
+  | { readonly kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "unsupported" }
   | { readonly kind: "noSpace"; readonly side: "to" }
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }
   | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" };
+
+export function isConfirmed(result: TransferResult | undefined) {
+  return (result?.kind === "copied" && !result.isFolderUnverified)
+    || (result?.kind === "moved" && result.destinationStatus === "confirmed");
+}
 
 // Stop, failure or conflict can follow whole copies. Count only the writes
 // that committed across attempts, even when no progress poll reached us.
@@ -125,7 +132,24 @@ interface Job {
   controller?: AbortController;
   result?: TransferResult;
   conflict?: TransferConflict;
+  nextSuffix?: number;
   row?: QueuedTransfer;
+}
+
+// The suffix can advance without a new attempt when another row takes
+// the offered name. Keep the original bytes, including a non-UTF-8 stem.
+function suggestName(job: Job, taken: ReadonlySet<string>) {
+  const { name, attempt } = job.request;
+  const bytes = name.startsWith("\0") ? nameBytes(name) : Buffer.from(name);
+  const dot = bytes.lastIndexOf(46);
+  const end = dot > 0 && dot < bytes.length - 1 ? dot : bytes.length;
+  let suffix = job.nextSuffix ?? attempt + 1;
+  let key: string;
+  do {
+    key = nameKey(Buffer.concat([bytes.subarray(0, end), Buffer.from(` ${suffix++}`), bytes.subarray(end)]));
+  } while (taken.has(key));
+  job.nextSuffix = suffix;
+  job.conflict = conflictFor(job.request, key);
 }
 
 function clearAnswerSave(job: Job) {
@@ -511,6 +535,26 @@ export class TransferQueue {
     this.finish(job, { kind: "canceled" });
   }
 
+  // Other proposals are still choices. Only skip names already requested
+  // or observed in this folder. The producer still checks for other writers.
+  private targets(destination: string) {
+    const names = new Set<string>();
+    for (const { request, result } of this.jobs.values()) {
+      if (request.destination !== destination) continue;
+      if (!result || result.kind === "exists" || result.kind === "copied" || result.kind === "moved") {
+        names.add(request.targetName);
+      }
+    }
+    return names;
+  }
+
+  suggest(shown: TransferConflict) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown || shown.proposal) return;
+    suggestName(job, this.targets(job.request.destination));
+    this.notify();
+  }
+
   // Capture the conflict before looking for a name. A delayed suggestion
   // cannot replace a newer one, even after the proposal was withdrawn.
   propose(shown: TransferConflict, key: string | undefined) {
@@ -520,6 +564,14 @@ export class TransferQueue {
     const offered = isNameKey(key) && key !== job.request.targetName ? key : undefined;
     job.conflict = conflictFor(job.request, offered);
     this.notify();
+  }
+
+  // Like Keep Both, Skip answers one exact choice. Stop applies to the
+  // attempt even if another window has just changed the suggestion.
+  skip(shown: TransferConflict) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown) return;
+    this.finish(job, { kind: "canceled", isSkipped: true });
   }
 
   keepBoth(shown: TransferConflict) {
@@ -540,11 +592,21 @@ export class TransferQueue {
     const request = { ...previous.request, attempt: previous.request.attempt + 1, targetName };
     const next = this.stage(request, previous.binding);
     next.committedBytes = previous.committedBytes;
+    next.nextSuffix = previous.nextSuffix;
     const accept = () => {
       if (this.isStopping || this.jobs.get(request.id) !== previous) return;
       clearAnswerSave(previous);
       this.jobs.set(request.id, next);
       if (!next.result) this.waiting.add(next);
+      // Wait for the request to commit. Replace competing choices before
+      // notifying any view, so an older Keep Both cannot accept a new name.
+      let taken: Set<string> | undefined;
+      for (const job of this.jobs.values()) {
+        if (job.request.destination === request.destination && job.conflict?.proposal?.key === targetName) {
+          taken ??= this.targets(request.destination);
+          suggestName(job, taken);
+        }
+      }
       this.schedule();
     };
     if (!this.requests) return accept();
@@ -553,6 +615,21 @@ export class TransferQueue {
     } catch {
       // A failed change of name or retry leaves the original result visible.
     }
+  }
+
+  // Clear the presentation, never the saved answer. A stale timer cannot
+  // retire another attempt or a job whose answer is still waiting to save.
+  clearFinished(rows: readonly QueuedTransfer[]) {
+    let hasChanges = false;
+    for (const row of rows) {
+      const job = this.current(row);
+      if (job && isConfirmed(job.result) && job.answerSave === undefined && !this.answerWrites.has(job)) {
+        this.jobs.delete(row.id);
+        this.meter.remove(row.id);
+        hasChanges = true;
+      }
+    }
+    if (hasChanges) this.notify();
   }
 
   dismiss(shown: QueuedTransfer) {
@@ -714,8 +791,11 @@ export class TransferQueue {
       }
       result = outcome;
     }
-    // Cancel may lose to a commit. It must never leave a new prompt.
-    if (controller.signal.aborted && result.kind === "exists") result = { kind: "canceled" };
+    // A producer can report a cancellation, never a user's Skip. A late
+    // commit still wins over Stop, but a late conflict cannot open a prompt.
+    if (result.kind === "canceled" || (controller.signal.aborted && result.kind === "exists")) {
+      result = { kind: "canceled" };
+    }
     job.controller = undefined;
     this.running--;
     this.finish(job, result);

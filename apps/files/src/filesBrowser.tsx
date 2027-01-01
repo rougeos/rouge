@@ -18,6 +18,7 @@ import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { OpenProblemDialog } from "./openProblemDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
+import { TransferFooter } from "./transfers.tsx";
 import type { DockFoldersController } from "./useDockFolders.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
 import { useFileOpening } from "./useFileOpening.ts";
@@ -419,6 +420,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               />
             </FilesMenu>
           </CommandScope>
+          <TransferFooter.Consumer>{footer => footer}</TransferFooter.Consumer>
         </FolderPane>
       ),
     },
