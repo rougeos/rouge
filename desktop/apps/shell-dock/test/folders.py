@@ -9,7 +9,7 @@
 - on a low screen it is as high as there is room, its title in sight;
 - a file that comes, is renamed or goes does so in the open card;
 - one that is still being written has its kind's icon, with no flicker, and its picture once it is whole;
-- the card opened with the pointer has the keyboard: Return and Space on Open Folder press it, Tab shows the ring,
+- the card opened with the pointer has the keyboard: Return and Space on Open Folder and on an item press it, Tab shows the ring,
   Escape and a press elsewhere give the window the keyboard back (T3048);
 - a press on an item opens that file and no other, also one with an odd name, in the app for its kind; Open
   Folder opens the folder; the card is away at once. One that no app opens is left to Files;
@@ -415,7 +415,7 @@ def with_an_app_that_fails():
         manager.stop()
 
 
-ESC, TAB, ENTER, SHIFT, SPACE = 1, 15, 28, 42, 57
+ESC, TAB, ENTER, CTRL, KEY_D, SHIFT, SPACE, F3 = 1, 15, 28, 29, 32, 42, 57, 61
 OTHER_APP = "org.example.Settings"
 
 
@@ -471,6 +471,40 @@ def by_the_pointer():
                 wait_for(lambda: d.card() is None, 2, 0.02)
             wait_for(lambda: d.said(FILES) is None, 5, 0.05)
             wait_for(lambda: d.front() == OTHER_APP, 5, 0.02)
+        # On an item, Return and Space open that item, and not the folder.
+        for name, code in (("return", ENTER), ("space", SPACE)):
+            there = opened_by_pointer()
+            d.key(TAB)
+            wait_for(lambda: focused() not in ([], [button]), 3, 0.02)
+            on = focused()
+            label = next((label for label, node in d.items().items() if node["id"] in on), None)
+            d.key(code)
+            given, files = d.opened(READER, 10), d.opened(FILES, 0.5)
+            gone = bool(wait_for(lambda: d.card() is None, 2, 0.02))
+            check(f"folders-keys.{name}-on-an-item-opens-it", there and label is not None and given == os.path.join(d.downloads(), label).encode() and files is None and gone,
+                  {"on": on, "label": label, "given": given, "files": files, "card_away": gone})
+            if not gone:
+                d.key(ESC)
+                wait_for(lambda: d.card() is None, 2, 0.02)
+            wait_for(lambda: d.front() == OTHER_APP, 5, 0.02)
+        # Opened by the keyboard, from the dock: the same Return.
+        d.key(CTRL, "press")
+        d.key(F3)
+        d.key(CTRL, "release")
+        time.sleep(0.5)
+        d.key(KEY_D)
+        time.sleep(0.3)
+        d.key(ENTER)
+        there = bool(wait_for(lambda: focused() == [button], 5, 0.02))
+        time.sleep(0.6)
+        d.key(ENTER)
+        given = d.opened(FILES, 10)
+        gone = bool(wait_for(lambda: d.card() is None, 2, 0.02))
+        check("folders-keys.by-key-return-opens-the-folder", there and given == d.downloads().encode() and gone, {"focused": there, "given": given, "card_away": gone})
+        if not gone:
+            d.key(ESC)
+        d.key(ESC)
+        wait_for(lambda: d.front() == OTHER_APP, 5, 0.02)
         opened_by_pointer()
         d.click(600, 200)
         gone = bool(wait_for(lambda: d.card() is None, 2, 0.02))
