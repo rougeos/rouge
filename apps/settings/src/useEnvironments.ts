@@ -19,7 +19,7 @@ import {
 //
 
 type Status = "loading" | "ready" | "refused" | "unavailable" | "failed";
-type Writer = Pick<DevelopmentEnvironmentsService, "create" | "rename" | "setColor" | "setFolders">;
+type Writer = Pick<DevelopmentEnvironmentsService, "create" | "rename" | "setColor" | "setFolders" | "fetch">;
 
 export interface EnvironmentsController {
   readonly status: Status;
@@ -27,7 +27,7 @@ export interface EnvironmentsController {
   readonly environments: readonly DevelopmentEnvironment[];
   readonly images: readonly EnvironmentImage[];
   readonly isSaving: boolean;
-  readonly problem: EnvironmentRefusal["reason"] | "changed" | "notKnown" | undefined;
+  readonly problem: EnvironmentRefusal["reason"] | "changed" | "notKnown" | "download" | undefined;
   readonly refusedFolder: string | undefined;
   readonly restartNeeded: readonly string[];
   readonly create: (
@@ -39,9 +39,9 @@ export interface EnvironmentsController {
   readonly setColor: (before: DevelopmentEnvironment, color: EnvironmentColor) => void;
   readonly setFolders: (before: DevelopmentEnvironment, folders: readonly string[]) => void;
   readonly refresh: () => void;
-  /** Downloads an environment's software. Not connected yet (T2987): the list alone says how it
-   *  stands. */
-  readonly download: ((environment: string) => void) | undefined;
+  /** Downloads an environment's software, after a failure or while it is held back. One call a
+   *  press: the list says how it goes. */
+  readonly download: (environment: string) => void;
   readonly clearProblem: () => void;
 }
 
@@ -68,7 +68,7 @@ const loading: EnvironmentsController = {
   setColor: () => {},
   setFolders: () => {},
   refresh: () => {},
-  download: undefined,
+  download: () => {},
   clearProblem: () => {},
 };
 
@@ -100,6 +100,20 @@ export const useEnvironments = controller(function useEnvironments(
       },
       setFolders: (before, folders) => {
         void save(matches(before), () => writer.setFolders(before.id, folders), before.id);
+      },
+      download: (environment) => {
+        const setup = live.environments.find((one) => one.id === environment)?.setup;
+        // One that downloads or is there already has nothing to ask for.
+        if (setup?.kind !== "failed" && setup?.kind !== "waiting") {
+          return;
+        }
+        void save(true, async () => {
+          const result = await writer.fetch(environment);
+          // The other refusals speak of a change that was not saved.
+          return result.kind === "refused" && (result.reason === "failed" || result.reason === "other" || result.reason === "notSent")
+            ? { kind: "download" as const }
+            : result;
+        });
       },
       refresh: () => {
         if (!isClosed && !live.isSaving) {
@@ -191,7 +205,7 @@ export const useEnvironments = controller(function useEnvironments(
 
     async function save<Done extends object>(
       isCurrent: boolean,
-      send: () => Promise<EnvironmentChange<Done>>,
+      send: () => Promise<EnvironmentChange<Done> | { readonly kind: "download" }>,
       foldersOf?: string,
     ) {
       if (isClosed || live.isSaving || live.status !== "ready") {
@@ -211,8 +225,8 @@ export const useEnvironments = controller(function useEnvironments(
           problem: result.reason,
           refusedFolder: result.reason === "folder" ? result.folder : undefined,
         });
-      } else if (result.kind === "notKnown") {
-        show({ problem: "notKnown" });
+      } else if (result.kind === "notKnown" || result.kind === "download") {
+        show({ problem: result.kind });
       } else if (foldersOf && "isRestartNeeded" in result) {
         const others = live.restartNeeded.filter((id) => id !== foldersOf);
         show({ restartNeeded: result.isRestartNeeded ? [...others, foldersOf] : others });
