@@ -1,0 +1,21 @@
+[package]
+name = "t2916-storm"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+kit-core = { path = "../../../kit/crates/core" }
+kit-terminal-engine = { path = "../../../kit/crates/terminal-engine", features = ["linked"] }
+libc = "0.2"
+serde_json = "1"
+
+[[bin]]
+name = "rouge-session"
+path = "src/session/main.rs"
+
+[[bin]]
+name = "storm"
+path = "src/storm.rs"
