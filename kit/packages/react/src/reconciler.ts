@@ -2422,7 +2422,9 @@ export const native = {
    *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last
    *  input was the keyboard. Called from a layout effect, or in an input's handler beside the
    *  state change that adds the element (then name it by its ref object, which is read once that
-   *  change is made), it all happens in the frame that draws the change. */
+   *  change is made), it all happens in the frame that draws the change. It is the app asking, so it
+   *  takes the focus inside `ignoresAutoFocus` too (a canvas entry), where `shouldAutoFocus` does
+   *  not: a component that calls it just because it appeared takes the canvas's keys. */
   focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
     new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
   /** Where what has the keyboard's focus inside an element is, in the frame now on screen: all of

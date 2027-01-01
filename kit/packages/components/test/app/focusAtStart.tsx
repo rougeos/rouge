@@ -21,6 +21,12 @@
 //          change follows before that window or surface has taken the first (the file that
 //          KIT_TEST_HOLD_SHARES names keeps it from it, in the checks' build): the new one has the focus
 //          (T2486)
+//   page-same  a focused button (fs-go), pressed, whose page is replaced in one change by a field with
+//          shouldAutoFocus and a button that is switched off under the same testID; another button
+//          follows them: the field has the focus (T3002)
+//   page-other  the same, the new button under another testID
+//   page-gone  the same, with no new button at all
+//   page-off  the button stays, only switched off, as the field comes: it keeps the keyboard
 // Each field prints what is typed in it ("fs-typed: TEXT", "fs-other-typed: TEXT" on standard
 // error).
 import { rmSync, writeFileSync } from "node:fs";
@@ -36,6 +42,8 @@ import { tiwi } from "@rouge-kit/style";
 const MODE = process.env.FOCUS_TEST_MODE ?? "first";
 
 const REPLACING = ["replaced", "replaced-button", "moved", "kept"];
+
+const PAGED = ["page-same", "page-other", "page-gone", "page-off"];
 
 const HELD = process.env.KIT_TEST_HOLD_SHARES ?? "";
 
@@ -111,7 +119,23 @@ const App: FC = () => {
       {MODE === "replaced-button" && isAsked ? (
         <TextInput label="Asked" shouldAutoFocus testID="fs-asked" onChange={text => console.error(`fs-asked-typed: ${text}`)} />
       ) : null}
-      {isLoaded && MODE !== "list" && !REPLACING.includes(MODE) ? (
+      {PAGED.includes(MODE) ? (
+        <>
+          {isAsked && MODE !== "page-off" ? (
+            <Preview key="second">
+              <TextInput label="Asked" shouldAutoFocus testID="fs-asked" onChange={text => console.error(`fs-asked-typed: ${text}`)} />
+              {MODE === "page-gone" ? null : <Button testID={MODE === "page-same" ? "fs-go" : "fs-go-next"} isDisabled onPress={() => {}}>Continue</Button>}
+            </Preview>
+          ) : (
+            <Preview key="first">
+              {isAsked ? <TextInput label="Asked" shouldAutoFocus testID="fs-asked" onChange={text => console.error(`fs-asked-typed: ${text}`)} /> : null}
+              <Button testID="fs-go" isDisabled={isAsked} onPress={() => setIsAsked(true)}>Continue</Button>
+            </Preview>
+          )}
+          <Button testID="fs-bar" onPress={() => {}}>Back</Button>
+        </>
+      ) : null}
+      {isLoaded && MODE !== "list" && !REPLACING.includes(MODE) && !PAGED.includes(MODE) ? (
         <TextInput label="Message" shouldAutoFocus testID="fs-field" onChange={text => console.error(`fs-typed: ${text}`)} />
       ) : null}
     </Page>
