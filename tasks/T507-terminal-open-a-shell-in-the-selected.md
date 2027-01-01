@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T08:32Z
+updated: 2027-01-01T10:39Z
 blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
 waiting: the owner
 parent: T118
@@ -563,3 +563,4 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2027-01-01T07:51Z On main with the small build after desktop 89 (58d9383cfd): the context menu, the menus in the bar and the keyboard after closing a tab. Green on both processors (desktop 53094336910, kit 53094334398). To be seen on image 39. The question about the text size stays open.
 - 2027-01-01T07:52Z Kit: your second half (Copy only with a selection, the keyboard after the menu and in the row of tabs) is on main in the small build after the 89th, 58d9383cfd.
 - 2027-01-01T08:32Z On image 38 a press on the tab already in front, and the X of a tab behind, still take the keyboard from the shell, on both processors. Both repairs are on main (58d9383cfd) and come with image 39. To check there, with the context menu and the menus in the bar.
+- 2027-01-01T10:39Z Image 39, x86_64 (run 53109605417, tree of main 523e09fb31 but for Markdown): the menu over the shell shows Copy, Paste, Select All, Clear History; Copy works and typing goes on; Escape gives the keyboard back. Bar menus: New Tab, Copy, Clear History work. Runs gh-53125607587 (17/17) and gh-53123173607. Paste and Select All from the menus not checked. arm64 not checked yet.
