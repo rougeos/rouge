@@ -30,7 +30,7 @@ NODE = os.path.join(REPO, "build", "node", "bin", "node")
 def flatpak_run(app, command):
     """The words that start `command` as the app `app`. It sees this checkout, and not the folder of the
     compositor's socket: a sandbox has the socket that Flatpak makes for it, and no other."""
-    return ["flatpak", "run", "--user", "--die-with-parent", f"--filesystem={REPO}", f"--command={command}", app]
+    return ["flatpak", "run", "--user", "--die-with-parent", f"--filesystem={REPO}", f"--env=LD_LIBRARY_PATH={WORK}/lib", f"--command={command}", app]
 
 
 # What kitapp starts in place of Node.
@@ -122,11 +122,15 @@ def the_sandbox(d):
         intruder.stdin.write(f"toplevel 300 200 3355aa menus={name},{path}\n")
         answer = intruder.stdout.readline().strip()
         there = d.opened(2)
-        time.sleep(2)
-        check("real.intruder-no-titles", there and d.titles() == [] and "the menu it names is another program's" in d.text(),
-              {"answer": answer, "there": there, "titles": d.titles(), "ended": intruder.poll(), "error": open(os.path.join(WORK, "intruder.err")).read()[-300:]})
+        # Its window in front, as a person's press puts it: one that a script starts does not take the keyboard.
+        theirs = next((w for w in d.windows() if (w.get("sandbox") or {}).get("app") == "org.example.Intruder"), None)
+        if theirs:
+            ask(d.ctl, {"cmd": "test_focus", "id": theirs["id"]})
+        gone = wait_for(lambda: d.titles() == [] and "the menu it names is another program's" in d.text(), 10, 0.1)
+        check("real.intruder-no-titles", bool(there and theirs and gone),
+              {"answer": answer, "there": there, "its window": bool(theirs), "titles": d.titles(), "ended": intruder.poll(), "error": open(os.path.join(WORK, "intruder.err")).read()[-300:]})
         # From inside the other sandbox, with the bus as that sandbox has it.
-        tries = (f"gdbus call --session --timeout 5 --dest {name} --object-path {path} --method com.canonical.dbusmenu.GetLayout 0 -1 '[]'; "
+        tries = (f"gdbus call --session --timeout 5 --dest {name} --object-path {path} --method com.canonical.dbusmenu.GetLayout 0 'int32 -1' '[]'; "
                  f"gdbus call --session --timeout 5 --dest {name} --object-path {path} --method com.canonical.dbusmenu.Event 1 clicked '<0>' 0; "
                  "gdbus call --session --timeout 5 --dest com.rougeos.Menus --object-path / --method org.freedesktop.DBus.Peer.Ping")
         run = ["sh", "-c", "exec " + " ".join(flatpak_run("org.example.Intruder", "sh")) + ' -c "$1"', "sh", tries]
@@ -140,8 +144,9 @@ def the_sandbox(d):
 
 
 def main():
-    for name, step in (("sandbox", the_sandbox), ("bar", app_menus.an_app), ("launcher", commands.from_the_menus)):
-        d = app_menus.Bar()
+    steps = (("sandbox", app_menus.Bar, the_sandbox), ("bar", app_menus.Bar, app_menus.an_app), ("launcher", commands.Commands, commands.from_the_menus))
+    for name, desktop, step in steps:
+        d = desktop()
         try:
             wait_for(lambda: d.node("menu-bar"), 60, 0.05)
             step(d)
