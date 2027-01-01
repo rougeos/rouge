@@ -1601,7 +1601,7 @@ async function nativeHome(t) {
   assert.fail("UNJUDGED: no generated Home volume supplied identities");
 }
 
-test("Linux main saves native proof, and a kept window comes back by it, with its key and without", { skip, timeout: 10000 }, async t => {
+test("Linux main saves native proof, and a window back after Quit or by its key selects only what it proves", { skip, timeout: 10000 }, async t => {
   const home = await nativeHome(t);
   const user = join(home, "files");
   const names = ["same", "replaced", "gone"];
