@@ -270,6 +270,17 @@ export const AppStore: FC<AppStoreProps> = props => {
     const selection = row && unchosen.choose(row);
     if (selection && selection.id === item) setTrail(old => [...old.slice(0, -1), { ...old.at(-1)!, selection }]);
   }, [unchosen, item]);
+  // The apps are listed again when a job ends. The page that is drawn stays meanwhile, and a
+  // failure shows on it at once. Its buttons come from the reading that is current, so it has
+  // none until the next one is there (T3094).
+  const drawn = useRef<{ item: string; app: Listing; store: LiveMarket["store"] }>(undefined);
+  const kept = live && !live.store.failure && live.store.isStale && drawn.current?.item === item
+    ? drawn.current : undefined;
+  useLayoutEffect(() => {
+    if (live && item && selected && !live.store.isStale && live.store.page) {
+      drawn.current = { item, app: selected, store: live.store };
+    }
+  });
   const selectedJob = jobs.find(job => job.id === selected?.id && job.source === selected?.source);
   const [category, view] = section.split("/");
   const subject = categories.findIndex(c => c.id === category);
@@ -341,7 +352,7 @@ export const AppStore: FC<AppStoreProps> = props => {
   const isReading = live && !item && isCatalog && !count && (live.isReading ||
     live.store.refreshState?.status.kind === "following");
   const isUnavailable = !!live?.store.failure;
-  const isEmpty = live ? !apps && !isUnavailable : !apps?.length;
+  const isEmpty = live ? !apps && !isUnavailable && !kept : !apps?.length;
   const isMissing = live && isCatalog && !item && !count && (live.hasMissing || live.actions.catalogs.isStale);
   const missingHint = live?.missingReason && {
     offline: t`You’re offline. Connect to a network to get all apps.`,
@@ -455,8 +466,8 @@ export const AppStore: FC<AppStoreProps> = props => {
                 <Page $compact={isCompact ? "yes" : "no"}>
                   {selected ? (
                     <Product
-                      app={selected}
-                      live={live}
+                      app={kept?.app ?? selected}
+                      live={live && kept ? { ...live, store: kept.store } : live}
                       state={stateOf(selected)}
                       isCompact={isCompact}
                       isSample={!!sample}
@@ -609,7 +620,7 @@ export const AppStore: FC<AppStoreProps> = props => {
               ? t`“${name}” will be removed. Its data and settings will stay on this device.`
               : t`“${name}” needs to close to install the update. Save your work before continuing.`}
             confirmLabel={isRemoving ? t`Remove` : t`Close and Update`}
-            isDestructive
+            loss={isRemoving ? "chosen" : "warned"}
             onConfirm={() => {
               change(confirmation.app.id, confirmation.action);
               setConfirmation(undefined);

@@ -493,7 +493,7 @@ enum Request {
     TestFront { shift: bool },
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
-    TestUnits { entries: std::path::PathBuf, group: Option<String>, starts: Option<std::path::PathBuf> },
+    TestUnits { entries: std::path::PathBuf, declarations: Option<std::path::PathBuf>, group: Option<String>, starts: Option<std::path::PathBuf> },
     /// As the person's close of the window; with `quit`, as the close that a quit of its app sends it.
     Close { id: u64, #[serde(default)] quit: bool },
     /// `frames` frames of the whole scene drawn in full, each waited for:
@@ -1479,9 +1479,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.restore_in_front();
             json!({"ok": true})
         }
-        Request::TestUnits { entries, group, starts } => {
+        Request::TestUnits { entries, declarations, group, starts } => {
             let starts = starts.unwrap_or_else(|| state.awake.places.starts.clone());
-            state.awake.places = crate::awake::Places { entries, group, starts };
+            let declarations = declarations.unwrap_or_else(|| state.awake.places.declarations.clone());
+            state.awake.places = crate::awake::Places { entries, declarations, declared: Default::default(), group, starts };
             json!({"ok": true})
         }
         Request::TestLookup { step } => {

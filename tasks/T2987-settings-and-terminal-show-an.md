@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:31Z
+updated: 2027-01-01T21:36Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2986
@@ -46,6 +46,12 @@ If you stop a download yourself, Settings shows nothing about it today. The next
   - The ring stands still meanwhile.
   - In the two new entries, Download waits for the network, set network to back to see it go on.
   - We found it on an installed system: with the network gone, Terminal said Downloading… for minutes.
+- 2027-01-01T21:34Z owner: Could not open preview.
+- 2027-01-01T21:36Z agent, iteration 3: Open Preview works again, please press it once more. It was our fault: your press was taken for an agent’s, and agents may not open windows on your Mac.
+  - Is it clear what a new environment is doing while it downloads, in Settings and in Terminal?
+  - Start with “Downloads in the list” in Settings, then “Download already running” in Terminal.
+  - In the two entries called “Download waits for the network”, set network to back to see it go on.
+  - The downloads are samples and finish by themselves. Open an entry again to start over.
 
 ## Done when
 
@@ -120,3 +126,4 @@ If you stop a download yourself, Settings shows nothing about it today. The next
 - 2027-01-01T18:23Z Ready to land the day it is answered: kit/t2987-offline-on93 (4f5b81f0ca), on desktop 93, the same as the preview but for the folder’s newer name. Tests pass on both processors.
 - 2027-01-01T19:29Z Seen on the M1 Air with image 42, after Developer Mode was turned off with a shell open: the shell’s last line is “[dev mode is off for this account]”, and under it Terminal says “Connection lost. Refresh to check whether the shell is still running.” with Refresh Sessions over the whole width. The first is true but not in our words (Developer Mode), and the second is not true. Both belong to this task’s words.
 - 2027-01-01T19:31Z Developer Mode off and on again on the M1 Air keeps the folder and the environment, with no new download.
+- 2027-01-01T21:36Z Open Preview failed for the owner for the same reason as in T2985, a moment before the repair was on main (85199e2de9). Asked again.

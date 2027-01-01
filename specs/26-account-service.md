@@ -569,7 +569,7 @@ It says nothing of anyone's files or apps, or of who is signed in. With two acco
 
 - **The part kept ready** is a quarter of the memory, at least 2 GiB and at most 8 GiB, on top of the reserve and of what is held for an update. When a swap file takes from it, the account service takes the room back from the open folders, as it does today when the reserve runs short. Nobody asks it, and there is no new call.
 - **All swap files together** take at most twice the memory and at most a quarter of the disk. What is left of that limit also bounds the part kept ready.
-- **The person comes first.** Once a person has 10 GiB or less left free, counted over the open folders and the free partition together, the part kept ready goes back to the folders and no swap file is made. That is where the desktop says that disk space is low.
+- **The person comes first.** Once 10 GB (10,000,000,000 bytes) or less are left free, counted over the open folders and the free partition together, the part kept ready has gone back to the folders and no swap file is made. The desktop says at the same number of bytes that disk space is low (T3118), by the free space that the person sees, in which the part kept ready is not counted.
 - **An update's room is never used for swap.**
 - **The swap service reads one figure** that the account service writes: how much it may take now. No figure, or one older than 30 seconds, is none.
 - **The Storage page** shows this room as a line of its own, and not as another person's files.

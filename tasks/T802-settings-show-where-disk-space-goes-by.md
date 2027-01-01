@@ -5,11 +5,11 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2027-01-01T21:31Z
+updated: 2027-01-01T21:40Z
 blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.
 waiting: the owner
 parent: T498
-preview: canvas kit/t802-storage-preview: Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
+preview: canvas kit/t802-storage-preview: Storage when space is low; Storage when the disk is almost full; The notification when space is low; Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
 ---
 
 ## Goal
@@ -62,6 +62,15 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-31T05:14Z agent, iteration 5: The bar and the page now start with System, then People, Your Files and Apps. Each file category opens its own list. Scroll down for the full app list.
   - Hover over Projects in the bar to highlight its label. “Storage for one person” drops People entirely. “Storage while measuring” shows what appears before the figures arrive.
   - Does this order make it easy to find what’s taking up space? The figures are examples.
+  - the canvas around it is older than main's
+- 2027-01-01T21:40Z agent, iteration 6: Is this the right warning when less than 10 GB is left?
+  - You asked for it with the swap files: a notification, and a notice in Storage.
+  - “The notification when space is low” is a picture of it, light and dark. A press on it will open Storage.
+  - “Storage when space is low” has the same words at the top of the page, and says where to begin. It has no Close: it goes by itself once there is room again.
+  - Under 2 GB both get stronger: “The disk is almost full”.
+  - Later they also say that fewer apps can stay open. That is true only once the swap files are in the system.
+  - The rest of the page is as you last asked for it: System, People, Your Files, then Apps, in the bar and below it. Does that order help you find what takes up space? Hover over Projects in the bar to see its label light up.
+  - The figures are examples.
   - the canvas around it is older than main's
 
 ## Done when
@@ -252,3 +261,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2027-01-01T21:31Z The notice for low disk space is in the preview (T3118): “Storage when space is low” with 7.4 GB left and “Storage when the disk is almost full” with 1.2 GB left. I looked at both, light and dark, and the figures agree with the bar and the rows.
   - Changed after that: while sizes are being measured, the notice no longer says that the largest files are below.
   - The round goes to the owner as soon as Kit’s picture of the notification is here, so that one answer covers both.
+- 2027-01-01T21:39Z preview: canvas kit/t802-storage-preview: Storage when space is low; Storage when the disk is almost full; The notification when space is low; Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures

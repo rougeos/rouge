@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T21:07Z
+updated: 2027-01-01T21:37Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ Flatport now publishes self-hosted Freedesktop 26.08, GNOME 51, KDE 6.10, and GL
 - 2027-01-01T20:42Z Seen from the PC: Flatport has the Nvidia graphics parts for the driver of our image (620.85.02), the one for 64-bit and the one for 32-bit programs. A driver version that it lacks still comes from Flathub.
 - 2027-01-01T21:07Z Image run: the dictation check's app install did not end in 300 s. It runs with no network, and now Flatport is asked as well as Flathub; the check answers both names itself. Committed, to be pushed when the run ends.
   - Seen from this: where a name gets no answer at all, 'flatpak install' from another source waits for Flatport and for Flathub in turn.
+- 2027-01-01T21:37Z Run 53188979303 ended: all accounts parts pass but two. DT: the install timeout, fixed. FP: one App Store row still expected Flathub where a job now waits for Flatport first (fixed), and F38, which the base branch fails too and has fixed since. Both parts now run again on that image.
