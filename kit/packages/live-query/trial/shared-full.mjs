@@ -113,7 +113,8 @@ function fill(volume) {
         for (let i = 0; i < 64; i++) writeSync(file, noise);
         fsyncSync(file);
       } catch (error) {
-        if (error.code !== "ENOSPC" && error.code !== "EDQUOT") throw error;
+        // Node has no name for a quota's refusal (EDQUOT, -122).
+        if (error.code !== "ENOSPC" && error.code !== "EDQUOT" && error.errno !== -122) throw error;
         isFull = true;
       } finally {
         if (file !== undefined) closeSync(file);
