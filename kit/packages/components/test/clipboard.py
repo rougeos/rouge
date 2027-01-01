@@ -362,7 +362,8 @@ def front(files):
     titles = ["Clipboard a", "Clipboard b"]
 
     def key(code):
-        app.inspect.idle(5)
+        # (Of the window in front alone: a covered one that has something to draw never comes to rest.)
+        app.inspect.idle(5, surface="b" if "Clipboard b" in sway_windows(app) else "a")
         # (A virtual keyboard says its held modifiers itself: 4 is Control.)
         send_input(f"key {CTRL} down\nmods 4\nkey {code} down\nkey {code} up\nmods 0\nkey {CTRL} up\n")
 
