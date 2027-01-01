@@ -1,0 +1,177 @@
+"""Guest side of the installed Files check of TEST image 37 (T2885, T2769, T2760).
+Runs as root inside a disposable test VM. Copied beside first-question-guest.py (as g38.py)
+and guest_lib.py. Every answer is one JSON line."""
+import hashlib
+import json
+import os
+import runpy
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+g = runpy.run_path(f"{HERE}/g38.py")
+g["guest_lib"].test_machine_only()
+must, ask, nodes, become = g["must"], g["ask"], g["nodes"], g["become"]
+USER, PASSWORD, HOME = g["USER"], g["PASSWORD"], g["HOME"]
+APP = "com.rougeos.Files"
+
+
+def uid():
+    import pwd
+    return pwd.getpwnam(USER).pw_uid
+
+
+def setup():
+    g["no_other_apps"]()
+    d = Path(f"/run/systemd/user/app-{APP}.service.d")
+    d.mkdir(parents=True, exist_ok=True)
+    d.chmod(0o755)
+    f = d / "90-observe.conf"
+    f.write_text("[Service]\nEnvironment=KIT_INSPECT=%t/observe-files.sock\n")
+    f.chmod(0o644)
+    must(f"rouge-accounts create {USER} --size 1G", {"NEWPASSWORD": PASSWORD})
+    g["sign_in"]()
+
+
+def facts():
+    return {
+        "pin": must("cat /usr/lib/rouge/kit/source-commit"),
+        "arch": os.uname().machine,
+        "app_sha": must("sha256sum /usr/lib/rouge/apps/files/dist/app.mjs").split()[0],
+        "admin": must(f"id {USER}"),
+    }
+
+
+def mounts():
+    out = []
+    for line in open("/proc/self/mountinfo"):
+        x = line.split()
+        if x[4] == f"{HOME}/user" or x[4] == f"/home/.volume/{uid()}":
+            st = os.stat(x[4])
+            out.append([x[4], x[3], x[5], f"{st.st_uid}:{st.st_gid}", oct(st.st_mode & 0o7777)])
+    return out
+
+
+def walk(root):
+    out = {}
+    for at, dirs, files in os.walk(root):
+        for n in sorted(dirs + files):
+            p = os.path.join(at, n)
+            s = os.lstat(p)
+            e = {"ino": s.st_ino, "mode": oct(s.st_mode), "mtime": s.st_mtime_ns, "uid": s.st_uid}
+            if stat.S_ISREG(s.st_mode):
+                data = open(p, "rb").read()
+                e["sha"] = hashlib.sha256(data).hexdigest()[:16]
+                if p.endswith(".trashinfo"):
+                    e["text"] = data.decode(errors="replace")
+            out[os.path.relpath(p, root)] = e
+    return out
+
+
+def disk():
+    return {"home": walk(f"{HOME}/user"), "trash": walk(f"/home/.volume/{uid()}/trash")}
+
+
+def flat(root):
+    """id -> [bounds, label/value, states, role], and every node with a label and no id."""
+    out = []
+    for n in nodes(root):
+        text = n.get("value") or n.get("label")
+        if n.get("id") or text or n.get("states"):
+            out.append([n.get("id"), n.get("role"), text, n.get("bounds"), n.get("states")])
+    return out
+
+
+def ui():
+    run = become()
+    out = {"windows": [], "files": {}, "shell": None, "errors": []}
+    control = os.path.join(run, sorted(n for n in os.listdir(run) if n.endswith(".control"))[0])
+    out["windows"] = [{k: w.get(k) for k in ("id", "app_id", "title", "mapped", "focused", "x", "y", "width", "height", "minimized", "dialog")}
+                      for w in ask(control, {"cmd": "windows"})["windows"] if w.get("mapped")]
+    screen = ask(control, {"cmd": "scale"})["outputs"][0]
+    out["screen"], out["usable"] = screen["logical"], screen["usable"]
+    try:
+        out["shell"] = ask(f"{run}/g38.sock", {"op": "tree"})["ok"]
+    except Exception as e:  # noqa: BLE001
+        out["errors"].append(f"shell: {e!r}")
+    rows = []
+    db = f"{HOME}/apps/{APP}/data/windows.sqlite"
+    try:
+        r = json.loads(subprocess.check_output(["node", f"{HERE}/rows.mjs", db], stderr=subprocess.DEVNULL, timeout=8))
+        rows = r.get("rows", [])
+    except Exception as e:  # noqa: BLE001
+        out["errors"].append(f"rows: {e!r}")
+    out["rows"] = rows
+    for row in rows:
+        try:
+            reply = ask(f"{run}/observe-files.sock", {"op": "tree", "surface": row["placement"]})
+            if "ok" in reply:
+                out["files"][row["placement"]] = flat(reply["ok"])
+            else:
+                out["errors"].append(f"files {row['placement']}: {reply}")
+        except Exception as e:  # noqa: BLE001
+            out["errors"].append(f"files: {e!r}")
+    if out["shell"] is not None:
+        tree = out["shell"]
+        out["shell"] = [x for top in (tree if isinstance(tree, list) else [tree]) for x in flat(top)]
+    return out
+
+
+def person(code):
+    """Shell code as the person, in ~/user."""
+    become()
+    os.chdir(f"{HOME}/user")
+    r = subprocess.run(["bash", "-c", code], capture_output=True, text=True, timeout=120)
+    return {"rc": r.returncode, "out": (r.stdout + r.stderr)[-3000:]}
+
+
+ROWS = """import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+const into = mkdtempSync(join(tmpdir(), "rows-"));
+try {
+  const [from, copy] = [process.argv[2], join(into, "windows.sqlite")];
+  if (existsSync(`${from}-wal`)) copyFileSync(`${from}-wal`, `${copy}-wal`);
+  copyFileSync(from, copy);
+  const db = new DatabaseSync(copy);
+  const cols = db.prepare("PRAGMA table_info(open_windows)").all().map(c => c.name);
+  const placement = cols.includes("placement_id") ? "COALESCE(placement_id,window_key)" : "window_key";
+  const rows = db.prepare(`SELECT window_key AS key, path, selected, ${placement} AS placement FROM open_windows ORDER BY rowid`).all();
+  db.close();
+  console.log(JSON.stringify({ ok: true, rows: rows.map(r => ({ key: String(r.key), path: String(r.path), selected: String(r.selected), placement: String(r.placement) })) }));
+} catch (e) {
+  console.log(JSON.stringify({ ok: false, error: String((e && e.message) || e).slice(0, 300) }));
+}
+rmSync(into, { recursive: true, force: true });
+"""
+
+
+def main():
+    what, *rest = sys.argv[1:]
+    if what == "setup":
+        Path(f"{HERE}/rows.mjs").write_text(ROWS)
+        os.chmod(f"{HERE}/rows.mjs", 0o644)
+        setup()
+        out = "ok"
+    elif what == "facts":
+        out = facts()
+    elif what == "disk":
+        out = disk()
+    elif what == "mounts":
+        out = mounts()
+    elif what == "ui":
+        out = ui()
+    elif what == "sh":
+        out = person(rest[0])
+    elif what == "root":
+        r = subprocess.run(["bash", "-c", rest[0]], capture_output=True, text=True, timeout=120)
+        out = {"rc": r.returncode, "out": (r.stdout + r.stderr)[-6000:]}
+    else:
+        sys.exit(__doc__)
+    print("@@" + json.dumps(out))
+
+
+main()
