@@ -1,4 +1,5 @@
-"""Software's keys in a window, pressed for real (T3035): Find puts the keyboard in the search field,
+"""Software's window, pressed for real. Cancel takes no press that follows Install at once (T3074).
+And its keys (T3035): Find puts the keyboard in the search field,
 with its words selected (T3055),
 Back goes back with the field in use and without, and Close Window and Quit end the app from both. Then the same on our desktop, under our
 compositor, where the key is Command (T1796): UNJUDGED without its binary (KIT_COMPOSITOR)."""
@@ -7,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
@@ -16,7 +18,7 @@ sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
-from kitapp import App, find  # noqa: E402
+from kitapp import App, centre, find, pointer, window_rect  # noqa: E402
 
 SEARCH = "software-search"
 # The kernel's numbers of the keys.
@@ -97,6 +99,58 @@ def keys(app):
     check("software.keys.back-in-field", wait_for(lambda: page(app) == before), page(app))
 
 
+def button(app, label):
+    return next((n for n in nodes(app.tree()) if n.get("role") == "button" and n.get("label") == label), None)
+
+
+def press_at(app, node):
+    x, y = centre(app, node["id"]) if node.get("id") else spot(app, node)
+    pointer("move", int(x), int(y))
+    pointer("click")
+
+
+def spot(app, node):
+    b, o = node["bounds"], window_rect(app.p.pid)
+    return o["x"] + b[0] + b[2] / 2, o["y"] + b[1] + b[3] / 2
+
+
+def twice(app):
+    """A press that follows Install at once, where Cancel has come, does not cancel (T3074)."""
+    key("ctrl+f")
+    typed("Waveform")
+    tile = wait_for(lambda: next((n for n in nodes(app.tree()) if n.get("label") == "Waveform"
+                                  and n.get("role") == "button"), None))
+    press_at(app, tile)
+    install = wait_for(lambda: button(app, "Install"))
+    check("software.cancel.page", bool(install), page(app))
+    if not install:
+        return
+    x, y = spot(app, install)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    pressed = time.monotonic()
+    cancel = wait_for(lambda: button(app, "Cancel"))
+    check("software.cancel.offered", bool(cancel), page(app))
+    if not cancel:
+        return
+    # A double click's second press, where Install was, then one on Cancel itself.
+    pointer("click")
+    press_at(app, cancel)
+    late = time.monotonic() - pressed > 0.9
+    time.sleep(0.5)
+    if late:
+        print("UNJUDGED software.cancel.at-once: the second press was made too late here", flush=True)
+    else:
+        check("software.cancel.at-once", bool(button(app, "Cancel")) and not button(app, "Install"),
+              "the install was canceled")
+    time.sleep(0.8)
+    cancel = button(app, "Cancel")
+    check("software.cancel.still-offered", bool(cancel), page(app))
+    if cancel:
+        press_at(app, cancel)
+        check("software.cancel.later", bool(wait_for(lambda: button(app, "Install"))), "still installing")
+
+
 def ends(n, name, stroke, isSearching):
     app = start(n)
     try:
@@ -163,6 +217,11 @@ def command_ends(work, n, name, code, isSearching):
 
 
 def main():
+    app = start(69)
+    try:
+        twice(app)
+    finally:
+        app.stop()
     app = start(70)
     try:
         keys(app)
