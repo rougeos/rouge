@@ -609,7 +609,7 @@ def close_midway(box, quick=False):
     say("window closed: service", box.setup_state())
     again = box.launch(APP, "terminal")
     say("reopened: focused", focused(box))
-    seen, came = box.follow("close-reopened", 420, until=lambda g: g["screen"] or (g["env"] and "download" not in str(g["env"]).lower()))
+    seen, came = box.follow("close-reopened", 60 if quick else 420, until=lambda g: g["screen"] or (g["env"] and "download" not in str(g["env"]).lower()))
     say("close: after reopening, shell by itself:", came and seen[-1][1]["screen"], "opened", again)
     got = box.look()
     box.shot("close-late")
@@ -949,7 +949,33 @@ def joined_part(box):
           and "waiting-mark" in [l.rstrip() for l in lines], joined(lines) or lines[:12])
 
 
-PARTS = {"joined": joined_part, "reopen": lambda box: close_midway(box, True), "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
+def behind_drags(box):
+    """Seen once on arm64: corner drags of a nine-tab window with Settings open behind did not resize it."""
+    box.developer_mode(False)
+    opened = box.launch(SETTINGS, "settings")
+    say("Settings open", opened)
+    box.start_terminal(dev=False)
+    for _ in range(8):
+        before = box.screens()
+        box.chord("ctrl", "shift", "t")
+        wait_for(lambda: box.screens() and box.screens() != before, 60, 1)
+        time.sleep(1)
+    for round_ in (1, 2, 3):
+        for w, h in ((620, 460), (500, 420), (360, 360)):
+            was = box.frame()
+            drag_to(box, w, h)
+            time.sleep(1.5)
+            now = box.frame()
+            front = [x.get("app_id") for x in box.windows() if x.get("focused")]
+            box.shot(f"behind-{round_}-{w}")
+            check(f"behind {round_}: the corner drag to {w} resizes Terminal",
+                  (now["width"], now["height"]) != (was["width"], was["height"]),
+                  f"from {was['x']},{was['y']} {was['width']}x{was['height']} to {now['width']}x{now['height']}, focused {front}")
+        drag_to(box, 800, 520)
+        time.sleep(1.5)
+
+
+PARTS = {"behind": behind_drags, "joined": joined_part, "reopen": lambda box: close_midway(box, True), "main": main_part, "close": close_midway, "cut": cut, "offline": offline, "resize": resize}
 
 
 class Scrub:
