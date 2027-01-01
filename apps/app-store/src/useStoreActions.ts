@@ -171,6 +171,9 @@ export function storeRequests() {
   };
 }
 
+// Why a job failed that says nothing against the offer it was made from.
+const MAY_PASS: readonly string[] = ["Offline", "SourceDown", "NoRoom", "NoFramework", "Interrupted", "Failed"];
+
 export const useStoreActions = controller(function useStoreActions(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreActionsController {
@@ -241,9 +244,9 @@ export const useStoreActions = controller(function useStoreActions(
     const shouldRead = needsCheck && (!!restartCheckId || isCurrent?.());
     if (shouldRead && request?.isPending && job && finished(job)) {
       requests.revise(request, { isPending: false });
-      // Nothing changed where there was no room: the offer still fits, and
-      // the person may try again once they have made some.
-      if (job.step === "failed" && job.error === "NoRoom") {
+      // Canceled, or stopped by what passes: the offer still fits, so the page
+      // looks again and the person may press once more (T3074).
+      if (job.step === "cancelled" || (job.step === "failed" && MAY_PASS.includes(job.error))) {
         affected.current = new Set();
         recheckLocal();
       } else reconcile();

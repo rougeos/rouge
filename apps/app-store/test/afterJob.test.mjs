@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { bundleControllers } from "./bundleControllers.mjs";
 
-// The whole page over a fake service, once a job has ended (T3051, T3052).
+// The whole page over a fake service, while a job runs and once it has ended (T3051, T3052, T3074).
 const { folder, controllers } = await bundleControllers("after-job", `
   export { LiveDb, setDb } from "@rouge-kit/live-query";
   export { appsService } from "@rouge-kit/system";
@@ -65,7 +65,8 @@ async function open(t, name, props, rows = [{ bundle: `app/${id}/ARCH/stable`, n
   const list = (apps, sources = [source]) =>
     answer(appsService.list, { apps, sources, image_apps: "known", sources_mark: "v1" });
   const textOf = node => typeof node === "string" ? node : node.children.map(textOf).join("");
-  const button = label => screen.root.findAll(n => typeof n.type !== "string" && n.props.onPress && textOf(n) === label)[0];
+  // The innermost: what a press on the screen reaches.
+  const button = label => screen.root.findAll(n => typeof n.type !== "string" && n.props.onPress && textOf(n) === label).at(-1);
   const press = async label => {
     assert.ok(button(label), `a button ${label}`);
     await act(() => button(label).props.onPress());
@@ -163,4 +164,88 @@ test("T3052 the joined update that failed is said to have failed", async t => {
   await s.answer(appsService.updateAll, { job: "group" });
   await settle(s, [behind], { ...group, step: "failed", error: "Offline" });
   assert.ok(s.says("You’re offline. Try again when you’re connected."));
+});
+
+const install = { job: "i1", kind: "install", id, source: "primary", by: "person", step: "preparing" };
+
+/** The page of an app that is not installed, with Install pressed and its job at work. */
+async function installing(t, name) {
+  const now = { at: 1000 };
+  t.mock.method(Date, "now", () => now.at);
+  const s = await open(t, name, { defaultSection: "discover" });
+  await s.watch();
+  await s.list([]);
+  await act(() => s.screen.root.findAllByType(AppTile)[0].props.onPress());
+  while (s.pending(appsService.list).length) await s.list([]);
+  await s.answer(appsService.look, offer);
+  await s.press("Install");
+  await s.answer(appsService.install, { job: "i1" });
+  await s.watch(install);
+  const sent = method => s.calls.filter(c => c.method === method).length;
+  /** The job is over without the app: the List and the Look that the page asks for then. */
+  async function end(step, fields) {
+    const job = { ...install, step, changed: false, restart: false, ...fields };
+    await s.watch(job);
+    while (s.pending(appsService.list).length) await s.list([]);
+    if (s.pending(appsService.look).length) await s.answer(appsService.look, offer);
+  }
+  return { ...s, now, sent, end };
+}
+
+test("T3074 a press that follows Install at once does not cancel it; one made later does", async t => {
+  const s = await installing(t, "twice");
+  await s.press("Cancel");
+  s.now.at += 900;
+  await s.press("Cancel");
+  assert.equal(s.sent(appsService.cancel), 0);
+  s.now.at += 200;
+  await s.press("Cancel");
+  assert.equal(s.sent(appsService.cancel), 1);
+});
+
+for (const [step, fields] of [["cancelled", {}], ["failed", { error: "Offline" }], ["failed", { error: "Failed" }]]) {
+  const how = fields.error ?? step;
+  test(`T3074 Install is offered again after a job that ended as ${how}, without Reload`, async t => {
+    const s = await installing(t, `again-${how}`);
+    await s.end(step, fields);
+    assert.ok(s.button("Install"), "Install");
+  });
+}
+
+test("T3074 Install that comes back in Cancel's place takes no press at once", async t => {
+  const s = await installing(t, "back");
+  s.now.at += 2000;
+  await s.press("Cancel");
+  await s.answer(appsService.cancel, {});
+  await s.end("cancelled");
+  await s.press("Install");
+  assert.equal(s.sent(appsService.install), 1);
+  s.now.at += 1100;
+  await s.press("Install");
+  assert.equal(s.sent(appsService.install), 2);
+});
+
+test("T3074 Update All: a press that follows it at once does not cancel, and back after Cancel it waits too", async t => {
+  const now = { at: 1000 };
+  t.mock.method(Date, "now", () => now.at);
+  const s = await open(t, "all", { defaultSection: "updates" });
+  await s.watch();
+  await s.list([behind]);
+  await s.press("Update All");
+  await s.answer(appsService.updateAll, { job: "group" });
+  const own = { ...group, by: "person" };
+  await s.watch(own);
+  const sent = method => s.calls.filter(c => c.method === method).length;
+  await s.press("Cancel");
+  assert.equal(sent(appsService.cancel), 0);
+  now.at += 1100;
+  await s.press("Cancel");
+  assert.equal(sent(appsService.cancel), 1);
+  await s.answer(appsService.cancel, {});
+  await settle(s, [behind], { ...own, step: "cancelled", changed: false, restart: false });
+  await s.press("Update All");
+  assert.equal(sent(appsService.updateAll), 1);
+  now.at += 1100;
+  await s.press("Update All");
+  assert.equal(sent(appsService.updateAll), 2);
 });
