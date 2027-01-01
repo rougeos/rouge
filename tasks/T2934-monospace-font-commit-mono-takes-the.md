@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T20:01Z
+updated: 2027-01-01T03:17Z
 parent: T2870
 ---
 
@@ -98,3 +98,6 @@ So: Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono (D492).
 - 2026-12-31T20:01Z In image 38's branch, with desktop 87: Commit Mono takes the place of Fira Code in every file of the system that named it, and "monospace" means Commit Mono, then Noto Sans Mono, then DejaVu Sans Mono.
   - Tried with fontconfig on Linux with the real files: a Cyrillic letter comes from Noto Sans Mono and the prompt sign from DejaVu Sans Mono. An image without Commit Mono falls back to Noto Sans Mono.
   - Open: seen on an image, and the line heights of Arabic, Devanagari, Bengali and Tamil beside before.
+- 2027-01-01T03:16Z Branding checked the website change in 8c1d063d72. The web workflow passed every step in run 53029019529. The website guide still names the previous font package. Updating that line and checking the bundled source.
+- 2027-01-01T03:17Z The website README now points to Kit’s Commit Mono source and license. Verified the stylesheet’s two font declarations use the same 280,548-byte file and its checksum matches the Kit record.
+  - The site and preview shell list the same fallback order. No reference to the old font remains under web. I did not inspect a rendered page.

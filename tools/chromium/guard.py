@@ -12,7 +12,7 @@ import tomllib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPOSITORY = "rougeos/rouge"
-FREE = ("check", "compare")
+FREE = ("check", "compare", "start")
 PAID = ("build", "build-and-rebuild")
 
 

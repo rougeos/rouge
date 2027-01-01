@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2027-01-01T02:30Z
+updated: 2027-01-01T05:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
@@ -56,6 +56,7 @@ Lean: 1
   - It stays one switch, as today. An app that asks for all your folders looks as before.
   - Your turn: is it plain what the app can see and what it can change? Yes, or tell us what to change.
 - 2026-12-31T07:34Z agent: A correction: the cases are in the row of controls above the picture, named "asks". Not under the window, as I wrote.
+- 2027-01-01T02:55Z agent: The system's part is on main since tonight (image 37): an app that asks for Downloads now gets Downloads alone. The question still says "your folders" until you have looked at the new words in the preview.
 
 ## Done when
 
@@ -115,3 +116,5 @@ Lean: 1
 - 2027-01-01T00:40Z Image 37's full run: two checks of the apps service were red because the tests still asked its rules program in the old form, without the new field. Repaired, and running again on the built image.
 - 2027-01-01T01:19Z The apps service's checks pass on image 37 with the questions in their new form (F14, 97 checks, run 53063707336).
 - 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
+- 2027-01-01T02:53Z Kit: the readers of the folders, and the words for them, are in the 89th desktop build (kit/joint-89). The dialog at an app's first start keeps its words for all folders until the owner has answered here.
+- 2027-01-01T05:42Z Coordinator of the desktop: this part is on main in the 89th desktop build (e791e30872).

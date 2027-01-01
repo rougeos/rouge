@@ -1,11 +1,11 @@
 ---
 id: T2986
 title: Dev environments: start fetching and preparing an environment as soon as it is created
-status: queued
-owner: t2986-early-fetch
+status: in-progress
+owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T02:34Z
+updated: 2027-01-01T07:54Z
 parent: T2867
 ---
 
@@ -24,9 +24,9 @@ Details:
 
 ## Done when
 
-- [ ] Trigger background Fetch/preparation automatically on environment Create and on first-environment creation when Developer Mode turns on (respecting metered-network policy)
+- [x] Trigger background Fetch/preparation automatically on environment Create and on first-environment creation when Developer Mode turns on (respecting metered-network policy)
 - [ ] Verify Terminal (T2872) attaches cleanly to an already-fetching environment and opens the shell as soon as preparation finishes
-- [ ] Update specs/43-dev-environments.md and os/services/environments/README.md
+- [x] Update specs/43-dev-environments.md and os/services/environments/README.md
 
 ## Log
 
@@ -36,3 +36,25 @@ Details:
   - On a metered connection it waits for the person's first use, and says that this is why.
   - With no network at that moment it is tried again at the next sign-in or the next time somebody looks, never in a loop.
   - A download that the person stopped is not started again by itself.
+- 2027-01-01T02:38Z started
+- 2027-01-01T02:38Z Read the task and the code. Plan: a note beside a new environment's record says a download is wanted; the service starts it through the existing Fetch path.
+- 2027-01-01T03:04Z Built. 64 unit tests of rouge-env pass, clippy clean; the engine test with real containers passes EE1 to EE51 (EE39 needs an image). Next: each new test shown red once.
+- 2027-01-01T03:39Z Committed on base/env-early-fetch (d001fbae2f, not pushed).
+  - A new environment's image downloads from the making on; held back by a metered line or no network it is tried once at the next chance.
+  - Checked on arm64: unit tests, clippy, source checks, engine test EE1 to EE51 (EE39 needs an image); new tests seen red with their change taken out.
+  - Not run: an image build, x86_64, the changed Terminal row of the image tests.
+- 2027-01-01T03:39Z checked: Trigger background Fetch/preparation automatically on environment Create and on first-environment creation when Developer Mode turns on (respecting metered-network policy)
+- 2027-01-01T03:39Z checked: Update specs/43-dev-environments.md and os/services/environments/README.md
+- 2027-01-01T03:40Z Built and read through: an environment's download starts when the environment is made, the first one too.
+  - On a metered connection nothing starts by itself. It starts at the next sign-in on another connection, or when Settings or Terminal asks for the environments.
+  - One that the person stopped stays stopped.
+  - The service's tests and the tests with real containers pass on arm64. Not seen yet in an image.
+  - One thing is still being repaired: for five minutes after the download, changing the environment's folders would ask for a restart.
+  - It is meant for image 39, so that 38 is not held up.
+- 2027-01-01T03:41Z Read by the coordinator. One more piece on the same branch: folders changed on a new environment may not ask for a restart.
+- 2027-01-01T04:13Z Second commit a380e47b10 (not pushed): folders changed on an environment that runs for nobody are had at its next session, with no restart asked for.
+  - Confirmed failing first: a restart was asked for and the next session was refused or missed the folder.
+  - Engine test EE1 to EE52 passes on arm64 (EE39 needs an image); new checks seen red with their change taken out.
+- 2027-01-01T04:13Z Repaired and read: folders changed during or after the download are there in the next session, with no restart. Only an environment in which something really runs asks for one, and what runs is never ended by it. 52 checks with real containers, arm64. Left: an image (39), and a look with the Terminal.
+- 2027-01-01T05:55Z assigned: os-coordinator
+- 2027-01-01T07:54Z In image 39; its full run has started (base/fdsdk-next, 9497e81373).

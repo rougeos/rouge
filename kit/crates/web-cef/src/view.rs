@@ -56,6 +56,8 @@ pub struct CefView {
     size: Mutex<SurfaceSize>,
     /// Mouse buttons held, as the framework's event flags (moves carry them).
     buttons: Mutex<u32>,
+    /// Whether a button is held with the pointer beside the page, and the cursor the engine said last.
+    shape: Mutex<(bool, ks::Cursor)>,
     /// Where text goes in the page, and what the app was told of it.
     focus: Mutex<(Focus, Option<Caret>)>,
     /// A load that failed, until it is known whether the engine shows a page about it.
@@ -92,7 +94,7 @@ struct Offer {
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
         let profile = options.profile.clone();
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), shape: Mutex::default(), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
     }
 
     pub fn address(&self) -> String {
@@ -225,6 +227,37 @@ impl CefView {
 
     fn mouse(&self, x: f32, y: f32, mods: ks::Mods) -> MouseEvent {
         MouseEvent { x: x.round() as i32, y: y.round() as i32, modifiers: keys::flags(mods) | *self.buttons.lock().unwrap() }
+    }
+
+    fn is_beside(&self, x: f32, y: f32) -> bool {
+        let size = *self.size.lock().unwrap();
+        x < 0.0 || y < 0.0 || x >= size.width || y >= size.height
+    }
+
+    /// The engine's word on the cursor. With a button held and the pointer beside the page, the shape stays
+    /// as it is, as a drag's does over our own elements: the word is kept for when the pointer is back.
+    fn cursor_said(&self, cursor: ks::Cursor) {
+        let mut shape = self.shape.lock().unwrap();
+        shape.1 = cursor;
+        if !shape.0 {
+            self.surface.cursor(cursor);
+        }
+    }
+
+    fn set_beside(&self, is_beside: bool) {
+        let mut shape = self.shape.lock().unwrap();
+        if std::mem::replace(&mut shape.0, is_beside) && !is_beside {
+            self.surface.cursor(shape.1);
+        }
+    }
+
+    /// The pointer is on the page no more: its shape is not kept, or it would show for a moment where the
+    /// pointer comes back, over something else. The engine says it again when the pointer does. With a
+    /// button held the shape is the drag's and stays.
+    fn forget_cursor(&self) {
+        if *self.buttons.lock().unwrap() == 0 {
+            self.surface.cursor(ks::Cursor::Default);
+        }
     }
 
     fn present(&self, layer: Layer, info: &AcceleratedPaintInfo) {
@@ -363,7 +396,7 @@ wrap_display_handler! {
             (self.view.events)(Event::Title(text(title)))
         }
         fn on_cursor_change(&self, _browser: Option<&mut Browser>, _cursor: NativeCursor, type_: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
-            self.view.surface.cursor(cursor(type_));
+            self.view.cursor_said(cursor(type_));
             1
         }
     }
@@ -708,12 +741,17 @@ impl CefView {
     fn give(&self, input: Input) {
         match input {
             Input::PointerMove { x, y, mods } => {
+                self.set_beside(*self.buttons.lock().unwrap() != 0 && self.is_beside(x, y));
                 let e = self.mouse(x, y, mods);
                 self.with_host(|h| h.send_mouse_move_event(Some(&e), 0));
             }
             Input::PointerLeave => {
                 let e = self.mouse(-1.0, -1.0, ks::Mods::default());
                 self.with_host(|h| h.send_mouse_move_event(Some(&e), 1));
+                if *self.buttons.lock().unwrap() != 0 {
+                    self.set_beside(true);
+                }
+                self.forget_cursor();
             }
             Input::Button { x, y, button, down, clicks, mods } => {
                 let (t, flag) = match button {
@@ -727,6 +765,13 @@ impl CefView {
                     if down { *b |= flag } else { *b &= !flag }
                 }
                 self.with_host(|h| h.send_mouse_click_event(Some(&e), t, (!down) as i32, clicks as i32));
+                // Let go: the shape is the page's again, or, let go beside the page, nobody's.
+                if !down && self.is_beside(x, y) {
+                    self.shape.lock().unwrap().0 = false;
+                    self.forget_cursor();
+                } else if !down {
+                    self.set_beside(false);
+                }
             }
             Input::Wheel { x, y, dx, dy, precise, phase, mods } => {
                 let ph = |p: ks::WheelPhase| match p {

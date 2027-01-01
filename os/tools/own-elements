@@ -493,6 +493,7 @@ END
     apps/system-apps.bst
     apps/settings.bst
     apps/task-manager.bst
+    apps/onboarding.bst
 
     # The framework's Flatpak extension and a TEST app in one repository (task
     # T245), in no image. Only the repository: the elements it is made of

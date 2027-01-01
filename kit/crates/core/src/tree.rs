@@ -183,8 +183,8 @@ pub struct Tree {
     /// Bumped on every change.
     pub rev: u64,
     effects: Vec<(About, Effect)>,
-    /// The keys of the nodes deleted since [`Tree::take_lost_keys`].
-    lost_keys: HashSet<String>,
+    /// What went and came since [`Tree::take_gone`].
+    gone: Gone,
     /// The roots whose content changed since [`Tree::take_touched`], and [`ROOT`] for what is at
     /// the top in no root.
     touched: Vec<NodeId>,
@@ -225,6 +225,16 @@ pub struct Tree {
     /// The commands of each window as last published, by its node ([`ROOT`]: the app's one window,
     /// with no node; `Op::Commands`, `docs/commands.md`).
     commands: HashMap<NodeId, Arc<Value>>,
+}
+
+/// What a stretch of batches deleted, and what it made ([`Tree::take_gone`]).
+#[derive(Debug, Default)]
+pub struct Gone {
+    /// The keys of the deleted nodes. One of them may be a new node's key.
+    pub keys: HashSet<String>,
+    /// The nodes that were made and are still there: one of these was never the node that had a
+    /// key before, whatever its key says.
+    pub made: HashSet<NodeId>,
 }
 
 /// How a node changed: by a batch that moves, or by one that lands at once ([`crate::motion`]). The last
@@ -455,7 +465,8 @@ impl Tree {
             for c in n.children {
                 self.delete(c, root, gone)
             }
-            self.lost_keys.insert(n.key);
+            self.gone.made.remove(&id);
+            self.gone.keys.insert(n.key);
         }
     }
 
@@ -486,6 +497,7 @@ impl Tree {
                     self.with_classes(kind, &mut props, list);
                 }
                 let key = key_for(id, &props);
+                self.gone.made.insert(id);
                 if kind == Kind::Input {
                     let state = InputState { secure: props.secure, revealed: props.revealed, multiline: props.multiline, password: props.password, document: props.document, ..InputState::default() };
                     self.inputs.insert(id, state);
@@ -840,10 +852,10 @@ impl Tree {
         self.bump(id);
     }
 
-    /// The keys of the nodes deleted since the last call. Until the next frame the focus still names
-    /// one of them that had it, and is on nothing, if nothing else is keyed so now.
-    pub fn take_lost_keys(&mut self) -> HashSet<String> {
-        std::mem::take(&mut self.lost_keys)
+    /// The nodes deleted and made since the last call. Until the next frame the focus still names a
+    /// deleted one that had it, by its key, which a new node may have too.
+    pub fn take_gone(&mut self) -> Gone {
+        std::mem::take(&mut self.gone)
     }
 
     /// The effects queued since the last call, in order, for a program that draws one root.

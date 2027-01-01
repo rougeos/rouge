@@ -85,4 +85,22 @@ text = "llvmorg-24-init-17044-gc3223914-1"
 [host]
 image = "debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979"
 snapshot = "20261221T000000Z"
-packages = ["bison", "ca-certificates", "file", "flex", "libatomic1", "lsb-release", "perl", "pkgconf", "python3", "xz-utils", "zstd"]
+# The first line: what the scripts and the build call. The rest: what the
+# programs the build makes and then runs load, as the release's own
+# build/install-build-deps.py names it (lib_list, with Debian trixie's names).
+# Left out of that list: the X server and its tools (x11-utils,
+# x11-xserver-utils, xserver-xorg-core, xserver-xorg-video-dummy, xvfb),
+# mutter-common and libcgi-session-perl (all for tests), lib32z1 (32-bit), libc6
+# (in the image), and what trixie does not have (appmenu-gtk, libgnome-keyring,
+# older names). libs.py checks the result.
+packages = [
+    "bison", "ca-certificates", "file", "flex", "libatomic1", "lsb-release", "perl", "pkgconf", "python3", "xz-utils", "zstd",
+    "libatk1.0-0t64", "libatspi2.0-0t64", "libcairo2", "libcap2", "libcups2t64", "libdrm2", "libegl1", "libevdev2",
+    "libexpat1", "libfontconfig1", "libfreetype6", "libgbm1", "libglib2.0-0t64", "libgl1", "libgtk-3-0t64",
+    "libpam0g", "libpango-1.0-0", "libpangocairo-1.0-0", "libpci3", "libpixman-1-0", "libspeechd2", "libstdc++6",
+    "libsqlite3-0", "libuuid1", "libwayland-egl1", "libx11-6", "libx11-xcb1", "libxau6", "libxcb1", "libxcb-cursor0",
+    "libxcomposite1", "libxcursor1", "libxdamage1", "libxdmcp6", "libxext6", "libxfixes3", "libxi6", "libxinerama1",
+    "libxrandr2", "libxrender1", "libxtst6", "zlib1g", "libpulse0", "libbz2-1.0", "libffi8", "libpng16-16t64",
+    "libnspr4", "libnss3", "libvulkan1", "libinput10", "libncurses6", "libasound2t64", "libgraphene-1.0-0",
+    "libxkbregistry0",
+]

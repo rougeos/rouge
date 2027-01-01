@@ -803,7 +803,7 @@ mod tests {
         let panicked = std::thread::spawn(|| {
             let mut pending = waiting();
             pending.held.push(Held::before(Event::Launch { launch: Launch::Activate, ask: None, is_by_press: false }, false));
-            pending.held.push(Held::before(Event::WindowClosed { root: None, hold: None }, false));
+            pending.held.push(Held::before(Event::WindowClosed { root: None, hold: None, is_quit: false }, false));
             panic!("the launches in hand");
         });
         assert!(panicked.join().is_err() && PENDING.is_poisoned());

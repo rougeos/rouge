@@ -161,8 +161,8 @@ pub(crate) fn start(title_bar: TitleBar, shell: bool) {
     let is_hidden = title_bar == TitleBar::Hidden;
     ASKED_HIDDEN.store(is_hidden, Ordering::Relaxed);
     FRAMELESS.store(cfg!(target_os = "macos") && is_hidden, Ordering::Relaxed);
-    if cfg!(target_os = "linux") && is_hidden {
-        crate::shape::probe(shell);
+    if cfg!(target_os = "linux") {
+        crate::shape::probe(shell, is_hidden);
     }
 }
 

@@ -464,7 +464,7 @@ export async function startFakeEnvironments(
     setup: setup.kind === "failed"
       ? { state: setup.kind, reason: WIRE_FAILURES[setup.reason] }
       : setup.kind === "fetching"
-        ? { state: setup.kind, received: setup.received, total: setup.total }
+        ? { state: setup.kind, received: setup.received, total: setup.total, reason: setup.isWaitingForNetwork && WIRE_FAILURES.noNetwork }
         : setup.kind === "waiting" && setup.isMetered
           ? { state: setup.kind, reason: "metered" }
           : { state: setup.kind },
@@ -597,7 +597,8 @@ export async function startFakeEnvironments(
       const one = found(environment);
       if (!one) throw new Error(`the stand-in has no environment ${environment}`);
       put(environment, { setup });
-      const word = (of: EnvironmentSetup) => (of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind);
+      const word = (of: EnvironmentSetup) =>
+        of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind === "fetching" && of.isWaitingForNetwork ? `${of.kind} offline` : of.kind;
       if (word(one.setup) !== word(setup)) changed();
     },
   };

@@ -486,6 +486,13 @@ def udisks_problems(before, after):
     return bad
 
 
+# The users' and the machine's mounts are ordered after bootc's program that
+# makes /var/lib (rouge-data-mounts; task T3000), and that made no cycle.
+DATA_MOUNTS_ORDER = ("for u in homes machine; do echo \"after $u $(systemctl show -P After var-lib-rouge-$u.mount "
+                     "| tr ' ' '\\n' | grep -cx bootc-early-tmpfiles.service)\"; done; "
+                     "echo \"cycles $(journalctl -b -q -o cat _PID=1 | grep -ci 'ordering cycle')\"")
+
+
 def t_startup():
     """S1: nothing in the boot waits for the network; only our list of units
     is enabled; nothing redoes at boot what the image already holds;
@@ -505,7 +512,8 @@ def t_startup():
             "the systemd-analyze line, the top 15 of "
             "systemd-analyze blame and systemd-analyze critical-chain are recorded, with no threshold; "
             "no unit of the start wants udisks2, neither it nor our disk service ran before somebody signed in, and "
-            "whoever asks gets the USB disk of the machine (T322, T2034)")
+            "whoever asks gets the USB disk of the machine (T322, T2034); the users' and the machine's mounts are ordered "
+            "after bootc-early-tmpfiles.service and systemd found no ordering cycle (T3000)")
     d = overlay("S1")
     usb = os.path.join(A.work, "s1-usb.img")
     with open(usb, "wb") as f:
@@ -563,6 +571,8 @@ def t_startup():
             # section 12.11: the ESP's mount waited for PID 1's limit on
             # reading the mount table).
             ("watched units", WATCHED_CMD),
+            # T3000: the two mounts below /var/lib come after who makes it.
+            ("data mounts' order", DATA_MOUNTS_ORDER),
             ("esp timeline", ESP_TIMELINE),
             ("switch-root timeline", SWITCH_TIMELINE),
             # What would wait for a graphics card's driver (T1495, spec 24
@@ -648,6 +658,8 @@ def t_startup():
           and measured and not slow and not waits)
     udisks = udisks_problems(out["udisks before"], out["udisks asked"])
     ok = ok and not udisks
+    order = [line.strip() for line in out["data mounts' order"].splitlines() if line.strip()]
+    ok = ok and order == ["after homes 1", "after machine 1", "cycles 0"]
     ev = (f"login after {secs:.0f} s\n"
           f"network-waiting units started by the boot: {', '.join(started) if started else 'none'} ({seen} checked)\n"
           f"started after the boot finished (not counted): {', '.join(later) if later else 'none'}\n"
@@ -656,6 +668,7 @@ def t_startup():
           + f"ConditionNeedsUpdate units that ran: {', '.join(ran) if ran else 'none'} ({checked} checked); "
           f"journal catalog lines: {catalog}\n{named_ev}\n"
           f"udisks2 started on demand, not before a sign-in: {'; '.join(udisks) if udisks else 'yes, with the USB disk'}\n"
+          f"the order of the users' and the machine's mounts: {'; '.join(order)}\n"
           f"what could wait for a graphics card's driver: {'; '.join(waits) if waits else 'nothing'} ({'; '.join(console)})\n"
           f"start-up per boot (s; userspace over {USERSPACE_LIMIT} s fails: {', '.join(slow) if slow else 'none'}):\n"
           + "".join(f"  boot {i + 1}: " + ", ".join(f"{k} {v}" for k, v in b.items() if k != "units")

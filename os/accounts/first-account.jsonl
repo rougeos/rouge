@@ -2,6 +2,7 @@
 {"name":"state","request":{"op":"state"}}
 {"name":"state-new","answer":{"answer":"new"}}
 {"name":"state-not-new","answer":{"answer":"not-new"}}
+{"name":"create-with-privacy","request":{"op":"create","user":"ann","name":"Ann B.","language":"fr_CH.UTF-8","layout":"ch","variant":"fr","length":8,"privacy":{"location":false,"usage":true,"errors":false,"place":{"city":2657896,"name":"Zürich","latitude":47.37,"longitude":8.55}}}}
 {"name":"create","request":{"op":"create","user":"ann","name":"Ann B.","language":"fr_CH.UTF-8","layout":"ch","variant":"fr","length":8}}
 {"name":"create-key","answer":{"answer":"key","recovery_key":"abcd-efgh"}}
 {"name":"create-busy","answer":{"answer":"busy"}}
