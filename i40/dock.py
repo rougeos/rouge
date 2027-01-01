@@ -48,7 +48,7 @@ def card_contents(tile):
     time.sleep(2.5)
     u = p.ui()
     got = [str(n[2]) for n in u["shell"] or [] if (n[0] or "").startswith(tile[0]) and n[2]]
-    d.shot("card-" + tile[0][-12:])
+    d.shot("card-" + tile[0][-12:].replace("/", "-"))
     d.key("esc"); time.sleep(1)
     return got
 

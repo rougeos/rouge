@@ -269,7 +269,7 @@ def summary():
 import re
 from urllib.parse import unquote
 
-PREFIX = re.compile(r"^files-(?:table|icons|columns-\d+)-(?!empty$)(.+)$")
+PREFIX = re.compile(r"^files-(?:table|icons|columns-\d+)-(?!empty$)(.+)$", re.S)
 
 
 def row_name(n):

@@ -15,6 +15,7 @@ HOLD = f"systemd-run --user --quiet --collect --unit=hold python3 -c \"import sq
 
 def hold():
     d.sh(HOLD); time.sleep(1.5)
+    print("held:", d.sh(f"systemctl --user is-active hold.service; python3 -c \"import sqlite3; c=sqlite3.connect('{DB}', timeout=0, isolation_level=None)\ntry:\n c.execute('BEGIN IMMEDIATE'); print('another writer gets in')\nexcept Exception as e: print('another writer is refused:', e)\"; true").strip(), flush=True)
 
 
 def release():
@@ -98,7 +99,7 @@ def busy():
     release(); time.sleep(3)
     print("closed while busy: windows", held, "rows before", rows, "after", dbrows(), flush=True)
     verdict("close while busy: the window closes and the other stays", len(held) == 1, windows=held, rows=dbrows())
-    d.sh("systemctl --user kill -s SIGKILL app-com.rougeos.Files.service; true"); time.sleep(5)
+    d.sh("systemctl --user kill -s SIGSEGV app-com.rougeos.Files.service; true"); time.sleep(5)
     d.shot("after-crash-busy")
     shell_dump(p, "after a crash", 60)
     u = p.ui()
@@ -112,9 +113,11 @@ def busy():
 def full():
     d.sh("systemctl --user stop app-com.rougeos.Files.service; true"); time.sleep(3)
     in_documents()
-    d.sh("df -h . | tail -1; cat /dev/zero > ~/files/filler 2>/dev/null; sync; df -h . | tail -1; true")
+    # A store with no log of its own yet has to grow to take a new window.
+    d.sh(f"python3 -c \"import sqlite3; c=sqlite3.connect('{DB}'); print(c.execute('pragma wal_checkpoint(TRUNCATE)').fetchone())\"")
+    d.sh("df -h . | tail -1; cat /dev/zero > ~/config/filler 2>/dev/null; i=0; while head -c 4096 /dev/zero 2>/dev/null > ~/config/fill$i; do i=$((i+1)); [ $i -gt 400 ] && break; done; sync; true")
     before = d.disk() if False else None
-    print("full:", d.sh("df -B1 . | tail -1; ls -l ~/files/filler"), flush=True)
+    print("full:", d.sh("df -B1 . | tail -1; ls -l ~/config/filler; df -B1 . | tail -1"), flush=True)
     d.key("ctrl+n"); time.sleep(4)
     d.shot("full-new-window")
     s = json.dumps(said(p), ensure_ascii=False)
@@ -135,7 +138,7 @@ def full():
     print("full new folder", said(p), [k for k in d.disk()["home"] if "nofit" in k], flush=True)
     d.key("esc"); time.sleep(0.5); d.key("esc"); time.sleep(0.5)
     p.pick(p.win() if any(w["focused"] for w in p.ui()["wins"]) else p.ui()["wins"][0], "keep.txt") if p.ui()["wins"] else None
-    d.sh("rm ~/files/filler"); time.sleep(3)
+    d.sh("rm -f ~/config/fill*"); time.sleep(3)
     verdict("full disk: the person's file is as it was", d.disk()["home"]["Documents/keep.txt"] == keep)
     n = len(windows_now())
     d.key("ctrl+n"); time.sleep(3)
@@ -147,17 +150,17 @@ def full_cold():
     """Files is not running, the disk is full, the person opens it; and closes a window while full."""
     p.close_all()
     d.sh("systemctl --user stop app-com.rougeos.Files.service; true"); time.sleep(3)
-    d.sh("cat /dev/zero > ~/files/filler 2>/dev/null; sync; true")
+    d.sh("cat /dev/zero > ~/config/filler 2>/dev/null; i=0; while head -c 4096 /dev/zero 2>/dev/null > ~/config/fill$i; do i=$((i+1)); [ $i -gt 400 ] && break; done; sync; true")
     d.click(*p.dock_point(p.shell_node(FILES))); time.sleep(8)
     d.shot("full-cold")
     print("full cold", windows_now(), said(p), flush=True)
     verdict("full disk, Files not running: the dock brings up a window or a sentence", bool(windows_now()), windows=windows_now())
-    d.sh("rm ~/files/filler"); time.sleep(3)
+    d.sh("rm -f ~/config/fill*"); time.sleep(3)
 
 
 def newer():
     p.close_all()
-    d.sh("rm -f ~/files/filler; systemctl --user stop app-com.rougeos.Files.service; true"); time.sleep(3)
+    d.sh("rm -f ~/config/fill*; systemctl --user stop app-com.rougeos.Files.service; true"); time.sleep(3)
     in_documents()
     d.sh("systemctl --user stop app-com.rougeos.Files.service; true"); time.sleep(3)
     set_ = lambda v: d.sh(f"python3 -c \"import sqlite3; c=sqlite3.connect('{DB}'); c.execute('pragma user_version={v}'); c.commit(); c.close()\"")
@@ -186,7 +189,7 @@ def crash():
     d.key("ctrl+n"); time.sleep(2.5); p.sidebar_to("Downloads"); time.sleep(1.5)
     rows = dbrows()
     for n in (1, 2):
-        d.sh("systemctl --user kill -s SIGKILL app-com.rougeos.Files.service; true"); time.sleep(6)
+        d.sh("systemctl --user kill -s SIGSEGV app-com.rougeos.Files.service; true"); time.sleep(6)
         d.shot(f"crash-{n}")
         shell_dump(p, f"crash {n}", 60)
         print("crash", n, "windows", windows_now(), "rows", dbrows(), flush=True)

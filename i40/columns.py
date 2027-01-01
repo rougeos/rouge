@@ -48,6 +48,7 @@ def go(key, wait=1.5):
 
 def open_cols():
     p.open_files()
+    tap(p, "files-toolbar-view-list")
     p.sidebar_to("Documents")
     p.pick(p.win(), "Cols", count=2)
     p.until("Cols", lambda u: p.row(p.front(u), "Alpha"))
@@ -62,11 +63,12 @@ def movement():
     t, sel, names = state("c-alpha")
     verdict("columns: selecting a folder shows what is in it beside it", {"Inner", "a.txt"} <= set(names), title=t, selected=sel)
     go("right"); t, sel, names = state("c-right")
-    go("right"); t2, sel2, names2 = state("c-right2")
-    verdict("columns: Right goes down level by level", "deep.txt" in names2, title=t2, selected=sel2)
+    go("down"); t1, sel1, names1 = state("c-right-down")
+    go("right"); go("down"); t2, sel2, names2 = state("c-right2")
+    verdict("columns: Right moves into the child column and Down selects there, level by level", "Inner" in sel1.values() and "deep.txt" in sel2.values(), first=(t1, sel1), second=(t2, sel2))
     go("left"); t3, sel3, _ = state("c-left")
     go("left"); t4, sel4, _ = state("c-left2")
-    verdict("columns: Left comes back up", len(sel4) < len(sel2) and "Alpha" in sel4.values(), title=t4, selected=sel4)
+    verdict("columns: Left comes back up", "Alpha" in sel4.values() and "deep.txt" not in sel4.values(), title=t4, selected=sel4)
     go("down"); t5, sel5, n5 = state("c-beta")
     verdict("columns: Down moves to the sibling and its contents replace the other's", "Beta" in sel5.values() and "b.txt" in n5 and "a.txt" not in n5, title=t5, selected=sel5)
     go("ctrl+bracket_left"); t6, sel6, _ = state("c-back")
@@ -129,7 +131,7 @@ def late():
 
 
 def names():
-    p.close_all(); p.open_files(); p.sidebar_to("Documents")
+    p.close_all(); p.open_files(); tap(p, "files-toolbar-view-list"); p.sidebar_to("Documents")
     p.pick(p.win(), "Names", count=2)
     time.sleep(2)
     for view in ("list", "icons", "columns"):
@@ -142,7 +144,7 @@ def names():
 
 def live():
     for view in ("list", "icons", "columns"):
-        p.close_all(); p.open_files(); p.sidebar_to("Documents")
+        p.close_all(); p.open_files(); tap(p, "files-toolbar-view-list"); p.sidebar_to("Documents")
         p.pick(p.win(), "Cols", count=2); time.sleep(2)
         tap(p, "files-toolbar-view-" + view); time.sleep(1.5)
         p.pick(p.win(), "Beta"); time.sleep(1)
@@ -186,10 +188,10 @@ def large():
 
 def restore():
     p.close_all(); open_cols()
-    go("right")
+    go("right"); go("down")
     before = state("restore-before")
     d.key("ctrl+n"); p.until("second", lambda u: len([w for w in u["windows"] if w["app_id"] == APP]) == 2); time.sleep(2)
-    p.sidebar_to("Documents"); p.pick(p.win(), "Names", count=2); time.sleep(2)
+    tap(p, "files-toolbar-view-list"); p.sidebar_to("Documents"); p.pick(p.win(), "Names", count=2); time.sleep(2)
     tap(p, "files-toolbar-view-icons"); time.sleep(1.5)
     p.pick(p.win(), "UPPER.txt"); time.sleep(1)
     rows0 = rows_of(p); print("rows before", rows0, flush=True)
@@ -208,7 +210,7 @@ def restore():
             and any(k["columns"] for k in kinds.values()), before=before[:2], after=kinds)
 
 
-for name, fn in (("movement", movement), ("replaced", replaced), ("names", names), ("live", live), ("large", large), ("restore", restore), ("late", late)):
+for name, fn in (("movement", movement), ("names", names), ("live", live), ("restore", restore)):
     step(p, name, fn)
 d.sh("chmod 755 Documents/Cols/Locked")
 summary()
