@@ -283,12 +283,15 @@ const Body = tiwi.view`
 
 export const WindowFrame: FC<WindowFrameProps> = props => {
   const {
-    title, isActive = true, isAppWindow, isClosable = true, isMinimizable = true, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
+    title, isActive: isGivenActive, isAppWindow, isClosable = true, isMinimizable = true, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
     toolbarSize = TOOLBAR_SIZE, titleBarSize = "regular", width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
-    zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, header, menuBar, children, onClose, onMinimize, onZoom,
+    zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, header, menuBar, children, onClose: onGivenClose, onMinimize: onGivenMinimize, onZoom,
   } = props;
   const [isOver, setIsOver] = useState(false);
   const chrome = useContext(WindowChromeContext);
+  const isActive = isGivenActive ?? chrome.isActive ?? true;
+  const onClose = onGivenClose ?? chrome.onClose;
+  const onMinimize = onGivenMinimize ?? chrome.onMinimize;
   const material = layout === "unified" && !chromePreview ? chrome.material : undefined;
   const hasGlyphs = isOver || !!shouldShowGlyphs;
   const bar = barMetrics(useMetrics(toolbarSize).height);
@@ -343,7 +346,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
           its content card is not (windowContent.tsx). */}
       <OnMaterial.Provider value={layout === "unified"}>
-        <Bar $title={hasTools ? undefined : titleBarSize} $pad={hasTools ? "yes" : titleBarSize === "short" ? "short" : `no-${at}`} $layout={layout} $nudge={!hasTools && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow}>
+        <Bar $title={hasTools ? undefined : titleBarSize} $pad={hasTools ? "yes" : titleBarSize === "short" ? "short" : `no-${at}`} $layout={layout} $nudge={!hasTools && layout === "divided"} ref={chrome.barRef} style={barStyle} movesWindow={isAppWindow} testID={testID && `${testID}-bar`}>
           {/* The controls' corner is physical, a design choice (D62), not a reading direction:
               when right to left is mapped (Q86), this row must keep them where `controls` says. */}
           {at === "start" && !header ? lights : undefined}
