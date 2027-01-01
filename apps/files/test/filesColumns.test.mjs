@@ -193,7 +193,7 @@ test("a slow child gets focus on entry only, and an ancestor survives a missing 
   const home = { entries: [{ name: "Drafts", kind: "directory" }] };
   const cache = listings([["", home]]);
   const ui = await mount(t, cache, { selected: ["Drafts"] });
-  assert.equal(cache.readers(""), 2); // Favorites and browser, no third active subscription.
+  assert.equal(cache.readers(""), 3); // Favorites, the browser and the column, which keeps its rows as it changes role.
   assert.equal(cache.readers("Drafts"), 1);
   assert.equal(String(ui.column(1).emptyText), "Opening folder…");
   await ui.select(1, "late");
@@ -201,7 +201,7 @@ test("a slow child gets focus on entry only, and an ancestor survives a missing 
   await ui.arrow(0, "ArrowRight");
   assert.equal(ui.state().path, "Drafts");
   assert.deepEqual(ui.focused(), ["files-columns-1-pane"]);
-  assert.equal(cache.readers("Drafts"), 1);
+  assert.equal(cache.readers("Drafts"), 2); // The browser and the column.
   await cache.publish("Drafts", { entries: [{ name: "late", kind: "file" }] });
   await ui.key(1, "ArrowDown");
   assert.equal(ui.revealed(), "files-columns-details");
@@ -260,7 +260,8 @@ test("neighbor visits reject changed listings and preserve distinct byte names",
   await ui.select(1, raw.label);
   cache.replace("Work", { entries: work.entries });
   await ui.select(1, raw.name);
-  cache.replace("Work", work);
+  // Announced, as the cache does: any redraw may have read the listing that stood in between.
+  await cache.publish("Work", work);
   cache.replace("", undefined);
   await ui.select(1, raw.name);
   await ui.arrow(0, "ArrowRight");
@@ -299,7 +300,7 @@ test("a long trail reads the end, then the ancestors scrolled into view, with on
   const strip = ui.tree.root.find(node => typeof node.type === "string" && node.props.testID === "files-columns");
   await act(() => strip.props.onScroll({ x: 235 * 4, y: 0 }));
   assert.equal(cache.readers(at(4)), 1);
-  assert.equal(cache.readers(at(32)), 1);
+  assert.equal(cache.readers(at(32)), 2); // The browser and the column.
   const ancestor = ui.columns().indexOf("Folder 3");
   assert.deepEqual(ui.column(ancestor).selected, ["Folder 4"]);
   await ui.select(ancestor, "Folder 4", "extra");

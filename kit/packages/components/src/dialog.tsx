@@ -2,6 +2,9 @@
 // It does not move in or out: it is complete in the frame it appears and gone in the frame after
 // it closes (D70).
 //
+// While it is open it takes the window's commands (T3058; docs/commands.md, "A dialog"): it is a
+// modal scope of its own, so an app turns nothing off by hand.
+//
 // Two guidelines of the owner's, 2026-12-21 (T286): "in dialogs (not small popovers), let's use
 // the large controls. Also, let's have the title stay on one line (fixed), and let's have the
 // variable part (e.g. file name) be in the description."
@@ -42,8 +45,9 @@
 // End reach it by themselves: the renderer gives one that nothing took to the first area in the
 // dialog that scrolls, and to none behind it.
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
+import { CommandPlaceContext, CommandScope } from "@rouge-kit/commands";
 import { tiwi } from "@rouge-kit/style";
-import { Children, useCallback, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { Children, useCallback, useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -271,7 +275,8 @@ const Pair = tiwi.view`
  *  for it, what is between the title and the buttons scrolls. Focus goes to its
  *  first control and stays inside; Return presses the default button, Escape the cancel button;
  *  focus goes back to where it was when it closes. `hasNoDefaultButton` and `isUnasked` are for a
- *  question that comes by itself. In a preview it draws in place, over its
+ *  question that comes by itself. In a `CommandWindow`, only commands handled inside it run while it
+ *  is open, and Quit, Hide, Minimize and Zoom. In a preview it draws in place, over its
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
@@ -279,6 +284,8 @@ export const Dialog: FC<DialogProps> = props => {
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
+  // A window with no commands has none to take.
+  const hasCommands = !!useContext(CommandPlaceContext);
   const hasMiddle = !!description || !!children;
   const middle = useRef<HostNode>(null);
   const pair = useRef<HostNode>(null);
@@ -338,7 +345,7 @@ export const Dialog: FC<DialogProps> = props => {
     const offset = middle.current ? native.scroll(middle.current) : null;
     if (middle.current && offset) native.scrollTo(middle.current, 0, offset[1] + (e.key === "ArrowUp" ? -LINE : LINE));
   };
-  return (
+  const scrim = (
     <Scrim $ground={hasOwnSurface ? "surface" : "window"} overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel ? counted(onCancel) : isConfirmDisabled ? undefined : counted(onConfirm)} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
         {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
@@ -374,4 +381,5 @@ export const Dialog: FC<DialogProps> = props => {
       </Panel>
     </Scrim>
   );
+  return hasCommands && !isPreview ? <CommandScope name="dialog" isModal>{scrim}</CommandScope> : scrim;
 };
