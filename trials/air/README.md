@@ -47,7 +47,9 @@ The times are a virtual machine's. A part has its own time limit.
 A computer with no battery, Wi-Fi, Bluetooth or sound output gets `SKIP` with the reason.
 
 Known on image 40, as failures: Software ignores Quit by keys (T3035) and Files opens one window
-after Quit (T3033), both until image 41; Open Folder on a dock card does nothing by Return (T2760).
+after Quit (T3033), both until image 41. From image 42, Open Folder on a dock card works by Return
+(T3048), and after Quit the front window and a folder asked for are in front (T3033, T3057); before
+it those lines fail.
 Task Manager drops a selection made just after an app's start and says nothing (T3067, known until
 desktop 93).
 

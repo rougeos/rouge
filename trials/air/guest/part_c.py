@@ -82,10 +82,11 @@ def windows(box, app):
     desk.key("mod+n")
     until(lambda: len(desk.windows(APP)) == 2, 20)
     time.sleep(2)
-    app.press("files-sidebar-Downloads")
+    app.press("files-sidebar-Documents")
     time.sleep(2)
     resize(desk, 60, 40)
     before = sizes(desk)
+    in_front = (desk.window(APP) or {}).get("title")
     if not check("C.windows: two windows of two sizes", len(before) == 2 and before[0][1:] != before[1][1:], before):
         desk.shot("C-two-windows")
         app.quit_hard()
@@ -104,9 +105,45 @@ def windows(box, app):
     until(lambda: len(desk.windows(APP)) == 2, 30)
     time.sleep(4)
     got = sizes(desk)
-    if not check("C.windows: after Quit each window comes back at its own size and folder (known until image 41: T3033)", got == before, {"before": before, "after": got}):
+    if not check("C.windows: after Quit each window comes back at its own size and folder (from image 41: T3033)", got == before, {"before": before, "after": got}):
         desk.shot("C-windows-back")
+    now = (desk.window(APP) or {}).get("title")
+    if not check("C.windows: the window that was in front is in front again (from image 42: T3057)", now == in_front,
+                 {"before": in_front, "after": now}):
+        desk.shot("C-windows-order")
+    asked_after_quit(box, app, shell)
+    # Closed by the person, so that none comes back for the next check.
+    for _ in range(4):
+        if not desk.windows(APP):
+            break
+        desk.key("mod+w")
+        time.sleep(1.5)
     app.quit_hard()
+
+
+def asked_after_quit(box, app, shell):
+    """Quit, then a folder asked for by the dock: it is in front, the kept windows behind it (T3033)."""
+    desk = box.desk
+    desk.key("mod+q")
+    until(lambda: not desk.windows(APP), 20)
+    tile = named(shell, "Downloads")
+    if not check("C.windows: the Downloads tile is in the dock", tile):
+        return
+    desk.click(*dock_place(desk, shell, *tile))
+    button = until(lambda: named(shell, "Open Folder"), 10, 1)
+    place = button and card_point(desk, shell, tile, button)
+    if not place:
+        check("C.windows: the card offers Open Folder after Quit", False, bool(button))
+        desk.key("esc")
+        return
+    desk.click(*place[0])
+    until(lambda: len(desk.windows(APP)) >= 3, 30)
+    time.sleep(4)
+    titles = [w.get("title") for w in desk.windows(APP)]
+    front = desk.window(APP) or {}
+    if not check("C.windows: after Quit, the folder asked for is in front, the kept windows behind it (from image 42: T3033)",
+                 len(titles) == 3 and front.get("title") == "Downloads" and front.get("focused"), {"windows": titles, "in front": front.get("title")}):
+        desk.shot("C-asked-after-quit")
 
 
 def dock_place(desk, shell, surface, path, dock=None):
@@ -169,8 +206,11 @@ def keyboard_open_folder(box, shell, button):
         tab_moved = had != shell.focused(button[1])
         desk.key("esc")
         closed = bool(until(lambda: not named(shell, "Open Folder"), 5, 0.5))
-    if not check("C.dock: Open Folder by Return (known fault of the desktop: T2760)", opened,
-                 {"button had the focus": focused, "Tab moved the focus off it or onto it": tab_moved, "Escape closed the card": closed}):
+    time.sleep(2 if opened else 0)
+    front = desk.window(APP) or {}
+    if not check("C.dock: Open Folder by Return opens Downloads in front (from image 42: T3048)",
+                 opened and front.get("title") == "Downloads" and front.get("focused"),
+                 {"button had the focus": focused, "window": front.get("title"), "Tab moved the focus": tab_moved, "Escape closed the card": closed}):
         desk.shot("C-open-folder-keys")
 
 

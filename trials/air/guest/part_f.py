@@ -210,7 +210,7 @@ def at_once(box, app, victim, times=10, part="F", must_keep=False):
     said_of = {"tries": tries, "closed by itself": closed, "dropped with an empty line": silent}
     if must_keep:
         kept = outcomes.get("stays", 0)
-        check(f"{part}.taskmanager: {times} quick picks after the app's start all keep the pick (needs desktop 93: T3067)",
+        check(f"{part}.taskmanager: {times} quick picks after the app's start all keep the pick{KNOWN if silent and not closed else ' (T3067)'}",
               kept == times, {**said_of, "kept": kept, "the line said": sorted(said)})
     else:
         check(f"{part}.force at once: no question closes by itself, and a dropped selection is said{KNOWN if silent and not closed else ''}",

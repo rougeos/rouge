@@ -1,6 +1,7 @@
 """H. What waits for a real machine after image 40: Preview (T103, T643, T2646), Cosmos (T503),
 Task Manager's pick just after an app's start (T3067) and, last, Developer Mode off under an open
 shell (T2868). Everything it opens it makes itself. The network is never switched off."""
+import os
 import subprocess
 import time
 
@@ -14,6 +15,8 @@ from session import App, until
 from shell import Shell
 
 FILES, PREVIEW, COSMOS, SETTINGS = ("com.rougeos." + n for n in ("Files", "Preview", "Cosmos", "Settings"))
+# The person's programs have a network of their own, loopback included; this enters it.
+ENTER = "/usr/libexec/rouge-person-net/enter"
 PNG, JPG, PDF, BAD_PNG, BAD_PDF = "air-h-picture.png", "air-h-photo.jpg", "air-h-pages.pdf", "air-h-broken.png", "air-h-broken.pdf"
 CYAN, ORANGE, MAGENTA, GREEN, BLUE = (0, 255, 255), (255, 128, 0), (255, 0, 255), (0, 255, 0), (0, 0, 255)
 PORT, WEB = 8767, "air-h-web"
@@ -137,8 +140,15 @@ def open_document(box, files, name, by_files):
     desk = box.desk
     had = len(desk.windows(PREVIEW))
     if by_files:
-        if not bring(box, FILES, "files"):
-            raise LookupError("Files did not come to the front")
+        if not front(desk, FILES):
+            # By its icon in the dock, which asks for no new window.
+            shell = Shell(box.person)
+            icon = part_c.named(shell, "Files")
+            if not icon:
+                raise LookupError("Files is not in the dock")
+            desk.click(*part_c.dock_place(desk, shell, *icon))
+            if not until(lambda: front(desk, FILES), 15, 0.3):
+                raise LookupError("Files did not come to the front")
         files.press(until(lambda: part_c.row(files, name), 10) or name, count=2)
     else:
         from_card(box, name)
@@ -347,12 +357,13 @@ def cosmos_pages(box, cosmos, local):
 def cosmos_checks(box):
     desk, person = box.desk, box.person
     cosmos = App(desk, COSMOS, "cosmos")
-    # The two pages, served to this computer alone (127.0.0.1) by a unit of the test account's.
+    # The two pages, served by a unit of the test account's on the loopback that its apps see.
+    enter = [ENTER] if os.path.exists(ENTER) else []
     person.systemctl("stop", f"{WEB}.service")
-    person.run("systemd-run", "--user", "--quiet", "--collect", f"--unit={WEB}", "--", "python3", "-I", "-m", "http.server", str(PORT),
-               "--bind", "127.0.0.1", "--directory", str(person.user / WEB))
+    person.run("systemd-run", "--user", "--quiet", "--collect", f"--unit={WEB}", "--", *enter, "/usr/bin/python3", "-I", "-m", "http.server",
+               str(PORT), "--bind", "127.0.0.1", "--directory", str(person.user / WEB))
     ask = f"import urllib.request; urllib.request.urlopen('http://127.0.0.1:{PORT}/first.html', timeout=3).read()"
-    local = until(lambda: person.run("python3", "-I", "-c", ask)[0] == 0, 10, 1)
+    local = until(lambda: person.in_manager(*enter, "/usr/bin/python3", "-I", "-c", ask)[0] == 0, 10, 1)
     try:
         cosmos_pages(box, cosmos, local)
         if desk.windows(COSMOS):
