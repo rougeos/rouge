@@ -24,9 +24,9 @@ await build({
       export { native, WindowActionsContext } from "@rouge-kit/react";
       export { CommandWindow, CloseWindow, Quit } from "@rouge-kit/commands";
       export { LiveDb, setDb } from "@rouge-kit/live-query";
-      export { setLanguage } from "@rouge-kit/intl";
       export { LOCAL_LIBRARY, openNotesDb, prepareLibrary } from "./library.ts";
       export { trackDrafts, useNotes } from "./useNotes.ts";
+      export { setLanguage } from "@rouge-kit/intl";
     `,
     resolveDir: fileURLToPath(new URL("../src/", import.meta.url)),
   },
@@ -43,8 +43,9 @@ await build({
 const url = pathToFileURL(bundle).href;
 const {
   LiveDb, LOCAL_LIBRARY, openNotesDb, prepareLibrary, setDb, trackDrafts, useNotes,
-  Notes, List, DocumentEditor, SearchField, Button, setLanguage, native, WindowActionsContext, CommandWindow, CloseWindow, Quit,
+  Notes, List, DocumentEditor, SearchField, Button, native, WindowActionsContext, CommandWindow, CloseWindow, Quit,
 } = await import(url);
+const { setLanguage } = await import(url);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const APP = "com.rougeos.Notes";
