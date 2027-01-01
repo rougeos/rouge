@@ -1,4 +1,4 @@
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { Button, FolderIcon, IconButton, Section, SectionRow } from "@rouge-kit/components";
 import { minusCircle } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
@@ -14,6 +14,8 @@ interface EnvironmentFoldersProps {
   readonly isCreating: boolean;
   readonly isDisabled: boolean;
   readonly testID: string;
+  /** A row over the folders, about them. */
+  readonly children?: ReactNode;
   readonly onChange: (folders: readonly string[]) => void;
 }
 
@@ -28,7 +30,7 @@ interface EnvironmentFoldersProps {
 //
 
 export const EnvironmentFolders: FC<EnvironmentFoldersProps> = (props) => {
-  const { folders, isCreating, isDisabled, testID, onChange } = props;
+  const { folders, isCreating, isDisabled, testID, children, onChange } = props;
   const { home, places, canChoose, isChoosing, problem, choose } = useEnvironmentFolders(
     folders,
     isDisabled,
@@ -44,10 +46,11 @@ export const EnvironmentFolders: FC<EnvironmentFoldersProps> = (props) => {
           ? t`Choose at least one folder for this environment.`
           : isCreating
             ? t`Programs in this environment can read and change files in these folders.`
-            : t`Programs can read and change files in these folders. Restart a running environment and reopen linked apps to apply changes.`
+            : t`Programs can read and change files in these folders. Linked apps see changes after you reopen them.`
       }
       testID={testID}
     >
+      {children}
       <SectionRow
         label={t`Add a Folder`}
         detail={

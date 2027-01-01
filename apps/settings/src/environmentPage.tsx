@@ -9,6 +9,7 @@ import {
   SectionRow,
 } from "@rouge-kit/components";
 import { plural, t, Tr } from "@rouge-kit/intl";
+import { mayConfirm } from "@rouge-kit/react";
 import { cleaned, isolated } from "@rouge-kit/system";
 import type {
   DevelopmentEnvironment,
@@ -19,6 +20,9 @@ import { EnvironmentApps } from "./environmentApps.tsx";
 import { EnvironmentColors } from "./environmentColors.tsx";
 import { EnvironmentDialog } from "./environmentDialog.tsx";
 import { EnvironmentFolders } from "./environmentFolders.tsx";
+import { EnvironmentStopDialog } from "./environmentStopDialog.tsx";
+import { EnvironmentStopRow } from "./environmentStopRow.tsx";
+import { whatStops } from "./environmentStop.ts";
 import { SettingsPage } from "./settingsPage.tsx";
 import { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
 import { useEnvironments } from "./useEnvironments.ts";
@@ -31,9 +35,16 @@ import { useProjectsFolder } from "./useProjectsFolder.ts";
 export interface EnvironmentPageProps {
   readonly environmentsService: Pick<
     DevelopmentEnvironmentsService,
-    "create" | "rename" | "setColor" | "setFolders"
+    "create" | "rename" | "setColor" | "setFolders" | "stop"
   >;
   readonly linksService: Pick<EnvironmentLinksService, "link" | "unlink">;
+}
+
+interface EnvironmentPageViewProps extends EnvironmentPageProps {
+  /** The environment whose page is shown first. */
+  readonly defaultSelected?: string;
+  /** The question before stopping that environment is open. */
+  readonly isInitiallyAsking?: boolean;
 }
 
 //
@@ -46,8 +57,8 @@ export interface EnvironmentPageProps {
 // Component.
 //
 
-export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
-  const { environmentsService, linksService } = props;
+export const EnvironmentPage: FC<EnvironmentPageViewProps> = (props) => {
+  const { environmentsService, linksService, defaultSelected, isInitiallyAsking } = props;
   const {
     environments,
     images,
@@ -56,11 +67,12 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
     problem,
     refusedFolder,
     isSaving,
-    restartNeeded,
+    stopRequest,
     create,
     rename,
     setFolders,
     setColor,
+    stop,
     clearProblem,
     refresh,
   } = useEnvironments(environmentsService);
@@ -69,10 +81,13 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
   const [{ selected, editing }, navigate] = useState<{
     readonly selected?: string;
     readonly editing?: { readonly before: DevelopmentEnvironment | undefined };
-  }>({});
+  }>({ selected: defaultSelected });
+  const [isAsking, setAsking] = useState(!!isInitiallyAsking);
   const item = environments.find((one) => one.id === selected);
   const environmentName = item && isolated(cleaned(item.name));
   const isBusy = isSaving || !!links.saving;
+  const stopState = item && stopRequest?.environment === item.id ? stopRequest.state : undefined;
+  const ending = item && whatStops(item, links.status, links.apps);
   const hasImages = imagesStatus === "ready" && images.some((image) => image.isDefault);
   const testID = "settings-environments";
 
@@ -136,6 +151,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
 
   const open = (id?: string) => {
     clearProblem();
+    setAsking(false);
     navigate({ selected: id });
   };
   const edit = () => {
@@ -226,15 +242,17 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
               isDisabled={isBusy}
               testID={`${testID}-folders`}
               onChange={(folders) => setFolders(item, folders)}
-            />
-            {restartNeeded.includes(item.id) && (
-              <Section>
-                <SectionRow
-                  label={t`Restart this environment to apply your folder changes.`}
-                  isStatus
+            >
+              {ending && (item.isRestartNeeded || stopState === "stopping" || stopState === "stopped") && (
+                <EnvironmentStopRow
+                  name={environmentName}
+                  state={stopState}
+                  isDisabled={isBusy}
+                  testID={`${testID}-stop`}
+                  onStop={() => setAsking(true)}
                 />
-              </Section>
-            )}
+              )}
+            </EnvironmentFolders>
             {links.status === "ready" && (
               <EnvironmentApps
                 environment={item}
@@ -284,7 +302,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                 <SectionRow
                   key={one.id}
                   label={isolated(cleaned(one.name))}
-                  detail={imageName(one)}
+                  detail={one.isRestartNeeded ? t`Folder changes not applied` : imageName(one)}
                   value={
                     hasCount
                       ? t`${plural(folders, { one: "# folder", other: "# folders" })}, ${plural(apps, { one: "# app", other: "# apps" })}`
@@ -310,6 +328,21 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
           </Section>
         )}
       </SettingsPage>
+      {isAsking && item?.isRestartNeeded && environmentName && ending && (
+        <EnvironmentStopDialog
+          name={environmentName}
+          ending={ending}
+          testID={`${testID}-stop`}
+          onConfirm={() => {
+            if (!mayConfirm()) {
+              return;
+            }
+            setAsking(false);
+            stop(item.id);
+          }}
+          onCancel={() => setAsking(false)}
+        />
+      )}
       {editing && (
         <EnvironmentDialog
           environment={editing.before}
