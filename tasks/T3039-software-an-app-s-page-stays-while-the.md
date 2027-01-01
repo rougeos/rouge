@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:27Z
+updated: 2027-01-01T13:05Z
 parent: T3037
 ---
 
@@ -44,3 +44,4 @@ The line above the list in Updates is to be looked at too: it may say for a mome
 - 2027-01-01T12:27Z The join with Open now holds desktop 91 too, head 666000423b on kit/t3034-t3039-join.
   - Types and Software's 342 tests pass on the Mac and on hosted runners for both processors (gh-53137710001, gh-53137720552).
   - The stills of Install, Update with Open and Downloading are the same as before. Not landed: it waits for the owner's yes.
+- 2027-01-01T13:05Z Window check with real keys passed on both processors on kit/t3034-t3039-join at 9cb8b1b7aa (hosted trials 53141260380 arm64, 53141265774 x86_64), no FAIL or UNJUDGED, our compositor's Command keys included. It now also presses Open and Check for Updates by keyboard over fake answers (T3034). Earlier tries failed on the check's own new lines only: the button's name, where a tile says its status, and Return for Space.

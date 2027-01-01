@@ -206,3 +206,51 @@ test("the exact byte key opens the nested configured folder beside a literal loo
   assert.equal(cache.get("Work/\0ff").entries[0].name, "exact");
   assert.equal(cache.get("Work/\\xFF"), undefined);
 });
+
+const PLACES = ["Documents", "Downloads", "Projects"];
+
+test("a Files folder that is only being read again does not end the reading ahead", async t => {
+  const snapshot = { entries: PLACES.map(name => ({ name, kind: "directory" })) };
+  let isReading = false;
+  const asked = [];
+  // As the cache answers: nothing to a new question about a listing that is being read again.
+  const cache = {
+    get: (_, isCurrent) => isReading && !isCurrent ? undefined : snapshot,
+    subscribe: () => () => {},
+    preload: async path => { asked.push(path); isReading = true; },
+  };
+  function Read() {
+    useFolder("", PLACES);
+    return null;
+  }
+  let tree;
+  await act(() => { tree = create(createElement(FolderCacheContext.Provider, { value: cache }, createElement(Read))); });
+  t.after(() => act(() => tree.unmount()));
+  await until(() => asked.length === PLACES.length);
+  assert.deepEqual(asked, PLACES);
+});
+
+test("something arriving in Files while the first place is read leaves none of them unread", async t => {
+  const { home, configure, mount, cache } = await account(t);
+  for (const name of PLACES) await mkdir(join(home, name));
+  await configure('XDG_DOCUMENTS_DIR="$HOME/files/Documents"\nXDG_DOWNLOAD_DIR="$HOME/files/Downloads"\nXDG_PROJECTS_DIR="$HOME/files/Projects"\n');
+  const preload = cache.preload.bind(cache);
+  const asked = [];
+  let hasArrived = false;
+  const isListed = () => !!cache.get("", true)?.entries.some(entry => entry.name === "Arrived.txt");
+  t.mock.method(cache, "preload", async path => {
+    asked.push(path);
+    await preload(path);
+    if (asked.length === 1) {
+      await writeFile(join(home, "Arrived.txt"), "");
+      // Until the window has the new listing.
+      for (let i = 0; i < 300 && !isListed(); i++) await delay(10);
+      hasArrived = isListed();
+    }
+  });
+  await mount();
+  // The stand-in's own wait too: nothing of it may outlast the test.
+  await until(() => hasArrived && PLACES.every(path => cache.get(path)));
+  // The one already read is not read again.
+  assert.deepEqual(asked, PLACES);
+});

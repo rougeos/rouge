@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2027-01-01T11:57Z
+updated: 2027-01-01T15:07Z
 parent: T826
 ---
 
@@ -50,3 +50,7 @@ Likely cause, from the compositor's code: `opens_in_front` compares the client's
 - 2027-01-01T11:55Z The cause of the last half: the Dock asks for the app's window that was used last, which is the question, and that one comes alone. The rule now given to an agent: the window it was made over comes right beneath it, so that the keyboard goes back to it after Escape.
   - It is for desktop 92, on kit/t2968-with-window.
 - 2027-01-01T11:57Z Last half written on kit/t2968-with-window: the icon in the Dock brings the app's window right beneath its question. Command-Tab brings both already and stays as it is. Hosted checks next.
+- 2027-01-01T13:02Z Workflow desktop on kit/t2968-with-window (53137609034) green on arm64 and x86_64. Short jobs that take the rule out, to see the step go red, are running.
+- 2027-01-01T13:16Z Last half done at kit/t2968-with-window 1eae861259. Green on arm64 and x86_64 with both painters; red with the rule taken out, and red with the newest window picked in place of the one used last. Command-Tab already brought both windows, so the rule is the Dock's alone. Not seen with VS Code on a real computer.
+- 2027-01-01T13:18Z Read by the coordinator and joined into desktop 92 (984e55502a). Left: VS Code's own question from the Dock, tried on an installed system with 92
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760). Left: seen once on image 42

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:17Z
+updated: 2027-01-01T13:10Z
 parent: T2981
 ---
 
@@ -36,3 +36,4 @@ No new button and no new look in the window. Checking for updates now has its ow
 - 2027-01-01T12:17Z Checked together with desktop 91 (d2dd32462d, 53136048562 and 53136058456): Command-Q and Command-W by real keys, and every key in a window. The ten red tests in that run were the helper repaired since.
   - Two smaller things have tasks: Alt-Left where the shortcut key is Control (T3054, Kit), and Find that selects the old words (T3055).
   - Left: the menus in the bar, and the keys, on an installed image from 41 on.
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.

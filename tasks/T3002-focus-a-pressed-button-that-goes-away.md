@@ -1,11 +1,11 @@
 ---
 id: T3002
 title: Focus: a pressed button that goes away hands the keyboard to the next control, and a new field's shouldAutoFocus does not get it
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T10:58Z
+updated: 2027-01-01T13:10Z
 parent: T2999
 ---
 
@@ -40,3 +40,8 @@ Setup goes round it with native.focusFirst for each new panel. That also takes t
   - The first item is ticked with one difference: with another testID the example passed before the repair too. Only the same testID was broken; the check holds both.
   - Setup can drop its way round for panels that have such a field; panels with none still need it. Apps is told when it lands.
 - 2027-01-01T10:58Z assigned: kit-coordinator
+- 2027-01-01T13:10Z done
+
+## Result
+
+A new page’s first field gets the keyboard, also when the pressed button goes away. On main with desktop 91 (761176395b).

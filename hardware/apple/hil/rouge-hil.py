@@ -1244,7 +1244,21 @@ def _probe_usb(env: ProbeEnv) -> ProbeOutcome:
         return ProbeOutcome("pass", f"{len(hubs)} USB host controller(s) enumerated")
     if udcs:
         return ProbeOutcome("pass", f"{len(udcs)} USB UDC controller(s) active ({udcs[0].name})")
-    return ProbeOutcome("fail", "no USB host or UDC controllers found under /sys/bus/usb or /sys/class/udc")
+    ctrl_meta = {"bind", "unbind", "uevent", "module"}
+    dwc3_ctrls = [
+        p for p in env.glob("/sys/bus/platform/drivers/dwc3-apple/*")
+        if p.name not in ctrl_meta
+    ]
+    if dwc3_ctrls:
+        names = ", ".join(p.name for p in dwc3_ctrls)
+        return ProbeOutcome(
+            "pass",
+            f"{len(dwc3_ctrls)} Apple DWC3 USB controller(s) bound ({names}; ports idle/power-gated)",
+        )
+    return ProbeOutcome(
+        "fail",
+        "no USB host, UDC, or bound dwc3-apple controllers found under /sys/bus/usb, /sys/class/udc, or /sys/bus/platform/drivers/dwc3-apple",
+    )
 
 
 def _probe_usb_pd(env: ProbeEnv) -> ProbeOutcome:

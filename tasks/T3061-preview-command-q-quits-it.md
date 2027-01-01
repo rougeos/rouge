@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:47Z
+updated: 2027-01-01T13:25Z
 parent: T103
 ---
 
@@ -23,3 +23,9 @@ Read in the code: Preview’s table names Quit with its key, and nothing in Prev
 ## Log
 
 - 2027-01-01T12:47Z started
+- 2027-01-01T13:16Z Cause found on image 40. Notes, Settings, Task Manager and Files quit with Control-Q; Preview, Software and Terminal do not (Terminal's Control-Q is the shell's, as meant).
+  - Preview's menus have no Quit of their own, which image 40 needs for the key. Kit's base for desktop 92 already takes the key without it (T3030), so Preview needs no change. A test of that is on kit/t3061-quit-test, green on both processors. By real keys on a desktop 92 image: not seen yet.
+- 2027-01-01T13:16Z To read in the apps' sandboxes on image 40: the desktop's name is there, which Kit's newer key handling asks for.
+- 2027-01-01T13:21Z Kit: an open dialog will leave Command-Q on, also in an app with a Quit of its own (T3058).
+- 2027-01-01T13:23Z The cause was the framework’s, and Kit had repaired it already (T3030, in desktop 91): image 40 quits by the key only where an app’s menus have Quit, and Preview’s have none. No change in Preview. A test holds it for Preview, Notes and Software (kit/t3061-quit-test, ab99120a7d). Left: real keys on image 41.
+- 2027-01-01T13:25Z Kit has joined it into desktop 92 (kit/joint-92, 2db3c50f0a).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t3006-web-cursors
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:21Z
+updated: 2027-01-01T14:43Z
 ---
 
 ## Goal
@@ -52,3 +52,16 @@ This applies to our current web view and is a hard requirement for the from-sour
   - Left: fix those, see each screen rule red on arm64 and x86_64, a last kit run, report.
 - 2027-01-01T11:21Z t3006-page-picture: every screen rule was seen red on arm64 (gh-53125984642). The failures with the code as it is were the check's own (a box unreachable while the page is clipped, edge pictures larger than the engine keeps there); fixed in f6ac7661af.
   - Waiting on the screen runs gh-53131235087 (arm64) and gh-53131248086 (x86_64), about 45 min; then a last kit run and the report.
+- 2027-01-01T12:07Z t3006-page-picture: second screen run (arm64, gh-53131235087): each screen rule red with it taken out; with the code as it is 12 cases were still red, on the check's side (the engine refuses a picture over the view's edge itself; the arrow read over two grounds) and one still to be read (after the page goes).
+  - Check corrected; waiting on gh-53136168859 (arm64) and gh-53136180254 (x86_64), about 40 min. A third red of this check with the code as it is: I stop and report.
+- 2027-01-01T12:41Z t3006-page-picture: third screen run on arm64 (gh-53136168859): every screen rule red with it taken out; one case red with the code as it is, a real one: after the page goes to another under a still pointer, its picture stays.
+  - The fix is on the branch (5b41af34d5, not compiled, not run). Stopping there as told; waiting only for the x86_64 half of the same run (gh-53136180254), then the report.
+- 2027-01-01T13:03Z t3006-page-picture stopped at 5b41af34d5 and reported to the coordinator. The x86_64 screen run (gh-53136180254) matches arm64 as far as it got before its 45-minute limit.
+  - Left: one more run of the screen check for the fix on both processors, and reading kit run 53141733173 (web engine and debug check jobs green so far).
+- 2027-01-01T13:40Z Second piece, for desktop 93: with the fix for a page that goes, the screen check is green on x86_64 (196 of 196, gh-53142435262), each rule red with it taken out. The arm64 repeat is running (gh-53146181796)
+- 2027-01-01T13:50Z Second piece: the screen check is green on both processors with the fix (196 of 196 each; gh-53146449942, gh-53142435262). Left for desktop 93: one more bound in the app, and a reading by someone who did not write it
+- 2027-01-01T13:51Z t3006-page-picture: taking up the two additions (a bound on the app's side on how often pictures come; a look again when a frame is drawn, if small). Merging kit/joint-92 first.
+- 2027-01-01T13:53Z t3006-page-picture: the app's side now has its own bound on how often pictures come, with its two unit tests; merged with kit/joint-92. Not built as asked: a look on every drawn frame is more than a few lines (web-view.md says what is looked at and when). Unit tests and the screen check on both processors are running as hosted jobs.
+- 2027-01-01T14:20Z t3006-page-picture: the first unit and screen jobs of this round did not compile (an error of mine in the new code); fixed. Running now: unit tests gh-53150224031 and the screen check on both processors.
+- 2027-01-01T14:43Z t3006-page-picture: unit tests green on 925a0ef1a5, the app's pace and the unfinished picture each seen red without its rule (gh-53150224031); the screen check 196 of 196 on arm64 (gh-53150908216) and x86_64 (gh-53150920737).
+  - Now the kit run with both processors: 53153555544.

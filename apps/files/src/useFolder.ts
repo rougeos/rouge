@@ -59,31 +59,39 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
 
   // A new account mapping gets one round of hints. Redrawing or refreshing
   // the Files folder alone must not restart a scan of folders the cache evicted.
-  const hinted = useRef<readonly string[] | undefined>(undefined);
+  // A round that a change in the Files folder stops partway is taken up by the next
+  // listing. A place counts once it has been asked for, not when the round starts.
+  const hinted = useRef<{ readonly favorites: readonly string[]; readonly asked: Set<string>; isDone: boolean }>(undefined);
   useEffect(() => {
     if ("volumeOpening" in cache || path !== "" || !favorites || !snapshot || snapshot.error) {
       return;
     }
     const previous = hinted.current;
-    if (previous?.length === favorites.length && previous.every((name, index) => name === favorites[index])) {
+    const isSameRound = previous?.favorites.length === favorites.length
+      && previous.favorites.every((name, index) => name === favorites[index]);
+    const round = isSameRound ? previous : { favorites, asked: new Set<string>(), isDone: false };
+    hinted.current = round;
+    if (round.isDone) {
       return;
     }
-    hinted.current = favorites;
     // Keep two reader slots free for navigation and refresh. Closing the
     // cache also resolves pending reads, so check the Files folder again before each hint.
     let active = true;
     const warm = async () => {
       for (const name of favorites) {
-        if (!active || cache.get("") !== snapshot) {
+        // The listing this window has stays current while it is only being read again.
+        if (!active || cache.get("", true) !== snapshot) {
           return;
         }
         // Kit has resolved the destination. Only its first component is
         // listed in the Files folder. The cache opens the full path without following links.
         const root = name.split("/", 1)[0];
-        if (snapshot.entries.some(entry => entry.kind === "directory" && entry.name === root)) {
+        if (!round.asked.has(name) && snapshot.entries.some(entry => entry.kind === "directory" && entry.name === root)) {
+          round.asked.add(name);
           await cache.preload(name);
         }
       }
+      round.isDone = true;
     };
     void warm();
     return () => { active = false; };

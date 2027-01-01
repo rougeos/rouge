@@ -18,6 +18,8 @@ interface SetupPanelProps {
   readonly isLarge: boolean;
   readonly isStrong: boolean;
   readonly isBusy?: boolean;
+  /** The panel's own controls are not drawn yet. */
+  readonly isAwaitingContent?: boolean;
   readonly hidesActions?: boolean;
   readonly notice?: { readonly title: Text; readonly description: Text };
   readonly action?: Text;
@@ -127,7 +129,7 @@ const Actions = tiwi(Row)`
 //
 
 export const SetupPanel: FC<SetupPanelProps> = props => {
-  const { page, icon, title, description, isLarge, isStrong, isBusy, hidesActions, notice, action, children, onBack, onContinue } = props;
+  const { page, icon, title, description, isLarge, isStrong, isBusy, isAwaitingContent, hidesActions, notice, action, children, onBack, onContinue } = props;
   const isWelcome = page === "welcome";
   const content = useRef<HostNode>(null);
   const actions = useRef<HostNode>(null);
@@ -139,6 +141,15 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
       void native.focusFirst(content).then(isFound => isFound || native.focusFirst(actions));
     }
   }, [page]);
+  // Controls that come later take it then, unless the person has since moved it off the buttons.
+  const hasMoved = useRef(false);
+  const wasAwaiting = useRef(isAwaitingContent);
+  useLayoutEffect(() => {
+    if (wasAwaiting.current && !isAwaitingContent && !hasMoved.current) {
+      void native.focusFirst(content);
+    }
+    wasAwaiting.current = isAwaitingContent;
+  }, [isAwaitingContent]);
 
   return (
     <Panel role="main" testID={`setup-page-${page}`}>
@@ -158,7 +169,7 @@ export const SetupPanel: FC<SetupPanelProps> = props => {
           {children}
         </Body>
       </Scroll>
-      {!hidesActions && <Actions ref={actions}>
+      {!hidesActions && <Actions ref={actions} onFocusWithin={isWithin => { hasMoved.current ||= !isWithin; }}>
         {onBack ? (
           <Button size="large" isCancel isDisabled={isBusy} testID="setup-back" onPress={onBack}>
             <Tr>Back</Tr>

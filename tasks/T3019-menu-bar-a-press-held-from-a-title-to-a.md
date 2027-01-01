@@ -1,11 +1,11 @@
 ---
 id: T3019
 title: Menu bar: a press held from a title to a row runs the row
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:35Z
+updated: 2027-01-01T13:10Z
 parent: T3007
 ---
 
@@ -42,3 +42,8 @@ On the Mac that runs the row, and it is how many people use menus (D63). It is s
 - 2027-01-01T11:35Z Read by the coordinator: c3ffd435bf on kit/held-menu-row is good and joins build 91. While the left button is held, the bar goes on hearing the press over its own menus. Apps' own menus stay as they were.
   - The two reds in its kit run were faults of the checks that came with desktop 90's repair (T3012), which this branch did not have yet.
   - It closes once 91 is on main and it was seen on an image.
+- 2027-01-01T13:10Z done
+
+## Result
+
+A press held from a title of the bar to a row runs that row once. Checked with real keys and pointer under our compositor on both processors. On main with desktop 91 (761176395b).

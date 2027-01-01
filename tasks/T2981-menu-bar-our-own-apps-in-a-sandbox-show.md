@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:11Z
+updated: 2027-01-01T12:16Z
 parent: T741
 ---
 
@@ -60,3 +60,4 @@ T2300 is the same for apps from the store, made with other toolkits. This task i
 - 2027-01-01T10:39Z Correction to the entry just above: menus going away with another app in front was checked for Terminal only, not for Notes.
 - 2027-01-01T11:08Z Image 39 is checked in a virtual Mac with 16 KiB pages (start, file dialogs, Trash, web engine: all pass) and goes on the M1 Air now.
 - 2027-01-01T11:11Z Image 39 runs on the M1 Air since 11:10Z: started in 20.9 s, no failed unit, both parts of the data disk mounted; image 36 is kept as the way back.
+- 2027-01-01T12:16Z i39-files, TEST image 39 arm64: Files' bar, its commands from the bar and New Folder in the launcher pass, as on x86_64.
