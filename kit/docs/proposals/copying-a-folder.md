@@ -50,7 +50,7 @@ than the call.
 | Open a folder of the source | `open` with `O_DIRECTORY` and `O_NOFOLLOW`, then compare its identity | seen |
 | Ask whether the destination is in the source | `stat` of `/proc/self/fd/N/..`, `/../..` and on, by `dev`, `ino` | seen |
 | Copy a link as a link | `readlink` and `symlink` with bytes; a taken name is refused | seen |
-| Rights and date of a folder | set on the open folder, once it is filled | seen |
+| Rights and date of a folder | `copyAttributes`, then the date, once it is filled | seen |
 
 **Never into itself.** Before it lists a folder of the source, Files compares it with every folder the copy has made,
 by identity. If it is one of them, the copy stops.
@@ -104,4 +104,5 @@ the last names were kept. So Files writes down the identity of the top folder an
 ## For Apps and the owner
 
 When the final name is given; links; a volume below; what to say of a source that changed; and whether an unfinished
-folder stays or goes to the Trash. Not kept today, for files too: extended attributes and hard links.
+folder stays or goes to the Trash. Attributes and access lists come with
+files, and with folders by `copyAttributes`. Not kept: hard links.
