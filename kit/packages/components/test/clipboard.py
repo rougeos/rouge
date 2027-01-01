@@ -22,6 +22,8 @@ instances of the app, and a program of another kind that speaks Wayland itself (
 
     python3 packages/components/test/clipboard.py   # after building test/app/clipboard.tsx
 
+On macOS, by hand or a hosted job: one app, the system's pasteboard and posted keys (`clipboard.mac.…`).
+
 UNJUDGED without our compositor's binary, except where the run must have one (painter.py).
 Exit status: the number of failures."""
 import json, os, subprocess, sys, tempfile, time
@@ -277,6 +279,44 @@ def checks(desk):
     desk.end_peer(silent)
 
 
+# macOS's codes for the keys of the same letters.
+MAC_G, MAC_R = 5, 15
+MAC_NAMES = ("not-pressed", "copy", "read", "elsewhere")
+# The files on the pasteboard, as any app of the system reads them.
+MAC_FILES = """ObjC.import('AppKit');
+JSON.stringify(ObjC.deepUnwrap($.NSPasteboard.generalPasteboard.pasteboardItems).map(i => ObjC.unwrap(i.stringForType('public.file-url'))))"""
+
+
+def mac():
+    """On macOS, with one app and the system's own pasteboard, and keys posted through the system."""
+    from mac_input import main as run
+    files = ["/tmp/clip/a b.txt", "/tmp/clip/é#?%.txt"]
+    names = "a b.txt\né#?%.txt"
+    utf8 = {**os.environ, "LANG": "en_US.UTF-8", "LC_CTYPE": "UTF-8"}
+    said = lambda *argv: subprocess.run(argv, capture_output=True, text=True, env=utf8, timeout=30).stdout.strip()
+
+    def ask(window, verdict):
+        app = window.app
+        seen = until(lambda: out(app, "start"), "error: readClipboard: notPressed")
+        verdict("not-pressed", seen == "error: readClipboard: notPressed", seen)
+        window.post("cmdkey", MAC_G)
+        got = [until(lambda: out(app, "copy"), "files"), said("pbpaste"), said("osascript", "-l", "JavaScript", "-e", MAC_FILES)]
+        there = json.loads(got[2] or "[]")
+        want = ["files", names, ["file:///tmp/clip/a%20b.txt", "file:///tmp/clip/%C3%A9%23%3F%25.txt"]]
+        verdict("copy", got[:2] == want[:2] and len(there) == 2, {"got": got, "want": want})
+        window.post("cmdkey", MAC_R)
+        until(lambda: out(app, "reads"), "1")
+        got = [out(app, "read"), out(app, "kinds")]
+        verdict("read", got == [json.dumps({"files": files, "text": names}, separators=(",", ":"), ensure_ascii=False), "files,text"], got)
+        subprocess.run(["pbcopy"], input="elsewhere", text=True, env=utf8, timeout=30)
+        window.post("cmdkey", MAC_R)
+        until(lambda: out(app, "reads"), "2")
+        got = [out(app, "read"), until(lambda: out(app, "kinds"), ",text")]
+        verdict("elsewhere", got == ['{"files":[],"text":"elsewhere"}', ",text"], got)
+
+    return run("clipboard.mac", MAC_NAMES, BUNDLE, "460x420", ask, {"CLIP_FILES": json.dumps(files)})
+
+
 def main():
     from several_windows import Ours
     if not os.path.exists(BUNDLE):
@@ -303,4 +343,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(mac() if sys.platform == "darwin" else main())
