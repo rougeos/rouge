@@ -11,7 +11,7 @@ cd "$RUNNER_TEMP_DIR/d86"
 rm -rf apps/preview
 cp -R "$src/apps/preview" apps/preview
 rm -rf apps/preview/node_modules apps/preview/dist apps/preview/trial
-tools/yarn install >/dev/null
+tools/yarn install --no-immutable | tail -30
 git diff --stat
 node node_modules/typescript/bin/tsc -p apps/preview && echo "types on desktop 86: ok"
 printf '{"extension":"com.rougeos.Platform.Kit","branch":"%s-26.08","platform":"26.08","directory":"lib/kit","libraries":"lib","start":"bin/kit-run","app_branch":"stable"}\n' "${D86:0:12}" > "$RUNNER_TEMP_DIR/framework.json"
