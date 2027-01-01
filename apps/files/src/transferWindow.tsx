@@ -35,6 +35,7 @@ interface TransferWindowProps {
   readonly testID: string;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
+  readonly onShow: (destination: string, name: string) => void;
   readonly onAnswerQuit: (shown: NonNullable<QueueSnapshot["quit"]>, choice: QuitChoice) => void;
   readonly onClose: () => void;
 }
@@ -73,7 +74,7 @@ const Question = tiwi(Row)`
 //
 
 export const TransferWindow: FC<TransferWindowProps> = props => {
-  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onAnswerQuit, onClose } = props;
+  const { transfers, notices, bytesPerSecond, quit, canClose, canMinimize, testID, onAction, onDismissNotice, onShow, onAnswerQuit, onClose } = props;
   const registry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
   const wasMinimizable = useRef(canMinimize);
   useLayoutEffect(() => {
@@ -144,6 +145,7 @@ export const TransferWindow: FC<TransferWindowProps> = props => {
                       canRetry={!quit}
                       onAction={onAction}
                       onDismissNotice={onDismissNotice}
+                      onShow={onShow}
                     />
                   );
                 })}

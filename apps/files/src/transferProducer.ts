@@ -3,7 +3,7 @@
 import type { FileHandle } from "node:fs/promises";
 import { copyWithoutReplacing, identifyEntries, moveWithoutReplacing, type Entry } from "@rouge-kit/fs";
 import { nameBytes } from "./byteNames.ts";
-import { folderCopier } from "./folderCopy.ts";
+import { flush, folderCopier } from "./folderCopy.ts";
 import type { TransferProducer, TransferResult } from "./transferQueue.ts";
 
 // One per Files session. Reserve the entry, so separate hard links remain
@@ -79,6 +79,10 @@ export function transferProducer(
           if ("folder" in result) void refresh(destination, undefined, destination, targetName).catch(() => {});
           return result;
         }
+      }
+      // A copied file's name goes to the disk before it is called copied; a folder's went already.
+      if (result.kind === "copied" && !result.folder && !await flush(to.fd).then(() => true, () => false)) {
+        result = { ...result, isFolderUnverified: true };
       }
       // The pin follows a relocated folder. For a copy we can check the
       // folder alone, since Kit does not return the new file's identity.

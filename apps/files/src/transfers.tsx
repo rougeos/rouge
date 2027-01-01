@@ -1,9 +1,9 @@
-import { createContext, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type FC, type ReactNode } from "react";
+import { createContext, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FC, type ReactNode } from "react";
 import { isConfirmed, type QueuedTransfer, type TransferQueue } from "./transferQueue.ts";
 import { TransferSidebar } from "./transferSidebar.tsx";
 import { TransferWindow } from "./transferWindow.tsx";
 import { useTransferWindow } from "./useTransferWindow.ts";
-import { useTransfers, type TransferEvidence } from "./useTransfers.ts";
+import { useTransfers } from "./useTransfers.ts";
 import type { FilesWindows } from "./windowState.ts";
 
 //
@@ -11,9 +11,6 @@ import type { FilesWindows } from "./windowState.ts";
 //
 
 const FINISHED_MS = 3000;
-// Work that an earlier run of Files did not finish stays in the database, unseen, until its notice
-// is designed (T1689). Nothing of it is replayed.
-const NO_NOTICES: readonly TransferEvidence[] = [];
 export const TransferFooter = createContext<ReactNode>(undefined);
 
 //
@@ -24,6 +21,8 @@ interface TransfersProps {
   readonly queue: TransferQueue;
   readonly browsers: readonly ReturnType<FilesWindows["open"]>[];
   readonly children: ReactNode;
+  /** Show in Files: the item of this name in this folder. */
+  readonly onShow: (destination: string, name: string) => void;
 }
 
 //
@@ -31,16 +30,18 @@ interface TransfersProps {
 //
 
 export const Transfers: FC<TransfersProps> = props => {
-  const { queue, browsers, children } = props;
+  const { queue, browsers, children, onShow } = props;
   const subscribe = useCallback((notify: () => void) => {
     const stops = browsers.map(browser => browser.sidebar.subscribe(notify));
     return () => stops.forEach(stop => stop());
   }, [browsers]);
   const canDock = useSyncExternalStore(subscribe, () =>
     browsers.some(browser => browser.isOpen && !browser.sidebar.get().isCollapsed));
-  const { reason, act, clearFinished, answerQuit } = useTransferWindow(queue, canDock);
-  const { transfers, bytesPerSecond, quit } = useTransfers(queue);
-  const notices = NO_NOTICES;
+  const { reason, act, clearFinished, dismissNotice, answerQuit } = useTransferWindow(queue, canDock);
+  const { transfers, evidence, bytesPerSecond, quit } = useTransfers(queue);
+  // Of an earlier run, only a folder left half copied is said (T3072). Nothing is replayed, and the
+  // rest stays in the database, unseen, until its notice is designed (T1689).
+  const notices = useMemo(() => evidence?.filter(record => record.isCutFolder) ?? [], [evidence]);
   const [isDocked, setDocked] = useState(false);
   const [revision, setRevision] = useState(0);
   const count = transfers.length + notices.length;
@@ -112,7 +113,8 @@ export const Transfers: FC<TransfersProps> = props => {
           canMinimize={!quit && canDock}
           testID="files-transfer-window"
           onAction={act}
-          onDismissNotice={() => {}}
+          onDismissNotice={dismissNotice}
+          onShow={onShow}
           onAnswerQuit={answerQuit}
           onClose={close}
         />

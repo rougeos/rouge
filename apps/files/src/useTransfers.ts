@@ -4,7 +4,7 @@ import { tellReaders } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
 import { combinedRate, isMeasuringRate, SAMPLE_MS } from "./transferProgress.ts";
 import type { SavedTransfer } from "./transferRequests.ts";
-import type { QueuedTransfer, QueueSnapshot, TransferQueue } from "./transferQueue.ts";
+import type { QueuedTransfer, QueueSnapshot, TransferQueue, TransferResult } from "./transferQueue.ts";
 
 // The caller owns the grouping. Omit it for the summary across every window.
 type Group = { readonly only: string } | { readonly except: ReadonlySet<string> };
@@ -14,6 +14,8 @@ type Includes = (id: string) => boolean;
 // A claim alone says nothing about whether the destination was published.
 export interface TransferEvidence extends Pick<SavedTransfer, "request" | "progress" | "result"> {
   readonly status: "unstarted" | "uncertain" | "answered";
+  /** An earlier run's folder copy that was cut off: what it made is still there, not whole. */
+  readonly isCutFolder?: true;
 }
 
 interface Reading extends QueueSnapshot {
@@ -56,6 +58,19 @@ function same<T>(before: readonly T[] | undefined, next: readonly T[]) {
   return before?.length === next.length && next.every((item, i) => before[i] === item);
 }
 
+// How a folder copy that was cut off is said: as a stopped one, with the count last saved and no
+// number where none was.
+function cutOff(progress: SavedTransfer["progress"]): TransferResult {
+  const items = progress && progress.phase !== "discovering" ? progress.items : undefined;
+  return {
+    kind: "canceled",
+    folder: {
+      copied: items?.copied ?? 0, total: items?.total, special: 0, failures: 0, missing: [],
+      ...(!items && { isUncounted: true as const }),
+    },
+  };
+}
+
 // The queue owns the jobs and the meter. Share one reading until the next
 // change, even when several windows render at different points in a turn.
 function readings(queue: TransferQueue) {
@@ -87,7 +102,11 @@ function readings(queue: TransferQueue) {
         let record = evidenceFor.get(saved);
         if (!record) {
           const status = state === "answered" ? "answered" : state === "claimed" ? "uncertain" : "unstarted";
-          record = Object.freeze({ request, status, progress, result });
+          // A file's copy that was cut off leaves nothing behind. A folder's does.
+          record = Object.freeze(status === "uncertain" && !saved.isCurrentSession
+            && request.operation === "copy" && request.isFolder
+            ? { request, status, progress, result: cutOff(progress), isCutFolder: true as const }
+            : { request, status, progress, result });
           evidenceFor.set(saved, record);
         }
         records.push(record);

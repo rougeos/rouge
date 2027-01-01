@@ -174,6 +174,13 @@ export class TransferRequests {
     }
   }
 
+  // What an earlier run left unfinished, once the person has seen it.
+  forget(request: TransferAttempt) {
+    return writeFilesDb(this.db, () => this.db.run(`DELETE FROM transfer_requests
+      WHERE id = ? AND session != ? AND request = ? AND state = 'claimed'`,
+      [request.id, this.session, JSON.stringify(request)], TABLES).changes === 1);
+  }
+
   dismiss({ request, result }: StoredAttempt) {
     return writeFilesDb(this.db, () => this.db.run(`DELETE FROM transfer_requests
       WHERE id = ? AND session = ? AND request = ? AND state = 'answered' AND result = ?`,

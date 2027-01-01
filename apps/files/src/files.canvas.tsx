@@ -555,6 +555,7 @@ const TryTransfers: FC<TryTransfersProps> = props => {
                 canRetry
                 onAction={act}
                 onDismissNotice={() => {}}
+                onShow={() => {}}
               />
             ))}
           </Rows>

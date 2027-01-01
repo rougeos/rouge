@@ -20,6 +20,7 @@ interface TransferRowProps {
   readonly canRetry: boolean;
   readonly onAction: (transfer: QueuedTransfer, action: TransferAction) => void;
   readonly onDismissNotice: (notice: TransferEvidence) => void;
+  readonly onShow: (destination: string, name: string) => void;
 }
 
 //
@@ -156,7 +157,7 @@ function conflictText(row: QueuedTransfer, file: string, alternative: string | u
 //
 
 export const TransferRow: FC<TransferRowProps> = props => {
-  const { transfer, isNew, canRetry, onAction, onDismissNotice } = props;
+  const { transfer, isNew, canRetry, onAction, onDismissNotice, onShow } = props;
   const notice = "request" in transfer ? transfer : undefined;
   const row = "request" in transfer ? undefined : transfer;
   const { id, name, source, operation } = "request" in transfer ? transfer.request : transfer;
@@ -172,6 +173,10 @@ export const TransferRow: FC<TransferRowProps> = props => {
   // Red where something is not there that should be. A stop that the person asked for is not that.
   const isFailed = row?.phase === "failed" || !!result?.folder?.failures;
   const original = location(source);
+  const shown = "request" in transfer ? transfer.request : transfer;
+  const isFolder = !!result?.folder || !!shown.isFolder;
+  const unchanged = !isFolder ? t`The original file is unchanged.`
+    : result?.folder ? t`The original folder is unchanged.` : t`Nothing was copied.`;
   const action = operation === "move" ? t`Stop Moving ${file}` : t`Stop Copying ${file}`;
   const detail = row?.isCanceling ? t`Stopping…`
     : result ? outcome(result, operation)
@@ -218,14 +223,14 @@ export const TransferRow: FC<TransferRowProps> = props => {
               <Line role="none">
                 <Name $failed={isFailed} role="status" aria-description={choice?.title}>
                   {notice?.status === "unstarted" ? t`Not started`
-                    : notice?.status === "uncertain" ? t`Result unknown` : choice?.status ?? detail}
+                    : notice?.status === "uncertain" && !result ? t`Result unknown` : choice?.status ?? detail}
                 </Name>
               </Line>
               <Below role="none">
                 <Amount $proposal={!!alternative}>
                   {alternative ? keepBothLabel(alternative)
                     : missing ?? (!isStopped ? t`From ${original}/${file}`
-                      : result?.folder ? t`The original folder is unchanged.` : t`The original file is unchanged.`)}
+                      : unchanged)}
                 </Amount>
               </Below>
             </Texts>
@@ -247,6 +252,12 @@ export const TransferRow: FC<TransferRowProps> = props => {
                 </>
               ) : (
                 <>
+                  {/* What there is of a folder that is not whole is there to be seen (D549). */}
+                  {result?.folder && result.kind !== "copied" && (
+                    <Button size="regular" testID={`show-${id}`} onPress={() => onShow(shown.destination, shown.targetName)}>
+                      <Tr>Show in Files</Tr>
+                    </Button>
+                  )}
                   {/* A folder that was made stays: it is not copied over again. */}
                   {row?.phase === "failed" && !result?.folder && (
                     <Button size="regular" isDisabled={!canRetry} testID={`retry-${id}`} onPress={() => onAction(row, "retry")}>
