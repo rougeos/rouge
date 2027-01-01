@@ -179,12 +179,13 @@ function host(t, answer = () => delivered) {
   return sent;
 }
 
-async function browser(t, view = "list", { rows = ROWS, home = HOME, within = [] } = {}) {
+async function browser(t, view = "list", { rows = ROWS, home = HOME, within = [], edits } = {}) {
   let listing = { entries: rows };
   const inner = { entries: within };
   const listeners = new Set();
   const cache = {
     home: home ?? undefined,
+    edits,
     get: where => where === "" ? listing : inner,
     subscribe(where, notify) { listeners.add(notify); return () => listeners.delete(notify); },
     preload: async () => {},
@@ -473,6 +474,17 @@ test("what Open With came to is told, opening and keeping apart", async t => {
       assert.deepEqual(b.message(), message);
     });
   }
+});
+
+test("a chosen Open With stays when a change to a name begins, and is not asked again", async t => {
+  host(t, () => choice("noDefault"));
+  const b = await browser(t, "list", { edits: {} });
+  await b.doublePress(picture.name);
+  await act(() => b.asking().onChosen(viewer.id));
+  const asking = b.ui.all(OpenWithFiles)[0];
+  await b.ui.rename();
+  assert.ok(b.message().length || b.ui.hasHost("files-table-edit"), "a name is edited, or why it cannot be is said");
+  assert.equal(b.ui.all(OpenWithFiles)[0], asking);
 });
 
 test("of several files, Open With is asked about those that need it, once", async t => {

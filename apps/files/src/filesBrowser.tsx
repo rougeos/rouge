@@ -660,7 +660,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
           <OpenProblemDialog problem={opening.problem} testID={`${testID}-open-problem`} onDismiss={opening.dismiss} />
         ) : undefined}
         {/* Open With stays until it has said what came of it, and holds the window only while it asks. */}
-        {opening.question && !editing && !failure && !trashFailure ? (
+        {/* Once chosen it draws nothing, and taken away it would ask again: it stays. */}
+        {opening.question && (opening.isOpening || !editing && !failure && !trashFailure) ? (
           <CommandScope name="openWith" isModal={!opening.isOpening}>
             <OpenWithFiles
               key={opening.question.id}
