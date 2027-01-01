@@ -9,7 +9,7 @@ import type { DecodedImage } from "./decodedImage.ts";
 import type { DragEvent, DraggableSpec } from "./drag.ts";
 import type { Password } from "./password.ts";
 import type { RecoveryKey } from "./recoveryKey.ts";
-import type { HostNode, KeyPress } from "./reconciler.ts";
+import type { HostNode } from "./reconciler.ts";
 import type { WindowProps } from "./window.tsx";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
@@ -133,9 +133,6 @@ export interface BaseProps {
   /** Keys this element handles while it or a descendant has focus (`onKeyDown`); each does nothing else. */
   keys?: string[];
   onKeyDown?: (e: KeyDownEvent) => void;
-  /** While this element has the focus: a key that neither it (`keys`), the default button nor anything
-   *  else in the renderer took, before the window's commands hear it. True: used. */
-  onUnusedKey?: (e: KeyPress) => boolean;
   /** Option (Alt) goes down or up while this element has the focus. For what shows something else while it is held (a menu's alternate). */
   onAltKey?: (isHeld: boolean) => void;
   /** Paint as if in these interaction states, whatever input does: previews and snapshots only. */

@@ -947,10 +947,9 @@ export const Sidebar: FC<SidebarProps> = props => {
     if (!rows.length) return;
     const at = rows.findIndex((f) => f.key === cursor);
     const cur = at >= 0 ? rows[at]! : undefined;
-    // A space that does not go on a typed name chooses the row the keyboard came to; Return does where
-    // no default button takes it (`onUnusedKey`).
+    // Return, and a space that does not go on a typed name, choose the row the keyboard came to.
     const isSpace = e.key === " " && Date.now() - typed.current.at >= TYPEAHEAD_MS;
-    if (isUnplaced && first !== null && isSpace) return go(first);
+    if (isUnplaced && first !== null && (e.key === "Enter" || isSpace)) return go(first);
     if (canPressSelected && (e.key === "Enter" || isSpace)) {
       keep(sel!);
       // A held key presses once.
@@ -1003,14 +1002,9 @@ export const Sidebar: FC<SidebarProps> = props => {
       testID={testID}
       focusable
       forceState={forced.forceState}
-      // Return is the window's, but while there is a row here for it to press again.
-      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...(canPressSelected ? ["Enter", " "] : isUnplaced && first !== null ? [" "] : []), ...(menu ? [MENU_KEY] : [])]}
+      // Return is the window's, but while there is a row here for it to choose or to press again.
+      keys={["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "*", ...((isUnplaced && first !== null) || canPressSelected ? ["Enter", " "] : []), ...(menu ? [MENU_KEY] : [])]}
       onKeyDown={onKey}
-      onUnusedKey={e => {
-        if (!isUnplaced || first === null || e.key !== "Enter" || e.cmd || e.ctrl) return false;
-        if (!e.repeat) go(first);
-        return true;
-      }}
       onPointerMove={hasTooltips ? tooltip.move : undefined}
       onHoverChange={hasTooltips ? tooltip.hoverChange : undefined}
       onFocus={(e) => {

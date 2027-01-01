@@ -145,8 +145,6 @@ let host: NativeHost;
 let ops: Op[] = [];
 let commitStart = 0;
 const nodes = new Map<number, HostNode>();
-/** The elements that have been told of the focus and not yet of its loss. */
-const focused = new Set<HostNode>();
 /** `onOfferEnd` of each drag that has begun and not ended, by its number. */
 const offerEnds = new Map<number, ((isDropped: boolean, drag: number) => void) | undefined>();
 
@@ -876,7 +874,7 @@ function holdRelease(): boolean {
 // ------------------------------------------------------------------ props -> wire
 
 const EV: [string, number][] = [
-  ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8], ["onUnusedKey", 8],
+  ["onPress", 1], ["onChangeText", 2], ["onChange", 2], ["onSubmit", 4], ["onFocus", 8], ["onBlur", 8],
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
@@ -1150,17 +1148,6 @@ export function addKeyListener(hear: (e: KeyPress) => boolean | void, surface?: 
   return () => {
     keyListeners.delete(listener);
   };
-}
-
-/** A key that nothing took, asked of the element of `surface` that has the keyboard, before the
- *  window's listeners (`onUnusedKey`). Returns whether it used it. */
-function askFocused(e: KeyPress, surface: Surface | undefined): boolean {
-  for (const node of focused) {
-    let top = node;
-    while (top.parent) top = top.parent;
-    if (surfaceOf(top.id) === surface && node.props.onUnusedKey?.(e)) return true;
-  }
-  return false;
 }
 
 /** A key that no element of `surface` used. Returns whether a listener says it did something. */
@@ -1483,9 +1470,7 @@ function handle(m: any, traced = false) {
     try {
       if (m.t === "key") {
         const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
-        const surface = surfaceOf(m.root);
-        // From a popup's surface only the focused element hears it (popups.rs).
-        if (!askFocused(e, surface) && !m.popup) hearKey(e, surface);
+        hearKey(e, surfaceOf(m.root));
       } else if (m.t === "navigate") {
         const surface = surfaceOf(m.root);
         for (const l of [...navigateListeners]) if (isFor(l.surface, surface)) l.hear(m.to);
@@ -1575,10 +1560,7 @@ function handle(m: any, traced = false) {
         break;
       case "password": if (node.passwordField) hearPassword(node.passwordField, m); break;
       case "submit": p.onSubmit?.(m.v); p.onSubmitEditing?.({ nativeEvent: { text: m.v } }); break;
-      case "focus":
-        if (m.on) focused.add(node);
-        else focused.delete(node);
-        (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node, isFromKeyboard: !!m.keyboard }); break;
+      case "focus": (m.on ? p.onFocus : p.onBlur)?.({ type: m.on ? "focus" : "blur", target: node, isFromKeyboard: !!m.keyboard }); break;
       case "focuswithin": p.onFocusWithin?.(m.on); break;
       case "selection": p.onSelectionChange?.({ start: m.start, end: m.end }); break;
       case "hover": p.onHoverChange?.(m.on); (m.on ? p.onHoverIn : p.onHoverOut)?.(); break;
@@ -1967,7 +1949,6 @@ export const hostConfig: any = {
   detachDeletedInstance(node: Instance) {
     if (!(node instanceof HostNode) || node.isGone) return;
     node.isGone = true;
-    focused.delete(node);
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
     if (node.passwordField) leavePasswordField(node.passwordField);

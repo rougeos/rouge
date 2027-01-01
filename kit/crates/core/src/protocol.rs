@@ -896,9 +896,6 @@ pub enum Event {
         root: Option<NodeId>,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
-        /// From a popup's surface: for the element that has the keyboard alone, never the window's.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        popup: bool,
     },
     /// The person asked for the place before (`back`) or after (`forward`) with something other
     /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
