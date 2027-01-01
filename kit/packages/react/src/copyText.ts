@@ -34,11 +34,8 @@ export const askCopy = (text: string): Promise<boolean> =>
     return false;
   });
 
-export async function askCopyFiles(copy: FilesCopy): Promise<void> {
-  if (!(await send({ files: copy.files, text: copy.text }))) {
-    throw new Error("the clipboard did not take the files");
-  }
-}
+/** Resolves with whether the clipboard took the files; rejects for a mistake of the caller. */
+export const askCopyFiles = (copy: FilesCopy): Promise<boolean> => send({ files: copy.files, text: copy.text });
 
 /** The backend's `copied`: the caller that asked has its answer, once. */
 export function answerCopy(req: number, isTaken: boolean): void {

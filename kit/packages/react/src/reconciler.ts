@@ -2391,15 +2391,17 @@ export const native = {
    *  with changes nothing, and a disabled field ignores them all. */
   edit: (n: HostNode, edit: FieldEdit) => { ops.push(["ed", n.id, edit]); scheduleFlush(); },
   /** Puts plain text, or files, on the clipboard. It is for the answer to a press or a key: the
-   *  system may refuse it at any other time. Of text it resolves with whether it was taken, so that
-   *  "Copied" is said only then. Of files, whole paths, it rejects when they are not taken; `text`
-   *  goes beside them, their names when not given. */
+   *  system may refuse it at any other time. Resolves with whether it was taken, so that "Copied" is
+   *  said only then. Files are whole paths; `text` goes beside them, their names when not given. It
+   *  rejects for a mistake of the caller: no file, a path that is not absolute or holds a NUL, or more
+   *  than 1 MiB of names or of text. */
   copy: ((what: string | FilesCopy) => (typeof what === "string" ? askCopy(what) : askCopyFiles(what))) as {
     (text: string): Promise<boolean>;
-    (files: FilesCopy): Promise<void>;
+    (files: FilesCopy): Promise<boolean>;
   },
   /** The files and the text on the clipboard. Only in the handler of a press, a key or a command,
-   *  before anything is awaited: at any other time it rejects. */
+   *  before anything is awaited: at any other time it rejects. Rejects with a `ClipboardError`,
+   *  whose `reason` says why. */
   readClipboard: () => askReadClipboard(),
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that

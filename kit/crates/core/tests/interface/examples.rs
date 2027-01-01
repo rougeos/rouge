@@ -414,7 +414,7 @@ pub fn events() -> Vec<Event> {
         Event::CutText { req: 5, text: None, rect: None },
         Event::Copied { req: 2, taken: true },
         Event::ClipboardRead { req: 2, files: vec!["/a".into()], text: Some("a".into()), error: None },
-        Event::ClipboardRead { req: 2, files: Vec::new(), text: None, error: Some("why".into()) },
+        Event::ClipboardRead { req: 2, files: Vec::new(), text: None, error: Some("noAnswer") },
         Event::Clipboard { has_files: true, has_text: false },
         Event::CommandKey,
         Event::Accent,

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use kit_core::clipboard::{Refused, MAX_TEXT, URI_LIST, files_of, has_files, text_kind};
+use kit_core::clipboard::{MAX_TEXT, Refused, URI_LIST, files_of, has_files, text_kind};
 use kit_core::protocol::Event;
 use rune::{ClipboardContent, ClipboardSubscription, Tx};
 
@@ -20,9 +20,9 @@ use crate::{HANDLE, emit, view::Host};
 /// How long after the last press, key or command a read is taken: as long as the desktop gives an
 /// app what is copied after a press.
 const PRESS_LIFE: Duration = Duration::from_secs(5);
-/// What is said of a list or a text that did not come: its app did not give it in time, or gave more
+/// The word for a list or a text that did not come: its app did not give it in time, or gave more
 /// than the renderer reads.
-const UNREAD: &str = "the clipboard's content could not be read";
+const UNREAD: &str = "noAnswer";
 
 static LAST_PERSON: Mutex<Option<Instant>> = Mutex::new(None);
 static WATCH: Mutex<Option<ClipboardSubscription>> = Mutex::new(None);
@@ -73,7 +73,8 @@ fn later(f: impl FnOnce(&mut Tx) + Send + 'static) -> Result<(), String> {
 /// [`kit_core::protocol::Request::Copy`]: `files` checked and `text` filled in by the decoding.
 pub(crate) fn copy(req: u64, text: String, files: Vec<String>) -> Result<(), String> {
     if !files.is_empty() && is_sandboxed() {
-        return Err("copy: an app in a sandbox cannot copy files yet".into());
+        emit(Event::Copied { req, taken: false });
+        return Ok(());
     }
     later(move |tx| {
         let told = move |_: &mut Host, result: Result<(), rune::CopyError>, _: &mut Tx| emit(Event::Copied { req, taken: result.is_ok() });
@@ -84,7 +85,7 @@ pub(crate) fn copy(req: u64, text: String, files: Vec<String>) -> Result<(), Str
     })
 }
 
-type Found = Result<(Vec<String>, Option<String>), String>;
+type Found = Result<(Vec<String>, Option<String>), &'static str>;
 
 fn answer(req: u64, found: Found) {
     let (files, text, error) = match found {
@@ -97,7 +98,8 @@ fn answer(req: u64, found: Found) {
 /// [`kit_core::protocol::Request::ReadClipboard`].
 pub(crate) fn read(req: u64) -> Result<(), String> {
     if !is_recent(*LAST_PERSON.lock().unwrap(), Instant::now()) {
-        return Err("the clipboard is read for a press, a key or a command, and at no other time".into());
+        // (Said at once and not by the event: a caller that has no press is not one of `native`'s.)
+        return Err("readClipboard: notPressed".into());
     }
     later(move |tx| tx.clipboard_formats(move |_: &mut Host, kinds, tx| read_files(req, kinds, tx)))
 }
@@ -107,10 +109,10 @@ fn read_files(req: u64, kinds: Vec<String>, tx: &mut Tx) {
         return read_text(req, &kinds, Vec::new(), tx);
     }
     tx.read_clipboard_format(URI_LIST, move |_: &mut Host, list, tx| {
-        let Some(list) = list else { return answer(req, Err(UNREAD.into())) };
+        let Some(list) = list else { return answer(req, Err(UNREAD)) };
         match files_of(&list) {
             Ok(files) => read_text(req, &kinds, files, tx),
-            Err(e) => answer(req, Err(e.to_string())),
+            Err(e) => answer(req, Err(e.reason())),
         }
     });
 }
@@ -119,8 +121,8 @@ fn read_text(req: u64, kinds: &[String], files: Vec<String>, tx: &mut Tx) {
     let Some(kind) = text_kind(kinds) else { return answer(req, Ok((files, None))) };
     tx.read_clipboard_format(kind, move |_: &mut Host, bytes, _| {
         answer(req, match bytes {
-            None => Err(UNREAD.into()),
-            Some(bytes) if bytes.len() > MAX_TEXT => Err(Refused::LongText.to_string()),
+            None => Err(UNREAD),
+            Some(bytes) if bytes.len() > MAX_TEXT => Err(Refused::LongText.reason()),
             // (Text in another encoding than UTF-8 is none we can give.)
             Some(bytes) => Ok((files, String::from_utf8(bytes).ok().filter(|t| !t.is_empty()))),
         })

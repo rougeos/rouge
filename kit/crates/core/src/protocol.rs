@@ -982,7 +982,8 @@ pub enum Event {
     #[serde(rename = "copied")]
     Copied { req: u64, taken: bool },
     /// The answer to [`Request::ReadClipboard`], once for each: the local files on the clipboard, in
-    /// their order, and its plain text. `error`: why neither is given.
+    /// their order, and its plain text. `error`: why neither is given, one word: `notPressed`,
+    /// `tooLarge`, `unreadableName` or `noAnswer`.
     #[serde(rename = "clipboardread")]
     ClipboardRead {
         req: u64,
@@ -990,7 +991,7 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         text: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        error: Option<String>,
+        error: Option<&'static str>,
     },
     /// What kinds the clipboard offers, for an app that watches it ([`Request::WatchClipboard`]): at
     /// once, and when they may have changed. Nothing of the content is read.
@@ -1378,6 +1379,9 @@ impl Request {
                     None => Vec::new(),
                     Some(files) => serde_json::from_value(files.clone()).map_err(|_| "copy: `files` must be a list of paths")?,
                 };
+                if files.is_empty() && v.contains_key("files") {
+                    return Err("copy: `files` is empty".into());
+                }
                 let text = match files.is_empty() {
                     true => text.ok_or("copy: `text` must be a string")?,
                     false => crate::clipboard::copy_text(&files, text).map_err(|e| format!("copy: {e}"))?,

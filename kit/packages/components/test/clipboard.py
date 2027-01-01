@@ -6,6 +6,9 @@ instances of the app, and a program of another kind that speaks Wayland itself (
 - `files-across`: files copied with a key in one app are read in another, by a key, from a menu and by
   a button, with their names as the text;
 - `files-out`: a program that is not ours gets the same list, and the names;
+- `mistakes`: a copy of a path that is not a whole one, and of no file, is rejected, and what was
+  copied stays;
+- `orders`: files copied over a text, and the list offered before or after its text, are read whole;
 - `not-pressed`: a read is refused outside a press, a key or a command: as the app starts, after an
   await, and from the backend itself six seconds after the last key;
 - `text-over-files`: a text copied in another program takes the place of the files;
@@ -36,7 +39,7 @@ from reading import out  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "clipboard.mjs")
 PEER = os.path.join(HERE, "clipboard_peer.py")
 # Evdev's codes.
-CTRL, G, T, R, L, U, B = 29, 34, 20, 19, 38, 22, 48
+CTRL, G, T, R, L, U, B, M, N = 29, 34, 20, 19, 38, 22, 48, 50, 49
 URIS, TEXT = "text/uri-list", "text/plain;charset=utf-8"
 MIB = 1 << 20
 
@@ -176,6 +179,13 @@ def checks(desk):
     got = [copied, kinds, desk.read(b), desk.read(b, "menu"), desk.read(b, "button"), desk.read(a)]
     judge("files-across", got, ["files", "files,text", whole, whole, whole, whole])
 
+    desk.key(a, M)
+    relative = until(lambda: out(a, "copy").startswith("error: ") and "absolute" in out(a, "copy"), True)
+    desk.key(a, N)
+    empty = until(lambda: "empty" in out(a, "copy"), True)
+    desk.focus(b.window)
+    judge("mistakes", [relative, empty, desk.read(b)], [True, True, whole])
+
     reader = desk.peer("read", URIS, TEXT)
     desk.hand(a).key(R)
     want = [f"read {URIS} {uris(files[0].replace(' ', '%20'), '/tmp/clip/%C3%A9%23%3F%25.txt').hex()}", f"read {TEXT} {names.encode().hex()}"]
@@ -187,8 +197,8 @@ def checks(desk):
     late = until(lambda: out(b, "late").startswith("error"), True)
     desk.key(b, U)
     time.sleep(5.5)
-    said = until(lambda: out(b, "late") and "at no other time" in out(b, "late"), True)
-    judge("not-pressed", [start, out(b, "start").split(": ")[0], late, said], [True, "error", True, True])
+    said = until(lambda: out(b, "late"), "error: notPressed")
+    judge("not-pressed", [start, out(b, "start"), late, said], [True, "error: notPressed", True, "error: notPressed"])
 
     # B has the keyboard no more: what it says of the clipboard is as it was, until it has it again.
     other = desk.peer("offer", {TEXT: b"elsewhere"})
@@ -217,6 +227,22 @@ def checks(desk):
         assert until(lambda: out(b, "kinds"), ",") == ",", "the copy stayed"
         return seen
 
+    # Both ways between the two, in both orders: a text, then files over it, and back.
+    got = []
+    for writer, other in ((a, b), (b, a)):
+        desk.key(writer, T)
+        until(lambda: out(writer, "copy"), "text")
+        desk.focus(other.window)
+        got.append(desk.read(other))
+        desk.key(writer, G)
+        until(lambda: out(writer, "copy"), "files")
+        desk.focus(other.window)
+        got.append(desk.read(other))
+    # And the kinds of another program's, in the order Files offers them and the other way.
+    one = uris("/one")
+    got += [offered({URIS: one, TEXT: b"one"}), offered({TEXT: b"one", URIS: one})]
+    judge("orders", got, [{"files": [], "text": "words"}, whole] * 2 + [{"files": ["/one"], "text": "one"}] * 2)
+
     bad = (b"# a list\r\nhttps://example.org/a\r\nfile://elsewhere/etc/x\r\nfile:///ok%20one\r\nfile:relative\r\nfile:///a%00b\r\n"
            b"file:///a%2Fb\r\nfile:///half%2\r\nfile://localhost/two\r\n")
     judge("bad-list", offered({URIS: bad}), {"files": ["/ok one", "/two"], "text": None})
@@ -225,10 +251,10 @@ def checks(desk):
     line = "/" + "n" * 1023
     most = offered({URIS: uris(*[line] * 1024)})
     over = offered({URIS: uris(*[line] * 1025)})
-    judge("long-list", [most, over], [{"files": 1024, "text": None}, "error: the names of the files are more than 1 MiB"])
+    judge("long-list", [most, over], [{"files": 1024, "text": None}, "error: tooLarge"])
     most = offered({TEXT: b"t" * MIB})
     over = offered({TEXT: b"t" * (MIB + 1)})
-    judge("long-text", [most, over], [{"files": [], "text": MIB}, "error: the text is more than 1 MiB"])
+    judge("long-text", [most, over], [{"files": [], "text": MIB}, "error: tooLarge"])
 
     silent = desk.peer("offer", {URIS: None, TEXT: b"x"})
     desk.focus(b.window)
@@ -241,7 +267,7 @@ def checks(desk):
     meanwhile = [until(lambda: out(b, "beats"), "1", 1.0), int(out(b, "reads")) - before]
     answered = until(lambda: int(out(b, "reads")) - before, 1)
     said = out(b, "read")
-    judge("silent", [asked, meanwhile, answered, said], [True, ["1", 0], 1, "error: the clipboard's content could not be read"])
+    judge("silent", [asked, meanwhile, answered, said], [True, ["1", 0], 1, "error: noAnswer"])
     desk.end_peer(silent)
 
 

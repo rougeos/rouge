@@ -1,6 +1,6 @@
 // Files and text through the clipboard (test/clipboard.py, T3076). Keys, with Control: G copies the files of
 // CLIP_FILES (a JSON list), T copies a text, R reads the clipboard, L reads it after an await, U asks the
-// backend itself to read it six seconds later, B counts. A button and an item of the menu bar read it too, and the
+// backend itself to read it six seconds later, B counts, M and N copy what a caller may not. A button and an item of the menu bar read it too, and the
 // app asks the backend once by itself as it starts. What came of each, and what useClipboard says, is in
 // the readouts.
 import { useEffect, useState, type FC } from "react";
@@ -8,7 +8,7 @@ import {
   command, CommandWindow, defineShortcuts, item, STANDARD_COMMANDS, STANDARD_SHORTCUTS, useCommandHandler,
   useCommandRegistry, type MenuBarMenu,
 } from "@rouge-kit/commands";
-import { addKeyListener, native, render, request, useClipboard } from "@rouge-kit/react";
+import { addKeyListener, ClipboardError, native, render, request, useClipboard } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, CommandMenuBar } from "../../src/index.ts";
 
@@ -69,13 +69,16 @@ const ReadHandler: FC<HandlerProps> = props => {
   return undefined;
 };
 
-/** `asked`: whether the backend took a read that no press asks for. */
+/** What a rejection says to an app: its reason, or a message when it is not one of the clipboard's. */
+const why = (e: Error) => `error: ${e instanceof ClipboardError ? e.reason : e.message}`;
+
+/** `asked`: whether the backend took a read that no press asks for, sent to it directly. */
 function askUnasked(): string {
   try {
     request({ op: "readClipboard", req: 1_000_000 });
     return "taken";
   } catch (e) {
-    return `error: ${(e as Error).message}`;
+    return why(e as Error);
   }
 }
 
@@ -94,10 +97,14 @@ const Content: FC = () => {
     setReads(n => n + 1);
   };
 
+  const copyFiles = (files: readonly string[]) => {
+    void native.copy({ files }).then(isTaken => setCopy(isTaken ? "files" : "refused"), (e: Error) => setCopy(why(e)));
+  };
+
   const readNow = () => {
     void native.readClipboard().then(
       ({ files, text }) => answered(JSON.stringify({ files: files.length > 20 ? files.length : files, text: (text?.length ?? 0) > SHOWN ? text!.length : (text ?? null) })),
-      (e: Error) => answered(`error: ${e.message}`),
+      (e: Error) => answered(why(e)),
     );
   };
 
@@ -114,7 +121,14 @@ const Content: FC = () => {
         }
         switch (e.key) {
           case "g":
-            void native.copy({ files: FILES }).then(() => setCopy("files"), (error: Error) => setCopy(`error: ${error.message}`));
+            copyFiles(FILES);
+            return true;
+          case "m":
+            // A mistake of the caller's: a path that is not a whole one, then no file at all.
+            copyFiles(["relative"]);
+            return true;
+          case "n":
+            copyFiles([]);
             return true;
           case "t":
             void native.copy("words").then(isTaken => setCopy(isTaken ? "text" : "refused"));
@@ -125,7 +139,7 @@ const Content: FC = () => {
           case "l":
             void new Promise(done => setTimeout(done, 10))
               .then(() => native.readClipboard())
-              .then(() => setLate("taken"), (error: Error) => setLate(`error: ${error.message}`));
+              .then(() => setLate("taken"), (error: Error) => setLate(why(error)));
             return true;
           case "b":
             setBeats(n => n + 1);

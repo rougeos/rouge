@@ -16,6 +16,28 @@ export interface ClipboardKinds {
   readonly hasText: boolean;
 }
 
+/** Why a read was refused: asked outside a press, a key or a command; more than 1 MiB of names or of
+ *  text; a file whose name is not text; or the app that copied did not give what it offered in time. */
+export type ClipboardRefusal = "notPressed" | "tooLarge" | "unreadableName" | "noAnswer";
+
+const REFUSALS: Readonly<Record<ClipboardRefusal, string>> = {
+  notPressed: "the clipboard is read for a press, a key or a command: ask in its handler, before anything is awaited",
+  tooLarge: "what is on the clipboard is more than 1 MiB of names or of text",
+  unreadableName: "a file on the clipboard has a name that is not text",
+  noAnswer: "the app that copied did not give what is on the clipboard",
+};
+
+/** What `native.readClipboard` rejects with: `reason` says which, for a sentence of the app's. */
+export class ClipboardError extends Error {
+  readonly reason: ClipboardRefusal;
+
+  constructor(reason: ClipboardRefusal) {
+    super(REFUSALS[reason]);
+    this.name = "ClipboardError";
+    this.reason = reason;
+  }
+}
+
 interface Asked {
   readonly resolve: (read: ClipboardRead) => void;
   readonly reject: (why: Error) => void;
@@ -25,7 +47,7 @@ interface Answer {
   readonly req: number;
   readonly files: readonly string[];
   readonly text?: string;
-  readonly error?: string;
+  readonly error?: ClipboardRefusal;
 }
 
 const asked = new Map<number, Asked>();
@@ -35,7 +57,7 @@ let lastAsked = 0;
  *  anything is awaited: at any other time it rejects. */
 export function askReadClipboard(): Promise<ClipboardRead> {
   if (!currentInput()) {
-    return Promise.reject(new Error("the clipboard is read for a press, a key or a command: ask in its handler, before anything is awaited"));
+    return Promise.reject(new ClipboardError("notPressed"));
   }
   const req = ++lastAsked;
   return new Promise((resolve, reject) => {
@@ -44,7 +66,8 @@ export function askReadClipboard(): Promise<ClipboardRead> {
       loadHost().request(JSON.stringify({ op: "readClipboard", req }));
     } catch (e) {
       asked.delete(req);
-      reject(e as Error);
+      // The backend's own rule: the last press, key or command it told of was too long ago.
+      reject((e as Error).message?.includes("notPressed") ? new ClipboardError("notPressed") : (e as Error));
     }
   });
 }
@@ -54,7 +77,7 @@ export function answerRead(answer: Answer): void {
   const caller = asked.get(answer.req);
   asked.delete(answer.req);
   if (answer.error !== undefined) {
-    caller?.reject(new Error(answer.error));
+    caller?.reject(new ClipboardError(answer.error));
   } else {
     caller?.resolve({ files: answer.files, text: answer.text });
   }

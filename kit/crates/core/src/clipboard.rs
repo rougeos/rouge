@@ -29,6 +29,18 @@ pub enum Refused {
     NotAPath,
 }
 
+impl Refused {
+    /// The word an app tells this refusal by (`readClipboard`'s `error`).
+    pub fn reason(self) -> &'static str {
+        match self {
+            Refused::ManyFiles | Refused::LongText => "tooLarge",
+            Refused::NotText => "unreadableName",
+            // (Of a copy alone: a read never meets it.)
+            Refused::NotAPath => "notAPath",
+        }
+    }
+}
+
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {

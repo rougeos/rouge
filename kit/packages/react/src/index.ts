@@ -32,7 +32,7 @@ export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { mayConfirm } from "./mayConfirm.ts";
 export { useAccent } from "./accent.ts";
 export { askCopy, type FilesCopy } from "./copyText.ts";
-export { useClipboard, type ClipboardKinds, type ClipboardRead } from "./clipboard.ts";
+export { ClipboardError, useClipboard, type ClipboardKinds, type ClipboardRead, type ClipboardRefusal } from "./clipboard.ts";
 export { useDisplayScale } from "./displayScale.ts";
 export { useIsMotionReduced } from "./motionReduced.ts";
 export { addFieldListener } from "./focusedField.ts";
