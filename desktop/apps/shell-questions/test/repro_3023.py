@@ -33,7 +33,7 @@ def mark(words):
 
 
 def another_question_first():
-    """The card for a window that does not answer is pressed once: "Wait". Its flow counts its own presses."""
+    """The card for a window that does not answer is pressed once: "Force Quit", which the compositor is asked about."""
     window = q.window("org.example.Notes")
     time.sleep(1.5)
     w = next(w for w in ask(q.d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == "org.example.Notes")
@@ -45,11 +45,12 @@ def another_question_first():
     mark(f"stuck came {came}")
     if came:
         time.sleep(1.5)
-        (cx, cy, cw, ch), (x, y, bw, bh) = q.d.node("stuck-question")["bounds"], q.d.node("stuck-question-cancel")["bounds"]
+        (cx, cy, cw, ch), (x, y, bw, bh) = q.d.node("stuck-question")["bounds"], q.d.node("stuck-question-confirm")["bounds"]
         press(round(mx - cx - cw / 2 + x + bw / 2), round(my - cy - ch / 2 + y + bh / 2))
         time.sleep(1.5)
         print("RESULT another question answered:", q.d.node("stuck-question") is None, flush=True)
-    os.kill(window.p.pid, signal.SIGCONT)
+    if window.p.poll() is None:
+        os.kill(window.p.pid, signal.SIGCONT)
     window.close()
     time.sleep(1)
 
