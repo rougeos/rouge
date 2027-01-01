@@ -2,6 +2,7 @@
 import json
 import os
 import socket
+import struct
 import time
 
 SECONDS = (3, 3)  # pixman and gles on a hosted runner
@@ -25,7 +26,7 @@ def step(hc, renderer, target, work):
             f.write(f"command = {probe} --connect {path}\norder = {order}\nfeed = yes\napp_menus = yes\n")
     name = f"wayland-app-menus-{renderer}"
     comp, ctl, cenv, log = hc.start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--shell-folders", folder))
-    probes, box, bar, late = [], None, None, None
+    probes, wires, box, bar, late = [], [], None, None, None
     say = lambda ok, what: hc.check(ok, f"{renderer}: {what} (T741)")
 
     def lines(piece):
@@ -89,7 +90,7 @@ def step(hc, renderer, target, work):
         a("app-menus flood 0 20000")
         is_last = becomes((":1.7", "/flood/20000"))
         took, n = time.monotonic() - start, len(lines(bar)) - n
-        say(is_last and 0 < n <= 65 * took + 3, f"20000 addresses in {took:.2f} s are {n} lines, the last among them: {menus()}")
+        say(is_last and 0 < n <= 5 * took + 3, f"20000 addresses in {took:.2f} s are {n} lines, the last among them: {menus()}")
         a("app-menus drop 0")
         say(becomes(None) and "client" in focus(), f"the object goes, and its address with it; whose window it is is still said: {focus()}")
 
@@ -113,21 +114,63 @@ def step(hc, renderer, target, work):
         say(becomes((":1.7", "/second")), f"each window of an app has its own: {menus()}")
         say(focus().get("isOnly") is False, f"and none of the two is the only one: {focus()}")
 
-        # An app in a sandbox is not offered the interface. Whose window it is comes from its sandbox.
+        # An app in a sandbox says where its menus are too (D489). Whose window it is comes from its sandbox.
         box = hc.Sandbox(rt, "app.sock", os.path.join(rt, name), app="org.example.Boxed", instance="77")
+        offered = [KDE in p("globals").split() for p in (a,)]
         c = window("app=org.example.App", dict(cenv, WAYLAND_DISPLAY=box.path))
         ok = hc.wait_for(lambda: (focus().get("client") or {}).get("sandbox"), 3)
         said = focus().get("client", {}).get("sandbox") or {}
         say(ok and (said.get("app"), said.get("instance")) == ("org.example.Boxed", "77") and "process" not in focus()["client"] and menus() is None,
             f"an app in a sandbox is told of as its sandbox has it: {focus()}")
+        offered.append(KDE in c("globals").split())
+        say(offered == [True, True], f"a program of the person's and an app in a sandbox are offered the interface: {offered} (T2981)")
+        c("app-menus give :1.9 /Boxed/1")
+        say(becomes((":1.9", "/Boxed/1")) and (focus()["client"].get("sandbox") or {}).get("instance") == "77",
+            f"an app in a sandbox gives its window's address, and is told of as that app: {focus()} (T2981)")
+
+        # What it says is not trusted (T2981). A name of no form or too long is none.
+        for bad in ("a." + "b" * 254, "not-a-name"):
+            c("app-menus give :1.9 /Boxed/1")
+            ok_before = becomes((":1.9", "/Boxed/1"))
+            c(f"app-menus give {bad} /Boxed/1")
+            say(ok_before and becomes(None), f"a name of {len(bad)} characters is no address: {menus()} (T2981)")
+        c("app-menus give :1.9 /" + "p" * 255)
+        time.sleep(0.4)
+        say(menus() is None, f"a path of 256 characters is no address: {menus()} (T2981)")
+        # An address that it changes without end is told as a title is.
+        c("app-menus give :1.9 /Boxed/1")
+        becomes((":1.9", "/Boxed/1"))
+        n, start = len(lines(bar)), time.monotonic()
+        c("app-menus flood 0 20000")
+        is_last = becomes((":1.7", "/flood/20000"))
+        took, n = time.monotonic() - start, len(lines(bar)) - n
+        say(is_last and 0 < n <= 5 * took + 3, f"an app in a sandbox: 20000 addresses in {took:.2f} s are {n} lines: {menus()} (T2981)")
+        # 256 objects at once, and one more does nothing until one of them goes.
+        # (It has 7 of them: the one above, two for each of the two names, the long path's and the last.)
+        for i in range(7, 256):
+            c(f"app-menus give :1.9 /Many/{i}")
+        say(becomes((":1.9", "/Many/255")), f"the 256th object's address counts: {menus()} (T2981)")
+        c("app-menus give :1.9 /Many/past")
+        time.sleep(0.4)
+        say(menus() == (":1.9", "/Many/255"), f"one object more than 256 says nothing: {menus()} (T2981)")
+        c("app-menus drop 0")
+        c("app-menus give :1.9 /Many/again")
+        say(becomes((":1.9", "/Many/again")), f"after one has gone there is room again: {menus()} (T2981)")
+
+        # A surface that is not its own cannot be named: the request holds no such object, and it is put out.
+        w = hc.Wire(os.path.join(rt, "app.sock"))
+        wires.append(w)
+        manager = w.bind(KDE)
+        obj = w.new_id()
+        w.send(manager, 0, struct.pack("<II", obj, 3000))
+        alive = w.sync()
+        say(not alive, f"an address for a surface that is not the client's own puts it out: still there {alive} (T2981)")
         d = window("app=org.example.App", dict(cenv, WAYLAND_DISPLAY=box.path))
         ok = hc.wait_for(lambda: focus().get("isOnly") is False, 3)
         said = focus().get("client", {}).get("sandbox") or {}
         d.close()
         say(ok and said.get("instance") == "77" and hc.wait_for(lambda: focus().get("isOnly") is True, 3),
             f"a window of another process in that sandbox is one more of its windows: {said}, then {focus()}")
-        offered = [KDE in p("globals").split() for p in (a, c)]
-        say(offered == [True, False], f"a program of the person's is offered the interface, an app in a sandbox is not: {offered}")
         c.close()
         a.close()
         say(hc.wait_for(lambda: lines(bar)[-1]["focus"] is None, 3) and hc.ask(ctl, {"cmd": "windows"})["windows"] == [], f"the apps go, and nothing is left: {lines(bar)[-1]}")
@@ -141,6 +184,8 @@ def step(hc, renderer, target, work):
     finally:
         for p in probes:
             p.close()
+        for w in wires:
+            w.close()
         if box:
             box.close()
         for l in listeners.values():

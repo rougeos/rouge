@@ -6,16 +6,18 @@
 //!
 //! - **Who is told:** the one piece whose file says `app_menus = yes`, of the window in front
 //!   alone (feed.rs), and with it whose window that is. An app gets nothing by the interface.
-//! - **Who may say it:** a program in no sandbox (globals.rs). An app in one is not offered the
-//!   interface until the owner has ruled on it (D184).
+//! - **Who may say it:** every client (globals.rs; D489), and only of its own surfaces: a request
+//!   can name no other client's object.
 //! - **It is a claim.** Any program can name another's menus. Whoever reads them first asks the bus
-//!   whether that connection is this client's.
+//!   whether that connection is this client's (desktop/system/menus, whose.rs).
 //! - **Which counts:** the one given last for the surface, before or after it became a window. Qt
 //!   gives one, takes it back and gives another while its window opens. One of no form that the bus
 //!   knows is none, and the one before it counts no more either. It ends when the object that gave
 //!   it goes, unless another has given one since.
-//! - **Bounds:** one address for each surface, of a form the bus knows and of at most `LONGEST`
-//!   bytes for each part; any other is none.
+//! - **Bounds,** as what an app in a sandbox says is not trusted: one address for each surface, of a
+//!   form the bus knows and of at most `LONGEST` bytes for each part, any other is none; `OBJECTS`
+//!   objects at once for each connection, and one more does nothing; and an address that changes
+//!   again and again is told as a title that does (feed.rs, `feed_titled`).
 //!
 //! **An item is chosen** in the bar or in the launcher, and runs in the app as if it had been chosen
 //! there. The piece says so (`Say`), and is told when its word to the app may go, which goes over
@@ -44,6 +46,10 @@
 use std::{
     cell::RefCell,
     rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -90,6 +96,9 @@ const _PROTOCOL: &[u8] = include_bytes!("../protocols/kde-appmenu.xml");
 
 /// The bus's own bound for a name, and ours for a path, which it has none for.
 const LONGEST: usize = 255;
+/// The objects that give an address which one connection has at once: a window has one, and a
+/// second for a moment.
+const OBJECTS: usize = 256;
 /// How long an app has to answer once an item was chosen.
 const WITHIN: Duration = Duration::from_secs(1);
 
@@ -327,8 +336,14 @@ impl Comp {
 
 pub struct Manager;
 
-/// What has the address of this surface's menus.
-pub struct Object(Weak<WlSurface>);
+/// What has the address of this surface's menus. None: one past `OBJECTS`, which does nothing.
+pub struct Object(Option<Counted>);
+
+struct Counted {
+    surface: Weak<WlSurface>,
+    /// Its connection's count of these.
+    count: Arc<AtomicUsize>,
+}
 
 pub fn offer(dh: &DisplayHandle) {
     dh.create_global::<Comp, OrgKdeKwinAppmenuManager, _>(2, Manager);
@@ -337,7 +352,7 @@ pub fn offer(dh: &DisplayHandle) {
 impl Object {
     fn does(&self, state: &mut Comp, by: &ObjectId, what: Does) {
         // (Of a surface that has gone nothing is kept.)
-        let Ok(surface) = self.0.upgrade() else { return };
+        let Some(Ok(surface)) = self.0.as_ref().map(|c| c.surface.upgrade()) else { return };
         let is_another = with_states(&surface, |s| {
             s.data_map.insert_if_missing(Given::default);
             does(&mut s.data_map.get::<Given>().unwrap().borrow_mut(), by, what)
@@ -356,10 +371,12 @@ impl GlobalDispatch2<OrgKdeKwinAppmenuManager, Comp> for Manager {
 
 impl Dispatch2<OrgKdeKwinAppmenuManager, Comp> for Manager {
     fn request(
-        &self, _: &mut Comp, _: &Client, _: &OrgKdeKwinAppmenuManager, req: manager::Request, _: &DisplayHandle, init: &mut DataInit<'_, Comp>,
+        &self, _: &mut Comp, client: &Client, _: &OrgKdeKwinAppmenuManager, req: manager::Request, _: &DisplayHandle, init: &mut DataInit<'_, Comp>,
     ) {
         if let manager::Request::Create { id, surface } = req {
-            init.init(id, Object(surface.downgrade()));
+            let count = client.get_data::<ClientState>().map(|d| d.menu_objects.clone());
+            let counted = count.filter(|count| count.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < OBJECTS).then_some(n + 1)).is_ok());
+            init.init(id, Object(counted.map(|count| Counted { surface: surface.downgrade(), count })));
         }
     }
 }
@@ -374,6 +391,9 @@ impl Dispatch2<OrgKdeKwinAppmenu, Comp> for Object {
     /// By its request, or with its client.
     fn destroyed(&self, state: &mut Comp, _: ClientId, object: &OrgKdeKwinAppmenu) {
         self.does(state, &object.id(), Does::Goes);
+        if let Some(c) = &self.0 {
+            c.count.fetch_sub(1, Ordering::Relaxed);
+        }
     }
 }
 
