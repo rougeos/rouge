@@ -375,7 +375,11 @@ impl Dispatch2<OrgKdeKwinAppmenuManager, Comp> for Manager {
     ) {
         if let manager::Request::Create { id, surface } = req {
             let count = client.get_data::<ClientState>().map(|d| d.menu_objects.clone());
-            let counted = count.filter(|count| count.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < OBJECTS).then_some(n + 1)).is_ok());
+            // (One thread alone answers a client, so nothing counts between the two.)
+            let counted = count.filter(|count| count.load(Ordering::Relaxed) < OBJECTS);
+            if let Some(count) = &counted {
+                count.fetch_add(1, Ordering::Relaxed);
+            }
             init.init(id, Object(counted.map(|count| Counted { surface: surface.downgrade(), count })));
         }
     }
