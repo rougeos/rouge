@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Part of stage 3, inside `box`: the build makes programs and then runs them,
+"""Part of stage 3, inside `box`. First: every file the goals are made from is on
+the disk or written by a step, and every program a command calls by a bare name
+is on this machine.
+
+Then: the build makes programs and then runs them,
 and they load libraries of the build machine. Finds each such program in the
 files `gn gen` wrote (each program that a goal is made from, at any depth), and asks this machine's own loader for each library it is linked with.
 What a program loads only by itself while running is not seen here.
 
-    tools/chromium/box WORK python3 -I /scripts/libs.py OUT GOAL...
+    ninja -t commands GOAL... | python3 -I libs.py OUT GOAL...     (in `box`)
 """
 import ctypes
 import glob
 import os
 import re
+import shutil
 import struct
 import sys
 
@@ -148,7 +153,51 @@ def judge(out, goals, load=load):
 RUNS = ("mksnapshot", "torque", "v8_context_snapshot_generator")
 
 
+def absent(out, made_from, goals):
+    """(every file the goals are made from, at any depth; those of them that no
+    step writes and that are not on the disk)."""
+    used = needed(made_from, goals)
+    return used, sorted(p for p in used if p not in made_from and not os.path.exists(os.path.join(out, p)))
+
+
+# Names that mean a program of the machine also when they are an argument.
+TOOLS = {"awk", "bash", "bison", "eu-strip", "flex", "gperf", "java", "m4", "node", "objcopy", "objdump", "perl",
+         "pkg-config", "pkgconf", "python", "python3", "readelf", "ruby", "sh", "strip"}
+BUILTINS = {"(", ":", "[", "cd", "echo", "exec", "exit", "export", "test", "true"}
+
+
+def tools(commands):
+    """{name: a command that calls it} for each program named with no folder:
+    the first word of a command, and any argument or `=value` in TOOLS."""
+    found = {}
+    for command in commands:
+        for part in re.split(r" (?:&&|\|\||;|\|) ", command.strip()):
+            words = [w.strip("\"'()") for w in part.split()]
+            while words and re.match(r"\w+=", words[0]):
+                del words[0]
+            if not words:
+                continue
+            if "/" not in words[0] and re.fullmatch(r"[\w.+-]+", words[0]) and words[0] not in BUILTINS:
+                found.setdefault(words[0], command)
+            for word in words[1:]:
+                word = word.rpartition("=")[2]
+                if word in TOOLS:
+                    found.setdefault(word, command)
+    return found
+
+
 def main(out, *goals):
+    """Reads `ninja -t commands GOAL...` from its input."""
+    used, gone = absent(out, graph(out)[0], goals)
+    print(f"{out}: {len(used)} files and names in the graph of the goals, "
+          f"{sum(p.endswith('.o') for p in used)} object files")
+    if gone:
+        print(f"MISSING SOURCES ({len(gone)}): {' '.join(gone[:50])}")
+    called = tools(sys.stdin)
+    print(f"{out}: programs called by a bare name: {' '.join(sorted(called)) or 'none'}")
+    unfound = sorted(n for n in called if not shutil.which(n))
+    for name in unfound:
+        print(f"NOT ON THIS MACHINE: {name}, called by: {called[name][:300].strip()}")
     looked, missing = judge(out, goals)
     unseen = set(RUNS) - {os.path.basename(p) for p in looked} if "chrome" in goals else set()
     if not looked or unseen:
@@ -156,9 +205,9 @@ def main(out, *goals):
     print(f"{out}: {len(looked)} programs of the build machine: {' '.join(looked)}")
     for what, who in sorted(missing.items()):
         print(f"NOT LOADABLE: {what} (wanted by {' '.join(who[:6])}{' and more' if len(who) > 6 else ''})")
-    if missing:
+    if missing or gone or unfound or not called:
         sys.exit(1)
-    print(f"{out}: every library they are linked with loads")
+    print(f"{out}: every source is there, every tool is found and every library loads")
 
 
 if __name__ == "__main__":

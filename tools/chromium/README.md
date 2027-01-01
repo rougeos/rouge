@@ -24,7 +24,7 @@ python3 -I tools/chromium/change.py $W source     # 7. then 4 again (or: header)
 
 `arm64` in place of `x64` cross-compiles, from the same machine. `TARGETS` and `GN_LABEL` build and package something smaller than the browser (`TARGETS=d8 GN_LABEL=//v8:d8`). `python3 -I -B tools/chromium/test.py` tests the guards, the comparison and the table on made-up input.
 
-Stage 3 fails, before anything is compiled, on: a source the archive lacks; a library that the build machine cannot load and that a program of the build is linked with ([libs.py](libs.py): the build makes such programs and then runs them); a file of the package's list that no step writes (`package.py --check`). What a program loads only by itself while running is not seen. The machine's libraries are the release's own list, in [pins.toml](pins.toml).
+Stage 3 fails, before anything is compiled, on: a source the archive lacks; a program that a command calls by a bare name and the build machine lacks; a library that the build machine cannot load and that a program of the build is linked with ([libs.py](libs.py): the build makes such programs and then runs them); a file of the package's list that no step writes (`package.py --check`). What a program loads only by itself while running is not seen. The machine's libraries are the release's own list, in [pins.toml](pins.toml).
 
 ## The inputs
 

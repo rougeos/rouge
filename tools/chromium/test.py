@@ -171,6 +171,15 @@ class Folders(unittest.TestCase):
         self.assertEqual(looked, ["made"])
         self.assertEqual(missing, {"no libgone": ["made"]})
 
+    def test_a_source_and_a_tool_that_are_not_there(self):
+        self.write("out/obj/a.ninja", b"build x.o: cxx ../here.cc | ../gone.h || phony/p\n"
+                                      b"build phony/p: phony ../gone.py\nbuild other: cxx ../unused.cc\n")
+        self.write("here.cc", b"")
+        out = os.path.join(self.root, "out")
+        self.assertEqual(libs.absent(out, libs.graph(out)[0], ["x.o"])[1], ["../gone.h", "../gone.py"])
+        called = libs.tools(['cd x && A=1 perl ./a.pl --bison=bison ../b/flex --name file\n', "../c/clang++ -o d\n"])
+        self.assertEqual(sorted(called), ["bison", "perl"])
+
     def test_a_listed_file_that_no_step_writes(self):
         out = os.path.join(self.root, "out")
         deps = ["./chrome", "./locales/", "./lost.pak", "../../src.txt", "./x.TOC"]
