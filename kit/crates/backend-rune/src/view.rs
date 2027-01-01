@@ -1669,7 +1669,7 @@ mod undrawn_tests {
 
     fn view(s: &State, _cx: &mut Cx<State>) -> El {
         let rows = (0..s.rows).map(|i| el().key(format!("row{i}")).size(10.0, 2.0));
-        let field = text_input(&s.edit, TextStyle::default()).key("field").on_edit_opt(rune::edit_access_opt(|s: &mut State| Some(&mut s.edit)));
+        let field = text_input(&s.edit, TextStyle::new(13.0, 400.0)).key("field").on_edit_opt(rune::edit_access_opt(|s: &mut State| Some(&mut s.edit)));
         col().children(rows).child(field)
     }
 
