@@ -373,6 +373,8 @@ def trash_moves(app, account, home):
         return [path for path in payloads.iterdir()]
 
     original = identity(source)
+    # Apart from the last press on this row: two close together open the file (T2992).
+    time.sleep(0.6)
     click(app, "files-table-Z.txt")
     key("Delete")
     moved = wait_for(lambda: not source.exists() and len(held()) == 1 and "Z.txt" not in rows(app))
