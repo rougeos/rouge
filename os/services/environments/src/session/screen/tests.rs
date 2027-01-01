@@ -563,28 +563,32 @@ fn the_full_screen_cut_off_begins_at_the_size_of_what_is_left_of_it() {
 }
 
 #[test]
-fn a_corner_dragged_for_long_takes_nothing_of_the_history_and_few_marks() {
+fn of_too_many_sizes_the_oldest_go() {
     let mut screen = Screen::new(100_000, 1_000, (24, 80));
     let long = "a long stretch at one size\r\n".repeat(200);
     screen.push(long.as_bytes());
-    screen.resize((24, 120));
-    screen.push(long.as_bytes());
-    let mut plain = [long.as_str(), &long].concat();
+    let mut plain = long.clone();
+    let mut written = vec![];
     for i in 0..5_000 {
-        screen.resize((24, 80 + i % 40));
-        screen.push(b"\r$ ");
-        plain.push_str("\r$ ");
+        let size = (24, 80 + i % 40 + 1);
+        // What a shell writes at a size is little, and no size is worth less for it.
+        let prompt = format!("\r{}$ ", "x".repeat(i as usize % 7));
+        screen.resize(size);
+        screen.push(prompt.as_bytes());
+        plain.push_str(&prompt);
+        written.push((size, prompt));
     }
     screen.resize((24, 87));
     // Not a byte of the output has gone to the marks.
     assert_eq!(screen.replay(), plain.as_bytes());
-    assert!(screen.history.marks.len() <= MARKS);
+    assert_eq!(screen.history.marks.len(), MARKS);
     let kept = sized(&screen);
-    // The long stretches stay at their sizes, and the end is the size in force.
-    assert_eq!((kept[0].0, kept[0].1.len()), ((24, 80), long.len()));
-    assert_eq!(kept[1].0, (24, 120));
-    assert!(kept[1].1.starts_with(&long));
     assert_eq!(kept.last().unwrap(), &((24, 87), String::new()));
-    // No two in a row are the same.
-    assert!(kept.windows(2).all(|p| p[0].0 != p[1].0));
+    // The newest are all there, each with what was written at it.
+    let newest = &kept[1..kept.len() - 1];
+    assert_eq!(newest, &written[written.len() - newest.len()..]);
+    assert_eq!(newest.len(), MARKS - 1);
+    // All before is read at the size of the oldest that is left.
+    assert!(kept[0].1.starts_with(&long));
+    assert_eq!(kept[0].0, written[written.len() - MARKS].0);
 }
