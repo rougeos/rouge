@@ -476,6 +476,11 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 onSelect={selectRows}
                 canOpen={canOpen}
                 onOpen={open}
+                onOpenIn={(keys, visited) => {
+                  if (!holdEdit) {
+                    opening.open(keys, visited);
+                  }
+                }}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
                 onVisit={(target, keys) => {

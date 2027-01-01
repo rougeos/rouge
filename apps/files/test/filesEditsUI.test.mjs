@@ -91,7 +91,11 @@ async function preview(t, screen = Actions.render()) {
   return {
     table, field, host, focus: native.focus, registry, focusPane,
     sidebar: () => tree.root.findByType(Sidebar).props,
-    menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
+    // Every column has a menu: the one of the window's folder has its list take the keyboard.
+    menu: () => {
+      const menus = tree.root.findAllByType(ContextMenu).filter(menu => menu.props.testID.endsWith("-context"));
+      return (menus.find(menu => menu.findAllByType(List).some(list => list.props.shouldAutoFocus)) ?? menus[0]).props;
+    },
     sidebarMenu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID === "files-sidebar-folder-menu").props,
     hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
     recoveryActions: () => tree.root.findAllByType(EmptyState)

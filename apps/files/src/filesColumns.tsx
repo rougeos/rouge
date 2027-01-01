@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Column, Icon, Row, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import { useLocale, type Text } from "@rouge-kit/intl";
@@ -7,11 +7,11 @@ import { tiwi } from "@rouge-kit/style";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
 import { FilesColumn } from "./filesColumn.tsx";
-import { FilesMenu, type TrashActions } from "./filesMenu.tsx";
-import { FilesNeighbor } from "./filesNeighbor.tsx";
+import type { TrashActions } from "./filesMenu.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { NavigationController } from "./useNavigation.ts";
+import type { OpenFolder } from "./useOpenRow.ts";
 import { useVisiblePictures } from "./useVisiblePictures.ts";
 
 //
@@ -20,9 +20,6 @@ import { useVisiblePictures } from "./useVisiblePictures.ts";
 
 // The width of Pane and Details. Two fit beside the sidebar at minimum size.
 const PANE_WIDTH = 235;
-
-// A run of presses that the renderer counts as a double press ends within this.
-const RUN_MS = 500;
 
 //
 // Props.
@@ -48,6 +45,7 @@ export interface FilesColumnsProps {
   readonly onSelect: (keys: string[]) => void;
   readonly canOpen: (keys: readonly string[]) => boolean;
   readonly onOpen: (keys: readonly string[]) => void;
+  readonly onOpenIn: (keys: readonly string[], folder: OpenFolder) => void;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
   readonly onRenameSelection: (() => void) | undefined;
   readonly onVisit: NavigationController["go"];
@@ -109,7 +107,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy,
     emptyContent, hasFileOpening,
-    activePaneRef, trash, testID, onSelect, canOpen, onOpen, onRename, onRenameSelection, onVisit,
+    activePaneRef, trash, testID, onSelect, canOpen, onOpen, onOpenIn, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
   const strip = useRef<HostNode>(null);
@@ -117,7 +115,9 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const visible = width ? Math.ceil(width / PANE_WIDTH) : 6;
   const [first, setFirst] = useState<number>();
   const last = useRef<HostNode>(null);
-  const [focus, setFocus] = useState<string>();
+  // The panes' room after a press took those to the right away: the strip stays under the pointer
+  // until the next navigation or scroll.
+  const [room, setRoom] = useState<{ path: string; panes: number }>();
   const [focusedPane, setFocusedPane] = useState<string>();
   // A delayed arrow must not reach a new pane mounted at the same path.
   const neighbors = new Map<string, () => void>();
@@ -143,9 +143,10 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
     onRowsInView(file ? [file.name] : []);
   }, [file, onRowsInView]);
 
+  const panes = paths.length + (entry && !folder ? 1 : 0);
   const visit: NavigationController["go"] = (target, keys) => {
     if (!isBusy) {
-      setFocus(target);
+      setRoom({ path: target, panes });
       onVisit(target, keys);
     }
   };
@@ -160,7 +161,6 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
         void native.focusFirst(activePaneRef.current);
       }
     } else if (index > parts.length && folder) {
-      setFocus(target);
       onOpen([folder]);
     } else {
       neighbors.get(target)?.();
@@ -174,90 +174,43 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       onOpen(keys);
     }
   };
-  // A first press can move the panes under the pointer, and a preview scrolls
-  // the strip: the second press must not open another row than the first took.
-  // What was pressed is kept as rendered, before the event that asks to open.
-  const pressed = useRef<{ place: string; key: string; at: number }>(undefined);
-  const rendered = useRef<typeof pressed.current>(undefined);
-  useLayoutEffect(() => {
-    rendered.current = pressed.current;
-  });
-  const press = (place: string, keys: readonly string[]) => {
-    pressed.current = { place, key: keys.join("/"), at: Date.now() };
-  };
-  const isStray = (place: string, keys: readonly string[]) => {
-    const before = rendered.current;
-    return !!before && Date.now() - before.at < RUN_MS && (before.place !== place || before.key !== keys.join("/"));
-  };
-  // A press in another column visits it. Its list stays as it is until a double
-  // press could have ended, and the strip as wide: a list made anew counts no
-  // second press, and a strip that shrinks moves the row from under it.
-  const [held, setHeld] = useState<{ place: string; panes: number }>();
-  const panes = paths.length + (entry && !folder ? 1 : 0);
-  const focusedNow = useRef(focusedPane);
-  focusedNow.current = focusedPane;
-  useEffect(() => {
-    if (!held) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      setHeld(undefined);
-      // The keyboard goes on to the list that takes this one's place.
-      if (focusedNow.current === held.place) {
-        setFocus(held.place);
-      }
-    }, RUN_MS);
-    return () => clearTimeout(timer);
-  }, [held]);
-  // Open in another column visits it first, then opens in the current one.
-  const [wanted, setWanted] = useState<{ place: string; keys: readonly string[] }>();
-  // After the visit is committed, the browser's Open included: not a layout effect.
-  useEffect(() => {
-    if (!wanted) {
-      return;
-    }
-    setWanted(undefined);
-    if (wanted.place === path && selected.join("/") === wanted.keys.join("/")) {
-      openRows(wanted.keys);
-    }
-  }, [wanted]);
   useCommandHandler(Open, () => openRows(selected), { isEnabled: canAct && canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(row => row.name)), { isEnabled: canAct && rows.length > 0 });
 
-  // A selection reveals the next pane without taking focus. Only an
-  // accepted visit moves it, once, even when the listing arrives later.
-  const hasRoomKept = !!held && held.panes > panes;
+  // A selection reveals the next pane without taking focus.
   useLayoutEffect(() => {
     const pane = last.current ?? activePaneRef.current;
-    if (pane && !hasRoomKept) {
+    if (pane) {
       native.reveal(pane);
     }
-  }, [path, contentKey, entry?.name, entry?.kind, width, hasRoomKept]);
+  }, [path, contentKey, entry?.name, entry?.kind, width]);
+  // Only a visit moves the keyboard: to the column of the folder it came to.
+  const focused = useRef(path);
   useLayoutEffect(() => {
-    if (focus === undefined) {
-      return;
-    }
-    if (focus === path && activePaneRef.current) {
+    if (focused.current !== path && activePaneRef.current) {
+      focused.current = path;
       void native.focusFirst(activePaneRef.current);
     }
-    setFocus(undefined);
-  }, [focus, path]);
+  }, [path]);
+  const kept = room?.path === path ? room.panes * PANE_WIDTH : 0;
 
   return (
     <Strip
       ref={strip}
       horizontal
       testID={testID}
-      onScroll={parts.length > visible ? ({ x }) => setFirst(Math.floor(x / PANE_WIDTH)) : undefined}
+      onScroll={kept || parts.length > visible ? ({ x }) => {
+        setRoom(undefined);
+        setFirst(Math.floor(x / PANE_WIDTH));
+      } : undefined}
     >
-      <Trail role="none">
+      <Trail role="none" style={kept ? { minW: Math.max(kept, width ?? 0) } : undefined}>
         {paths.map((place, index) => {
           // A deep path must not open every ancestor before its current
           // folder. Keep the end and a spare pane beside the scrolled area.
           if (index < parts.length - visible && (first === undefined || index < first - 1 || index > first + visible)) {
             return <Pane key={place} role="none" />;
           }
-          const isCurrent = place === path && held?.place !== place;
           return (
             <Pane
               key={place}
@@ -273,65 +226,33 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                 }
               }}
             >
-              {isCurrent ? (
-                <FilesMenu
-                  byName={byName}
-                  open={{ canOpen, onOpen: openRows }}
-                  trash={trash}
-                  hasListFocus={focusedPane === path}
-                  testID={`${testID}-${index}-context`}
-                  onRename={onRename}
-                  onRenameSelection={onRenameSelection}
-                >
-                  <FilesColumn
-                    contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
-                    title={title}
-                    rows={rows}
-                    selected={selected}
-                    edit={edit}
-                    shouldAutoFocus
-                    emptyContent={emptyContent}
-                    testID={`${testID}-${index}`}
-                    isOpenable={key => canOpen([key])}
-                    onOpen={keys => {
-                      if (canAct && !isStray(place, keys)) {
-                        openRows(keys);
-                      }
-                    }}
-                    onSelect={isBusy ? undefined : keys => {
-                      press(place, keys);
-                      onSelect(keys);
-                    }}
-                  />
-                </FilesMenu>
-              ) : (
-                <FilesNeighbor
-                  ref={enter => {
-                    if (enter) {
-                      neighbors.set(place, enter);
-                    } else {
-                      neighbors.delete(place);
+              <FilesColumn
+                ref={enter => {
+                  if (enter) {
+                    neighbors.set(place, enter);
+                  } else {
+                    neighbors.delete(place);
+                  }
+                }}
+                path={place}
+                parent={index > parts.length ? { path, snapshot } : undefined}
+                child={parts[index]}
+                current={place !== path ? undefined : {
+                  contentKey: contentKey ?? path, title, rows, byName, selected, edit, emptyContent, trash,
+                  hasListFocus: focusedPane === path, canOpen, onRename, onRenameSelection,
+                  onOpen: keys => {
+                    if (canAct) {
+                      openRows(keys);
                     }
-                  }}
-                  path={place}
-                  parent={index > parts.length ? { path, snapshot } : undefined}
-                  child={parts[index]}
-                  sort={sort}
-                  testID={`${testID}-${index}`}
-                  hasFileOpening={hasFileOpening}
-                  onVisit={visit}
-                  chosen={place === path && !isBusy ? { keys: selected, onSelect } : undefined}
-                  onPress={keys => {
-                    press(place, keys);
-                    setHeld({ place, panes });
-                  }}
-                  onOpen={keys => {
-                    if (canAct && !isStray(place, keys)) {
-                      setWanted({ place, keys });
-                    }
-                  }}
-                />
-              )}
+                  },
+                  onSelect: isBusy ? undefined : onSelect,
+                }}
+                sort={sort}
+                hasFileOpening={hasFileOpening}
+                testID={`${testID}-${index}`}
+                onVisit={visit}
+                onOpenIn={onOpenIn}
+              />
             </Pane>
           );
         })}
@@ -343,9 +264,6 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
             <Name>{entry.label ?? entry.name}</Name>
           </Details>
         ) : undefined}
-        {held ? Array.from({ length: Math.max(0, held.panes - panes) }, (_, index) => (
-          <Pane key={`held-${index}`} role="none" testID={`${testID}-held-${index}`} />
-        )) : undefined}
       </Trail>
     </Strip>
   );

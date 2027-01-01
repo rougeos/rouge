@@ -23,14 +23,12 @@ export const useFolderColumn = controller(function useFolderColumn(
     // Entering a preview depends on the folder that led to it. Going
     // back to an ancestor must still work when that folder disappears.
     if (parent && (!parent.snapshot || parent.snapshot.error || cache?.get(parent.path) !== parent.snapshot)) {
-      return false;
+      return;
     }
     if (active.current === select && snapshot && !snapshot.error && cache?.get(path) === snapshot
       && keys.every(key => byName.has(key))) {
       go(path, keys);
-      return true;
     }
-    return false;
   }
   useLayoutEffect(() => {
     active.current = select;

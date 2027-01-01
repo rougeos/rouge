@@ -7,7 +7,7 @@ import { filePath } from "./filePath.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { NavigationController } from "./useNavigation.ts";
-import { useOpenRow } from "./useOpenRow.ts";
+import { useOpenRow, type OpenFolder } from "./useOpenRow.ts";
 import { useOpenSelection } from "./useOpenSelection.ts";
 import type { Apps } from "./useOpenItem.ts";
 import { FilesWindowContext, type WindowStateController } from "./useWindowState.ts";
@@ -48,7 +48,7 @@ export interface FileOpeningController {
   readonly chosen: () => void;
   readonly done: (outcome: OpenWithOutcome) => void;
   /** One file: `keys` is its row, which is selected. */
-  readonly open: (keys: readonly string[]) => void;
+  readonly open: (keys: readonly string[], folder?: OpenFolder) => void;
   readonly openSelection: () => void;
   readonly dismiss: () => void;
 }
