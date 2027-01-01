@@ -610,7 +610,7 @@ const STOPPED: readonly Fake[] = [
       batch: { isRestore: false, done: 2, total: 3, name: "Lake at dusk.jpg", isStillInTrash: false },
     });
     return {
-      canMove: false, canUndo: true, isPending: false, answer, canMoveItems: () => false,
+      canMove: false, canUndo: true, isPending: false, answer, returned: undefined, canMoveItems: () => false,
       move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined),
     };
   }),

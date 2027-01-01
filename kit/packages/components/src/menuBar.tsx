@@ -4,9 +4,11 @@ import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
-import { isInside, useHold, type Pt } from "./menu-hold.ts";
+import { MenuGroupContext, useNewMenuGroup } from "./menu-group.ts";
+import { useHold } from "./menu-hold.ts";
 import { MenuRowContext, menuRowWalk, placeText, type MenuRowStop } from "./menu-row.ts";
 import { MenuList } from "./menuList.tsx";
+import { MenuLiveTitles } from "./menuLiveTitles.tsx";
 import { PressableContext } from "./usePressable.ts";
 import { sourceOf, type Text } from "@rouge-kit/intl";
 
@@ -67,14 +69,10 @@ const idOf = ({ id, title }: MenuBarMenu): string => id ?? sourceOf(title).toLow
 // Style.
 //
 
-// Where a title is, for the live areas laid over the titles while a menu is open.
+// Where a title is, for the live areas laid over the titles while a menu is open (menuLiveTitles.tsx).
 const TitleBox = tiwi.view`
   flex
   flex-row
-`;
-
-const LiveTitle = tiwi.view`
-  flex
 `;
 
 //
@@ -90,6 +88,9 @@ const LiveTitle = tiwi.view`
  * (menuRow.tsx) they go on to those from its ends. With no menu open, the
  * pointer over the titles opens nothing. The titles' look is the caller's (`title`).
  *
+ * In a MenuGroup (menuGroup.tsx) the pointer goes on from its titles to the group's other menus,
+ * and from those to its titles. A bar that stands in none is a group by itself.
+ *
  * How: the open menu is modal, so the titles under it take no input; while it is open, a live
  * area the size of each title is laid over it, inside the menu's own overlay, and those areas
  * hear the pointer and the press.
@@ -103,23 +104,27 @@ export const MenuBar: FC<MenuBarProps> = props => {
   const open = menu && wanted;
   useEffect(() => { if (wanted && !menu) setOpen(undefined); }, [wanted, !menu]);
   const refs = useRef(new Map<string, any>());
-  const sizes = useRef(new Map<string, readonly [number, number]>());
+  const own = useNewMenuGroup();
+  const grouped = useContext(MenuGroupContext) ?? own;
+  const group = grouped.walk;
   const keyOf = (id: string) => `${testID}-${id}`;
-  const rectOf = (id: string) => { const node = refs.current.get(id); return node ? native.rect(node) : null; };
-  // Each title's size, read before a menu opens so the live areas are right in its first frame.
-  const measure = () => {
-    sizes.current.clear();
-    for (const m of menus) { const r = rectOf(idOf(m)); if (r && r[2] > 0) sizes.current.set(idOf(m), [r[2], r[3]]); }
-  };
-  const show = (id: string, isByKeys: boolean) => { measure(); setOpen({ id, isByKeys }); };
+  const show = (id: string, isByKeys: boolean) => { group.measure(); setOpen({ id, isByKeys }); };
+  const showNow = useRef(show);
+  showNow.current = show;
+  const ids = menus.map(idOf);
+  const owner = useRef({});
+  useEffect(() => {
+    const ways = (isDisabled ? [] : ids).map((id) => group.add({ key: keyOf(id), owner: owner.current, node: () => refs.current.get(id) ?? null, open: () => showNow.current(id, false), close: () => setOpen(undefined) }));
+    return () => ways.forEach((takeOut) => takeOut());
+  }, [group, JSON.stringify(ids), isDisabled]);
   // Open from the start (a preview): the titles are measured once they have been drawn.
   const [, redraw] = useState(0);
   useEffect(() => {
     if (!open) return;
     let tries = 0, timer: ReturnType<typeof setTimeout> | undefined;
     const tryMeasure = () => {
-      measure();
-      if (sizes.current.size === menus.length) redraw((n) => n + 1);
+      group.measure();
+      if (ids.every((id) => group.measured().some((m) => m.key === keyOf(id)))) redraw((n) => n + 1);
       else if (++tries < 20) timer = setTimeout(tryMeasure, 50);
     };
     tryMeasure();
@@ -143,10 +148,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
   const row = useContext(MenuRowContext);
   const [ownWalk] = useState(() => menuRowWalk(native.rect));
   const walk = row ?? ownWalk;
-  const showNow = useRef(show);
-  showNow.current = show;
   const stops = useRef(new Map<string, MenuRowStop>());
-  const ids = menus.map(idOf);
   useEffect(() => {
     stops.current = new Map((isDisabled ? [] : ids).map((id) => [id, { node: () => refs.current.get(id) ?? null, open: () => showNow.current(id, true), close: () => setOpen(undefined) }]));
     const ways = [...stops.current.values()].map(walk.add);
@@ -160,16 +162,13 @@ export const MenuBar: FC<MenuBarProps> = props => {
   const isWaiting = drawn?.open.id !== open?.id;
   // A press on a title, held: its menu opens, and the held pointer moves to another title's menu
   // as the pointer does with the button up; a release on any title leaves the menu open.
-  const titleAt = (p: Pt) => ids.find((id) => isInside(rectOf(id), p));
-  const shown = useRef<string>(undefined);
-  shown.current = open?.id;
   const pressed = useRef(ids[0]);
   const hold = useHold({ get current() { return refs.current.get(pressed.current); } }, {
-    open: () => show(pressed.current, false),
-    close: () => setOpen(undefined),
-    isOnTrigger: (p) => titleAt(p) !== undefined,
-    moveExtra: (p) => { const id = titleAt(p); if (id !== undefined && id !== shown.current) { shown.current = id; show(id, false); } },
-  });
+    open: () => { group.shown.current = keyOf(pressed.current); show(pressed.current, false); },
+    close: group.closeAll,
+    isOnTrigger: group.isOnMember,
+    moveExtra: group.follow,
+  }, { drive: group.drive, isHeld: grouped.isHeld, setIsHeld: grouped.setIsHeld });
   const placeOf = (id: string) => { const stop = stops.current.get(id); return row && stop && placeText(row.placeOf(stop)); };
   return (
     <>
@@ -196,23 +195,7 @@ export const MenuBar: FC<MenuBarProps> = props => {
           size={MENU_SIZE}
           drive={hold.drive}
           testID={`${keyOf(drawn.open.id)}-menu`}
-          extra={menus.map((m) => {
-            const id = idOf(m);
-            const size = sizes.current.get(id);
-            if (!size) return undefined;
-            return (
-              <LiveTitle
-                key={id}
-                overlay={{ anchor: `${keyOf(id)}-at`, side: "bottom", align: "start", gap: -size[1], margin: 0, restore: false }}
-                style={{ w: size[0], h: size[1] }}
-                role="none"
-                focusable={false}
-                onHoverChange={(isOver: boolean) => { if (isOver && id !== open.id) show(id, false); }}
-                onPress={() => (id === open.id ? setOpen(undefined) : show(id, false))}
-                testID={`${keyOf(id)}-live`}
-              />
-            );
-          })}
+          extra={<MenuLiveTitles group={group} openKey={keyOf(open.id)} onClose={() => setOpen(undefined)} />}
           onPick={(v) => { if (!isWaiting) { setOpen(undefined); onAction(v); } }}
           onSwitch={(v) => { if (!isWaiting) onAction(v); }}
           onClose={() => setOpen(undefined)}

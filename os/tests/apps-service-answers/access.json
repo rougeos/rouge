@@ -29,7 +29,7 @@
           {
             "what": {
               "kind": "folder",
-              "name": "~/user",
+              "name": "~/files",
               "level": "write"
             },
             "from": "app",
@@ -46,7 +46,7 @@
             "part": [
               {
                 "kind": "folder",
-                "name": "~/user",
+                "name": "~/files",
                 "level": "write"
               }
             ]

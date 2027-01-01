@@ -1,23 +1,23 @@
 # 05. Agent runtime: environments, isolation, safeguards
 
-Status: **Partly decided; parked.** Agent work starts much later (D38); until then this spec is kept as the record and is not developed further. Decided: btrfs inside each user's folder, on which snapshots and undo rest (D36); agent work made safe, with continuous snapshots as one means (D37); agents work on the user's live files with snapshots and undo, the overlay variant deferred (D38, Q103); history covers `user`, `apps` and `config` (D39), with the schedule and retention proposed in [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md) (Q100); what agents reach by default (D23: the user's `user` folder, not `config` or `apps` except by specific permission), the harnesses (D6), the agent-first desktop and invisible agent desktops (D4, D5), GPU-first rendering with a CPU fallback (D40), multi-user with per-user encrypted folders (D22, D28), and the from-source base (D18). Everything else here is a proposal awaiting the owner: isolation strength (Q20), network default (Q21), credentials (Q22), the Antigravity GUI (Q23), how agents use Flatpak apps (Q29), agents after a reboot (Q49), and agent-desktop rendering without a GPU (Q61, Q62). Container images are stored per user (D34); sharing them between users is a later question (Q58). See [open-questions.md](open-questions.md). [04-state-model.md](04-state-model.md) is the reference for the folder layout, encryption and access rules; the compositor side of agent desktops is in [02-desktop-environment.md](02-desktop-environment.md). Written 2026-12-10, revised the same day for D18 to D36.
+Status: **Partly decided; parked.** Agent work starts much later (D38); until then this spec is kept as the record and is not developed further. Decided: btrfs inside each user's folder, on which snapshots and undo rest (D36); agent work made safe, with continuous snapshots as one means (D37); agents work on the user's live files with snapshots and undo, the overlay variant deferred (D38, Q103); history covers `files`, `apps` and `config` (D39), with the schedule and retention proposed in [09-agent-safety-snapshots.md](09-agent-safety-snapshots.md) (Q100); what agents reach by default (D23: the user's `user` folder, not `config` or `apps` except by specific permission), the harnesses (D6), the agent-first desktop and invisible agent desktops (D4, D5), GPU-first rendering with a CPU fallback (D40), multi-user with per-user encrypted folders (D22, D28), and the from-source base (D18). Everything else here is a proposal awaiting the owner: isolation strength (Q20), network default (Q21), credentials (Q22), the Antigravity GUI (Q23), how agents use Flatpak apps (Q29), agents after a reboot (Q49), and agent-desktop rendering without a GPU (Q61, Q62). Container images are stored per user (D34); sharing them between users is a later question (Q58). See [open-questions.md](open-questions.md). [04-state-model.md](04-state-model.md) is the reference for the folder layout, encryption and access rules; the compositor side of agent desktops is in [02-desktop-environment.md](02-desktop-environment.md). Written 2026-12-10, revised the same day for D18 to D36.
 
 ## Summary
 
-**Decided (D23).** An agent reaches the user's `~/user` folder by default. It does not reach `~/config` or `~/apps`, unless the user grants a specific permission.
+**Decided (D23).** An agent reaches the user's `~/files` folder by default. It does not reach `~/config` or `~/apps`, unless the user grants a specific permission.
 
 **Recommendation.**
 
 1. **Runtime: rootless containers (Podman with crun), driven by a small system service, the "environment daemon" (envd).** Each agent gets its own user namespace, network namespace and cgroup. The agent's desktop runs *inside* the container: a headless instance of our own compositor, on the GPU when there is one and on the CPU otherwise (D40), with frames exported to the agent manager. The agent's GUI apps, Flatpaks included, run inside the container and never connect to the user's compositor (section 2, and the Q29 proposal). Nested containers work through Podman-in-Podman. freedesktop-sdk provides Podman, crun, passt and fuse-overlayfs ([07](07-from-source-base.md) section 11).
 2. **Default posture: "the user's files, with undo, and walls around secrets and the network".**
-   - **Read-write to `~/user`**, mounted at the same absolute path. Nothing else from the user's folder.
-   - **An automatic snapshot** of `~/user` when each agent task starts and ends, plus periodic snapshots, kept inside the user's own encrypted filesystem, and a per-agent record of which files it changed. This gives per-file undo. It is the same mechanism that limits app damage under D26 ([03](03-app-model.md) section 5). Schedule and retention are proposed in [09](09-agent-safety-snapshots.md) (Q100).
+   - **Read-write to `~/files`**, mounted at the same absolute path. Nothing else from the user's folder.
+   - **An automatic snapshot** of `~/files` when each agent task starts and ends, plus periodic snapshots, kept inside the user's own encrypted filesystem, and a per-agent record of which files it changed. This gives per-file undo. It is the same mechanism that limits app damage under D26 ([03](03-app-model.md) section 5). Schedule and retention are proposed in [09](09-agent-safety-snapshots.md) (Q100).
    - **Network egress through a per-agent proxy** with an allowlist: the agent's model provider, package registries and git hosts by default. Anything else needs approval (Q21).
    - **Harness credentials held by the agent manager** in the user's encrypted folder and given to each environment separately (Q22).
    - **Hardening:** rootless, no new privileges, the default seccomp profile, Landlock where useful. There is no SELinux by default (D18).
    - **A complete audit log** of commands, file changes and network requests.
 3. **Where agent state lives.** Environment homes, harness credentials, policies and container images live under the agent manager's app folder, `~/apps/<agent-manager>/`, inside the user's encrypted folder. Agents run only while their user is signed in or locked (section 2, lifecycle).
-4. **What the user can change.** Loosen: open network, a shared credential, specific permissions on `~/apps/<id>` or `~/config` areas (D23), no snapshots for a bulk folder. Tighten: read-only `~/user` with reviewed "proposed changes" (review mode: an overlay here, a writable snapshot per task in [09](09-agent-safety-snapshots.md) section 2.2; the overlay idea is deferred, Q103), folder-scoped access, a stronger runtime (gVisor). Per agent or per project.
+4. **What the user can change.** Loosen: open network, a shared credential, specific permissions on `~/apps/<id>` or `~/config` areas (D23), no snapshots for a bulk folder. Tighten: read-only `~/files` with reviewed "proposed changes" (review mode: an overlay here, a writable snapshot per task in [09](09-agent-safety-snapshots.md) section 2.2; the overlay idea is deferred, Q103), folder-scoped access, a stronger runtime (gVisor). Per agent or per project.
 5. **One foundation for agents and human dev environments (pillar 6).** Same daemon, images and mounts. They differ in where the desktop shows, in network and snapshot defaults, and in who approves actions. devcontainer.json is accepted as an input. Toolbx and Distrobox are a UX reference, not a security model.
 
 **What would change the recommendation.**
@@ -96,7 +96,7 @@ Everything an environment owns is inside the user's encrypted folder (D28), unde
     └── audit/                the environment's audit log
 ```
 
-Rootless Podman's default store is `$XDG_DATA_HOME/containers/storage` ([containers-storage.conf](https://man.archlinux.org/man/containers-storage.conf.5.en)), which would put it in `~/config/xdg/data`. envd sets the graphroot to `~/apps/<agent-manager>/containers/storage` instead, so removing the agent manager removes its images, and a user reset (which empties `~/apps` and `~/config`) removes all environments while keeping `~/user`.
+Rootless Podman's default store is `$XDG_DATA_HOME/containers/storage` ([containers-storage.conf](https://man.archlinux.org/man/containers-storage.conf.5.en)), which would put it in `~/config/xdg/data`. envd sets the graphroot to `~/apps/<agent-manager>/containers/storage` instead, so removing the agent manager removes its images, and a user reset (which empties `~/apps` and `~/config`) removes all environments while keeping `~/files`.
 
 **Images and layers are per user (D34).** Each user's Podman pulls every image, our public agent and dev base images included, into their own store. Each user pays the full size: the agent base image is several GB (**estimate**: compositor, browser, toolchains, three harnesses), plus each dev image they use. Two users who both run agents store and download it twice. Images are pulled and updated only while the user is signed in. Environments reference images by digest. A machine-level store shared between users is deferred (Q58; the earlier design is on record in [04](04-state-model.md) section 4.1).
 
@@ -104,7 +104,7 @@ Rootless Podman's default store is `$XDG_DATA_HOME/containers/storage` ([contain
 
 | Inside | From | Mode (default) |
 | --- | --- | --- |
-| `/home/<user>/user` (same absolute path as on the host) | The user's `user` subvolume | Read-write (D23) |
+| `/home/<user>/files` (same absolute path as on the host) | The user's `files` folder | Read-write (D23) |
 | The environment's `$HOME`, a container-only path such as `/home/agent` | `~/apps/<agent-manager>/envs/<env>/home` | Read-write, private to this environment |
 | Nested container storage | `~/apps/<agent-manager>/envs/<env>/containers` | Read-write |
 | `/run/secrets/…` | Injected by envd | Read-only, per environment |
@@ -112,7 +112,7 @@ Rootless Podman's default store is `$XDG_DATA_HOME/containers/storage` ([contain
 | Anything granted in `policy.toml` | A named path under `~/apps/<id>` or a named area of `~/config` | As granted |
 | The rest of `~/apps` and `~/config`, `~/apps/<agent-manager>` outside this environment's folder, host `/run/user`, the user's session bus, the host Wayland socket | — | **Not mounted** |
 
-Mounting `~/user` at the same absolute path means paths in agent output, transcripts and git match what the user sees. The environment's `$HOME` is separate, so harness configs, shell history, `.npmrc` and credentials do not land in `~/user` or leak between agents.
+Mounting `~/files` at the same absolute path means paths in agent output, transcripts and git match what the user sees. The environment's `$HOME` is separate, so harness configs, shell history, `.npmrc` and credentials do not land in `~/files` or leak between agents.
 
 ### Specific permissions (D23)
 
@@ -138,7 +138,7 @@ Earlier drafts conflicted. [03](03-app-model.md) had apps run on the host, launc
 **Proposed, the same text in both specs:**
 
 1. **An agent uses its own instance of an app, inside its own environment.** envd starts the app inside the agent's container: on the agent's compositor and session bus, inside its network policy and cgroup. The app's code and its runtimes are mounted read-only from the user's Flatpak installation (`~/config/cache/flatpak/`: downloaded code only, no user data), never the app's `~/apps/<id>/data`. This is the one part of `~/config` an agent's environment sees, read-only, as part of this proposal.
-2. **What that instance reaches:** `~/user` read-write, which both the agent (D23) and the app (D26) may reach, and a fresh data folder for that app in that environment, under `~/apps/<agent-manager>/envs/<env>/home`. Nothing else.
+2. **What that instance reaches:** `~/files` read-write, which both the agent (D23) and the app (D26) may reach, and a fresh data folder for that app in that environment, under `~/apps/<agent-manager>/envs/<env>/home`. Nothing else.
 3. **The user's own app data only by specific permission (D23).** A grant "this agent may use Firefox with my profile" makes envd mount `~/apps/<id>/data` into that environment. Many apps refuse to run twice on one profile, so the user's instance and the agent's cannot run at the same time; the manager says so.
 4. **The user's own windows are a separate grant.** Letting an agent see or drive a window on the user's desktop is a desktop permission ([02](02-desktop-environment.md) section 4, item 9), not an app-model one.
 5. **Which apps.** Proposed: the apps the user has installed, plus whatever the agent image ships. An agent asking for another app goes through the manager, and the user installs it. Whether an agent may install apps into its own environment by itself is part of Q29.
@@ -172,7 +172,7 @@ Each environment is a systemd slice (cgroup v2) under its user's slice:
 - **Agents run only while their user is signed in, in the foreground, in the background, or locked** ([04](04-state-model.md) section 1.4). Locking does not stop them. Suspend freezes them, and harnesses resume afterwards.
 - **Sign-out stops them.** The manager warns before sign-out that agents are running and suggests locking instead. On sign-out envd lets each harness finish its current step (bounded by a timeout), then stops the environment. Its state stays in the user's folder.
 - **After a reboot**, agents wait for the user to sign in, because their state is in an encrypted folder. Nothing of any user's, agents included, runs before sign-in (proposed under Q50). A one-time "restart and resume" for update reboots is Q49 ([04](04-state-model.md) section 6.4).
-- **Environment** (persistent by default): image, mounts, policy, `$HOME`. It is stored across reboots and restarts when its user signs in, if it was running. "Reset environment" discards everything except `~/user` and the environment's declared volumes.
+- **Environment** (persistent by default): image, mounts, policy, `$HOME`. It is stored across reboots and restarts when its user signs in, if it was running. "Reset environment" discards everything except `~/files` and the environment's declared volumes.
 - **Session** (a task): one harness conversation in an environment. Harnesses resume sessions natively (`claude --resume`, `codex resume`, `agy --continue`), which covers sign-out, reboots and pauses better than process checkpointing.
 - **Disposable environments:** created for one task from a template and destroyed afterwards. Useful for untrusted repositories.
 - **Pause** uses the cgroup freezer. Network streams to the model API time out while frozen, so "pause" means "let the harness finish its current step, then freeze", and resuming goes through the harness's resume path.
@@ -187,7 +187,7 @@ An agent executes instructions written by a model that reads untrusted text all 
 1. **Accidental destruction.** `rm -rf` in the wrong directory, a botched refactor across many files, `git reset --hard`, a migration run against real data. The most common failure.
 2. **Exfiltration.** Injected instructions read files (tax documents, private keys, source code) and send them out: over HTTP, through DNS, in a git push to an attacker's repository, or inside a request to an allowed domain.
 3. **Credential theft.** Reading harness tokens, cloud credentials, SSH keys, browser cookies or the keyring, then using them elsewhere. This outlasts the session and is invisible.
-4. **Persistence and lateral movement.** Writing autostart entries, shell profiles, git hooks or app configs that something with more privilege later runs, or tampering with another agent's environment. D23 and D25 remove the main host targets: `~/config` and `~/apps` are not mounted, and the host has no shell profiles in `~/user`. What remains is files in `~/user` that other tools act on, such as git hooks in a repository a human dev environment later uses.
+4. **Persistence and lateral movement.** Writing autostart entries, shell profiles, git hooks or app configs that something with more privilege later runs, or tampering with another agent's environment. D23 and D25 remove the main host targets: `~/config` and `~/apps` are not mounted, and the host has no shell profiles in `~/files`. What remains is files in `~/files` that other tools act on, such as git hooks in a repository a human dev environment later uses.
 5. **Container escape through the shared kernel.** A kernel bug reachable from inside the container gives host root. Rare, but user namespaces and a GPU render node expose more kernel code to unprivileged processes.
 6. **Resource abuse.** Crypto mining, runaway builds, filling the disk, a large token bill.
 
@@ -208,10 +208,10 @@ What to do differently: Olo runs agents as a normal account on the host. That do
 
 | Safeguard | Addresses | Cost | Proposed default |
 | --- | --- | --- | --- |
-| **Snapshots of `~/user`** at task start and end and periodically, read-only, inside the user's own filesystem (history also covers `apps` and `config`, D39); plus a per-agent change journal (fanotify, or a diff between snapshots) recording the paths each agent wrote. Design in [09](09-agent-safety-snapshots.md) | 1, partly 4 | Near-zero time cost; space grows with churn; a snapshot covers the whole subvolume, so undo is per file and must notice when the user also edited the same file | **On (decided, D37, D38)** |
-| **Overlay view with reviewed merge-back:** the agent sees `~/user` through overlayfs (lower = real files, read-only; upper = the agent's changes). The user reviews a diff and merges | 1, 4 | Changes invisible to the user's apps until merged; conflicts; copy-up of large files; git repositories behave oddly; several agents on one project need serial merges | Off (D38: agents work on live files); the overlay idea is deferred (Q103). [09](09-agent-safety-snapshots.md) section 2.2 proposes review mode on a writable snapshot instead |
-| **Scoped mounts** (selected folders of `~/user` only) | 2, 3 | Agents lose context; users must pick folders | Off; per project |
-| **Read-only `~/user`** with a writable project folder | 1, partly 2 | Agents cannot edit outside the project | Off |
+| **Snapshots of `~/files`** at task start and end and periodically, read-only, inside the user's own filesystem (history also covers `apps` and `config`, D39); plus a per-agent change journal (fanotify, or a diff between snapshots) recording the paths each agent wrote. Design in [09](09-agent-safety-snapshots.md) | 1, partly 4 | Near-zero time cost; space grows with churn; a snapshot covers the whole subvolume, so undo is per file and must notice when the user also edited the same file | **On (decided, D37, D38)** |
+| **Overlay view with reviewed merge-back:** the agent sees `~/files` through overlayfs (lower = real files, read-only; upper = the agent's changes). The user reviews a diff and merges | 1, 4 | Changes invisible to the user's apps until merged; conflicts; copy-up of large files; git repositories behave oddly; several agents on one project need serial merges | Off (D38: agents work on live files); the overlay idea is deferred (Q103). [09](09-agent-safety-snapshots.md) section 2.2 proposes review mode on a writable snapshot instead |
+| **Scoped mounts** (selected folders of `~/files` only) | 2, 3 | Agents lose context; users must pick folders | Off; per project |
+| **Read-only `~/files`** with a writable project folder | 1, partly 2 | Agents cannot edit outside the project | Off |
 | **`~/apps` and `~/config` not mounted** (D23): app data, browser profiles, the keyring (`~/config/secrets`), network passwords | 3, 4 | Agents cannot use the user's SSH keys or app sessions; push credentials are granted per environment | **On (decided)** |
 | **Per-agent network policy:** a private network namespace whose only route is to an envd proxy that enforces a domain allowlist and logs every request (the design of Claude Code's sandbox and its reference devcontainer firewall, [devcontainer docs](https://code.claude.com/docs/en/devcontainer)) | 2, 3, 6 | Breaks tools that ignore proxy settings (ssh, database drivers, UDP), so a transparent mode (nftables redirect) is needed; allowed domains that accept user content (gists, pastebins) still allow exfiltration | **On** (Q21): provider API, package registries, git hosts, our update server; other domains prompt ("allow once, for this project, always") |
 | **Secret isolation:** credentials stay with the manager in `~/apps/<agent-manager>/credentials/`. Each environment gets its own copy or a scoped token. Where the harness supports it, the proxy injects the API key (Claude Code's `ANTHROPIC_BASE_URL` plus `apiKeyHelper`; Gemini's `GOOGLE_GEMINI_BASE_URL`), so the agent never holds a long-lived key. Docker Sandboxes injects credentials "outside the MicroVM boundary" in the same spirit ([Docker](https://www.docker.com/blog/docker-sandboxes-run-claude-code-and-other-coding-agents-unsupervised-but-safely/)) | 3 | Subscription OAuth tokens are refreshed by the harness and must sit in a writable file in the environment; proxy injection for those is unverified per harness | **On** (Q22): per-environment copies; proxy injection where supported |
@@ -225,16 +225,16 @@ What to do differently: Olo runs agents as a normal account on the host. That do
 
 ### Snapshots
 
-- **Where:** snapshots of the `user` subvolume are kept inside the user's own encrypted btrfs filesystem, outside the three folders and not mounted in the session, so they are encrypted with the user's folder, go with it when the user is removed, and are invisible to apps and agents. The exact place depends on how the account service lays out the image (Q52; [04](04-state-model.md) proof).
-- **What:** history covers `user`, `apps` and `config` (D39). Folders an agent cannot reach may be snapshotted less often; an agent with access to `user` only does not trigger snapshots of `apps`.
+- **Where:** snapshots of the person's files are kept inside the user's own encrypted btrfs filesystem, outside the three folders and not mounted in the session, so they are encrypted with the user's folder, go with it when the user is removed, and are invisible to apps and agents. The exact place depends on how the account service lays out the image (Q52; [04](04-state-model.md) proof).
+- **What:** history covers `files`, `apps` and `config` (D39). Folders an agent cannot reach may be snapshotted less often; an agent with access to `files` only does not trigger snapshots of `apps`.
 - **When and how long:** proposed in [09](09-agent-safety-snapshots.md) sections 1.4 and 5.1 (Q100): at the start and end of every agent task, every minute while an agent writes, every 15 minutes otherwise, and before app installs and updates; 14 days of history, with task undo exact for 48 hours, within a disk budget defined by free space (section 5.2 there). One mechanism serves agents and apps. Snapshots exist only while the user's folder is mounted, so they are taken only while the user is signed in, which is also when agents and apps run.
-- **Undo:** per-file "undo this agent's changes" in the manager, with a warning where the user edited the same file after the agent. Bulk folders (VM images, datasets) can be excluded by placing them in a separate subvolume inside `~/user`.
+- **Undo:** per-file "undo this agent's changes" in the manager, with a warning where the user edited the same file after the agent. Bulk folders (VM images, datasets) can be excluded by placing them in a separate subvolume inside `~/files`.
 
 ### Recommended default posture
 
 **"The user's files, with undo, and walls around secrets and the network."**
 
-- `~/user` read-write, at the same paths the user sees.
+- `~/files` read-write, at the same paths the user sees.
 - Snapshots and per-file undo as above.
 - No access to `~/apps` or `~/config` (D23). Each environment has its own home and its own harness credentials.
 - Network: deny by default except the harness's provider, package registries, git hosts and our services. New domains prompt the user. A per-agent "open network" toggle exists, with a visible indicator.
@@ -243,26 +243,26 @@ What to do differently: Olo runs agents as a normal account on the host. That do
 
 **The user can loosen:** open network per agent; share one credential across agents; grant a specific permission on `~/apps/<id>` (for example to let an agent configure an editor, or to use an app with the user's data, Q29) or on an area of `~/config`; turn off snapshots for a bulk folder.
 
-**The user can tighten:** review mode per project; scope to selected folders; read-only `~/user`; no network except the provider; gVisor and CPU-only rendering; a disposable environment per task.
+**The user can tighten:** review mode per project; scope to selected folders; read-only `~/files`; no network except the provider; gVisor and CPU-only rendering; a disposable environment per task.
 
 Why this default: the most common failure, accidental destruction, is handled by undo without slowing the agent. Exfiltration and credential theft, which undo cannot reverse, are handled by not mounting secrets and by egress control. Kernel escape is accepted as a residual risk (Q20), reduced by keeping the kernel current and the syscall surface small.
 
-What the default does **not** stop: an agent with legitimate network access to, say, GitHub can push the user's files to a repository it controls, and an agent can read any file in `~/user` and include it in a request to its model provider. That includes credentials the user keeps inside `~/user`, such as a project's `.env` file; the manager can warn when it sees one in a mounted project. These are inherent to "access to the user's files" combined with "talks to the internet". Only scoping or review mode reduces them.
+What the default does **not** stop: an agent with legitimate network access to, say, GitHub can push the user's files to a repository it controls, and an agent can read any file in `~/files` and include it in a request to its model provider. That includes credentials the user keeps inside `~/files`, such as a project's `.env` file; the manager can warn when it sees one in a mounted project. These are inherent to "access to the user's files" combined with "talks to the internet". Only scoping or review mode reduces them.
 
 ## 4. Human dev environments (pillar 6)
 
 There is no host terminal. A terminal app on the desktop is a client that opens a shell in a container.
 
-**Shared with agent environments:** envd and its API, the image pipeline, rootless Podman, per-environment `$HOME`, nested Podman, resource slices, `~/user` at the same paths, devcontainer.json support. A human dev environment's state lives under the folder of the app that owns it (the terminal or dev-environment app), in the same `envs/<env>/` shape, so removing that app removes its environments.
+**Shared with agent environments:** envd and its API, the image pipeline, rootless Podman, per-environment `$HOME`, nested Podman, resource slices, `~/files` at the same paths, devcontainer.json support. A human dev environment's state lives under the folder of the app that owns it (the terminal or dev-environment app), in the same `envs/<env>/` shape, so removing that app removes its environments.
 
 **Different:**
 
 | | Agent environment | Human dev environment |
 | --- | --- | --- |
 | Display | Headless compositor inside the container, invisible unless watched | GUI apps (IDEs, browsers for testing) appear on the user's real desktop: a Wayland socket proxied into the container and tagged with [wp_security_context_v1](https://hoyon.github.io/wayland-protocol-docs/protocols/security_context_v1.html), so the compositor knows they come from a container and can deny screen capture, clipboard snooping and input injection |
-| Mount scope default | All of `~/user` (D23) | The project folders the user picks, with all of `~/user` as an option. Never `~/apps` or `~/config` |
+| Mount scope default | All of `~/files` (D23) | The project folders the user picks, with all of `~/files` as an option. Never `~/apps` or `~/config` |
 | Network | Allowlist plus prompts | Open, with optional policies |
-| Snapshots | Task-start snapshots on | The periodic `~/user` snapshots only (people use git) |
+| Snapshots | Task-start snapshots on | The periodic `~/files` snapshots only (people use git) |
 | Credentials | Per-environment, injected | SSH agent and git credentials forwarded on request from a host-side agent whose keys live in `~/config/secrets` (a forwarded socket, not key files), with an explicit prompt the first time |
 | Approvals | Manager notifications | None |
 | Lifetime | Persistent or disposable per task; runs only while the user is signed in or locked | Persistent per project; same |
@@ -334,7 +334,7 @@ envd, a system service with a Varlink or D-Bus API. The agent manager is its mai
 
 Goal: one agent environment end to end, measuring the costs that decide the design. In an aarch64 Linux VM (OrbStack is fine; no TPM or boot needed), with a btrfs filesystem whose subvolumes stand in for `apps`, `config` and `user` under a read-only root, as in [04](04-state-model.md) section 1.1.
 
-1. Create a rootless Podman container with `--userns=auto`, `~/user` mounted read-write at the same path, its `$HOME` and nested storage under `~/apps/<agent-manager>/envs/<env>/`, the image store's graphroot under `~/apps/<agent-manager>/containers/storage`, and a private network namespace routed through a small allowlisting HTTP(S) proxy. Check that nothing is written to `~/config` or the folder root.
+1. Create a rootless Podman container with `--userns=auto`, `~/files` mounted read-write at the same path, its `$HOME` and nested storage under `~/apps/<agent-manager>/envs/<env>/`, the image store's graphroot under `~/apps/<agent-manager>/containers/storage`, and a private network namespace routed through a small allowlisting HTTP(S) proxy. Check that nothing is written to `~/config` or the folder root.
 2. Inside: a headless wlroots-based compositor (sway or cage) as a stand-in for ours, first with `WLR_RENDERER=pixman`, then on a passed-in render node if the VM has a GPU; the Antigravity App (tarball), Chromium, and the Claude Code and Codex CLIs.
 3. Export frames to the host and view them. Measure idle CPU, CPU at 30 fps with a browser animating, and memory per environment, on the CPU and the GPU path. Try three environments at once.
 4. Run `podman run` inside the environment (nested). Record the flags needed.

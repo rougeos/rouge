@@ -10,9 +10,11 @@
 // - It waits while another question of the system's stands.
 // - "Try Again" opens the app; "Close" and Escape close. Either answers it, and the app's mark goes.
 // - One that is no longer listed goes: the app was opened again, or its mark was taken away.
-import { countsFrom, IN_SIGHT } from "@rouge-kit/components/in-sight";
+import { IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine } from "@rouge-kit/shell-feed";
+import { nextPress } from "./pressNumber.ts";
+import { pressRefusal } from "./pressRefusal.ts";
 
 //
 // Types.
@@ -54,6 +56,7 @@ export interface StartFailSurroundings {
   readonly after: (ms: number, then: () => void) => () => void;
   /** `Date.now`. */
   readonly now: () => number;
+  readonly log: (text: string) => void;
 }
 
 //
@@ -68,7 +71,7 @@ export const JUDGE_WAIT = 1000;
 //
 
 export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
-  const { watchFailed, watchFeed, say, isHeld, watchHeld, dismiss, start, after, now } = around;
+  const { watchFailed, watchFeed, say, isHeld, watchHeld, dismiss, start, after, now, log } = around;
   const listeners = new Set<() => void>();
   let failed: readonly Failed[] = [];
   /** The starts that were answered: a list that was on its way still names them. */
@@ -83,7 +86,6 @@ export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
   /** When the half second was over. */
   let armedAt = 0;
   let stopWaiting = () => {};
-  let presses = 0;
   /** The press that the compositor is asked about. */
   let sending: { readonly isAgain: boolean; readonly press: number; readonly stop: () => void } | undefined;
   let view: StartFailView | undefined;
@@ -158,7 +160,7 @@ export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
   };
 
   /** The compositor's word on the press that is under way. */
-  const judged = (of: object, isCounted: boolean) => {
+  const judged = (of: object, isCounted: boolean, why = "the compositor says that it does not count") => {
     if (sending !== of) {
       return;
     }
@@ -168,22 +170,24 @@ export function startFailFlow(around: StartFailSurroundings): StartFailFlow {
     if (isCounted) {
       return answer(isAgain);
     }
+    log(`[start-failed] a press did not count: ${why}`);
     restartWait();
     publish();
   };
 
   const send = (input: InputBegan | undefined, isAgain: boolean) => {
-    if (!(isSeen() && isDrawn && isWaited && !sending && countsFrom(input, armedAt))) {
-      return;
+    const refusal = pressRefusal({ isSeen: isSeen(), isDrawn, isWaited, isSending: sending !== undefined }, input, armedAt);
+    if (refusal) {
+      return log(`[start-failed] a press was not taken: ${refusal}`);
     }
-    const press = ++presses;
+    const press = nextPress();
     let stopJudging = () => {};
     const mine = { isAgain, press, stop: () => stopJudging() };
     sending = mine;
-    stopJudging = after(JUDGE_WAIT, () => judged(mine, false));
+    stopJudging = after(JUDGE_WAIT, () => judged(mine, false, "no word of the compositor on it in time"));
     publish();
     if (!say({ question: "answered", number: item!.number, press })) {
-      judged(mine, false);
+      judged(mine, false, "the compositor could not be asked");
     }
   };
 

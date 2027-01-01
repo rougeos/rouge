@@ -1,21 +1,4 @@
-//! The read-only root of a signed-in user's folder (spec 04 section 1.1).
-//!
-//! The folder is mounted at /home/<user>. It is locked when its own mount is
-//! read-only while each of the three folders (apps, config, user) is a
-//! writable mount of its own: nothing, the user's programs or root, can then
-//! add, rename or remove an entry in the root through it, and the three
-//! folders stay writable.
-
-use std::path::Path;
-
-pub const FOLDERS: [&str; 3] = ["apps", "config", "user"];
-
-struct Mount {
-    /// major:minor of the file system.
-    fs: String,
-    point: String,
-    opts: String,
-}
+//! What is mounted where, as the kernel lists it.
 
 fn unescape(s: &str) -> String {
     // mountinfo escapes space, tab, newline and backslash as \ooo.
@@ -36,58 +19,23 @@ fn unescape(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn mounts() -> Vec<Mount> {
+/// The mount points, in the order the kernel made them.
+fn mounts() -> Vec<String> {
     let text = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-    text.lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.split(' ').collect();
-            if f.len() < 6 {
-                return None;
-            }
-            Some(Mount { fs: f[2].to_string(), point: unescape(f[4]), opts: f[5].to_string() })
-        })
-        .collect()
-}
-
-/// The topmost mount at exactly `path`, if any: its per-mount options.
-fn top(path: &str) -> Option<String> {
-    mounts().into_iter().rfind(|m| m.point == path).map(|m| m.opts)
+    text.lines().filter_map(|l| l.split(' ').nth(4).map(unescape)).collect()
 }
 
 pub fn is_mounted(path: &str) -> bool {
-    top(path).is_some()
-}
-
-/// The mounts below `dir` of the file system whose mount is at `of`.
-pub fn below_of_the_same_file_system(dir: &str, of: &str) -> Vec<String> {
-    let all = mounts();
-    let Some(fs) = all.iter().rfind(|m| m.point == of).map(|m| m.fs.clone()) else { return vec![] };
-    let pre = format!("{dir}/");
-    all.into_iter().filter(|m| m.fs == fs && m.point.starts_with(&pre)).map(|m| m.point).collect()
+    mounts().iter().any(|p| p == path)
 }
 
 /// Whether anything is mounted below `path` (not on it).
 pub fn has_under(path: &str) -> bool {
     let pre = format!("{}/", path.trim_end_matches('/'));
-    mounts().iter().any(|m| m.point.starts_with(&pre))
+    mounts().iter().any(|p| p.starts_with(&pre))
 }
 
-fn ro(opts: &str) -> bool {
-    opts.split(',').any(|o| o == "ro")
-}
-
-/// Whether the root is held read-only with every folder writable.
-pub fn locked(home: &str) -> bool {
-    match top(home) {
-        Some(o) if ro(&o) => FOLDERS.iter().all(|d| {
-            let p = format!("{home}/{d}");
-            !Path::new(&p).is_dir() || top(&p).map(|o| !ro(&o)).unwrap_or(false)
-        }),
-        _ => false,
-    }
-}
-
-/// The entries in the folder's root.
+/// The names in the folder's top.
 pub fn root_entries(home: &str) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(home)
         .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned())).collect())

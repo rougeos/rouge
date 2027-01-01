@@ -27,8 +27,10 @@
 //   A button is not a menu: a press on it takes the focus, so the field has it no more.
 // - Quit and Close Window have the platform's own action where the app has no handler at all: from a
 //   control, and from outside where the window's menu bar has the role.
-// - In an app that runs without a window, Command-Q is Quit though the table has no Quit (T2754): it
-//   closes the app's windows and ends nothing. An app's own Quit, and its own use of the key, go first.
+// - In an ordinary window on our desktop, Command-Q is Quit though no menu has the role, as on a Mac
+//   (T3030); so too in an app that runs without a window (T2754), where it closes the app's windows and
+//   ends nothing. An app's own Quit, and its own use of the key, go first: a table that binds the key
+//   to another command, or Quit to other keys or to "none", keeps it.
 import type { Text } from "@rouge-kit/intl";
 import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
@@ -106,7 +108,7 @@ interface Resolution {
 // Constants.
 //
 
-/** Command-Q, for an app that runs without a window and names no Quit. */
+/** Command-Q, where the table names no Quit. */
 const QUIT_KEYMAP = defineShortcuts([Quit], { "app.quit": STANDARD_SHORTCUTS["app.quit"] });
 
 /** How many recent errors the registry keeps for the inspect interface. */
@@ -627,14 +629,35 @@ export class CommandRegistry {
     return true;
   }
 
-  /** Command-Q that no command of the window took, in an app that runs without a window. */
-  private quitByKey(e: KeyPress): boolean {
-    const isQuit = QUIT_KEYMAP.strokes(Quit.id, this.platform).some((s) => matches(s, e, this.platform));
-    if (!isQuit || !this.actions?.isQuitByClose || this.keymap.commands.has(Quit.id)) {
+  /** Command-Q that no command of the window took. */
+  private quitByKey(e: KeyPress & { readonly repeat?: boolean }): boolean {
+    // (Not a key held down: it would go on to whatever is in front next.)
+    if (e.repeat || !QUIT_KEYMAP.strokes(Quit.id, this.platform).some((s) => matches(s, e, this.platform)) || !this.takesQuitKey()) {
       return false;
     }
-    this.actions.quit();
+    const { handler, conflict, isClaimed } = this.resolveHandlers(Quit.id);
+    if (handler) {
+      handler.run(undefined);
+      return true;
+    }
+    if (conflict || isClaimed || this.handlers.get(Quit.id)?.size) {
+      return false;
+    }
+    this.actions!.quit();
     return true;
+  }
+
+  /** Whether Command-Q is left to Quit here, whatever the menus say: the window is one to quit from,
+   *  and the table keeps the key for nothing else. */
+  private takesQuitKey(): boolean {
+    const { actions, platform } = this;
+    const press = { key: "q", cmd: true, ctrl: platform === "other", shift: false, alt: false, repeat: false };
+    const binds = (id: string) => this.keymap.strokes(id, platform).some((s) => matches(s, press, platform));
+    if (!actions || [...this.keymap.commands.keys()].some((id) => id !== Quit.id && binds(id))) {
+      return false;
+    }
+    // A table that names Quit says which keys it has; only an app on our desktop is held to Command-Q.
+    return this.keymap.commands.has(Quit.id) ? actions.isQuitByKey && binds(Quit.id) : actions.isQuitByKey || actions.isQuitByClose;
   }
 
   /** The mouse's back or forward button: runs the window's Back or Forward, from outside any scope,
@@ -722,10 +745,14 @@ export class CommandRegistry {
     }
   }
 
-  /** The strokes that run Quit here and now: none unless the app's table names it and it can run. */
+  /** The strokes that run Quit here and now: the table's where Quit can run, and else Command-Q where it
+   *  is left to Quit all the same. */
   private quitStrokes(): PublishedStroke[] {
-    const r = this.keymap.commands.has(Quit.id) ? this.resolveOutside(Quit.id) : undefined;
-    return r?.handler ? this.keymap.strokes(Quit.id, this.platform).filter((s) => s.on !== "up").map((s) => ({ keys: keysOf(s), modifiers: s.modifiers })) : [];
+    const named = this.keymap.commands.has(Quit.id) ? this.resolveOutside(Quit.id) : undefined;
+    const handled = this.handlers.get(Quit.id)?.size;
+    const strokes = named?.handler ? this.keymap.strokes(Quit.id, this.platform)
+      : !handled && this.takesQuitKey() ? QUIT_KEYMAP.strokes(Quit.id, this.platform) : [];
+    return strokes.filter((s) => s.on !== "up").map((s) => ({ keys: keysOf(s), modifiers: s.modifiers }));
   }
 
   /** What the window publishes to the core, and the inspect interface reports, its titles

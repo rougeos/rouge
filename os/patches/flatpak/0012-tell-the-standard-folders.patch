@@ -3,10 +3,10 @@ Subject: Tell an app that is given the person's folder where the standard folder
 An app with the whole home is given the person's user-dirs.dirs, read
 only, in its own config folder, so that it knows where Downloads,
 Documents and the others are. On Rouge an app is not given the home but
-the person's folder, ~/user, which holds them (decision D407). It was
+the person's folder, ~/files, which holds them (decision D407). It was
 told nothing, took Downloads to be a folder of its own home, which lies
 in memory, and what it saved there was lost when it ended. An app that is
-given ~/user, after the overrides and the ceiling, is told as well. An
+given ~/files, after the overrides and the ceiling, is told as well. An
 app without it, or with only a folder below it, is not.
 
 The layout is ours, so this is not for upstream as it is. Against Flatpak
@@ -28,7 +28,7 @@ index 134772b..e29b77d 100644
 +   * Else it takes them to be folders of its own home, which is lost when it
 +   * ends. context is what is left after the overrides and the ceiling. */
 +  gboolean person_folder =
-+    GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/user")) != FLATPAK_FILESYSTEM_MODE_NONE &&
++    GPOINTER_TO_INT (g_hash_table_lookup (context->filesystems, "~/files")) != FLATPAK_FILESYSTEM_MODE_NONE &&
 +    g_file_test (user_dirs, G_FILE_TEST_EXISTS);
 +
 +  if ((home_access || person_folder) && app_id_dir != NULL)

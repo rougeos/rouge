@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stuckFlow, JUDGE_WAIT } from "../src/stuckFlow.ts";
+import { nextPress } from "../src/pressNumber.ts";
 
 const PHOTOS = { appId: "org.example.Photos", program: undefined, condition: "notAnswering" };
 const PROGRAM = { appId: undefined, program: 7, condition: "notAnswering" };
@@ -9,7 +10,7 @@ const CLICK = { number: 1, appId: PHOTOS.appId, program: undefined, start: undef
 
 /** The flow over a compositor and apps of this test's. */
 function desk() {
-  const d = { lines: [], ended: [], starts: [], held: false, clock: 1000, timers: [], stuck: undefined, states: [PHOTOS] };
+  const d = { lines: [], ended: [], starts: [], held: false, clock: 1000, timers: [], stuck: undefined, states: [PHOTOS], logged: [] };
   let tellFeed, tellApps, tellHeld;
   const flow = stuckFlow({
     watchApps: (listener) => ((tellApps = listener), listener(d.states)),
@@ -24,7 +25,7 @@ function desk() {
       return () => d.timers.splice(d.timers.indexOf(timer), 1).length;
     },
     now: () => d.clock,
-    log: () => {},
+    log: (text) => d.logged.push(text),
   });
   d.flow = flow;
   d.upSaid = () => {
@@ -166,4 +167,22 @@ test("Force Quit ends the copy that the compositor told, and with none the app",
     assert.deepEqual(d.starts, [start]);
     assert.deepEqual(d.ended, [PHOTOS]);
   }
+});
+
+test("the press is asked about by a number of the count that all the questions share", () => {
+  const d = desk();
+  d.click();
+  d.settle();
+  d.press("forceQuit");
+  assert.equal(d.lines.findLast((line) => line.question === "answered").press, nextPress() - 1);
+});
+
+test("a press that is not taken, and one that does not count, each write a line with the reason", () => {
+  const d = desk();
+  d.click();
+  d.press("forceQuit");
+  assert.deepEqual(d.logged, ["[stuck] a press was not taken: the card is not drawn yet"]);
+  d.settle();
+  d.press("forceQuit", false);
+  assert.equal(d.logged.at(-1), "[stuck] a press did not count: the compositor says that it does not count");
 });

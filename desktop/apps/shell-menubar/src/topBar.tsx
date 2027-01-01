@@ -18,7 +18,7 @@
 // system menu; over an app in full screen it opens the menu under the app's name, and before
 // that menu's title is the button that leaves full screen (T1639).
 import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
-import { Icon, MenuRow, Row } from "@rouge-kit/components";
+import { Icon, MenuGroup, MenuRow, Row } from "@rouge-kit/components";
 import { minimize2 } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { addKeyListener, SurfaceContext } from "@rouge-kit/react";
@@ -134,13 +134,16 @@ export const TopBar: FC<TopBarProps> = props => {
       <BarHeightContext.Provider value={shape.height}>
         <MenuRow>
           <Start role="none">
-            <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? systemKeys} />
-            {isFullScreen ? (
-              <BarItem look="title" label={t`Leave Full Screen`} testID="menu-bar-leave" onPress={onLeaveFullScreen}>
-                <Icon icon={minimize2} size={16} stroke={1.75} />
-              </BarItem>
-            ) : undefined}
-            <AppMenus initiallyOpen={openAppMenu} openRequest={appKeys} />
+            {/* One group: with a menu of one of these open, the pointer on another opens that one (T3007). */}
+            <MenuGroup>
+              <SystemMenu isInitiallyOpen={isSystemMenuOpen} openRequest={systemMenuRequest ?? systemKeys} />
+              {isFullScreen ? (
+                <BarItem look="title" label={t`Leave Full Screen`} testID="menu-bar-leave" onPress={onLeaveFullScreen}>
+                  <Icon icon={minimize2} size={16} stroke={1.75} />
+                </BarItem>
+              ) : undefined}
+              <AppMenus initiallyOpen={openAppMenu} openRequest={appKeys} />
+            </MenuGroup>
           </Start>
           <Spacer role="none" />
           {/* First of what stands at the end: as it comes and goes, nothing else moves. */}

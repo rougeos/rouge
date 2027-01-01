@@ -32,9 +32,9 @@ index d61a60f..79d6ecf 100644
   * so that what is mounted is what was looked at. A folder inside another of
   * them is left out: it is there already. The file is the person's own, in the
   * app's record, which no app is shown; any program of theirs could as well
-- * answer "yes" to the question about ~/user, which holds all of these. */
+- * answer "yes" to the question about ~/files, which holds all of these. */
 -void
-+ * answer "yes" to the question about ~/user, which holds all of these.
++ * answer "yes" to the question about ~/files, which holds all of these.
 + *
 + * Whether the app is linked: dev mode is on, and the link is for this install,
 + * is not refused and names an environment, with or without a folder given. */
@@ -72,7 +72,7 @@ index d61a60f..79d6ecf 100644
 -    return;
 +    return FALSE;
  
-   user = g_build_filename (home, "user", NULL);
+   user = g_build_filename (home, "files", NULL);
    user_fd = link_openat (AT_FDCWD, user, 0);
 @@ -6625,6 +6629,9 @@ flatpak_context_open_link (FlatpakContext *context,
  

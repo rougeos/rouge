@@ -1584,14 +1584,14 @@ Decisions D21 to D31 (2026-12-10) add work for the compositor and shell that the
 
 **Folder layout (D25)**
 
-- A user's folder holds exactly `apps`, `config` and `user`. Nothing writes to the folder's root.
-- The file manager presents `user` as Home.
+- A user's Home holds exactly `files`, `apps`, `config` and `trash` (D577). Nothing adds, renames or removes anything in Home itself.
+- The file manager presents `files` as Files, and Home, one level up, is in the Go menu.
 - The session's XDG locations live under `~/config/xdg/`. The shell and first-party apps keep their own state under `config` or `apps`, never elsewhere.
 
 **Apps and agents (D21, D23, D24, D26)**
 
-- Apps are Flatpaks with read-write access to `~/user`, and no access to other apps or to settings.
-- Agents get `~/user` only, not `config` or `apps`, unless granted. The agent manager's interface must make those grants visible and revocable.
+- Apps are Flatpaks with read-write access to `~/files`, and no access to other apps or to settings.
+- Agents get `~/files` only, not `config` or `apps`, unless granted. The agent manager's interface must make those grants visible and revocable.
 
 **Settings (D30, D31)**
 

@@ -456,9 +456,10 @@ pub fn id_of(client: &ClientState) -> Option<&str> {
 }
 
 /// Whether the client is in Flatpak's sandbox and `id` is the one the sandbox gave. A unit's name
-/// says nothing here: a program in no sandbox may run in a unit of any name.
+/// says nothing here: a program in no sandbox may run in a unit of any name. An empty id is nobody's.
 pub fn is_flatpak_app(client: &ClientState, id: &str) -> bool {
-    client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
+    !id.is_empty()
+        && client.app.as_ref().is_some_and(|app| app.engine.as_deref() == Some(crate::translate::FLATPAK) && app.id.as_deref() == Some(id))
 }
 
 impl Comp {
@@ -767,6 +768,16 @@ mod tests {
             assert_eq!(app_of_group(path), None, "{path}");
         }
         assert!(is_app_id(&format!("a.{}", "b".repeat(253))) && !is_app_id(&format!("a.{}", "b".repeat(254))));
+    }
+
+    #[test]
+    fn an_empty_id_is_no_apps() {
+        let of = |id: &str| {
+            let app = crate::sandbox::App { engine: Some(crate::translate::FLATPAK.into()), id: Some(id.into()), instance: None, context: 1 };
+            ClientState { app: Some(std::sync::Arc::new(app)), ..ClientState::default() }
+        };
+        assert!(is_flatpak_app(&of("org.example.Mail"), "org.example.Mail"));
+        assert!(!is_flatpak_app(&of(""), ""));
     }
 
     #[test]

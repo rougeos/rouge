@@ -62,6 +62,7 @@ export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type 
 export { Menu, type MenuProps } from "./menu.tsx";
 export { MenuBar, type MenuBarProps, type MenuBarMenu } from "./menuBar.tsx";
 export { MenuRow, type MenuRowProps } from "./menuRow.tsx";
+export { MenuGroup, type MenuGroupProps } from "./menuGroup.tsx";
 export { useMenuRowStop, type MenuRowSide } from "./menu-row.ts";
 export { ContextMenu, type ContextMenuProps } from "./contextMenu.tsx";
 export { Select, type SelectProps, type SelectOption } from "./select.tsx";

@@ -535,14 +535,13 @@ def t_setup_walk():
         next_panel()
 
         panel("account-page")
-        # It should have the keyboard with no key pressed. It does not with desktop
-        # 88 (seen twice, offline and with the cable): the button that was pressed
-        # keeps it. Said, not judged, until the program is repaired (T2944).
+        # With no key pressed; the panel's heading is there before its first field is.
         until = time.time() + 5
         while not (at := says("focused full") == "yes") and time.time() < until:
             time.sleep(0.3)
-        ev.append(f"--- {case}  KNOWN FAULT (T2944): Full name has the keyboard as its panel comes: {'yes, repaired: judge it' if at else 'no, it is at ' + says('where')}")
-        print(ev[-1], flush=True)
+        if not at:
+            ev.append(f"--- {case}  the keyboard is at {says('where')}")
+        judged("Full name has the keyboard", at)
         need("the keyboard reaches Full name", reaches("full"))
         need("announcements are counted", says("watch", 20) == "yes")
         type_text(words.FULL)

@@ -168,6 +168,8 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         if n.props.role == Some(Role::Dialog) {
             ver = mix(ver, tree.is_dialog_ground(n.parent) as u64);
         }
+        // What was left out of the window's shape is wanted in it now (shape.rs).
+        ver = mix(ver, crate::shape::generation(h.slot));
         // What stands around a scrolling element inside (corners.rs).
         ver = mix(ver, crate::corners::hash());
         // What the window's own controls take, for the element that holds them (window.rs).
@@ -504,7 +506,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
-    e = crate::shape::element(e, h, n, id);
+    let bar = crate::scroll_bar::wraps(n).then_some(p.horizontal && !p.vertical);
+    e = crate::shape::element(e, h, n, id, &st, bar);
     // The window's content, whose size the window may first be shown at (content_size.rs).
     e = crate::content_size::element(e, n, id, h.slot);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {

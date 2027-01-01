@@ -524,8 +524,8 @@ pub mod tests {
         why.permissions[0].reason = Some("To talk".into());
         assert!(text(watch_reply(Some(&why), false)).contains(r#""kind":"alone""#));
         assert!(text(watch_reply(Some(&why), false)).contains(r#"{"word":"files","on":false,"reason":"To talk"}"#));
-        why.permissions[0].folders = Some(vec![Folder { name: "xdg-download".into(), level: Level::Write }, Folder { name: "user".into(), level: Level::Read }]);
-        assert!(text(watch_reply(Some(&why), false)).contains(r#""folders":[{"name":"xdg-download","level":"write"},{"name":"user","level":"read"}]}"#));
+        why.permissions[0].folders = Some(vec![Folder { name: "xdg-download".into(), level: Level::Write }, Folder { name: "files".into(), level: Level::Read }]);
+        assert!(text(watch_reply(Some(&why), false)).contains(r#""folders":[{"name":"xdg-download","level":"write"},{"name":"files","level":"read"}]}"#));
         let mut one = Use { word: "microphone".into(), state: State::Open, app: Some("a.b.C".into()), name: String::new(), since: 5 };
         assert_eq!(text(uses_reply(&[], true)), r#"{"parameters":{"uses":[]},"continues":true}"#);
         assert!(text(uses_reply(std::slice::from_ref(&one), false)).contains(r#""app":"a.b.C""#));

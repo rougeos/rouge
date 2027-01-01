@@ -555,7 +555,7 @@ mod tests {
         let link = Link {
             install: "1a-2b".into(),
             environments: vec!["0123456789ab".into(), "ba9876543210".into()],
-            folders: vec!["/h/user/a;b".into(), "/h/user/c\\d e ".into()],
+            folders: vec!["/h/files/a;b".into(), "/h/files/c\\d e ".into()],
             refused: true,
         };
         assert_eq!(Link::read(&link.text()), Some(link));

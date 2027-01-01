@@ -496,7 +496,7 @@ def self_test():
         ("test, #yes block reported", "test", yes, 0),
         ("product, #yes block refused", "product", yes, 1),
         ("test, nobody is asked", "test", unasked, 0),
-        ("test, the user's folder without a question", "test", unasked + b"#yes\nfilesystem ~/user\n#end\n", 0),
+        ("test, the user's folder without a question", "test", unasked + b"#yes\nfilesystem ~/files\n#end\n", 0),
         ("product, nobody is asked", "product", unasked, 1),
         ("product, not asked about files", "product", unasked + b"ask notifications\n", 1),
         ("product, not asked about notifications", "product", unasked + b"ask files\n", 1),
@@ -507,12 +507,16 @@ def self_test():
         ("asked whether it is you, and the raw system bus", "test", good + b"socket system-bus\n", 1),
         ("asked whether it is you, and another system name", "test", good + b"system-talk org.freedesktop.UPower\n", 0),
         ("product, a question that is a comment", "product", unasked + b"ask files\n#ask notifications\n", 1),
-        ("asked, and given all the same", "test", good + b"filesystem ~/user\n", 1),
-        ("asked, and given to read", "test", good + b"#yes\nfilesystem ~/user:ro\n#end\n", 1),
-        ("asked, and a part given", "product", good + b"filesystem ~/user/Music\n", 1),
+        ("asked, and given all the same", "test", good + b"filesystem ~/files\n", 1),
+        ("asked, and given to read", "test", good + b"#yes\nfilesystem ~/files:ro\n#end\n", 1),
+        ("asked, and a part given", "product", good + b"filesystem ~/files/Music\n", 1),
         ("asked, and the whole home given", "test", good + b"filesystem home\n", 1),
         ("asked, and the host given", "test", good + b"filesystem host:ro\n", 1),
         ("asked, and another folder of theirs given", "product", good + b"filesystem ~/Downloads:ro\n", 1),
+        ("asked, and the Trash given", "product", good + b"filesystem ~/trash\n", 1),
+        ("asked, and the settings given", "product", good + b"filesystem ~/config:ro\n", 1),
+        ("asked, and every app's folder given", "product", good + b"filesystem ~/apps\n", 1),
+        ("asked, and the home by its sign given", "product", good + b"filesystem ~\n", 1),
         ("asked, and every home given", "test", good + b"filesystem /var/home\n", 1),
         ("asked, and one home given, spelt otherwise", "test", good + b"filesystem /./home//someone\n", 1),
         ("asked, and the disks given", "test", good + b"filesystem /run/media/:ro\n", 1),
@@ -605,7 +609,7 @@ def self_test():
         ok = got == want
         bad += not ok
         print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
-    listed = good + b"#yes\nfilesystem ~/user\n#end\n"
+    listed = good + b"#yes\nfilesystem ~/files\n#end\n"
     product = good  # its two "ask" lines are the ones that the TEST list lacks
     tested = listed.replace(b"ask files\nask notifications\nask reauthentication\n", b"")
     pairs = [

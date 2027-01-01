@@ -455,16 +455,16 @@ export async function startFakeEnvironments(
     put(one.id, { setup: { kind: "fetching", received: 0, total: FAKE_IMAGE_BYTES } });
     changed();
   };
-  const wireOf = ({ setup, sessions, ended, color, ...one }: DevelopmentEnvironment) => ({
+  const wireOf = ({ setup, sessions, ended, color, isRestartNeeded = false, ...one }: DevelopmentEnvironment) => ({
     ...one,
-    ...(!start.isOlder && { color }),
+    ...(!start.isOlder && { color, restart_needed: isRestartNeeded }),
     apps: [...links].flatMap(([app, { ids }]) => (ids.includes(one.id) ? [app] : [])),
     sessions: sessions.map((session) => ({ ...session, environment: one.id })),
     ended: ended.map((session) => ({ ...session, cause: WIRE_CAUSES[session.cause] })),
     setup: setup.kind === "failed"
       ? { state: setup.kind, reason: WIRE_FAILURES[setup.reason] }
       : setup.kind === "fetching"
-        ? { state: setup.kind, received: setup.received, total: setup.total }
+        ? { state: setup.kind, received: setup.received, total: setup.total, reason: setup.isWaitingForNetwork && WIRE_FAILURES.noNetwork }
         : setup.kind === "waiting" && setup.isMetered
           ? { state: setup.kind, reason: "metered" }
           : { state: setup.kind },
@@ -551,11 +551,12 @@ export async function startFakeEnvironments(
       case "SetFolders": {
         const bad = badFolder();
         if (bad !== undefined) return refused("folder", bad || undefined);
-        put(one.id, { folders });
-        return done({ restart_needed: one.state === "running" });
+        const isRestartNeeded = one.state === "running";
+        put(one.id, { folders, isRestartNeeded });
+        return done({ restart_needed: isRestartNeeded });
       }
       case "Stop":
-        put(one.id, { state: "stopped", sessions: [], ...(one.setup.kind === "fetching" && { setup: { kind: "waiting" } }) });
+        put(one.id, { state: "stopped", isRestartNeeded: false, sessions: [], ...(one.setup.kind === "fetching" && { setup: { kind: "waiting" } }) });
         return done();
       case "Remove":
         environments = environments.filter((other) => other.id !== one.id);
@@ -597,7 +598,8 @@ export async function startFakeEnvironments(
       const one = found(environment);
       if (!one) throw new Error(`the stand-in has no environment ${environment}`);
       put(environment, { setup });
-      const word = (of: EnvironmentSetup) => (of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind);
+      const word = (of: EnvironmentSetup) =>
+        of.kind === "failed" ? `${of.kind} ${of.reason}` : of.kind === "fetching" && of.isWaitingForNetwork ? `${of.kind} offline` : of.kind;
       if (word(one.setup) !== word(setup)) changed();
     },
   };

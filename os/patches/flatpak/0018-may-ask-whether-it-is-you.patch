@@ -218,7 +218,7 @@ index f3ada4d..6d469f5 100644
 +  return FALSE;
 +}
 +
- /* The person said yes to "files": what the line "filesystem ~/user" gives. */
+ /* The person said yes to "files": what the line "filesystem ~/files" gives. */
  void
  flatpak_ceiling_add_user_folder (FlatpakCeiling *ceiling)
 @@ -6119,6 +6166,8 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)

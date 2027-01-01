@@ -560,6 +560,41 @@ test("Command-Q in an app that runs without a window: its Quit, though the table
   assert.deepEqual(ran, ["quit", "queue"]);
 });
 
+test("in an ordinary window on our desktop Command-Q quits though no menu has the role (T3030)", () => {
+  const ran = [];
+  const press = { key: "q", cmd: true, shift: false, alt: false, ctrl: false };
+  const actions = { quit: () => ran.push("quit"), close: () => {}, isQuitByClose: false, isQuitByKey: true };
+  const make = (commands, keys, platform = "mac") => {
+    const r = new CommandRegistry({ keymap: defineShortcuts(commands, keys), platform, onError: (e) => assert.fail(e.message) });
+    r.setWindowActions(actions);
+    return r;
+  };
+  const without = make([NewFile], { "file.new": "Mod+N" });
+  assert.equal(without.key(press), true, "no Quit anywhere");
+  assert.deepEqual(without.snapshot().quit, [{ keys: ["q"], modifiers: ["mod"] }], "an element that takes every key leaves it");
+  assert.equal(without.key({ ...press, repeat: true }), false, "a key held down does not go on to quit the next app");
+  assert.equal(make([Quit], { "app.quit": "Mod+Q" }).key(press), true, "the table names it, no menu has the role");
+  assert.equal(ran.length, 2);
+  // Not where the app has said something else about the key, or about Quit.
+  assert.equal(make([Quit], { "app.quit": "none" }).key(press), false);
+  const elsewhere = make([Quit], { "app.quit": { default: "Mod+Shift+Q", mac: "Mod+Q" } }, "other");
+  assert.equal(elsewhere.key({ ...press, ctrl: true }), false, "Terminal's Control-Q is the shell's");
+  assert.equal(elsewhere.snapshot().quit, undefined);
+  const Queue = command("file.queue", { title: "Queue" });
+  assert.equal(make([Queue], { "file.queue": "Mod+Q" }).key(press), false, "bound to a command that cannot run now");
+  // The app's own Quit runs; one that cannot run now keeps the key.
+  const own = make([Quit], { "app.quit": "Mod+Q" });
+  const handler = own.register(own.root, Quit, () => ran.push("own"), on);
+  assert.equal(own.key(press), true);
+  handler.update(() => ran.push("own"), { isEnabled: false });
+  assert.equal(own.key(press), false);
+  assert.deepEqual(ran, ["quit", "quit", "own"]);
+  // Nowhere else: a piece of the desktop, or another system.
+  without.setWindowActions({ ...actions, isQuitByKey: false });
+  assert.equal(without.key(press), false);
+  assert.equal(without.snapshot().quit, undefined);
+});
+
 /** The text field with the focus, as the window tells it: what is done in it goes to `ran`. */
 const fieldWith = (ran, ...can) => ({ can, edit: (edit) => ran.push(`field ${edit}`) });
 

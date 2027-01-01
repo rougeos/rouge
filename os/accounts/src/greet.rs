@@ -466,6 +466,10 @@ impl World for System<'_> {
     fn signin(&mut self, user: &str, mut password: Password) -> Value {
         // The account's count of wrong tries (tries.rs), with the lock
         // screen's.
+        // Said before the password is looked at: it counts as no try.
+        if own::is_old_layout(user) {
+            return json!({"answer": "unavailable", "reason": "old_layout"});
+        }
         let gone = || self.caller.is_some_and(|c| hung_up(c.as_raw_fd()));
         let ticket = match tries::shared().enter(user, password.bytes(), Instant::now() + tries::WAIT, &gone) {
             Ok(t) => t,
@@ -661,7 +665,8 @@ fn listed(reply: &Value, brings: impl Fn(&str) -> bool) -> Value {
     let last = users.iter().filter(|u| u["last_signin"].is_u64()).max_by_key(|u| u["last_signin"].as_u64());
     json!({
         "accounts": users.iter().map(|u| json!({"user": u["user"], "name": u["real_name"], "state": state(u),
-                                                "unsaved": u["unsaved"] == true})).collect::<Vec<_>>(),
+                                                "unsaved": u["unsaved"] == true,
+                                                "old_layout": u["old_layout"] == true})).collect::<Vec<_>>(),
         "last": last.map_or(Value::Null, |u| u["user"].clone()),
     })
 }
@@ -1310,11 +1315,11 @@ mod tests {
     fn the_list_names_the_last_sign_in() {
         let reply = json!({"ok": true, "users": [
             {"user": "a", "real_name": "A", "state": "inactive", "last_signin": 2, "unsaved": false},
-            {"user": "b", "real_name": "B", "state": "closing", "last_signin": 5, "unsaved": true},
+            {"user": "b", "real_name": "B", "state": "closing", "last_signin": 5, "unsaved": true, "old_layout": true},
             {"user": "c", "real_name": "C", "state": "inactive", "last_signin": null, "unsaved": false}]});
         let l = listed(&reply, |_| true);
         assert_eq!(l["last"], "b");
-        assert_eq!(l["accounts"][1], json!({"user": "b", "name": "B", "state": "closing", "unsaved": true}));
+        assert_eq!(l["accounts"][1], json!({"user": "b", "name": "B", "state": "closing", "unsaved": true, "old_layout": true}));
         assert_eq!(listed(&json!({"users": []}), |_| true)["last"], Value::Null);
     }
 

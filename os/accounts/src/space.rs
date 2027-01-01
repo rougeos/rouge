@@ -3771,7 +3771,7 @@ pub fn close_failed_sign_in(user: &str, image: &File, found: Option<u64>) -> Res
     crate::folder::close_with(user, None, deadline, |flushed, deadline| {
         // While everyone is being signed out, no time is spent on it.
         let Some(found) = found.filter(|_| flushed && !signing_all_out()) else { return Ok(()) };
-        let at = [crate::folder::stage_of(user), format!("{}/user", crate::folder::home_of(user))];
+        let at = [crate::folder::stage_of(user), crate::folder::home_of(user)];
         let given = at.iter().find(|p| crate::mounts::is_mounted(p)).map(|at| -> Res<()> {
             let dir = File::open(at).map_err(|e| format!("{at}: {e}"))?;
             let o = Open::of(reopen(image)?, dir, false);
@@ -4031,18 +4031,14 @@ pub const SIGNOUT_MARGIN: u64 = 128 << 20;
 /// a 1 TB folder's size fit in the budget many times over.
 pub const CLIMB: u64 = 256 << 20;
 
-/// The folder's `user` directory, opened beneath its verified home with no
-/// link followed (review 5, F6), and checked to be this image's: the file
+/// The top of the folder's home, opened at its mount point with no link
+/// followed (review 5, F6), and checked to be this image's: the file
 /// system's device is the folder's mapping, whose one device below is a
 /// loop device backed by `image`. What `register` and `adopt` keep.
 pub fn open_folder(user: &str, image: &File) -> Res<File> {
     use std::os::unix::fs::MetadataExt;
     let home = crate::folder::home_of(user);
-    let h = crate::sys::open_dir(&home)?;
-    let dir = File::from(
-        crate::sys::open_beneath(h.as_raw_fd(), "user", libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NONBLOCK, crate::sys::Beneath::AnyMount)
-            .map_err(|e| format!("{home}/user: {e}"))?,
-    );
+    let dir = File::from(crate::sys::open_dir_read(&home)?);
     let st = crate::dm::state(&crate::folder::dm_name(user)?)?.ok_or("the folder has no mapping")?;
     let mapping = std::fs::read_to_string(format!("/sys/block/dm-{}/dev", st.minor)).map_err(|e| format!("the mapping: {e}"))?;
     // BTRFS_IOC_DEV_INFO for device 1: its path, at the end of the argument.

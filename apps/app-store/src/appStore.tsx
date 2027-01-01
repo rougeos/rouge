@@ -334,15 +334,24 @@ export const AppStore: FC<AppStoreProps> = props => {
   const isUnavailable = !!live?.store.failure;
   const isEmpty = live ? !apps && !isUnavailable : !apps?.length;
   const isMissing = live && isCatalog && !item && !count && (live.hasMissing || live.actions.catalogs.isStale);
+  const missingHint = live?.missingReason && {
+    offline: t`You’re offline. Connect to a network to get all apps.`,
+    metered: t`This network is metered. Connect to another network to get all apps.`,
+    failed: t`Software couldn’t get every list of apps. Try again in a few minutes.`,
+    fetching: t`More apps are still loading.`,
+  }[live.missingReason];
+  const isFetching = !isUnavailable && isMissing && live?.missingReason === "fetching";
   const isBlank = live && !item && !count && isCatalog && section !== "search";
   const hasNoMatches = !selected && section === "search" && !count;
   const emptyTitle = isUnavailable ? t`Software Unavailable`
     : isReading ? t`Reading the Catalog`
+    : isFetching ? t`Loading the Catalog`
     : isMissing ? t`Catalog Unavailable`
     : !apps ? t`Loading the Catalog` : hasNoMatches ? t`No Matching Apps` : t`No Apps Available`;
   const emptyHint = isUnavailable ? t`Couldn’t read the list of installed apps. Try again.`
     : isReading ? t`Checking your app sources.`
-    : isMissing ? t`Software couldn’t read every source. Try again to check the catalog.`
+    : isFetching && section !== "search" ? t`Getting the list of apps for the first time. This may take a moment.`
+    : isMissing ? missingHint ?? t`Software couldn’t read every source. Try again to check the catalog.`
     : !apps ? t`Getting the list of apps for the first time. This may take a moment.`
     : hasNoMatches && live ? t`Try another app name or ID.`
     : hasNoMatches ? t`Try another name, activity or publisher.`
@@ -413,10 +422,10 @@ export const AppStore: FC<AppStoreProps> = props => {
         <WindowContent isAlone={isCompact || isEmpty}>
           {isCompact && isBrowsing ? sidebar : isEmpty || hasNoMatches || isBlank || isReading || isMissing || isUnavailable ? (
             <Empty ref={scroll} focusable role="status" aria-label={emptyTitle} aria-description={emptyHint}>
-              {(isReading || (!apps && !isUnavailable)) ? <Spinner label={emptyTitle} size={32} /> : <Icon icon={hasNoMatches ? searchX : packageOpen} size={40} className="text-secondary" />}
+              {(isReading || isFetching || (!apps && !isUnavailable)) ? <Spinner label={emptyTitle} size={32} /> : <Icon icon={hasNoMatches ? searchX : packageOpen} size={40} className="text-secondary" />}
               <Status>{emptyTitle}</Status>
               <Hint>{emptyHint}</Hint>
-              {(isUnavailable || isMissing) && live && !isReading &&
+              {(isUnavailable || isMissing) && live && !isReading && !isFetching &&
                 <Button onPress={live.store.reload}><Tr>Try Again</Tr></Button>}
               {hasNoMatches && <Button onPress={() => search("")}><Tr>Clear Search</Tr></Button>}
             </Empty>
@@ -467,7 +476,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                       )}
                     </Header>
                     {live && section === "updates" && <JobNotice controller={live.updates} isStillOpen={false} />}
-                    {live && isCatalog && live.hasMissing && <Subhead role="status"><Tr>Some app sources are unavailable.</Tr></Subhead>}
+                    {live && isCatalog && live.hasMissing && <Subhead role="status">{missingHint ?? t`Some app sources are unavailable.`}</Subhead>}
                     {live && section === "library" && live.store.inventory?.imageApps !== "known" &&
                       <Subhead role="status"><Tr>Some system apps may be missing.</Tr></Subhead>}
                     {showsChart && (

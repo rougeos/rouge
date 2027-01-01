@@ -8,7 +8,9 @@
 #   /usr/share/applications/mimeapps.list              the image's defaults:
 #                                                      the kinds it stands for,
 #                                                      and Files for folders
-#                                                      where Files is installed
+#                                                      where Files is installed,
+#                                                      Preview for pictures and
+#                                                      PDFs where it is
 #
 #   /usr/share/mime/packages/00-rouge-text-first.xml   text/plain as the first parent of
 #                                                      the text kinds below programs

@@ -33,6 +33,7 @@ export interface FilesColumnsProps {
   readonly rows: readonly FolderEntry[];
   readonly byName: ReadonlyMap<string, FolderEntry>;
   readonly selected: readonly string[];
+  readonly reveal?: string;
   readonly entry: FolderEntry | undefined;
   readonly sort: TableSort;
   readonly edit: ItemEdit | undefined;
@@ -102,7 +103,7 @@ const Name = tiwi.text`
 
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, entry, sort, edit, isBusy, emptyContent,
+    path, contentKey, title, snapshot, rows, byName, selected, reveal, entry, sort, edit, isBusy, emptyContent,
     activePaneRef, trash, testID, onSelect, onOpen, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
@@ -224,6 +225,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                     title={title}
                     rows={rows}
                     selected={selected}
+                    reveal={reveal}
                     edit={edit}
                     shouldAutoFocus
                     emptyContent={emptyContent}
