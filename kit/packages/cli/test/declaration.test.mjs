@@ -142,6 +142,10 @@ test("the declaration is read and checked", () => {
   }
   assert.throws(() => withApp({ hasWindow: false, minSize: [100, 100] }, readDeclaration), /minSize is for an app with a window/);
   // An app that runs without a window (T486), only with a window to close.
+  assert.equal(withApp({ id: "com.rougeos.Files", hasSettings: true }, readDeclaration).hasSettings, true);
+  assert.equal(withApp({ id: "com.rougeos.Files" }, readDeclaration).hasSettings, undefined);
+  assert.throws(() => withApp({ id: "com.rougeos.Files", hasSettings: "yes" }, readDeclaration), /hasSettings must/);
+  assert.throws(() => withApp({ id: "org.example.Files", hasSettings: true }, readDeclaration), /hasSettings is for our own apps/);
   assert.equal(withApp({ id: "com.rougeos.Files", runsWithoutWindow: true }, readDeclaration).runsWithoutWindow, true);
   assert.equal(withApp({ id: "com.rougeos.Tasks" }, readDeclaration).runsWithoutWindow, false);
   assert.throws(() => withApp({ runsWithoutWindow: "yes" }, readDeclaration), /runsWithoutWindow must/);

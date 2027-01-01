@@ -5,6 +5,7 @@
 //! panic in a call ends that call alone.
 #![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
+mod app_settings;
 mod awake;
 mod dialogs;
 mod disks;
@@ -30,6 +31,7 @@ use tokio::task::JoinHandle;
 use zbus::fdo::RequestNameFlags;
 use zbus::object_server::SignalEmitter;
 
+use crate::app_settings::AppSettings;
 use crate::awake::Awake;
 use crate::dialogs::Dialogs;
 use crate::links::{Desk, Links};
@@ -148,7 +150,8 @@ async fn serve(
     let link_gate = links::Gate::default();
     let front_end_came = Arc::new(Notify::new());
     let ways = Ways { dialogs: (gate.clone(), tell.clone()), awake: (awake_gate.clone(), tell_awake), links: (link_gate.clone(), tell_links.clone()), settings: front_end_came.clone() };
-    let connection = bus::connect(rouge_portal::LIMITS, ways).await?.serve_at(PATH, settings::Settings { shown })?.build().await?;
+    let builder = bus::connect(rouge_portal::LIMITS, ways).await?.serve_at(PATH, settings::Settings { shown })?;
+    let connection = builder.serve_at(app_settings::PATH, AppSettings::default())?.build().await?;
     let parts = async {
         forget_holds(&connection).await?;
         // Tasks of their own, and at work before the name is asked for: what the bus answers goes past them.
@@ -160,6 +163,10 @@ async fn serve(
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone(), own("failed-dialog.json")).await?.run());
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
+        // Apps' own call for their settings. Whoever else has the name, the rest of this program goes on.
+        if let Err(error) = connection.request_name_with_flags(app_settings::NAME, RequestNameFlags::DoNotQueue.into()).await {
+            say(format_args!("apps cannot ask for their settings: {error}"));
+        }
         // Only now: a second start of this program must not take the first one's socket away, nor say to the
         // compositor, or for whom a drive is held, what that one says.
         hold_for_callers(tell_disks.clone());

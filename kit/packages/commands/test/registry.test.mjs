@@ -5,7 +5,7 @@ import { command, input } from "../src/command.ts";
 import { defineShortcuts } from "../src/shortcuts.ts";
 import { CommandRegistry } from "../src/registry.ts";
 import { item, role, separator, submenu } from "../src/menu.ts";
-import { Back, CloseWindow, Copy, Forward, Hide, Minimize, Quit, SelectAll, Zoom, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
+import { Back, CloseWindow, Copy, Forward, Hide, Minimize, Quit, SelectAll, Settings, Zoom, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
 
 const NewFile = command("file.new", { title: "New" });
 const OpenTab = command("view.openTab", { title: "Open Tab", input: input() });
@@ -805,4 +805,48 @@ test("the publication names the strokes of Quit only while Quit can run", () => 
   off_.remove();
   r.register(r.root, Quit, () => {}, on);
   assert.deepEqual(r.snapshot().quit, [{ keys: ["q"], modifiers: ["mod"] }]);
+});
+
+test("an app that has settings: its Settings command and Command-comma open them where it handles neither (D578)", () => {
+  const comma = cmd(",");
+  const actions = (opened) => ({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  const NONE = defineShortcuts([NewFile], { "file.new": "Mod+N" });
+  for (const [keymap, menus] of [[NAMED, [{ title: "App", items: [role("settings")] }]], [NAMED, []], [NONE, []]]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, menus, platform: "mac" });
+    assert.equal(r.key(comma), false, "nothing without settings");
+    r.setWindowActions(actions(opened));
+    assert.equal(r.key(comma), true);
+    r.key({ ...comma, repeat: true });
+    assert.deepEqual(opened, ["desktop"]);
+    if (menus.length) {
+      assert.equal(r.stateOf(Settings, undefined, true).isEnabled, true);
+      r.invoke(Settings);
+      assert.deepEqual(opened, ["desktop", "desktop"]);
+    }
+  }
+  // The app's own handler goes first, a disabled one included.
+  const opened = [];
+  const r = new CommandRegistry({ keymap: NAMED, platform: "mac" });
+  r.setWindowActions(actions(opened));
+  const own = r.register(r.root, Settings, () => opened.push("own"), on);
+  assert.equal(r.key(comma), true);
+  own.update(() => {}, off);
+  assert.equal(r.key(comma), false);
+  assert.deepEqual(opened, ["own"]);
+});
+
+test("a table that gives Command-comma to another command, or Settings another key, keeps it", () => {
+  for (const keymap of [
+    defineShortcuts([NewFile], { "file.new": "Mod+," }),
+    defineShortcuts([Settings], { "app.settings": "none" }),
+    defineShortcuts([Settings], { "app.settings": "Mod+." }),
+  ]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, platform: "mac" });
+    r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+    assert.equal(r.key(cmd(",")), false);
+    assert.deepEqual(opened, []);
+  }
 });

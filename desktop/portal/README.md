@@ -111,6 +111,16 @@ A sandboxed app calls `org.freedesktop.portal.OpenURI`, and the front end asks `
 
 **A link of an app's own kind**, such as `example://`, which leads from a browser back into an app (D473), has its own page: [docs/app-links.md](docs/app-links.md). The person is asked by the desktop's program, which takes the question from a socket of ours (`links/card.rs`).
 
+## An app's own settings
+
+`com.rougeos.AppSettings` on the session bus, `/com/rougeos/AppSettings`, `Open(s row, a{sv} options)`
+(D578; `src/app_settings.rs`). It is ours and no portal's: a link is passed on as the app wrote it, so
+who asks could not be told. The caller is read from its control group: a Flatpak's scope, an app of
+ours' unit, or else the person, whose `options.app` is believed. A sandboxed app is answered only after
+the person's press in it. Settings is given `rouge-settings:apps?app=ID` (and `&row=ROW`); a link to
+that page from a sandbox is refused. Errors: `com.rougeos.AppSettings.Refused`, `.NoPress`,
+`.Unavailable`, `.NoAnswer`. Check: `test/app_settings.py`.
+
 ## Files on external disks
 
 The disk service (`rouge-disks`) closes a volume that nobody uses, so that the drive can be pulled out (T2305). An app in a sandbox that has read a file and saves it a minute later has nothing open, and the document portal keeps its own hold only while the kernel remembers the file. So this program holds (T2325), in `disks.rs` and `disks/`.

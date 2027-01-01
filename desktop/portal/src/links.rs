@@ -4,8 +4,8 @@
 //!
 //! - **Only right after the person's press in that app** (D234, D255): the compositor is asked
 //!   (`links/press.rs`). An app that asked without one is not asked about again for a moment.
-//! - **The address is not read**, but for one thing: whether its kind is the one that is named
-//!   (`is_of_kind`). The front end has it and hands it on; nothing here logs or keeps it.
+//! - **The address is not read**, but for two things: whether its kind is the one that is named
+//!   (`is_of_kind`), and of a link to Settings which page it names. The front end has it and hands it on; nothing here logs or keeps it.
 //! - **Everything else is answered "cancelled"**: files, folders, no press.
 //!
 //! **The question of an app's own link** is drawn by the desktop's program, which takes it from a socket
@@ -16,7 +16,7 @@
 mod app;
 mod card;
 mod installed;
-mod press;
+pub mod press;
 mod requests;
 mod store;
 
@@ -27,7 +27,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kit_core::apps::{DefaultFrom, Disks, Places, Reason, kinds};
+use kit_core::apps::{DefaultFrom, Disks, Places, Reason, is_public_settings_link, kinds};
 use kit_core::entries::{self, Defaults};
 use rouge_bus::send;
 use rouge_portal::app::is_app_id;
@@ -49,6 +49,9 @@ const CHOOSER: &str = "org.freedesktop.impl.portal.AppChooser";
 const WEB_LINKS: [&str; 2] = ["x-scheme-handler/http", "x-scheme-handler/https"];
 /// What the browser is the default for: an app that opens one of the two opens both.
 const BROWSER_KIND: &str = "x-scheme-handler/https";
+
+/// The scheme of the links to Settings' pages.
+const SETTINGS_KIND: &str = "rouge-settings";
 
 /// The portal's numbers for how a request ended.
 const DONE: u32 = 0;
@@ -228,12 +231,16 @@ impl Links {
         let is_web = WEB_LINKS.contains(&content_type);
         let is_fitting = matches!(options.get("uri"), Some(Value::Str(link)) if is_of_kind(link, content_type));
         let own_kind = app::scheme(content_type);
+        // A link of Settings' from a sandbox leads to a public page, never to an app's own settings: an
+        // app asks for its own by a call (`app_settings.rs`), where the system says who it is (D578).
+        let is_shut = own_kind == Some(SETTINGS_KIND) && !matches!(options.get("uri"), Some(Value::Str(link)) if is_public_settings_link(link));
         let is_own_kind = !is_web;
         let waiting = self.requests.count(is_own_kind);
         let reply = Message::method_return(&call.header())?;
         // (The front end gives no id for a program in no sandbox that it cannot name.)
         let is_taken = (is_web || own_kind.is_some())
             && is_fitting
+            && !is_shut
             && is_app_id(app)
             && !self.requests.contains(&path)
             && waiting < if is_own_kind { MAX_OWN_REQUESTS } else { MAX_REQUESTS }

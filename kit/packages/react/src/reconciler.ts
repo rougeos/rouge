@@ -16,7 +16,7 @@ import { runClosing, type ClosingReason } from "./closing.ts";
 import { endRun, noteWindows } from "./runs.ts";
 import { currentInput, handling, type Input } from "./mayConfirm.ts";
 import { goesOnAfterErrors } from "./errors.ts";
-import { quitByKey, runQuitRequest } from "./unfinishedWork.ts";
+import { quitByKey, runQuitRequest, settingsByKey } from "./unfinishedWork.ts";
 import { sayUnknownStyleKeys } from "./styleKeys.ts";
 import { accentChanged, PictureAccent } from "./accent.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
@@ -1171,7 +1171,7 @@ function askFocused(e: KeyPress, surface: Surface | undefined, popup: number | u
 /** A key that no element of `surface` used. Returns whether a listener says it did something. */
 function hearKey(e: KeyPress, surface: Surface | undefined): boolean {
   const heard = [...keyListeners].filter(l => isFor(l.surface, surface));
-  return heard.map(l => l.hear(e)).includes(true) || (!heard.some(l => l.decidesQuit) && quitByKey(e, surface));
+  return heard.map(l => l.hear(e)).includes(true) || (!heard.some(l => l.decidesQuit) && (quitByKey(e, surface) || settingsByKey(e, surface)));
 }
 
 /** Hands a key that an element took on to the window, or to the surface the element is in, as if

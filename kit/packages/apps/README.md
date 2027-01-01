@@ -39,6 +39,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `openFiles(paths, options?)` | Opens each file in the default app for its kind: Return on a selection. One answer for each path, in their order. |
 | `openFilesWith(paths, appId, options?)` | The same, all in this app, once. |
 | `startApp(appId, options?)` | Starts an app, or has the one that runs come forward: a press on its icon. The section "Starting an app" has the rest. |
+| `openOwnSettings(row?)` | Opens Settings at this app's own page, for an app that declares `kit.hasSettings`. The section "The app's own settings". |
 | `openSettings({ page, kind? })` | Opens Settings at a page, for the person to change something there. The section "A page of Settings" has the rest. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
 | `appsForFiles(paths)` | For the Open With menu of a selection: `files`, what `appsForFile` says of each, and `common`, the apps that every file has. Empty, they have none in common; `undefined`, a file has no list, being missing or not readable. |
@@ -139,6 +140,20 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 Settings gets the link as a launch (`{ kind: "link", uri }`) and reads it with `readSettingsLink(uri)`: the page
 and the kind, or `undefined` for a page that is not on the list. It never shows the link's text, and does not say
 who asked, since it cannot know. It looks the kind up with `appsForKind`.
+
+## The app's own settings
+
+An app with settings of its own says `"hasSettings": true` under `kit` in its package.json. They are
+shown on its page in Settings (D578). The Settings command and Command-comma open it where the app
+handles neither; a button or an item of the app's own calls `openOwnSettings`:
+
+```ts
+const result = await openOwnSettings("text-size"); // The row is optional.
+if (result.kind === "notOpened") setNotice(t`Settings could not be opened.`);
+```
+
+It works in a sandbox: the desktop sees which app asks, so there is nothing to say about oneself, and it
+answers only right after the person's press in the app.
 
 ## Kinds of file
 

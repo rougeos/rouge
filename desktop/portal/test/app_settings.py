@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""The check of `com.rougeos.AppSettings`, an app's call for its own page of Settings (src/app_settings.rs,
+D578): the built program on a private bus, a stand-in for the compositor that has only `rouge_press_v1`
+and one for Settings, and **real callers**: apps in a real Flatpak sandbox, with Flatpak's own proxy
+between them and the bus, and programs in no sandbox, in units of the person's service manager.
+
+    python3 -I test/app_settings.py --program target/checked/rouge-portal
+
+Needs a login session with the person's service manager, flatpak with the runtime
+org.freedesktop.Platform//24.08 in the installation that `FLATPAK_USER_DIR` names, xdg-dbus-proxy, GLib's
+gdbus and Python module, and a dbus-daemon that gives a descriptor of a caller's process
+(newer-bus.sh). It installs two apps of its own in that installation and removes them.
+"""
+import argparse, os, platform, re, shlex, subprocess, sys, tempfile, threading, time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from check import SETTINGS as PORTAL_SETTINGS, Bus, Gio, GLib, check, failures, until  # noqa: E402
+from links import Compositor  # noqa: E402
+
+NAME, PATH = "com.rougeos.AppSettings", "/com/rougeos/AppSettings"
+FILM, MUTE, OTHER = "org.example.Film", "org.example.Mute", "org.example.Talk"
+RUNTIME = f"org.freedesktop.Platform/{platform.machine()}/24.08"
+SESSION = f"/run/user/{os.getuid()}"
+
+
+class Settings:
+    """A stand-in for Settings: its name, and `Open`, each call written down."""
+
+    def __init__(self, bus):
+        self.opened, self.loop = [], GLib.MainContext()
+        node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.Application"><method name="Open">'
+                                            '<arg type="as" direction="in"/><arg type="a{sv}" direction="in"/></method></interface></node>')
+        def answer(*call):
+            self.opened.append(call[5].unpack())
+            call[-1].return_value(None)
+        self.connection = bus.connect()
+        def serve():
+            self.loop.push_thread_default()
+            self.connection.register_object("/com/rougeos/Settings", node.interfaces[0], answer, None, None)
+            while True:
+                self.loop.iteration(True)
+        threading.Thread(target=serve, daemon=True).start()
+
+    def name(self, is_owned):
+        method, arguments = ("RequestName", GLib.Variant("(su)", ("com.rougeos.Settings", 4))) if is_owned else ("ReleaseName", GLib.Variant("(s)", ("com.rougeos.Settings",)))
+        self.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, arguments, None, 0, 5000, None)
+
+
+def asked_by(row, options="@a{sv} {}"):
+    return ["gdbus", "call", "--session", "--timeout", "20", "--dest", NAME, "--object-path", PATH, "--method", f"{NAME}.Open", f"'{row}'", options]
+
+
+def result(process):
+    """What a call came to: "" where it was answered, else the error's name."""
+    out, err = process.communicate(timeout=60)
+    if process.returncode == 0:
+        return ""
+    found = re.search(r"(com\.rougeos\.AppSettings\.\w+|org\.freedesktop\.DBus\.Error\.\w+)", err)
+    return found.group(1) if found else err.strip() or out
+
+
+def start(command, address, **more):
+    """A program of the person's, whose session bus is the check's."""
+    environment = {**os.environ, "DBUS_SESSION_BUS_ADDRESS": address, "XDG_RUNTIME_DIR": SESSION, **more}
+    return subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def in_unit(unit, command, address):
+    """`command` in a service of the person's manager, as the desktop starts an app."""
+    return start(["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", f"--unit={unit}",
+                  f"--setenv=DBUS_SESSION_BUS_ADDRESS={address}", f"--setenv=FLATPAK_USER_DIR={os.environ['FLATPAK_USER_DIR']}", *command], f"unix:path={SESSION}/bus")
+
+
+def sandbox(id, row, options="@a{sv} {}", before=""):
+    """The command of one start of the app `id` that calls, after `before`."""
+    # (The check's stand-in for the document portal mounts nothing.)
+    return ["flatpak", "run", "--no-documents-portal", "--command=sh", id, "-c", f"{before}{shlex.join(asked_by(row, options))}"]
+
+
+def build(work, id, talks):
+    """An app with nothing in it but its metadata, which runs the runtime's own shell."""
+    app = work / id
+    (app / "files").mkdir(parents=True)
+    (app / "export").mkdir()
+    policy = f"\n[Session Bus Policy]\n{NAME}=talk\n" if talks else ""
+    (app / "metadata").write_text(f"[Application]\nname={id}\nruntime={RUNTIME}\ncommand=sh\n{policy}")
+    subprocess.run(["flatpak", "build-export", "--disable-sandbox", str(work / "repo"), str(app)], check=True, stdout=subprocess.DEVNULL)
+
+
+def proxies():
+    """The control group of each proxy that Flatpak has running."""
+    groups = []
+    for process in Path("/proc").iterdir():
+        try:
+            if process.name.isdigit() and (process / "comm").read_text().strip() == "xdg-dbus-proxy":
+                groups.append((process / "cgroup").read_text().strip())
+        except OSError:
+            pass
+    return groups
+
+
+def quiet():
+    """Past the time for which an app that asked without a press is refused at once."""
+    time.sleep(0.6)
+
+
+def steps(work, bus, compositor, settings):
+    address = bus.address
+
+    def call(command, press=FILM, token="press-1", **how):
+        quiet()
+        compositor.asked.clear()
+        compositor.pressed.clear()
+        settings.opened.clear()
+        if press:
+            compositor.pressed[press] = token
+        got = result(start(command, address, **how))
+        return got, [uris for uris, _ in settings.opened]
+
+    def page(app, row=""):
+        return [[f"rouge-settings:apps?app={app}" + (f"&row={row}" if row else "")]]
+
+    print("\nsandbox", flush=True)
+    got = call(sandbox(FILM, "text-size"))
+    check("an app in a sandbox, after a press: Settings gets its own page and row", got == ("", page(FILM, "text-size")), got)
+    check("the compositor was asked for that app", compositor.asked == [FILM], compositor.asked)
+    data = settings.opened[0][1] if settings.opened else {}
+    check("and Settings is given the press's token", data == {"activation-token": "press-1", "desktop-startup-id": "press-1"}, data)
+    got = call(sandbox(FILM, "", f"{{'app': <'{OTHER}'>}}"), press=FILM)
+    check("a name that it writes is not looked at: its own page", got == ("", page(FILM)) and compositor.asked == [FILM], (got, compositor.asked))
+    got = call(sandbox(FILM, "", f"{{'app': <'{OTHER}'>, 'activation_token': <'made-up'>}}"), press=OTHER)
+    check("nor for the press: with another app's press alone, nothing", got == (f"{NAME}.NoPress", []), got)
+    got = call(sandbox(FILM, "", "{'activation_token': <'made-up'>}"), press=None)
+    check("without a press, nothing, whatever token it brings", got == (f"{NAME}.NoPress", []), got)
+    got = call(sandbox(FILM, "Not/A&row"))
+    check("a row that is none is left out, and the page opens", got == ("", page(FILM)), got)
+    got = call(sandbox(MUTE, ""), press=MUTE)
+    check("an app whose package does not ask for the call does not reach it", got[0].startswith("org.freedesktop.DBus.Error.") and got[1] == [] and compositor.asked == [], (got, compositor.asked))
+
+    # How the desktop starts an app: a service of the person's manager that runs `flatpak run`.
+    quiet()
+    compositor.asked.clear()
+    compositor.pressed[FILM] = "press-2"
+    settings.opened.clear()
+    got = result(in_unit(f"app-{FILM}@7.service", sandbox(FILM, ""), address))
+    check("started by a unit as the desktop starts it: still known by its own scope", got == "" and [uris for uris, _ in settings.opened] == page(FILM), (got, settings.opened))
+
+    # Two starts of one app at once: each has a proxy of its own in a scope of its own.
+    quiet()
+    compositor.pressed[FILM] = "press-3"
+    settings.opened.clear()
+    first = start(sandbox(FILM, "one", before="sleep 6; "), address)
+    until(lambda: len(proxies()) >= 1, 15)
+    second = start(sandbox(FILM, "two", before="sleep 2; "), address)
+    until(lambda: len(proxies()) >= 2, 15)
+    groups = proxies()
+    print("      the proxies' control groups: " + "; ".join(groups), flush=True)
+    check("each start's proxy is in a scope of the app's own", len(groups) == 2 and len(set(groups)) == 2 and all(re.search(rf"/app-flatpak-{re.escape(FILM)}-\d+\.scope$", group) for group in groups), groups)
+    got = result(second)
+    compositor.pressed[FILM] = "press-4"
+    other = result(first)
+    check("two starts of one app at once: both open its page", (got, other) == ("", "") and [uris for uris, _ in settings.opened] == page(FILM, "two") + page(FILM, "one"), (got, other, settings.opened))
+
+    print("\nno sandbox", flush=True)
+    got = call(asked_by("", f"{{'app': <'{OTHER}'>}}"), press=None)
+    check("a program in no sandbox and no app's unit is believed, with no press asked", got == ("", page(OTHER)) and compositor.asked == [], (got, compositor.asked))
+    got = call(asked_by(""), press=None)
+    check("and one that names no app is refused", got == (f"{NAME}.Refused", []), got)
+    got = call(asked_by("", "{'app': <'not an id&row=x'>}"), press=None)
+    check("as is a name that is no app's id", got == (f"{NAME}.Refused", []), got)
+    quiet()
+    settings.opened.clear()
+    got = result(in_unit("app-com.rougeos.Files@3.service", asked_by("", f"{{'app': <'{OTHER}'>}}"), address))
+    check("an app of ours is known by its unit, which wins over what it writes", got == "" and [uris for uris, _ in settings.opened] == page("com.rougeos.Files"), (got, settings.opened))
+
+    # A sandbox that has no scope of an app's: the proxy by itself, in this check's own group.
+    socket = work / "proxy-of-nobody"
+    proxy = subprocess.Popen(["xdg-dbus-proxy", address, str(socket), "--filter", f"--talk={NAME}"])
+    until(socket.exists, 5)
+    quiet()
+    settings.opened.clear()
+    got = result(start(asked_by("", f"{{'app': <'{OTHER}'>}}"), f"unix:path={socket}"))
+    proxy.kill()
+    proxy.wait()
+    check("a bus proxy in no app's scope is refused, with its word about who it is", got == f"{NAME}.Refused" and settings.opened == [], (got, settings.opened))
+
+    settings.name(False)
+    got = call(asked_by("", f"{{'app': <'{OTHER}'>}}"), press=None)
+    check("with no Settings the caller is told, and nothing opens", got == (f"{NAME}.Unavailable", []), got)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--program", required=True, type=Path)
+    program = parser.parse_args().program.resolve()
+    with tempfile.TemporaryDirectory(prefix="rouge-app-settings-") as folder:
+        work = Path(folder).resolve()
+        for id, talks in ((FILM, True), (MUTE, False)):
+            build(work, id, talks)
+        subprocess.run(["flatpak", "--user", "remote-add", "--no-gpg-verify", "rouge-check", str(work / "repo")], check=True)
+        try:
+            subprocess.run(["flatpak", "--user", "install", "--noninteractive", "rouge-check", FILM, MUTE], check=True, stdout=subprocess.DEVNULL)
+            (work / "home").mkdir()
+            bus = Bus(work, f"env WAYLAND_DISPLAY=wayland-t {program}", None, (PORTAL_SETTINGS,))
+            try:
+                compositor = Compositor(work / "run/wayland-t")
+                settings = Settings(bus)
+                settings.name(True)
+                bus.read_all()
+                steps(work, bus, compositor, settings)
+            finally:
+                if failures:
+                    print("--- the log ---\n" + bus.log.read_text()[-4000:], flush=True)
+                bus.close()
+        finally:
+            subprocess.run(["flatpak", "--user", "uninstall", "--noninteractive", FILM, MUTE], check=False, stdout=subprocess.DEVNULL)
+            subprocess.run(["flatpak", "--user", "remote-delete", "--force", "rouge-check"], check=False)
+    print(f"\n{'FAIL' if failures else 'PASS'}: {len(failures)} of the checks failed", flush=True)
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()

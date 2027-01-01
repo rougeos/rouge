@@ -210,6 +210,9 @@ export interface NativeHost {
   saveDefaultApp?(kind: string, appId: string): Promise<SaveAnswer>;
   /** Opens Settings with a link to one of its pages. One answer; the request is made for one. */
   openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  /** Opens Settings at this app's own page, at a row of it (empty: none). In a sandbox too. One answer;
+   *  the request is made for one. */
+  openOwnSettings?(row: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
   startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Takes the press that the app is answering, for a request's `press`. */

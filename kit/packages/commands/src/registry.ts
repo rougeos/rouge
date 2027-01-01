@@ -33,12 +33,14 @@
 //   (T3030); so too in an app that runs without a window (T2754), where it closes the app's windows and
 //   ends nothing. An app's own Quit, and its own use of the key, go first: a table that binds the key
 //   to another command, or Quit to other keys or to "none", keeps it.
+// - In an app that has settings, on our desktop, the Settings command and Command-comma open them where
+//   the app handles neither, by the same rule (D578). An app without settings has no such stand-in.
 import type { Text } from "@rouge-kit/intl";
 import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import { inOrder, itemAt, itemNamer, ROLE_COMMANDS, submenu, type MenuBarMenu, type MenuItem, type PublishedMenuItem, type ResolvedMenuItem } from "./menu.ts";
 import { defineShortcuts, type Keymap } from "./shortcuts.ts";
-import { Back, CloseWindow, Copy, Cut, Forward, Hide, Minimize, Paste, Quit, Redo, SelectAll, STANDARD_SHORTCUTS, Undo, Zoom } from "./standard.ts";
+import { Back, CloseWindow, Copy, Cut, Forward, Hide, Minimize, Paste, Quit, Redo, SelectAll, Settings, STANDARD_SHORTCUTS, Undo, Zoom } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform, type Modifier } from "./notation.ts";
 import { matches, keysOf } from "./stroke.ts";
 
@@ -112,6 +114,7 @@ interface Resolution {
 
 /** Command-Q, where the table names no Quit. */
 const QUIT_KEYMAP = defineShortcuts([Quit], { "app.quit": STANDARD_SHORTCUTS["app.quit"] });
+const SETTINGS_KEYMAP = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
 
 /** What is the app's or the window manager's and not what the window shows: a modal scope leaves these. */
 const PASSES_MODAL: ReadonlySet<string> = new Set([Quit.id, Hide.id, Minimize.id, Zoom.id]);
@@ -287,7 +290,7 @@ export class CommandRegistry {
   /** The platform's own action for a command nothing in the app handles. */
   private standIn(id: string): Handler | undefined {
     // A window with a dialog open is not closed from under it.
-    const run = id === Quit.id ? this.actions?.quit : id === CloseWindow.id && !this.topModal() ? this.actions?.close : undefined;
+    const run = id === Quit.id ? this.actions?.quit : id === Settings.id ? this.actions?.settings : id === CloseWindow.id && !this.topModal() ? this.actions?.close : undefined;
     if (!run || this.handlers.get(id)?.size) {
       return undefined;
     }
@@ -631,14 +634,17 @@ export class CommandRegistry {
       return false;
     }
     if (!live.length) {
-      return this.quitByKey(e);
+      return this.quitByKey(e) || this.settingsByKey(e);
     }
     const [id, r] = live[0]!;
     if (r.conflict) {
       this.report("conflict", id, this.conflictMessage(id, r.conflict, undefined));
       return false;
     }
-    r.handler!.run(undefined);
+    // (The desktop's Settings, asked for once for a key held down.)
+    if (!(e.repeat && id === Settings.id && !this.handlers.get(id)?.size)) {
+      r.handler!.run(undefined);
+    }
     return true;
   }
 
@@ -657,6 +663,31 @@ export class CommandRegistry {
       return false;
     }
     this.actions!.quit();
+    return true;
+  }
+
+  /** Command-comma that no command of the window took, in an app that has settings: they open, though
+   *  the window names no Settings command, as long as its table keeps the key for nothing else. */
+  private settingsByKey(e: KeyPress & { readonly repeat?: boolean }): boolean {
+    const settings = this.actions?.settings;
+    const press = { key: ",", cmd: true, ctrl: this.platform === "other", shift: false, alt: false, repeat: false };
+    const binds = (id: string) => this.keymap.strokes(id, this.platform).some((s) => matches(s, press, this.platform));
+    if (!settings || e.repeat || !SETTINGS_KEYMAP.strokes(Settings.id, this.platform).some((s) => matches(s, e, this.platform))) {
+      return false;
+    }
+    // A table that names Settings says which keys it has.
+    if ([...this.keymap.commands.keys()].some((id) => id !== Settings.id && binds(id)) || (this.keymap.commands.has(Settings.id) && !binds(Settings.id))) {
+      return false;
+    }
+    const { handler, conflict, isClaimed } = this.resolveHandlers(Settings.id);
+    if (handler) {
+      handler.run(undefined);
+      return true;
+    }
+    if (conflict || isClaimed || this.handlers.get(Settings.id)?.size) {
+      return false;
+    }
+    settings();
     return true;
   }
 
