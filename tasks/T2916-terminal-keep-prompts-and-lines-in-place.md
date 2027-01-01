@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T02:43Z
+updated: 2027-01-01T03:04Z
 blocked: Waiting for image 37 with the session service in T2917. Test live resize and restore with an installed shell, including 64 size changes per screen and the first retained line on both processors.
 parent: T507
 ---
@@ -90,3 +90,4 @@ Compare the pictures before resizing, after resizing and after reopening. Identi
   - Joined rows on copying have this cause in part. The rest comes from a shell without terminfo, as in the trial’s small environment, and shows live too.
   - Left: the installed check after the service’s change.
 - 2027-01-01T02:43Z OS took the proposal: 512 sizes are kept, about 120 drags, and past that the oldest goes first. Reopening takes at most about 0.7 s longer. It is base/terminal-sizes 236281909e. Our test runs on it on both processors, also with 160 drags. If green it goes into image 38, where the installed check follows.
+- 2027-01-01T03:04Z OS ran the storm test on its 512 sizes: 0 of 20 replays differ on each processor at 28 drags, and 0 on x86_64 at 120 and 128. At 160 drags the oldest prompts far up are broken. It is in image 38, whose first full run is 53078466078. Check it installed there.

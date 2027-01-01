@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2027-01-01T02:46Z
+updated: 2027-01-01T04:31Z
 blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
@@ -150,3 +150,14 @@ Lean: 1
 - 2027-01-01T02:30Z Image 37 is on main, so the installed check can start. Preview’s source on main has no package manifest yet and is in no image. An agent packages the current source with the tools of desktop 86 and tries it on both processors: pictures and PDF from Files, windows, and no change to an opened file. T844 passed with the test viewer already.
 - 2027-01-01T02:33Z t103-preview37: Preview's package declaration and entry are on branch kit/t103-image37: JPEG, PNG and PDF, read-only, no permission for folders or network. Tests and types pass on the Mac. Next: build the Flatpak with desktop 86 and try it on image 37.
 - 2027-01-01T02:46Z t103-preview37: Flatpak folders of Preview built for both processors with the tools of desktop 86 (hosted run 53077076455): opens-read-only tag and X-Rouge-OpensReadOnly in the entry, JPEG, PNG and PDF, sockets wayland and devices dri only. Preview's 44 tests: 43 pass, 1 skipped on each processor (runs 53077076455, 53076643167). Installed check next.
+- 2027-01-01T03:16Z arm64, installed image 37, trial id: JPEG and one PNG open and are drawn, one window per file, closing in either order works, the app ends after the last close; the file given is read-only in the sandbox and its neighbor is not there. PDF pages and one of the two PNG files say they cannot be displayed; cause being looked for on x86_64.
+- 2027-01-01T04:15Z Preview was failing to show about half of all opens from a sandbox (inode numbers read signed by Node, unsigned by Kit); fixed on kit/t103-image37, and PDFs with their pages and zoom now pass on both processors. The menus stay in the window, as the desktop bar shows none of a sandboxed app's.
+- 2027-01-01T04:26Z x86_64, final code: File > Close Window from the window's menu closes the window and Preview exits. Details and what is not checked: build/apps/image37-preview.md.
+- 2027-01-01T04:29Z The trial on image 37 is done, and I read the code. Preview packages and runs on both processors. Its product code is one commit on desktop 89, kit/t103-land at 212fc81559, for desktop 90. Types and 43 tests pass on it, 2 skipped on the Mac.
+  - Nothing on image 37 opens a document by hand, since Files opens folders only. T2992 connects that.
+  - About half of the documents were refused as changed. Repaired in Preview; the cause in Kit is T2993.
+  - T2995 asks OS to put it in the image. It still has a placeholder icon.
+  - Seen and open: the line under the title is cut off in a narrow window, and a window sometimes opens at the standard size instead of the picture's.
+  - Its menus are in the window, because the desktop's bar shows none of a sandboxed app. Once T2981 is in, look at them again, or they show twice.
+  - Evidence of the last state: 53084547713, 53084542565, 53084537829, 53087177695.
+- 2027-01-01T04:31Z The public log of one trial run, 53078754862, showed the password and recovery key of a throwaway account in a virtual machine that is gone. With the lead's word its log and its attached files are deleted from GitHub. The other 16 runs of the branch were read and show none.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T02:19Z
+updated: 2027-01-01T02:53Z
 blocked: Waiting for an installed image with desktop 86 or later (T2853). Check the text, selection and first visible line on both processors.
 parent: T118
 preview: canvas kit/t2738-notes: Apps/Notes/Local library; Apps/Notes/Empty library; Apps/Notes/Empty library at minimum size; Apps/Notes/Local library at minimum size; Apps/Notes/Long note; Apps/Notes/Long note at minimum size; Apps/Notes/Unsaved changes at minimum size
@@ -374,3 +374,4 @@ Start with durable notes in one local library. Preserve library identity so a se
   - With real keys in a running window on arm64 (53074289719) and x86_64 (53074295290): typing after a reopen was lost before and is saved now. One letter replaced exactly the kept selection in a long note. The first visible line stayed. Search and the list keep the keyboard, and opening writes nothing.
   - All 40 tests pass.
   - Not checked: an installed image, the window that comes back at sign-in, one that comes back behind another, and the Air.
+- 2027-01-01T02:53Z In desktop 89's branch (kit/joint-89 at 1cbea48c96). The Notes sources there match 29451a185d. Check typing after reopening on image 39.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T02:47Z
+updated: 2027-01-01T03:04Z
 blocked: Does the Trash view make it clear which report you’ll get back and why you can’t put the notes back? In Open Preview, choose “Original folders” and try putting back the Report.pdf from Downloads. Only sample files change.
 waiting: the owner
 parent: T1451
@@ -244,3 +244,4 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2027-01-01T02:30Z Image 37 is on main (02c7e56a1a, desktop 86): moving one item to Trash and Undo. The development image follows when main’s own run 53076070514 is green. Several items come with desktop 88 in image 38.
 - 2027-01-01T02:46Z On main with the 88th desktop build (ab0611d25c), green on both processors. It stays open until it is seen on image 38.
 - 2027-01-01T02:47Z Desktop 88 is on main at ab0611d25c, and its Files sources match 8dec5e1668: several items go to Trash with one Undo. First installed check on image 38. The Trash view stays on kit/t2885-view until the owner answers.
+- 2027-01-01T03:04Z Image 38 with desktop 88 is in its first full run (53078466078). It is the first image with several items to Trash.

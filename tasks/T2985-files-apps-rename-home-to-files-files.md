@@ -5,8 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T02:30Z
+updated: 2027-01-01T03:40Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T2983
+preview: canvas kit/t2985-home: Apps/Files/Home and Go menu
 ---
 
 ## Goal
@@ -23,6 +26,27 @@ Requirements:
 - Enforce/reflect that Home (~/) is read-only: users cannot create folders, drop/paste files, rename, or delete top-level entries inside ~/.
 - Point Files' Trash operations and Trash view to ~/trash (matching OS T2983 and Kit T2984, replacing /home/.volume/<uid>/trash).
 - Update Settings, Software, and Open/Save chooser wording where "Home" meant ~/user to "Files" (~/files).
+
+## Choice
+
+In Files, should people be able to change things inside Apps and Config, or only look?
+
+Apps holds each app's own data, and Config the settings of programs. Deleting something there can break an app or lose what it saved. Home itself never changes, as you said.
+
+In Open Preview, press Go, then Home, and open Apps or Config. You can also say there if the names and the Go menu are right.
+
+1. Only look: changes are made in the apps and in Settings
+2. Change them like any other folder
+
+Lean: 1
+
+## Thread
+
+- 2027-01-01T03:00Z agent, iteration 1: Home is one level up from Files, in a new Go menu. Look, but nothing there can be changed.
+  - In the preview, press Go in the bar above the window, then Home. Or open Files and press Enclosing Folder.
+  - Home shows four folders: Apps, Config, Files and Trash. Trash opens the view you know, with Put Back.
+  - Apps is also in the sidebar. Apps and Config only open for looking; the switch appsAndConfigReadOnly shows them the other way.
+  - The files are samples. The list inside Apps is plain for now; its own design is T771.
 
 ## Done when
 
@@ -49,3 +73,22 @@ Requirements:
   - Our part is brought onto desktop 89 and goes to OS, who makes the joint branch for desktop 90.
   - Open: whether Files lets a person change things inside apps and config, or only look. The system allows it. This is a question for the owner, with the design of Home.
 - 2027-01-01T02:30Z Names and paths done on kit/t2985-files: files and trash under the account folder, the person's folder called Files, a folder icon. Local suites and types pass. Window checks running on both processors, with a job-only stand-in for Kit's half.
+- 2027-01-01T02:48Z Step 1 is on kit/t2985-files at 83e51eeeca. Hosted runs gh-53077309730 (x86_64) and gh-53077315594 (arm64) passed with a job-only stand-in for Kit's half: types, the Files, Settings and Software suites, and Files' window checks in a locked account folder, where Move to Trash and Undo kept the same file.
+  - Not to land before the OS image and Kit's half. Without Kit, the window checks that go through Kit's own folder name were not run.
+- 2027-01-01T02:50Z Step 1 head is now 98ccff4571: only comments changed since the hosted runs. Off-screen pictures of Files, Open and both Save dialogs looked at in light and dark. Step 2 not started.
+- 2027-01-01T02:50Z Step 1 is ready on kit/t2985-files at 98ccff4571: paths from one place, and Files where the apps said Home. I read the change and both runs, and looked at the window.
+  - 209 window checks and all tests of Files, Settings and Software pass on x86_64 (53077309730) and arm64 (53077315594); one test is skipped. Trash and Undo are one rename each in an account folder with a locked top.
+  - The sidebar shows a folder in place of the house. German and Korean are drafts.
+  - Not tried with the parts of OS and Kit, or on an image.
+  - Step 2: a saved window names a place beside its path, so Files keeps its paths. The design of Home goes to the owner first.
+- 2027-01-01T02:53Z Home preview: started on kit/t2985-home. It joins the Trash view branch 05480bd23f so the preview shows the real Trash view. Design preview over sample data only.
+- 2027-01-01T02:55Z OS settled the words of folder permissions for desktop and image 90: ~/user/NAME becomes ~/files/NAME, and user in a list of folders becomes files. The old words are not read any more. Kit's library carries the change; our apps pass the words on unchanged (T2891).
+- 2027-01-01T02:59Z preview: canvas kit/t2985-home: Apps/Files/Home and Go menu
+- 2027-01-01T02:59Z Home preview pushed on kit/t2985-home at 6f017b9997 and registered: entry "Apps/Files/Home and Go menu". Types, translation check, Files node tests (888 pass, 103 skipped, 0 fail) and canvas package tests pass; 14 state stills looked at in light and dark. Not tried in a live window; full workflow run not started. Not for landing: it includes the Trash view, which is not yet approved.
+- 2027-01-01T03:00Z asked: In Files, should people be able to change things inside Apps and Config, or only look? Apps holds each app's own data, and Config the settings of programs. Deleting something there can break an app or lose what it saved. Home itself never changes, as you said. In Open Preview, press Go, then Home, and open Apps or Config. You can also say there if the names and the Go menu are right. (1: Only look: changes are made in the apps and in Settings; 2: Change them like any other folder)
+- 2027-01-01T03:00Z Iteration 1 of Home and the Go menu is with the owner (kit/t2985-home at 6f017b9997). I looked at Files, Home with the menu open, Columns, Apps and Trash.
+  - The branch holds the Trash view, so it does not land as it is.
+  - Not tried in a live window: double-click, Back and Forward, and the keys.
+  - The question is whether Files may change things inside Apps and Config; I lean to looking only.
+- 2027-01-01T03:40Z OS settled the layout's behavior (T2983): one writable mount, with Home and trash locked by the immutable attribute. A change there is refused as not permitted, no longer as read-only. Files to Trash and back is one rename; between files and apps or config it is a copy.
+  - Files already took both answers in two places. The third, which tells whether a file can be saved, takes it since 469f81f075 on kit/t2985-files. Types pass; a test would need administrator rights, so check it on the installed image.
