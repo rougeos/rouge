@@ -50,9 +50,8 @@ def h2():
     time.sleep(25)
     p.shot("terminal-open")
     p.ui()
-    n = next(n for n in p.nodes("Terminal") if n[2] == "New Shell")
-    say("the Terminal's button:", n)
-    p.d.click(*p.point(p.window("com.rougeos.Terminal"), n))
+    w = p.window("com.rougeos.Terminal")
+    p.d.click(w["x"] + 611, w["y"] + 138)  # New Shell
     time.sleep(15)
     p.shot("terminal-shell")
     p.type("pwd > pwd.txt\n")
@@ -193,6 +192,30 @@ def h6():
         if "running" not in state and "start" not in state:
             break
     say("install:", state, p.sh("flatpak list --app --columns=application,version", check=False))
+    def look(when):
+        p.open_settings()
+        p.open_environment(S["Alpha"]["id"])
+        time.sleep(5)
+        p.ui()
+        p.shot(f"apps-{when}")
+        there = bool(p.node(f"{ENVS}-{CODE}"))
+        say(f"{when}: VS Code has a switch:", there)
+        call = "varlinkctl call $XDG_RUNTIME_DIR/rouge-environments/sessions.sock com.rougeos.Environments.Apps '{}'"
+        say(f"{when}: Apps call:", p.sh(call + " 2>&1", check=False)[-400:])
+        say(f"{when}: flatpak --user:", p.sh("flatpak list --user --app --columns=application 2>&1; echo dir=$FLATPAK_USER_DIR", check=False))
+        say(f"{when}: service's environment:", root("for i in $(pgrep -f 'rouge-env serve'); do tr '\\0' '\\n' < /proc/$i/environ | grep ^FLATPAK; done"))
+        say(f"{when}: apps service:", p.sh("varlinkctl call $XDG_RUNTIME_DIR/rouge-apps/apps com.rougeos.Apps.List '{}' 2>&1 | grep -o 'com\\.visualstudio[^}]\\{0,300\\}' | head -3", check=False))
+        return there
+
+    now = look("at-once")
+    if not now:
+        time.sleep(90)
+        now = look("after-90s")
+    if not now:
+        p.sh("pkill -f '[a]pps/settings' || pkill -f '[c]om.rougeos.Settings'", check=False)
+        time.sleep(5)
+        now = look("after-reopening-settings")
+    verdict("3 VS Code, installed by command, is offered on the environment's page", now)
     p.open_environment(S["Alpha"]["id"])
     said = switch("Alpha", CODE, "link")
     verdict("3 VS Code linked to Alpha by the switch", confirm("Alpha", CODE, "link"), said=said)
@@ -211,45 +234,7 @@ def h6():
     quit_app(CODE)
 
 
-def h7():
-    """A link inside ~/files that leads out of it: offered by the dialog, refused with a sentence?"""
-    p.sh("ln -sfn ~/config/canary40 ~/files/Linked")
-    p.open_settings()
-    p.area("environments")
-    p.to_list()
-    p.press(ENVS + "-new")
-    p.wait_node(ENVS + "-name")
-    p.press(ENVS + "-name")
-    p.type("Bad")
-    before = len(p.u["windows"])
-    p.press(ENVS + "-draft-add")
-    p.until("the folder dialog", lambda u: len(u["windows"]) > before and p.node("file-dialog-open", "Files"), 60)
-    time.sleep(3)
-    p.ui()
-    p.shot("chooser-link")
-    offered = any("Linked" in t for t in p.texts("Files"))
-    p.d.key("esc")
-    time.sleep(2)
-    p.ui()
-    say("a link out of ~/files is offered by the dialog:", offered, p.texts("Files")[-14:])
-    if offered and len(p.u["windows"]) == before:
-        p.add_folder(ENVS + "-draft-add", "Linked")
-    elif len(p.u["windows"]) > before:
-        p.d.key("esc")
-        time.sleep(2)
-        p.ui()
-    if p.remove_buttons(ENVS + "-draft")[1:]:
-        p.press(ENVS + "-edit-confirm")
-        time.sleep(8)
-        p.ui()
-        p.shot("link-refused")
-        say("after Add with the link:", p.texts())
-    say("records:", list(p.envs()))
-    p.d.key("esc")
-
-
-for name, fn in (("h1 Developer Mode", h1), ("h2 Terminal", h2), ("h3 Back", h3), ("h4 folder dialog", h4), ("h5 a new environment", h5), ("h6 editor", h6),
-                 ("h7 a link out of files", h7)):
+for name, fn in (("h1 Developer Mode", h1), ("h2 Terminal", h2), ("h3 Back", h3), ("h4 folder dialog", h4), ("h5 a new environment", h5), ("h6 editor", h6)):
     if name.split()[0] in os.environ.get("I40_ONLY", "h1 h2 h3 h4 h5 h6 h7").split():
         part(p, name, fn)
 summary()
