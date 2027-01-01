@@ -1481,6 +1481,8 @@ impl Dialogs {
             }
             // Drawn at the size it was last told.
             ["fit", name] => {
+                // What was asked of it meanwhile is read first.
+                cx.told();
                 let wn = &mut self.windows.get_mut(*name).unwrap().win;
                 (wn.w, wn.h) = cx.state.size;
                 cx.draw(wn);
