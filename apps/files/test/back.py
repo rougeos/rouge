@@ -1,22 +1,25 @@
 """After a restart Files brings back the window it had (T426): under our compositor, on the shipped
 bundle's own start. The first session opens a folder; the next starts Files with nothing to open, as the
 desktop does at a sign-in, and the window shows that folder again, by the row it had. T1709 repeats
-this with two windows, opened with Mod+N and then taken to different folders.
+this with two windows, opened with Mod+N and then taken to different folders, and first quits Files
+(T3033): by Command-Q and by the desktop's own closes for a quit, each time opened again by a second start.
 
 UNJUDGED without our compositor's binary."""
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
+import time
 
 from check import APP, KIT, MANIFEST, App, rows, check, failures, launch_env
-from kitapp import bar_grab, find
+from kitapp import CLI, NODE, bar_grab, find
 from reading import walk
 from reopen import opened
 
 sys.path[:0] = [str(KIT / "packages/components/test")]
-from command_key import LOGO, N, Person
+from command_key import LOGO, N, Q, Person
 from painter import COMPOSITOR, wait_for
 from restore import Desk
 
@@ -101,6 +104,46 @@ def two_windows(root, desk, app):
     return navigated
 
 
+def quit_and_back(root, desk, app):
+    """Quit leaves no window and every row. Opening Files again brings the same windows back."""
+    first, second = (row[0] for row in opened(root))
+
+    def command_q():
+        desk.asked(cmd="test_key", code=LOGO, state="press")
+        desk.asked(cmd="test_key", code=Q)
+        desk.asked(cmd="test_key", code=LOGO, state="release")
+
+    def by_desktop():
+        # Front first, one at a time, as the dock's Quit has them.
+        for window in [w["id"] for w in desk.mapped()]:
+            desk.asked(cmd="close", id=window, quit=True)
+            wait_for(lambda: window not in [w["id"] for w in desk.mapped()], 5, .02)
+
+    for way, quits in (("command-q", command_q), ("desktop", by_desktop)):
+        was, before = opened(root), places(desk)
+        quits()
+        gone = wait_for(lambda: desk.mapped() == [], 5, .02)
+        time.sleep(.5)  # Time for a wrong deletion to be written.
+        kept = bool(gone) and app.p.poll() is None and opened(root) == was
+        check(f"files-restore.quit-{way}.kept", kept, {"was": was, "rows": opened(root), "places": places(desk)})
+        if not kept:
+            return False
+        subprocess.run([NODE, CLI, "start", "--bundle", str(APP / "dist/app.mjs")], cwd=APP, check=True,
+                       timeout=10, env={**os.environ, **launch_env(root), "XDG_RUNTIME_DIR": desk.rt,
+                                        "WAYLAND_DISPLAY": desk.name})
+
+        def back():
+            return (places(desk) == before and set(app.inspect.call("window")["windows"]) == {first, second}
+                    and contents(app, first, "first", True) and contents(app, second, "Work", True))
+
+        returned = wait_for(back, 10, .05)
+        check(f"files-restore.quit-{way}.back", returned and opened(root) == was,
+              {"was": was, "rows": opened(root), "before": before, "now": places(desk)})
+        if not returned:
+            return False
+    return True
+
+
 def run(root, multiple):
     work = root / "files/Work"
     work.mkdir(parents=True)
@@ -119,7 +162,7 @@ def run(root, multiple):
         app.inspect.idle(5)
         shown = shows(app, desk, "Work", ["first"])
         check(f"{tag}.opened", shown, places(desk))
-        if not shown or (multiple and not two_windows(root, desk, app)):
+        if not shown or (multiple and not (two_windows(root, desk, app) and quit_and_back(root, desk, app))):
             return
         was = opened(root)
         before = places(desk)
@@ -175,6 +218,8 @@ def main():
         else:
             print("UNJUDGED files-restore: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
         return len(failures)
+    # Each app is the one process of its id on the session bus, so that a second start reaches it.
+    os.environ.pop("KIT_NEW_INSTANCE", None)
     (KIT / "build").mkdir(exist_ok=True)
     # Independent sessions. Stopping a desktop just after a restore leaves its crash guard armed.
     for multiple in (False, True):
