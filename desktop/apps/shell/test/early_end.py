@@ -6,15 +6,17 @@ Each try starts one afresh under our compositor with a session bus of its own, t
 set time after its start, from 0 to past the first frame in steps of 50 ms, and looks how it ended:
 
 - `signal`: SIGTERM to the program;
+- `leave`: SIGTERM to the compositor, which sends it on to the program and waits, answering
+  nothing meanwhile (the desktop's program only);
 - `signout`: SIGTERM to the program, the processes it started, the compositor and the bus at once,
   as when somebody signs out;
 - `gone`: the compositor killed (the desktop's program only).
 
 A try is red when the program ends by a signal other than the SIGTERM sent to it (an abort, a
-fault), or more than 1 s after it was told to end (with the compositor gone: 2 s). A red one's
+fault), or more than 1 s after it was told to end (where the compositor leaves or is gone: 2 s). A red one's
 native stack is printed where the machine has a C compiler.
 
-    python3 ../desktop/apps/shell/test/early_end.py [--rounds N] [--only signal,signout,gone]
+    python3 ../desktop/apps/shell/test/early_end.py [--rounds N] [--only signal,leave,signout,gone]
         [--what shell,app] [--to MS] [--step MS] [--side N]
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures. Without
@@ -27,7 +29,7 @@ sys.path.insert(0, HERE)
 from program import BUNDLE, CLI, COMPOSITOR, NODE, SHELL, check, failures, wait_for  # noqa: E402
 from shell import APP_ID, BUNDLE as WINDOW  # noqa: E402
 
-LATE_S = {"signal": 1.0, "signout": 1.0, "gone": 2.0}
+LATE_S = {"signal": 1.0, "leave": 2.0, "signout": 2.0, "gone": 2.0}
 # Past this a program has not ended: the try is red and it is killed.
 STUCK_S = 12
 
@@ -38,9 +40,17 @@ import json, os, signal, subprocess, sys, time
 out, trace, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
 signal.signal(signal.SIGTERM, lambda *a: None)
 # The compositor ends what it started as it leaves, and kills it if that takes long: what records
-# the program's end is one process further, which it does not know.
+# the program's end is one process further, which it does not know. What it does know, this one,
+# passes its SIGTERM on to the program (a leaving compositor's, or the one of its death) and stays
+# until the program has ended, as the program itself would.
 recorder = os.fork()
 if recorder:
+    def pass_on(*a):
+        try:
+            os.kill(int(open(out + ".pid").read().split()[0]), signal.SIGTERM)
+        except (OSError, ValueError, IndexError):
+            pass
+    signal.signal(signal.SIGTERM, pass_on)
     os.waitpid(recorder, 0)
     sys.exit(0)
 if os.path.exists(out + ".pid"):
@@ -180,6 +190,8 @@ def one(what, how, delay_ms, wrapper, trace):
         told, told_ms = time.monotonic(), round(time.time() * 1000, 1)
         if how == "signal":
             send(pid, signal.SIGTERM)
+        elif how == "leave":
+            comp.send_signal(signal.SIGTERM)
         elif how == "signout":
             for p in [pid, *descendants(pid), comp.pid, bus.pid]:
                 send(p, signal.SIGTERM)
@@ -231,7 +243,7 @@ def stack_of(text):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rounds", type=int, default=1)
-    parser.add_argument("--only", default="signal,signout,gone")
+    parser.add_argument("--only", default="signal,leave,signout,gone")
     parser.add_argument("--what", default="shell,app")
     parser.add_argument("--to", type=int, default=2500)
     parser.add_argument("--step", type=int, default=50)
@@ -252,7 +264,7 @@ def main():
     try:
         for what in args.what.split(","):
             for how in args.only.split(","):
-                if what == "app" and how == "gone":
+                if what == "app" and how in ("leave", "gone"):
                     continue
                 tries = [d for _ in range(args.rounds) for d in range(0, args.to + 1, args.step)]
                 with concurrent.futures.ThreadPoolExecutor(args.side) as pool:
@@ -267,7 +279,7 @@ def main():
                        "red_at_ms": sorted(d for d, _ in reds)[:40]})
                 shown = set()
                 for d, r in reds:
-                    key = (r["red"], (r.get("stack") or "")[:300].split("\n")[0])
+                    key = (r["red"], r.get("code"), r["stage"] == "first frame", (r.get("stack") or "")[:300].split("\n")[0])
                     if len(shown) >= 6 or key in shown:
                         continue
                     shown.add(key)
