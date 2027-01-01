@@ -1,0 +1,30 @@
+---
+id: T3082
+title: Dev environments: a terminal in an app that is no longer linked says so
+status: in-progress
+owner: agent-unlinked-terminal
+area: os
+created: 2027-01-01
+updated: 2027-01-01T17:39Z
+parent: T2356
+---
+
+## Goal
+
+An editor was linked to a dev environment and the person ends the link. A new terminal in that editor then shows only the editor's own words, "terminated with exit code: 137" and "failed to launch (exit code: 1)". Nobody can tell from that what happened.
+
+Our sentence, that the app is not linked to a dev environment, is written, but the shell ends in the same moment and the editor takes its terminal away.
+
+Found by Apps with the editor from Flatport on image 41 (run 53169426590). Linked, it works: 14 of 14.
+
+## Done when
+
+- [ ] In an app that is not linked, a new terminal says in one plain sentence that it is not linked and where to link it, and stays until a key is pressed
+- [ ] A terminal that was open when the link ended says that the link ended
+- [ ] A linked app's terminal behaves as before: signals, size, the end of the shell and its exit code, shown by a test
+
+## Log
+
+- 2027-01-01T17:31Z assigned: agent-unlinked-terminal
+- 2027-01-01T17:39Z started
+- 2027-01-01T17:39Z committed on base/unlinked-terminal, not pushed: a refused or ended terminal says so and waits for a key; host tests (14) and the service's cargo tests pass; image rows added, not yet run

@@ -73,6 +73,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [power-modes.md](docs/power-modes.md) | The battery menu's power modes: how a program reads and sets them, which computers have none and how that reads, what each mode writes, and who may change them (T899, T1620). |
 | [bluetooth-service.md](docs/bluetooth-service.md) | The Bluetooth service, proposed: who may call it, how a pairing goes, what it asks of BlueZ and its tests; the interface is in [services/bluetooth](services/bluetooth/com.rougeos.Bluetooth.varlink) (T2252). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
+| [key-kinds.md](docs/key-kinds.md) | Every place where the system signs, checks a signature or agrees on a key, with the kind of key, who chose it, and whether an update can change it (T3084). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
 | [dev-keys.md](docs/dev-keys.md) | The development image's keys: what the owner does, once. |
 | [perf-review/](docs/perf-review/) | The weekly performance reviews, one page each. |
