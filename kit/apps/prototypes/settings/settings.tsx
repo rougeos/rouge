@@ -68,6 +68,8 @@ export interface SettingsProps {
   readonly isAppWindow?: boolean;
   /** Told of each value chosen (a canvas entry that shows the app the setting is for). */
   readonly onValueChange?: (id: string, value: SettingValue) => void;
+  /** Its window's close button (a canvas entry that has it on a desktop). */
+  readonly onClose?: () => void;
   readonly testID?: string;
 }
 
@@ -158,7 +160,7 @@ const PANE_TOP = 54;
 const SIDEBAR_WIDTH = 200, MIN_SIDEBAR_WIDTH = 160, MAX_SIDEBAR_WIDTH = 320;
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, isPageCrossFaded, width = 980, height = 680, isAppWindow, onValueChange, testID = "settings" } = props;
+  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, isPageCrossFaded, width = 980, height = 680, isAppWindow, onValueChange, onClose, testID = "settings" } = props;
   const structure = typeof asked === "string" ? STRUCTURES[asked] : asked;
   const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
@@ -437,7 +439,7 @@ export const Settings: FC<SettingsProps> = props => {
     <ScreenViewContext.Provider value={{ shownId: place.screen, onShow: showScreen }}>
     <AgentViewContext.Provider value={(id) => { setMark(undefined); pages.show({ area: place.area, agent: id }); }}>
     <RowWidthContext.Provider value={rowWidth}>
-    <WindowFrame title={strings.appName} isAppWindow={isAppWindow} width={width} height={height} layout="unified" testID={testID} header={
+    <WindowFrame title={strings.appName} isAppWindow={isAppWindow} onClose={onClose} width={width} height={height} layout="unified" testID={testID} header={
       <WindowHeader title={title} startButtons={<NavigationButtons testID={`${testID}-nav`} />} search={isHome ? undefined : search} testID={`${testID}-header`} />
     }>
       {isHome ? (

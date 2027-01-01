@@ -14,6 +14,8 @@ import { useSystem } from "./useSystem.ts";
 import { AreaTile } from "./areaTile.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { AppSettings } from "./appSettings.tsx";
+import { FilesRow } from "./filesRow.tsx";
+import { useFolderAccess } from "./useFolderAccess.ts";
 import { strings } from "./strings.ts";
 
 //
@@ -49,10 +51,11 @@ const Layout = tiwi(Column)`
 export const AppPage: FC<AppPageProps> = props => {
   const { appId, values, markedId, testID, onChange } = props;
   const app = useSystem().apps.find((a) => a.id === appId)!;
+  const folders = useFolderAccess(appId);
   const ownSettings = SETTINGS.filter((p) => p.setting.app === appId).map((p) => p.setting);
   const own = (id: string) => `${id}@${app.id}`;
   const start: Record<string, SettingValue> = {
-    "app.camera": app.camera === true, "app.microphone": app.microphone === true, "app.files": app.isOfSystem ? "None" : "All Your Files", "app.notifications": app.id !== "music",
+    "app.camera": app.camera === true, "app.microphone": app.microphone === true, "app.notifications": app.notifications ?? app.id !== "music",
     "app.signIn": app.opensAtSignIn === true,
   };
   const merged = new Map(values);
@@ -62,7 +65,8 @@ export const AppPage: FC<AppPageProps> = props => {
     { title: strings.appAccess, items: [
       { id: own("app.camera"), title: "Camera", control: { kind: "switch", value: false } },
       { id: own("app.microphone"), title: strings.appMicrophone, control: { kind: "switch", value: false } },
-      { id: own("app.files"), title: "Your Files", control: { kind: "select", value: "All Your Files", options: ["All Your Files", "Only What You Choose", "None"] } },
+      // Drawn by FilesRow; only an app that asks for files has it.
+      ...(folders.asks == null ? [] : [{ id: own("app.files"), title: strings.yourFiles, control: { kind: "custom" } } as const]),
       { id: own("app.notifications"), title: strings.appNotifications, control: { kind: "switch", value: true } },
     ] },
     { title: strings.appStart, items: [
@@ -83,8 +87,12 @@ export const AppPage: FC<AppPageProps> = props => {
         <AppSettings appId={app.id} appName={app.name} settings={ownSettings} values={values} markedId={markedId} testID={`${testID}-own`} onChange={onChange} />
       ) : null}
       {groups.map((g, gi) => (
-        <Section key={gi} title={g.title} testID={`${testID}-g${gi}`}>
-          {g.items.map((s) => (
+        <Section key={gi} title={g.title} testID={`${testID}-g${gi}`}
+          note={folders.isForNextStart && g.items.some((s) => s.id === own("app.files")) ? strings.folderNextStart(app.name) : undefined}>
+          {g.items.map((s) => s.id === own("app.files") ? (
+            <FilesRow key={s.id} asks={folders.asks!} choice={folders.choice} isAllHeld={folders.isAllHeld} isMarked={markedId === "app.files"}
+              testID={`${testID}-app.files`} onChange={folders.onChoose} />
+          ) : (
             <SettingRow key={s.id} setting={s} values={merged} isMarked={s.id.split("@")[0] === markedId} testID={`${testID}-${s.id.split("@")[0]}`}
               onChange={onChange} onOpenApp={() => {}} />
           ))}

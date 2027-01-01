@@ -5,6 +5,7 @@ import { useEffect, useRef, type FC } from "react";
 import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
+import { isEveryFolder } from "@rouge-kit/system";
 import { tiwi } from "@rouge-kit/style";
 import { AskedList } from "./askedList.tsx";
 import { asker, plain } from "@rouge-kit/open-with/plain-text";
@@ -177,6 +178,9 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const isPackaged = isPackagedBySource === true;
   const publisher = givenPublisher === undefined || isPackagedBySource === true ? undefined : plain(givenPublisher);
   const hasNote = isRunning && allowed.has("files");
+  // Where only some folders are asked for, the note says no more than the row does.
+  const folders = permissions.find(p => p.word === "files")?.folders;
+  const isAllFolders = folders === "not-known" || isEveryFolder(folders);
   const appId = plain(id);
   // (Where the id stands for the name it is not told a second time.)
   const isIdShown = !isId && nameFrom === "app" && givenName !== id;
@@ -200,7 +204,9 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   // The note that a switch brings is announced as the switch is turned on.
   const change = (word: string, isAllowed: boolean) => {
     if (isRunning && word === "files" && isAllowed && inside.current) {
-      native.say(inside.current, t.string`This app can use your files the next time you open it.`);
+      native.say(inside.current, isAllFolders
+        ? t.string`This app can use your files the next time you open it.`
+        : t.string`This app can use those files the next time you open it.`);
     }
     onChange(word, isAllowed);
   };
@@ -225,7 +231,13 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
         {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={change} />
-            {hasNote ? <Note><Tr>{name} can use your files the next time you open it.</Tr></Note> : undefined}
+            {hasNote ? (
+              <Note>
+                {isAllFolders
+                  ? <Tr>{name} can use your files the next time you open it.</Tr>
+                  : <Tr>{name} can use those files the next time you open it.</Tr>}
+              </Note>
+            ) : undefined}
           </Middle>
         ) : <Nothing><Tr>Asks for no permissions</Tr></Nothing>}
         <Actions role="none" $failed={isFailed}>

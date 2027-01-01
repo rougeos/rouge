@@ -2,9 +2,9 @@
 import type { FC } from "react";
 import { Icon, Section, SectionRow, Switch } from "@rouge-kit/components";
 import { activity, bell, camera, folder, mapPin, mic, userRoundCheck, type Icon as IconData } from "@rouge-kit/icons";
-import { t, type Msg } from "@rouge-kit/intl";
+import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import type { AskedPermission } from "@rouge-kit/system";
+import { folderAccessWords, type AskedPermission } from "@rouge-kit/system";
 import { quoted } from "@rouge-kit/open-with/plain-text";
 import { DRAWN_WORDS } from "./questionFlow.ts";
 
@@ -39,8 +39,13 @@ const Glyph = tiwi.view`
 
 export const AskedList: FC<AskedListProps> = props => {
   const { permissions, allowed, onChange } = props;
-  const words: Readonly<Record<string, Msg>> = {
-    files: t`See and change files in your folders`,
+  // The folders' list is joined as this language joins one.
+  useLocale();
+  const folders = permissions.find(p => p.word === "files")?.folders;
+  // Folders that are not known are said as all of them: never less than a yes may give.
+  const { sentence, names } = folderAccessWords(folders === "not-known" ? undefined : folders);
+  const words: Readonly<Record<string, Text>> = {
+    files: names === undefined ? sentence : `${sentence}\n${names}`,
     camera: t`Record video with the camera`,
     microphone: t`Record sound with the microphone`,
     reauthentication: t`Ask you to confirm it’s you`,

@@ -55,6 +55,8 @@ export interface InstalledApp {
   readonly camera?: boolean;
   readonly microphone?: boolean;
   readonly opensAtSignIn?: boolean;
+  /** As answered; left out, the sample's own. */
+  readonly notifications?: boolean;
   /** Part of the system: it cannot be uninstalled, and sees none of the person's files by itself. */
   readonly isOfSystem?: boolean;
   readonly batteryShare?: number;

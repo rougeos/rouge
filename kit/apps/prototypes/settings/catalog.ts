@@ -394,7 +394,7 @@ export const THINGS: readonly Thing[] = [
         { id: "apps.list", title: "Installed Apps", control: custom, also: ["uninstall", "remove app", "delete app", "app size", "installed"] },
         { id: "terminal.textSize", title: "Text Size", control: select("11 pt", ["10 pt", "11 pt", "12 pt", "13 pt", "14 pt"]), isDeeper: true, app: "terminal", also: ["terminal text size", "terminal font size", "bigger text", "smaller text", "font size"] },
         { id: "app.camera", title: "Camera", control: off(), isDeeper: true, also: ["allow camera"] },
-        { id: "app.files", title: "Your Files", control: select("All Your Files", ["All Your Files", "Only What You Choose", "None"]), isDeeper: true, also: ["folder access", "allow folder", "file permission"] },
+        { id: "app.files", title: "Your Files", control: select("All Folders", ["All Folders", "Off"]), isDeeper: true, also: ["folder access", "allow folder", "file permission"] },
         { id: "app.uninstall", title: "Uninstall", control: button("Uninstall…", true), isDeeper: true, also: ["uninstall app", "remove app"] },
       ] },
     ],

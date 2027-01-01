@@ -7,6 +7,7 @@ import { approvedIconFakes, approvedIconFile } from "@rouge-kit/components/canva
 import { Fakes, fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { QuestionCard } from "./questionCard.tsx";
+import type { AskedFolder } from "@rouge-kit/system";
 import type { QuestionView } from "./questionFlow.ts";
 import { useQuestionIcon } from "./useQuestionIcon.ts";
 
@@ -15,6 +16,14 @@ import { useQuestionIcon } from "./useQuestionIcon.ts";
 //
 
 type Behind = "bright" | "dark";
+
+interface FolderCase {
+  readonly title: string;
+  readonly folders?: readonly AskedFolder[];
+  readonly reason?: string;
+  readonly isUpdate?: boolean;
+  readonly isRunning?: boolean;
+}
 
 //
 // Constants.
@@ -53,11 +62,50 @@ const VIEW: QuestionView = {
   drawing: 0,
 };
 
+const write = (...names: string[]): AskedFolder[] => names.map(name => ({ name, level: "write" }));
+const read = (...names: string[]): AskedFolder[] => names.map(name => ({ name, level: "read" }));
+
+const FOLDER_CASES: readonly FolderCase[] = [
+  { title: "All folders, as today" },
+  { title: "One folder", folders: write("xdg-download") },
+  { title: "Two folders", folders: write("xdg-documents", "xdg-download") },
+  { title: "Three folders", folders: write("xdg-documents", "xdg-download", "~/files/Projects") },
+  { title: "Five folders", folders: write("xdg-documents", "xdg-download", "~/files/Projects", "xdg-pictures", "xdg-music") },
+  { title: "One, only seen", folders: read("xdg-download") },
+  { title: "Five, only seen", folders: read("xdg-documents", "xdg-download", "xdg-pictures", "xdg-videos", "xdg-desktop") },
+  { title: "All, only seen", folders: read("files") },
+  { title: "Some only seen", folders: [...read("xdg-documents"), ...write("xdg-download")] },
+  { title: "Many, some only seen", folders: [...read("xdg-documents"), ...write("xdg-download"), ...read("xdg-pictures", "xdg-videos"), ...write("xdg-music")] },
+  { title: "One changed, the rest seen", folders: [...write("xdg-download"), ...read("files")] },
+  { title: "A folder inside another", folders: write("xdg-documents/Zoom") },
+  { title: "Inside one that is only seen", folders: [...read("xdg-documents"), ...write("xdg-documents/Zoom")] },
+  { title: "A folder of the app’s naming", folders: write("~/files/Games") },
+  { title: "A very long name", folders: write("xdg-documents/Everything this application has ever exported for you") },
+  { title: "Another script", folders: write("xdg-documents/مستنداتي الخاصة", "xdg-pictures/家族の写真") },
+  { title: "A name that imitates our words", folders: write("xdg-download/x” in Documents. Only see files in “y") },
+  { title: "With the app’s reason", folders: write("xdg-pictures"), reason: "To save the albums you export" },
+  { title: "Running app", folders: write("xdg-download"), isRunning: true },
+  { title: "A new version asks for more", folders: write("xdg-documents"), isUpdate: true },
+];
+
+const viewOf = (c: FolderCase): QuestionView => ({
+  ...VIEW,
+  question: {
+    ...VIEW.question,
+    kind: c.isUpdate ? "update" : "first",
+    isRunning: c.isRunning === true,
+    permissions: c.isUpdate
+      ? [{ word: "files", isOn: true, folders: c.folders }]
+      : [{ word: "files", isOn: true, folders: c.folders, reason: c.reason }, { word: "camera", isOn: true }, { word: "notifications", isOn: true }],
+  },
+});
+
 //
 // Props.
 //
 
 interface DeskProps {
+  readonly view: QuestionView;
   readonly behind: Behind;
 }
 
@@ -93,6 +141,22 @@ const Screen = tiwi(Column)`
   }}
 `;
 
+const Sheet = tiwi(Row)`
+  flex-wrap
+  items-start
+  gap-6
+  w-[1650px]
+`;
+
+const Case = tiwi(Column)`
+  gap-2
+`;
+
+const Caption = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
 const Controls = tiwi(Row)`
   flex-wrap
   items-center
@@ -104,9 +168,9 @@ const Controls = tiwi(Row)`
 //
 
 const Desk: FC<DeskProps> = props => {
-  const { behind } = props;
+  const { view, behind } = props;
   const [isAsking, setIsAsking] = useState(true);
-  const [allowed, setAllowed] = useState<ReadonlySet<string>>(VIEW.allowed);
+  const [allowed, setAllowed] = useState<ReadonlySet<string>>(view.allowed);
   const change = (word: string, isAllowed: boolean) => setAllowed(now => new Set(isAllowed ? [...now, word] : [...now].filter(w => w !== word)));
   const end = () => setIsAsking(false);
 
@@ -114,7 +178,7 @@ const Desk: FC<DeskProps> = props => {
     <Screen role="none" $bright={behind === "bright"} $dark={behind === "dark"}>
       <Fakes fakes={[...approvedIconFakes(), fake(useQuestionIcon, () => ({ icon: approvedIconFile("Photos") }))]}>
         {isAsking
-          ? <QuestionCard view={{ ...VIEW, allowed }} onChange={change} onAnswer={end} onRefuse={end} onClose={end} onMove={() => {}} />
+          ? <QuestionCard view={{ ...view, allowed }} onChange={change} onAnswer={end} onRefuse={end} onClose={end} onMove={() => {}} />
           : <Button onPress={() => setIsAsking(true)}>Ask Again</Button>}
       </Fakes>
     </Screen>
@@ -130,7 +194,7 @@ export const FirstDialog = entry("App’s first dialog", () => {
   return (
     <Preview>
       <Page>
-        <Desk behind={k.behind} />
+        <Desk view={VIEW} behind={k.behind} />
         <Controls role="none">
           <SegmentedControl label="Behind" size="small" options={BEHIND_CHOICES} value={k.behind} onChange={v => setKnobs({ behind: v })} />
         </Controls>
@@ -138,3 +202,34 @@ export const FirstDialog = entry("App’s first dialog", () => {
     </Preview>
   );
 }, { group: "Desktop/Questions", size: "content" });
+
+export const FolderDialog = entry("App’s first dialog: folders", () => {
+  const titles = FOLDER_CASES.map(c => c.title);
+  const k = useKnobs({ asks: knob(titles[1]!, titles), behind: knob<Behind>("bright", ["bright", "dark"]) });
+  const shown = FOLDER_CASES.find(c => c.title === k.asks) ?? FOLDER_CASES[0]!;
+  return (
+    <Preview>
+      <Page>
+        <Desk key={shown.title} view={viewOf(shown)} behind={k.behind} />
+        <Controls role="none">
+          <SegmentedControl label="Behind" size="small" options={BEHIND_CHOICES} value={k.behind} onChange={v => setKnobs({ behind: v })} />
+        </Controls>
+      </Page>
+    </Preview>
+  );
+}, { group: "Desktop/Questions", size: "content" });
+
+export const FolderCases = entry("App’s first dialog: every folder case", () => (
+  <Preview>
+    <Fakes fakes={[...approvedIconFakes(), fake(useQuestionIcon, () => ({ icon: approvedIconFile("Photos") }))]}>
+      <Sheet role="none">
+        {FOLDER_CASES.map(c => (
+          <Case key={c.title} role="none">
+            <Caption>{c.title}</Caption>
+            <QuestionCard view={viewOf(c)} onChange={() => {}} onAnswer={() => {}} onRefuse={() => {}} onClose={() => {}} onMove={() => {}} />
+          </Case>
+        ))}
+      </Sheet>
+    </Fakes>
+  </Preview>
+), { group: "Desktop/Questions", size: [1650, 2350] });
