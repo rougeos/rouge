@@ -7,11 +7,11 @@ import { tiwi } from "@rouge-kit/style";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
 import { FilesColumn } from "./filesColumn.tsx";
-import { FilesMenu, type TrashActions } from "./filesMenu.tsx";
-import { FilesNeighbor } from "./filesNeighbor.tsx";
+import type { TrashActions } from "./filesMenu.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { NavigationController } from "./useNavigation.ts";
+import type { OpenFolder } from "./useOpenRow.ts";
 import { useVisiblePictures } from "./useVisiblePictures.ts";
 
 //
@@ -38,12 +38,15 @@ export interface FilesColumnsProps {
   readonly sort: TableSort;
   readonly edit: ItemEdit | undefined;
   readonly isBusy?: boolean;
+  readonly hasFileOpening: boolean;
   readonly emptyContent: ReactNode;
   readonly activePaneRef: RefObject<HostNode | null>;
   readonly trash?: TrashActions;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
-  readonly onOpen: (name: string) => void;
+  readonly canOpen: (keys: readonly string[]) => boolean;
+  readonly onOpen: (keys: readonly string[]) => void;
+  readonly onOpenIn: (keys: readonly string[], folder: OpenFolder) => void;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
   readonly onRenameSelection: (() => void) | undefined;
   readonly onVisit: NavigationController["go"];
@@ -103,8 +106,9 @@ const Name = tiwi.text`
 
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, reveal, entry, sort, edit, isBusy, emptyContent,
-    activePaneRef, trash, testID, onSelect, onOpen, onRename, onRenameSelection, onVisit,
+    path, contentKey, title, snapshot, rows, byName, selected, reveal, entry, sort, edit, isBusy,
+    emptyContent, hasFileOpening,
+    activePaneRef, trash, testID, onSelect, canOpen, onOpen, onOpenIn, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
   const strip = useRef<HostNode>(null);
@@ -112,7 +116,13 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const visible = width ? Math.ceil(width / PANE_WIDTH) : 6;
   const [first, setFirst] = useState<number>();
   const last = useRef<HostNode>(null);
-  const [focus, setFocus] = useState<string>();
+  // The panes' room after a press took those to the right away: the strip stays under the pointer
+  // until the next navigation.
+  const [room, setRoom] = useState<{ from: string; path: string; panes: number }>();
+  if (room && room.path !== path && room.from !== path) {
+    setRoom(undefined);
+  }
+  const isByKey = useRef(false);
   const [focusedPane, setFocusedPane] = useState<string>();
   // A delayed arrow must not reach a new pane mounted at the same path.
   const neighbors = new Map<string, () => void>();
@@ -138,9 +148,11 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
     onRowsInView(file ? [file.name] : []);
   }, [file, onRowsInView]);
 
+  const panes = paths.length + (entry && !folder ? 1 : 0);
   const visit: NavigationController["go"] = (target, keys) => {
     if (!isBusy) {
-      setFocus(target);
+      // An arrow moves the strip as it always has: it must bring the column it goes to into view.
+      setRoom(isByKey.current ? undefined : { from: path, path: target, panes });
       onVisit(target, keys);
     }
   };
@@ -155,32 +167,40 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
         void native.focusFirst(activePaneRef.current);
       }
     } else if (index > parts.length && folder) {
-      setFocus(target);
-      onOpen(folder);
+      onOpen([folder]);
     } else {
+      isByKey.current = true;
       neighbors.get(target)?.();
+      isByKey.current = false;
     }
   };
-  useCommandHandler(Open, () => move(parts.length + 1), { isEnabled: canAct && !!folder });
+  // A folder shows its pane on selection, and Open moves into it. Files go to their apps.
+  const openRows = (keys: readonly string[]) => {
+    if (keys.length === 1 && keys[0] === folder) {
+      move(parts.length + 1);
+    } else {
+      onOpen(keys);
+    }
+  };
+  useCommandHandler(Open, () => openRows(selected), { isEnabled: canAct && canOpen(selected) });
   useCommandHandler(SelectAll, () => onSelect(rows.map(row => row.name)), { isEnabled: canAct && rows.length > 0 });
 
-  // A selection reveals the next pane without taking focus. Only an
-  // accepted visit moves it, once, even when the listing arrives later.
+  // A selection reveals the next pane without taking focus.
   useLayoutEffect(() => {
     const pane = last.current ?? activePaneRef.current;
     if (pane) {
       native.reveal(pane);
     }
-  }, [path, contentKey, entry?.name, entry?.kind, width]);
+  }, [path, contentKey, entry?.name, entry?.kind, width, activePaneRef]);
+  // Only a visit moves the keyboard: to the column of the folder it came to.
+  const focused = useRef(path);
   useLayoutEffect(() => {
-    if (focus === undefined) {
-      return;
-    }
-    if (focus === path && activePaneRef.current) {
+    if (focused.current !== path && activePaneRef.current) {
+      focused.current = path;
       void native.focusFirst(activePaneRef.current);
     }
-    setFocus(undefined);
-  }, [focus, path]);
+  }, [path, activePaneRef]);
+  const kept = room?.path === path && room.panes > panes ? room.panes * PANE_WIDTH : 0;
 
   return (
     <Strip
@@ -189,7 +209,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       testID={testID}
       onScroll={parts.length > visible ? ({ x }) => setFirst(Math.floor(x / PANE_WIDTH)) : undefined}
     >
-      <Trail role="none">
+      <Trail role="none" testID={`${testID}-trail`} style={kept ? { w: kept } : undefined}>
         {paths.map((place, index) => {
           // A deep path must not open every ancestor before its current
           // folder. Keep the end and a spare pane beside the scrolled area.
@@ -211,45 +231,33 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                 }
               }}
             >
-              {place === path ? (
-                <FilesMenu
-                  byName={byName}
-                  trash={trash}
-                  hasListFocus={focusedPane === path}
-                  testID={`${testID}-${index}-context`}
-                  onRename={onRename}
-                  onRenameSelection={onRenameSelection}
-                >
-                  <FilesColumn
-                    contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
-                    title={title}
-                    rows={rows}
-                    selected={selected}
-                    reveal={reveal}
-                    edit={edit}
-                    shouldAutoFocus
-                    emptyContent={emptyContent}
-                    testID={`${testID}-${index}`}
-                    onSelect={isBusy ? undefined : onSelect}
-                  />
-                </FilesMenu>
-              ) : (
-                <FilesNeighbor
-                  ref={enter => {
-                    if (enter) {
-                      neighbors.set(place, enter);
-                    } else {
-                      neighbors.delete(place);
+              <FilesColumn
+                ref={enter => {
+                  if (enter) {
+                    neighbors.set(place, enter);
+                  } else {
+                    neighbors.delete(place);
+                  }
+                }}
+                path={place}
+                parent={index > parts.length ? { path, snapshot } : undefined}
+                child={parts[index]}
+                current={place !== path ? undefined : {
+                  contentKey: contentKey ?? path, title, rows, byName, selected, reveal, edit, emptyContent, trash,
+                  hasListFocus: focusedPane === path, canOpen, onRename, onRenameSelection,
+                  onOpen: keys => {
+                    if (canAct) {
+                      openRows(keys);
                     }
-                  }}
-                  path={place}
-                  parent={index > parts.length ? { path, snapshot } : undefined}
-                  child={parts[index]}
-                  sort={sort}
-                  testID={`${testID}-${index}`}
-                  onVisit={visit}
-                />
-              )}
+                  },
+                  onSelect: isBusy ? undefined : onSelect,
+                }}
+                sort={sort}
+                hasFileOpening={hasFileOpening}
+                testID={`${testID}-${index}`}
+                onVisit={visit}
+                onOpenIn={onOpenIn}
+              />
             </Pane>
           );
         })}

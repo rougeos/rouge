@@ -4,7 +4,9 @@
 //
 // The rules, each with its test in test/registry.test.mjs:
 // - A scope is active when neither it nor a scope above it is disabled. While a modal scope is
-//   active, only handlers inside the latest modal scope are reachable.
+//   active, only handlers inside the latest modal scope are reachable, from outside and from a
+//   control alike. Quit, Hide, Minimize and Zoom are not the window's, and pass it; Close Window's
+//   platform action does not.
 // - A focus scope (a panel) is in play from outside only while it is the current one of its
 //   group: the focus scopes whose nearest enclosing focus scope (or the window) is the same. The
 //   current one is the one the focus is in, or was last in; none before the focus enters one.
@@ -36,7 +38,7 @@ import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } fro
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import { inOrder, itemAt, itemNamer, ROLE_COMMANDS, submenu, type MenuBarMenu, type MenuItem, type PublishedMenuItem, type ResolvedMenuItem } from "./menu.ts";
 import { defineShortcuts, type Keymap } from "./shortcuts.ts";
-import { Back, CloseWindow, Copy, Cut, Forward, Paste, Quit, Redo, SelectAll, STANDARD_SHORTCUTS, Undo } from "./standard.ts";
+import { Back, CloseWindow, Copy, Cut, Forward, Hide, Minimize, Paste, Quit, Redo, SelectAll, STANDARD_SHORTCUTS, Undo, Zoom } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform, type Modifier } from "./notation.ts";
 import { matches, keysOf } from "./stroke.ts";
 
@@ -110,6 +112,9 @@ interface Resolution {
 
 /** Command-Q, where the table names no Quit. */
 const QUIT_KEYMAP = defineShortcuts([Quit], { "app.quit": STANDARD_SHORTCUTS["app.quit"] });
+
+/** What is the app's or the window manager's and not what the window shows: a modal scope leaves these. */
+const PASSES_MODAL: ReadonlySet<string> = new Set([Quit.id, Hide.id, Minimize.id, Zoom.id]);
 
 /** How many recent errors the registry keeps for the inspect interface. */
 const KEPT_ERRORS = 20;
@@ -281,7 +286,8 @@ export class CommandRegistry {
 
   /** The platform's own action for a command nothing in the app handles. */
   private standIn(id: string): Handler | undefined {
-    const run = id === Quit.id ? this.actions?.quit : id === CloseWindow.id ? this.actions?.close : undefined;
+    // A window with a dialog open is not closed from under it.
+    const run = id === Quit.id ? this.actions?.quit : id === CloseWindow.id && !this.topModal() ? this.actions?.close : undefined;
     if (!run || this.handlers.get(id)?.size) {
       return undefined;
     }
@@ -416,7 +422,12 @@ export class CommandRegistry {
     return top;
   }
 
-  private isReachable(s: CommandScopeNode, top = this.topModal()): boolean {
+  /** The modal scope that holds the command `id` back, if any. */
+  private modalFor(id: string): CommandScopeNode | undefined {
+    return PASSES_MODAL.has(id) ? undefined : this.topModal();
+  }
+
+  private isReachable(s: CommandScopeNode, top: CommandScopeNode | undefined): boolean {
     return this.isActive(s) && (!top || s.isWithin(top));
   }
 
@@ -437,12 +448,12 @@ export class CommandRegistry {
   }
 
   /** Whether a scope's handlers count from outside (a key, the menu bar): reachable, and every
-   *  focus scope from it up is the current one of its group. */
-  private isInPlay(s: CommandScopeNode, top = this.topModal()): boolean {
+   *  focus scope from it up to the modal scope, or the window, is the current one of its group. */
+  private isInPlay(s: CommandScopeNode, top: CommandScopeNode | undefined): boolean {
     if (!this.isReachable(s, top)) {
       return false;
     }
-    for (let n: CommandScopeNode | undefined = s; n; n = n.parent) {
+    for (let n: CommandScopeNode | undefined = s; n && n !== top; n = n.parent) {
       if (n.isFocusScope && !this.isCurrent(n)) {
         return false;
       }
@@ -460,7 +471,7 @@ export class CommandRegistry {
 
   /** The enabled handler in the deepest scope in play; two at that depth are a conflict. */
   private resolveHandlers(id: string): Resolution {
-    const top = this.topModal();
+    const top = this.modalFor(id);
     const reachable = [...(this.handlers.get(id) ?? [])].filter((h) => this.isInPlay(h.scope, top));
     const enabled = reachable.filter((h) => h.state.isEnabled);
     if (!enabled.length) {
@@ -472,17 +483,19 @@ export class CommandRegistry {
     return at.length > 1 ? { handler: undefined, conflict: at, isClaimed: true } : { handler: at[0], conflict: undefined, isClaimed: true };
   }
 
-  /** From a control in `from`: up from its scope to the first scope with an enabled handler;
-   *  two in that scope are a conflict. A menu comes to the text field with the focus before it comes
-   *  to the window's own scope. */
+  /** From a control in `from`: up from its scope to the first scope with an enabled handler, no
+   *  further than a modal scope; two in that scope are a conflict. A menu comes to the text field with
+   *  the focus before it comes to the window's own scope, or the modal one. */
   private resolveFrom(from: CommandScopeNode, id: string, isMenu: boolean): Resolution {
     const all = [...(this.handlers.get(id) ?? [])];
-    if (!this.isReachable(from)) {
+    const top = this.modalFor(id);
+    if (!this.isReachable(from, top)) {
       return { handler: undefined, conflict: undefined, isClaimed: all.some((h) => from.isWithin(h.scope)) };
     }
     let isClaimed = false;
-    for (let s: CommandScopeNode | undefined = from; s; s = s.parent) {
-      const field = isMenu && s === this.root ? this.inField(id) : undefined;
+    const last = top ?? this.root;
+    for (let s: CommandScopeNode | undefined = from; s; s = s === last ? undefined : s.parent) {
+      const field = isMenu && s === last ? this.inField(id) : undefined;
       if (field) {
         return field;
       }
@@ -518,7 +531,7 @@ export class CommandRegistry {
   }
 
   private claimingHandler(id: string, from: CommandScopeNode | undefined): Handler | undefined {
-    const top = this.topModal();
+    const top = this.modalFor(id);
     return [...(this.handlers.get(id) ?? [])].find((h) => (from ? this.isReachable(h.scope, top) && from.isWithin(h.scope) : this.isInPlay(h.scope, top)));
   }
 
@@ -531,7 +544,6 @@ export class CommandRegistry {
   }
 
   private conflictSets(): { readonly id: string; readonly hs: readonly Handler[]; readonly from: CommandScopeNode | undefined; readonly key: string }[] {
-    const top = this.topModal();
     const out: { id: string; hs: readonly Handler[]; from: CommandScopeNode | undefined; key: string }[] = [];
     const keyOf = (id: string, hs: readonly Handler[]) => `${id}:${hs.map((h) => h.serial).sort((a, b) => a - b).join(",")}`;
     for (const [id, set] of this.handlers) {
@@ -542,6 +554,7 @@ export class CommandRegistry {
       if (outside) {
         out.push({ id, hs: outside, from: undefined, key: keyOf(id, outside) });
       }
+      const top = this.modalFor(id);
       const byScope = new Map<CommandScopeNode, Handler[]>();
       for (const h of set) {
         if (h.state.isEnabled && this.isReachable(h.scope, top)) {

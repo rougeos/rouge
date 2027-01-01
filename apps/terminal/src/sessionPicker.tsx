@@ -18,6 +18,8 @@ interface SessionPickerProps {
   readonly canCreate: boolean;
   readonly hasError: boolean;
   readonly hasSessions: boolean;
+  /** Left out where the system does not say. */
+  readonly isDeveloperModeOn?: boolean;
   readonly onRefresh: () => void;
   readonly onStart: (environment: string) => void;
 }
@@ -59,7 +61,8 @@ const Title = tiwi.text`
 //
 
 export const SessionPicker: FC<SessionPickerProps> = props => {
-  const { environments, download, isBusy, canCreate, hasError, hasSessions, onRefresh, onStart } = props;
+  const { environments, download, isBusy, canCreate, hasError, hasSessions, isDeveloperModeOn, onRefresh, onStart } =
+    props;
   const downloading = download?.state === "fetching" ? environments.find(item => item.id === download.environment) : undefined;
   const path = downloading?.folders?.[0]?.split("/").findLast(part => part);
   const folder = path && isolated(path);
@@ -80,7 +83,8 @@ export const SessionPicker: FC<SessionPickerProps> = props => {
             <SectionRow label={t`Choose a running session from the menu in the toolbar.`} isStatus />
           ) : !hasError && !environments.length ? (
             <SectionRow label={t`No development environments found.`}
-              detail={t`You need an administrator account. In Settings → Account, check that Developer Mode is on for your account.`}
+              detail={isDeveloperModeOn ? t`Add one in Settings → Environments.`
+                : t`You need an administrator account. In Settings → Account, check that Developer Mode is on for your account.`}
               isStatus testID="terminal-empty" />
           ) : undefined}
           {environments.map(environment => {

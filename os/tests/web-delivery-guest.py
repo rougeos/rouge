@@ -146,11 +146,15 @@ def framework_checks(u):
     at = found.group(0) if found else "/nowhere"
 
     def passes(test, engine, settings=""):
-        rc, out = u(f"timeout 200 flatpak run --user --env=KIT_WEB_ENGINE={engine} --env=KIT_WEB_ENGINE_ERRORS=1 {settings} "
-                    f"--command=/app/bin/walls {APP} {test} --exact --ignored --test-threads=1 --nocapture 2>&1",
+        # The engine's log apart from the program's own words: in one stream, a
+        # line of the log once stood in the middle of "test result: ok. 1 passed".
+        mark = "=== the engine's log"
+        rc, out = u(f"log=$(mktemp); timeout 200 flatpak run --user --env=KIT_WEB_ENGINE={engine} --env=KIT_WEB_ENGINE_ERRORS=1 {settings} "
+                    f"--command=/app/bin/walls {APP} {test} --exact --ignored --test-threads=1 --nocapture 2>\"$log\"; rc=$?; "
+                    f"echo; echo {shlex.quote(mark)}; tail -n 30 \"$log\"; rm -f \"$log\"; exit $rc",
                     timeout=240)
-        note(f"{test} {settings} (rc {rc})", "\n".join(out.splitlines()[-30:]))
-        return rc == 0 and "test result: ok. 1 passed" in out
+        note(f"{test} {settings} (rc {rc})", out)
+        return rc == 0 and "test result: ok. 1 passed" in out.partition(mark)[0]
 
     checks["the framework's check: a page's process is shut in"] = passes("a_pages_process_is_shut_in", launcher)
     checks["and no switch of the app's environment opens it"] = passes(
