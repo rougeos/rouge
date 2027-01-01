@@ -71,6 +71,9 @@ function cutOff(progress: SavedTransfer["progress"]): TransferResult {
   };
 }
 
+// With more rows than this, changes are no longer read one by one.
+const MANY_ROWS = 300;
+
 // The queue owns the jobs and the meter. Share one reading until the next
 // change, even when several windows render at different points in a turn.
 function readings(queue: TransferQueue) {
@@ -136,9 +139,27 @@ function readings(queue: TransferQueue) {
       timer = undefined;
     }
   };
+  // Reading costs more with every row. While it is slow, changes are read together, so that the
+  // reading stays a small share of the time however many files there are.
+  let cost = 0;
+  let readAt = 0;
+  let later: ReturnType<typeof setTimeout> | undefined;
   const refresh = (clockOnly = false) => {
-    if (!views.size) return;
+    if (!views.size || later !== undefined) return;
+    const wait = (current ? current.transfers.length + (current.evidence?.length ?? 0) : 0) > MANY_ROWS
+      ? readAt + Math.min(Math.max(cost * 10, 50), 2000) - performance.now() : 0;
+    if (wait > 0) {
+      later = setTimeout(() => {
+        later = undefined;
+        readAt = -Infinity;
+        refresh();
+      }, wait);
+      return;
+    }
+    const began = performance.now();
     const next = read();
+    readAt = performance.now();
+    cost = readAt - began;
     if (next === current) {
       schedule();
       return;
@@ -173,6 +194,8 @@ function readings(queue: TransferQueue) {
         stop?.();
         stop = undefined;
         current = undefined;
+        clearTimeout(later);
+        later = undefined;
       }
       schedule();
     };

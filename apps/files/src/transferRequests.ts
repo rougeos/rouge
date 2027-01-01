@@ -7,6 +7,11 @@ import { isBusy, writeFilesDb } from "./writeFilesDb.ts";
 
 const TABLES = ["transfer_requests"];
 const READ = "SELECT session, state, request, progress, result FROM transfer_requests ORDER BY rowid";
+// What a follower of the list watches: a number that moves with every write, by this connection or
+// another. Watching the list itself would read every row again at each file's step (T3072).
+const CHANGES = "SELECT total_changes() AS own, data_version AS other FROM pragma_data_version";
+
+const KEPT_ROWS = 1000;
 
 // A busy database prevented even trying the claim UPDATE.
 export class ClaimBlocked extends Error {}
@@ -42,8 +47,11 @@ export class TransferRequests {
   private readonly session = randomUUID();
   private readonly batches = new WeakMap<TransferAttempt, string>();
   private readonly handingOff = new Set<() => boolean>();
+  // What was made of each row last time, by its request's text.
+  private made = new Map<string, { readonly row: Row; readonly saved: SavedTransfer }>();
   private rows: readonly Row[] = [];
   private saved: readonly SavedTransfer[] = [];
+  private isPruned = false;
 
   constructor(db: LiveDb) {
     this.db = db;
@@ -54,19 +62,30 @@ export class TransferRequests {
   read(): readonly SavedTransfer[] {
     const rows: Row[] = this.db.current(this.db.entry(READ, [], TABLES));
     if (rows !== this.rows) {
-      // LiveDb reuses unchanged rows in place. Retain only the latest
-      // list here, so a dismissed request can be collected.
-      this.saved = Object.freeze(rows.map((row, index) => {
-        const previous = this.rows[index];
-        if (previous === row) return this.saved[index];
-        const request = row.request === previous?.request ? this.saved[index].request
-          : Object.freeze(JSON.parse(row.request) as TransferAttempt);
+      // Retain only the latest list here, so a dismissed request can be collected. A row that says
+      // what it said is the same object as before.
+      const made = new Map<string, { readonly row: Row; readonly saved: SavedTransfer }>();
+      const saved = rows.map(row => {
+        const previous = this.made.get(row.request);
+        if (previous && previous.row.state === row.state && previous.row.progress === row.progress
+          && previous.row.result === row.result && previous.row.session === row.session) {
+          made.set(row.request, previous);
+          return previous.saved;
+        }
+        const request = previous?.saved.request ?? Object.freeze(JSON.parse(row.request) as TransferAttempt);
         const progress = row.progress ? Object.freeze(JSON.parse(row.progress) as Progress) : undefined;
         const result = row.result ? Object.freeze(JSON.parse(row.result) as TransferResult) : undefined;
         if (result?.kind === "exists" && result.sizes) Object.freeze(result.sizes);
-        return Object.freeze({ request, isCurrentSession: row.session === this.session,
+        const item = Object.freeze({ request, isCurrentSession: row.session === this.session,
           state: row.state, progress, result });
-      }));
+        made.set(row.request, { row, saved: item });
+        return item;
+      });
+      // The same list of the same rows stays the same object.
+      if (saved.length !== this.saved.length || saved.some((item, index) => item !== this.saved[index])) {
+        this.saved = Object.freeze(saved);
+      }
+      this.made = made;
       this.rows = rows;
     }
     return this.saved;
@@ -82,7 +101,7 @@ export class TransferRequests {
   }
 
   subscribe(notify: () => void) {
-    return this.db.subscribe(this.db.entry(READ, [], TABLES), notify);
+    return this.db.subscribe(this.db.entry(CHANGES, [], TABLES), notify);
   }
 
   // A nested transaction can return after just a savepoint. A one-shot
@@ -105,6 +124,7 @@ export class TransferRequests {
     this.handingOff.add(committed);
     try {
       writeFilesDb(this.db, () => {
+        this.prune();
         for (const { request, result } of items) {
           const values = [batch, JSON.stringify(request), result ? "answered" : "pending",
             result ? JSON.stringify(result) : null, request.id, this.session];
@@ -123,6 +143,18 @@ export class TransferRequests {
         this.handingOff.delete(committed);
       });
     }
+  }
+
+  // What an earlier run finished has nothing left to say, and a list that only grows is read whole
+  // at every change. Once it has grown long, with a run's first write of a transfer.
+  private prune() {
+    if (this.isPruned) { return; }
+    this.isPruned = true;
+    const saved = this.db.get<{ count: number }>("SELECT count(*) AS count FROM transfer_requests");
+    if ((saved?.count ?? 0) <= KEPT_ROWS) { return; }
+    this.db.run(`DELETE FROM transfer_requests WHERE session != ? AND state = 'answered'
+      AND json_extract(result, '$.isFolderUnverified') IS NULL AND (json_extract(result, '$.kind') = 'copied'
+        OR json_extract(result, '$.destinationStatus') = 'confirmed')`, [this.session], TABLES);
   }
 
   claim(request: TransferAttempt) {
