@@ -96,6 +96,23 @@ impl Watch {
         Ok(())
     }
 
+    /// Watches one more folder.
+    pub fn also(&self, folder: &Path, what: u32) -> Res<()> {
+        let path = CString::new(folder.as_os_str().as_bytes()).expect("a path");
+        // SAFETY: as in `add`.
+        let added = unsafe { libc::inotify_add_watch(self.events.as_raw_fd(), path.as_ptr(), what) };
+        if added < 0 {
+            return Err(format!("{}: {}", folder.display(), Error::last_os_error()));
+        }
+        Ok(())
+    }
+
+    /// Waits for a change until `end` at the latest, and takes what came.
+    pub fn until(&mut self, end: Instant) -> Res<()> {
+        poll([self.events.as_raw_fd()], Some(end))?;
+        self.heard()
+    }
+
     /// Waits for a change, and takes it.
     pub fn wait(&mut self) -> Res<()> {
         poll([self.events.as_raw_fd()], None)?;

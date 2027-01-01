@@ -182,10 +182,14 @@ fn answers(person: &Person, id: &str) -> Res<bool> {
 /// running engine what runs in it.
 const LEAVING: Duration = Duration::from_secs(2);
 
+/// The same in the varlink `List`, which is asked often and for every
+/// environment: a connection that stays must not hold each answer.
+const LOOK: Duration = Duration::from_millis(200);
+
 /// Whether a running engine is there for somebody: a program in a container, or
 /// a client that stays connected. Our own download is nobody's. Not known is in
 /// use.
-fn is_in_use(person: &Person, record: &Record) -> bool {
+fn is_in_use(person: &Person, record: &Record, leaving: Duration) -> bool {
     let id = &record.id;
     let group = systemctl(&["show", "--property=ControlGroup", "--value", &unit(id, "service")]);
     let Some(group) = group.ok().filter(|g| g.starts_with('/')) else {
@@ -199,7 +203,7 @@ fn is_in_use(person: &Person, record: &Record) -> bool {
     }
     let began = Instant::now();
     while life::connected_in("/proc/self/net/unix", &person.socket_of(id)) != Some(false) {
-        if began.elapsed() > LEAVING {
+        if began.elapsed() > leaving {
             return true;
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -214,6 +218,13 @@ fn has_other_folders(person: &Person, record: &Record) -> bool {
     view.is_some_and(|folders| folders != record.folders)
 }
 
+/// `restart_needed` of `SetFolders` and `List`: the engine runs with other
+/// folders than the record has and is there for somebody, so it keeps them
+/// until it is stopped. Starts nothing.
+fn keeps_other_folders(person: &Person, record: &Record, is_running: bool, leaving: Duration) -> bool {
+    is_running && has_other_folders(person, record) && is_in_use(person, record, leaving)
+}
+
 /// Starts the engine, if it does not run, and waits until it answers. One that
 /// runs for nobody with other folders than the record's is started anew. With
 /// the environment's lock.
@@ -226,7 +237,7 @@ fn start(person: &Person, record: &Record) -> Res<()> {
     // One that already runs keeps running, whatever this command finds.
     let mut ran = state(person, &record.id)? == "running";
     // A download holds its engine: this one waits for its end.
-    if ran && has_other_folders(person, record) && !image::is_pulling(person, record) && !is_in_use(person, record) {
+    if ran && has_other_folders(person, record) && !image::is_pulling(person, record) && !is_in_use(person, record, LEAVING) {
         stop(&record.id)?;
         ran = false;
     }
@@ -549,9 +560,9 @@ fn folders_word(person: &Person, id: &str, mut words: impl Iterator<Item = Strin
     Ok(())
 }
 
-/// Gives whether it runs for somebody, and so keeps the folders it had until it
-/// is stopped. One that runs for nobody is started anew when it is next asked
-/// for.
+/// Gives whether it keeps other folders until it is stopped
+/// (`keeps_other_folders`). One that runs for nobody is started anew when it is
+/// next asked for.
 fn set_folders(person: &Person, id: &str, folders: Vec<PathBuf>) -> Res<bool> {
     let _lock = person.lock(id)?;
     let mut record = person.load(id)?;
@@ -560,7 +571,8 @@ fn set_folders(person: &Person, id: &str, folders: Vec<PathBuf>) -> Res<bool> {
     person.replace(&record)?;
     link::follow(person, id)?;
     link::changed(person);
-    Ok(state(person, id)? == "running" && is_in_use(person, &record))
+    let is_running = state(person, id)? == "running";
+    Ok(keeps_other_folders(person, &record, is_running, LEAVING))
 }
 
 fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
@@ -877,6 +889,30 @@ mod tests {
         assert_eq!(taken[0].as_os_str(), home.join("files/work").as_os_str());
         let said = checked_folders(&person, vec![home.join("files/wo\nrk")]).unwrap_err();
         assert!(said.contains("control character"), "{said}");
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_restart_is_needed_only_while_a_running_engine_has_other_folders() {
+        let top = std::env::temp_dir().join(format!("rouge-env-view-{}", new_id().unwrap()));
+        let person = Person { uid: 0, home: top.join("home"), runtime: top.join("run") };
+        let record = Record {
+            id: new_id().unwrap(),
+            name: "n".into(),
+            image: "a.io/b".into(),
+            folders: vec!["/a".into()],
+            color: String::new(),
+        };
+        std::fs::create_dir_all(person.view_of(&record.id).parent().unwrap()).unwrap();
+        // No unit is there to ask: not known is in use.
+        let kept = |is_running| keeps_other_folders(&person, &record, is_running, Duration::ZERO);
+        // No note of the engine's folders.
+        assert!(!kept(true));
+        std::fs::write(person.view_of(&record.id), r#"["/a"]"#).unwrap();
+        assert!(!kept(true));
+        std::fs::write(person.view_of(&record.id), r#"["/a","/b"]"#).unwrap();
+        assert!(kept(true));
+        assert!(!kept(false));
         std::fs::remove_dir_all(top).unwrap();
     }
 }

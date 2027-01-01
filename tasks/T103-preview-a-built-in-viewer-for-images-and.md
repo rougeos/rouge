@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2027-01-01T12:46Z
+updated: 2027-01-01T15:39Z
 blocked: Waiting for image 37 to try the rebuilt Preview package with OS in T844. Check the installed tag, access from Files, the neighboring file, PDF size and two independent windows on both processors.
 ---
 
@@ -170,3 +170,4 @@ Lean: 1
 - 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
 - 2027-01-01T12:46Z TEST image 40 (x86_64): Preview opens PNG, JPEG and PDF from the dock's Downloads card, pages a PDF and says when a file is damaged. Files itself opens no file yet (T2992 is not in desktop 90).
   - Ctrl+Q does nothing in Preview; the menu's Quit works. It still has the placeholder icon.
+- 2027-01-01T15:39Z Image 40, x86_64 (full run 53133603452, play set): a PNG and a PDF asked of the system open in Preview, their default, with read-only access; the card in Downloads was seen earlier (53137634990). Not seen on arm64, and not from Files before desktop 92.

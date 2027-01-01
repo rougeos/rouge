@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T13:27Z
+updated: 2027-01-01T15:07Z
 parent: T851
 ---
 
@@ -42,3 +42,9 @@ Since desktop 91 a list stays while it is read again (T3037). Whether that settl
   - The run of T3051 and T3052 alone (53139191066) is red on one Files check, files-restore.quit-command-q.back, in code the branch does not touch.
 - 2027-01-01T13:27Z kit/joint-92 (50b073839b, Command-F) is merged, and Software's whole window is now inside the commands' window, so its dialogs are too (T3058). One commit for the lines, one for indentation only. Head f81a5ba315, hosted run 53144395278 on both processors, in place of the earlier ones. 337 Software tests and types pass; all 30 stills are byte-identical before and after the window change. Close, Quit, Find and Back with real keys are for the run (the software-window part).
   - The joined page (9cb8b1b7aa) conflicts in appStore.tsx and test/window.py, also with -Xignore-space-change. Settled in a trial, not merged: in appStore.tsx keep CheckCommand and one StoreCommands with canGoBack and onBack only, without the old child CommandWindow; in window.py keep both docstring sentences; and the rereadPage test line open(t, name, { read }). Then 354 tests and types pass.
+- 2027-01-01T14:03Z Run 53144395278 on f81a5ba315: 22 jobs passed, red on behaviour-7 only, by files-restore.quit-command-q.back (Files, not touched here, red the same way in run 53139191066), so x86_64 did not start. Software's real-key checks passed on arm64.
+  - Merged kit/joint-92 (eec8e84fb8): head 73bb816559, 337 Software tests and types pass; run 53148838178 has x86_64 at once.
+- 2027-01-01T14:07Z Kit has read it and joined it into desktop 92 (kit/joint-92, fbb27e418f).
+- 2027-01-01T14:39Z Run 53148838178 on 73bb816559: Software's x86_64 part is green (unit with the T3051, T3052 and T3063 tests; every software.keys and software.command check in behaviour-2), and behaviour-2 on arm64 passed too. The red job is behaviour-7, files-restore, which is T3057.
+- 2027-01-01T14:39Z Confirmed on x86_64 too, on the joined head (53148838178).
+- 2027-01-01T15:07Z On main with desktop 92 (466f14c760), in image 42. Left: seen on an installed image.

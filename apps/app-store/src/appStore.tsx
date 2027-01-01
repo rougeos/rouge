@@ -7,6 +7,7 @@ import { plural, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Discover } from "./discover.tsx";
 import { AppTile } from "./appTile.tsx";
+import { SettledButton } from "./settledButton.tsx";
 import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { Product } from "./product.tsx";
@@ -486,10 +487,11 @@ export const AppStore: FC<AppStoreProps> = props => {
                           <Button variant="primary" onPress={group.updateNow}><Tr>Update All</Tr></Button>
                         )}
                         {section === "updates" && group?.cancel && (
-                          <Button onPress={group.cancel}><Tr>Cancel</Tr></Button>
+                          <SettledButton isInPlaceOfAnother onPress={group.cancel}><Tr>Cancel</Tr></SettledButton>
                         )}
                         {live && !group && available && live.updates.updateAll && (
-                          <Button variant="primary" onPress={live.updates.updateAll}><Tr>Update All</Tr></Button>
+                          <SettledButton variant="primary" isInPlaceOfAnother={!!live.updates.request?.cancelReply}
+                            onPress={live.updates.updateAll}><Tr>Update All</Tr></SettledButton>
                         )}
                         {!live && !group && available && !isUpdating && (
                           <Button variant="primary" onPress={() => request(available, "start")}><Tr>Update All</Tr></Button>

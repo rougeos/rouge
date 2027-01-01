@@ -1,11 +1,11 @@
 ---
 id: T3038
 title: Files: a test of moving to the Trash and back failed once, find out why
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T12:33Z
+updated: 2027-01-01T15:07Z
 parent: T3033
 ---
 
@@ -31,3 +31,8 @@ The Trash holds what a person may want back. So the cause is to be known: a faul
 - 2027-01-01T12:33Z checked: It is repaired, or the test is, and many repeats pass
 - 2027-01-01T12:33Z Read and accepted by the coordinator: kit/t3038-trash-flake, a8b90d8459, for desktop 92. The test failed 4 times in 274 under load, and after the repair never in 217. The fault was the test's: it read a folder that no window held, and a slow disk let it go. arm64 is seen with 92's own run.
   - Read in the code only, not seen: where a folder can’t be watched, a move may be refused as changed when the folder is read again in the middle of it. Nothing is lost, and the person can try again.
+- 2027-01-01T15:07Z done
+
+## Result
+
+The test of moving to the Trash and back no longer fails now and then. On main with desktop 92 (466f14c760).
