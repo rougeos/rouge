@@ -174,7 +174,7 @@ export function storeRequests() {
 export const useStoreActions = controller(function useStoreActions(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreActionsController {
-  const { inventory, selectedId, page, restartCheckId, isLoading, failure, rereadLocal } = store;
+  const { inventory, selectedId, page, restartCheckId, isLoading, failure, rereadLocal, recheckLocal } = store;
   const snapshot = useSystemValue(source);
   const jobs = snapshot.kind === "value" ? snapshot.value.jobs : undefined;
   const id = page?.selection.id ?? restartCheckId;
@@ -279,15 +279,15 @@ export const useStoreActions = controller(function useStoreActions(
     const lost = lostMark(snapshot);
     if (snapshot.kind === "value" && watching === undefined) sourceCheck.current = "checked";
     if (lost) {
-      rereadLocal();
+      recheckLocal();
     } else if (failure) {
       if (last?.failed && ((watching !== undefined && last.watching !== watching) ||
-          (selectedId && now !== undefined && last.now !== now))) rereadLocal();
+          (selectedId && now !== undefined && last.now !== now))) recheckLocal();
     } else if (disagrees(watching, saved, last?.watching, last?.saved) ||
         (selectedId && disagrees(now, listed, last?.now, last?.listed))) {
-      rereadLocal();
+      recheckLocal();
     }
-  }, [selectedId, now, listed, watching, saved, snapshot, source, isLoading, failure, store.isCurrent, rereadLocal]);
+  }, [selectedId, now, listed, watching, saved, snapshot, source, isLoading, failure, store.isCurrent, recheckLocal]);
 
   // No aggregate mark: List can still prove individual sources. A known
   // mismatch retires the old page, including a press before React runs.

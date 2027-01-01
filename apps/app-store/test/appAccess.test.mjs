@@ -1435,8 +1435,8 @@ test("T1652 a missing mark waits through older replies and a fresh Watch recover
   await refresh.answer(openList("A"));
   assert.deepEqual(s.current.store.page.selection, page);
   assert.equal(s.current.store.page.source.name, offer.source);
-  assert.equal(s.current.store.page.offered, undefined);
-  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.current.store.page.offered.value.can, "AlreadyInstalled");
+  assert.equal(s.current.store.page.isLookDeferred, false);
   assert.equal(s.current.needsRestart, true);
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Watch", "Look", "Access", "List", "Access"]);
 });
@@ -4083,7 +4083,7 @@ test("T1338 a mismatched receipt cannot leave a stale verification blocking the 
   assert.equal(s.calls.filter(c => c.method === "UpdateAll").length, 1);
 });
 
-test("source and open build observations share one local List and retire the offer", async t => {
+test("source and open build observations share one local List and keep the answered offer", async t => {
   const s = await session(t, useStoreActions);
   const [first, watch] = s.calls;
   await s.select(page);
@@ -4096,11 +4096,11 @@ test("source and open build observations share one local List and retire the off
   await watch.progress({ ...openWatch("next"), sources_mark: "B" });
   await s.calls.at(-1).answer({ ...openList("next", closedBuild), sources_mark: "B" });
   assert.equal(s.current.needsRestart, false);
-  assert.equal(s.current.store.page.offered, undefined);
+  assert.equal(s.current.store.page.offered.value.can, "AlreadyInstalled");
   await watch.progress({ ...openWatch("next"), sources_mark: "C" });
   assert.equal(s.calls.at(-1).method, "List");
   await s.calls.at(-1).answer({ ...openList("next", closedBuild), sources_mark: "C" });
-  assert.equal(s.current.store.page.isLookDeferred, true);
+  assert.equal(s.current.store.page.offered.value.can, "AlreadyInstalled");
   assert.deepEqual(s.calls.slice(start).map(c => c.method), ["List", "Access", "List", "Access"]);
 });
 
@@ -4120,13 +4120,13 @@ test("a late offer and superseded Lists cannot restore a source after Watch chan
   const look = s.calls.at(-1);
   assert.equal(look.method, "Look");
   await watch.progress(mark("C"));
-  assert.ok(look.signal.aborted);
+  assert.equal(look.signal.aborted, false);
   const stale = s.calls.at(-1);
   assert.equal(stale.method, "List");
   await watch.progress(mark("D"));
   assert.equal(s.calls.at(-1), stale);
   await act(s.current.store.rereadLocal);
-  assert.ok(stale.signal.aborted);
+  assert.ok(stale.signal.aborted && look.signal.aborted);
   const latest = s.calls.at(-1);
   await latest.answer({ ...listed("D"), sources: [] });
   await stale.answer(listed("C"));

@@ -749,3 +749,89 @@ test("active updates remain on the page when the inventory no longer advertises 
   await s.watch([{ ...job, source: "other" }]);
   assert.deepEqual(s.view.apps, []);
 });
+
+// A source's fetch is part of the service's mark of all sources, so its end
+// reaches an open page as a Watch with another mark and one more List (T851).
+const unreached = { ...publisher, name: "first", title: "First", mark: "unreached",
+  catalogue: undefined, catalogue_missing: "never-fetched", catalogue_fetch: "fetching" };
+const looked = { id, source: "primary", branch: "stable", commit: "v2", name: "Map", can: "yes",
+  disk: 12, download: 10, brings: [], permissions: { gets: [], refused: [] } };
+
+async function chosen(t, name) {
+  const s = await open(t, name, async (source, arch) => [{
+    bundle: `app/${id}/${arch}/stable`, name: "Map", summary: source.title,
+  }]);
+  await s.list([unreached, publisher]);
+  await s.render({ selection: s.view.live.selectionFor(s.view.apps[0]) });
+  const { choices } = s.view.live.store.page;
+  assert.equal(choices.status, "pending");
+  await s.render({ selection: choices.choose(choices.available[0]) });
+  assert.equal(s.all(appsService.look).length, 1);
+  let mark = 1;
+  // The other source's fetch ends, and the chosen one is what `changed` says.
+  s.fetchEnds = async (changed = publisher) => {
+    const sources_mark = `v${++mark}`;
+    const before = s.all(appsService.list).length;
+    await act(() => s.all(appsService.watch)[0].onProgress(
+      appsService.watch.read({ jobs: [], updates: "on", sources_mark })));
+    assert.equal(s.all(appsService.list).length, before + 1, "the Watch asked for a List");
+    assert.equal(s.view.live.actions.install, undefined, "no press while the List is pending");
+    await s.answer(appsService.list, { apps: [], image_apps: "known", sources_mark,
+      sources: [{ ...unreached, catalogue_fetch: "offline" }, changed] });
+  };
+  return s;
+}
+
+test("T851 a Look still pending when another source's fetch ends is kept, not asked again", async t => {
+  const s = await chosen(t, "fetch-pending");
+  await s.fetchEnds();
+  assert.equal(s.view.live.store.page.isLookDeferred, false);
+  assert.equal(s.all(appsService.look).length, 1);
+  assert.equal(s.all(appsService.look)[0].signal.aborted, false);
+  assert.equal(s.view.live.store.page.offered.kind, "loading");
+  await s.answer(appsService.look, looked);
+  assert.equal(typeof s.view.live.actions.install, "function");
+});
+
+test("T851 an answered Look stays through another source's fetch, also a second time", async t => {
+  const s = await chosen(t, "fetch-answered");
+  await s.answer(appsService.look, looked);
+  await s.fetchEnds();
+  await s.fetchEnds();
+  assert.equal(s.view.live.store.page.isLookDeferred, false);
+  assert.equal(s.view.live.store.page.offered.value.commit, "v2");
+  assert.equal(s.all(appsService.look).length, 1);
+  const { install } = s.view.live.actions;
+  await act(() => install());
+  assert.deepEqual(s.all(appsService.install).map(call => call.args), [{ id, source: "primary", commit: "v2" }]);
+});
+
+test("T851 a failed Look stays failed through another source's fetch, with no Install", async t => {
+  const s = await chosen(t, "fetch-failed");
+  await act(async () => s.all(appsService.look)[0].resolve({ kind: "unknown", reason: "closed" }));
+  await s.fetchEnds();
+  assert.equal(s.view.live.store.page.offered.kind, "unknown");
+  assert.equal(s.view.live.actions.install, undefined);
+  assert.equal(s.all(appsService.look).length, 1);
+});
+
+test("T851 a new edition of the chosen catalog asks again before offering Install", async t => {
+  const s = await chosen(t, "fetch-edition");
+  await s.answer(appsService.look, looked);
+  await s.fetchEnds({ ...publisher, catalogue: { ...publisher.catalogue, mark: "next" } });
+  assert.equal(s.all(appsService.look).length, 2);
+  assert.equal(s.view.live.actions.install, undefined);
+  await s.answer(appsService.look, { ...looked, commit: "v3" });
+  assert.equal(s.view.live.store.page.offered.value.commit, "v3");
+  assert.equal(typeof s.view.live.actions.install, "function");
+});
+
+test("T851 another source under the chosen name drops the answer, with no Install and no Look", async t => {
+  const s = await chosen(t, "fetch-replaced");
+  await s.answer(appsService.look, looked);
+  await s.fetchEnds({ ...publisher, mark: "second",
+    catalogue: { ...publisher.catalogue, source_mark: "second" } });
+  assert.equal(s.view.live.actions.install, undefined);
+  assert.equal(s.view.live.store.page.offered, undefined);
+  assert.equal(s.all(appsService.look).length, 1);
+});

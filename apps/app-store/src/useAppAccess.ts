@@ -8,7 +8,12 @@ import {
 export interface AccessSelection {
   readonly id: string;
   /** A catalogue may only know the source. Look then identifies the build. */
-  readonly offer?: { readonly source: string; readonly commit?: string };
+  readonly offer?: {
+    readonly source: string;
+    readonly commit?: string;
+    /** Which catalogue of the source was there. Another one asks again. */
+    readonly edition?: string;
+  };
   /** The copy that runs, from List. It may come from a different source. */
   readonly installed?: Pick<InstalledApp, "id" | "place" | "source" | "commit">;
 }
@@ -91,11 +96,12 @@ export const useAppAccess = controller(function useAppAccess(
   const id = selection?.id;
   const source = selection?.offer?.source;
   const commit = selection?.offer?.commit;
+  const edition = selection?.offer?.edition;
   const copy = selection?.installed;
   const offered = useMemo<Request<OfferedApp> | undefined>(() => {
     if (!id || !source) return undefined;
     return { id, source, commit, read: signal => call(appsService.look, { id, source }, { signal }) };
-  }, [call, id, source, commit, revision]);
+  }, [call, id, source, commit, edition, revision]);
   const installed = useMemo<Request<InstalledAccess> | undefined>(() => {
     if (!id || copy?.id !== id) return undefined;
     return {

@@ -30,7 +30,7 @@ export const useCatalogImport = controller(function useCatalogImport(
     const db = getDb();
     const request = new AbortController();
     const { signal } = request;
-    const { rereadLocal } = store;
+    const { recheckLocal } = store;
     const retry = catalogRetry(signal);
     let hasMissing = false;
     function enqueue(sources: readonly AppSource[]) {
@@ -65,7 +65,7 @@ export const useCatalogImport = controller(function useCatalogImport(
           // disagreement must not cause a List / Text loop.
           if (error instanceof CatalogChanged && !changed.current.has(source.name)) {
             changed.current.add(source.name);
-            rereadLocal();
+            recheckLocal();
             return;
           }
           hasMissing = true;

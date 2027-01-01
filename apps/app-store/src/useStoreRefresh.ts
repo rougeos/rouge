@@ -207,12 +207,12 @@ export const useStoreRefresh = controller(function useStoreRefresh(
   listen: typeof addWindowSignalListener = addWindowSignalListener,
 ): StoreInventoryController {
   const [report, show] = useState<Report>();
-  const { inventory, listOrder, rereadLocal, isCurrent } = store;
+  const { inventory, listOrder, recheckLocal, isCurrent } = store;
   const surface = useContext(SurfaceContext);
   const check = useEffectEvent(() => {
-    if (isCurrent() && catalogs.isCurrent()) rereadLocal();
+    if (isCurrent() && catalogs.isCurrent()) recheckLocal();
   });
-  useLayoutEffect(() => shared.join({ show, reread: rereadLocal, check }), [shared, rereadLocal]);
+  useLayoutEffect(() => shared.join({ show, reread: recheckLocal, check }), [shared, recheckLocal]);
   useLayoutEffect(() => {
     if (!surface) return;
     let wasBlurred = false;
