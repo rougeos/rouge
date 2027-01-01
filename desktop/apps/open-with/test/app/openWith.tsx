@@ -17,7 +17,7 @@ const linkApp = (id: string, name: string | undefined): OpenWithLinkApp => ({ id
 const numbered = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
 
 const FILE: OpenWithFile = {
-  kind: "file", fileName: "Lease.pdf", fileType: "PDF Document",
+  kind: "file", fileName: "Lease.pdf", fileCount: 1, fileType: "PDF Document",
   suggested: [app("Books"), app("Preview"), app("Quill")], others: [app("Browser"), app("Player")],
   defaultId: undefined, defaultFrom: undefined, isDefaultGone: false, isUnreadable: false,
 };

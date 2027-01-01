@@ -4,7 +4,7 @@ import { t, type Text } from "@rouge-kit/intl";
 import { cleaned, foreignName, isolated, type AppIconFile } from "@rouge-kit/system";
 import type { DiskHolders } from "@rouge-kit/system/disk-holders";
 import { diskName, DiskText, type Disk } from "@rouge-kit/system/disks";
-import { asker } from "./plainText.ts";
+import { asker } from "@rouge-kit/open-with/plain-text";
 
 //
 // Types.
