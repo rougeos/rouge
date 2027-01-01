@@ -789,10 +789,6 @@ const OpenWithPreview: FC = () => {
 
 export const OpenNoDefault = entry("Open: no default app", () => <OpenWithPreview />, OPENING);
 
-export const OpenOthersChanged = entry("Open: other default apps changed", () => (
-  <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "othersChanged" }} />
-), OPENING);
-
 export const OpenSeveralKinds = entry("Open: files of several kinds", () => (
   <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "severalKinds" }} />
 ), OPENING);

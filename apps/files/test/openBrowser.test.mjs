@@ -320,7 +320,7 @@ const MESSAGES = [
     { kind: "noApp", fileKind, reason: "noDefault" },
     said("“Lake.jpg” is a program, and Rouge doesn’t start programs from files.", "Program Not Started"),
   ]),
-  [{ kind: "noAnswer", app: viewer }, said("Preview didn’t answer, so “Lake.jpg” may still open.", "No Answer")],
+  [{ kind: "noAnswer", app: viewer }, said("Preview didn’t answer. “Lake.jpg” may still open.", "No Answer")],
   [{ kind: "startFailed", app: viewer }, said("Preview couldn’t be started to open “Lake.jpg”.")],
   [{ kind: "kindNotOpened", app: viewer, fileKind: "image/jpeg" }, said("Preview can’t open “Lake.jpg”.")],
   [{ kind: "nameNotCarried", app: viewer }, said("Preview can’t open a file with a name like “Lake.jpg”.")],
@@ -380,7 +380,7 @@ test("the message stays when the listing loses the file, and when the answer com
   await b.doublePress(picture.name);
   await b.select(other.name);
   await act(async () => { reply.resolve({ kind: "noAnswer", app: viewer }); });
-  assert.deepEqual(b.message(), [["No Answer", "Preview didn’t answer, so “Lake.jpg” may still open."]]);
+  assert.deepEqual(b.message(), [["No Answer", "Preview didn’t answer. “Lake.jpg” may still open."]]);
 });
 
 test("a file replaced under the same name between the listing and the press is opened as it now is", async t => {
@@ -410,7 +410,7 @@ test("several files say one sentence for what did not open", async t => {
   assert.deepEqual(await open([{ kind: "fileMissing" }, { kind: "fileMissing" }]),
     [["Couldn’t Open", "2 of the 2 files couldn’t be opened."]]);
   assert.deepEqual(await open([{ kind: "noAnswer", app: viewer }, { kind: "fileMissing" }]),
-    [["Couldn’t Open", "An app didn’t answer, so some of the 2 files may not have opened."]]);
+    [["Couldn’t Open", "An app didn’t answer. Some of the 2 files may not have opened."]]);
 });
 
 const answered = (opened, kept) => ({ kind: "answered", appId: viewer.id, opened, kept });
@@ -443,8 +443,7 @@ const OUTCOMES = [
     [["Default Not Saved", "Files couldn’t confirm that your choice of default app was saved."]]],
   ["taken, not known to be kept", answered([delivered], { kind: "unknown" }),
     [["Default Not Saved", "Files couldn’t confirm that your choice of default app was saved."]]],
-  ["others changed", answered([delivered], { kind: "saved", didOthersChange: true }),
-    [["Default Apps Changed", "Your choice was saved, but other default apps changed at the same time."]]],
+  ["kept, with other defaults changed", answered([delivered], { kind: "saved", didOthersChange: true }), []],
   ["not taken, whatever was kept", answered([{ kind: "startFailed", app: viewer }], { kind: "unknown" }),
     [["Couldn’t Open", "Preview couldn’t be started to open “Lake.jpg”."]]],
   ["no app", { kind: "noApp", fileKind: "image/jpeg" }, [["Couldn’t Open", "No installed app can open “Lake.jpg”."]]],
