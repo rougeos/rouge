@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:58Z
+updated: 2027-01-01T12:03Z
 parent: T3037
 ---
 
@@ -36,3 +36,4 @@ The line above the list in Updates is to be looked at too: it may say for a mome
 - 2027-01-01T11:58Z Made and green on both processors: kit/t3039-app-page, e17b8015aa (53133821480). An app’s page stays as it is while the list is read again, with everything that can be pressed turned off.
   - Install moves a little: it stands level with the top of the icon, and Remove below it, so that no button changes into another under the pointer.
   - The owner sees that together with Open (T3034). It is for desktop 92.
+- 2027-01-01T12:03Z Joined with Open on branch kit/t3034-t3039-join, with Open off while the page is held. Stills of the page are made for one look at the place. Software's suite passes there on the Mac (334 tests).

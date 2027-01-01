@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:59Z
+updated: 2027-01-01T12:17Z
 parent: T2981
 ---
 
@@ -32,3 +32,7 @@ No new button and no new look in the window. Checking for updates now has its ow
   - Runs together with Kit’s latest 91 are going.
   - Left: an installed image, and the Air.
 - 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.
+- 2027-01-01T12:17Z At d2dd32462d (with kit/joint-91), on both processors: window checks pass, including Command-Q and Command-W by real keys under our compositor, with and without the search field in use; types, structure, translations and plan test pass; unit 313 of 323, the 10 red ones all T3037's (gh-53136048562, gh-53136058456). Not checked: the bar on a running desktop, an installed image.
+- 2027-01-01T12:17Z Checked together with desktop 91 (d2dd32462d, 53136048562 and 53136058456): Command-Q and Command-W by real keys, and every key in a window. The ten red tests in that run were the helper repaired since.
+  - Two smaller things have tasks: Alt-Left where the shortcut key is Control (T3054, Kit), and Find that selects the old words (T3055).
+  - Left: the menus in the bar, and the keys, on an installed image from 41 on.

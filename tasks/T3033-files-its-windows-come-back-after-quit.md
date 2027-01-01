@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:59Z
+updated: 2027-01-01T12:18Z
 parent: T2769
 ---
 
@@ -40,3 +40,5 @@ Files needs a word from Kit for it (T3032): today a Quit looks like a close of e
   - The order is in a small table of its own, beside the versioned ones. Accepted: an older Files passes over it and still opens everything.
   - Green on both processors with a real Quit: 53130243464 and 53130252887. Left: an installed image, with Quit from the dock and the menu bar.
 - 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.
+- 2027-01-01T12:18Z The full check of desktop 91 found one old test of ours, which runs on Linux only: it still wanted a new, empty window after Quit. The app is right, the test is not. Kit repairs it in 91, runs it on both processors and then lands.
+  - Our own runs had taken only the part files-home. A change to how Files starts now runs the whole Files suite on Linux before it is handed over.

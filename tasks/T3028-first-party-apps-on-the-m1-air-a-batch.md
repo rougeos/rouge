@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:58Z
+updated: 2027-01-01T12:12Z
 ---
 
 ## Goal
@@ -61,3 +61,13 @@ It never touches the account or the files of the person whose computer it is, pl
 - 2027-01-01T11:56Z Head e6d1100169 sent for C to F (G not ready). Rehearsal of f5f730a5b6 (run 53132875174): F and E pass, B passes, C and D with the failures known or traced to the script; e6d1100169 in rehearsal (run 53134963183).
 - 2027-01-01T11:56Z Parts C to F are read by the coordinator at e6d1100169 and may run on the Air when their last rehearsal has passed (53134963183). They touch only what the test account made itself. The part around a sleep follows on image 40.
 - 2027-01-01T11:58Z The batch also runs on the physical x86_64 test PC, on image 40. The OS coordinator prepares the account, reads the program and starts it. A version for the new folders of image 40 is being made, with a page that says how to run and stop it.
+- 2027-01-01T12:06Z C and D passed on e6d1100169 (run 53134963183). Next: one commit for image 40 on kit/t3028-air-40.
+- 2027-01-01T12:07Z Turn 2 on the Air has started: parts F, C, D and E on image 39, at e6d1100169, which passed its rehearsal (53134963183).
+- 2027-01-01T12:08Z Image 40 head f02ee962cc on kit/t3028-air-40 (paths, Back, SKIPs, trials/air/README.md); rehearsing on run 53119802786 as 53136253708 (Control key, stops) and 53136257090 (Command key, G).
+- 2027-01-01T12:12Z Turn 2 on the Air is over, image 39: 34 checks passed, 1 failed as known, 2 skipped, in under five minutes. Nothing is left but the test account.
+  - Right on the real computer: Task Manager’s figures, Quit and Force Quit; the Trash and Undo, byte for byte; Notes; installing, opening and removing an app; battery, Wi-Fi, Bluetooth and sound in Settings.
+  - Known: Files’ windows after Quit (T3033), repaired in desktop 91.
+  - New: Return on Open Folder in the dock’s card does nothing (T3048). The pointer works.
+  - Both turns together: 88 passed, 2 failed, both repaired in desktop 91. The part around a sleep follows on image 40.
+- 2027-01-01T12:12Z Both turns on the M1 Air with image 39 are over: 88 checks pass, the 2 that fail are repaired in desktop 91. Next on both computers is image 40.
+- 2027-01-01T12:12Z Counted again from both logs: turn 1 passed 55 of 56 checks, turn 2 34 of 35, so 89 of 91 together. The entries before say one too few.
