@@ -776,6 +776,8 @@ test("the readers and the interface file name the same fields, words and errors"
   // one of their first drafts not the later ones. Once it has one, it is held to it.
   const isOlder = !methods.List.answer.fields.kept;
   const later = [
+    // The folders of `files` (T2882), until the interface file has them.
+    ...["Look", "Access"].filter((method) => !methods[method].answer.fields.folders).map((method) => `${method}.folders`),
     ...(isOlder ? ["List.apps.has_data", "List.kept", "List.kept_left_out"] : []),
     ...(methods.List.answer.fields.kept_apps ? [] : ["List.kept_apps"]),
     ...(types.Kept?.fields.running ? [] : ["List.kept.running", "Read.kept.running"]),
