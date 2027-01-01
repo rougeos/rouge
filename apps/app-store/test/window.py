@@ -149,6 +149,19 @@ def twice(app):
     if cancel:
         press_at(app, cancel)
         check("software.cancel.later", bool(wait_for(lambda: button(app, "Install"))), "still installing")
+    # And by key, once it has been there for a moment.
+    install = wait_for(lambda: button(app, "Install"))
+    if not install:
+        return
+    press_at(app, install)
+    time.sleep(1.2)
+    for _ in range(12):
+        if any(label == "Cancel" for _, _, label in focused(app)):
+            break
+        key("tab")
+    check("software.cancel.key-focus", any(label == "Cancel" for _, _, label in focused(app)), focused(app))
+    key("space")
+    check("software.cancel.by-key", bool(wait_for(lambda: button(app, "Install"))), "still installing")
 
 
 def ends(n, name, stroke, isSearching):
