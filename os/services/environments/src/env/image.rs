@@ -1,6 +1,7 @@
 //! The image of an environment: which one the system makes environments from,
-//! and its download into the engine's store at the first use, with how far it
-//! is (spec 43). Nothing is downloaded before that.
+//! and its download into the engine's store, with how far it is (spec 43). It
+//! starts when the environment is made, unless the line is metered (task
+//! T2986), and in any case at the first use.
 //!
 //! A download is one call to the engine's compatibility API, which says how far
 //! each layer is. What says that the image is there is written only once the
@@ -11,7 +12,19 @@
 //! `fetch-<id>` says that a download is wanted, or why one failed; it is
 //! written and removed with the environment's lock. A file that says
 //! "fetching" with no download in memory is one that a `serve` which ended left
-//! behind: it has failed.
+//! behind.
+//!
+//! The file `fetch-wanted` beside the record says that the image is still to be
+//! downloaded without anyone asking again: "new" until it was tried once,
+//! "tried" after. It is there from the making of a new environment, and from
+//! the start of every download. It goes when the image is there, when the
+//! person stops or removes the environment, and when a download ends in any way
+//! but "no_network": the retry is then the person's. One that was cut off with
+//! its `serve` (a restart, a sign-out) keeps it. While it is there, `serve`
+//! tries once when it starts, and a `List` tries what is still "new"; neither
+//! on a metered line, where what `serve` finds at its start is "new" again, so
+//! that a `List` tries it once the line is another. An environment without the file, as all from before it,
+//! is downloaded at its first use.
 
 use crate::record::{Person, Record, Res, dev_mode_of, new_id};
 use crate::{link, needs_image, start, state};
@@ -29,6 +42,8 @@ use std::time::{Duration, Instant};
 /// one line `default ID`. IMAGE is the full name with its registry.
 pub const NAMED: &str = "/usr/share/rouge-environments/image";
 const HEADER: &str = "rouge-environment-image 2";
+/// Where the network's service says what the line is.
+const NETWORK: &str = "/run/rouge/network/state.json";
 /// The most entries of the list.
 const IMAGES: usize = 16;
 /// How long the engine may say nothing: unpacking a large layer is silent.
@@ -123,6 +138,117 @@ fn mark_of(person: &Person, id: &str) -> PathBuf {
     person.folder_of(id).join("image-ready")
 }
 
+fn wish_of(person: &Person, id: &str) -> PathBuf {
+    person.folder_of(id).join("fetch-wanted")
+}
+
+/// Says that the image of a new environment is to be downloaded.
+pub fn want(person: &Person, id: &str) -> Res<()> {
+    write_wish(person, id, "new")
+}
+
+fn write_wish(person: &Person, id: &str, said: &str) -> Res<()> {
+    let path = wish_of(person, id);
+    std::fs::write(&path, said).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// `Some(true)` where it is wanted and was never tried.
+fn wish(person: &Person, id: &str) -> Option<bool> {
+    std::fs::read_to_string(wish_of(person, id)).ok().map(|said| said == "new")
+}
+
+/// No download of it starts by itself any more.
+pub fn unwanted(person: &Person, id: &str) -> Res<()> {
+    gone(&wish_of(person, id))
+}
+
+/// As the network's service says. What cannot be told is not metered.
+fn is_metered(state: &Path) -> bool {
+    #[derive(serde::Deserialize)]
+    struct State {
+        version: u64,
+        metered: Option<bool>,
+    }
+    let state = std::fs::read(state).ok().and_then(|b| serde_json::from_slice::<State>(&b).ok());
+    state.is_some_and(|s| s.version == 1 && s.metered == Some(true))
+}
+
+/// The environments whose image is wanted and not there.
+fn wanted(person: &Person) -> Vec<Record> {
+    let entries = std::fs::read_dir(person.environments()).into_iter().flatten();
+    entries
+        .filter_map(|e| person.load(e.ok()?.file_name().to_str()?).ok())
+        .filter(|r| wish(person, &r.id).is_some() && !is_ready(person, r))
+        .collect()
+}
+
+pub fn is_any_wanted(person: &Person) -> bool {
+    !wanted(person).is_empty()
+}
+
+/// Which of the wanted ones may start now with nobody asking. `all`: those that
+/// were tried before too, which is for the start of `serve` alone.
+fn due(person: &Person, all: bool, metered: bool) -> Vec<String> {
+    let mut due = Vec::new();
+    for record in wanted(person) {
+        let id = record.id;
+        if !all && wish(person, &id) != Some(true) {
+            continue;
+        }
+        if !metered {
+            due.push(id);
+        } else if all && let Err(e) = held_back(person, &id) {
+            rouge_peer::log!("rouge-env: {e}");
+        }
+    }
+    due
+}
+
+/// One that a start of `serve` does not try, as the line is metered: it counts
+/// as new, so that a `List` on another line tries it too. What a `serve` that
+/// ended left of it goes: it waits, and has not failed.
+fn held_back(person: &Person, id: &str) -> Res<()> {
+    let _lock = person.lock(id)?;
+    // Stopped since it was looked at: it stays stopped.
+    if wish(person, id).is_none() {
+        return Ok(());
+    }
+    if let Some(said) = read_state(person, id) {
+        if going(id, &said).is_some() {
+            return Ok(());
+        }
+        if said["state"] == "fetching" {
+            forget(person, id)?;
+        }
+    }
+    want(person, id)
+}
+
+/// Starts the downloads that are due, as `Fetch` does. Waits for neither the
+/// network nor an engine that does not run. `all`: as in `due`; without it one
+/// that another holds is left for the next call, so that a `List` or a `Create`
+/// waits for nobody.
+pub fn by_itself(person: &Person, all: bool) {
+    if dev_mode_of(person.uid) != Some(true) {
+        return;
+    }
+    for id in due(person, all, is_metered(Path::new(NETWORK))) {
+        let lock = if all { person.lock(&id).map(Some) } else { person.try_lock(&id) };
+        let started = lock.and_then(|lock| {
+            // Looked at again with the lock: stopped, or tried by another.
+            if let Some(lock) = lock
+                && wish(person, &id).is_some_and(|is_new| all || is_new)
+            {
+                fetch(person, &lock, &id)?;
+            }
+            Ok(())
+        });
+        if let Err(e) = started {
+            rouge_peer::log!("rouge-env: the image of {id}: {e}");
+        }
+    }
+}
+
 /// A download that goes on in this process: the file's token, and the bytes.
 struct Active {
     token: String,
@@ -184,6 +310,7 @@ pub fn is_ready(person: &Person, record: &Record) -> bool {
 }
 
 pub fn ready(person: &Person, record: &Record) -> Res<()> {
+    unwanted(person, &record.id)?;
     if is_ready(person, record) {
         return Ok(());
     }
@@ -198,13 +325,25 @@ pub fn unready(person: &Person, id: &str) -> Res<()> {
 
 /// `setup` of `List`. Starts nothing and waits for nothing.
 pub fn setup(person: &Person, record: &Record) -> Value {
+    setup_on(person, record, Path::new(NETWORK))
+}
+
+fn setup_on(person: &Person, record: &Record, network: &Path) -> Value {
     let id = &record.id;
+    // Asked each time, so that it goes with the connection.
+    let waiting = || {
+        if wish(person, id).is_some() && is_metered(network) {
+            json!({"state": "waiting", "reason": "metered"})
+        } else {
+            json!({"state": "waiting"})
+        }
+    };
     let looked = || {
         if is_ready(person, record) {
             return Ok(json!({"state": "ready"}));
         }
         let Some(mut said) = read_state(person, id) else {
-            return Ok(json!({"state": "waiting"}));
+            return Ok(waiting());
         };
         if said["state"] == "fetching" {
             return going(id, &said).ok_or(());
@@ -213,8 +352,12 @@ pub fn setup(person: &Person, record: &Record) -> Value {
         Ok(said)
     };
     // Looked at twice: it may have ended between the file and the memory.
-    // Still "fetching" with nobody at it: whoever downloaded has gone.
-    looked().or_else(|()| looked()).unwrap_or_else(|()| json!({"state": "failed", "reason": "broken"}))
+    // Still "fetching" with nobody at it: whoever downloaded has gone. One that
+    // is still wanted is taken up again.
+    looked().or_else(|()| looked()).unwrap_or_else(|()| match wish(person, id) {
+        Some(_) => waiting(),
+        None => json!({"state": "failed", "reason": "broken"}),
+    })
 }
 
 /// Ends what is said of a download, so that the one who makes it writes no
@@ -249,6 +392,8 @@ pub fn fetch(person: &Person, _lock: &File, id: &str) -> Res<Fetch> {
     if read_state(person, id).is_some_and(|s| s["state"] == "fetching" && going(id, &s).is_some()) {
         return Ok(Fetch::Going);
     }
+    // Tried from here on, and taken up again if this `serve` ends first.
+    write_wish(person, id, "tried")?;
     let token = new_id()?;
     // In memory before the file says it: who reads the file finds it.
     running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None });
@@ -285,6 +430,8 @@ fn short(said: &str) -> String {
 
 /// Writes down how the download ended, under the environment's lock.
 fn finish(person: &Person, id: &str, token: &str, done: Res<()>) {
+    // Only a lack of network is tried again by itself.
+    let mut is_wanted_still = false;
     let failed = match &done {
         Ok(()) => None,
         // Dev mode going off ended the engine: nothing failed. Not known is
@@ -292,7 +439,9 @@ fn finish(person: &Person, id: &str, token: &str, done: Res<()>) {
         Err(_) if dev_mode_of(person.uid) == Some(false) => None,
         Err(e) => {
             rouge_peer::log!("rouge-env: the image of {id} is not downloaded: {}", short(e));
-            Some(json!({"token": token, "state": "failed", "reason": reason(e)}))
+            let reason = reason(e);
+            is_wanted_still = reason == "no_network";
+            Some(json!({"token": token, "state": "failed", "reason": reason}))
         }
     };
     // A record that was removed has no lock, and nothing to write.
@@ -303,8 +452,12 @@ fn finish(person: &Person, id: &str, token: &str, done: Res<()>) {
             Some(state) => write_state(person, id, state),
             None => gone(&state_of(person, id)),
         };
-        // What is left says "fetching" with nobody at it, which reads as failed.
+        // What is left says "fetching" with nobody at it, which reads as failed
+        // or waiting.
         if let Err(e) = written {
+            rouge_peer::log!("rouge-env: {e}");
+        }
+        if !is_wanted_still && let Err(e) = unwanted(person, id) {
             rouge_peer::log!("rouge-env: {e}");
         }
     }
@@ -650,6 +803,100 @@ mod tests {
         assert!(!is_ready(&person, &Record { image: "a.io/c".into(), ..record.clone() }));
         unready(&person, &record.id).unwrap();
         assert!(!is_ready(&person, &record));
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn what_starts_by_itself_is_what_is_wanted_and_new_or_at_a_start_of_serve() {
+        let (top, person, record) = someone();
+        let id = record.id.clone();
+        // `someone` makes the folder, not the record.
+        person.replace(&record).unwrap();
+        let old = Record { id: new_id().unwrap(), ..record.clone() };
+        person.save(&old).unwrap();
+        want(&person, &id).unwrap();
+        // One from before, with no wish, never.
+        assert_eq!(due(&person, true, false), std::slice::from_ref(&id));
+        assert_eq!(due(&person, false, false), std::slice::from_ref(&id));
+        assert!(is_any_wanted(&person));
+        // Metered: nothing.
+        assert_eq!(due(&person, true, true), Vec::<String>::new());
+        // Tried: only when `serve` starts.
+        write_wish(&person, &id, "tried").unwrap();
+        assert_eq!(due(&person, false, false), Vec::<String>::new());
+        assert_eq!(due(&person, true, false), std::slice::from_ref(&id));
+        // There: no more.
+        ready(&person, &record).unwrap();
+        assert!(wish(&person, &id).is_none() && !is_any_wanted(&person));
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_metered_line_is_said_while_it_is_one_and_the_image_is_waited_for() {
+        let (top, person, record) = someone();
+        let network = top.join("state.json");
+        let line = |said: &str| std::fs::write(&network, said).unwrap();
+        let said = || setup_on(&person, &record, &network);
+        want(&person, &record.id).unwrap();
+        // No file, and one that cannot be read: not metered.
+        assert_eq!(said(), json!({"state": "waiting"}));
+        for not in ["x", r#"{"version":2,"metered":true}"#, r#"{"version":1,"metered":null}"#, r#"{"version":1,"metered":false}"#] {
+            line(not);
+            assert_eq!(said(), json!({"state": "waiting"}), "{not}");
+        }
+        line(r#"{"version":1,"metered":true}"#);
+        assert_eq!(said(), json!({"state": "waiting", "reason": "metered"}));
+        // One that no download starts for by itself is not waiting for the line.
+        unwanted(&person, &record.id).unwrap();
+        assert_eq!(said(), json!({"state": "waiting"}));
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn a_download_that_was_cut_off_waits_and_has_not_failed() {
+        let (top, person, record) = someone();
+        person.replace(&record).unwrap();
+        want(&person, &record.id).unwrap();
+        registered(&person, &record.id, "t", None);
+        over(&record.id, "t");
+        assert_eq!(setup(&person, &record)["state"], "waiting");
+        // On a metered line, what it left is taken away.
+        assert!(due(&person, true, true).is_empty());
+        assert!(read_state(&person, &record.id).is_none() && wish(&person, &record.id).is_some());
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn one_that_the_line_held_back_is_tried_by_the_next_list_and_a_stopped_one_not() {
+        let (top, person, record) = someone();
+        person.replace(&record).unwrap();
+        let id = record.id.clone();
+        write_wish(&person, &id, "tried").unwrap();
+        assert!(due(&person, true, true).is_empty());
+        assert_eq!(due(&person, false, false), std::slice::from_ref(&id));
+        unwanted(&person, &id).unwrap();
+        held_back(&person, &id).unwrap();
+        assert!(due(&person, true, true).is_empty() && due(&person, false, false).is_empty());
+        assert!(due(&person, true, false).is_empty() && wish(&person, &id).is_none());
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn only_a_lack_of_network_leaves_the_image_wanted() {
+        let (top, person, record) = someone();
+        for (said, kept) in [("no such host", true), ("no space left on device", false), ("manifest unknown", false),
+                             ("unexpected EOF", false), ("something else", false)] {
+            want(&person, &record.id).unwrap();
+            registered(&person, &record.id, "t", None);
+            finish(&person, &record.id, "t", Err(said.into()));
+            assert_eq!(wish(&person, &record.id).is_some(), kept, "{said}");
+        }
+        // One that was left behind takes no wish away.
+        want(&person, &record.id).unwrap();
+        registered(&person, &record.id, "new", None);
+        finish(&person, &record.id, "old", Err("something else".into()));
+        assert!(wish(&person, &record.id).is_some());
+        over(&record.id, "new");
         std::fs::remove_dir_all(top).unwrap();
     }
 

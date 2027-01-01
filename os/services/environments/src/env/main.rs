@@ -587,6 +587,8 @@ fn list(person: &Person) -> Res<()> {
 fn halt(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
+    // Stopped by the person: not started again by itself.
+    image::unwanted(person, id)?;
     image::forget(person, id)?;
     stop(id)?;
     link::changed(person);
@@ -606,6 +608,7 @@ fn remove(person: &Person, id: &str) -> Res<()> {
     }
     // First: cut off from here on, it is not said to be ready.
     image::unready(person, id)?;
+    image::unwanted(person, id)?;
     image::forget(person, id)?;
     stop(id)?;
     let _ = std::fs::remove_file(person.why_of(id));

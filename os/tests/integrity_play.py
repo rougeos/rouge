@@ -4610,6 +4610,7 @@ def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, a
         env, folder = made.get("id", ""), made.get("folder", "")
         ready = dev.get("dev_mode") is True and bool(folder) and "error" not in made
         checks["an environment is made with rouge-env create as the person, its image from this machine's programs"] = ready
+        checks["and its image is asked for with nothing else done (T2986)"] = first.get("downloading") is True
         ev.append(f"--- the environment's image {o_i}; dev mode {dev}; made {made}")
 
         press = f"terminal-new-{env}"

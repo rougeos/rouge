@@ -18,17 +18,25 @@ Dev mode is one account's, for administrators. With it on, the account has envir
 | --- | --- |
 | Who | One account at a time. Only an administrator, for their own account, with their password |
 | Kept | The field `dev_mode` of the account's record, set by the account service's `SetDevMode` (T2352). No program of the person can set it |
-| On | Environments in Settings; Terminal; the offers of section 3. A first environment (folder Projects) is made. Nothing runs until used |
+| On | Environments in Settings; Terminal; the offers of section 3. A first environment (folder Projects) is made, and its image starts to download ([below](#the-image)). Nothing else runs until used |
 | Off | Environments and their sessions stop (asking first), grants are removed, "in work" entries go. Records, folders and images stay |
 | An account no longer an administrator's | As off |
 
 With dev mode off, apps are refused exactly as today. It never loosens D413.
 
-**The first environment (built, T2867).** It is called Development and has the folder `~/user/Projects`. It is made once for a person, right after the switch and without a network. A mark beside the records remembers that, so it does not come back when it is removed or when the mode is turned off and on. A person who already has an environment is given no other.
+**The first environment (built, T2867).** It is called Development and has the folder `~/user/Projects`. It is made once for a person, right after the switch; making it needs no network. A mark beside the records remembers that, so it does not come back when it is removed or when the mode is turned off and on. A person who already has an environment is given no other.
 
 **The person picks the image of an environment they make** (decided by the owner, 2026-12-31: "we also let them pick the base image when creating + the folders it has access to"; built, T2937): from a short list, [below](#images). It does not change afterwards. The first environment starts from the default.
 
-**The image is downloaded at the first use (built, T2867):** at the first terminal session, or when Settings asks for it. The switch therefore costs no download that nobody asked for; the price is that the first session waits. `List` says how far it is, or why it failed, and a new try takes up what is there already. Which image is the default stays open (T2867); the images are named in one file of the image and nowhere else.
+<a id="the-image"></a>**The image is downloaded from the making on (built, T2986).** The owner, 2026-12-31: "Could we start building the env as soon as it's created?" Settings' creation and the first environment start the download; the first terminal session then has less or nothing to wait for. The price is a download of some 400 MB that the person did not ask for by name, and an environment that is never used costs it too. So:
+
+- **Metered connection:** nothing starts by itself, and it says that this is why. A session or Settings asking downloads all the same. Otherwise, as with no network, it starts by itself once the connection is not metered: at the next sign-in, when the helper next starts or when the list of environments is next asked for, whichever is first, and not at the moment the network changes. One the person stopped stays stopped.
+- **No network:** it says so, and is tried again at the next sign-in and when the helper next starts: once each time, with no timer and nothing watching.
+- **A sign-out or restart that cuts a download:** it goes on at the next sign-in, unless the connection is metered.
+- **Stopped by the person, or any other failure** (disk full, image not found, broken data): the retry is the person's.
+- An environment made by the command `rouge-env create`, and one from before this that was never started, is downloaded at its first use.
+
+Until then the download was made at the first use (T2867), so that nobody's line was used unasked. `List` says how far it is, or why it failed, and a new try takes up what is there already. Which image is the default stays open (T2867); the images are named in one file of the image and nowhere else.
 
 **Who says whether it is on:** the account's file, `/run/rouge/accounts-list/<uid>.json`, and nothing of ours besides (T2352). Settings, the desktop and the helper each read it; the environments' interface has no call for it. Three states: on, off, not known (no file, for a moment while the account service starts again). The helper reads it again before it begins anything, begins only at "on", ends only at "off", and at "not known" does neither.
 

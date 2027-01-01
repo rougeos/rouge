@@ -19,20 +19,29 @@ type Session (id: string, environment: string, name: string, folder: ?string, wi
 type Cause (network_restarted, stopped_by_person, engine_failed)
 type Ended (id: string, name: string, cause: Cause)
 
-# The environment's image, which is downloaded at its first use and not before:
-#   waiting   not there yet; nothing is being downloaded
+# The environment's image. Its download starts when the environment is made, by
+# Create and for the first one, and in any case at its first use (NewSession,
+# Fetch):
+#   waiting   not there yet; nothing is being downloaded. With reason metered:
+#             the connection is metered, so nothing starts by itself; Fetch or
+#             NewSession downloads all the same. Once it is not, it starts at
+#             the next List, sign-in or start of the service, not at the change.
 #   fetching  being downloaded
 #   ready     there
 #   failed    the last download did not finish, and why is in reason. Nothing is
 #             left half made: Fetch (or NewSession) tries again, and takes up
 #             what was already there.
-# reason: no_network (the person's network or the registry cannot be reached),
+# With no network it is tried again by itself at the next sign-in or the
+# service's next start; after every other failure, and after Stop, the retry is
+# the person's. One that a restart or a sign-out cut goes on.
+# reason: metered (with waiting only); with failed: no_network (the person's
+# network or the registry cannot be reached),
 # disk_full, not_found (the registry has no such image), broken (the download
 # was cut off or the data was wrong), failed (all else; the service's log says).
 # received and total are bytes of the layers known so far, so total can grow
 # while the download goes on; both are left out when not known.
 type SetupState (waiting, fetching, ready, failed)
-type SetupReason (no_network, disk_full, not_found, broken, failed)
+type SetupReason (metered, no_network, disk_full, not_found, broken, failed)
 type Setup (state: SetupState, reason: ?SetupReason, received: ?int, total: ?int)
 
 # color is one of: red, orange, yellow, green, teal, blue, purple, pink. The
@@ -87,8 +96,8 @@ method Images() -> (images: []Image)
 # Makes the record of a new environment, of the image with that id of Images; left
 # out: the default. An unknown one is Refused "image" and makes nothing. The
 # record keeps the image's full name, so a later change of the list touches no
-# environment, and an environment's image does not change. Nothing is downloaded
-# or started.
+# environment, and an environment's image does not change. The download of its
+# image starts (see SetupState); the call does not wait for it.
 method Create(name: string, folders: []string, image: ?string) -> (environment: string)
 method Rename(environment: string, name: string) -> ()
 # One of the words of Environment.color; another is Refused "color". Changes the
