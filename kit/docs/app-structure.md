@@ -1378,6 +1378,9 @@ const showFolder = (path: string) => {
 Call it for what the person just did. While they are in your app it works whether they pressed something or
 not. While they are in another app it takes nothing from it: the window asks for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
 
+Several windows asked for one after the other end in that order, the last one in front: the way to put a
+whole stack back.
+
 **Knowing that one has shown a change.** `presentedIn(id)` tells whether the person can see it (T1713):
 
 ```ts
@@ -1565,7 +1568,7 @@ type Launch =
     (`kit-react start --uris URI-OR-PATH...`; T1315).
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
-  is in the person's Files (`$HOME/files`; `~/trash` itself is opened too). A path outside, or one that a link leads out of it, is
+  is in the person's Files (`$HOME/files`; `~/trash` is outside it too). A path outside, or one that a link leads out of it, is
   refused before any of the app's code runs, and brings no window forward. The caller gets
   `com.rougeos.Launch.NotInHome`, "this app opens only what is in Files", which names no path. The app
   keeps its own checks: what a path leads to may change after this one.

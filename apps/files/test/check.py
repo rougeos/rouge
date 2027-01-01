@@ -37,6 +37,8 @@ def account_folder(account):
     env = launch_env(account)
     for name in ("files", "config"):
         (account / name).mkdir(exist_ok=True)
+    # The standard folders as the system names them for a new account (D407). The sidebar's places are these.
+    (account / "config" / "user-dirs.dirs").write_text('XDG_DOCUMENTS_DIR="$HOME/files/Documents"\n')
     account.chmod(0o555)
     return {**env, "XDG_CONFIG_HOME": str(account / "config"),
             "XDG_CACHE_HOME": str(account / "apps" / MANIFEST["kit"]["id"] / "cache")}
@@ -373,6 +375,8 @@ def trash_moves(app, account, home):
         return [path for path in payloads.iterdir()]
 
     original = identity(source)
+    # Apart from the last press on this row: two close together open the file (T2992).
+    time.sleep(0.6)
     click(app, "files-table-Z.txt")
     key("Delete")
     moved = wait_for(lambda: not source.exists() and len(held()) == 1 and "Z.txt" not in rows(app))

@@ -2,10 +2,10 @@
 id: T2279
 title: Idle: what of ours wakes a computer that does nothing
 status: in-progress
-owner: t2279-idle-wakes
+owner: agent-idle-wakes
 area: os
 created: 2026-12-28
-updated: 2026-12-28T13:56Z
+updated: 2027-01-01T12:04Z
 blocked: On main with the seventeenth joint branch: the four programs no longer look for folders that are not there, and a test counts it. Left: one reading of an idle test PC with a person signed in.
 parent: T2274
 ---
@@ -61,3 +61,10 @@ Nothing may get slower or less safe by it: what the memory guard and the account
 - 2026-12-28T13:56Z checked: No service of ours wakes by a clock more often than once a minute when nothing changed, but for those that keep a promise by it (memory running out, the disk filling, a service that hangs): each is written down with its reason
 - 2026-12-28T13:56Z checked: A test on an image counts the wakes of our services over a quiet minute and turns red when one of them goes over its limit
 - 2026-12-28T13:56Z blocked: On main with the seventeenth joint branch: the four programs no longer look for folders that are not there, and a test counts it. Left: one reading of an idle test PC with a person signed in.
+- 2027-01-01T12:04Z assigned: agent-idle-wakes
+- 2027-01-01T12:04Z started
+- 2027-01-01T12:04Z Measured at rest with a person signed in, image 39: on the M1 Air by the Mac work, on the test PC by the coordinator. Wakes a minute:
+  - rouge-permissions: 180 on both. This is new and has no reason written down.
+  - rouge-person-net: 88 for each person on the Air; the program that joins a person's programs to the network (pasta): 212 to 228 there, 126 on the PC.
+  - rouge-accounts 92 on the Air, rouge-memory 60 on both, rouge-idle-guard 36 on the PC.
+  - The light sensor's program: 108 on the Air, and it tells the bus of a change about every second in a still room.

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:03Z
+updated: 2027-01-01T12:27Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t3034-open: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
@@ -55,3 +55,4 @@ Lean: 1
   - Before Open can work, OS has to add a call that starts an app and a fact saying whether it has a window.
 - 2027-01-01T11:03Z preview: canvas kit/t3034-open: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
 - 2027-01-01T11:03Z asked: May Open and Check for Updates look and work like this in Software? In Open Preview, press Install in “Open after install”, then look at “Library with Open” and “Check for updates: one found”. (1: Yes, as shown; 2: Yes, but without Open in Library; 3: Something should change (say what))
+- 2027-01-01T12:27Z The design is also built on desktop 91 and together with the page that stays still (T3039): kit/t3034-t3039-join, 666000423b. All 342 tests of Software pass on both processors. It can go into desktop 92 after the owner's answer; the preview here is unchanged.
