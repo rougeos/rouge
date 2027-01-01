@@ -9,19 +9,19 @@ export interface FilesCopy {
   readonly text?: string;
 }
 
-const asked = new Map<number, (isTaken: boolean) => void>();
-let lastAsked = 0;
+/** One for the process's JavaScript thread, as clipboard.ts has its state. */
+const state: { asked: Map<number, (isTaken: boolean) => void>; lastAsked: number } = ((globalThis as any).__kitCopies ??= { asked: new Map(), lastAsked: 0 });
 
 /** Sends one `copy`. Resolves with whether the clipboard took it; rejects when it is refused before
  *  that, and the reason says why. */
 function send(what: FilesCopy | { readonly text: string }): Promise<boolean> {
-  const req = ++lastAsked;
+  const req = ++state.lastAsked;
   return new Promise((resolve, reject) => {
-    asked.set(req, resolve);
+    state.asked.set(req, resolve);
     try {
       loadHost().request(JSON.stringify({ op: "copy", req, ...what }));
     } catch (e) {
-      asked.delete(req);
+      state.asked.delete(req);
       reject(e as Error);
     }
   });
@@ -39,7 +39,7 @@ export const askCopyFiles = (copy: FilesCopy): Promise<boolean> => send({ files:
 
 /** The backend's `copied`: the caller that asked has its answer, once. */
 export function answerCopy(req: number, isTaken: boolean): void {
-  const answer = asked.get(req);
-  asked.delete(req);
+  const answer = state.asked.get(req);
+  state.asked.delete(req);
   answer?.(isTaken);
 }

@@ -8,10 +8,11 @@
 //! and waiting for the app that copied are the renderer's, on a thread of its own.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use kit_core::clipboard::{MAX_TEXT, Refused, URI_LIST, files_of, has_files, text_kind};
+use kit_core::clipboard::{MAX_TEXT, Refused, files_kind, files_of, text_kind};
 use kit_core::protocol::Event;
 use rune::{ClipboardContent, ClipboardSubscription, Tx};
 
@@ -26,6 +27,40 @@ const UNREAD: &str = "noAnswer";
 
 static LAST_PERSON: Mutex<Option<Instant>> = Mutex::new(None);
 static WATCH: Mutex<Option<ClipboardSubscription>> = Mutex::new(None);
+static KINDS_ASKED: Latest = Latest(AtomicU64::new(0));
+static WAITING: Waiting = Waiting(Mutex::new(Vec::new()));
+
+/// The reads that wait for the one that is on its way: one at a time, since each takes a turn of the
+/// renderer's one clipboard thread, and a held key would have a silent program keep it for minutes.
+struct Waiting(Mutex<Vec<u64>>);
+
+impl Waiting {
+    /// `req` waits too. Whether it is the first: its caller starts the read.
+    fn join(&self, req: u64) -> bool {
+        let mut waiting = self.0.lock().unwrap();
+        waiting.push(req);
+        waiting.len() == 1
+    }
+
+    /// All who wait, who are answered now.
+    fn take(&self) -> Vec<u64> {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+}
+
+/// The number of the newest of the questions asked, so that the answer to an older one is dropped.
+struct Latest(AtomicU64);
+
+impl Latest {
+    /// A new question, which makes every one before it old.
+    fn ask(&self) -> u64 {
+        self.0.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    fn is_newest(&self, number: u64) -> bool {
+        self.0.load(Ordering::Relaxed) == number
+    }
+}
 
 /// Whether an event tells the app of a press, a key or a command of the person's.
 fn is_persons(e: &Event) -> bool {
@@ -59,7 +94,8 @@ fn is_recent(last: Option<Instant>, now: Instant) -> bool {
 /// An app in a sandbox has no files on the clipboard until the portal for files (T1627): its paths
 /// are not the ones of the apps outside.
 fn is_sandboxed() -> bool {
-    Path::new("/.flatpak-info").exists()
+    static IS_SANDBOXED: OnceLock<bool> = OnceLock::new();
+    *IS_SANDBOXED.get_or_init(|| Path::new("/.flatpak-info").exists())
 }
 
 fn later(f: impl FnOnce(&mut Tx) + Send + 'static) -> Result<(), String> {
@@ -87,12 +123,15 @@ pub(crate) fn copy(req: u64, text: String, files: Vec<String>) -> Result<(), Str
 
 type Found = Result<(Vec<String>, Option<String>), &'static str>;
 
-fn answer(req: u64, found: Found) {
+/// The one answer, to each who waits for it.
+fn answer(found: Found) {
     let (files, text, error) = match found {
         Ok((files, text)) => (files, text, None),
         Err(error) => (Vec::new(), None, Some(error)),
     };
-    emit(Event::ClipboardRead { req, files, text, error });
+    for req in WAITING.take() {
+        emit(Event::ClipboardRead { req, files: files.clone(), text: text.clone(), error });
+    }
 }
 
 /// [`kit_core::protocol::Request::ReadClipboard`].
@@ -101,39 +140,84 @@ pub(crate) fn read(req: u64) -> Result<(), String> {
         // (Said at once and not by the event: a caller that has no press is not one of `native`'s.)
         return Err("readClipboard: notPressed".into());
     }
-    later(move |tx| tx.clipboard_formats(move |_: &mut Host, kinds, tx| read_files(req, kinds, tx)))
+    if !WAITING.join(req) {
+        return Ok(());
+    }
+    later(|tx| begin(false, tx)).inspect_err(|_| drop(WAITING.take()))
 }
 
-fn read_files(req: u64, kinds: Vec<String>, tx: &mut Tx) {
-    if !has_files(&kinds) || is_sandboxed() {
-        return read_text(req, &kinds, Vec::new(), tx);
-    }
-    tx.read_clipboard_format(URI_LIST, move |_: &mut Host, list, tx| {
-        let Some(list) = list else { return answer(req, Err(UNREAD)) };
+/// One try at a read. The kinds, the list and the text are each asked of what is copied at that
+/// moment, so what is copied meanwhile would mix two copies: the renderer counts the changes while
+/// something watches (`revision`), and a try that saw one is thrown away.
+struct Try {
+    /// Whether it is the second: after it there is none.
+    is_again: bool,
+    watching: ClipboardSubscription,
+    /// The count as the try began.
+    at: Option<u64>,
+}
+
+fn begin(is_again: bool, tx: &mut Tx) {
+    // (Watched first: on Linux there is no count without it.)
+    let watching = rune::clipboard::on_changed(|| {});
+    let this = Try { is_again, watching, at: rune::clipboard::revision() };
+    tx.clipboard_formats(move |_: &mut Host, kinds, tx| read_files(this, kinds, tx));
+}
+
+fn read_files(this: Try, kinds: Vec<String>, tx: &mut Tx) {
+    let Some(kind) = files_kind(&kinds).filter(|_| !is_sandboxed()) else {
+        return read_text(this, &kinds, Vec::new(), tx);
+    };
+    tx.read_clipboard_format(kind, move |_: &mut Host, list, tx| {
+        let Some(list) = list else { return end(this, Err(UNREAD), tx) };
         match files_of(&list) {
-            Ok(files) => read_text(req, &kinds, files, tx),
-            Err(e) => answer(req, Err(e.reason())),
+            Ok(files) => read_text(this, &kinds, files, tx),
+            Err(e) => end(this, Err(e.reason()), tx),
         }
     });
 }
 
-fn read_text(req: u64, kinds: &[String], files: Vec<String>, tx: &mut Tx) {
-    let Some(kind) = text_kind(kinds) else { return answer(req, Ok((files, None))) };
-    tx.read_clipboard_format(kind, move |_: &mut Host, bytes, _| {
-        answer(req, match bytes {
-            None => Err(UNREAD),
-            Some(bytes) if bytes.len() > MAX_TEXT => Err(Refused::LongText.reason()),
-            // (Text in another encoding than UTF-8 is none we can give.)
-            Some(bytes) => Ok((files, String::from_utf8(bytes).ok().filter(|t| !t.is_empty()))),
-        })
-    });
+fn read_text(this: Try, kinds: &[String], files: Vec<String>, tx: &mut Tx) {
+    let Some(kind) = text_kind(kinds) else { return end(this, Ok((files, None)), tx) };
+    tx.read_clipboard_format(kind, move |_: &mut Host, bytes, tx| end(this, with_text(files, bytes), tx));
+}
+
+/// What a read gives once the text came, or did not. Files that were read are given without it: an
+/// error is only where nothing is.
+fn with_text(files: Vec<String>, bytes: Option<Vec<u8>>) -> Found {
+    let why = match bytes {
+        None => UNREAD,
+        Some(bytes) if bytes.len() > MAX_TEXT => Refused::LongText.reason(),
+        // (Text in another encoding than UTF-8 is none we can give.)
+        Some(mut bytes) => {
+            // (Some programs end what they send with NULs, as of a list.)
+            bytes.truncate(bytes.iter().rposition(|&b| b != 0).map_or(0, |at| at + 1));
+            return Ok((files, String::from_utf8(bytes).ok().filter(|t| !t.is_empty())));
+        }
+    };
+    if files.is_empty() { Err(why) } else { Ok((files, None)) }
+}
+
+/// The end of a try: answered, or tried once more where what is copied changed meanwhile.
+fn end(this: Try, found: Found, tx: &mut Tx) {
+    let is_changed = rune::clipboard::revision() != this.at;
+    drop(this.watching);
+    match (is_changed, this.is_again) {
+        (false, _) => answer(found),
+        (true, false) => begin(true, tx),
+        (true, true) => answer(Err(UNREAD)),
+    }
 }
 
 /// Tells the app the kinds that the clipboard offers now.
 fn tell() {
-    let _ = later(|tx| {
-        tx.clipboard_formats(|_: &mut Host, kinds, _| {
-            emit(Event::Clipboard { has_files: has_files(&kinds) && !is_sandboxed(), has_text: text_kind(&kinds).is_some() })
+    let number = KINDS_ASKED.ask();
+    let _ = later(move |tx| {
+        tx.clipboard_formats(move |_: &mut Host, kinds, _| {
+            if KINDS_ASKED.is_newest(number) {
+                let has_files = files_kind(&kinds).is_some() && !is_sandboxed();
+                emit(Event::Clipboard { has_files, has_text: text_kind(&kinds).is_some() })
+            }
         })
     });
 }
@@ -142,12 +226,20 @@ fn tell() {
 /// the app has the keyboard, which is when the desktop tells it what is copied.
 pub(crate) fn watch(on: bool) -> Result<(), String> {
     later(move |_| {
-        let mut watch = WATCH.lock().unwrap();
+        // (The lock is held over no call into the renderer: a change is told on this thread too.)
         if on {
-            watch.get_or_insert_with(|| rune::clipboard::on_changed(tell));
+            let is_watching = WATCH.lock().unwrap().is_some();
+            if !is_watching {
+                let new = rune::clipboard::on_changed(tell);
+                let old = WATCH.lock().unwrap().replace(new);
+                drop(old);
+            }
             tell();
         } else {
-            *watch = None;
+            let old = WATCH.lock().unwrap().take();
+            drop(old);
+            // (What was asked and not yet answered is old now.)
+            KINDS_ASKED.ask();
         }
     })
 }
@@ -163,6 +255,38 @@ mod tests {
         assert!(is_recent(Some(at), at));
         assert!(is_recent(Some(at), at + PRESS_LIFE));
         assert!(!is_recent(Some(at), at + PRESS_LIFE + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn files_that_were_read_are_given_without_a_text_that_was_not() {
+        let files = || vec!["/a".to_string()];
+        for bytes in [None, Some(vec![b'a'; MAX_TEXT + 1])] {
+            assert_eq!(with_text(files(), bytes), Ok((files(), None)));
+        }
+        assert_eq!(with_text(Vec::new(), None), Err(UNREAD));
+        assert_eq!(with_text(Vec::new(), Some(vec![b'a'; MAX_TEXT + 1])), Err("tooLarge"));
+        assert_eq!(with_text(files(), Some(b"t\0\0".to_vec())), Ok((files(), Some("t".to_string()))));
+        assert_eq!(with_text(Vec::new(), Some(b"\0".to_vec())), Ok((Vec::new(), None)));
+    }
+
+    #[test]
+    fn an_older_answer_is_not_the_newest() {
+        let latest = Latest(AtomicU64::new(0));
+        let first = latest.ask();
+        assert!(latest.is_newest(first));
+        let second = latest.ask();
+        assert!(!latest.is_newest(first));
+        assert!(latest.is_newest(second));
+    }
+
+    #[test]
+    fn one_read_at_a_time_and_all_who_asked_meanwhile_get_it() {
+        let waiting = Waiting(Mutex::new(Vec::new()));
+        assert!(waiting.join(1));
+        assert!(!waiting.join(2));
+        assert!(!waiting.join(3));
+        assert_eq!(waiting.take(), [1, 2, 3]);
+        assert!(waiting.join(4));
     }
 
     #[test]

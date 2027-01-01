@@ -4,10 +4,12 @@ itself, so that it can put on the clipboard what any program may, and never answ
 
     clipboard_peer.py offer SPEC    copies as soon as it has the keyboard; SPEC is a JSON object of
                                     kind to a file with its bytes, or to null: never answered
+                                    a kind to [file, release] is answered once the file `release` is there
+    clipboard_peer.py later SPEC    the same, but copies at the first press of a key
     clipboard_peer.py read KIND...  at each press of a key, reads these kinds of what is copied
 
 It says `window`, `copied`, `asked KIND` and `read KIND <hex>`, a line each."""
-import array, json, mmap, os, select, socket, struct, sys
+import array, json, mmap, os, select, socket, struct, sys, time
 
 DISPLAY, REGISTRY, SYNC = 1, 2, 3
 
@@ -62,7 +64,7 @@ def word(body, at=0):
 
 
 def main(mode, args):
-    offers = json.loads(args[0]) if mode == "offer" else {}
+    offers = json.loads(args[0]) if mode in ("offer", "later") else {}
     wire = Wire()
     wire.send(DISPLAY, 1, REGISTRY)
     wire.send(DISPLAY, 0, SYNC)
@@ -118,7 +120,7 @@ def main(mode, args):
                     print("window", flush=True)
             elif obj == keyboard and op == 0:
                 os.close(wire.fds.pop(0))
-            elif obj == keyboard and op == 1 and offers and source is None:
+            elif obj == keyboard and source is None and (mode == "offer" and op == 1 or mode == "later" and op == 3 and word(body, 12) == 1):
                 source = wire.new()
                 wire.send(manager, 0, source)
                 for kind in offers:
@@ -148,7 +150,14 @@ def main(mode, args):
                     # Held open and never written: the reader's time limit ends it.
                     held.append(fd)
                 else:
-                    with open(offers[kind], "rb") as data:
+                    offer = offers[kind]
+                    if isinstance(offer, list):
+                        offer, release = offer
+                        for _ in range(130):
+                            if os.path.exists(release):
+                                break
+                            time.sleep(0.01)
+                    with open(offer, "rb") as data:
                         left = data.read()
                     try:
                         while left:

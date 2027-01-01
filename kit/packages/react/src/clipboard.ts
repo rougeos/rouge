@@ -50,8 +50,14 @@ interface Answer {
   readonly error?: ClipboardRefusal;
 }
 
-const asked = new Map<number, Asked>();
-let lastAsked = 0;
+
+/** What is said while nobody listens: what was last heard is not what is there now. */
+const NOTHING: ClipboardKinds = { hasFiles: false, hasText: false };
+
+/** One for the process's JavaScript thread, whichever copy of this module reads it (as mayConfirm.ts
+ *  has its state): the events come to the copy that draws, and a caller may be of another. */
+const state: { asked: Map<number, Asked>; lastAsked: number; listeners: Set<() => void>; kinds: ClipboardKinds } =
+  ((globalThis as any).__kitClipboard ??= { asked: new Map(), lastAsked: 0, listeners: new Set(), kinds: NOTHING });
 
 /** Reads the clipboard for the press, key or command being handled. Call it in the handler, before
  *  anything is awaited: at any other time it rejects. */
@@ -59,13 +65,13 @@ export function askReadClipboard(): Promise<ClipboardRead> {
   if (!currentInput()) {
     return Promise.reject(new ClipboardError("notPressed"));
   }
-  const req = ++lastAsked;
+  const req = ++state.lastAsked;
   return new Promise((resolve, reject) => {
-    asked.set(req, { resolve, reject });
+    state.asked.set(req, { resolve, reject });
     try {
       loadHost().request(JSON.stringify({ op: "readClipboard", req }));
     } catch (e) {
-      asked.delete(req);
+      state.asked.delete(req);
       // The backend's own rule: the last press, key or command it told of was too long ago.
       reject((e as Error).message?.includes("notPressed") ? new ClipboardError("notPressed") : (e as Error));
     }
@@ -74,8 +80,8 @@ export function askReadClipboard(): Promise<ClipboardRead> {
 
 /** The backend's `clipboardread`: the caller that asked has its answer, once. */
 export function answerRead(answer: Answer): void {
-  const caller = asked.get(answer.req);
-  asked.delete(answer.req);
+  const caller = state.asked.get(answer.req);
+  state.asked.delete(answer.req);
   if (answer.error !== undefined) {
     caller?.reject(new ClipboardError(answer.error));
   } else {
@@ -83,16 +89,15 @@ export function answerRead(answer: Answer): void {
   }
 }
 
-const listeners = new Set<() => void>();
-let kinds: ClipboardKinds = { hasFiles: false, hasText: false };
 
 /** The backend's `clipboard`. */
 export function hearClipboard(hasFiles: boolean, hasText: boolean): void {
-  if (hasFiles === kinds.hasFiles && hasText === kinds.hasText) {
+  // (An answer that comes after the last listener left is not kept for the next one.)
+  if (state.listeners.size === 0 || (hasFiles === state.kinds.hasFiles && hasText === state.kinds.hasText)) {
     return;
   }
-  kinds = { hasFiles, hasText };
-  for (const listener of [...listeners]) {
+  state.kinds = { hasFiles, hasText };
+  for (const listener of [...state.listeners]) {
     listener();
   }
 }
@@ -106,19 +111,20 @@ function watch(isOn: boolean) {
 }
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
-  if (listeners.size === 1) {
+  state.listeners.add(listener);
+  if (state.listeners.size === 1) {
     watch(true);
   }
   return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) {
+    state.listeners.delete(listener);
+    if (state.listeners.size === 0) {
+      state.kinds = NOTHING;
       watch(false);
     }
   };
 }
 
-const read = () => kinds;
+const read = () => state.kinds;
 
 /** Whether the clipboard offers files or text, for what a menu's Paste asks. Nothing is read. It is
  *  kept up to date while a window of the app has the keyboard. */

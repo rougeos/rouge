@@ -2395,10 +2395,7 @@ export const native = {
    *  said only then. Files are whole paths; `text` goes beside them, their names when not given. It
    *  rejects for a mistake of the caller: no file, a path that is not absolute or holds a NUL, or more
    *  than 1 MiB of names or of text. */
-  copy: ((what: string | FilesCopy) => (typeof what === "string" ? askCopy(what) : askCopyFiles(what))) as {
-    (text: string): Promise<boolean>;
-    (files: FilesCopy): Promise<boolean>;
-  },
+  copy: (what: string | FilesCopy): Promise<boolean> => (typeof what === "string" ? askCopy(what) : askCopyFiles(what)),
   /** The files and the text on the clipboard. Only in the handler of a press, a key or a command,
    *  before anything is awaited: at any other time it rejects. Rejects with a `ClipboardError`,
    *  whose `reason` says why. */

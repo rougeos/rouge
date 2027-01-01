@@ -17,6 +17,10 @@ instances of the app, and a program of another kind that speaks Wayland itself (
 - `bad-list`: of a list with lines that name no local file, those are left out;
 - `long-list`, `long-text`: more than 1 MiB of names, or of text, is refused and said; the whole of the
   allowed length is read;
+- `offered-spelling`, `files-without-text`: kinds in another spelling are read; files are given when
+  their text is not;
+- `changed-meanwhile`: what another program copies during a read is read whole, never mixed;
+- `held`: ten asks while a read waits get its one answer, in one answer's time;
 - `silent`: a program that never answers: the read is refused, and the app draws and answers meanwhile;
 - `gone`: once the program that copied is gone, there is nothing.
 
@@ -118,23 +122,27 @@ class Desk:
             assert until(lambda: bool(find(app.tree(), "bar-clip-menu-clip.read")), True), "the menu did not open"
             app.inspect.idle(5)
             self.press(app, "bar-clip-menu-clip.read", focus=False)
+        # (A source that is silent is waited for 1.5 s.)
         assert until(lambda: out(app, "reads"), str(before + 1)) == str(before + 1), "the read was not answered"
         said = out(app, "read")
         return said if said.startswith("error") else json.loads(said)
 
     def peer(self, mode, *args):
-        """The other program, with the keyboard: `offer` with a dict of kind to bytes or None, or
-        `read` with kinds."""
-        if mode == "offer":
+        """The other program, with the keyboard: `offer` with a dict of kind to bytes, None, or
+        (bytes, release path), `later` the same copied at its first key, or `read` with kinds."""
+        if mode in ("offer", "later"):
             self.n += 1
             spec = {}
             for i, (kind, data) in enumerate(args[0].items()):
+                release = None
+                if isinstance(data, tuple):
+                    data, release = data
                 if data is not None:
                     path = os.path.join(self.work, f"offer-{self.n}-{i}")
                     with open(path, "wb") as f:
                         f.write(data)
                     data = path
-                spec[kind] = data
+                spec[kind] = data if release is None else [data, release]
             args = [json.dumps(spec)]
         before = set(self.windows())
         said = os.path.join(self.work, f"peer-{len(self.procs)}.log")
@@ -234,7 +242,7 @@ def checks(desk):
     def offered(offers):
         peer = desk.peer("offer", offers)
         desk.focus(b.window)
-        app_kinds = ("files" if URIS in offers else "") + "," + ("text" if TEXT in offers else "")
+        app_kinds = ("files" if any(k.lower() == URIS for k in offers) else "") + "," + ("text" if any(k.startswith("text/plain") for k in offers) else "")
         assert until(lambda: out(b, "kinds"), app_kinds) == app_kinds, ("kinds", out(b, "kinds"), app_kinds)
         seen = desk.read(b)
         desk.end_peer(peer)
@@ -262,14 +270,45 @@ def checks(desk):
            b"file:///a%2Fb\r\nfile:///half%2\r\nfile://localhost/two\r\n")
     judge("bad-list", offered({URIS: bad}), {"files": ["/ok one", "/two"], "text": None})
 
-    # 1024 names of 1024 bytes are the most.
-    line = "/" + "n" * 1023
+    # 1024 names that count 1024 bytes each, 16 of them for the file, are the most.
+    line = "/" + "n" * 1007
     most = offered({URIS: uris(*[line] * 1024)})
     over = offered({URIS: uris(*[line] * 1025)})
     judge("long-list", [most, over], [{"files": 1024, "text": None}, "error: tooLarge"])
     most = offered({TEXT: b"t" * MIB})
     over = offered({TEXT: b"t" * (MIB + 1)})
     judge("long-text", [most, over], [{"files": [], "text": MIB}, "error: tooLarge"])
+
+    # Kinds are asked for as they are offered, and a space before `charset` is the same kind.
+    judge("offered-spelling", offered({"Text/URI-List": one, "text/plain; charset=UTF-8": b"one"}), {"files": ["/one"], "text": "one"})
+    # Files that came are given without a text that did not, or that is too long.
+    got = [offered({URIS: one, TEXT: None}), offered({URIS: one, TEXT: b"t" * (MIB + 1)})]
+    judge("files-without-text", got, [{"files": ["/one"], "text": None}] * 2)
+
+    # Another copy is made while the list is on its way: nothing of the first is mixed with it.
+    release = os.path.join(desk.work, "release")
+    second = desk.peer("later", {URIS: uris("/two"), TEXT: b"two"})
+    first = desk.peer("offer", {URIS: (one, release), TEXT: b"one"})
+    desk.focus(b.window)
+    until(lambda: out(b, "kinds"), "files,text")
+    before = int(out(b, "reads"))
+    desk.key(b, R)
+    asked = until(lambda: f"asked {URIS}" in first.said(), True)
+    desk.focus(second.window)
+    desk.hand(second).key(B)
+    copied = until(lambda: "copied" in second.said(), True)
+    # (A press in B, after which the desktop gives it what is copied now.)
+    desk.focus(b.window)
+    desk.hand(b).key(B, CTRL)
+    until(lambda: out(b, "beats"), "1", 1.0)
+    open(release, "w").close()
+    until(lambda: int(out(b, "reads")) - before, 1)
+    judge("changed-meanwhile", [asked, copied, json.loads(out(b, "read")) if not out(b, "read").startswith("error") else out(b, "read")],
+          [True, True, {"files": ["/two"], "text": "two"}])
+    desk.end_peer(first)
+    desk.end_peer(second)
+    desk.focus(b.window)
+    assert until(lambda: out(b, "kinds"), ",") == ",", "the copy stayed"
 
     silent = desk.peer("offer", {URIS: None, TEXT: b"x"})
     desk.focus(b.window)
@@ -279,10 +318,18 @@ def checks(desk):
     asked = until(lambda: f"asked {URIS}" in silent.said(), True)
     # The app goes on while it waits: another key of its is heard and drawn.
     desk.hand(b).key(B, CTRL)
-    meanwhile = [until(lambda: out(b, "beats"), "1", 1.0), int(out(b, "reads")) - before]
+    meanwhile = [until(lambda: out(b, "beats"), "2", 1.0), int(out(b, "reads")) - before]
     answered = until(lambda: int(out(b, "reads")) - before, 1)
     said = out(b, "read")
-    judge("silent", [asked, meanwhile, answered, said], [True, ["1", 0], 1, "error: noAnswer"])
+    judge("silent", [asked, meanwhile, answered, said], [True, ["2", 0], 1, "error: noAnswer"])
+    # A held Paste: ten asks while the one read waits for the silent program take one answer's time.
+    before, sources, began = int(out(b, "reads")), silent.said().count(f"asked {URIS}"), time.time()
+    for _ in range(10):
+        desk.hand(b).key(R, CTRL)
+    answered = until(lambda: int(out(b, "reads")) - before, 10, 30.0)
+    took = time.time() - began
+    got = [answered, out(b, "read"), silent.said().count(f"asked {URIS}") - sources <= 2, took < 6]
+    check("clipboard.held", got == [10, "error: noAnswer", True, True], {"got": got, "took": round(took, 1), "asked": silent.said().count(f"asked {URIS}") - sources})
     desk.end_peer(silent)
 
 
@@ -308,7 +355,9 @@ def mac():
     files = ["/tmp/clip/a b.txt", "/tmp/clip/é#?%.txt"]
     names = "a b.txt\né#?%.txt"
     utf8 = {**os.environ, "LANG": "en_US.UTF-8", "LC_CTYPE": "UTF-8"}
-    said = lambda *argv: subprocess.run(argv, capture_output=True, text=True, env=utf8, timeout=30).stdout.strip()
+    def said(*argv):
+        done = subprocess.run(argv, capture_output=True, text=True, env=utf8, timeout=30)
+        return done.stdout.strip() if done.returncode == 0 else f"exit {done.returncode}: {done.stderr.strip()[-500:]}"
 
     def ask(window, verdict):
         app = window.app

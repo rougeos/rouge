@@ -115,3 +115,21 @@ test("the kinds are watched while someone asks", async () => {
   await after(30);
   assert.deepEqual(asked.at(-1), { op: "watchClipboard", on: false });
 });
+
+test("what was heard before the last listener left is not said to the next", async () => {
+  render(h(Kinds));
+  await after(30);
+  send({ t: "clipboard", hasFiles: true, hasText: true });
+  await after(30);
+  assert.deepEqual(kinds, { hasFiles: true, hasText: true });
+  render(h("view"));
+  await after(30);
+  // An answer to the question asked before it left.
+  send({ t: "clipboard", hasFiles: true, hasText: false });
+  kinds = undefined;
+  render(h(Kinds));
+  await after(30);
+  assert.deepEqual(kinds, { hasFiles: false, hasText: false });
+  render(h("view"));
+  await after(30);
+});
