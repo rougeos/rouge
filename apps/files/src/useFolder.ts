@@ -56,7 +56,7 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
   };
 
   // A new account mapping gets one round of hints. Redrawing or refreshing
-  // Home alone must not restart a scan of folders the cache evicted.
+  // the Files folder alone must not restart a scan of folders the cache evicted.
   const hinted = useRef<readonly string[] | undefined>(undefined);
   useEffect(() => {
     if ("volumeOpening" in cache || path !== "" || !favorites || !snapshot || snapshot.error) {
@@ -68,7 +68,7 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
     }
     hinted.current = favorites;
     // Keep two reader slots free for navigation and refresh. Closing the
-    // cache also resolves pending reads, so check Home again before each hint.
+    // cache also resolves pending reads, so check the Files folder again before each hint.
     let active = true;
     const warm = async () => {
       for (const name of favorites) {
@@ -76,7 +76,7 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
           return;
         }
         // Kit has resolved the destination. Only its first component is
-        // listed in Home. The cache opens the full path without following links.
+        // listed in the Files folder. The cache opens the full path without following links.
         const root = name.split("/", 1)[0];
         if (snapshot.entries.some(entry => entry.kind === "directory" && entry.name === root)) {
           await cache.preload(name);

@@ -16,7 +16,7 @@ export interface MeasuredItem {
   readonly proof: string;
 }
 
-// Only the trusted service supplies these Home-relative bytes. Split before
+// Only the trusted service supplies these Files-relative bytes. Split before
 // decoding: an undecodable component has its own key, never its label.
 export async function matchItem(
   cache: FolderCache, { folder, name, was }: ShownItem, signal: AbortSignal, identify: typeof identifyEntries,

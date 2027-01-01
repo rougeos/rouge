@@ -311,7 +311,7 @@ async function recordDialogs(t, scenario) {
   checkSize(saveRoot, [440, 183]);
   checkForm(true, false);
   assert.equal(details.restorable, false);
-  assert.ok(text("Home / Documents"), "the current Documents is distinct from the redirected shortcut");
+  assert.ok(text("Files / Documents"), "the current Documents is distinct from the redirected shortcut");
   press(saveRoot, saveID);
   shown(saveRoot);
   press(saveRoot, saveID, "focus");
@@ -379,7 +379,7 @@ async function recordDialogs(t, scenario) {
   await until(() => control("replace-confirm"));
   checkSize(saveRoot, [440, 288]);
   checkSize(openRoot, [980, 600], [680, 360]);
-  assert.ok(text("“Card.pdf” already exists in Home / Documents. Replacing it will erase its current contents."));
+  assert.ok(text("“Card.pdf” already exists in Files / Documents. Replacing it will erase its current contents."));
   const replace = control("replace-confirm");
   press(saveRoot, replace, "repeat");
   assert.deepEqual(pins, []);
@@ -461,7 +461,7 @@ async function recordDialogs(t, scenario) {
   const canceled = server.choose({ ...base, kind: "save", id: "four", folder: join(home, "Projects/Documents"), filters }, turn);
   await until(() => roots().length === 4 && control("destination"));
   checkSize(roots()[3][1], [440, 271]);
-  assert.ok(text("Home / Projects / Documents"));
+  assert.ok(text("Files / Projects / Documents"));
   press(roots()[3][1], control("cancel"), "focus");
   assert.deepEqual(await canceled, { kind: "canceled" });
   assert.equal(pins.length, 3);

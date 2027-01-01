@@ -16,6 +16,7 @@ import { isPreviewName } from "./fileKinds.ts";
 import { DETAIL_BATCH, FolderReading } from "./folderReading.ts";
 import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
+import { accountFolder } from "../../accountFolders.ts";
 import type { ThumbnailStore } from "./visiblePictures.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -796,8 +797,8 @@ export class VolumeFolders extends FolderListings {
   }
 }
 
-// One cache per Files process. Home is a trusted absolute directory. Only canonical
-// Home-relative keys enter the cache. Never traverse a link for a navigation hint.
+// One cache per Files process. The root is a trusted absolute directory. Only canonical
+// Files-relative keys enter the cache. Never traverse a link for a navigation hint.
 export class FolderCache extends FolderListings {
   private readonly home: string;
   private readonly identify: typeof identifyEntries;
@@ -824,7 +825,7 @@ export class FolderCache extends FolderListings {
     this.home = resolve(home);
     this.identify = identify;
     this.openFile = openFile;
-    // Only the account's Home persists across openings. Give each other
+    // Only the account's Files folder persists across openings. Give each other
     // root a fresh cache and key, even if the path and all file facts repeat.
     this.thumbnailOpening = thumbnails?.isHome ? "home" : randomUUID();
     this.thumbnails = thumbnails?.store;
@@ -1027,7 +1028,8 @@ export class FolderCache extends FolderListings {
               const rights = await access(`/proc/self/fd/${file.fd}`, constants.W_OK).then(
                 () => "save" as const,
                 (error: NodeJS.ErrnoException) => {
-                  if (error.code === "EACCES" || error.code === "EROFS") {
+                  // EPERM: the file carries the immutable attribute.
+                  if (error.code === "EACCES" || error.code === "EROFS" || error.code === "EPERM") {
                     return "read" as const;
                   }
                 },
@@ -1398,11 +1400,12 @@ export class FolderCache extends FolderListings {
     return result;
   }
 
-  // The OS keeps this second mount fixed for the session. Home is a
-  // separate bind of files/, so both ends of a rename must use the mount.
-  // The caller closes directory when finished. Never create a substitute.
+  // The account folder is one mount for the session, with files/ and trash/
+  // in it. Both ends of a rename are reached through that folder. Only the
+  // system makes a Trash: never create a substitute for a missing one.
+  // The caller closes directory when finished.
   async openHomeTrash(
-    volume = process.platform === "linux" && process.getuid ? `/home/.volume/${process.getuid()}` : undefined,
+    volume = process.platform === "linux" ? accountFolder() : undefined,
     fs: HomeTrash["fs"] = { identifyEntries, moveToTrash, putBack, readTrashRecord },
   ): Promise<HomeTrash | undefined> {
     if (!volume || !isAbsolute(volume) || this.closed) return;
@@ -1428,7 +1431,7 @@ export class FolderCache extends FolderListings {
   }
 
   // Observe the item in the view the person used. Kit will compare that
-  // exact item through the private mount just before moving it.
+  // exact item through the account folder just before moving it.
   private async trashProof(fs: HomeTrash["fs"], path: string, pinned: FileHandle, names: Buffer[]) {
     const home = await this.pinFolder(path).catch(missingFolder);
     if (!home) return;
@@ -1564,7 +1567,7 @@ export class FolderCache extends FolderListings {
       if (result.kind !== "restored") return result;
 
       // Undo is spent. The pin still names the original folder even if it
-      // moved, so a matching item there alone cannot confirm the Home path.
+      // moved, so a matching item there alone cannot confirm the path in Files.
       await this.refreshEdit(path, name, path, name).catch(() => {});
       const status = await movedItem(to, item, trash.fs.identifyEntries);
       const here = await this.currentStamp(path, destination).catch(() => undefined);
@@ -1764,7 +1767,7 @@ export class FolderCache extends FolderListings {
     return { file, facts, recheck };
   }
 
-  // A confirmed chooser location belongs to this cache's Home. Keep each
+  // A confirmed chooser location belongs to this cache's folder. Keep each
   // Linux component in its original bytes, even when its label is ambiguous.
   folderBytes(path: string): Buffer {
     if (!path) return Buffer.from(this.home);
@@ -1780,7 +1783,7 @@ export class FolderCache extends FolderListings {
     return this.prepareFolderHint(paths[0], signal);
   }
 
-  // Test Home before splitting components. Never resolve away a parent step,
+  // Test the root before splitting components. Never resolve away a parent step,
   // decode a display label, or accept an internal byte key from a caller.
   // Abort on cancellation or once the real listing subscription takes over.
   async prepareFolderHint(target: FilePath, signal: AbortSignal): Promise<string | undefined> {

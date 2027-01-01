@@ -119,7 +119,7 @@ test("Columns keeps search in the active folder, visits siblings and restores Ba
   await act(() => ui.toolbar().onSearch("work"));
   await ui.key(0, "ArrowDown");
   await loaded("", "Work");
-  assert.deepEqual(ui.columns(), ["Home", "Work"]);
+  assert.deepEqual(ui.columns(), ["Files", "Work"]);
   assert.deepEqual(ui.column(0).items.map(item => item.id), ["Work"]);
   assert.deepEqual(ui.column(1).items.map(item => item.id), ["Notes", "Read me.txt"]);
   assert.equal(ui.column(0).items[0].icon, drawnIcons.folder);
@@ -139,7 +139,7 @@ test("Columns keeps search in the active folder, visits siblings and restores Ba
   await loaded("", "Work");
   await ui.key(1, "ArrowDown");
   await loaded("", "Work", "Work/Notes");
-  assert.deepEqual(ui.columns(), ["Home", "Work", "Notes"]);
+  assert.deepEqual(ui.columns(), ["Files", "Work", "Notes"]);
   assert.equal(ui.column(0).reveal, "Work");
   assert.equal(ui.column(1).reveal, "Notes");
   await ui.command(Open);
@@ -152,17 +152,17 @@ test("Columns keeps search in the active folder, visits siblings and restores Ba
   assert.deepEqual(ui.focused(), ["files-columns-1-pane", "files-columns-2-pane", "files-columns-1-pane"]);
   await ui.select(0, "Photos");
   await loaded("", "Photos");
-  assert.deepEqual(ui.columns(), ["Home", "Photos"]);
+  assert.deepEqual(ui.columns(), ["Files", "Photos"]);
   assert.equal(ui.focused().at(-1), "files-columns-0-pane");
   await act(() => ui.toolbar().onStep(-1));
   await loaded("", "Work", "Work/Notes");
-  assert.deepEqual(ui.columns(), ["Home", "Work", "Notes"]);
+  assert.deepEqual(ui.columns(), ["Files", "Work", "Notes"]);
   await act(() => ui.toolbar().onStep(1));
   await loaded("", "Photos");
-  assert.deepEqual(ui.columns(), ["Home", "Photos"]);
+  assert.deepEqual(ui.columns(), ["Files", "Photos"]);
   await ui.command(SelectAll);
   assert.deepEqual(ui.state().selected, ["Photos", "Work"]);
-  assert.deepEqual(ui.columns(), ["Home"]);
+  assert.deepEqual(ui.columns(), ["Files"]);
   await ui.command(Open, false);
 });
 
@@ -214,7 +214,7 @@ test("a slow child gets focus on entry only, and an ancestor survives a missing 
   await ui.arrow(1, "ArrowLeft");
   assert.equal(ui.state().path, "");
   assert.deepEqual(ui.state().selected, []);
-  assert.deepEqual(ui.columns(), ["Home"]);
+  assert.deepEqual(ui.columns(), ["Files"]);
   assert.equal(cache.readers("Drafts"), 0);
 });
 
@@ -241,7 +241,7 @@ test("Rename holds the active column until the edited item disappears", async t 
   assert.equal(prepareRename.mock.calls[0].arguments[3].aborted, true);
   assert.equal(ui.column(1).edit, undefined);
   assert.deepEqual(ui.column(1).selected, []);
-  assert.deepEqual(ui.columns(), ["Home", "Work"]);
+  assert.deepEqual(ui.columns(), ["Files", "Work"]);
   await ui.arrow(1, "ArrowLeft");
   assert.equal(ui.state().path, "");
   assert.deepEqual(ui.state().selected, ["Work"]);
@@ -269,7 +269,7 @@ test("neighbor visits reject changed listings and preserve distinct byte names",
   assert.equal(ui.toolbar().canGoBack, false);
   await cache.publish("", home);
   await ui.select(1, raw.name);
-  assert.deepEqual(ui.columns(), ["Home", "Work", raw.label]);
+  assert.deepEqual(ui.columns(), ["Files", "Work", raw.label]);
   assert.deepEqual(ui.state().selected, [raw.name]);
   await ui.arrow(1, "ArrowRight");
   assert.equal(ui.state().path, `Work/${raw.name}`);
@@ -278,7 +278,7 @@ test("neighbor visits reject changed listings and preserve distinct byte names",
   await act(() => ui.toolbar().onStep(-1));
   await act(() => ui.toolbar().onStep(-1));
   await act(() => retired([literal.name]));
-  assert.deepEqual(ui.columns(), ["Home", "Work"]);
+  assert.deepEqual(ui.columns(), ["Files", "Work"]);
   assert.equal(ui.toolbar().canGoForward, true);
   await ui.select(1, literal.name);
   assert.deepEqual(ui.state().selected, [literal.name]);
