@@ -27536,7 +27536,11 @@ def as_session(rt):
     os.chmod(os.path.join(tools, "systemctl"), 0o755)
     note = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     note.bind(os.path.join(rt, "notify"))
-    threading.Thread(target=lambda: all(iter(lambda: note.recv(4096), b"")), daemon=True).start()
+    # The reader's own number of the socket, closed by nobody: the kernel starts its wait again, after a signal that
+    # nothing takes, on the number it had, which after `note.close()` is whatever was opened next (T3012: a socket
+    # that listens, and `Invalid argument`).
+    reads = note.dup()
+    threading.Thread(target=lambda: all(iter(lambda: reads.recv(4096), b"")), daemon=True).start()
     bus = LoginBus(os.path.join(rt, "bus"))
     return bus, note, {"NOTIFY_SOCKET": note.getsockname(), "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={rt}/bus",
                        "ROUGE_IDLE_AFTER_FILE": os.path.join(rt, "idle-after"), "PATH": tools + ":" + os.environ.get("PATH", "")}

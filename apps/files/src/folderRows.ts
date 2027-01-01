@@ -47,7 +47,7 @@ export function searchMatch(search: string, collator = ORDER) {
   return (name: string) => fold(name).includes(needle);
 }
 
-// Only the Home list and its editor use these labels. Keep a separate row
+// Only the Files list and its editor use these labels. Keep a separate row
 // for a shortened name: Table caches cell text by row identity, and a sibling
 // arriving in the next listing may make a previously hidden ending necessary.
 export function shortenedRows(snapshot: FolderSnapshot | undefined) {

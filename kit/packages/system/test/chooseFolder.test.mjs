@@ -122,7 +122,7 @@ test("the folder chosen comes back with every byte of its name", options, async 
   portal = await startPortal();
   t.after(portal.stop);
   for (const [uri, folder] of [
-    ["file:///home/ada/user/Projects", "/home/ada/user/Projects"],
+    ["file:///home/ada/files/Projects", "/home/ada/files/Projects"],
     ["file:///a%20b/100%25/two%0Alines", "/a b/100%/two\nlines"],
     ["file:///home/%FF%FE", Buffer.from([47, 104, 111, 109, 101, 47, 0xff, 0xfe])],
   ]) {

@@ -215,7 +215,7 @@ function makeVolume(work) {
   mount();
   const home = join(at, "apps", ID);
   mkdirSync(join(home, "data"), { recursive: true });
-  mkdirSync(join(at, "user"));
+  mkdirSync(join(at, "files"));
   const reserved = join(home, "reserved");
   run("btrfs", "subvolume", "create", reserved);
   if (FAULT !== "cow") run("chattr", "+C", reserved);
@@ -245,7 +245,7 @@ function fill(volume) {
     for (let isFull = false; !isFull; ) {
       let file;
       try {
-        file = openSync(join(volume.at, "user", `fill-${n++}`), "w");
+        file = openSync(join(volume.at, "files", `fill-${n++}`), "w");
         for (let i = 0; i < 64; i++) writeSync(file, noise);
         fsyncSync(file);
       } catch (error) {
@@ -260,7 +260,7 @@ function fill(volume) {
 }
 
 function empty(volume) {
-  for (const name of readdirSync(join(volume.at, "user"))) rmSync(join(volume.at, "user", name));
+  for (const name of readdirSync(join(volume.at, "files"))) rmSync(join(volume.at, "files", name));
   run("sync", "-f", volume.at);
 }
 
@@ -268,7 +268,7 @@ function empty(volume) {
 function keepFilling(volume) {
   const code = `const fs = require("fs"), noise = require("crypto").randomBytes(4096);
     for (let n = 0; ; n++) { try { fs.writeFileSync(process.argv[1] + "/other-" + n, noise); } catch { n--; } }`;
-  const child = spawn(process.execPath, ["-e", code, join(volume.at, "user")], { stdio: "ignore" });
+  const child = spawn(process.execPath, ["-e", code, join(volume.at, "files")], { stdio: "ignore" });
   return () => new Promise((resolve) => child.once("exit", resolve).kill("SIGKILL"));
 }
 

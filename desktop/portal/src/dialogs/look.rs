@@ -85,12 +85,17 @@ impl Choice {
         Ok(Self { mount: mount(&folder), folder, items, kind })
     }
 
-    /// Runs on a thread of its own. `home` is the folder that the person sees as Home.
-    pub fn look(self, progress: &Progress, home: &Path) -> Result<Found, &'static str> {
+    /// Runs on a thread of its own. `files` is the folder that the person sees as Files.
+    pub fn look(self, progress: &Progress, files: &Path) -> Result<Found, &'static str> {
         let path = path_of(&self.folder)?;
         // For a save the front end opens the folder, and for the rest what was chosen.
         if self.kind == Kind::Save && rustix::fs::access(link(&self.folder), Access::READ_OK).is_err() {
             return Err("the folder to save in cannot be read");
+        }
+        // Of the folder that is open, whatever led to it: nothing in a private one is handed out. A
+        // move after this changes its path, which is looked at again at the end.
+        if is_private(&self.folder, files) {
+            return Err("what was chosen is one that no app is given");
         }
         progress.step();
         let (mut uris, mut is_writable) = (Vec::with_capacity(self.items.len()), false);
@@ -100,7 +105,7 @@ impl Choice {
             }
             // Joined with an empty name, a path gets a slash at its end.
             let address = if name.is_empty() { path.clone() } else { path.join(OsStr::from_bytes(name)) };
-            is_writable |= self.is_writable(name, *there, &address, home)?;
+            is_writable |= self.is_writable(name, *there, &address, files)?;
             uris.push(uri(&address));
             progress.step();
         }
@@ -113,7 +118,7 @@ impl Choice {
 
     /// Whether the person can write it. An error when it is not what was chosen, or not theirs to
     /// give.
-    fn is_writable(&self, name: &[u8], there: There, address: &Path, home: &Path) -> Result<bool, &'static str> {
+    fn is_writable(&self, name: &[u8], there: There, address: &Path, files: &Path) -> Result<bool, &'static str> {
         let flags = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         let name = if name.is_empty() { b"." } else { name };
         let item = match rustix::fs::openat(&self.folder, OsStr::from_bytes(name), flags, Mode::empty()) {
@@ -141,7 +146,7 @@ impl Choice {
             if path_of(&item)? != address {
                 return Err("a chosen folder has another path than before");
             }
-            if !may_be_given(&item, address, home) {
+            if !may_be_given(&item, address, files) {
                 return Err("a chosen folder is one that no app is given");
             }
         }
@@ -170,25 +175,54 @@ fn path_of(folder: &OwnedFd) -> Result<PathBuf, &'static str> {
     Ok(path)
 }
 
+/// Whether this open folder is in the account's folder (Home) and neither Files nor in it: Home
+/// itself, the settings, the folders of apps, the Trash, and all that is in them. No app is given a
+/// file, a folder or a new name there. By what it is, wherever it shows, so that no link, `..` or move
+/// leads round it. Where that cannot be told, it is.
+fn is_private(folder: &OwnedFd, files: &Path) -> bool {
+    let id = |found: rustix::fs::Stat| (found.st_dev, found.st_ino);
+    let up = |from: &OwnedFd| rustix::fs::openat(from, "..", OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty());
+    let account = files.parent().and_then(|account| rustix::fs::stat(account).ok()).map(id);
+    let (Some(account), Ok(mut here), Ok(mut above)) = (account, rustix::fs::fstat(folder).map(id), up(folder)) else { return true };
+    // Not there, and nothing in the account's folder is in it.
+    let files = rustix::fs::stat(files).ok().map(id);
+    loop {
+        if Some(here) == files {
+            return false;
+        }
+        if here == account {
+            return true;
+        }
+        let Ok(found) = rustix::fs::fstat(&above).map(id) else { return true };
+        // The root is its own parent.
+        if found == here {
+            return false;
+        }
+        here = found;
+        let Ok(parent) = up(&above) else { return true };
+        above = parent;
+    }
+}
+
 /// Whether an app may be given this open folder with all that is in it (docs/file-dialogs.md, 5): one
-/// inside the person's Home, unless it is hidden there, a folder on an external disk, or a disk or a
-/// share in /var/mnt and what is on it. Never Home as a whole, nor what is beside it: the settings,
-/// the keys, the folders of apps. Never an external disk as a whole (D456). What cannot be told is
-/// not given.
-fn may_be_given(folder: &OwnedFd, path: &Path, home: &Path) -> bool {
+/// inside the person's Files, unless it is hidden there, a folder on an external disk, or a disk or a
+/// share in /var/mnt and what is on it. Never Files as a whole, nor what is beside it in Home: the
+/// settings, the keys, the folders of apps, the Trash. Never an external disk as a whole (D456). What
+/// cannot be told is not given.
+fn may_be_given(folder: &OwnedFd, path: &Path, files: &Path) -> bool {
     // Folders are compared, and not their paths: more than one can lead to the same. From each its
     // own parent is opened, so no name is followed.
     let id = |found: rustix::fs::Stat| (found.st_dev, found.st_ino);
     let up = |from: &OwnedFd| rustix::fs::openat(from, "..", OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty());
-    let (Ok(home), Ok(mut here), Ok(mut above)) = (rustix::fs::stat(home).map(id), rustix::fs::fstat(folder).map(id), up(folder)) else { return false };
+    let (Ok(files), Ok(mut here), Ok(mut above)) = (rustix::fs::stat(files).map(id), rustix::fs::fstat(folder).map(id), up(folder)) else { return false };
     // By what it is, wherever it shows. The path's own rule, below, has to agree.
-    if here == home || is_a_disks_top(folder) != Some(false) {
+    if here == files || is_a_disks_top(folder) != Some(false) {
         return false;
     }
     let mut name = std::fs::read_link(link(folder));
     loop {
         match rustix::fs::fstat(&above).map(id) {
-            Ok(found) if found == home => return name.is_ok_and(|path| path.file_name().is_some_and(|name| !name.as_bytes().starts_with(b"."))),
+            Ok(found) if found == files => return name.is_ok_and(|path| path.file_name().is_some_and(|name| !name.as_bytes().starts_with(b"."))),
             // The root is its own parent.
             Ok(found) if found == here => return is_on_disk(path),
             Ok(found) => (here, name) = (found, std::fs::read_link(link(&above))),
@@ -471,16 +505,16 @@ mod tests {
     #[test]
     fn only_folders_that_are_the_persons_are_given() {
         let account = Folder::new("account");
-        let home = account.0.join("user");
-        for folder in ["user/Photos/.git", "user/.hidden/in it", "config/keys", "apps/org.example.App"] {
+        let home = account.0.join("files");
+        for folder in ["files/Photos/.git", "files/.hidden/in it", "config/keys", "apps/org.example.App"] {
             fs::create_dir_all(account.0.join(folder)).expect("a folder");
         }
         for (folder, expected) in [
-            ("user/Photos", true),
-            ("user/Photos/.git", true),
-            ("user/.hidden", false),
-            ("user/.hidden/in it", false),
-            ("user", false),
+            ("files/Photos", true),
+            ("files/Photos/.git", true),
+            ("files/.hidden", false),
+            ("files/.hidden/in it", false),
+            ("files", false),
             ("", false),
             ("config", false),
             ("config/keys", false),
@@ -495,18 +529,18 @@ mod tests {
         }
         // Home can also be reached through a disk that is mounted a second time.
         let twice = rustix::fs::open(&home, OFlags::PATH | OFlags::DIRECTORY, Mode::empty()).expect("Home");
-        assert!(!may_be_given(&twice, Path::new("/run/media/anna/DISK/user"), &home), "Home itself, whatever its path");
+        assert!(!may_be_given(&twice, Path::new("/run/media/anna/DISK/files"), &home), "Home itself, whatever its path");
         // The account's folder can have a link above it, as /home is one to /var/home.
         let beside = Folder::new("beside");
         symlink(&account.0, beside.0.join("home")).expect("a link");
-        assert!(is_given(&home.join("Photos"), &beside.0.join("home/user")) && !is_given(&home, &beside.0.join("home/user")));
+        assert!(is_given(&home.join("Photos"), &beside.0.join("home/files")) && !is_given(&home, &beside.0.join("home/files")));
         assert!(!is_given(&home.join("Photos"), &account.0.join("no home")), "with no Home, nothing is in it");
     }
 
     #[test]
     fn the_open_folder_is_judged_and_not_its_name() {
         let account = Folder::new("judged");
-        let (home, config, photos) = (account.0.join("user"), account.0.join("config"), account.0.join("user/Photos"));
+        let (home, config, photos) = (account.0.join("files"), account.0.join("config"), account.0.join("files/Photos"));
         for folder in [config.join("keys"), photos.clone(), home.join("keys")] {
             fs::create_dir_all(folder).expect("a folder");
         }
@@ -522,6 +556,50 @@ mod tests {
         let choice = Choice { folder: open(&home), items: Vec::new(), kind: Kind::OpenFolders, mount: 0 };
         assert_eq!(choice.is_writable(b"keys", chosen, &home.join("keys"), &home), Ok(true));
         assert!(choice.is_writable(b"keys", chosen, &photos, &home).is_err(), "it is not at that address");
+    }
+
+    /// Home as it is laid out: `files`, and beside it what no app is given. A link in Files leads to
+    /// each of those, and `..` does.
+    #[test]
+    fn nothing_of_home_outside_files_is_handed_out() {
+        let account = Folder::new("private");
+        let home = account.0.join("files");
+        for folder in ["files/Trips", "apps/org.example.App", "config/desktop", "trash/files/Old", "trash/info"] {
+            fs::create_dir_all(account.0.join(folder)).expect("a folder");
+        }
+        let open = |path: &Path| rustix::fs::open(path, OFlags::PATH | OFlags::DIRECTORY, Mode::empty()).expect("a folder");
+        let look = |folder: OwnedFd, kind, name: &str, there| {
+            let choice = Choice { folder, items: vec![(name.as_bytes().to_vec(), there)], kind, mount: 0 };
+            choice.look(&Progress::default(), &home).map(|found| found.uris)
+        };
+        let private = Err("what was chosen is one that no app is given");
+        let places = [("", "Home"), ("apps", "apps"), ("apps/org.example.App", "an app"), ("config", "settings"), ("config/desktop", "in settings"),
+            ("trash", "the Trash"), ("trash/files", "its files"), ("trash/files/Old", "a folder in it"), ("trash/info", "its records")];
+        for (at, (place, what)) in places.into_iter().enumerate() {
+            let place = account.0.join(place);
+            let file = place.join("secret");
+            fs::write(&file, "secret").expect("a file");
+            let link = home.join(format!("way{at}"));
+            symlink(&place, &link).expect("a link");
+            let dots = home.join("Trips/../..").join(place.strip_prefix(&account.0).expect("below"));
+            for path in [&place, &link, &dots] {
+                assert_eq!(look(open(path), Kind::OpenFiles, "secret", there(&file)), private, "{what}: {path:?}");
+                assert_eq!(look(open(path), Kind::Save, "secret", there(&file)), private, "{what}, saved over: {path:?}");
+                assert_eq!(look(open(path), Kind::Save, "new", There::Nothing), private, "{what}, a new name: {path:?}");
+                assert!(look(open(path), Kind::OpenFolders, "", there(&place)).is_err(), "{what}, as a folder: {path:?}");
+            }
+        }
+
+        // What is in Files is given as ever, and no longer once it is in the Trash.
+        let trips = home.join("Trips");
+        let file = trips.join("map");
+        fs::write(&file, "map").expect("a file");
+        let chosen = there(&file);
+        assert!(look(open(&trips), Kind::OpenFiles, "map", chosen).is_ok());
+        assert!(look(open(&home), Kind::Save, "new", There::Nothing).is_ok());
+        let held = open(&trips);
+        fs::rename(&trips, account.0.join("trash/files/Trips")).expect("moved");
+        assert_eq!(look(held, Kind::OpenFiles, "map", chosen), private, "moved to the Trash between the looks");
     }
 
     #[test]
@@ -571,8 +649,8 @@ mod tests {
             assert!(Command::new("mount").args(arguments).arg(place).status().is_ok_and(|status| status.success()), "mount {arguments:?} {place:?}");
         };
         let account = Folder::new("disks");
-        let home = account.0.join("user");
-        fs::create_dir(&home).expect("Home");
+        let home = account.0.join("files");
+        fs::create_dir(&home).expect("Files");
         let at = |place: &str| place.strip_prefix("~/").map_or_else(|| PathBuf::from(place), |rest| home.join(rest));
         let mut asked = 0;
         for line in include_str!("../../../../kit/crates/core/src/file_requests/disk-folders.txt").lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
@@ -613,13 +691,13 @@ mod tests {
         let moved = Folder(folder.0.with_extension("away"));
         fs::rename(&folder.0, &moved.0).expect("moved");
         fs::create_dir(&folder.0).expect("another one");
-        let found = choice.look(&Progress::default(), Path::new("/")).expect("the file");
+        let found = choice.look(&Progress::default(), Path::new("/usr/nowhere")).expect("the file");
         assert_eq!(found.uris, [uri(&moved.0.join("file"))]);
 
         let deleted = Folder::new("deleted");
         let choice = Choice { folder: deleted.open(), items: vec![(b"new".to_vec(), There::Nothing)], kind: Kind::Save, mount: 0 };
         fs::remove_dir(&deleted.0).expect("deleted");
-        assert!(choice.look(&Progress::default(), Path::new("/")).is_err());
+        assert!(choice.look(&Progress::default(), Path::new("/usr/nowhere")).is_err());
     }
 
     #[test]
@@ -632,7 +710,7 @@ mod tests {
             let progress = Progress::default();
             let choice = Choice { folder: folder.open(), items: vec![item.clone(); MAX_ITEMS], kind: Kind::OpenFiles, mount: 0 };
             let (found, is_during) = std::thread::scope(|threads| {
-                let look = threads.spawn(|| choice.look(&progress, Path::new("/")));
+                let look = threads.spawn(|| choice.look(&progress, Path::new("/usr/nowhere")));
                 while progress.done() == 0 {
                     std::hint::spin_loop();
                 }
@@ -653,7 +731,7 @@ mod tests {
         let choice = Choice { folder: folder.open(), items: vec![(b"new".to_vec(), There::Nothing)], kind: Kind::Save, mount: 0 };
         let progress = Progress::default();
         progress.stop();
-        assert!(choice.look(&progress, Path::new("/")).is_err());
+        assert!(choice.look(&progress, Path::new("/usr/nowhere")).is_err());
         assert_eq!(progress.done(), 1, "the folder, and no item");
     }
 

@@ -163,6 +163,7 @@ export const Preview: FC<PreviewProps> = props => {
               scale={scale}
               canZoomOut={canZoom && (effective === undefined || Math.fround(effective) > Math.fround(MIN_SCALE))}
               canZoomIn={canZoom && (effective === undefined || Math.fround(effective) < MAX_SCALE)}
+              hasMenus
               testID={`${testID}-toolbar`}
               onZoom={step => stepZoom(viewport.current, step, zoomTo)}
               onScale={zoomTo}

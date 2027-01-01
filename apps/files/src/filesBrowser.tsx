@@ -34,7 +34,7 @@ import { visibleSelection } from "./windowState.ts";
 
 const MIN_SIDEBAR_WIDTH = 160;
 const MAX_SIDEBAR_WIDTH = 320;
-const HOME = t`Home`;
+const ROOT_TITLE = t`Files`;
 
 function editProblem(problem: FileEditProblem): Text {
   switch (problem) {
@@ -165,7 +165,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const { snapshot, preload, retry, byteTitle } = useFolder(path);
   const parts = path ? path.split("/") : [];
   const name = parts.at(-1) ?? "";
-  const folder = byteTitle || name || volume?.name || HOME;
+  const folder = byteTitle || name || volume?.name || ROOT_TITLE;
 
   const { sort, changeSort, rows, byName, details, status } = useListSort(browser, snapshot, search, initialColumn);
   const shown = visibleSelection(state, byName);
@@ -186,7 +186,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     canMoveItems: trash.canMoveItems,
     onMove: trash.move,
   } : undefined;
-  // While a drive is opening Home is still usable. A new edit, search or
+  // While a drive is opening Files is still usable. A new edit, search or
   // visit there takes precedence over a late answer from the drive.
   const lastHome = useRef({ path, search, editing });
   useLayoutEffect(() => {

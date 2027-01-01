@@ -185,8 +185,8 @@ class Desk:
         self.bus = Bus(work, program, front_end, (SETTINGS, CHOOSER), {FILES: f"exec env {files}" if files else f"(echo >>{self.starts})"})
         # What the bus gets when it starts Files. None: nothing ever comes.
         self.files, self.next = None, lambda: Files(self)
-        self.folder = work / "home/Documents"
-        self.folder.mkdir()
+        self.folder = work / "home/files/Documents"
+        self.folder.mkdir(parents=True)
         for name in ("one.txt", "two.txt", "three.txt"):
             (self.folder / name).write_text(name)
         self.bus.read_all()
@@ -260,7 +260,7 @@ class Desk:
             name.parent.mkdir(exist_ok=True)
             name.symlink_to(program)
         program.write_text(
-            f'#!/bin/sh\n[ "$1 $2" = "info --file-access={self.work}/home/user" ] || exit 1\nshift 2\ncase "$*" in\n{lines}*) exit 1;;\nesac\n')
+            f'#!/bin/sh\n[ "$1 $2" = "info --file-access={self.work}/home/files" ] || exit 1\nshift 2\ncase "$*" in\n{lines}*) exit 1;;\nesac\n')
         program.chmod(0o755)
 
     def uri(self, *names, folder=None):
@@ -350,7 +350,7 @@ def rights(desk):
     desk.flatpak({"org.example.Editor": "hidden", "org.example.Whole": "read-write", "org.example.Reads": "read-only", "org.example.Odd": "perhaps"})
     desk.entry("org.example.Damaged", b"X-Flatpak=org.example.Damaged", b"Name=\xff")
     (desk.folder / "Photos").mkdir()
-    (photos := desk.work / "home/user/Photos").mkdir(parents=True)
+    (photos := desk.work / "home/files/Photos").mkdir(parents=True)
 
     def given(app, access=None, kind="files"):
         """Whether the dialog had the choice, and whether the app may save."""
@@ -412,12 +412,14 @@ def asks_flatpak(desk):
 def folders(desk):
     """Folders, and which of them no app is given."""
     account = desk.work / "home"
-    home = account / "user"
+    home = account / "files"
     for folder in ("Photos/2026/raw", "Photos/.git", "Music", ".hidden/in it"):
         (home / folder).mkdir(parents=True)
     (home / "file").touch()
     (home / "link").symlink_to(home / "Photos")
-    (account / "apps/org.example.Other").mkdir(parents=True)
+    for folder in ("apps/org.example.Other", "config/desktop", "trash/files/Old", "trash/info", "files/Trips"):
+        (account / folder).mkdir(parents=True, exist_ok=True)
+    (outside := desk.work / "outside").mkdir()
     several = {"multiple": GLib.Variant("b", True)}
 
     def ask(folder, *names, **more):
@@ -436,15 +438,32 @@ def folders(desk):
     asked, _ = ask(home / "Photos", "2026", ".git", **several)
     check("folders inside one, a hidden one too", asked.response == DONE and asked.result[1]["uris"] == desk.uri("2026", ".git", folder=home / "Photos"), asked.result)
     for what, folder, name in (
-        ("Home as a whole", account, "user"), ("Home, shown", home, ""), ("the account's folder", account, ""), ("the folder above it", desk.work, ""),
+        ("Files as a whole", account, "files"), ("Files, shown", home, ""), ("Home", account, ""), ("the folder above it", desk.work, ""),
         ("the root", Path("/"), ""), ("the settings", account, "config"), ("a folder in the settings", account / "config", "desktop"),
         ("the apps' own folders", account, "apps"), ("another app's", account / "apps", "org.example.Other"),
-        ("a hidden folder in Home", home, ".hidden"), ("one inside that", home / ".hidden", "in it"),
-        ("the system's", Path("/"), "usr"), ("one of the system's, shown", Path("/etc"), ""), ("a folder outside Home", desk.folder.parent, "Documents"),
+        ("the Trash", account, "trash"), ("its files", account / "trash", "files"), ("a folder in it", account / "trash/files", "Old"),
+        ("a hidden folder in Files", home, ".hidden"), ("one inside that", home / ".hidden", "in it"),
+        ("the system's", Path("/"), "usr"), ("one of the system's, shown", Path("/etc"), ""), ("a folder outside Home", desk.work, "outside"),
     ):
         asked, _ = ask(folder, name)
         check(f"{what}: an error", asked.result == (ENDED, {}), asked.result)
     check("and the log says so", "is one that no app is given" in desk.log() and "Photos" not in desk.log(), desk.log()[-300:])
+    # Nothing of Home beside Files is handed out as a file either, by any way to it.
+    (home / "way").symlink_to(account / "config")
+    for what, folder in (("Home", account), ("the settings", account / "config"), ("an app's folder", account / "apps/org.example.Other"),
+                         ("the Trash", account / "trash/files"), ("a link in Files to the settings", home / "way"),
+                         ("the settings by two dots", home / "Trips/../../config")):
+        (folder / "secret").write_text("secret")
+        desk.wait(1.05)
+        asked, dialog = desk.show()
+        dialog.choose(folder, "secret")
+        desk.ended(asked)
+        check(f"a file in {what}: an error", asked.result == (ENDED, {}), asked.result)
+        desk.wait(1.05)
+        asked, dialog = desk.show("SaveFile")
+        dialog.choose(folder, "new.txt")
+        desk.ended(asked)
+        check(f"a new file in {what}: an error", asked.result == (ENDED, {}), asked.result)
     for name in ("file", "link", "not there"):
         asked, _ = ask(home, name)
         check(f"{name}, where a folder was asked for: an error", asked.result == (ENDED, {}), asked.result)
@@ -1327,7 +1346,7 @@ def through(desk):
     dialog.choose(desk.folder, "Report.pdf")
     seen = answered(handle)
     check("a save under a new name", seen[0] == DONE and seen[1]["uris"] == desk.uri("Report.pdf"), seen)
-    (home := desk.work / "home/user").joinpath("Photos").mkdir(parents=True)
+    (home := desk.work / "home/files").joinpath("Photos").mkdir(parents=True)
     handle, dialog = ask(options={"directory": GLib.Variant("b", True)})
     dialog.choose(home, "Photos")
     seen = answered(handle)
@@ -1408,7 +1427,7 @@ def framework(desk):
     dialog = shown(asked)
     asked.close()
     check("closed: the code that has the dialog is told", desk.until(lambda: ends(dialog) == ["by the desktop"]) and desk.ended(asked) == ENDED, ends(dialog))
-    home = desk.work / "home/user"
+    home = desk.work / "home/files"
     for name in ("Photos", "Music", ".hidden"):
         (home / name).mkdir(parents=True)
     in_home = {"current_folder": GLib.Variant("ay", os.fsencode(home) + b"\0"), "directory": GLib.Variant("b", True)}

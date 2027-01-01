@@ -195,18 +195,20 @@
         "other": "‘{$first}’, ‘{$second}’ 외 {$more}개 항목을 읽을 수 없습니다. 권한을 확인하고 다시 시도하십시오."
       }
     },
-    "i0qMbrOo": {
-      "source": "Home",
+    "sER-bsx1": {
+      "source": "Files",
       "where": [
         "src/fileDialog.tsx:214",
         "src/files.tsx:91",
         "src/filesBrowser.tsx:37",
+        "src/filesBrowser.tsx:401",
         "src/filesNeighbor.tsx:36",
+        "src/main.tsx:35",
         "src/saveFields.tsx:89",
         "src/startFiles.tsx:465"
       ],
       "state": "draft",
-      "translation": "홈"
+      "translation": "파일"
     },
     "E_muDO-t": {
       "source": "Documents",
@@ -232,14 +234,14 @@
       "state": "draft",
       "translation": "프로젝트"
     },
-    "hxFuirtG": {
-      "source": "{$home} / {$destination}",
+    "GIOlCPYx": {
+      "source": "{$root} / {$destination}",
       "where": [
         "src/fileDialog.tsx:226",
         "src/fileDialog.tsx:240"
       ],
       "state": "draft",
-      "translation": "{$home} / {$destination}"
+      "translation": "{$root} / {$destination}"
     },
     "ndvY0CRX": {
       "source": "{$label} ({$location})",
@@ -991,15 +993,6 @@
       "state": "draft",
       "translation": "사이드바"
     },
-    "sER-bsx1": {
-      "source": "Files",
-      "where": [
-        "src/filesBrowser.tsx:401",
-        "src/main.tsx:36"
-      ],
-      "state": "draft",
-      "translation": "파일"
-    },
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
@@ -1458,7 +1451,7 @@
     "1zGUzrJ8": {
       "source": "Not Enough Disk Space",
       "where": [
-        "src/main.tsx:38"
+        "src/main.tsx:37"
       ],
       "state": "draft",
       "translation": "디스크 공간 부족"
@@ -1466,7 +1459,7 @@
     "94n8304U": {
       "source": "Files Needs an Update",
       "where": [
-        "src/main.tsx:38"
+        "src/main.tsx:37"
       ],
       "state": "draft",
       "translation": "파일 앱 업데이트 필요"
@@ -1474,7 +1467,7 @@
     "z4aIYliS": {
       "source": "Free up space, then reopen Files so it can back up your saved windows and transfer history.",
       "where": [
-        "src/main.tsx:40"
+        "src/main.tsx:39"
       ],
       "state": "draft",
       "translation": "저장된 윈도우와 전송 기록을 백업할 수 있도록 디스크 공간을 확보한 다음 파일 앱을 다시 여세요."
@@ -1482,7 +1475,7 @@
     "aW7gWqX4": {
       "source": "Update Files to read the windows and transfer history saved by a newer version.",
       "where": [
-        "src/main.tsx:41"
+        "src/main.tsx:40"
       ],
       "state": "draft",
       "translation": "최신 버전에서 저장한 윈도우와 전송 기록을 보려면 파일 앱을 업데이트하세요."
@@ -1490,7 +1483,7 @@
     "sQoLn0Hf": {
       "source": "Quit",
       "where": [
-        "src/main.tsx:44"
+        "src/main.tsx:43"
       ],
       "state": "draft",
       "translation": "종료"

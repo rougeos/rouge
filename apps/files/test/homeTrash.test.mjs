@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -432,7 +433,7 @@ test("a late Put Back checks the original byte name on its borrowed handle after
   assert.equal(destination.fd, -1);
 });
 
-test("an absent private mount has no fallback", async t => {
+test("an account folder without a Trash has no fallback", async t => {
   const cache = new FolderCache(build);
   const attempts = [];
   const probe = t.mock.method(fs.promises, "open", async path => {
@@ -442,7 +443,7 @@ test("an absent private mount has no fallback", async t => {
   syncBuiltinESMExports();
   try {
     assert.equal(await cache.openHomeTrash(), undefined);
-    assert.deepEqual(attempts, process.platform === "linux" ? [`/home/.volume/${process.getuid()}`] : []);
+    assert.deepEqual(attempts, process.platform === "linux" ? [homedir()] : []);
   } finally {
     probe.mock.restore();
     syncBuiltinESMExports();
@@ -832,8 +833,11 @@ test("Kit moves and restores in a disposable Home", { skip }, async t => {
       return;
     }
     assert.equal(directory.kind, "identified");
+    const { ino } = await stat(note);
     const first = await cache.moveToTrash(trash, "Work", listing, "note");
     assert.equal(first.kind, "trashed");
+    // One rename from files/ to trash/, never a copy.
+    assert.equal((await stat(join(volume, files, first.undo.key))).ino, ino);
     await writeFile(note, "second", { flag: "wx" });
     await cache.preload("Work");
     const second = await cache.moveToTrash(trash, "Work", cache.get("Work"), "note");
@@ -1042,6 +1046,40 @@ test("a taken name stops Undo, says how far it got and keeps the rest to undo", 
   assert.deepEqual(await list(), { home: ["a", "b", "c"], trash: [] });
   assert.equal(await readFile(join(work, "b"), "utf8"), "text of b");
 });
+
+for (const [what, kind] of [["item and its record", "noRecord"], ["item", "missing"], ["item, its name now another’s,", "otherItem"]]) {
+  test(`one ${what} gone from Trash does not keep Undo from the others`, async t => {
+    const { home, app, io, work, list } = await several(t);
+    await act(() => app.current.move());
+    const bin = join(home.volume, files);
+    await rm(join(bin, "b 2"));
+    const { putBack, readTrashRecord } = io;
+    if (kind === "noRecord") {
+      io.readTrashRecord = async (trash, key) => String(key) === "b 2" ? { kind: "missing" } : readTrashRecord(trash, key);
+    } else if (kind === "missing") {
+      io.putBack = async (trash, key, to) => String(key) === "b 2" ? { kind: "missing" } : putBack(trash, key, to);
+    } else {
+      await writeFile(join(bin, "b 2"), "another");
+      io.readTrashRecord = async (trash, key) => {
+        const record = await readTrashRecord(trash, key);
+        return String(key) === "b 2" ? { ...record, item: Buffer.of(99) } : record;
+      };
+    }
+    await act(() => app.current.undo());
+    assert.deepEqual(app.current.answer, {
+      kind, batch: { isRestore: true, done: 1, total: 3, name: "b", isStillInTrash: false },
+    });
+    const rest = kind === "otherItem" ? ["b 2"] : [];
+    assert.deepEqual(await list(), { home: ["c"], trash: ["a 2", ...rest] });
+    assert.equal(app.current.canUndo, true);
+    await act(() => app.current.undo());
+    assert.equal(app.current.answer.kind, "restored");
+    assert.deepEqual(await list(), { home: ["a", "c"], trash: rest });
+    assert.equal(await readFile(join(work, "a"), "utf8"), "text of a");
+    if (rest.length) assert.equal(await readFile(join(bin, "b 2"), "utf8"), "another");
+    assert.equal(app.current.canUndo, false);
+  });
+}
 
 test("several items stay where they are when Trash is unavailable", async t => {
   const { home, app, list } = await several(t);

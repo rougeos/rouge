@@ -54,7 +54,7 @@ export type OpenResult =
   | { readonly kind: "kindNotOpened"; readonly app: TargetApp; readonly fileKind: string }
   /** This app cannot be given this name: it is not text, or is too long. */
   | { readonly kind: "nameNotCarried"; readonly app: TargetApp }
-  /** The app refused the request: it opens only what is in Home and the file is not (`notInHome`), or
+  /** The app refused the request: it opens only what is in Files and the file is not (`notInHome`), or
    *  for another reason of its own. */
   | { readonly kind: "refused"; readonly reason: "notInHome" | "byApp"; readonly app: TargetApp }
   /** `openFiles`: more than `MAX_FILES`, and none of them was opened; or this file's app takes one at a

@@ -11,7 +11,7 @@ import { folders as systemFolders, useSystemValue, type FolderPath } from "@roug
 import { pictureFormat } from "./fileKind.ts";
 import { followFolder } from "./folderItems.ts";
 import { folderContents, type FolderContents, type ItemPicture } from "./folderContents.ts";
-import { folderPlace, home, openItem, openPlace, type FolderPlace } from "./openFolderItem.ts";
+import { folderPlace, filesFolder, openItem, openPlace, type FolderPlace } from "./openFolderItem.ts";
 import { placeOf, type FolderView, type KeptFolder } from "./tables.ts";
 import { useDockSettings } from "./useDockSettings.ts";
 import { useFoldersService } from "./useFoldersService.ts";
@@ -127,7 +127,7 @@ function useFollowed(places: readonly string[]): ReadonlyMap<string, Followed> {
 
 function follow(at: string, onKind: () => void): Followed {
   const place = folderPlace(Buffer.from(at, "latin1"));
-  const contents = folderContents<DecodedImage>(place.path, (wanted, signal) => pictureOf(place, wanted, signal), (path, onReading) => followFolder(path, onReading, home()));
+  const contents = folderContents<DecodedImage>(place.path, (wanted, signal) => pictureOf(place, wanted, signal), (path, onReading) => followFolder(path, onReading, filesFolder()));
   let kind = contents.now().kind;
   const stop = contents.subscribe(() => {
     const now = contents.now().kind;

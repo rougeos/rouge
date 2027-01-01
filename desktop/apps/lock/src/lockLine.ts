@@ -98,6 +98,8 @@ export interface SignInPerson extends NamedPerson {
   readonly isSigningOut: boolean;
   /** Their last sign-out could not save everything. */
   readonly hasUnsaved: boolean;
+  /** An earlier version of the system made their account, and this one cannot open it (`old_layout`). */
+  readonly isFromEarlierVersion: boolean;
 }
 
 /** What the sign-in screen has beside the lock's state (T2326). */
@@ -319,10 +321,10 @@ function sharedOf(people: readonly { readonly name: string }[]): readonly boolea
 }
 
 function personOf(v: unknown): SignInPerson | undefined {
-  const { user, name, state: session, unsaved } = (v ?? {}) as Record<string, unknown>;
+  const { user, name, state: session, unsaved, old_layout } = (v ?? {}) as Record<string, unknown>;
   // (The service may say more of a session than the two that count here: whoever it says that of has a password.)
   return typeof user === "string" && isTextOrNull(name) && typeof session === "string" && typeof unsaved === "boolean"
-    ? { user, name: nameOf(name, user), isNameShared: false, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved }
+    ? { user, name: nameOf(name, user), isNameShared: false, isSignedIn: session === "active", isSigningOut: session === "closing", hasUnsaved: unsaved, isFromEarlierVersion: old_layout === true }
     : undefined;
 }
 
@@ -342,7 +344,9 @@ function signInOf({ people: all, chosen, step, why, check, field, change }: Reco
     isNobodyIn: people.length > 0 && (all as { state: string }[]).every(p => p.state === "inactive"),
     chosen: chosen ?? undefined,
     // As the compositor counts it for its own field (greet.rs, `has_field`), which a `field` of false takes away.
-    hasField: field !== false && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
+    // No line says `field` where the account service has no words between people, so an account that cannot be
+    // opened is known here too.
+    hasField: field !== false && !person?.isFromEarlierVersion && (check === "checking" || (chosen !== null && people.some(p => !p.isSigningOut))),
     canContinue: field === false && change !== true && person?.isSignedIn === true,
     isStarting: step === "starting" || step === "showing",
     isBusy: check === "checking" || change === true,

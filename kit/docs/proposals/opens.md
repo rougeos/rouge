@@ -96,7 +96,7 @@ does for images, and for a file of no known kind.
 
 ## The place
 
-Files opens only what is in the person's Home, and an app that asks for another folder is told so
+Files opens only what is in the person's Files, and an app that asks for another folder is told so
 (the owner's choice in T594, 2026-12-23: "Return an error so the requesting app can explain it"). So
 an app may declare the one place whose files and folders it opens (T630):
 
@@ -105,8 +105,8 @@ an app may declare the one place whose files and folders it opens (T630):
 ```
 
 - `opensWithin` is a word the framework resolves, never a path in the package file. "home" is the
-  one there is: the folder `user` in the account's folder (`$HOME/user`), which the person sees as
-  Home. An unknown word, or the field without `opens`, is refused when the app is built or started.
+  one there is: the folder `files` in the account's folder (`$HOME/files`), which the person sees as
+  Files. The word is older than that name. An unknown word, or the field without `opens`, is refused when the app is built or started.
 - It holds for the whole app, every kind it opens. None: any place, as before.
 
 A path is judged against the place before its kind, on every route, inside the bounds an open is
@@ -114,39 +114,41 @@ judged by ("A running app", below). The whole rule is one function (`Within::jud
 `kit_core::opens`), in two steps:
 
 1. **By its text**, its `.` and `..` worked out, with nothing of the path read. It must lie under
-   Home as `HOME` gives it or under Home with its links followed. A path under neither is refused
+   Files as `HOME` gives it or under Files with its links followed. A path under neither is refused
    at once.
-2. **By where it leads**, its links followed. That must lie under Home, its own links followed too.
+2. **By where it leads**, its links followed. That must lie under Files, its own links followed too.
 
 What follows from it:
 
-- Home itself is in Home. A folder beside it whose name begins the same (`user2`) is not.
-- A link in Home that leads out of it is refused, and so is what is past it.
-- A link outside that leads into Home is refused: its text is not in Home, and it is not read.
+- Files itself is in Files. A folder beside it whose name begins the same (`files2`) is not.
+- A link in Files that leads out of it is refused, and so is what is past it.
+- A link outside that leads into Files is refused: its text is not in Files, and it is not read.
 - `..` past a link is the file system's to resolve, as everywhere here: the second step sees it.
-- A path written in Home that is not there is `Unreadable`, as before: a link there whose target
+- A path written in Files that is not there is `Unreadable`, as before: a link there whose target
   is missing too, wherever it leads. A path written outside is `NotInHome` whether it is there or
   not.
 - A place that cannot be found refuses every path: no `HOME`, one that is not absolute or is
-  written with `..`, or an account with no `user` folder. It is looked for at each open, so a Home
+  written with `..`, or an account with no `files` folder. It is looked for at each open, so one
   made later is taken.
-- A Home on a disk that does not answer ends the open as `Stalled` at its 10 s. Its answer names
+- A Files on a disk that does not answer ends the open as `Stalled` at its 10 s. Its answer names
   the path the caller gave, and the app's log names none.
-- Home behind more than one link is not covered: a path written with only some of them followed is
-  refused. On our system no link leads to Home: the account's folder is a mount whose top is
-  read-only, and `user` a subvolume in it ([specs/04](../../../specs/04-state-model.md),
+- Files behind more than one link is not covered: a path written with only some of them followed is
+  refused. On our system no link leads to Files: the account's folder is one mount that nobody can
+  change at its top, and `files` a folder in it ([specs/04](../../../specs/04-state-model.md),
   section 1.1), so both forms are the same there.
-- The place is what the app's own environment and disk say it is. A `user` that is a link to `/`
-  makes everything Home, and whoever starts the app sets its `HOME`; who can do either can start
+- The place is what the app's own environment and disk say it is. A `files` that is a link to `/`
+  makes everything Files, and whoever starts the app sets its `HOME`; who can do either can start
   any program as that person.
 
-**What a caller learns.** Less than before of a path written outside Home: nothing of it is read, so
-the answer is the same for a folder, a file and nothing at all. Of one written in Home, what it
+**The Trash.** `~/trash`, beside Files, is opened too: that folder itself, by its own name, so that the dock and others open it as any folder and Files shows its Trash view. Nothing in it is opened by this rule, and no link in Files leads to it (T2984).
+
+**What a caller learns.** Less than before of a path written outside Files: nothing of it is read, so
+the answer is the same for a folder, a file and nothing at all. Of one written in Files, what it
 learnt before, and one thing more: whether a link there leads out. Past such a link, what is there
 is `NotInHome` and what is not is `Unreadable`. Only an unsandboxed process of the same person gets that far,
 and it can read both itself.
 
-**A sandboxed app.** Home is that of the app's own process: `user` in the `HOME` its sandbox gives
+**A sandboxed app.** Files is that of the app's own process: `files` in the `HOME` its sandbox gives
 it, read through the sandbox's own file system, as every path of an open already is. A sandbox
 that does not show that folder refuses every open. Whose call it is changes nothing: a sandboxed
 caller is refused before its paths are read (T584).
@@ -161,8 +163,8 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
 - `OpensNothing`: the app declares no kind.
 - `KindNotOpened`: a path is not of a kind the app declares. The message names the kinds the app
   does declare.
-- `NotInHome` (T630): a path is not in Home, for an app that opens only what is there, or its Home
-  cannot be found. The text is "this app opens only what is in Home": the rule, never the path.
+- `NotInHome` (T630): a path is not in Files, for an app that opens only what is there, or its Files
+  cannot be found. The text is "this app opens only what is in Files": the rule, never the path.
 - `Unreadable`: a path could not be `stat`ed.
 - `Stalled`: the open's paths were not judged within `JUDGE_WITHIN` (10 s), the message naming the
   path being read then; or earlier opens still wait on such paths (four of them), and this one was
@@ -555,11 +557,11 @@ nothing.
   success then still means "taken": the app leaves its view as it was, and the caller is not
   told. And the window has come forward already: a launch that passes the check is delivered, and
   delivering it brings the window forward before the app's handler runs. The case that showed it,
-  a folder outside Home asked of Files (the apps coordinator, 2026-12-22), is refused by the check
+  a folder outside Files asked of Files (the apps coordinator, 2026-12-22), is refused by the check
   now ("The place", T630). What is left is what only the app can judge, and there this is a
   documented limit: the app keeps its view, and the raise stands. For Files that is three cases, on
-  purpose (T557; confirmed by the apps coordinator, 2026-12-23): a path in Home with a `..` in it, a
-  folder reached through a link in Home, and an open of more than one folder. The way back is a reply that waits for the app's handler, bounded in time, with the window
+  purpose (T557; confirmed by the apps coordinator, 2026-12-23): a path in Files with a `..` in it, a
+  folder reached through a link in Files, and an open of more than one folder. The way back is a reply that waits for the app's handler, bounded in time, with the window
   brought forward only once the handler has taken the launch. It needs a
   reply that is sent later, which there is since T584. For an ordinary open it is not built;
   [show-in-files.md](show-in-files.md) proposes it for a request of its own (T1041).
