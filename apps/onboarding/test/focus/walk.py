@@ -396,6 +396,8 @@ def late_zones(host):
                 s.keys.key("Tab")
                 time.sleep(0.5)
             before = s.at()
+            # Seen once: Continue had the keyboard here, with no zones to go on with (T3089).
+            button = s.node("setup-next") or {}
             s.tell({"kind": "listed", "zones": ZONES})
             if not wait(lambda: s.node("setup-city"), 8):
                 raise RuntimeError("no search field")
@@ -403,7 +405,7 @@ def late_zones(host):
             s.say(f"{name}: the zones came")
             want = before if moved else ["setup-city"]
             check(f"setup-focus.{host.name}.{name}", bool(want) and s.at() == want,
-                  {"before": before, "keyboard": s.focused()})
+                  {"before": before, "continue": [button.get("label"), button.get("states")], "keyboard": s.focused()})
             if not moved:
                 s.picture("zone-late")
         finally:
