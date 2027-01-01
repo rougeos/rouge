@@ -10,7 +10,7 @@ APP = "org.rouge.Test.Keeper"
 def run(m):
     u = m.user
     data = lambda: m.run(f"for f in $(find /home/{u} -name document.txt -o -name starts.log 2>/dev/null); do echo \"== $f\"; head -8 $f; done")[1].strip()
-    inst = lambda: m.run(f"{m.mgr} flatpak list --user --app --columns=application,version,active 2>&1 | grep Keeper; true")[1].strip() or "not installed"
+    inst = lambda: m.run(f"{m.mgr} env FLATPAK_USER_DIR=/home/{u}/config/flatpak flatpak list --user --app --columns=application,version,active 2>&1 | grep Keeper; true")[1].strip() or "not installed"
     procs = lambda: m.run(f"echo n=$(pgrep -u {m.uid} -f 'rouge-gfx-client shm' | wc -l); ls -l /proc/$(pgrep -u {m.uid} -f 'rouge-gfx-client shm' | tail -1)/fd 2>/dev/null | grep -o '[^ ]*document.txt.*'")[1].split("\n")
     for name in ("flatpak-repo.sh", "software-guest.py", "repo.py"):
         m.push(f"{HERE}/{name}", f"/run/i37/{name}")
@@ -65,7 +65,13 @@ def run(m):
         option = find("A test source") or starts("A test source")
         press(option, 5)
         see("s2c-chosen")
-    install = m.wait(lambda: find("Install", "button"), 60, 2)
+    install = m.wait(lambda: find("Install", "button"), 45, 2)
+    if not install:
+        see("s2d-no-install")
+        say("no Install button 45 s after choosing the source; pressing Reload, as the page says")
+        press(find("Reload", "button"), 8)
+        see("s2e-reloaded")
+        install = m.wait(lambda: find("Install", "button"), 30, 2)
     say("Install button:", json.dumps(install), "| before:", inst())
     press(install, 1)
     t = time.time()
