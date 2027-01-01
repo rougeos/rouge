@@ -84,11 +84,13 @@ def dialogs(hc, renderer, target, work):
 
         a(f"d open remap {SMALL[0]} {SMALL[1]} 55aa33 over=main modal")
         size("remap", SMALL)
+        # (By its number: a window that was taken off the screen has lost its title.)
+        number = next(w["id"] for w in ask(cmd="windows")["windows"] if w["title"] == "remap")
         a("d hide remap")
         a("d over remap main")
         main = frame("probe")
         a(f"d show remap {LARGE[0]} {LARGE[1]}")
-        back = frame("remap")
+        back = frame(number)
         says(back[0] == main[0] + (main[2] - LARGE[0]) // 2,
              f"one that is shown again at another size is over its window's middle, as a new one is: {main}, then {back}")
         says(comp.poll() is None, "the compositor still runs")
