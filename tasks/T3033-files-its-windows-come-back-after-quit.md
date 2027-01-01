@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:11Z
+updated: 2027-01-01T11:59Z
 parent: T2769
 ---
 
@@ -30,3 +30,13 @@ Files needs a word from Kit for it (T3032): today a Quit looks like a close of e
 - 2027-01-01T10:58Z t3033-quit: Files half is pushed on kit/t3033-quit with Kit's T3032 merged. Files suite passes on the Mac; 12 new launch tests failed before the change. Cause confirmed by test: Quit closed each window by onClose and Files deleted its row. Next: window check on both processors.
 - 2027-01-01T11:00Z t3033-quit: window check with a real Quit (Command-Q and the desktop's close) is in back.py; hosted jobs 53128844422 (arm64) and 53128853853 (x86_64) are running part files-home at 26d9ba1bcf. Notes and Terminal have one window each and no way to open a second, and their data is in their databases: nothing to change there.
 - 2027-01-01T11:11Z t3033-quit: first real-Quit window check (arm64, 53128844422): both windows come back with folder and place, but the back one is on top. Fixing the order. x86_64 (53128853853) stopped earlier, at a Trash test of homeTrash.test.mjs.
+- 2027-01-01T11:26Z t3033-quit: Files half is done on kit/t3033-quit at 3b9a11ffc4, with Kit's T3032 merged.
+  - After Quit by Command-Q and by the desktop's own close, both windows come back with folder, place and order: part files-home passed on arm64 (53130243464) and x86_64 (53130252887).
+  - A folder asked for, or Show in Files, opens in its own window with the kept ones beside it. Another app's file dialog opens alone.
+  - Not seen: an installed image.
+- 2027-01-01T11:26Z Files’ half is done and read by the coordinator (kit/t3033-quit, 3b9a11ffc4). It lands with desktop 91, as it needs T3032.
+  - After Quit, the next opening brings all windows back, in their order. A window closed by the person stays closed.
+  - Opened by a folder or by Show in Files, that folder is in front, and the kept windows stand behind it.
+  - The order is in a small table of its own, beside the versioned ones. Accepted: an older Files passes over it and still opens everything.
+  - Green on both processors with a real Quit: 53130243464 and 53130252887. Left: an installed image, with Quit from the dock and the menu bar.
+- 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.

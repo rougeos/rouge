@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:15Z
+updated: 2027-01-01T11:46Z
 parent: T2944
 ---
 
@@ -36,3 +36,5 @@ The field already asks for the keyboard as it appears, so the cause is not known
   - Left: OS's hard check on an image. Not tried: Try Again, Checking Account, a successful Wi-Fi join, and where the keyboard is after a failed save.
 - 2027-01-01T06:42Z On image 38 the keyboard was at Accessibility in both of OS's walks, as we found. The repair comes with desktop 90.
 - 2027-01-01T11:15Z Desktop 90 is on main (411d25c039), with this task's part in it. What is left is the look on an installed image, image 40.
+- 2027-01-01T11:43Z Image 40 is on main (4699e2b22a) and holds this. The check on an installed system has started, on x86_64; arm64 follows.
+- 2027-01-01T11:46Z i40-settings: walking computer setup by keyboard alone on installed image 40 (x86_64, run 53133892225), with and without a network. The image does not start the real setup by itself: the run starts it as OS's G52 does. The full run's own G52 on image 40 (53119802786) passed.

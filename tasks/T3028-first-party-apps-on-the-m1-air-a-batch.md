@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:17Z
+updated: 2027-01-01T11:58Z
 ---
 
 ## Goal
@@ -54,3 +54,10 @@ It never touches the account or the files of the person whose computer it is, pl
   - Part B, 18 of 18: the environment downloads by itself in 15 seconds, and a shell is there 2.3 seconds after one press.
   - The coordinator looked at four of the pictures: sharp and whole. Software says there that some app sources are unavailable; that is being looked into.
 - 2027-01-01T11:17Z The sentence in Software is explained: Flathub’s list was still being fetched and came seconds later. Software calls that unavailable. Repair: T3037.
+- 2027-01-01T11:36Z Command-key rehearsal of all parts (run 53129667693): the three stop cases passed. Open: Software ignores Quit by keys; a reopened Files shows one window of two (to be repeated with two folders).
+- 2027-01-01T11:36Z All parts ran in a virtual machine with Command as the shortcut key, and the three stop cases passed again (53129667693).
+  - Both faults of the product it found are known and repaired for desktop 91: Command-Q in Software (T3035), and Files’ windows lost at Quit (T3033).
+  - Three faults were the script’s own. They are repaired and in rehearsal. The second turn on the Air follows when that has passed and has been read.
+- 2027-01-01T11:56Z Head e6d1100169 sent for C to F (G not ready). Rehearsal of f5f730a5b6 (run 53132875174): F and E pass, B passes, C and D with the failures known or traced to the script; e6d1100169 in rehearsal (run 53134963183).
+- 2027-01-01T11:56Z Parts C to F are read by the coordinator at e6d1100169 and may run on the Air when their last rehearsal has passed (53134963183). They touch only what the test account made itself. The part around a sleep follows on image 40.
+- 2027-01-01T11:58Z The batch also runs on the physical x86_64 test PC, on image 40. The OS coordinator prepares the account, reads the program and starts it. A version for the new folders of image 40 is being made, with a page that says how to run and stop it.

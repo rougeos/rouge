@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:09Z
+updated: 2027-01-01T11:59Z
 parent: T2981
 ---
 
@@ -27,3 +27,8 @@ No new button and no new look in the window. Checking for updates now has its ow
 
 - 2027-01-01T10:53Z started: On kit/software-menus, from desktop 90, for desktop 91.
 - 2027-01-01T11:09Z Red first: the five new unit tests failed on both processors without the menus (gh-53128525844, gh-53128534788). With them, the window check passes for Find, Back, Close Window and Quit by their real keys, with and without the search field in use. Found: a focused sidebar also takes Alt-Left, because the kit matches a claimed arrow without looking at Alt.
+- 2027-01-01T11:56Z The code is read and good. Both runs of Command-Q under our own desktop stopped before the first key: the check starts the compositor with an option that it refuses. The check is being repaired.
+- 2027-01-01T11:57Z Proved on both processors with c5c018d85c: Command-Q and Command-W by real keys under our own desktop, also while the search field is in use (53134129192, 53134135343). The fault of before was how the test’s desktop had been built. Handed to Kit for desktop 91.
+  - Runs together with Kit’s latest 91 are going.
+  - Left: an installed image, and the Air.
+- 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.
