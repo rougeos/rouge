@@ -160,6 +160,7 @@ def h4():
 
 
 def h5():
+    p.sh("mkdir -p ~/config/canary40 ~/apps/canary40")
     p.open_settings()
     p.area("environments")
     p.to_list()
@@ -178,6 +179,7 @@ def h5():
 
 
 def h6():
+    p.sh("pkill -f com.rougeos.Terminal || true", check=False)
     p.sh("systemd-run --user --quiet --unit=i40-install --property=RemainAfterExit=yes flatpak install --user -y --noninteractive flathub com.visualstudio.code")
     end = time.monotonic() + 600
     while time.monotonic() < end:
@@ -186,6 +188,7 @@ def h6():
         if "running" not in state and "start" not in state:
             break
     say("install:", state, p.sh("flatpak list --app --columns=application,version", check=False))
+    p.open_environment(S["Alpha"]["id"])
     said = switch("Alpha", CODE, "link")
     verdict("3 VS Code linked to Alpha by the switch", confirm("Alpha", CODE, "link"), said=said)
     launch(CODE, f"{U}/Alpha")
@@ -203,6 +206,45 @@ def h6():
     quit_app(CODE)
 
 
-for name, fn in (("h1 Developer Mode", h1), ("h2 Terminal", h2), ("h3 Back", h3), ("h4 folder dialog", h4), ("h5 a new environment", h5), ("h6 editor", h6)):
-    part(p, name, fn)
+def h7():
+    """A link inside ~/files that leads out of it: offered by the dialog, refused with a sentence?"""
+    p.sh("ln -sfn ~/config/canary40 ~/files/Linked")
+    p.open_settings()
+    p.area("environments")
+    p.to_list()
+    p.press(ENVS + "-new")
+    p.wait_node(ENVS + "-name")
+    p.press(ENVS + "-name")
+    p.type("Bad")
+    before = len(p.u["windows"])
+    p.press(ENVS + "-draft-add")
+    p.until("the folder dialog", lambda u: len(u["windows"]) > before and p.node("file-dialog-open", "Files"), 60)
+    time.sleep(3)
+    p.ui()
+    p.shot("chooser-link")
+    offered = any("Linked" in t for t in p.texts("Files"))
+    p.d.key("esc")
+    time.sleep(2)
+    p.ui()
+    say("a link out of ~/files is offered by the dialog:", offered, p.texts("Files")[-14:])
+    if offered and len(p.u["windows"]) == before:
+        p.add_folder(ENVS + "-draft-add", "Linked")
+    elif len(p.u["windows"]) > before:
+        p.d.key("esc")
+        time.sleep(2)
+        p.ui()
+    if p.remove_buttons(ENVS + "-draft")[1:]:
+        p.press(ENVS + "-edit-confirm")
+        time.sleep(8)
+        p.ui()
+        p.shot("link-refused")
+        say("after Add with the link:", p.texts())
+    say("records:", list(p.envs()))
+    p.d.key("esc")
+
+
+for name, fn in (("h1 Developer Mode", h1), ("h2 Terminal", h2), ("h3 Back", h3), ("h4 folder dialog", h4), ("h5 a new environment", h5), ("h6 editor", h6),
+                 ("h7 a link out of files", h7)):
+    if name.split()[0] in os.environ.get("I40_ONLY", "h1 h2 h3 h4 h5 h6 h7").split():
+        part(p, name, fn)
 summary()

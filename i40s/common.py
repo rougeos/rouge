@@ -140,7 +140,7 @@ class Person:
         self.ui()
 
     def type(self, text):
-        names = {" ": "spc", ".": "dot", "-": "minus", "/": "slash", "_": "shift+minus", "\n": "ret"}
+        names = {" ": "spc", ".": "dot", "-": "minus", "/": "slash", "_": "shift+minus", "\n": "ret", ">": "shift+dot"}
         for ch in text:
             self.d.key(("shift+" + ch.lower()) if ch.isupper() else names.get(ch, ch), 0.03)
 
