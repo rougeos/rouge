@@ -243,6 +243,7 @@ def step(hc, renderer, target, work):
             ok = order()[-2:] == [f, chosen] and focused() == [chosen]
             say(ok, f"{what}: it comes alone: keyboard {focused()}, order {order()}, want {[f, chosen]} on top")
 
+        keys = keyboard(main)
         click(a)
         second, made, d = shown(sandbox, 260, 160, "code")
         covered_by_film()
