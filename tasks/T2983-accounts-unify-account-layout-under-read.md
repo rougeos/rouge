@@ -5,7 +5,7 @@ status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T11:43Z
+updated: 2027-01-01T13:11Z
 ---
 
 ## Goal
@@ -76,6 +76,7 @@ Requirements:
 - 2027-01-01T11:43Z checked: Replace ~/user with ~/files and update Trash to ~/trash across os/accounts, os/services/environments, Flatpak grants/ceiling, tests, and specs (no legacy migration needed)
 - 2027-01-01T11:43Z checked: Record the decision superseding D415 and coordinate the paired cutover image with Kit and Apps
 - 2027-01-01T11:43Z done
+- 2027-01-01T13:11Z Two tests of the account service that run as root filled the old folder name and have been red on main since image 40; the service itself is not at fault. They are corrected and running. They also test, for the first time with the new Home, that a completely full account can still sign in.
 
 ## Result
 

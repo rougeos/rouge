@@ -3269,8 +3269,8 @@ fn g3_a_full_folder_signs_in_where_the_plan_alone_gives_nothing() {
     // shrink at its sign-out).
     sign_in("gb", &vkb).unwrap();
     let hb = folder::home_of("gb");
-    assert!(sh(&format!("i=0; while fallocate -l 64M {hb}/user/f$i 2>/dev/null; do i=$((i+1)); done; \
-                         while fallocate -l 1M {hb}/user/m$i 2>/dev/null; do i=$((i+1)); done; sync -f {hb}/user")));
+    assert!(sh(&format!("i=0; while fallocate -l 64M {hb}/files/f$i 2>/dev/null; do i=$((i+1)); done; \
+                         while fallocate -l 1M {hb}/files/m$i 2>/dev/null; do i=$((i+1)); done; sync -f {hb}/files")));
     rouge_peer::log!("G3: gb filled, {} MiB free", statfs_free("gb") >> 20);
     sign_out("gb");
     // Its largest size raised (the image's length, sparse), so that it
@@ -3284,7 +3284,7 @@ fn g3_a_full_folder_signs_in_where_the_plan_alone_gives_nothing() {
     sign_in("ga", &vka).unwrap();
     let ha = folder::home_of("ga");
     let fa = statfs_free("ga");
-    assert!(sh(&format!("fallocate -l {} {ha}/user/big && sync -f {ha}/user", fa - (7 << 28))));
+    assert!(sh(&format!("fallocate -l {} {ha}/files/big && sync -f {ha}/files", fa - (7 << 28))));
     rouge_peer::log!("G3: ga open, {} MiB free", statfs_free("ga") >> 20);
     // The partition filled, then 3840 MiB freed: below its reserve.
     fill_partition();
@@ -3483,8 +3483,8 @@ fn a_folder_that_refused_is_left_alone_but_not_by_a_sign_in() {
     let vkf = create("mf", 1 << 30);
     sign_in("mf", &vkf).unwrap();
     let hf = folder::home_of("mf");
-    assert!(sh(&format!("i=0; while fallocate -l 16M {hf}/user/f$i 2>/dev/null; do i=$((i+1)); done; \
-                         while fallocate -l 1M {hf}/user/m$i 2>/dev/null; do i=$((i+1)); done; sync -f {hf}/user")));
+    assert!(sh(&format!("i=0; while fallocate -l 16M {hf}/files/f$i 2>/dev/null; do i=$((i+1)); done; \
+                         while fallocate -l 1M {hf}/files/m$i 2>/dev/null; do i=$((i+1)); done; sync -f {hf}/files")));
     sign_out("mf");
     // Its largest size raised, so that it may grow.
     assert!(sh(&format!("truncate -s 6G {}/mf.home", folder::IMAGES)));
