@@ -1783,7 +1783,7 @@ mod tests {
     #[test]
     fn a_pointers_picture_goes_with_the_page_that_had_it() {
         let s = get("pointing");
-        let picture = || CursorPicture::new(2, 2, [1, 1], 2.0, vec![64, 0, 128, 128].repeat(4)).unwrap();
+        let picture = || CursorPicture::new(2, 2, [1, 1], 2.0, [64, 0, 128, 128].repeat(4)).unwrap();
         let has = || s.state.lock().unwrap().pointing.map(|p| (p.size, p.hot));
         let hold = s.clone().attach(Arc::new(Nobody));
         hold.cursor_picture(picture());
