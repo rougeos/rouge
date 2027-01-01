@@ -16,6 +16,7 @@ import { isPreviewName } from "./fileKinds.ts";
 import { DETAIL_BATCH, FolderReading } from "./folderReading.ts";
 import { cachedFolderIndex, folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
+import { accountFolder } from "../../accountFolders.ts";
 import type { ThumbnailStore } from "./visiblePictures.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -1398,11 +1399,12 @@ export class FolderCache extends FolderListings {
     return result;
   }
 
-  // The OS keeps this second mount fixed for the session. Home is a
-  // separate bind of files/, so both ends of a rename must use the mount.
-  // The caller closes directory when finished. Never create a substitute.
+  // The account folder is one mount for the session, with files/ and trash/
+  // in it. Both ends of a rename are reached through that folder. Only the
+  // system makes a Trash: never create a substitute for a missing one.
+  // The caller closes directory when finished.
   async openHomeTrash(
-    volume = process.platform === "linux" && process.getuid ? `/home/.volume/${process.getuid()}` : undefined,
+    volume = process.platform === "linux" ? accountFolder() : undefined,
     fs: HomeTrash["fs"] = { identifyEntries, moveToTrash, putBack, readTrashRecord },
   ): Promise<HomeTrash | undefined> {
     if (!volume || !isAbsolute(volume) || this.closed) return;
@@ -1428,7 +1430,7 @@ export class FolderCache extends FolderListings {
   }
 
   // Observe the item in the view the person used. Kit will compare that
-  // exact item through the private mount just before moving it.
+  // exact item through the account folder just before moving it.
   private async trashProof(fs: HomeTrash["fs"], path: string, pinned: FileHandle, names: Buffer[]) {
     const home = await this.pinFolder(path).catch(missingFolder);
     if (!home) return;

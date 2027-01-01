@@ -90,7 +90,7 @@ const downloading = (download: Download): readonly Fake[] => [
   fake(useSessions, function useSampleDownload() {
     return {
       environments: [{
-        id: "development", name: "Development", state: "stopped", folders: ["/home/ada/Projects"], needsDownload: true,
+        id: "development", name: "Development", state: "stopped", folders: ["/home/ada/files/Projects"], needsDownload: true,
       }],
       download, isBusy: false, refresh: () => {}, create: () => {}, acknowledge: () => {}, save: () => {},
     };

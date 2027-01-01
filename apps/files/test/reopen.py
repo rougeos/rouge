@@ -33,7 +33,7 @@ def database_start(root):
     bundle = str(APP / "dist/app.mjs")
     env = {**launch_env(root), "KIT_LANG": "en"}
     path = Path(env["XDG_DATA_HOME"]) / "windows.sqlite"
-    (root / "user" / "Work").mkdir(parents=True)
+    (root / "files" / "Work").mkdir(parents=True)
 
     def window_data(db):
         return (db.execute("PRAGMA user_version").fetchone(),
@@ -188,7 +188,7 @@ def shipping_entry(root, home):
 # Remove the harness's opt-out of single-instance dispatch for this test only.
 def activate(root, windowless):
     mode = "windowless" if windowless else "ordinary"
-    home = root / "user"
+    home = root / "files"
     home.mkdir()
     marker = "first"
     (home / marker).touch()
@@ -345,7 +345,7 @@ def activate(root, windowless):
 
 
 def run(root):
-    home = root / "user"
+    home = root / "files"
     home.mkdir()
     names = [f"File-{i:04d}" for i in range(999)]
     # A drawing inside a row shares the row's ID prefix. Count only the
