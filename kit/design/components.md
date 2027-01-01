@@ -236,7 +236,7 @@ Not a component in the reference (it uses plain text nodes), but every component
 - **Motion:** in: 150 ms ease-out from 98% scale and transparent; out: 120 ms ease-in back to them. Scrim: 140 ms in, 120 ms out. The leaving dialog stays on screen (inert) until its transition ends, even though its owner has already removed it.
 - **Behaviour:**
   - Always modal and always controlled: Escape, an outside press or Cancel asks the owner to close (unless dismissal is disabled, for example while saving); the owner closes it.
-  - Focus is trapped inside; the window's other shortcuts are suspended (the dialog is a modal command scope).
+  - Focus is trapped inside; the window's commands are off, by key, menu and button, but for what is handled inside it, the edits in its fields, and Quit, Hide, Minimize and Zoom (the dialog is a modal command scope; `docs/commands.md`, "A dialog"; held by `test/dialog_commands.py`).
   - Initial focus is the first focusable element, or the OK button when asked (without a focus ring).
   - On close, focus returns to what had it before.
 - **Accessibility:** role dialog, modal; labelled by the title, described by the description; errors role alert; the bare dialog takes an explicit label.

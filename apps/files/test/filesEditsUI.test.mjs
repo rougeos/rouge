@@ -24,6 +24,8 @@ await build({
       export { dockFolders } from "@rouge-kit/system/dock-folders";
       export { folders } from "@rouge-kit/system";
       export { Files } from "./src/files.tsx";
+      export { FilesWindow } from "./src/filesWindow.tsx";
+      export { WindowStorageDialog } from "./src/windowStorageDialog.tsx";
       export { FilesWindowContext } from "./src/useWindowState.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
       export { FolderCache } from "./src/folderCache.ts";
@@ -47,7 +49,7 @@ await build({
 });
 const {
   Actions, Columns, KeepInDock, dockFolders, folders, Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb,
-  FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
+  FilesWindow, WindowStorageDialog, FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
 } = await import(pathToFileURL(bundle).href);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,7 +68,7 @@ async function preview(t, screen = Actions.render()) {
   });
   await act(() => {
     tree = create(screen, {
-      createNodeMock: node => /^files-((table|icons|columns-\d+)(-edit|-pane)?|name-control)$/.test(node.props.testID)
+      createNodeMock: node => /^files-((table|icons|columns-\d+)(-edit|-pane)?|name-control|toolbar-search)$/.test(node.props.testID)
         ? { id: node.props.testID } : null,
     });
   });
@@ -91,7 +93,11 @@ async function preview(t, screen = Actions.render()) {
   return {
     table, field, host, focus: native.focus, registry, focusPane,
     sidebar: () => tree.root.findByType(Sidebar).props,
-    menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
+    // Every column has a menu: the one of the window's folder has its list take the keyboard.
+    menu: () => {
+      const menus = tree.root.findAllByType(ContextMenu).filter(menu => menu.props.testID.endsWith("-context"));
+      return (menus.find(menu => menu.findAllByType(List).some(list => list.props.shouldAutoFocus)) ?? menus[0]).props;
+    },
     sidebarMenu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID === "files-sidebar-folder-menu").props,
     hasHost: testID => tree.root.findAll(node => typeof node.type === "string" && node.props.testID === testID).length > 0,
     recoveryActions: () => tree.root.findAllByType(EmptyState)
@@ -573,7 +579,7 @@ for (const view of ["list", "icons", "columns"]) {
       assert.deepEqual(ui.menu().entries(keys), []);
       await act(() => ui.menu().onAction("rename", keys));
     }
-    assert.equal(ui.menu().entries(["Music"])[0].value, "rename");
+    assert.deepEqual(ui.menu().entries(["Music"]).map(item => item.value), ["open", "rename"]);
     assert.deepEqual(ui.menu().entries(["Lake.jpg"]).map(item => String(item.label)), ["Rename"]);
     assert.deepEqual(browser.get().selected, ["Old.txt"]);
     assert.equal(prepareRename.mock.callCount(), 0);
@@ -617,6 +623,7 @@ async function dockPreview(t, listing, parent = "") {
   };
   const { browser, ui } = await browserPreview(t, cache, parent);
   await act(() => standard({ downloads: "Downloads" }));
+  ui.standard = found => act(() => standard(found));
   return {
     browser, ui, writes,
     show: next => act(() => show(next)),
@@ -625,6 +632,15 @@ async function dockPreview(t, listing, parent = "") {
     replace: next => { listing = next; },
   };
 }
+
+test("the sidebar has Files and the account's standard folders, as Open and Save do (T3060)", async t => {
+  const listing = { entries: ["Desktop", "Documents", "Downloads", "Projects"].map(name => ({ name, kind: "directory" })) };
+  const { ui } = await dockPreview(t, listing);
+  const places = () => ui.sidebar().sections[0].items.map(item => [item.id, String(item.label)]);
+  assert.deepEqual(places(), [["/", "Files"], ["Downloads", "Downloads"]], "no place for a role the account has not");
+  await ui.standard({ documents: "Documents", downloads: "Downloads", projects: "Projects" });
+  assert.deepEqual(places(), [["/", "Files"], ["Documents", "Documents"], ["Downloads", "Downloads"], ["Projects", "Projects"]]);
+});
 
 const labels = (menu, ...keys) => menu.entries(keys).map(item => String(item.label));
 const pick = (menu, value, key) => act(() => menu.onAction(value, [key]));
@@ -1065,7 +1081,7 @@ test("the Dock preview changes only its sample, in the list and sidebar together
   const ui = await preview(t, KeepInDock.render());
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
   await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Add to Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename", "Add to Dock"]);
   await pick(ui.menu(), "addToDock", "Downloads");
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
   assert.deepEqual(ui.table().selected, ["Documents"]);
@@ -1080,31 +1096,34 @@ test("both menus follow the dock, including a missing helper and a stale Add or 
   await ui.select("Documents");
   const before = browser.get();
   const favorites = ui.sidebar().sections[0].items;
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename"]);
   await away();
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), []);
   await show([{ word: "downloads" }]);
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename", "Remove from Dock"]);
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Remove from Dock"]);
   for (const key of ["/", "disk-d", "Work", "Note"]) assert.deepEqual(labels(ui.sidebarMenu(), key), []);
   for (const keys of [[], ["Alias"], ["Work", "Downloads"], ["gone"]]) assert.deepEqual(labels(ui.menu(), ...keys), []);
   assert.deepEqual(labels(ui.menu(), "Note"), ["Rename"]);
   await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename", "Remove from Dock"]);
   await show([]);
   await pick(ui.sidebarMenu(), "removeFromDock", "Downloads");
-  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Rename", "Add to Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Downloads"), ["Open", "Rename", "Add to Dock"]);
   await pick(ui.menu(), "addToDock", "Downloads");
   assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Add to Dock"]);
   await show([{ word: "downloads" }]);
   await pick(ui.menu(), "addToDock", "Downloads");
   await redirect("Work");
-  assert.deepEqual(labels(ui.sidebarMenu(), "Downloads"), ["Add to Dock"]);
-  assert.deepEqual(labels(ui.menu(), "Work"), ["Rename", "Remove from Dock"]);
+  // The sidebar's Downloads follows the account, as the dock's does.
+  assert.deepEqual(ui.sidebar().sections[0].items.map(item => item.id), ["/", "Work"]);
+  assert.deepEqual(labels(ui.sidebarMenu(), "Work"), ["Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "Work"), ["Open", "Rename", "Remove from Dock"]);
   await away();
   await pick(ui.menu(), "removeFromDock", "Work");
   assert.deepEqual(writes, [["Downloads", false], ["Downloads", true]]);
   assert.equal(browser.get(), before);
+  await redirect("Downloads");
   assert.deepEqual(ui.sidebar().sections[0].items, favorites);
   assert.equal(ui.table().edit, undefined);
 });
@@ -1133,7 +1152,7 @@ test("when the dock is full only removal is available, including from the sideba
   const listing = { entries: [{ name: "Downloads", kind: "directory" }, { name: "Work", kind: "directory" }] };
   const { ui, writes, show } = await dockPreview(t, listing, "Downloads");
   await show([{ word: "downloads" }, ...Array.from({ length: 31 }, (_, i) => ({ path: "Project " + i }))]);
-  assert.deepEqual(labels(ui.menu(), "Work"), ["Rename"]);
+  assert.deepEqual(labels(ui.menu(), "Work"), ["Open", "Rename"]);
   await act(() => ui.host("files-sidebar").onKeyDown({ key: "ContextMenu" }));
   await act(() => ui.host("files-sidebar-folder-menu-menu-removeFromDock").onPress());
   assert.deepEqual(writes, [["Downloads", false]]);
@@ -1148,8 +1167,8 @@ test("a Dock choice uses every byte in its parent and row, and expires with that
   const { browser, ui, writes, show, replace } = await dockPreview(t, listing, "Work/\0fe");
   const path = Buffer.concat([Buffer.from("Work/"), Buffer.of(254, 47, 255)]);
   await show([{ path }]);
-  assert.deepEqual(labels(ui.menu(), "\0ff"), ["Rename", "Remove from Dock"]);
-  assert.deepEqual(labels(ui.menu(), "\\xFF"), ["Rename", "Add to Dock"]);
+  assert.deepEqual(labels(ui.menu(), "\0ff"), ["Open", "Rename", "Remove from Dock"]);
+  assert.deepEqual(labels(ui.menu(), "\\xFF"), ["Open", "Rename", "Add to Dock"]);
   await pick(ui.menu(), "removeFromDock", "\0ff");
   await act(() => ui.menu().onOpenChange(true));
   await act(() => browser.update({ path: "Other" }));
@@ -1371,7 +1390,7 @@ test("New Folder retries a late conflict only after editing and reports disk fai
     edits: { prepareCreateFolder: async () => apply },
   };
   const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", isAppWindow: true }))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
@@ -1406,7 +1425,7 @@ test("a late conflict restores the draft, a completed write with no verification
     edits: { prepareRename: t.mock.fn(async () => apply) },
   };
   const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", isAppWindow: true }))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
@@ -1451,7 +1470,7 @@ test("a pending dialog focuses its completed selection once and leaves a later v
     },
   };
   const ui = await preview(t, createElement(FolderCacheContext.Provider, { value: cache },
-    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" }))));
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", isAppWindow: true }))));
   t.after(() => {
     browser.finish("ended");
     db.raw.close();
@@ -1574,4 +1593,95 @@ test("a drive's dialog waits until the folder's own dialog is closed", async t =
   assert.deepEqual(ui.dialogs().map(node => String(node.props.title)), ["New Folder"]);
   await act(() => ui.dialog().onCancel());
   assert.deepEqual(ui.dialogs().map(node => String(node.props.title)), ["Disk Not Ejected"]);
+});
+
+test("Find gives the search field the keyboard with its words selected, and leaves a name being edited alone", async t => {
+  const asked = [];
+  // Whether the field's words are selected is what typing goes by.
+  let isSelected = false;
+  native.focus.mock.mockImplementation(node => asked.push(["focus", node.id]));
+  t.mock.method(native, "edit", (node, edit) => { isSelected = edit === "selectAll"; asked.push([edit, node.id]); });
+  const ui = await preview(t);
+  const find = async () => {
+    let took;
+    await act(() => {
+      took = ui.registry.key({ key: "f", cmd: true, ctrl: ui.registry.platform === "other", alt: false, shift: false });
+    });
+    return took;
+  };
+  const type = text => act(() => {
+    ui.toolbar().onSearch(isSelected ? text : ui.toolbar().search + text);
+    isSelected = false;
+  });
+  await type("o");
+  // From the list, from the sidebar, and from the search field itself.
+  for (const [pane, isInField, words] of [["table", false, "a"], ["sidebar", false, "e"], ["table", true, "i"]]) {
+    await ui.focusPane(pane);
+    await act(() => ui.registry.setField(isInField ? { can: ["selectAll"], edit: () => {} } : undefined));
+    asked.length = 0;
+    assert.equal(await find(), true);
+    assert.deepEqual(asked, [["focus", "files-toolbar-search"], ["selectAll", "files-toolbar-search"]]);
+    await type(words);
+    assert.equal(ui.toolbar().search, words);
+  }
+  await act(() => ui.registry.setField(undefined));
+  await ui.focusPane("table");
+  await act(() => ui.toolbar().onSearch(""));
+
+  // A name being edited in the list, and then the New Folder dialog.
+  await ui.select("Lake at dusk.jpg");
+  assert.equal(await ui.rename(), true);
+  asked.length = 0;
+  assert.equal(await find(), false);
+  assert.deepEqual(asked, []);
+  assert.ok(ui.field());
+  await ui.escape();
+  assert.equal(await ui.createFolder(), true);
+  assert.equal(await find(), false);
+  assert.deepEqual(asked, []);
+  await act(() => ui.dialog().onCancel());
+  assert.equal(await find(), true);
+});
+
+test("the question of a window that cannot be saved holds the commands of the window it is asked in", async t => {
+  const db = await LiveDb.open(":memory:");
+  const browser = new FilesWindows(db).open();
+  browser.activate();
+  const listing = { entries: [{ name: "Work", kind: "directory" }] };
+  const cache = {
+    get: () => listing, subscribe: () => () => {}, preload: async () => {},
+    readThumbnail: async () => undefined, observeDetails: () => () => {},
+  };
+  const answers = [];
+  const question = createElement(WindowStorageDialog, {
+    folder: "Work", reason: "inUse", retry: "ready", testID: "files-window-storage",
+    onOpenTemporary: () => {}, onRetry: () => {}, onCancel: () => answers.push("cancel"),
+  });
+  const frame = dialog => createElement(FilesWindow, {
+    id: "window", isRestorable: true, shownSize: { current: undefined }, dialog,
+    onResizeEnd: () => {}, onShown: () => {}, onClose: () => {},
+  }, createElement(FolderCacheContext.Provider, { value: cache },
+    createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", isAppWindow: true }))));
+  t.after(() => {
+    browser.finish("ended");
+    db.raw.close();
+  });
+  let tree;
+  t.after(() => act(() => tree?.unmount()));
+  await act(() => { tree = create(frame(question), { createNodeMock: () => null }); });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  const closes = [];
+  await act(() => registry.setWindowActions({ close: () => closes.push("close"), quit: () => {} }));
+  const pressClose = async () => {
+    await act(() => {
+      registry.key({ key: "w", cmd: true, ctrl: registry.platform === "other", alt: false, shift: false });
+    });
+    return closes.length;
+  };
+  assert.equal(tree.root.findAllByType(Dialog).length, 1);
+  assert.equal(await pressClose(), 0, "the window stays under its question");
+  await act(() => tree.update(frame(undefined)));
+  assert.equal(tree.root.findAllByType(Dialog).length, 0);
+  assert.equal(await pressClose(), 1);
+  assert.deepEqual(answers, []);
 });

@@ -5,7 +5,7 @@ status: in-progress
 owner: t3030-name-once
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:55Z
+updated: 2027-01-01T13:10Z
 parent: T2981
 ---
 
@@ -25,7 +25,7 @@ One question: Files and Preview have no such menu. Does Command-Q quit them on o
 
 - [ ] The bar shows the app’s name once for the four apps
 - [ ] Command-Q and Quit under the name quit an app of each kind, with and without such a menu
-- [ ] A check reads the bar of an app in a sandbox
+- [x] A check reads the bar of an app in a sandbox
 
 ## Log
 
@@ -47,3 +47,10 @@ One question: Files and Preview have no such menu. Does Command-Q quit them on o
 - 2027-01-01T11:38Z Kit run 53128746795 (arm64): two old checks met the new Command-Q, both as meant: a key check pressed Command-Q expecting nothing, and a web page check expected the page to get it in an app that says nothing of Quit. Both changed (9579ed4523). Everything else passed, the new screen checks among them.
   - Running: kit run 53133031451 with the x86_64 jobs.
 - 2027-01-01T11:55Z Read whole by the coordinator, accepted and joined into desktop 91 (a625ad0d43). Left: 91's whole runs on both processors.
+- 2027-01-01T12:24Z Kit run 53133031451: every arm64 job that has ended is green (the last, behaviour-1, is still going), macOS too; the x86_64 tests are running.
+- 2027-01-01T12:56Z Kit run 53133031451 at 9579ed4523 (with x86_64) is green: every arm64 and x86_64 job and macOS; no FAIL. The new checks pass on both (quit-key.*, exported.boxed.quit-alone on arm64, web-keys, command_key).
+  - UNJUDGED lines are not of this change.
+  - Screen checks were seen red on old code on arm64 only (run 53129771933).
+  - Nothing tried on an installed image. Ready for review; not landed.
+- 2027-01-01T13:10Z checked: A check reads the bar of an app in a sandbox
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b). Left: seen once on an installed system, with image 41

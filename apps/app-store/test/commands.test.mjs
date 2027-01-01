@@ -33,15 +33,22 @@ async function open(t, market = {}) {
   await act(() => {
     screen = create(createElement(Fakes, { fakes }, createElement(AppStore, {
       testID: "software", isAppWindow: true, defaultSection: "library",
-      // Only the box around the search field is there to be given the keyboard: nothing else of a
-      // test's renderer is a node of a window.
-    })), { createNodeMock: element => element.props.children?.props?.testID === "software-search" ? { element } : null });
+      // Only the text fields are there to be given the keyboard: nothing else of a test's renderer is
+      // a node of a window.
+    })), { createNodeMock: element => element.type === "input" ? { testID: element.props.testID } : null });
   });
   t.after(() => act(() => screen.unmount()));
   const registry = screen.root.findByType(CommandWindow).props.registry;
   await act(() => registry.setWindowActions({ close: () => ran.push("close"), quit: () => ran.push("quit"), isQuitByClose: false }));
-  // What find gives the keyboard to: the box around one field, by that field's testID.
-  t.mock.method(native, "focusFirst", async node => { ran.push(["focus", node.element.props.children.props.testID]); return true; });
+  // What Find asks of the search field. Whether its words are selected is what typing goes by.
+  let isSelected = false;
+  t.mock.method(native, "focus", node => ran.push(["focus", node.testID]));
+  t.mock.method(native, "edit", (node, edit) => { isSelected = edit === "selectAll"; ran.push([edit, node.testID]); });
+  const search = () => screen.root.find(node => node.type === "input" && node.props.testID === "software-search").props;
+  const type = text => act(() => {
+    search().onChangeText(isSelected ? text : search().value + text);
+    isSelected = false;
+  });
   const key = async (name, mods = {}) => {
     let took;
     await act(() => { took = registry.key({ key: name, shift: false, cmd: true, ctrl: registry.platform !== "mac", alt: false, repeat: false, ...mods }); });
@@ -53,7 +60,7 @@ async function open(t, market = {}) {
   const section = () => screen.root.findByType(Sidebar).props.selected;
   const openProduct = () => act(() => screen.root.findByType(AppTile).props.onPress());
   const isProduct = () => screen.root.findAllByType(Product).length === 1;
-  return { screen, registry, ran, key, states, field, section, openProduct, isProduct };
+  return { screen, registry, ran, key, states, field, section, openProduct, isProduct, search, type };
 }
 
 test("the bar has Software's menus", async t => {
@@ -75,7 +82,7 @@ for (const isInUse of [false, true]) {
     assert.equal(await key("q"), true);
     assert.deepEqual(ran, ["close", "quit"]);
     assert.equal(await key("f"), true);
-    assert.deepEqual(ran[2], ["focus", "software-search"]);
+    assert.deepEqual(ran.slice(2), [["focus", "software-search"], ["selectAll", "software-search"]]);
     await openProduct();
     assert.equal(isProduct(), true);
     await field(isInUse);
@@ -107,6 +114,19 @@ test("a command that cannot run is off in the menu, and the field's edits are th
   const edit = registry.menus.find(m => String(m.title) === "Edit").items;
   await act(() => registry.invokeMenuItem(edit, "edit.copy"));
   assert.deepEqual(ran, [["edit", "copy"]]);
+});
+
+test("Find selects the words already in the search field, and typing replaces them", async t => {
+  const { key, search, type, field } = await open(t);
+  await type("draw");
+  assert.equal(search().value, "draw");
+  // From the results, and again with the keyboard in the field.
+  for (const [isInUse, words] of [[false, "sound"], [true, "clock"]]) {
+    await field(isInUse);
+    assert.equal(await key("f"), true);
+    await type(words);
+    assert.equal(search().value, words);
+  }
 });
 
 test("with nothing in the catalog the search field is off, and so is Find", async t => {

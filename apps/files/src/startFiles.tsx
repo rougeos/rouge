@@ -362,6 +362,7 @@ export async function startFiles(
     // even when another browser is looking at the same folder.
     const source = (browser: Browser) => ({
       keepInDock: keepFolder,
+      home,
       get opening() { return browser.pending?.opening; },
       edits: process.platform === "linux" ? {
         prepareCreateFolder: cache.prepareCreateFolder.bind(cache),

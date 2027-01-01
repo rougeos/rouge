@@ -62,6 +62,7 @@ await build({
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
+          import { FilesWindowDialog } from "./src/filesWindow.tsx";
           export { currentRun, crashedRun, forgetCrashedWindow } from "@rouge-kit/react";
           const Surface = createContext(undefined);
           export const host = {
@@ -123,7 +124,8 @@ await build({
               host.onNavigation?.(navigation, onVisit, snapshot);
             });
             useLayoutEffect(() => { host.onMount?.(window, navigation); }, []);
-            return null;
+            // The browser draws the window's question.
+            return useContext(FilesWindowDialog) ?? null;
           }
         `,
       }));
@@ -1601,7 +1603,7 @@ async function nativeHome(t) {
   assert.fail("UNJUDGED: no generated Home volume supplied identities");
 }
 
-test("Linux main saves native proof but only a supplied key can restore it", { skip, timeout: 10000 }, async t => {
+test("Linux main saves native proof, and a window back after Quit or by its key selects only what it proves", { skip, timeout: 10000 }, async t => {
   const home = await nativeHome(t);
   const user = join(home, "files");
   const names = ["same", "replaced", "gone"];
@@ -1641,9 +1643,11 @@ test("Linux main saves native proof but only a supplied key can restore it", { s
   await fs.rename(join(user, "replaced"), join(home, "original"));
   await writeFile(join(user, "replaced"), "replaced");
   await fs.unlink(join(user, "gone"));
+  // Each visit ends with Quit, which keeps its window for the next (T3033).
   await visit(home, {}, async window => {
-    assert.notEqual(window.key, key);
-    assert.deepEqual(window.get(), { path: "", direction: "ascending", selected: [] });
+    assert.equal(window.key, key);
+    await act(() => window.restored);
+    assert.deepEqual(window.get(), { path: "", direction: "descending", selected: ["same"] });
   });
   await visit(home, { key }, async window => {
     await act(() => window.restored);

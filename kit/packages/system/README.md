@@ -155,7 +155,7 @@ The machine's battery, as the power service sums it up (`Battery`):
 | `isPresent` | false on a machine with no battery. The service runs and says so: not `noService` |
 | `percentage` | 0 to 100 |
 | `state` | `charging`, `discharging`, `empty`, `full`, `notCharging` (on power, not charging: a charge limit) |
-| `timeToEmpty`, `timeToFull` | seconds |
+| `timeToEmpty`, `timeToFull` | seconds, in whole minutes |
 | `health` | the battery's capacity now against its design, 0 to 100, where the hardware says it |
 | `chargeCycles` | where the hardware says it |
 | `warning` | how low the power service says it is: `none`, `low`, `critical`, or `action` (it is about to suspend or shut down) |

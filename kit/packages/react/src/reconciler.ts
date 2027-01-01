@@ -710,7 +710,7 @@ function launchAnswerer(ask: number) {
  *  again. False when none has that `id`: the app then renders it, which opens it in front.
  *
  *  Call it for what the person just did. When they are at another app by then, the window asks for
- *  attention instead. */
+ *  attention instead. Called for several windows one after the other, the last is the one in front. */
 export function bringForward(id: string): boolean {
   const claim = [...thread.windows].find((c) => c.isOpen && c.id === id);
   if (!claim) return false;

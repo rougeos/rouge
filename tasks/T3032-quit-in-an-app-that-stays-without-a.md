@@ -1,11 +1,11 @@
 ---
 id: T3032
 title: Quit in an app that stays without a window: the app is told that its windows close because of Quit
-status: in-progress
+status: done
 owner: t3032-quit-reason
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:56Z
+updated: 2027-01-01T13:10Z
 parent: T2769
 ---
 
@@ -21,8 +21,8 @@ Files then keeps the rows and opens all its windows again at the next start from
 
 ## Done when
 
-- [ ] An app that stays without a window can tell Quit from a close, for every way to quit
-- [ ] A check covers two windows closed by Quit and one closed by the person
+- [x] An app that stays without a window can tell Quit from a close, for every way to quit
+- [x] A check covers two windows closed by Quit and one closed by the person
 
 ## Log
 
@@ -39,3 +39,11 @@ Files then keeps the rows and opens all its windows again at the next start from
   - The desktop says it just before the close, for that one close alone, and only to the window's own app. An app or a desktop from before the change goes on as it was.
   - Beside the ways to quit that were asked for, it holds for a window that may not close, for one with work under way, and for an app that ends with its windows: after a Quit from the dock its end is now called a quit too.
 - 2027-01-01T11:56Z Read whole by the coordinator, accepted and joined into desktop 91 (a625ad0d43). Left: 91's whole runs on both processors.
+- 2027-01-01T12:48Z checked: An app that stays without a window can tell Quit from a close, for every way to quit
+- 2027-01-01T12:48Z checked: A check covers two windows closed by Quit and one closed by the person
+- 2027-01-01T12:48Z Both workflows green, every job read, no FAIL: kit 53131868404 and desktop 53131871533 on x86_64 and arm64 (kit also macOS). The one package test that failed in a hosted job only lacked the built addon there. Finished.
+- 2027-01-01T13:10Z done
+
+## Result
+
+An app is told whether its window was closed or the app was quit. Files uses it to bring its windows back (T3033). On main with desktop 91 (761176395b).

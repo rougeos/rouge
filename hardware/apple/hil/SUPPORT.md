@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20261230.10080`) | `[##################--]` 89.7% | 52 / 58 | 2 | 3 | 1 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`1.20270101.11050`) | `[##################--]` 89.7% | 52 / 58 | 2 | 3 | 1 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -163,7 +163,7 @@ Do not edit manually.
 | `ext-display` | UNTESTED | — | 2 external DRM connector(s) present, none currently connected |
 | `hibernation` | FAIL | T605 | disk hibernation not advertised in /sys/power/state (freeze mem) |
 | `video` | PARTIAL | T603 | video16 (avd) present, VA-API v4l2_request driver missing |
-| `x86-compat` | FAIL | T604 | deferred by D301 (ARM containers only for now; small 4 KiB KVM + FEX VM deferred until needed) |
+| `x86-compat` | FAIL | T604 | neither kernel user4k nor FEXInterpreter found |
 
 ### `j813` — MacBook Air 13" (M5) (69 remaining)
 

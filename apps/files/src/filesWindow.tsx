@@ -11,6 +11,10 @@ import { tiwi } from "@rouge-kit/style";
 // Give it a stable setter so changing the title keeps the same content tree.
 export const FilesWindowTitle = createContext<((title: Text) => void) | undefined>(undefined);
 
+// A question for the window is drawn by the browser, inside the window's commands: an open dialog
+// holds them only from there (T3058).
+export const FilesWindowDialog = createContext<ReactNode>(undefined);
+
 //
 // Props.
 //
@@ -54,10 +58,11 @@ export const FilesWindow: FC<FilesWindowProps> = props => {
   return (
     <Window id={id} title={title} isRestorable={isRestorable} initialSize={initialSize} onShown={onShown} onResizeEnd={onResizeEnd} onClose={onClose}>
       {/* Nothing is drawn before there is content: a window with no element in it is not shown yet. */}
-      {(children || dialog) && (
+      {children && (
         <Bounds ref={bounds} role="none">
-          <FilesWindowTitle.Provider value={setTitle}>{children}</FilesWindowTitle.Provider>
-          {dialog}
+          <FilesWindowTitle.Provider value={setTitle}>
+            <FilesWindowDialog.Provider value={dialog}>{children}</FilesWindowDialog.Provider>
+          </FilesWindowTitle.Provider>
         </Bounds>
       )}
     </Window>

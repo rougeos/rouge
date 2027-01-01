@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T11:59Z
+updated: 2027-01-01T13:10Z
 parent: T2885
 ---
 
@@ -49,3 +49,4 @@ Select what Undo brought back where the folder is still shown, and bring it into
   - It merges cleanly with the windows that come back after Quit (T3033), and the joined tree passes Files’ tests.
   - Left: an installed image.
 - 2027-01-01T11:59Z In desktop 91, which Kit closed at 48317fb163. Its full check is running. It comes to people with image 41.
+- 2027-01-01T13:10Z On main with desktop 91 (761176395b), green on both processors. It comes to people with image 41, where it is looked at.

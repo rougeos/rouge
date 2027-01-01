@@ -94,9 +94,6 @@ test("T3037 the page stays when the window comes to the front while a source is 
   assert.equal(s.all(appsService.list).length, 2, "the front asked for a List");
   assert.deepEqual(s.shows(), before);
   assert.ok(s.element() === element, "the same element");
-  // A press finds no offer to go to until the new answer.
-  await act(() => s.screen.root.findAllByType(AppTile)[0].props.onPress());
-  assert.deepEqual(s.shows(), before);
   await s.list([source, offline], "v1");
   assert.deepEqual(s.shows(), before);
   assert.ok(s.element() === element, "the same element");
@@ -202,4 +199,83 @@ test("T3037 a picture of another catalogue or another bundle replaces the held o
   assert.equal(images.length, 4);
   assert.ok(icons().every((icon, i) => icon === images[i + 2]));
   assert.match(images[3].bundle, /Map1\/.*\/next$/);
+});
+
+// T3063: a press is down on a result while the results arrive anew. A click reaches a button only
+// when the one it went down on is still there at the release.
+async function pressed(t, name, read) {
+  const s = await open(t, name, undefined, read);
+  await s.watch("v1");
+  await s.list([source], "v1");
+  const row = () => s.screen.root.findAll(n => typeof n.type === "string" && n.props.role === "button" &&
+    (n.props["aria-label"] ?? n.props.label) === "Map 1")[0];
+  const down = row()._fiber.stateNode;
+  const release = async () => {
+    assert.ok(row()?._fiber.stateNode === down, "the row that was pressed is still there");
+    await act(() => (row().props.onPress ?? row().props.onClick)());
+  };
+  const opened = () => s.screen.root.findAllByType(AppTile).length === 0 && s.page()?.props["aria-label"] === "Map 1";
+  const edition = mark => [{ ...source, catalogue: { ...source.catalogue, mark } }];
+  return { s, row, release, opened, edition };
+}
+
+test("T3063 a press holds while a new edition of the catalogue replaces the results", async t => {
+  const importing = Promise.withResolvers();
+  const maps = (arch) => Array.from({ length: 3 }, (_, n) =>
+    ({ bundle: `app/org.example.Map${n}/${arch}/stable`, name: "Map " + n }));
+  const p = await pressed(t, "press-edition", async (from, arch) => {
+    if (from.catalogue.value.mark.value !== "edition") {
+      await importing.promise;
+    }
+    return maps(arch);
+  });
+  await p.s.watch("v2");
+  await p.s.list(p.edition("next"), "v2");
+  assert.ok(p.row(), "the results stay while the edition is read");
+  await act(async () => importing.resolve());
+  await p.release();
+  assert.ok(p.opened());
+});
+
+test("T3063 a release while the results are read again opens the page with their answer", async t => {
+  const p = await pressed(t, "press-reading");
+  await p.s.watch("v2");
+  await p.release();
+  assert.equal(p.opened(), false);
+  await p.s.list([source], "v2");
+  assert.ok(p.opened());
+});
+
+test("T3063 a result that the new answer no longer has opens nothing, then or later", async t => {
+  let apps = [0, 1];
+  const p = await pressed(t, "press-gone", async (from, arch) => apps.map(n =>
+    ({ bundle: `app/org.example.Map${n}/${arch}/stable`, name: "Map " + n })));
+  await p.s.watch("v2");
+  await p.release();
+  apps = [0];
+  await p.s.list(p.edition("next"), "v2");
+  assert.equal(p.s.shows().tiles, 1);
+  apps = [0, 1];
+  await p.s.watch("v3");
+  await p.s.list(p.edition("later"), "v3");
+  assert.equal(p.s.shows().tiles, 2);
+});
+
+// T3063: rows are keyed by the app alone, so a list has one tile for an app however many copies.
+test("T3063 an app that two sources offer, or that is installed twice, has one tile", async t => {
+  const s = await open(t, "one-tile");
+  const copy = { id: "org.example.Map0", name: "Map 0", source: "primary", branch: "stable", commit: "c1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: false, update: false, others: [] };
+  const second = { ...source, name: "second", title: "Second" };
+  await s.watch("v1");
+  await s.list([source, second], "v1",
+    [copy, { ...copy, source: "second", branch: "beta", place: "image", installation: "other" }]);
+  const names = () => s.screen.root.findAllByType(AppTile).map(tile => tile.props.app.id);
+  assert.equal(names().length, 12);
+  assert.equal(new Set(names()).size, 12);
+  const sidebar = () => s.screen.root.find(n => typeof n.type === "string" && n.props.role === "tree");
+  await act(() => sidebar().props.onFocus({ isFromKeyboard: true }));
+  await act(() => sidebar().props.onKeyDown({ key: "ArrowDown" }));
+  await act(() => sidebar().props.onKeyDown({ key: "Enter" }));
+  assert.deepEqual(names(), ["org.example.Map0"]);
 });

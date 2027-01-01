@@ -5,7 +5,7 @@ status: in-progress
 owner: t3006-web-cursors
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T11:21Z
+updated: 2027-01-01T13:03Z
 ---
 
 ## Goal
@@ -52,3 +52,9 @@ This applies to our current web view and is a hard requirement for the from-sour
   - Left: fix those, see each screen rule red on arm64 and x86_64, a last kit run, report.
 - 2027-01-01T11:21Z t3006-page-picture: every screen rule was seen red on arm64 (gh-53125984642). The failures with the code as it is were the check's own (a box unreachable while the page is clipped, edge pictures larger than the engine keeps there); fixed in f6ac7661af.
   - Waiting on the screen runs gh-53131235087 (arm64) and gh-53131248086 (x86_64), about 45 min; then a last kit run and the report.
+- 2027-01-01T12:07Z t3006-page-picture: second screen run (arm64, gh-53131235087): each screen rule red with it taken out; with the code as it is 12 cases were still red, on the check's side (the engine refuses a picture over the view's edge itself; the arrow read over two grounds) and one still to be read (after the page goes).
+  - Check corrected; waiting on gh-53136168859 (arm64) and gh-53136180254 (x86_64), about 40 min. A third red of this check with the code as it is: I stop and report.
+- 2027-01-01T12:41Z t3006-page-picture: third screen run on arm64 (gh-53136168859): every screen rule red with it taken out; one case red with the code as it is, a real one: after the page goes to another under a still pointer, its picture stays.
+  - The fix is on the branch (5b41af34d5, not compiled, not run). Stopping there as told; waiting only for the x86_64 half of the same run (gh-53136180254), then the report.
+- 2027-01-01T13:03Z t3006-page-picture stopped at 5b41af34d5 and reported to the coordinator. The x86_64 screen run (gh-53136180254) matches arm64 as far as it got before its 45-minute limit.
+  - Left: one more run of the screen check for the fix on both processors, and reading kit run 53141733173 (web engine and debug check jobs green so far).
