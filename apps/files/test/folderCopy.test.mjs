@@ -933,6 +933,48 @@ test("an incomplete copy gives whole folders their permissions, and leaves the o
     [0o700, 0o700, 0o500]);
 });
 
+test("a folder of the copy that was moved during it is said not to have kept everything", { skip }, async t => {
+  const s = await setup(t);
+  const source = join(s.from, "A");
+  await tree(source, { "ro/inside": "i", "zz": "z" });
+  await chmod(join(source, "ro"), 0o500);
+  let isMoved = false;
+  const result = await copy(s.from, "A", s.to, {
+    ops: {
+      ...kit,
+      copyWithoutReplacing: async (from, to, options) => {
+        if (!isMoved && String(Buffer.from(from.name)) === "zz") {
+          isMoved = true;
+          await rename(join(s.to, "A/ro"), join(s.to, "A/ro moved"));
+        }
+        return kit.copyWithoutReplacing(from, to, options);
+      },
+    },
+  });
+  assert.equal(result.kind, "copied", JSON.stringify(result));
+  assert.equal(result.isFolderUnverified, true);
+  assert.deepEqual(result.notKept?.toSorted(), BOTH);
+});
+
+test("a fault while permissions are set is said not to have kept everything", { skip }, async t => {
+  const s = await setup(t);
+  await tree(join(s.from, "A"), { "ro/inside": "i" });
+  await chmod(join(s.from, "A/ro"), 0o500);
+  let isLast = false;
+  const result = await copy(s.from, "A", s.to, {
+    ops: {
+      ...kit,
+      copyAttributes: async (from, to) => {
+        if (isLast) throw Object.assign(new Error("injected"), { code: "EIO" });
+        return kit.copyAttributes(from, to);
+      },
+    },
+    onProgress: ({ phase }) => { isLast ||= phase === "finalizing"; },
+  });
+  assert.equal(result.kind, "failed", JSON.stringify(result));
+  assert.equal(result.folder.isNotKept, true);
+});
+
 for (const [said, change] of [
   ["renamed", source => rename(join(source, "ro"), join(source, "ro renamed"))],
   ["removed", async source => {

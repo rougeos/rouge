@@ -74,21 +74,18 @@ export function notKeptRows(rows: readonly QueuedTransfer[]): ReadonlySet<Queued
   return new Set(last.values());
 }
 
-/** The first thing a folder copy could not put there, and how many more. */
+/** The first thing a folder copy could not put there. */
 export function missingText(result: TransferResult | undefined) {
   const first = result?.folder?.missing[0];
   if (!first) { return undefined; }
   const path = first.path.split("/").map(displayName).join("/");
-  const more = result!.folder!.failures - 1;
-  // First, so that a long path does not hide it.
-  if (result!.folder!.isNotKept) {
-    return more > 0
-      ? t`Some permissions not kept. Not copied: ${path} and ${plural(more, { one: "# more", other: "# more" })}`
-      : t`Some permissions not kept. Not copied: ${path}`;
-  }
-  return more > 0
-    ? t`Not copied: ${path} and ${plural(more, { one: "# more", other: "# more" })}`
-    : t`Not copied: ${path}`;
+  return t`Not copied: ${path}`;
+}
+
+/** How many more than that one, said apart so that a long path does not push it out of sight. */
+export function moreMissingText(result: TransferResult | undefined) {
+  const more = result?.folder?.missing.length ? result.folder.failures - 1 : 0;
+  return more > 0 ? t`${plural(more, { one: "+# more", other: "+# more" })}` : undefined;
 }
 
 export function outcome(result: TransferResult, operation: QueuedTransfer["operation"]) {
