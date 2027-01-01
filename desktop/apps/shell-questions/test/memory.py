@@ -21,7 +21,7 @@ program's feed puts the key `memory` in the state lines, and keeps the program's
 - it hears which app is quitting and what came of it, the second time too, and the focus goes to Resume from
   the button of an app that quits.
 
-Which press counts is the compositor's to judge, and its own check. The desktop is the launcher's check's.
+Which press counts is the compositor's to judge, and its own check. The desktop is the one of kit/tests/lib/desktop.py.
 
     python3 ../desktop/apps/shell-questions/test/memory.py
 
@@ -37,7 +37,7 @@ from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
 from sway import window  # noqa: E402
-from launcher import BUNDLE, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
+from desktop import BUNDLE, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
 
 ENTER, ESC, TAB, SPACE = 28, 1, 15, 57
 SIZE = [672, 640]

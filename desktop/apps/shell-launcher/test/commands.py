@@ -23,7 +23,8 @@ desktop's one program under our compositor, `rouge-menus` as it ships, a bus of 
 - `.many`: with 2,000 commands a letter's results take no longer than a person sees.
 - `.reader-gone`: the reader ends: the launcher goes on without commands, and has them again soon.
 
-The desktop is the launcher's check's (launcher.py), and so is what is needed for it. Linux:
+The desktop is the one of kit/tests/lib/desktop.py, and what is needed for it
+is what the launcher's check needs (launcher.py). Linux:
 
     python3 ../desktop/apps/shell-launcher/test/commands.py
 
@@ -36,7 +37,8 @@ for folder in (HERE, os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "packa
     sys.path.insert(0, folder)
 from kitapp import App, line_call  # noqa: E402
 from checks import check, failures  # noqa: E402
-from launcher import BUNDLE, COMPOSITOR, DOWN, ENTER, ESC, HELPER, SCREEN, Desktop  # noqa: E402
+from compositor import COMPOSITOR  # noqa: E402
+from desktop import BUNDLE, DOWN, ENTER, ESC, HELPER, SCREEN, Desktop  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
 
 APP = os.path.join(KIT, "packages", "components", "test", "app", "dist", "exportedMenus.mjs")

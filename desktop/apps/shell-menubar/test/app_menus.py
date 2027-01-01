@@ -48,7 +48,7 @@ sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-launcher", 
 from commands import ONCE, QUIET_S, WRITER, Commands, Writer, missing_for_commands, settled  # noqa: E402 (it sets the paths to the rest)
 from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from launcher import ENTER, ESC, LOGO, ask_ok  # noqa: E402
+from desktop import ENTER, ESC, LOGO, ask_ok  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
 
 CTRL, KEY_N, GRAVE, LEFT, RIGHT, UP = 29, 49, 41, 105, 106, 103

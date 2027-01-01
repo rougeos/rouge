@@ -23,8 +23,7 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "des
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from launcher import ENTER, ask_ok  # noqa: E402
-from switcher import Window  # noqa: E402
+from desktop import ENTER, ask_ok, Window  # noqa: E402
 from dock import FAKE_UNITS, NOTES, STARTED, Dock, Manager  # noqa: E402
 
 ESC, TAB, SPACE = 1, 15, 57

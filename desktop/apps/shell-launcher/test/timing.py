@@ -14,8 +14,9 @@ Prints one line a figure; it judges nothing (launcher.py does). Linux:
     python3 ../desktop/apps/shell-launcher/test/timing.py [--renderer pixman|gles] [--apps 40,500]"""
 import argparse, os, random, statistics, struct, sys, time, zlib
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from launcher import BUNDLE, CODES, Desktop, ask, blurred, wait_for  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "kit", "tests", "lib"))
+from compositor import ask, wait_for  # noqa: E402
+from desktop import BUNDLE, CODES, Desktop, blurred  # noqa: E402
 
 WORDS = ["Disk", "Photo", "Music", "Mail", "Text", "Video", "Color", "Font", "Map", "Task", "Sound", "Web", "Code", "Clock", "Game", "Paint"]
 KINDS = ["Viewer", "Editor", "Manager", "Player", "Tools", "Studio", "Browser", "Monitor", "Center", "Recorder"]

@@ -63,8 +63,7 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "des
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
-from switcher import Window  # noqa: E402
+from desktop import BUNDLE, Desktop, ask_ok, Window  # noqa: E402
 
 # The clock moves the items before it only as its hour gains or loses a figure, or the date changes: a zone in
 # which the hour goes on for half an hour at least.

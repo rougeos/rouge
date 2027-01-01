@@ -44,8 +44,7 @@ from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import pixel, png_rows  # noqa: E402
-from launcher import SHOWING, assistive, blur_behind  # noqa: E402
-from switcher import Window  # noqa: E402
+from desktop import SHOWING, assistive, blur_behind, Window  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "..", "desktop", "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")

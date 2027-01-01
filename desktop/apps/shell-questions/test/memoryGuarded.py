@@ -33,7 +33,7 @@ from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from paused import Guard  # noqa: E402
-from launcher import BUNDLE, FAULTS, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
+from desktop import BUNDLE, FAULTS, HELPER, HELPERS, SCREEN, Desktop, ask_ok  # noqa: E402
 
 SPACE = 57
 SIZE = (672, 640)

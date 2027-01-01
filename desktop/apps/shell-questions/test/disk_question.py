@@ -16,7 +16,7 @@
   copy done, the dialog says that nothing uses the disk, and only a press ejects it;
 - Escape closes the dialog with no eject, and a disk pulled out takes its dialog with it.
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py).
+The desktop is the one of kit/tests/lib/desktop.py.
 
     python3 ../desktop/apps/shell-questions/test/disk_question.py
 
@@ -29,9 +29,7 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "des
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-import launcher  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
-from switcher import Window  # noqa: E402
+from desktop import BUNDLE, Desktop, ask_ok, Window  # noqa: E402
 
 PHOTOS, FILM = "org.example.Photos", "org.example.Film"
 FILES = "com.rougeos.Files"

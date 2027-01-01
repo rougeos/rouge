@@ -26,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from commands import APPS, Commands, Writer, missing_for_commands, settled  # noqa: E402
 from checks import check, failures  # noqa: E402
-from launcher import ENTER, ESC, LOGO, PLATE, SCREEN, SHIFT, SPACE  # noqa: E402
+from desktop import ENTER, ESC, LOGO, PLATE, SCREEN, SHIFT, SPACE  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 

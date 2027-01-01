@@ -21,7 +21,7 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
 - with UPower, a screen reader is told of the battery in one text, which no named group under the column's
   dialog holds: a reader says a named group's texts again as it goes in (T2644);
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), the power and sound
+The desktop is the one of kit/tests/lib/desktop.py, the power and sound
 stand-ins the menu bar's (../desktop/apps/shell-menubar/test/menubar.py). The compositor's binary as for the
 painter's (painter.py); without one all of it is UNJUDGED, except on arm64 in the workflow, where a
 missing one is a FAIL. Linux:
@@ -42,7 +42,7 @@ from upower import UPower  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from sway import window  # noqa: E402
-from launcher import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
+from desktop import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
 from menubar import STANDIN, FakePower, sound_state, writes  # noqa: E402
 
 WIDTH, SCREEN_WIDTH, BAR_HEIGHT = 392, 1200, 28
