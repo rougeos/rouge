@@ -1,7 +1,6 @@
 //! The session bus, with a bound on how long one message may be. A longer one is passed over as it comes
-//! in, with the files that came with it, before any of it is kept: the bus library takes a message whole,
-//! however long, and this program has little memory (`MOST_MEMORY`). Whoever waits for such an answer has
-//! none.
+//! in, with the files that came with it, before any of it is kept, so that what one app may answer is bounded
+//! before the bus library takes it in. Whoever waits for such an answer has none.
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::linux::net::SocketAddrExt;

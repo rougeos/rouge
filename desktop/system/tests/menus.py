@@ -787,7 +787,7 @@ def what_an_app_may_answer():
     # that is in an instance's control group and cannot be confirmed to be in one.
     got = desk.front(300, is_process(boxed), boxed.name), desk.front(301, is_process(bare), bare.name)
     calls = boxed.calls(), bare.calls()
-    report([state_of(g) for g in got] == ["none"] * 2 and calls == ([], []), "a-sandbox-is-never-a-plain-program", f"{got}, {calls}")
+    report([state_of(g) for g in got] == ["none"] * 2 and calls == ([], []), "whose-a-connection-is", f"{got}, {calls}")
 
     # Names that are not the one in front's come and go.
     desk.front(302, is_process(a), a.name)
@@ -803,13 +803,13 @@ def what_an_app_may_answer():
     calls = a.calls()
     report(calls == ["Event 0 closed"], "a-menu-that-is-left-is-closed", calls)
 
-    # Longer than the program's whole memory.
+    # Far longer than is looked at.
     huge = App([item(1, "Small")])
     huge.tell({"menu": [item(1, "x" * 70_000_000)]})
     got = desk.front(304, is_process(huge), huge.name)
     alive = desk.proc.poll() is None
     then = desk.front(305, is_process(a), a.name) if alive else None
-    report(alive and state_of(got) in ("none", "silent") and titles(then) == TOP, "an-answer-longer-than-its-memory",
+    report(alive and state_of(got) in ("none", "silent") and titles(then) == TOP, "an-answer-of-any-length",
            f"ended with {desk.proc.poll()}, {str(got)[:100]}, {then}")
     huge.end()
     if not alive:
@@ -822,7 +822,7 @@ def what_an_app_may_answer():
     if alive:
         a.tell({"menu": [item(1, "Still")], "isSaid": True})
         then = desk.until(lambda l: titles(l) == ["Still"])
-    report(alive and then is not None, "a-signal-longer-than-its-memory", f"ended with {desk.proc.poll()}, {then}")
+    report(alive and then is not None, "a-signal-of-any-length", f"ended with {desk.proc.poll()}, {then}")
     if not alive:
         desk = Program(on=relay)
     a.tell({"menu": MENU})
