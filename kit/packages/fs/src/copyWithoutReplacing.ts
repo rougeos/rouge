@@ -6,6 +6,7 @@ import { loadHost, type NativeCopyControl } from "@rouge-kit/react/platform";
 import { directoryDescriptor, meantItem, nameBytes, type ItemOptions } from "./entry.ts";
 import type { OpenFile } from "./openFile.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
+import type { NotKept } from "./notKept.ts";
 
 /** Where a copy that writes is. */
 export interface CopyProgress {
@@ -28,8 +29,9 @@ export interface CopyOptions extends ItemOptions {
 /** How a copy ended. After anything but `copied`, there is nothing new at the destination. */
 export type CopyResult =
   /** `isShared`: the two files share their data on the disk until one is changed, so nothing was
-   *  written and `completedBytes` is 0. */
-  | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean }
+   *  written and `completedBytes` is 0. `notKept` is what the file had that the copy does not: empty
+   *  when all came. */
+  | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean; readonly notKept: readonly NotKept[] }
   /** The destination has an item of that name. `sizes`, in bytes, are those of the first look; there
    *  are none if that item is not a regular file, or came while the file was copied. */
   | { readonly kind: "exists"; readonly sizes?: { readonly incoming: number; readonly existing: number } }
@@ -104,7 +106,7 @@ export async function copyWithoutReplacing(from: Entry | OpenFile, to: Entry, op
         if (!answer.isShared) {
           reporter?.finish();
         }
-        return { kind: answer.kind, completedBytes: answer.completedBytes, isShared: answer.isShared };
+        return { kind: answer.kind, completedBytes: answer.completedBytes, isShared: answer.isShared, notKept: answer.notKept };
       case "exists": {
         const { incoming, existing } = answer;
         return { kind: answer.kind, ...(incoming !== undefined && existing !== undefined && { sizes: { incoming, existing } }) };

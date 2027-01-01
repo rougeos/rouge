@@ -167,7 +167,7 @@ export const KeyboardPage: FC<KeyboardPageProps> = props => {
           }} />
       )}
       {onConfirmForget && (
-        <Dialog title={t`Forget Learned Words?`} isDestructive confirmLabel={t`Forget`} testID="settings-keyboard-asking"
+        <Dialog title={t`Forget Learned Words?`} loss="chosen" confirmLabel={t`Forget`} testID="settings-keyboard-asking"
           description={t`Pinyin goes back to the words it came with. You can’t undo this.`}
           onCancel={onCancelForget} onConfirm={onConfirmForget} />
       )}

@@ -551,7 +551,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
               title={t`Replace File?`}
               description={t`“${fileName}” already exists in ${fullPath}. Replacing it will erase its current contents.`}
               confirmLabel={t`Replace`}
-              isDestructive
+              loss="warned"
               testID={`${testID}-replace`}
               onCancel={() => setReplacement(undefined)}
               onConfirm={() => void confirm("replace")}
