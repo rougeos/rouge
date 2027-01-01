@@ -3018,6 +3018,10 @@ What a client can and cannot do today:
   press is ended for the client (a dialog that holds the window, a drag, a move or resize, the
   take-out, the lock), however the menu ends: while nothing of the client is under the pointer, the events go to the surface it
   was pressed on, the release with them, so that a menu pressed open and dragged away hears it let go (`held_menu`).
+  A press with the left button on a shell piece's own surface stays with that surface also over the piece's
+  popups, as the Mac's does (T3019): the piece follows the press itself, and a menu of the bar, a surface of its
+  own, chooses the row the press is let go on (`bar_menus`). An app keeps what xdg-shell has: over its popup,
+  the popup hears the pointer and the release, as other toolkits expect.
   A press outside a menu chain, on another app's window, on a shell piece (the bar) or on
   nothing, dismisses the whole chain and is consumed, as in the classic interface (D63): no client
   gets it or its release, nothing is activated or raised, and the keyboard is on the menus' own
