@@ -15,18 +15,21 @@ NAMES = ["Alpha", "Bravo", "Charlie"]
 OUT = os.environ.get("KIT_JOB_FILES") or os.path.join(KIT, "tests", "results")
 
 
+def extents(c, path):
+    return [int(x) for x in re.findall(r"-?\d+", c.call(path, "org.a11y.atspi.Component.GetExtents", "1"))]
+
+
 def rows_of(c, holder):
-    """The rows under `holder` as a client is told them, in the order of its children: (name, y)."""
+    """The rows under `holder` as a client is told them, in the order of its children: (name, y, said)."""
     found = []
 
     def go(path):
-        role = c.call(path, "org.a11y.atspi.Accessible.GetRoleName")
-        if re.search(r"'(table row|list item)'", role):
-            ext = [int(x) for x in re.findall(r"-?\d+", c.call(path, "org.a11y.atspi.Component.GetExtents", "1"))]
-            said = [c.node(path)["name"]] + [c.node(p)["name"] for _, p in c.children(path)]
-            name = next((n for s in said for n in NAMES if s.startswith(n)), "?")
-            loads = " ".join(said)
-            found.append((name, ext[1] if len(ext) > 1 else None, loads))
+        n = c.node(path)
+        said = [n["name"]] + [c.node(p)["name"] for _, p in c.children(path)]
+        name = next((x for s in said for x in NAMES if s.startswith(x)), None)
+        if name and n["role"] not in ("table", "list box", "list"):
+            ext = extents(c, path)
+            found.append((name, ext[1] if len(ext) > 1 else None, n["role"], path.rsplit("/", 1)[-1], said))
             return
         for _, p in c.children(path):
             go(p)
