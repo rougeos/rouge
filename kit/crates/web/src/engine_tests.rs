@@ -267,7 +267,7 @@ fn each_page_has_a_hold_of_its_own() {
     both.engine_reads();
     view.go("a:2");
     view.reload();
-    assert!(surface.said().is_empty(), "a page that is there does these by itself");
+    assert_eq!(surface.said(), ["1 no cursor"; 2], "a page that is there does these by itself, and keeps no pointer of the last");
     both.stops();
     assert_eq!(surface.said(), ["1 stop", "1 gone"], "with its engine");
     both.starts();
@@ -292,7 +292,7 @@ fn each_page_has_a_hold_of_its_own() {
     both.app.0.take(2, state, vec![], &mut Room::default()).unwrap();
     assert_eq!(surface.said(), ["4 no popup", "4 no cursor", "4 no caret"]);
     view.reload();
-    assert!(surface.said().is_empty() && page_of(&both, &view) == Some(page));
+    assert!(surface.said() == ["4 no cursor"] && page_of(&both, &view) == Some(page));
     view.close();
     assert_eq!(surface.said(), ["4 gone", "4 left"]);
     view.go("a:3");
@@ -1621,7 +1621,7 @@ fn a_page_that_moves_on_or_stops_keeps_no_picture_of_the_pointer() {
     assert_eq!(surface.said(), ["1 no cursor"]);
     assert!(!waits());
     // A page that stopped: none is taken of what it still says.
-    says(Life::Crashed, None);
+    says(Life::Crashed, Some("b:"));
     assert_eq!(surface.said(), ["1 no popup", "1 no cursor", "1 no caret"]);
     pass();
     says_picture(&both, page, 5);
