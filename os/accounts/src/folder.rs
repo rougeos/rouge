@@ -542,8 +542,11 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
             }
             Ok(Flush::GivenUp(why)) => {
                 let Some(h) = held_elsewhere(user) else {
-                    let _ = std::fs::remove_file(closing_mark(user));
-                    crate::changed::ring();
+                    // The warning of an earlier close stays.
+                    if !out.data_may_be_lost {
+                        let _ = std::fs::remove_file(closing_mark(user));
+                        crate::changed::ring();
+                    }
                     return Err(format!("{OWN_STEP} (its flush: {why})"));
                 };
                 rouge_peer::log!("{user}: the flush is still running at the ceiling ({why}), and the folder is held by {h}: the held path");
@@ -2116,6 +2119,27 @@ mod tests {
         unmount_top(user).unwrap();
         close(user).unwrap();
         let _ = std::fs::remove_dir_all(&images);
+    }
+
+    // Nor does one given up before its flush take the warning away; a mark
+    // without one goes.
+    #[test]
+    #[ignore = "needs root in a private mount namespace: sudo unshare -m --propagation private <test binary> --ignored"]
+    fn a_close_given_up_keeps_an_earlier_warning() {
+        let user = "givenup";
+        let home = home_of(user);
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(CLOSING).unwrap();
+        sh(&format!("mount -t tmpfs tmpfs {home}"));
+        for (mark, is_kept) in [(LOST, true), (b"".as_slice(), false)] {
+            std::fs::write(closing_mark(user), mark).unwrap();
+            let e = close_with(user, None, Instant::now(), |_, _| Ok(())).unwrap_err();
+            assert!(e.contains("its flush"), "{e}");
+            assert_eq!(std::fs::read(closing_mark(user)).ok(), is_kept.then(|| mark.to_vec()));
+            let _ = std::fs::remove_file(closing_mark(user));
+        }
+        sh(&format!("umount {home}"));
+        let _ = std::fs::remove_dir(&home);
     }
 
     // A close that cannot be looked for is not "none".
