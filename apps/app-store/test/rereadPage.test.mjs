@@ -62,12 +62,12 @@ async function open(t, name) {
   const all = method => calls.filter(c => c.method === method);
   const watch = mark => act(() => all(appsService.watch)[0].onProgress(
     appsService.watch.read({ jobs: [], updates: "on", sources_mark: mark })));
-  async function list(sources, mark) {
+  async function list(sources, mark, apps = []) {
     const next = all(appsService.list).find(c => !c.done && !c.signal.aborted);
     assert.ok(next, "expected a pending List");
     next.done = true;
     await act(async () => next.resolve({ kind: "done",
-      value: appsService.list.read({ apps: [], sources, image_apps: "known", sources_mark: mark }) }));
+      value: appsService.list.read({ apps, sources, image_apps: "known", sources_mark: mark }) }));
   }
   const page = () => screen.root.findAll(n => typeof n.type === "string" && n.props.role === "main")[0];
   // The element itself: a scroll position goes with it, and another one starts at the top.
@@ -135,5 +135,26 @@ test("T3037 an app's page is not read again only because a source is offline", a
   await s.signal("blur");
   await s.signal("focus");
   assert.equal(s.all(appsService.list).length, 1);
+  assert.ok(s.element() === element, "the same element");
+});
+
+test("T3037 Library stays through a reread", async t => {
+  const s = await open(t, "library");
+  const copy = { id: "org.example.Map0", name: "Map 0", source: "primary", branch: "stable", commit: "c1", place: "account",
+    installation: "first", disk: 32, in_image: false, running: false, update: false, others: [] };
+  await s.watch("v1");
+  await s.list([source], "v1", [copy]);
+  const sidebar = () => s.screen.root.find(n => typeof n.type === "string" && n.props.role === "tree");
+  await act(() => sidebar().props.onFocus({ isFromKeyboard: true }));
+  await act(() => sidebar().props.onKeyDown({ key: "ArrowDown" }));
+  await act(() => sidebar().props.onKeyDown({ key: "Enter" }));
+  const before = s.shows();
+  assert.equal(before.tiles, 1);
+  const element = s.element();
+  await s.watch("v2");
+  assert.equal(s.all(appsService.list).length, 2);
+  assert.deepEqual(s.shows(), before);
+  await s.list([source], "v2", [copy]);
+  assert.deepEqual(s.shows(), before);
   assert.ok(s.element() === element, "the same element");
 });
