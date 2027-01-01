@@ -16,7 +16,7 @@ cd "$repo"
 os/tools/ci-apt-install --no-install-recommends flatpak xdg-dbus-proxy dbus-daemon python3-gi gir1.2-glib-2.0 \
   pkg-config build-essential clang perl libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev libxkbcommon-dev \
   libxkbcommon-x11-dev libpixman-1-dev libwayland-dev libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri mesa-vulkan-drivers \
-  libvulkan1 libfontconfig-dev libfreetype-dev libssl-dev
+  libvulkan1 libfontconfig-dev libfreetype-dev libssl-dev git meson ninja-build libexpat1-dev
 # Ubuntu's own Flatpak gives a sandbox the compositor's socket as it is. (ci-apt-install sets aside every
 # source that is not Ubuntu's, so the newer one comes after it.)
 sudo add-apt-repository -y ppa:flatpak/stable >/dev/null
@@ -49,16 +49,13 @@ cli=$repo/kit/packages/cli/node/cli.mjs
 
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user --noninteractive flathub org.freedesktop.Platform//25.08 >/dev/null
-# The reader knows a process behind a connection by the descriptor that the bus gives, which Ubuntu 24.04's
-# bus does not: the checks' buses are the platform's newer one, run with the platform's own libraries.
-platform=$(flatpak info --user --show-location org.freedesktop.Platform//25.08)/files
-lib=$platform/lib/$(uname -m)-linux-gnu
-loader=$(ls "$lib"/ld-linux*.so.* | head -1)
-mkdir -p build/menus-real/bin
-# (--session is what the checks ask for, and reads the host's file of that name.)
-printf '#!/bin/sh\nexec %s --library-path %s %s "$@"\n' "$loader" "$lib" "$platform/bin/dbus-daemon" > build/menus-real/bin/dbus-daemon
-chmod +x build/menus-real/bin/dbus-daemon
-export PATH=$repo/build/menus-real/bin:$PATH
+# The reader knows a process behind a connection by the descriptor that the bus gives (dbus 1.15 and later),
+# which Ubuntu 24.04's bus does not: the checks' buses are a newer one, built from its release's tag.
+git clone -q --depth 1 --branch dbus-1.16.2 https://gitlab.freedesktop.org/dbus/dbus.git build/menus-real/dbus
+meson setup -Dsystemd=disabled -Dmodular_tests=disabled -Ddoxygen_docs=disabled -Dxml_docs=disabled \
+  --prefix="$repo/build/menus-real/bus" build/menus-real/dbus/_build build/menus-real/dbus >/dev/null
+meson install -C build/menus-real/dbus/_build >/dev/null
+export PATH=$repo/build/menus-real/bus/bin:$PATH
 dbus-daemon --version
 
 # Two apps of the check's own, with the rights of one of ours: a window, the graphics card and, for the app
