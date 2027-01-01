@@ -673,21 +673,34 @@ function shellMenu(ui, session) {
   const id = `terminal-menu-${session}`;
   const menu = ui.root().findAllByType(CommandContextMenu).find(node => node.props.testID === id);
   const drawn = () => menu.findByType(ContextMenu).props;
+  // Asking for the items of a menu is what makes its pane the one in use: ask as part of an act.
+  const asked = async () => {
+    let list;
+    await act(() => { list = drawn().entries([]); });
+    return list;
+  };
   return {
-    entries: () => drawn().entries.filter(item => !item.separator).map(item => [String(item.label), !item.isDisabled]),
-    open: () => act(() => menu.props.onOpenChange(true)),
+    entries: async () => (await asked()).filter(item => !item.separator).map(item => [String(item.label), !item.isDisabled]),
+    // As Kit does on a right press: the items are asked for, then the menu opens.
+    open: async () => {
+      await act(() => { menu.props.items([]); });
+      await act(() => menu.props.onOpenChange(true));
+    },
     close: () => act(() => menu.props.onOpenChange(false)),
-    choose: label => act(() => drawn().onAction(drawn().entries.find(item => String(item.label) === label).value, [])),
+    choose: async label => {
+      const { value } = (await asked()).find(item => String(item.label) === label);
+      await act(() => drawn().onAction(value, []));
+    },
   };
 }
 
 test("each shell has a context menu with the Edit menu's four commands", async t => {
   const ui = await mount(t, [host("web", ["one"])]);
   const menu = shellMenu(ui, "one");
-  assert.deepEqual(menu.entries(), [["Copy", false], ["Paste", true], ["Select All", true], ["Clear History", true]]);
+  assert.deepEqual(await menu.entries(), [["Copy", false], ["Paste", true], ["Select All", true], ["Clear History", true]]);
   const edit = ui.props(CommandWindow).registry.snapshot().menus.find(item => String(item.title) === "Edit");
   assert.deepEqual(edit.items.filter(item => item.kind === "command").map(item => String(item.title)),
-    menu.entries().map(([label]) => label));
+    (await menu.entries()).map(([label]) => label));
   await menu.choose("Paste");
   await menu.choose("Select All");
   await menu.choose("Clear History");
@@ -699,14 +712,14 @@ test("Copy is on only while something is selected, in the shell's menu and the E
   const registry = () => ui.props(CommandWindow).registry;
   const isEditCopyOn = () => registry().snapshot().menus.find(item => String(item.title) === "Edit")
     .items.find(item => String(item.title) === "Copy").isEnabled;
-  const isCopyOn = () => shellMenu(ui, "one").entries()[0][1];
-  assert.deepEqual([isCopyOn(), isEditCopyOn()], [false, false]);
+  const isCopyOn = async () => (await shellMenu(ui, "one").entries())[0][1];
+  assert.deepEqual([await isCopyOn(), isEditCopyOn()], [false, false]);
   await ui.tell(1, { is: "selection", isSelected: true });
-  assert.deepEqual([isCopyOn(), isEditCopyOn()], [true, true]);
+  assert.deepEqual([await isCopyOn(), isEditCopyOn()], [true, true]);
   await shellMenu(ui, "one").choose("Copy");
   assert.deepEqual(ui.actions, [[1, "copy"]]);
   await ui.tell(1, { is: "selection", isSelected: false });
-  assert.deepEqual([isCopyOn(), isEditCopyOn()], [false, false]);
+  assert.deepEqual([await isCopyOn(), isEditCopyOn()], [false, false]);
 });
 
 test("a menu that opens over another pane makes it the one in use, and one that stays shut does not", async t => {
@@ -749,5 +762,24 @@ test("the arrows stay in the row of tabs, and a press of a tab goes into its she
   await ui.select("one", "arrow");
   before = taken();
   await ui.press("terminal-split-right");
+  assert.equal(taken(), before + 1);
+});
+
+test("after a shell's menu closes the keyboard is in the shell, also from the row of tabs", async t => {
+  const createNodeMock = element => element.props.role === "none" && element.type === "view" ? {} : null;
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock });
+  await ui.add();
+  const taken = () => native.focusFirst.mock.callCount();
+  let before = taken();
+  await shellMenu(ui, "new1").close();
+  assert.equal(taken(), before);
+  await shellMenu(ui, "new1").open();
+  assert.equal(taken(), before);
+  await shellMenu(ui, "new1").close();
+  assert.equal(taken(), before + 1);
+  // The keyboard leaves the row of tabs as the menu opens, before the menu takes it.
+  await ui.select("one", "arrow");
+  before = taken();
+  await shellMenu(ui, "one").open();
   assert.equal(taken(), before + 1);
 });

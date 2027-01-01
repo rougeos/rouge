@@ -141,6 +141,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const [isInTabs, setInTabs] = useState(false);
   const keyboardAt = useRef<"shell" | "menuButton">("shell");
   const isMenuFromShell = useRef(false);
+  // The shell whose context menu is open.
+  const menuPane = useRef<string | undefined>(undefined);
   const metrics = useMetrics("large");
   const { environments, download, problem, isBusy, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
     const previous = latest.current;
@@ -383,6 +385,16 @@ export const Workspace: FC<WorkspaceProps> = props => {
                 updateTab({ ...tab, activePane: pair.session });
               }
             };
+            // CommandContextMenu asks for its items as a right press opens it. The pane that was
+            // pressed is made the one in use here, before the menu takes the keyboard: after that,
+            // closing it would give the keyboard, and with it the use, back to the other pane.
+            const menuItems = () => {
+              if (isInTabs) {
+                setInTabs(false);
+              }
+              activate();
+              return EDIT_ITEMS;
+            };
             return (
               <Pane key={keyOf(pair)} role="none" $selected={hasSplit && isSelected}
                 onFocusWithin={hasFocus => {
@@ -393,12 +405,14 @@ export const Workspace: FC<WorkspaceProps> = props => {
                   }
                 }}>
                 {shell && (
-                  <CommandContextMenu label={EDIT_TITLE} items={EDIT_ITEMS} shouldFill testID={`terminal-menu-${pair.session}`}
-                    // The pane that was pressed is the one the menu's commands act on.
+                  <CommandContextMenu label={EDIT_TITLE} items={menuItems} shouldFill testID={`terminal-menu-${pair.session}`}
                     // A block: ContextMenu takes what this returns for an effect's cleanup.
                     onOpenChange={isOpen => {
                       if (isOpen) {
-                        activate();
+                        menuPane.current = pair.session;
+                      } else if (menuPane.current === pair.session) {
+                        menuPane.current = undefined;
+                        focusShell();
                       }
                     }}>
                     <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
