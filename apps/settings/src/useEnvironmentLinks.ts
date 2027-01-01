@@ -19,6 +19,7 @@ import {
 } from "@rouge-kit/system";
 import {
   environmentLinks,
+  type AppLink,
   environmentLinksService,
   type Environment,
   type EnvironmentLinksService,
@@ -133,6 +134,19 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
     let problem: EnvironmentLinksController["problem"];
     // Of the reading that the page was last made from. None while a new one is asked for.
     let shown: string | undefined;
+    // The ready page that is on the screen, with what it answers. It stays there while things are
+    // read again, and a reading with the same answer leaves it: no flicker, and an open question
+    // and its press hold. What a press goes by is always the newest reading.
+    let onScreen: { readonly page: EnvironmentLinksController; answer: string | undefined } | undefined;
+    let facts:
+      | {
+          readonly installed: readonly InstalledApp[];
+          readonly links: ReadonlyMap<string, AppLink>;
+          readonly reading: SystemValue<LinksState>;
+          readonly holds: (id: string) => boolean;
+        }
+      | undefined;
+    let isClosed = false;
 
     function replace() {
       request.abort();
@@ -164,10 +178,13 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
         status: "refused" | "unsupported" | "unavailable" | "failed",
         refusal?: LinksReadRefusal,
       ) {
+        onScreen = undefined;
         setPage({ ...loading, status, refusal, problem, refresh: retry });
       }
 
-      setPage({ ...loading, problem });
+      if (!onScreen) {
+        setPage({ ...loading, problem });
+      }
       shown = undefined;
       isRefreshing = shouldRefresh;
       if (shouldRefresh) {
@@ -240,49 +257,83 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
       }
 
       const links = new Map(reading.value.apps.map((app) => [app.id, app]));
+      const environments = reading.value.environments.map(({ id, name, color }) => ({
+        id,
+        name: isolated(cleaned(name)),
+        color,
+      }));
+      const shownApps = installed.map(({ id, isRunning }) => {
+        const entry = links.get(id);
+        return {
+          id,
+          name: id,
+          isRunning,
+          linked: entry?.environments.map((one) => one.id) ?? [],
+          hasRefused: entry?.isRefused ?? false,
+        };
+      });
+      facts = { installed, links, reading, holds };
+      const answer = JSON.stringify([
+        environments,
+        shownApps,
+        problem,
+        installed.map((app) => [
+          app.place,
+          app.source,
+          app.commit,
+          app.place === "account" && app.installation,
+        ]),
+      ]);
+      if (onScreen?.answer === answer) {
+        return;
+      }
       const ready: EnvironmentLinksController = {
         ...loading,
         status: "ready",
         problem,
-        refresh: retry,
-        environments: reading.value.environments.map(({ id, name, color }) => ({
-          id,
-          name: isolated(cleaned(name)),
-          color,
-        })),
-        apps: installed.map(({ id, isRunning }) => {
-          const entry = links.get(id);
-          return {
-            id,
-            name: id,
-            isRunning,
-            linked: entry?.environments.map((one) => one.id) ?? [],
-            hasRefused: entry?.isRefused ?? false,
-          };
-        }),
+        environments,
+        apps: shownApps,
+        refresh: () => {
+          if (!isClosed && onScreen?.page === ready) {
+            forgetEligibility();
+            refresh();
+          }
+        },
         changeLink: (appId, environmentId, shouldLink) => {
-          if (signal.aborted || !appId || !environmentId || typeof shouldLink !== "boolean") {
+          if (isClosed || isSaving || onScreen?.page !== ready || !facts) {
+            return;
+          }
+          if (!appId || !environmentId || typeof shouldLink !== "boolean") {
             return;
           }
           if (!ready.environments.some((one) => one.id === environmentId)) {
             return;
           }
-          const app = installed.find((one) => one.id === appId);
+          const app = facts.installed.find((one) => one.id === appId);
           const isLinked =
-            links.get(appId)?.environments.some((one) => one.id === environmentId) ?? false;
+            facts.links.get(appId)?.environments.some((one) => one.id === environmentId) ?? false;
           if (!app || isLinked === shouldLink) {
             return;
           }
-          void save(app, { appId, environmentId, shouldLink });
+          void save(app, { appId, environmentId, shouldLink }, facts);
         },
       };
+      onScreen = { page: ready, answer };
       setPage(ready);
 
-      async function save(app: InstalledApp, change: Change) {
+      async function save(
+        app: InstalledApp,
+        change: Change,
+        { holds, reading }: NonNullable<typeof facts>,
+      ) {
         const { appId, environmentId, shouldLink } = change;
         const saving = replace();
         isSaving = true;
+        // The press may have cut a reading short.
+        isRefreshing = false;
         problem = undefined;
+        // Whatever is read next is shown, to take `saving` off the page.
+        onScreen = { page: ready, answer: undefined };
         setPage({
           ...ready,
           saving: change,
@@ -347,6 +398,7 @@ export const useEnvironmentLinks = controller(function useEnvironmentLinks(
       }, surface);
     refresh();
     return () => {
+      isClosed = true;
       request.abort();
       forgetEligibility();
       unfocus?.();
