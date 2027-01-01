@@ -14,9 +14,17 @@ pub fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
     }
     let Some(key) = key_name(k) else { return false };
     let early = crate::signals::early(h, tx, 0);
-    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), root: h.node(), early });
+    emit(Event::Key { key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), root: h.node(), early, popup: false });
     tx.live_only();
     false
+}
+
+/// A Return that nothing took in a popup's surface, which has no window-level keys: told for the
+/// element that has the keyboard alone (T3071).
+pub(crate) fn on_popup_return(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) {
+    let early = crate::signals::early(h, tx, 0);
+    emit(Event::Key { key: "Enter".into(), shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat(), root: h.node(), early, popup: true });
+    tx.live_only();
 }
 
 /// Our name for a key (docs/protocol.md, `key`), or `None` for keys we do not name.

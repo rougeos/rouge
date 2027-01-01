@@ -1125,8 +1125,9 @@ export const List: FC<ListProps> = props => {
       // empty list keep theirs: the list would take their Space.
       // Return is the window's, but while there is a row here for it to choose.
       keys={editing ? EDITING_KEYS : hasEmptyContent ? (menu ? MENU_KEYS : undefined)
-        : [...(menu ? KEYS_WITH_MENU : SELECTABLE_KEYS), ...(s.first !== null ? ["Enter"] : [])]}
+        : [...(menu ? KEYS_WITH_MENU : SELECTABLE_KEYS)]}
       onKeyDown={onKey}
+      onUnusedKey={editing || hasEmptyContent ? undefined : s.onUnusedKey}
       // Its own focus or that of what is in it: the field of an edit gives it back without the
       // selection ever changing its color.
       onFocusWithin={s.setFocused}
