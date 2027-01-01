@@ -19,12 +19,18 @@ import {
 //
 
 type Status = "loading" | "ready" | "refused" | "unavailable" | "failed";
-type Writer = Pick<DevelopmentEnvironmentsService, "create" | "rename" | "setColor" | "setFolders" | "stop">;
+type Writer = Pick<DevelopmentEnvironmentsService, "create" | "rename" | "setColor" | "setFolders" | "stop" | "remove">;
 
 export interface SettingsEnvironment extends DevelopmentEnvironment {
   /** What runs there has other folders than are set. Where the list does not say so (before T3015),
    *  it is known only from the answer to a change made on this visit. */
   readonly isRestartNeeded: boolean;
+}
+
+/** The last removal asked for: under way, done, refused, or with its answer lost. */
+export interface EnvironmentRemoveRequest {
+  readonly environment: string;
+  readonly state: "removing" | "removed" | "failed" | "unconfirmed";
 }
 
 /** The last press on an environment's Stop button. */
@@ -42,6 +48,7 @@ export interface EnvironmentsController {
   readonly problem: EnvironmentRefusal["reason"] | "changed" | "notKnown" | undefined;
   readonly refusedFolder: string | undefined;
   readonly stopRequest: EnvironmentStopRequest | undefined;
+  readonly removeRequest: EnvironmentRemoveRequest | undefined;
   readonly create: (
     name: string,
     image: string,
@@ -52,6 +59,8 @@ export interface EnvironmentsController {
   readonly setFolders: (before: DevelopmentEnvironment, folders: readonly string[]) => void;
   /** Ends what runs in an environment. The next use starts it with its folders as they are set. */
   readonly stop: (environment: string) => void;
+  /** Stops an environment and deletes it; its folders stay. Gives whether it is gone. */
+  readonly remove: (environment: string) => Promise<boolean>;
   readonly refresh: () => void;
   readonly clearProblem: () => void;
 }
@@ -74,11 +83,13 @@ const loading: EnvironmentsController = {
   problem: undefined,
   refusedFolder: undefined,
   stopRequest: undefined,
+  removeRequest: undefined,
   create: async () => undefined,
   rename: async () => false,
   setColor: () => {},
   setFolders: () => {},
   stop: () => {},
+  remove: async () => false,
   refresh: () => {},
   clearProblem: () => {},
 };
@@ -136,6 +147,45 @@ export const useEnvironments = controller(function useEnvironments(
         const state = result.kind === "done" ? "stopped" : "failed";
         show({ isSaving: false, stopRequest: { environment, state } });
       },
+      remove: async (environment) => {
+        if (isClosed || live.isSaving || live.status !== "ready") {
+          return false;
+        }
+        show({
+          isSaving: true,
+          problem: undefined,
+          refusedFolder: undefined,
+          stopRequest: undefined,
+          removeRequest: { environment, state: "removing" },
+        });
+        const result = await writer.remove(environment).catch(() => ({ kind: "notKnown" }) as const);
+        if (isClosed) {
+          return false;
+        }
+        await refreshList();
+        const reason = result.kind === "refused" ? result.reason : undefined;
+        // With no answer, only a list that was read and lacks it says that it is gone.
+        const isRemoved =
+          result.kind === "done" ||
+          reason === "noEnvironment" ||
+          (result.kind === "notKnown" &&
+            live.status === "ready" &&
+            !live.environments.some((one) => one.id === environment));
+        const problem = reason === "notAllowed" || reason === "unsupported" ? reason : undefined;
+        show({
+          isSaving: false,
+          problem,
+          removeRequest:
+            // Kept once it is gone, so that its page gives way to the list and says nothing else.
+            problem
+              ? undefined
+              : {
+                  environment,
+                  state: isRemoved ? "removed" : result.kind === "notKnown" ? "unconfirmed" : "failed",
+                },
+        });
+        return isRemoved;
+      },
       refresh: () => {
         if (!isClosed && !live.isSaving) {
           void readImages();
@@ -143,11 +193,18 @@ export const useEnvironments = controller(function useEnvironments(
         }
       },
       clearProblem: () => {
-        if (live.problem || (live.stopRequest && live.stopRequest.state !== "stopping")) {
+        const removeRequest =
+          live.removeRequest?.state === "removing" ? live.removeRequest : undefined;
+        if (
+          live.problem ||
+          live.removeRequest !== removeRequest ||
+          (live.stopRequest && live.stopRequest.state !== "stopping")
+        ) {
           show({
             problem: undefined,
             refusedFolder: undefined,
             stopRequest: live.stopRequest?.state === "stopping" ? live.stopRequest : undefined,
+            removeRequest,
           });
         }
       },
@@ -255,7 +312,7 @@ export const useEnvironments = controller(function useEnvironments(
         show({ problem: "changed", refusedFolder: undefined });
         return;
       }
-      show({ isSaving: true, problem: undefined, refusedFolder: undefined, stopRequest: undefined });
+      show({ isSaving: true, problem: undefined, refusedFolder: undefined, stopRequest: undefined, removeRequest: undefined });
       const result = await send().catch(() => ({ kind: "notKnown" }) as const);
       if (isClosed) {
         return;
