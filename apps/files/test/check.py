@@ -392,6 +392,81 @@ def trash_moves(app, account, home):
           and not list((account / "trash" / "info").iterdir()), [back, held(), focused(app)])
 
 
+def copy_paste(app, home):
+    """T3072. Copy and Paste by real keys and by the item's menu. Nothing there is ever replaced."""
+    source, documents = home / "Z.txt", home / "Documents"
+
+    def quiet():
+        return wait_for(lambda: not node(app, "files-transfer-window"), 100)
+
+    # Apart from the last press on this row: two close together open the file (T2992).
+    time.sleep(0.6)
+    click(app, "files-table-Z.txt")
+    key("ctrl+c")
+    key("ctrl+v")
+    beside = home / "Z 2.txt"
+    check("files-home.paste-beside", wait_for(lambda: beside.is_file() and beside.read_bytes() == b"last")
+          and source.read_bytes() == b"last", [rows(app), focused(app)])
+    capture(app, "paste-beside")
+    check("files-home.paste-window-goes", quiet(), focused(app))
+    # The transfer window has come and gone: the keys are the listing's again.
+    key("ctrl+v")
+    third = home / "Z 3.txt"
+    check("files-home.paste-again", wait_for(lambda: third.is_file() and third.read_bytes() == b"last"), focused(app))
+    quiet()
+
+    # A field keeps the keys for its own text.
+    click(app, "files-toolbar-search")
+    key("ctrl+v")
+    time.sleep(1)
+    check("files-home.paste-in-search", not (home / "Z 4.txt").exists(), focused(app))
+    key("Escape")
+    for path in (beside, third):
+        path.unlink()
+    check("files-home.paste-removed", wait_for(lambda: "Z 2.txt" not in rows(app) and "Z 3.txt" not in rows(app)), rows(app))
+
+    time.sleep(0.6)
+    click(app, "files-table-Z.txt")
+    x, y = centre(app, "files-table-Z.txt")
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    item = wait_for(lambda: node(app, "files-table-context-menu-copy"))
+    check("files-home.copy-item", item.get("label") == "Copy", item)
+    capture(app, "copy-menu")
+    click(app, "files-table-context-menu-copy")
+    time.sleep(0.6)
+    click(app, "files-table-Documents")
+    key("ctrl+o")
+    check("files-home.paste-folder", wait_for(lambda: "Guide.md" in rows(app)), rows(app))
+    (documents / "Z.txt").write_bytes(b"mine")
+    wait_for(lambda: "Z.txt" in rows(app))
+    click(app, "files-table-Guide.md")
+    key("ctrl+v")
+    check("files-home.paste-taken", bool(wait_for(lambda: node(app, "files-transfer-window")))
+          and (documents / "Z.txt").read_bytes() == b"mine", focused(app))
+    capture(app, "paste-taken")
+
+
+def copied_and_pasted(account, bundle):
+    home = account / "files"
+    (home / "Documents").mkdir(parents=True)
+    (home / "Documents" / "Guide.md").touch()
+    (home / "Z.txt").write_bytes(b"last")
+    env = account_folder(account)
+    app = None
+    try:
+        app = App(bundle=bundle, cwd=APP, size=None, env={**env, "KIT_LANG": "en"})
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        copy_paste(app, home)
+    finally:
+        if app:
+            app.stop()
+        # So that the temporary folder can be removed.
+        account.chmod(0o755)
+
+
 def trash_back(account, bundle):
     """T3017. In a long list, what Undo puts back is selected and scrolled into view again."""
     home, trash = account / "files", account / "trash" / "files"
@@ -910,6 +985,8 @@ def main():
             account.chmod(0o755)
             if (account / "trash").exists():
                 (account / "trash").chmod(0o755)
+    with tempfile.TemporaryDirectory(dir=output, prefix="files-copy-") as root:
+        copied_and_pasted(Path(root).resolve(), bundle)
     show_item(bundle)
     with tempfile.TemporaryDirectory(dir=output, prefix="files-trash-back-") as root:
         trash_back(Path(root).resolve(), bundle)
