@@ -9,6 +9,7 @@ os/tests/integrity_session.py; task T2944). Run as root in the guest.
     setup-walk-guest.py wait KEY WHAT SECONDS  WHAT: there, gone, enabled, disabled, checked, unchecked, selected
     setup-walk-guest.py once KEY               told exactly once
     setup-walk-guest.py focused KEY            the keyboard is at it
+    setup-walk-guest.py where                  what has the keyboard, on a panel with nothing typed yet
     setup-walk-guest.py place KEY              its middle, as two fractions of the surface
     setup-walk-guest.py watch                  count, until the machine ends, how often the mismatch is announced
     setup-walk-guest.py announced              that count
@@ -203,6 +204,8 @@ def look(argv):
     if command == "focused":
         at = [n for n in nodes() if FOCUSED in n["states"]]
         return "yes" if any(p["name"] == NAMES[argv[1]] for n in at for p in upward(n)) else "no"
+    if command == "where":  # Before anything is typed: what has the keyboard, by role and name.
+        return json.dumps([f"{n['role']} {n['name']!r}" for n in nodes() if FOCUSED in n["states"]] or "nothing")
     if command == "survey":
         all_of = nodes()
         return json.dumps({"nodes": len(all_of), **{k: len(named(all_of, k)) for k in NAMES if named(all_of, k)}})

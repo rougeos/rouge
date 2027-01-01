@@ -5,10 +5,9 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2026-12-31T12:15Z
+updated: 2026-12-31T22:31Z
 waiting: the owner
 parent: T751
-priority: high
 ---
 
 ## Goal
@@ -115,3 +114,4 @@ Lean: 1
 - 2026-12-30T04:10Z The asking program is finished for image 32 (base/online-worker, 34c9fec125): a router that works while its line is down reads as no internet now. Tried with the name service that our image has. Not tried yet: in an image, and against the real Worker.
 - 2026-12-31T12:15Z The owner, 2026-12-31: "Do you prefer to ship by github action, or should I just connect the repo in CF?"
   - Answered: connect it in Cloudflare, for that one repository, with our checks as the build step. No key is then kept in GitHub.
+- 2026-12-31T22:31Z priority: cleared

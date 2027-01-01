@@ -31,6 +31,8 @@ export interface Environment {
   readonly id: string;
   readonly name: string;
   readonly state: "running" | "stopped";
+  /** The image is not on this computer yet. Left out once it is, and by a service that doesn't say. */
+  readonly needsDownload?: boolean;
   readonly folders: readonly string[];
   readonly sessions: readonly {
     readonly id: string;
@@ -70,10 +72,12 @@ const list: ServiceMethod<Record<string, never>, readonly Environment[]> = {
     const { state } = environment;
     if (state !== "running" && state !== "stopped") throw new Error("Unknown environment state");
     const environmentId = id(environment.id);
+    const setup = environment.setup == null ? undefined : text(record(environment.setup).state);
     return {
       id: environmentId,
       name: text(environment.name),
       state,
+      ...(setup && setup !== "ready" && { needsDownload: true }),
       folders: items(environment.folders).map(text),
       sessions: items(environment.sessions).map(row => {
         const { environment, id: key, name, windows, folder } = record(row);

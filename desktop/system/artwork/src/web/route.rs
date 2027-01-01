@@ -1,6 +1,7 @@
 //! The kernel's own way to an address, asked over netlink: it must be the default route, through a
-//! gateway. That refuses this machine's own addresses, a device on a network it is directly on (which
-//! can have a public IPv6 address), and a network a VPN adds by a route of its own.
+//! gateway, in the main table. That refuses this machine's own addresses, a device on a network it is
+//! directly on (which can have a public IPv6 address), the gateway itself, and a network a VPN adds by
+//! a route or a table of its own.
 use std::net::IpAddr;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,15 +13,17 @@ const NLM_F_REQUEST: u16 = 1;
 const RTM_F_FIB_MATCH: u32 = 0x2000;
 const RTA_DST: u16 = 1;
 const RTA_GATEWAY: u16 = 5;
+const RTA_TABLE: u16 = 15;
 const RTA_VIA: u16 = 18;
 const RTN_UNICAST: u8 = 1;
+const RT_TABLE_MAIN: u32 = 254;
 const HEADER: usize = 16;
 const ROUTE: usize = 12;
 
 pub fn is_default(ip: IpAddr) -> bool {
     static ASKED: AtomicU32 = AtomicU32::new(1);
     let sequence = ASKED.fetch_add(1, Ordering::Relaxed);
-    ask(&request(ip, sequence), sequence).is_some_and(|reply| is_through_the_default(&reply))
+    ask(&request(ip, sequence), sequence).is_some_and(|reply| is_through_the_default(&reply, ip))
 }
 
 fn request(ip: IpAddr, sequence: u32) -> Vec<u8> {
@@ -88,9 +91,9 @@ fn is_the_answer(from: &libc::sockaddr_nl, reply: &[u8], got: usize, sequence: u
     is_kernel && got <= reply.len() && got >= HEADER && reply.get(8..12) == Some(&sequence.to_ne_bytes()[..])
 }
 
-/// Whether the reply is a route of no length (the default) to elsewhere, through a gateway. Anything
-/// else, an error included, is not.
-fn is_through_the_default(reply: &[u8]) -> bool {
+/// Whether the reply is the main table's route of no length (the default) to elsewhere, through a
+/// gateway that is not `ip` itself. Anything else, an error included, is not.
+fn is_through_the_default(reply: &[u8], ip: IpAddr) -> bool {
     let number = |at: usize| Some(u16::from_ne_bytes(reply.get(at..at + 2)?.try_into().ok()?));
     let length = reply.get(..4).map_or(0, |b| u32::from_ne_bytes(b.try_into().unwrap_or_default()) as usize);
     if length < HEADER + ROUTE || length > reply.len() || number(4) != Some(RTM_NEWROUTE) {
@@ -98,31 +101,48 @@ fn is_through_the_default(reply: &[u8]) -> bool {
     }
     let route = &reply[HEADER..HEADER + ROUTE];
     let (destination_length, kind) = (route[1], route[7]);
+    // The header's byte cannot hold a table's number past 255: the attribute is the whole of it.
+    let mut table = Some(u32::from(route[4]));
+    let mut gateway: Option<&[u8]> = None;
     let mut at = HEADER + ROUTE;
-    let mut has_gateway = false;
     while at + 4 <= length {
         let (Some(size), Some(what)) = (number(at), number(at + 2)) else { return false };
         if size < 4 || at + usize::from(size) > length {
             return false;
         }
-        has_gateway |= matches!(what, RTA_GATEWAY | RTA_VIA);
+        let value = &reply[at + 4..at + usize::from(size)];
+        match what {
+            RTA_TABLE => table = value.try_into().ok().map(u32::from_ne_bytes),
+            RTA_GATEWAY => gateway = Some(value),
+            RTA_VIA => gateway = value.get(2..), // After its address family.
+            _ => {}
+        }
         at += usize::from(size).next_multiple_of(4);
     }
-    destination_length == 0 && kind == RTN_UNICAST && has_gateway
+    let is_elsewhere = gateway.is_some_and(|gateway| match ip {
+        IpAddr::V4(ip) => gateway != ip.octets(),
+        IpAddr::V6(ip) => gateway != ip.octets(),
+    });
+    destination_length == 0 && kind == RTN_UNICAST && table == Some(RT_TABLE_MAIN) && is_elsewhere
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn reply(kind: u16, destination_length: u8, route_type: u8, attributes: &[u16]) -> Vec<u8> {
+    const ASKED: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 7));
+    const GATEWAY: (u16, &[u8]) = (RTA_GATEWAY, &[192, 0, 2, 1]);
+
+    fn reply(kind: u16, destination_length: u8, route_type: u8, attributes: &[(u16, &[u8])]) -> Vec<u8> {
         let mut out = vec![0; HEADER + ROUTE];
         out[HEADER + 1] = destination_length;
+        out[HEADER + 4] = RT_TABLE_MAIN as u8;
         out[HEADER + 7] = route_type;
-        for what in attributes {
-            out.extend(8u16.to_ne_bytes());
+        for (what, value) in attributes {
+            out.extend((4 + value.len() as u16).to_ne_bytes());
             out.extend(what.to_ne_bytes());
-            out.extend([1; 4]);
+            out.extend(*value);
+            out.resize(out.len().next_multiple_of(4), 0);
         }
         let length = (out.len() as u32).to_ne_bytes();
         out[..4].copy_from_slice(&length);
@@ -132,19 +152,47 @@ mod tests {
 
     #[test]
     fn only_the_default_route_through_a_gateway() {
-        assert!(is_through_the_default(&reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[RTA_GATEWAY])));
-        assert!(is_through_the_default(&reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[RTA_DST, RTA_VIA])));
+        let via = (RTA_VIA, &[2, 0, 192, 0, 2, 1][..]);
+        assert!(is_through_the_default(&reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[GATEWAY]), ASKED));
+        assert!(is_through_the_default(&reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[(RTA_DST, &[0; 4]), via]), ASKED));
         for no in [
-            reply(RTM_NEWROUTE, 24, RTN_UNICAST, &[RTA_GATEWAY]), // A route of its own: a VPN's.
-            reply(RTM_NEWROUTE, 1, RTN_UNICAST, &[RTA_GATEWAY]),
-            reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[]),   // On the link.
-            reply(RTM_NEWROUTE, 0, 2, &[RTA_GATEWAY]),  // This machine's own.
-            reply(2, 0, RTN_UNICAST, &[RTA_GATEWAY]),   // An error.
-            reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[RTA_GATEWAY])[..30].to_vec(),
+            reply(RTM_NEWROUTE, 24, RTN_UNICAST, &[GATEWAY]), // A route of its own: a VPN's.
+            reply(RTM_NEWROUTE, 1, RTN_UNICAST, &[GATEWAY]),
+            reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[]),  // On the link.
+            reply(RTM_NEWROUTE, 0, 2, &[GATEWAY]),     // This machine's own.
+            reply(2, 0, RTN_UNICAST, &[GATEWAY]),      // An error.
+            reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[GATEWAY])[..30].to_vec(),
             Vec::new(),
         ] {
-            assert!(!is_through_the_default(&no), "{no:?}");
+            assert!(!is_through_the_default(&no, ASKED), "{no:?}");
         }
+    }
+
+    #[test]
+    fn only_the_main_table_s() {
+        let of = |byte: u8, attributes: &[(u16, &[u8])]| {
+            let mut out = reply(RTM_NEWROUTE, 0, RTN_UNICAST, attributes);
+            out[HEADER + 4] = byte;
+            is_through_the_default(&out, ASKED)
+        };
+        let (main, own) = (RT_TABLE_MAIN.to_ne_bytes(), 51820u32.to_ne_bytes());
+        assert!(of(254, &[(RTA_TABLE, &main), GATEWAY]));
+        assert!(of(0, &[(RTA_TABLE, &main), GATEWAY]), "the attribute is what counts");
+        assert!(!of(254, &[(RTA_TABLE, &own), GATEWAY]));
+        assert!(!of(252, &[(RTA_TABLE, &own), GATEWAY]), "as the kernel writes a number past 255");
+        assert!(!of(100, &[GATEWAY]));
+        assert!(!of(254, &[(RTA_TABLE, &main[..2]), GATEWAY]), "a number cut short");
+    }
+
+    #[test]
+    fn never_the_gateway_itself() {
+        let six: IpAddr = "2001:db8::1".parse().unwrap();
+        let IpAddr::V6(bytes) = six else { unreachable!() };
+        let itself = (RTA_GATEWAY, &[192, 0, 2, 7][..]);
+        assert!(!is_through_the_default(&reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[itself]), ASKED));
+        assert!(!is_through_the_default(&reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[(RTA_VIA, &[2, 0, 192, 0, 2, 7])]), ASKED));
+        assert!(!is_through_the_default(&reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[(RTA_GATEWAY, &bytes.octets())]), six));
+        assert!(is_through_the_default(&reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[(RTA_GATEWAY, &bytes.octets())]), "2001:db8::2".parse().unwrap()));
     }
 
     /// A netlink socket of `protocol` with a port of its own, which waits 200 ms for a message.
@@ -185,7 +233,7 @@ mod tests {
 
     #[test]
     fn only_the_kernel_s_answer() {
-        let mut forged = reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[RTA_GATEWAY]);
+        let mut forged = reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[GATEWAY]);
         forged[8..12].copy_from_slice(&7u32.to_ne_bytes());
         // This protocol lets any process send to another's port; a route socket may not.
         let (ours, at) = netlink(libc::NETLINK_USERSOCK);
@@ -202,7 +250,7 @@ mod tests {
     fn whole_and_of_our_question() {
         let mut from: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
         from.nl_family = libc::AF_NETLINK as _;
-        let mut message = reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[RTA_GATEWAY]);
+        let mut message = reply(RTM_NEWROUTE, 0, RTN_UNICAST, &[GATEWAY]);
         message[8..12].copy_from_slice(&7u32.to_ne_bytes());
         let got = message.len();
         assert!(is_the_answer(&from, &message, got, 7));

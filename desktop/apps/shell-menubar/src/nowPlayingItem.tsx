@@ -178,7 +178,7 @@ const labelOf = (n: NowPlaying): Text =>
 
 export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
   const { shape, nowPlaying, isPanelBlocked, isPanelHeld, overlay, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(isPanelBlocked, isPanelHeld);
+  const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress, onGone } = useNowPlayingHover(isPanelBlocked, isPanelHeld);
   const isShown = nowPlaying !== undefined;
   const isReplaced = overlay !== undefined;
   // The last thing shown, kept while the panel goes back after it has gone.
@@ -198,8 +198,8 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
   const isNewSongShown = useNewSong(nowPlaying, isPanelBlocked || isReplaced, isExpanded) && hasHousing;
 
   // What plays going away with the panel out: the item stays, as it was, until the panel has gone
-  // back into it, then leaves. The pointer's places are forgotten with it, so that what plays next
-  // waits for the pointer to come again.
+  // back into it, then leaves. The pointer's places and a press's wish for the panel are forgotten
+  // with it, so that what plays next waits to be asked again.
   const [isKeptAfter, setKeptAfter] = useState(false);
   const wasExpanded = useRef(isExpanded);
   useEffect(() => {
@@ -207,9 +207,7 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
       setKeptAfter(false);
       return undefined;
     }
-    onItemHover(false);
-    onGapHover(false);
-    onPanelHover(false);
+    onGone();
     if (!wasExpanded.current) {
       return undefined;
     }
@@ -252,7 +250,8 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
     if (isOver) {
       readPlace();
     }
-    onItemHover(isOver);
+    // (The item of what has gone stays a moment: a pointer on it asks for nothing.)
+    onItemHover(isOver && isShown);
   };
   const onItemPress = () => {
     readPlace();

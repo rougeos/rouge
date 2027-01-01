@@ -1190,6 +1190,8 @@ impl Comp {
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.screens[screen].frames.drawn(ms, t.elapsed(), hw);
                     self.note_seen(screen, &states);
+                    #[cfg(feature = "test-hooks")]
+                    crate::control::frame_watched(self, screen);
                     self.launcher.queued(&states);
                     self.lock.queued(screen);
                     self.ready_queued(screen);

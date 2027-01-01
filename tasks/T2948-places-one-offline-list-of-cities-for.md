@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T13:06Z
+updated: 2027-01-01T02:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2945
@@ -41,7 +41,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] A pinned list is in the image, with its license and where it comes from
+- [x] A pinned list is in the image, with its license and where it comes from
 - [x] Its size and the time of a search are measured, and Apps has the form of a line
 - [x] A city of each first-release language is found by its local name
 
@@ -60,3 +60,5 @@ Lean: 1
 - 2026-12-31T13:06Z Built and read by the coordinator (base/city-list, 458546079a, on the coordinator's Mac): 64,820 places, 5.3 MB on the disk, a search takes about a thousandth of a second. It goes into image 37, in the test version.
   - Its form is settled with Kit and Apps. The owner is asked how disputed places are shown; nothing waits for that.
 - 2026-12-31T13:06Z reworded: Which country should our list of cities show for places that two countries claim? Somebody who turns location services off can choose their city from a list instead, for example for the weather. The list is on the computer and has about 65,000 places. Each is shown with its region and its country, such as "Portland, Oregon, United States". For most places that is a plain fact. For a few it is a dispute between countries, and whatever we show, somebody will object. The list comes from GeoNames, a public collection that we may use freely if we name it. It has already chosen: Yalta and the rest of Crimea are shown under Ukraine. Jerusalem and the towns of the Golan Heights are shown under Israel. Taiwan, Kosovo, the Palestinian Territories and Western Sahara are each shown as if they were a country. Kashmir is divided between India and Pakistan as it is governed today. Northern Cyprus is shown under Cyprus. (1) We take the list as it is. We decide nothing ourselves, and can say where it comes from when somebody asks. It is the least work, also at each update. (2) We leave the country away for the disputed places, and show only the city and its region: "Yalta, Crimea". Nobody reads a claim that they reject. But we would have to decide which places count as disputed, and keep that list ourselves. (3) We choose for each place. We would have to give reasons for each, and look at them again when something changes. I would choose answer 1. This is a list for picking a city, and a well-known source is easier to stand behind than a view of our own. If it causes trouble later, answer 2 can still be added. One thing I have not looked into: a few countries have laws on how such places are named, so this should be looked at again before we sell there. The list goes into our test versions as it is, so nothing waits for you; the answer has to be there before we ship to others. (1: Take the list as it is; 2: Leave the country away for disputed places; 3: Choose for each place)
+- 2027-01-01T02:30Z checked: A pinned list is in the image, with its license and where it comes from
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).

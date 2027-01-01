@@ -3629,6 +3629,10 @@ impl Comp {
     /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
     /// (pace.rs). A pass that draws tells the clients that they may, once in a refresh.
     pub fn pass_draws(&mut self, screen: ScreenId) -> bool {
+        // Between two menus there is no frame (replaced.rs).
+        if self.waits_for_menu(screen) {
+            return false;
+        }
         // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
         // new set, taken up as the pieces shown change) is not undone (T867).
         self.screens[screen].dirty = false;

@@ -67,7 +67,8 @@ fn ruleset(version: i64) -> (Ruleset, usize) {
             files |= 1 << bit;
         }
     }
-    // LANDLOCK_ACCESS_NET_*: TCP's bind and connect (version 4); UDP's bind, connect and send (10).
+    // LANDLOCK_ACCESS_NET_*: TCP's bind, TCP's connect (version 4); UDP's bind, and UDP's connect and
+    // send, which are one right (10).
     let network = if version >= 10 { 0b1111 } else if version >= 4 { 0b11 } else { 0 };
     // LANDLOCK_SCOPE_*: abstract sockets and signals (version 6).
     let scoped = if version >= 6 { 0b11 } else { 0 };

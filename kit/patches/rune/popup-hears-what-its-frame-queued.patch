@@ -1,0 +1,52 @@
+Subject: [PATCH] popup: what a frame's own pass queued is handled at once
+
+The pass that draws a frame tells an element under a still pointer that
+it is hovered, once a scroll has come to rest. The telling is queued for
+the next frame. A window asks for that frame; a popup waited for its
+frame callback, and a frame that changed nothing on screen may get none
+until something else is drawn. Until then the popup ran nothing, and the
+row under the pointer stayed unlit for a second or two.
+
+A popup now runs one more frame at once when its own frame left
+something queued.
+---
+ crates/rune-shell/src/popup/host/content.rs | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/crates/rune-shell/src/popup/host/content.rs b/crates/rune-shell/src/popup/host/content.rs
+index 10a9ead935..c077d89fb6 100644
+--- a/crates/rune-shell/src/popup/host/content.rs
++++ b/crates/rune-shell/src/popup/host/content.rs
+@@ -138,6 +138,16 @@ impl PopupContent {
+         }
+     }
+ 
++    /// What a frame's own pass queued (hover, told by the pass that draws once a scroll has come
++    /// to rest under a still pointer) is handled by one more frame, at once. A popup gets none
++    /// otherwise: it waits for a frame callback, which a frame that changed nothing may not get
++    /// until something else is drawn.
++    fn hear_queued(&mut self) {
++        if self.inner.has_pending_input() {
++            let _ = self.inner.frame_after_gap(0.0);
++        }
++    }
++
+     #[doc(hidden)] pub fn motion_is_due(&self, now: Instant) -> bool {
+         self.motion.is_due(now)
+     }
+@@ -272,6 +282,7 @@ impl PopupContent {
+         let gap = self.motion.gap_for_frame(now);
+         let _ = self.inner.frame_after_gap(gap);
+         let _ = self.apply_initial_autofocus();
++        self.hear_queued();
+         self.motion
+             .record_after_frame(now, self.inner.animating(), self.inner.next_wake());
+         let paint_changed = self.inner.paint_count() != before
+@@ -328,6 +339,7 @@ impl PopupContent {
+             stepped = true;
+         }
+         if stepped {
++            self.hear_queued();
+             self.motion
+                 .record_after_frame(now, self.inner.animating(), self.inner.next_wake());
+         }

@@ -1,6 +1,7 @@
 # Only a game controller is the signed-in person's to read (spec 32, section 5).
-# A device that is also a keyboard, a mouse or a touchpad stays the
-# compositor's, as those are, and works as one.
+# A device that is also a keyboard, a mouse, a touchpad, a touchscreen or a
+# tablet stays the compositor's, as those are, and works as one. ID_INPUT_KEY
+# alone does not count: many controllers have a button or two of that kind.
 #
 # After 70-uaccess.rules, which gives the tag, and before 71-seat.rules and
 # 73-seat-late.rules, which act on it.
@@ -9,4 +10,6 @@ SUBSYSTEM!="input", GOTO="rouge_input_end"
 ENV{ID_INPUT_KEYBOARD}=="?*", TAG-="uaccess"
 ENV{ID_INPUT_MOUSE}=="?*", TAG-="uaccess"
 ENV{ID_INPUT_TOUCHPAD}=="?*", TAG-="uaccess"
+ENV{ID_INPUT_TOUCHSCREEN}=="?*", TAG-="uaccess"
+ENV{ID_INPUT_TABLET}=="?*", TAG-="uaccess"
 LABEL="rouge_input_end"

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-31
-updated: 2026-12-31T13:58Z
+updated: 2027-01-01T02:30Z
 parent: T600
 ---
 
@@ -98,3 +98,6 @@ Scope:
   - Restored ReadOnlyPaths=/run alongside RuntimeDirectory=rouge-audio-dsp in units/rouge-audio-dsp.service (verified with systemd: own runtime folder stays writable for the latch while the rest of /run stays read-only).
   - Registered os/files/variants/apple/audio-dsp/NOTICE in settings-notices.toml (keeper mac).
   - Note for future Mac branches: always run python3 -I os/tools/check-sources before handing off to os-coordinator.
+- 2026-12-31T22:49Z Image 37's first full run stopped on both processors while building the speaker protection: a test inside it still refused the read-only run folder that the unit has again since today. The test now asks for it; all of the service's tests pass, and 37 runs again.
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
+- 2027-01-01T02:30Z Landed on main in Image 37 (02c7e56a1a, os-coordinator #21348; j313.json keeps no thermal_sense and -30.00 dBFS ceiling). Remaining work before enabling Stage 2b on a profile: observe-only Air run at approved -30 dBFS (100 Hz-20 kHz sweep, speech, music, gaps; scalars only, zero samples logged; 0 would-be faults; impedance-vs-frequency strictly to private wire-specs), plus tighter voltage tolerance, un-sensed playback heating, and 0.54 W threshold review before any peak > -15 dBFS.

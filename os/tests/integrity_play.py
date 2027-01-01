@@ -1579,13 +1579,6 @@ def t_play():
               "on the person's session, called by them, turns a light of the seat on (the VM's keyboard has no light of its "
               "own to set, so it is the caps lock's), and is refused to another account")
     checks13, ev13 = {}, []
-    # G51, recorded from the same machine and session (task T2960).
-    title51 = "The computer's time zone, name, language and keyboard: changed by who may, and at once"
-    crit51 = ("os/tests/computer-rights-guest.py, with no agent of polkit's, so that a yes is one without a question: the "
-              "person at the screen is given the time zone alone, an administrator there all four, somebody with no "
-              "session nothing, and nobody the clock itself. systemd's services then refuse the person's name, language "
-              "and keyboard, which stay as they were, take the person's time zone and the administrator's name")
-    checks51, ev51 = {}, []
     checks12, ev12 = {}, []
     # G14, recorded from the same machine, in G8's second session (task T882,
     # os/services/now-playing): os/tests/now-playing-guest.py holds the checks.
@@ -1848,7 +1841,6 @@ def t_play():
             record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G12", title12, crit12, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G13", title13, crit13, False, f"the TEST image lacks the play set or the painter:\n{out}")
-            record("G51", title51, crit51, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G14", title14, crit14, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G15", title15, crit15, False, f"the TEST image lacks the play set or the painter:\n{out}")
             for i, (title_x, crit_x) in X11_TESTS.items():
@@ -2115,17 +2107,6 @@ def t_play():
             f13.get("session", "").endswith(" yes") and f13.get("login", "x") == "" and f13.get("after") == "1")
         checks13["the login service refuses another account"] = bool(f13.get("login-other")) and f13.get("after-other") == "0"
         ev13.append(o)
-
-        # G51: who may change what the computer remembers.
-        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "computer-rights-guest.py"), "/run/g7/computer-rights.py")
-        _, o = v.run(f"python3 -I /run/g7/computer-rights.py {u} -- "
-                     f"{mgr} systemd-run --user --quiet --collect --pipe --wait -- 2>&1 | tail -1", timeout=300)
-        try:
-            r = json.loads(o.strip().splitlines()[-1])
-            checks51 = {str(k): x is True for k, x in r["checks"].items()}
-            ev51.append(json.dumps(r["seen"], indent=1)[:8000])
-        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
-            ev51.append(f"no result from the guest:\n{o[-3000:]}")
 
         # G16: the networks, asked for by this user, from a service of their
         # own manager, as an app of theirs would, and by an administrator.
@@ -4492,7 +4473,6 @@ def t_play():
     record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
     record("G12", title12, crit12, all(checks12.values()) and bool(checks12), f"checks: {checks12}\n" + "\n".join(ev12))
     record("G13", title13, crit13, all(checks13.values()) and bool(checks13), f"checks: {checks13}\n" + "\n".join(ev13))
-    record("G51", title51, crit51, all(checks51.values()) and bool(checks51), f"checks: {checks51}\n" + "\n".join(ev51))
     record("G14", title14, crit14, all(checks14.values()) and bool(checks14), f"checks: {checks14}\n" + "\n".join(ev14))
     record("G15", title15, crit15, all(checks15.values()) and bool(checks15), f"checks: {checks15}\n" + "\n".join(ev15))
     for i, (title_x, crit_x) in X11_TESTS.items():

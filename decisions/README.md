@@ -236,6 +236,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D574](D574-a-neutral-name-for-the-permission-section.md) | The section in which a package says that its app records has a name that is not ours | decided | 2026-12-31 |
 | [D575](D575-command-escape-or-a-swipe-up-returns-to-the-desktop.md) | Command-Escape, or a swipe up on the touchpad, always returns to the desktop | decided | 2026-12-31 |
 | [D576](D576-first-setup-privacy.md) | Start all three privacy switches on during first setup | decided | 2026-12-31 |
+| [D577](D577-home-holds-files-apps-config-and-trash.md) | A person's Home holds four folders, files, apps, config and trash, and cannot be changed itself | decided | 2026-12-31 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps
@@ -282,7 +283,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
 | [D414](D414-a-second-name-for-an-app.md) | An app may use names that begin with its own id, and any other only from a list in the OS | decided | 2026-12-27 |
-| [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
+| [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | superseded | 2026-12-24 |
 | [D416](D416-a-version-that-does-not-start-is-left.md) | A new version that does not start is left by the computer itself | decided | 2026-12-26 |
 | [D417](D417-some-versions-may-not-be-skipped.md) | Some versions may not be skipped, and the update command takes them by itself | decided | 2026-12-26 |
 | [D418](D418-an-apps-own-secret.md) | A sandboxed app gets one secret of its own, kept beside its data | decided | 2026-12-26 |

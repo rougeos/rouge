@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T21:47Z
+updated: 2027-01-01T02:30Z
 parent: T826
 ---
 
@@ -23,10 +23,10 @@ VS Code's terminal and build task, and Zed's terminal, then ran in the environme
 ## Done when
 
 - [x] A linked app is given `SHELL` and the program at its start; an app that is not linked, or has dev mode off, is not
-- [ ] At a terminal the program opens the environment's own shell in the folder it was started from, also where the environment has no bash
+- [x] At a terminal the program opens the environment's own shell in the folder it was started from, also where the environment has no bash
 - [x] Without a terminal it runs the app's own shell
 - [ ] Zed starts once linked, and its terminal opens in the environment
-- [ ] A test on an image covers a linked app, an unlinked one and dev mode off
+- [x] A test on an image covers a linked app, an unlinked one and dev mode off
 - [ ] VS Code and Zed from Flathub are tried on the test PC with no setting changed
 
 ## Log
@@ -39,3 +39,6 @@ VS Code's terminal and build task, and Zed's terminal, then ran in the environme
 - 2026-12-31T16:45Z checked: Without a terminal it runs the app's own shell
 - 2026-12-31T16:50Z Read whole and accepted; it is in image 37's working branch. Still open: its rows on a built image, and VS Code and Zed from Flathub on the test PC with no setting changed.
 - 2026-12-31T21:47Z Repaired in image 37: the change added a line to the tests' Flatpak repository that was there already, and the second one stops the repository from being built, so every test with a Flatpak app would have failed. Found by the agent of the file dialogs in a virtual machine, before the image's run came to those tests. The run was started again.
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
+- 2027-01-01T02:30Z checked: A test on an image covers a linked app, an unlinked one and dev mode off
+- 2027-01-01T02:30Z checked: At a terminal the program opens the environment's own shell in the folder it was started from, also where the environment has no bash

@@ -3,9 +3,9 @@
 // control asked for is in `out-log`.
 import { useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { terminal } from "@rouge-kit/icons";
+import { bellDot, globe, terminal } from "@rouge-kit/icons";
 import { fake, Fakes, realOf, render, useIsMotionReduced } from "@rouge-kit/react";
-import { Button, Column, Dialog, Row, Tabs, Text, type TabItem } from "../../src/index.ts";
+import { Button, Column, Dialog, Icon, Row, Tabs, Text, type TabItem } from "../../src/index.ts";
 
 //
 // Types.
@@ -27,6 +27,16 @@ const SETS: Record<string, readonly TabItem[]> = {
   two: [tab("t1", "Shell 1"), tab("t2", "Shell 2")],
   one: [tab("t1", "Shell 1")],
   many: numbered(14),
+  // What an app shows at a tab's ends: an icon, a picture of its own, a mark at the end, neither,
+  // and one long name with a mark and one without.
+  parts: [
+    tab("plain", "Shell"),
+    { id: "marked", title: "Shell", icon: terminal, trailing: <Icon icon={bellDot} />, description: "New Output" },
+    { id: "picture", title: "Shell", leading: <Icon icon={globe} className="text-accent" />, trailing: <Icon icon={bellDot} />, description: "Playing Sound" },
+    { id: "bare", title: "Shell" },
+    { ...tab("long", "Server logs for the staging environment"), trailing: <Icon icon={bellDot} /> },
+    { id: "longBare", title: "Server logs for the staging environment" },
+  ],
   names: [
     tab("long", "Server logs for the staging environment, read since this morning"),
     tab("empty", ""),
@@ -65,6 +75,7 @@ const App: FC = () => {
   const [isReduced, setReduced] = useState(false);
   const [isHidden, setHidden] = useState(false);
   const [isShort, setShort] = useState(false);
+  const [isFixed, setFixed] = useState(false);
   const [log, setLog] = useState<readonly string[]>([]);
   const serial = useRef(0);
   const say = (line: string) => setLog(list => [...list, line]);
@@ -88,7 +99,7 @@ const App: FC = () => {
               say(`select ${id}`);
               setSelected(id);
             }}
-            onClose={(id, next) => {
+            onClose={isFixed ? undefined : (id, next) => {
               say(`close ${id} ${next ?? "-"}`);
               if (closing === "now") {
                 remove(id, next);
@@ -117,6 +128,7 @@ const App: FC = () => {
           <Button testID="hidden" onPress={() => setHidden(value => !value)}>Lone</Button>
           <Button testID="select-last" onPress={() => setSelected(tabs[tabs.length - 1].id)}>Last</Button>
           <Button testID="select-first" onPress={() => setSelected(tabs[0].id)}>First</Button>
+          <Button testID="fixed" onPress={() => setFixed(value => !value)}>Fixed</Button>
           <Button testID="clear" onPress={() => setLog([])}>Clear</Button>
         </Buttons>
         <Text aria-label={`out-selected=${selected}`} testID="out-selected">{selected}</Text>

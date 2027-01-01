@@ -3,7 +3,8 @@
 // (desktop/system/README.md, `statusIcons`); its title and its picture are what the app says.
 import { useMemo } from "react";
 import { controller, decodedImage, type DecodedImage } from "@rouge-kit/react";
-import { apps, statusIcons, useSystemValue, type AppIconFile } from "@rouge-kit/system";
+import { statusIcons, useSystemValue, type AppIconFile } from "@rouge-kit/system";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
 import { pictureOnBlack } from "./pictureOnBlack.ts";
 
 //
@@ -35,7 +36,7 @@ export interface AppStatusIconsController {
 
 export const useAppStatusIcons = controller(function useAppStatusIcons(): AppStatusIconsController {
   const items = useSystemValue(statusIcons.items);
-  const installed = useSystemValue(apps.names);
+  const installed = useInstalledNames();
   const shown = useMemo(() => (items.kind === "value" ? items.value.icons : []).filter((item) => item.state !== "passive").reverse(), [items]);
 
   // Small ones, at most ten times a second: each goes with its object.

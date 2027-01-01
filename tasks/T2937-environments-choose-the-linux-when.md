@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T12:46Z
+updated: 2027-01-01T02:30Z
 parent: T2353
 ---
 
@@ -33,3 +33,4 @@ The service can already make, rename and remove an environment and change its fo
 - 2026-12-31T12:45Z checked: The interface has the list of images and Create takes one of them; without one it uses the default
 - 2026-12-31T12:45Z checked: The interface lists the installed apps whose package asks to run commands, and no other
 - 2026-12-31T12:46Z Built and read by the coordinator. It goes into image 37. Tried on arm64 with real downloads: Debian 13, Ubuntu 26.04 and Fedora 45. Not yet run on x86_64 or in an image; both come with 37's build.
+- 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).

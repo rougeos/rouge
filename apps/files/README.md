@@ -35,15 +35,21 @@ as `Lake`, entering `Shore` keeps the original extension. Entering
 `Map.pdf` share a folder, both extensions stay visible even if a search
 hides one of the files. Rename selects just `Map`.
 
-On Linux, select one item in a Home folder and choose **File → Move to
-Trash**. With the listing focused, press Delete or Command+Backspace
+On Linux, select one or several items in a Home folder and choose
+**File → Move to Trash**. With the listing focused, press Delete or Command+Backspace
 (Command+Delete on a Mac keyboard). You can also right-click an item
-and choose **Move to Trash**. This moves the item under the pointer
-even if a different row is selected.
+and choose **Move to Trash**. On a selected row this moves the whole
+selection. On another row it moves only that item.
 
-Use **Edit → Undo** in the same window to put the most recent item back.
-If another file has taken its name, both items are kept. Rename the new
-file and try Undo again. Closing the window or switching to an external
+Several items go one at a time. Files stops at the first one it cannot
+move, and says how many went and why. It also stops before the next
+item if the folder was changed by something else, or the window closed
+or left the folder. What already moved stays in Trash.
+
+Use **Edit → Undo** in the same window to put back everything from the
+most recent move, last moved first. If another file has taken a name,
+both items are kept and the rest stays in Trash. Rename the new file and
+try Undo again. Closing the window or switching to an external
 drive clears Undo. Browsing Trash and emptying it are still unavailable.
 An account without a private Trash gets an explanation. Files never
 deletes an item in place as a fallback.
