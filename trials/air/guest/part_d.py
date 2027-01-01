@@ -98,8 +98,9 @@ def software(box):
             return row, {"row": row and [row.get("id"), *(round(v) for v in row["bounds"])], "nodes": len(nodes), "busy": busy[:3]}
 
         def open_page(label):
-            """Presses the result until its page is there (the row is gone): how many presses, 0 for
-            never, and what was seen round the first."""
+            """Presses the result until its page is there: how many presses, 0 for never, and what was
+            seen round the first. The page is there when the row is gone or the page's own button has
+            come; it may hold a button under the app's name too."""
             seen = {}
             for n in range(1, 4):
                 if not until(result, 30, 2):
@@ -107,11 +108,14 @@ def software(box):
                 node, now = look()
                 if not node:
                     continue
+                of_page = lambda: button(app, "Install", "Remove…")
+                had = of_page()
+                opened = lambda: not result() or (not had and of_page() is not None)
                 press_node(box, app, node)
                 if n == 1:
                     desk.shot(f"D-software-just-pressed-{label}")
                     seen = {"at the press": now, "after it": look()[1]}
-                if until(lambda: not result(), 15, 1):
+                if until(opened, 15, 1):
                     return n, seen
                 if n == 1:
                     seen["15 s later"] = look()[1]
