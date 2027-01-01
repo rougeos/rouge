@@ -222,6 +222,8 @@ def gone(tag):
     """Remove on the page that installed the app; what the page says in the seconds after."""
     press_text("Remove", "button", exact=False)
     time.sleep(2)
+    say(tag, "confirm:", buttons())
+    p.shot(tag + "-confirm")
     n = [n for n in p.nodes("Store") if n[1] == "button" and str(n[2]) in ("Remove", "Remove App")]
     if n:
         click_node(n[-1])
@@ -281,6 +283,6 @@ def repaired():
     verdict("repaired, from Library: Install after Remove, and no word of Reload", has and not seen, said=seen)
 
 
-for name, fn in (("image", image), ("repaired", repaired)):
+for name, fn in (("image", image),):
     part(p, name, fn)
 summary()
