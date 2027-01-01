@@ -1,6 +1,7 @@
 # Trial (T103): Preview's Flatpak folders, made with the tools of desktop 86 (the commit the TEST
 # image's framework is built from), for both processors. Run by a hosted kit job, from kit/.
-set -euo pipefail
+exec 2>&1
+set -euxo pipefail
 D86=77bfc5ef5915732673691391be4457ffd6e7fae5
 cd ..
 src=$PWD

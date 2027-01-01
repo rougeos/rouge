@@ -1,4 +1,5 @@
 # Trial (T103): Preview's types and suite on this processor, on this branch's Kit. From kit/.
+exec 2>&1
 set -euo pipefail
 uname -m
 cd ..
