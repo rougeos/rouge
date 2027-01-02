@@ -575,10 +575,10 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
         let drawn = c.draw_scale(screen);
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
-    // The locked screen's, drawn in the output's own pixels as the cover is (lock_program.rs).
+    // The locked screen's, drawn over the cover in the output's own pass (lock_program.rs).
     for screen in c.screens.ids() {
         for l in c.lock_program.on(&c.screens[screen].output) {
-            l.with_surfaces(|s, d| f(s, d, c.scale(screen)));
+            l.with_surfaces(|s, d| f(s, d, c.lock_scale(screen)));
         }
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
@@ -629,6 +629,17 @@ impl Comp {
         match self.scale_way(screen) {
             Way::Shrink if s > 1.0 && s.fract() != 0.0 => s.ceil(),
             _ => s,
+        }
+    }
+
+    /// The scale that the surfaces of the program that draws the locked screen are told: the
+    /// output's; at an exact size, which no scale in 120ths need be, the whole number composed at,
+    /// so that their pictures are shrunk once to the screen, as the composed picture is. (They are
+    /// not in that picture: they are drawn over the cover, by themselves, at the same size.)
+    pub fn lock_scale(&self, screen: ScreenId) -> f64 {
+        match self.exact_size(screen) {
+            Some(_) => self.draw_scale(screen),
+            None => self.scale(screen),
         }
     }
 
@@ -728,14 +739,11 @@ impl Comp {
     /// subsurfaces), in the output's pass, at the output's scale; any other
     /// at `draw_scale` (in the shrink way, the whole number the picture is
     /// composed at), times its app's factor (app_scale.rs). The locked screen's
-    /// are the output's too (lock_program.rs). 9 of the outside reading of T352. The surface's
+    /// are `lock_scale`. 9 of the outside reading of T352. The surface's
     /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
     /// that is drawn: `render::cursor_surface_ok`).
     pub fn scale_for(&self, surface: &WlSurface) -> f64 {
         let screen = self.surface_screen(surface);
-        if surface.client().is_some_and(|c| crate::shell::draws_lock(&c)) {
-            return self.scale(screen);
-        }
         if let CursorImageStatus::Surface(c) = &self.cursor_status {
             let mut s = surface.clone();
             for _ in 0..=crate::render::CURSOR_NODES {
@@ -747,6 +755,9 @@ impl Comp {
                     None => break,
                 }
             }
+        }
+        if surface.client().is_some_and(|c| crate::shell::draws_lock(&c)) {
+            return self.lock_scale(screen);
         }
         self.draw_scale(screen) * crate::app_scale::of(surface)
     }

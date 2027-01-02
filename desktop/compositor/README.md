@@ -378,7 +378,10 @@ shares no build with the renderer.
       ratios the same) and no larger than the screen is taken. In the exact way, after a failed
       shrink picture, or on a mode of another shape, the screen is at the nearest 120th and
       `way_note` says so; back in the shrink way it is the size again. A scale asked forgets it.
-      The cursor's and the locked screen's surfaces are told the nearest 120th. The size is kept in
+      The cursor's surface is told the nearest 120th. The locked screen's are told 2, as windows are
+      (T3204; `Comp::lock_scale`): their pictures are drawn over the cover, by themselves, and shrunk
+      once to the panel as the composed picture is. The lock's cover and what it hides are the same
+      at every size. The size is kept in
       `~/config/desktop/screen-size.json` while the screen is at it, and applied at the next start
       unless `--scale` is given (`screen_size.rs`).
   - **The sizes a screen is offered** (D285, T3204; `src/sizes.rs`): resolutions that real screens

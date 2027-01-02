@@ -27432,7 +27432,7 @@ def found_in(pid, text):
 
 
 @contextlib.contextmanager
-def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=True, pieces={}):
+def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=True, pieces={}, more=()):
     """A compositor of the lock's with the account service, one window and the
     piece that has the menu: what the password's steps start from. `pieces`:
     others, a file's text by its name."""
@@ -27449,7 +27449,7 @@ def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=Tr
             f.write(text)
     accounts = Accounts(os.path.join(rt, name + ".accounts"), right) if service else None
     env = {"ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, name + ".accounts"), **(env or {})}
-    comp, ctl, cenv, log = lock_start(renderer, target, rt, name, permit, env, ("--shell-folders", folder))
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, name, permit, env, ("--shell-folders", folder, *more))
     menu = win = None
 
     def click(on, x, y):
@@ -27527,7 +27527,7 @@ class LockDrawer:
 
 
 @contextlib.contextmanager
-def lock_draws(renderer, target, rt, name, right, env=None, permit=30, pieces={}):
+def lock_draws(renderer, target, rt, name, right, env=None, permit=30, pieces={}, more=()):
     """`lock_with`, and a piece that draws the locked screen. `born()` waits for
     its next start."""
     path = os.path.join(rt, name + ".draws")
@@ -27541,7 +27541,7 @@ def lock_draws(renderer, target, rt, name, right, env=None, permit=30, pieces={}
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.bind(path)
         listener.listen(4)
-        with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n", **pieces}) as c:
+        with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n", **pieces}, more=more) as c:
             c.program = lambda: ask(c.ctl, {"cmd": "lock_state"})["program"]
             try:
                 yield c, born
