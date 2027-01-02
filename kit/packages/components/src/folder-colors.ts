@@ -19,6 +19,7 @@ export interface FolderColors {
   readonly backTop: string;
   readonly backFoot: string;
   readonly shade: string;
+  readonly paperTop: string;
   readonly paperFoot: string;
   /** Where a sign is pressed in: its floor at the sign's top and foot, and the wall over it. */
   readonly floorTop: string;
@@ -84,6 +85,7 @@ export function folderColors(accent: string): FolderColors {
     backTop: tone(-0.1, 0.95, 0.7),
     backFoot: tone(-0.27, 0.8, 1),
     shade: tone(-0.42, 0.6, 1),
+    paperTop: "#ffffff",
     paperFoot: toHex([0.965, Math.min(0.02, chroma * 0.12), hue]),
     floorTop: tone(-0.14, 0.95, 0.8),
     floorFoot: tone(-0.145, 0.95, 0.8),
@@ -92,11 +94,15 @@ export function folderColors(accent: string): FolderColors {
   };
 }
 
-/** The folder on a selected row, which is in the accent itself: a pale front, with the accent's deep
- *  tones around it. */
+/** The folder on a selected row, which is in the accent itself: the folder itself is pale, front
+ *  and back, and the paper in it has the accent's deep tone. */
 export function selectedFolderColors(accent: string): FolderColors {
   const deep = folderColors(accent);
   const [, chroma, hue] = toLch(accent);
   const pale = (lightness: number, share: number) => toHex([lightness, chroma * share, hue]);
-  return { ...deep, rim: "#ffffff", frontTop: "#ffffff", front: pale(0.975, 0.12), frontFoot: pale(0.93, 0.3), side: deep.wall, backTop: deep.wall, backFoot: deep.shade, floorTop: deep.wall, floorFoot: deep.wall, wall: deep.shade, lower: "#ffffff" };
+  return {
+    ...deep, rim: "#ffffff", frontTop: "#ffffff", front: pale(0.975, 0.12), frontFoot: pale(0.93, 0.3), side: deep.wall,
+    backTop: pale(0.95, 0.2), backFoot: pale(0.86, 0.45), paperTop: deep.floorFoot, paperFoot: deep.side,
+    floorTop: deep.wall, floorFoot: deep.wall, wall: deep.shade, lower: "#ffffff",
+  };
 }

@@ -63,7 +63,7 @@ const SIGNS: Record<FolderKind, Sign> = {
   downloads: { regular: "M0 -108V104M-104 0L0 104L104 0", small: "M-26 -104V52M26 -104V52M-130 0H130M-78 52H78M-26 104H26" },
   projects: { regular: "M-58 -98L-152 0L-58 98M58 -98L152 0L58 98", small: "M-78 -104L-182 0L-78 104M78 -104L182 0L78 104" },
   files: {
-    regular: "M-36 -76a36 36 0 1 0 72 0a36 36 0 1 0 -72 0M-14 -76h28M-117 124C-117 74 -72 48 0 48C72 48 117 74 117 124",
+    regular: "M-32 -84a32 32 0 1 0 64 0a32 32 0 1 0 -64 0M-10 -84h20M-91 104C-91 52 -58 26 0 26C58 26 91 52 91 104ZM-56 76H56",
     small: "M-26 -104h52v52h-52zM-78 52H78M-130 104H130",
   },
   apps: {
@@ -134,7 +134,7 @@ export function folderSvg(drawing: FolderDrawing, accent: string): string {
   return picture([
     blur("ground-blur", 10, 12), blur("lip-blur", -5, 12),
     gradient("back", TOP + CELL, TOP + 5 * CELL, [[0, c.backTop], [1, c.backFoot]]),
-    gradient("paper", TOP + 2 * CELL, LIP + 20, [[0, "#ffffff"], [1, c.paperFoot]]),
+    gradient("paper", TOP + 2 * CELL, LIP + 20, [[0, c.paperTop], [1, c.paperFoot]]),
     gradient("front", TOP, FOOT, [[0, c.frontTop], [0.45, c.front], [1, c.frontFoot]]),
     edge("back-edge", back), edge("front-edge", cover), clip("in-back", back), clip("in-front", cover),
     kind ? mask("in-sign", sign(0, "#fff")) : "",
