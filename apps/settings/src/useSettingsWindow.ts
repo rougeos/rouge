@@ -93,7 +93,7 @@ export async function openWindowState() {
     const size = saved?.width && saved.height && saved.width > 0 && saved.height > 0
       ? { width: saved.width, height: saved.height }
       : undefined;
-    const page: Page = PAGES.find(id => id === saved?.area) ?? "battery";
+    const page: Page = PAGES.find(id => id === saved?.area) ?? "account";
     const part: Part | undefined = page === "battery" && (saved?.tab === "health" || saved?.tab === "sleep") ? saved.tab : undefined;
     const sidebar = saved?.sidebar && saved.sidebar > 0 ? saved.sidebar : undefined;
     return { db, place: { page, part } satisfies Place, size, sidebar } as const;
@@ -116,7 +116,7 @@ function startAt(place: Place): History {
 export const useSettingsWindow = controller(function useSettingsWindow(
   saved: WindowState, onOpen: () => void,
 ): SettingsWindowController {
-  const [history, setHistory] = useState(() => startAt(saved?.place ?? { page: "battery" }));
+  const [history, setHistory] = useState(() => startAt(saved?.place ?? { page: "account" }));
   const [sidebarWidth, setSidebarWidth] = useState(saved?.sidebar ?? SIDEBAR_WIDTH);
   const size = useRef(saved?.size);
   const sidebar = useRef(saved?.sidebar);

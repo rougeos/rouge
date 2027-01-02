@@ -380,7 +380,7 @@ test("the window restores only a selected page and size, and works without a sta
     return "reason" in db ? db : { db };
   });
   let saved = await openWindowState();
-  assert.equal(saved.place.page, "battery");
+  assert.equal(saved.place.page, "account");
   for (const area of [...linkedAreas, "general", "account", "password", "environments", "permissions"]) {
     await mount(t, () => useSettingsWindow(saved, () => {}));
     assert.equal(page.place.page, saved.place.page);
@@ -397,7 +397,7 @@ test("the window restores only a selected page and size, and works without a sta
   saved.db.raw.exec("UPDATE windows SET area = 'unknown'");
   saved.db.raw.close();
   saved = await openWindowState();
-  assert.equal(saved.place.page, "battery");
+  assert.equal(saved.place.page, "account");
   assert.deepEqual(saved.size, { width: 840, height: 550 });
   saved.db.raw.exec("PRAGMA user_version = 2");
   saved.db.raw.close();
@@ -472,7 +472,7 @@ for (const area of linkedAreas) {
 test("the running window follows menu links without a state folder and ignores unrelated launches", async t => {
   const clearSearch = t.mock.fn();
   await mount(t, () => useSettingsWindow(undefined, clearSearch));
-  assert.equal(page.place.page, "battery");
+  assert.equal(page.place.page, "account");
   for (const area of linkedAreas) {
     await act(async () => { runLaunch({ kind: "link", uri: `rouge-settings:${area}` }); });
     assert.equal(page.place.page, area);
