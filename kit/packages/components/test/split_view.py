@@ -21,6 +21,10 @@ read from what is drawn. A pane keeps a width or a share, and one takes what is 
   the pane or takes no focus. Hiding a pane without the focus leaves it where it is.
 - `split.room.*`: the sidebar's divider is the 10 points between its items and the panel, whatever the
   sidebar holds; while the scroll bar shows it is the bar's; the wheel scrolls there too.
+- `split.shares.*` (T3162): three panes, two with shares: they keep their ratios in every width and
+  hold their least; a divider between the two shares changes those two in every frame and tells the
+  app both, once; the other divider and the keys too, and what a divider says of itself; a window
+  of the same width after a restart draws the same pixels.
 - `split.pointer-shape`: the column-resize shape over both dividers, and not beside them.
 
 Linux, in the headless session: python3 split_view.py, with the names of the functions to run or all of
@@ -262,7 +266,11 @@ def drag_checks():
 
 def edge_picture(a, folder, name):
     """The window's pixels around the last divider, with the pointer and the focus away from it."""
-    o, d = window_rect(a.p.pid), rect(a, "s-divider-last")
+    return edge_picture_of(a, folder, name, "last")
+
+
+def edge_picture_of(a, folder, name, pane):
+    o, d = window_rect(a.p.pid), rect(a, f"s-divider-{pane}")
     raw("move", o["x"] + 300, o["y"] + 300)
     a.action("toggle-places", "focus")
     time.sleep(0.3)
@@ -478,9 +486,68 @@ def sidebar_checks():
         check("split.room.a-bar-that-shows-is-the-list-s", during == shown and follows(a, 195) == 12, {"with the bar": [shown, during], "after it": widths(a)})
 
 
+def sizes_told(entry):
+    """One call of onResize: {pane: size}."""
+    return {k: float(v) for k, v in (part.split("=") for part in entry.split("+"))}
+
+
+def close(got, want):
+    return set(got) == set(want) and all(abs(got[k] - want[k]) < 1e-6 for k in want)
+
+
+def shares_checks():
+    folder = tempfile.mkdtemp(prefix="kit-split-")
+    with window("three") as a:
+        wrong = []
+        for w, want in ((1000, [500, 300, 200]), (1200, [600, 360, 240]), (1400, [700, 420, 280]), (900, [450, 270, 180 + 20]),
+                        (800, [375, 225, 200]), (560, [160, 200, 200]), (1000, [500, 300, 200])):
+            # At 900 the last one would be 180, under its least: the two with shares divide the other 700.
+            want = [437.5, 262.5, 200] if w == 900 else want
+            resize(a, w)
+            if not near(widths(a), want, 1):
+                wrong.append({"window": w, "want": want, "drawn": widths(a)})
+        check("split.shares.ratios-in-every-width", not wrong and told(a) == [], wrong or told(a))
+        rects = [r for _, r in frames(a, lambda: drag(a, "places", 60))]
+        said = told(a)
+        check("split.shares.two-of-three", near(widths(a), [560, 240, 200], 0.1) and len(said) == 1 and close(sizes_told(said[0]), {"places": 0.56, "main": 0.24})
+              and len(places_of([r[0][2] for r in rects])) > 3 and not apart(rects) and all(abs(r[2][0] - 800) < 0.6 and abs(r[2][2] - 200) < 0.6 for r in rects),
+              {"widths": widths(a), "told": said, "apart": apart(rects)[:3], "third": places_of([r[2][2] for r in rects])})
+        drag(a, "places", 200)
+        check("split.shares.stops-at-the-neighbor-s-least", near(widths(a), [600, 200, 200], 0.1), widths(a))
+        drag(a, "places", -40)
+        drag(a, "places", -80)
+        # The second divider is before the pane that takes the rest, which is at its least.
+        before = len(told(a))
+        drag(a, "main", 60)
+        check("split.shares.rest-at-its-least", near(widths(a), [480, 320, 200], 0.6) and len(told(a)) == before, [widths(a), told(a)[before:]])
+        drag(a, "main", -60)
+        said = [sizes_told(t) for t in told(a)[before:]]
+        check("split.shares.beside-the-rest", near(widths(a), [480, 260, 260], 0.1) and len(said) == 1 and close(said[0], {"main": 0.26}), [widths(a), said])
+        before = len(told(a))
+        drag(a, "places", 60, end="Escape")
+        check("split.shares.escape", near(widths(a), [480, 260, 260], 0.1) and len(told(a)) == before, [widths(a), told(a)[before:]])
+        a.action("s-divider-places", "focus")
+        was = node(a, "s-divider-places").get("value")
+        key("Right")
+        time.sleep(SETTLED_S)
+        said = [sizes_told(t) for t in told(a)[before:]]
+        now = node(a, "s-divider-places").get("value")
+        check("split.shares.keys", near(widths(a), [481, 259, 260], 0.1) and len(said) == 1 and close(said[0], {"places": 0.481, "main": 0.259}) and was != now,
+              [widths(a), said, was, now])
+        resize(a, 1200)
+        check("split.shares.the-new-ratio", near(widths(a), [577.2, 310.8, 312], 1), widths(a))
+        resize(a, 1037)
+        drag(a, "places", -37)
+        said, seen, was = kept(a), [rect(a, f"s-{p}") for p in PANES], edge_picture_of(a, folder, "before", "main")
+    with window("three", 1037, SPLIT_KEPT=json.dumps(said)) as a:
+        again, now = [rect(a, f"s-{p}") for p in PANES], edge_picture_of(a, folder, "after", "main")
+    check("split.shares.same-pixels", now == was and all(near(p, q, 0.01) for p, q in zip(seen, again)),
+          {"kept": said, "before": seen, "after": again, "same picture": now == was})
+
+
 def main():
     only = sys.argv[1:]
-    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, focus_checks, sidebar_checks):
+    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, focus_checks, sidebar_checks, shares_checks):
         if not only or run.__name__ in only:
             t = time.time()
             run()

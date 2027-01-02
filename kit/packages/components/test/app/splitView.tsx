@@ -2,7 +2,8 @@
 // hidden, and says both, and what it was told, for the check to read.
 //
 // SPLIT_PANES picks the panes, one set for each way they share the room: `files` (the preview keeps
-// its width), `messages` (the thread keeps its share), `mail` (the last one grows). `own` is `files`
+// its width), `messages` (the thread keeps its share), `mail` (the last one grows), `three` (no
+// sidebar: two panes keep their shares and the last takes the rest, T3162). `own` is `files`
 // with a sidebar that is not the library's: one element of the app's, as large as it is let, that
 // takes the focus and so every press on it. `lists` is `files` with two lists side by side, and
 // SPLIT_TARGET says which element is named to get the focus of a pane that hides. SPLIT_KEPT gives back what an earlier run kept.
@@ -95,7 +96,11 @@ const App: FC = () => {
     id: "places", label: "Places", width: sizes.places ?? 200, minWidth: 160, isSidebar: true, isCollapsible: true, isCollapsed: hidden.places,
     content: SET === "own" ? <Own focusable role="group" aria-label="Own" testID="own" /> : <Sidebar label="Places" sections={PLACES} defaultSelected="p0" testID="side" />,
   };
-  const panes: readonly SplitViewPane[] = SET === "messages" ? [
+  const panes: readonly SplitViewPane[] = SET === "three" ? [
+    { id: "places", label: "One", share: sizes.places ?? 0.5, minWidth: 160, content: items },
+    { id: "main", label: "Two", share: sizes.main ?? 0.3, minWidth: 200, content: <Box>{inside}</Box> },
+    { id: "last", label: "Three", minWidth: 200, content: <Box /> },
+  ] : SET === "messages" ? [
     places,
     { id: "main", label: "Conversation", minWidth: 300, content: items },
     { id: "last", label: "Thread", share: sizes.last ?? 0.4, minWidth: 260, isCollapsible: true, isCollapsed: hidden.last, content: inside },
@@ -126,9 +131,10 @@ const App: FC = () => {
       <SplitView
         panes={panes}
         testID="s"
-        onResize={(pane, size) => {
-          setKept((k) => ({ ...k, sizes: { ...k.sizes, [pane]: size } }));
-          setTold((all) => [...all, `${pane}=${size}`]);
+        onResize={(pane, size, also) => {
+          setKept((k) => ({ ...k, sizes: { ...k.sizes, [pane]: size, ...also } }));
+          // One entry for one call, whatever it says.
+          setTold((all) => [...all, [[pane, size], ...Object.entries(also ?? {})].map((s) => s.join("=")).join("+")]);
         }}
         onCollapsedChange={(pane, isCollapsed) => {
           setKept((k) => ({ ...k, hidden: { ...k.hidden, [pane]: isCollapsed } }));
