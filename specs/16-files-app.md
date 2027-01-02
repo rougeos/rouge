@@ -47,9 +47,14 @@ On an external volume (T2031), give the new window its own reader for the same o
 - Nothing in Home itself can be added, renamed, moved or removed. The system refuses it.
 - The folder’s name comes from Kit (`FILES_FOLDER` of `@rouge-kit/system`). `apps/accountFolders.ts` is the one place where our apps put the two paths together.
 
-**Home in the Go menu, in review (T2985).** The owner asked for Home in the Go menu, one level up, with nothing in it that can be changed. It is not in the sidebar. The preview has Go, then Home, and Enclosing Folder from Files. New Folder, Rename and Move to Trash are off in Home. It comes after the change of the folders, once the owner has seen it.
+**Home and its places (owner, 2027-01-02, T2985).** A Files window knows the folder above Files. **Go > Home** (Shift-Command-H) and **Enclosing Folder** from Files lead there. It lists Apps, Config, Files and Trash, and it is not in the sidebar. The Go menu has Home, Files, Apps and Trash. The sidebar’s Locations start with Apps and Trash.
 
-**Open.** Whether a person can change things inside `apps` and `config` from Files, or only look. Apps proposes only looking, since a removed item there can break an app or lose what it saved.
+- Nothing in Home can be created, pasted, dropped, renamed, moved to Trash or deleted. Trash there opens the Trash view.
+- Apps and Config, and everything below them, are for looking only, and the window’s subtitle says **Read Only**. Copying out of them works. Their files are not opened in another app, since no app is given these folders; Quick Look shows them.
+- The refusal is made where Files writes (`folderCache.ts`, `transferQueue.ts`), and the menus are greyed to match.
+- The yellow folders Files, Apps, Config, Documents, Downloads and Projects carry a sign. It goes with the place: a folder that only shares a name is plain.
+- Open and Save dialogs, external disks and other apps’ requests are given none of Home, Apps, Config or Trash.
+- A saved window inside Files keeps its path relative to `~/files`, so windows, view settings, history and favourites of earlier versions reopen where they were. A window in Home, Apps or Config saves its place beside an empty path, and an earlier version opens it at the top of Files.
 
 ## Standard folders
 

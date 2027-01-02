@@ -61,6 +61,11 @@ Undo selects what it put back and scrolls to the first of them, when
 their folder is still shown and you haven’t selected something else
 since the move. Undo is off while items are still moving.
 
+**Home** is the folder above Files, reached with **Go > Home**
+(Shift-Command-H) or **Enclosing Folder** from Files. It shows Apps,
+Config, Files and Trash. Nothing in Home can be changed, and Apps and
+Config are for looking only: you can copy out of them.
+
 **Trash** under Locations in the sidebar lists what is there. Select an
 item and click **Put Back**, or choose it from the row's menu. A taken
 name offers to keep both. An item put back this way leaves the window's
