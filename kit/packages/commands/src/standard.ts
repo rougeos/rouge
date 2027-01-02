@@ -37,6 +37,23 @@ export const CloseQuickLook = command("file.closeQuickLook", { title: t`Close Qu
 export const PreviousPage = command("go.previousPage", { title: t`Previous Page` });
 export const NextPage = command("go.nextPage", { title: t`Next Page` });
 
+
+// Commands that many apps have and not every app: an app that has one declares it from here, and
+// takes its key, one entry at a time, from SHARED_SHORTCUTS. They are in neither STANDARD_COMMANDS
+// nor STANDARD_SHORTCUTS, so an app that spreads those gets none of their keys.
+
+/** Takes the keyboard to where the app searches (`<SearchField findCommand={Find}>`). */
+export const Find = command("edit.find", { title: t`Find` });
+export const Reload = command("view.reload", { title: t`Reload` });
+export const ZoomIn = command("view.zoomIn", { title: t`Zoom In` });
+export const ZoomOut = command("view.zoomOut", { title: t`Zoom Out` });
+export const ActualSize = command("view.actualSize", { title: t`Actual Size` });
+/** The app that has it binds its key (Mod+9 in Preview): elsewhere Mod+9 is the ninth tab. */
+export const ZoomToFit = command("view.zoomToFit", { title: t`Zoom to Fit` });
+/** Shows or hides the column at the window's start. Its handler says which the item does, with
+ *  `title` (`` t`Hide Sidebar` ``, or the column's own name). */
+export const ToggleSidebar = command("view.toggleSidebar", { title: t`Show Sidebar` });
+
 export const STANDARD_COMMANDS = [Undo, Redo, Cut, Copy, Paste, SelectAll, Back, Forward, Settings, Hide, Quit, CloseWindow, Minimize, Zoom, ShowQuickLook, CloseQuickLook, PreviousPage, NextPage] as const;
 
 /** Each platform's own: macOS's from its guidelines (D63), the others' from Windows and the
@@ -70,4 +87,20 @@ export const STANDARD_ALTERNATES = {
   "edit.redo": { mac: "none", default: "Mod+Y" },
   "go.back": { mac: "none", default: "Alt+Left" },
   "go.forward": { mac: "none", default: "Alt+Right" },
+} as const;
+
+/** The keys of the shared commands, the same on every platform. Not to be spread: an app names the
+ *  entry of each command it has (a table that names a command the app did not declare throws). */
+export const SHARED_SHORTCUTS = {
+  "edit.find": "Mod+F",
+  "view.reload": "Mod+R",
+  "view.zoomIn": "Mod++",
+  "view.zoomOut": "Mod+-",
+  "view.actualSize": "Mod+0",
+  "view.toggleSidebar": "Alt+Mod+S",
+} as const;
+
+/** Zoom In is also the key with = on it, without Shift. */
+export const SHARED_ALTERNATES = {
+  "view.zoomIn": "Mod+=",
 } as const;
