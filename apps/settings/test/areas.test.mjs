@@ -60,22 +60,24 @@ async function mount(t, usePage) {
 
 test("the areas are the approved ones that hold something that works, in the approved order and groups", () => {
   assert.deepEqual(AREA_GROUPS.map(group => group.map(area => String(area.title))), [
-    ["Account"], ["Network", "Devices"], ["Sound", "Keyboard & Mouse"], ["Apps", "Privacy"], ["Battery"],
+    ["Account"], ["Network", "Devices"], ["Appearance", "Sound", "Keyboard & Mouse"], ["Apps", "Privacy"], ["Battery"],
   ]);
   // Every page of the window as it was has its area; none is left out and none is listed twice.
   assert.deepEqual([...PAGES].sort(), [
-    "account", "battery", "bluetooth", "environments", "general", "keyboard", "password", "permissions", "sound", "wifi",
+    "account", "appearance", "battery", "bluetooth", "environments", "general", "keyboard", "password", "permissions", "sound",
+    "wallpaper", "wifi",
   ]);
   assert.deepEqual(Object.fromEntries(PAGES.map(name => [name, areaOf(name).id])), {
     account: "account", environments: "account", password: "account", wifi: "network", bluetooth: "devices",
-    sound: "sound", keyboard: "input", general: "apps", permissions: "privacy", battery: "power",
+    sound: "sound", keyboard: "input", general: "apps", permissions: "privacy", battery: "power", appearance: "appearance", wallpaper: "appearance",
   });
 });
 
 test("only an area of several parts has tabs, and only for parts that are there", () => {
-  for (const area of all.filter(area => !["account", "power"].includes(area.id))) {
+  for (const area of all.filter(area => !["account", "appearance", "power"].includes(area.id))) {
     assert.deepEqual(ids(area, ON_LAPTOP), [], area.id);
   }
+  assert.deepEqual(ids(byId("appearance"), ON_LAPTOP), ["theme", "wallpaper"]);
   assert.deepEqual(ids(byId("account"), ON_LAPTOP), ["you", "environments"]);
   assert.deepEqual(ids(byId("account"), { ...ON_LAPTOP, hasDevMode: false }), []);
   assert.deepEqual(ids(byId("power"), ON_LAPTOP), ["usage", "health", "sleep"]);
@@ -109,6 +111,8 @@ test("search finds what it found, and leads to the new places", () => {
     ["input methods", { page: "keyboard" }], ["developer mode", { page: "account" }], ["account", { page: "account" }],
     ["sign in", { page: "password" }], ["change password", { page: "password" }], ["terminal", { page: "environments" }],
     ["microphone", { page: "permissions" }], ["app permissions", { page: "permissions" }],
+    ["appearance", { page: "appearance" }], ["theme", { page: "appearance" }], ["dark mode", { page: "appearance" }],
+    ["accent", { page: "appearance" }], ["wallpaper", { page: "appearance" }], ["background", { page: "wallpaper" }],
   ]) {
     const got = first(word);
     assert.deepEqual({ page: got.page, part: got.part }, { part: undefined, ...place }, word);

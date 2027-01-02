@@ -2,7 +2,7 @@
 // changes an account, an environment or an app.
 import { join } from "node:path";
 import { fake, Fakes, render } from "@rouge-kit/react";
-import { accountsAt, accountsService, appReopening, keyboard, networkAt, sound } from "@rouge-kit/system";
+import { accountsAt, accountsService, appReopening, keyboard, networkAt, sound, appearance, wallpaper } from "@rouge-kit/system";
 import { bluetoothAt } from "@rouge-kit/system/bluetooth";
 import { Settings } from "../src/settings.tsx";
 import { useAccount } from "../src/useAccount.ts";
@@ -52,6 +52,8 @@ render(
       linksService={{ link: unexpected, unlink: unexpected }}
       network={networkAt({ file: join(home, "network.json"), socket: join(home, "network") })}
       bluetooth={bluetoothAt({ file: join(home, "bluetooth.json"), socket: join(home, "bluetooth") })}
-      keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings} />
+      keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings}
+      appearanceSettings={appearance.settings} wallpaperSettings={wallpaper.settings}
+      wallpaperFolder={join(home, "wallpapers")} />
   </Fakes>,
 );

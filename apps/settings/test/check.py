@@ -68,6 +68,8 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en", p
         } if desktop else None),
         "computer": reading("computer", "computer.keyboard", None),
         "reopen": reading("reopen", "reopen.settings", {} if desktop else None),
+        "appearance": reading("appearance", "appearance.settings", {} if desktop else None),
+        "wallpaper": reading("wallpaper", "wallpaper.settings", {} if desktop else None),
         "power": reading("power", "power.battery", {"isPresent": False} if desktop else None),
         "sound": reading("sound", "sound.output", {
             "isPresent": True, "volume": 0.4, "isMuted": False, **device,
@@ -105,6 +107,8 @@ def exercise(home, desktop):
             check("settings.no-password-form", not node(app, PREFIX + "submit"), "no service")
             click(app, "settings-area-general")
             expect(app, "no-reopen-service", "title", "General")
+            click(app, "settings-area-appearance")
+            expect(app, "no-appearance", "appearance-status-label", "Appearance settings unavailable")
             click(app, "settings-area-sound")
             expect(app, "sound", "title", "Sound")
             expect(app, "no-sound", "sound-status-label", "Sound service unavailable")
@@ -125,6 +129,62 @@ def exercise(home, desktop):
             expect(app, "desktop", "title", "Power")
             expect(app, "no-battery", "battery-status-label", "No battery detected")
             capture(app, "power")
+    finally:
+        app.stop()
+
+
+def appearance(home):
+    app = launch(home, desktop=True)
+    mode, accent, picture = "settings-appearance-mode-", "settings-appearance-accent-", "settings-wallpaper-"
+
+    def chosen(name, item):
+        check("settings." + name, wait_for(lambda: "selected" in node(app, item).get("states", []), tries=40),
+              node(app, item).get("states"))
+
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        click(app, "settings-area-appearance")
+        expect(app, "appearance.title", "title", "Appearance")
+        chosen("appearance.automatic", mode + "auto")
+        names = [node(app, mode + one).get("label") for one in ("auto", "light", "dark")]
+        check("settings.appearance.names", names == ["Automatic", "Light", "Dark"], names)
+        capture(app, "appearance-theme")
+        click(app, mode + "dark")
+        chosen("appearance.dark", mode + "dark")
+        # The keys: an arrow moves along the row, Return chooses.
+        app.action(mode + "dark", "focus")
+        key("Left")
+        key("Return")
+        chosen("appearance.keys", mode + "light")
+        click(app, accent + "teal")
+        chosen("appearance.accent", accent + "teal")
+        app.action(accent + "teal", "focus")
+        key("Right")
+        key("space")
+        chosen("appearance.accent-keys", accent + "green")
+        click(app, "settings-appearance-match")
+        check("settings.appearance.match", wait_for(lambda: "checked" in node(app, "settings-appearance-match").get("states", [])),
+              node(app, "settings-appearance-match").get("states"))
+        click(app, "settings-tabs-wallpaper")
+        chosen("wallpaper.gradient", picture + "gradient")
+        click(app, picture + "Glacier")
+        chosen("wallpaper.glacier", picture + "Glacier")
+        capture(app, "appearance-wallpaper")
+        # The row scrolls to the picture the keys reach.
+        app.action(picture + "Glacier", "focus")
+        for _ in range(4):
+            key("Right")
+        key("Return")
+        chosen("wallpaper.keys", picture + "gradient")
+        app.inspect.call("resize", width=720, height=480)
+        check("settings.wallpaper.minimum", wait_for(lambda: app.inspect.call("layout")["window"] == [720, 480]),
+              app.inspect.call("layout")["window"])
+        capture(app, "appearance-wallpaper-small")
+        click(app, "settings-tabs-theme")
+        chosen("appearance.theme-small", mode + "light")
+        capture(app, "appearance-theme-small")
     finally:
         app.stop()
 
@@ -554,6 +614,7 @@ if __name__ == "__main__":
         exercise(Path(root), desktop=True)
         status_menus(Path(root))
         sound_names(Path(root))
+        appearance(Path(root))
         with tempfile.TemporaryDirectory(dir=run_folder()) as run, socket.socket(socket.AF_UNIX) as listener:
             listener.bind(str(Path(run) / "accounts"))
             listener.listen()

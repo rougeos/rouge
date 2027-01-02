@@ -4,7 +4,7 @@
 //
 // A `Page` is what a link names and what the window keeps over a restart. They are the names that an
 // older Settings saved too, so that it still opens the page it knows.
-import { bluetoothGlyph, handGlyph, keyboardGlyph, powerGlyph } from "./glyphs.ts";
+import { appearanceGlyph, bluetoothGlyph, handGlyph, keyboardGlyph, powerGlyph } from "./glyphs.ts";
 import { layoutGrid, user, volume2, wifi, type Icon } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import type { SidebarHue } from "@rouge-kit/components";
@@ -14,12 +14,13 @@ import type { SidebarHue } from "@rouge-kit/components";
 //
 
 export type Page =
-  | "account" | "password" | "environments" | "wifi" | "bluetooth" | "sound" | "keyboard" | "general" | "permissions" | "battery";
+  | "account" | "password" | "environments" | "wifi" | "bluetooth" | "sound" | "keyboard" | "general" | "permissions" | "battery"
+  | "appearance" | "wallpaper";
 
 /** A part of a page that has a tab of its own beside the page's first. */
 export type Part = "health" | "sleep";
 
-export type AreaId = "account" | "network" | "devices" | "sound" | "input" | "apps" | "privacy" | "power";
+export type AreaId = "account" | "network" | "devices" | "appearance" | "sound" | "input" | "apps" | "privacy" | "power";
 
 /** Where the window is. */
 export interface Place {
@@ -39,7 +40,7 @@ export interface Facts {
   readonly isAccountKnown: boolean;
 }
 
-export type TabId = "you" | "environments" | "usage" | "health" | "sleep" | "only";
+export type TabId = "you" | "environments" | "usage" | "health" | "sleep" | "theme" | "wallpaper" | "only";
 
 export interface Tab {
   readonly id: TabId;
@@ -111,6 +112,17 @@ export const AREA_GROUPS: readonly (readonly Area[])[] = [
     },
   ],
   [
+    {
+      id: "appearance", title: t`Appearance`, icon: appearanceGlyph, hue: "graphite",
+      // The tab Dock & Windows comes here (T3184).
+      tabs: [
+        {
+          id: "theme", title: t`Theme`, page: "appearance",
+          words: [t`Theme`, t`Light or Dark`, t`Dark Mode`, t`Accent Color`, t`Color`, t`Match Wallpaper`],
+        },
+        { id: "wallpaper", title: t`Wallpaper`, page: "wallpaper", words: [t`Wallpaper`, t`Background`, t`Desktop Picture`] },
+      ],
+    },
     {
       id: "sound", title: t`Sound`, icon: volume2, hue: "pink",
       tabs: [{ id: "only", title: t`Sound`, page: "sound", words: [t`Sound`, t`Output`, t`Volume`, t`Mute`] }],

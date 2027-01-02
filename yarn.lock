@@ -918,6 +918,7 @@ __metadata:
   resolution: "@rouge-apps/settings@workspace:apps/settings"
   dependencies:
     "@rouge-kit/apps": "workspace:*"
+    "@rouge-kit/canvas": "workspace:*"
     "@rouge-kit/cli": "workspace:*"
     "@rouge-kit/commands": "workspace:*"
     "@rouge-kit/components": "workspace:*"

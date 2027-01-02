@@ -10,9 +10,10 @@ import {
 import { searchKey, t, Tr, type Text } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { Accounts, AccountsService, AnswersService, appReopening, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
+import type { Accounts, AccountsService, AnswersService, appearance, appReopening, keyboard, Network, ServiceAddress, wallpaper } from "@rouge-kit/system";
 import type { Bluetooth } from "@rouge-kit/system/bluetooth";
 import { AccountPage } from "./accountPage.tsx";
+import { AppearancePage } from "./appearancePage.tsx";
 import {
   AREA_GROUPS, areaById, areaOf, destinations, shownPlace, tabOf, tabsOf, titleOfArea,
   type AreaId, type Facts, type Place, type TabId,
@@ -35,6 +36,7 @@ import { useDeveloperMode } from "./useDeveloperMode.ts";
 import { useSettingsWindow, type WindowState } from "./useSettingsWindow.ts";
 import { useSleepTimes } from "./useSleepTimes.ts";
 import type { Output } from "./useSoundOutput.ts";
+import { WallpaperPage } from "./wallpaperPage.tsx";
 import { WifiPage } from "./wifiPage.tsx";
 
 //
@@ -88,6 +90,10 @@ export interface SettingsProps extends EnvironmentPageProps {
   readonly bluetooth: Bluetooth;
   readonly keyboardSettings: typeof keyboard.settings;
   readonly reopeningSettings: typeof appReopening.settings;
+  readonly appearanceSettings: typeof appearance.settings;
+  readonly wallpaperSettings: typeof wallpaper.settings;
+  /** Where the system's wallpapers are. */
+  readonly wallpaperFolder: string;
   readonly releaseStartupWatch?: () => void;
 }
 
@@ -114,7 +120,8 @@ const NoResults = tiwi.text`
 
 export const Settings: FC<SettingsProps> = props => {
   const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth,
-    keyboardSettings, reopeningSettings, environmentsService, linksService, releaseStartupWatch } = props;
+    keyboardSettings, reopeningSettings, environmentsService, linksService, appearanceSettings, wallpaperSettings, wallpaperFolder,
+    releaseStartupWatch } = props;
   const [query, setQuery] = useState("");
   const [environmentName, setEnvironmentName] = useState<string>();
   const clearSearch = useCallback(() => setQuery(""), []);
@@ -206,6 +213,10 @@ export const Settings: FC<SettingsProps> = props => {
                     <SegmentedControl isCrossFading label={t`Parts of ${areaName}`} value={tabOf(place)}
                       options={tabs.map(tab => ({ value: tab.id, label: tab.title }))} testID="settings-tabs" onChange={showTab} />
                   ) : undefined}>
+                  {place.page === "appearance" && (
+                    <AppearancePage appearanceSettings={appearanceSettings} wallpaperSettings={wallpaperSettings} />
+                  )}
+                  {place.page === "wallpaper" && <WallpaperPage wallpaperSettings={wallpaperSettings} folder={wallpaperFolder} />}
                   {place.page === "general" && <GeneralPage reopeningSettings={reopeningSettings} />}
                   {place.page === "battery" && (
                     <PowerPage battery={battery} times={times}
