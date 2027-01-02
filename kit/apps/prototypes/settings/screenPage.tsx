@@ -9,6 +9,7 @@ import { ScreenPicture } from "./screenPicture.tsx";
 import { ScreenRows } from "./screenRows.tsx";
 import { ScreenStage } from "./screenStage.tsx";
 import { ScreenViewContext } from "./screen-view.ts";
+import { MarkedSpot } from "./markedSpot.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { strings } from "./strings.ts";
 import type { SettingValue } from "./useSettingValues.ts";
@@ -58,7 +59,9 @@ export const ScreenPage: FC<ScreenPageProps> = props => {
   const main = screens.screens.find((s) => s.id === screens.mainId)!;
 
   const setting = (id: string) => (
-    <SettingRow key={id} setting={placedOf(id).setting} values={values} isMarked={markedId === id} testID={`${testID}-${id}`} onChange={onChange} onOpenApp={() => {}} />
+    <MarkedSpot key={id} isMarked={markedId === id}>
+      <SettingRow setting={placedOf(id).setting} values={values} isMarked={markedId === id} testID={`${testID}-${id}`} onChange={onChange} onOpenApp={() => {}} />
+    </MarkedSpot>
   );
   const rowsOf = (screen: typeof main) => (
     <ScreenRows screen={screen} screens={screens} wallpaper={wallpaper} accent={accent} isDark={isDark} values={values} markedId={markedId} testID={`${testID}-${screen.id}`} onChange={onChange} />

@@ -4,7 +4,7 @@
 import { entry } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Icon, Section, SegmentedControl } from "@rouge-kit/components";
+import { Button, Icon, Section, SegmentedControl } from "@rouge-kit/components";
 import { useState, type FC } from "react";
 import { SETTINGS, THINGS, type Hue, type ThingId } from "./catalog.ts";
 import { STRUCTURES, type PageLayout, type StructureId } from "./structures.ts";
@@ -45,9 +45,47 @@ const NEEDS_A_LOOK: readonly Fake[] = [
   })),
 ];
 
+// What is worth typing, by the rule each shows (AREAS.md, "Search").
+const WORDS: readonly { readonly rule: string; readonly words: readonly string[] }[] = [
+  { rule: "A setting by its name", words: ["brightness"] },
+  { rule: "Your word for what we call otherwise", words: ["wifi", "resolution", "dark mode", "uninstall"] },
+  { rule: "A device or an app by its name", words: ["headphones", "browser"] },
+  { rule: "With a typing error", words: ["blutooth"] },
+  { rule: "A page", words: ["appearance"] },
+  { rule: "Several words, in any order", words: ["size text"] },
+  { rule: "Nothing found", words: ["fax"] },
+];
+
+const STATES = [
+  { id: "typing", caption: "1. While typing: “bri”", query: "bri" },
+  { id: "none", caption: "2. Nothing found", query: "fax" },
+  { id: "german", caption: "3. A German word: “Hintergrund”", query: "Hintergrund" },
+  { id: "slip", caption: "4. A typing error: “blutooth”", query: "blutooth" },
+];
+
 //
 // Style.
 //
+
+const Words = tiwi.view`
+  flex
+  flex-col
+  gap-3
+  w-[280px]
+`;
+
+const Rule = tiwi.text`
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
+const Chips = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  gap-1.5
+`;
 
 const Page = tiwi.view`
   flex
@@ -225,17 +263,58 @@ export const Reference = entry("Settings: as macOS does it (reference)", () => (
   <Candidate id="reference" note="The reference to beat, not a candidate: macOS's own organization (its pane names, General's sub-pages) filled with our settings, so the test compares organizations, not contents." />
 ), OPTIONS);
 
-export const Search = entry("Settings: search", () => (
+// Search (T3206): the window of the design, at its own size.
+const SearchTry: FC = () => {
+  const [typed, setTyped] = useState("");
+  // The same word pressed again starts the window over too.
+  const [round, setRound] = useState(0);
+  return (
+    <Page>
+      <Beside>
+        <Settings key={round} structure="rooms" initialQuery={typed} width={680} height={600} testID="settings-search-try" />
+        <Words role="group" aria-label="Words to try">
+          <Caption>Words to try</Caption>
+          <Rule>Press one to fill the field, or type your own.</Rule>
+          {WORDS.map(({ rule, words }) => (
+            <Labelled key={rule}>
+              <Rule>{rule}</Rule>
+              <Chips role="none">
+                {words.map((word) => (
+                  <Button key={word} size="small" testID={`settings-search-word-${word}`} onPress={() => { setTyped(word); setRound(round + 1); }}>{word}</Button>
+                ))}
+              </Chips>
+            </Labelled>
+          ))}
+        </Words>
+      </Beside>
+      <Note $width="window">{`Type anywhere in the window. The arrows move between results, Return opens the marked one, Escape clears. ${FAKE}`}</Note>
+    </Page>
+  );
+};
+
+export const Search = entry("Settings: search, try it", () => <SearchTry />, { group: GROUP, size: [1040, 690], padding: 24, background: "sunken" });
+
+export const SearchPress = entry("Settings: search, what pressing a result does", () => (
   <Page>
-    <Grid>
-      <Labelled><Caption>1. At rest: the field at the top of the window</Caption><Settings structure="rooms" width={W} height={560} testID="settings-search-rest" /></Labelled>
-      <Labelled><Caption>2. Typing “scroll”: results where the page was</Caption><Settings structure="rooms" initialQuery="scroll" width={W} height={560} testID="settings-search-results" /></Labelled>
-      <Labelled><Caption>3. Nothing found</Caption><Settings structure="rooms" initialQuery="fax" width={W} height={560} testID="settings-search-none" /></Labelled>
-      <Labelled><Caption>4. A result opened (Scroll Direction of the mouse): its page, the setting marked</Caption><Settings structure="rooms" initialPlace={{ area: "input", thing: "mouse" }} initialMark="mouse.scroll" width={W} height={560} testID="settings-search-opened" /></Labelled>
-    </Grid>
-    <Note $width="apart">{`Typing anywhere in the window goes into the field. Escape clears it, and Return opens the first result. A switch turns in the result itself. ${FAKE}`}</Note>
+    <Beside>
+      <Labelled><Caption>A. A result goes to its row, and marks it</Caption><Settings structure="rooms" initialQuery="night" resultPress="goes" width={680} height={600} testID="settings-search-goes" /></Labelled>
+      <Labelled><Caption>B. A switch or a choice is changed in the result; the rest of the row goes there</Caption><Settings structure="rooms" initialQuery="night" width={680} height={600} testID="settings-search-changes" /></Labelled>
+    </Beside>
+    <Note $width="swipes">{`I would take B: what a person searches for is most often a switch or a choice, and changing it where it is found saves a trip, while pressing anywhere else on the row still shows where it lives. Both windows are live. ${FAKE}`}</Note>
   </Page>
-), { group: GROUP, size: [1856, 1330], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1424, 700], padding: 24, background: "sunken" });
+
+export const SearchStates = entry("Settings: search, the states", () => (
+  <Page>
+    {[STATES.slice(0, 2), STATES.slice(2)].map((row) => (
+      <Beside key={row[0]!.id}>
+        {row.map(({ caption, query, id }) => (
+          <Labelled key={id}><Caption>{caption}</Caption><Settings structure="rooms" initialQuery={query} width={680} height={600} testID={`settings-search-${id}`} /></Labelled>
+        ))}
+      </Beside>
+    ))}
+  </Page>
+), { group: GROUP, size: [1424, 1300], padding: 24, background: "sunken" });
 
 export const Icons = entry("Settings: area icons (compare)", () => (
   <Page>

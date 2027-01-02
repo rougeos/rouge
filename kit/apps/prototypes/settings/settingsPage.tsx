@@ -10,8 +10,6 @@ import { PinnedTabs } from "./pinnedTabs.tsx";
 // Constants.
 //
 
-const KEYS = ["*", "Backspace", "Escape", "Enter"];
-
 // A new page cross-fades in place, as the tabs' words do (owner, 2027-01-02: "Yes we can
 // crossblurfade the page too, it looks good, and easy to revert if it gets annoying."). `false` here
 // takes it away.
@@ -29,6 +27,8 @@ interface SettingsPageProps {
   /** Where the page starts, in points; its top without. */
   readonly initialScroll: number | undefined;
   readonly keysRef: Ref<HostNode> | undefined;
+  /** The keys the window takes from the page. */
+  readonly keys: string[];
   readonly testID: string;
   readonly onKeyDown: (e: KeyDownEvent) => void;
   readonly onScrolled: (y: number) => void;
@@ -102,7 +102,7 @@ const Content = tiwi.view`
 //
 
 export const SettingsPage: FC<SettingsPageProps> = props => {
-  const { pageKey, tabs, initialScroll, keysRef, testID, onKeyDown, onScrolled, children } = props;
+  const { pageKey, tabs, initialScroll, keysRef, keys, testID, onKeyDown, onScrolled, children } = props;
   // Nothing is under the tabs until the page is scrolled.
   const [scrolled, setScrolled] = useState(() => (initialScroll == null ? undefined : pageKey));
   // Where this page started: what is said later moves nothing.
@@ -121,7 +121,7 @@ export const SettingsPage: FC<SettingsPageProps> = props => {
 
   return (
     <>
-      <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKeyDown}>
+      <Keys ref={keysRef} role="none" focusable keys={keys} onKeyDown={onKeyDown}>
         {CROSS_FADES_PAGE ? (
           <PageFade contentKey={pageKey} resize="instant">
             <PageBox role="none">{scroller}</PageBox>

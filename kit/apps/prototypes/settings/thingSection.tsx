@@ -10,6 +10,7 @@ import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useSystem } from "./useSystem.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { ItemRows } from "./itemRows.tsx";
+import { MarkedSpot } from "./markedSpot.tsx";
 import { ScreenPage } from "./screenPage.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { strings } from "./strings.ts";
@@ -89,15 +90,16 @@ export const ThingSection: FC<ThingSectionProps> = props => {
       ) : (
         <Section key={g} title={hasBattery ? group.title : group.titleWithoutBattery ?? group.title} note={group.footnote} testID={`${testID}-g${g}`}>
           {group.items.filter(shows).map((setting) => (
-            <SettingRow
-              key={setting.id}
-              setting={setting}
-              values={values}
-              isMarked={setting.id === markedId}
-              testID={`${testID}-${setting.id}`}
-              onChange={onChange}
-              onOpenApp={onOpenApp}
-            />
+            <MarkedSpot key={setting.id} isMarked={setting.id === markedId}>
+              <SettingRow
+                setting={setting}
+                values={values}
+                isMarked={setting.id === markedId}
+                testID={`${testID}-${setting.id}`}
+                onChange={onChange}
+                onOpenApp={onOpenApp}
+              />
+            </MarkedSpot>
           ))}
         </Section>
       ))}

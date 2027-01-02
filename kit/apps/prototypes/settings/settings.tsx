@@ -5,9 +5,9 @@
 // a tile; an area is gone into, and Back comes home.
 //
 // Search is the first way in: typing anywhere in the window, with nothing clicked, goes into the
-// search field, and every key shows the results at once (search.ts), where the page was. A result
-// opens its area (and the thing, when it is a step further in) with the setting marked; Return
-// opens the first. Escape clears the search.
+// search field, and every key shows the results at once (search.ts), where the page was. The arrows
+// move between results and Return opens the marked one: its page, with the setting marked, in view
+// and holding the keyboard. Escape clears the search and gives the page back where it was.
 //
 // What is fake: every value starts from the catalog and lives in memory; the system's state is
 // a made-up laptop (useSystem.ts); rows that go to a page not drawn yet (a network's details,
@@ -20,11 +20,11 @@ import { PageCommands } from "./pageCommands.tsx";
 import { usePagePlace, type Place } from "./usePagePlace.ts";
 import { NavigationButtons, SearchField, SegmentedControl, Sidebar, SplitView, WindowContent, WindowFrame, WindowHeader, type SidebarSection } from "@rouge-kit/components";
 import { placedOf, thingOf, type ThingId } from "./catalog.ts";
-import { searchSettings, searchThings } from "./search.ts";
+import { indexOf, search as searchIn, type SearchHit, type Target } from "./search.ts";
 import { areasOf, pagePartsOf, partsOf, STRUCTURES, tabHolding, tabsOf, type Area, type Block, type PageLayout, type Structure, type StructureId } from "./structures.ts";
 import { homeOf } from "./test-list.ts";
 import { useSettingValues, type SettingValue } from "./useSettingValues.ts";
-import { hasShown, isShown, summaryOf, titleOf } from "./shown.ts";
+import { hasShown, isShown, titleOf } from "./shown.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { RowWidthContext } from "./useRowWidth.ts";
 import { ScreensContext, useScreens } from "./useScreens.ts";
@@ -39,7 +39,7 @@ import { SwipeArrow } from "../back-swipe/swipeArrow.tsx";
 import { useSwipe, type SwipeValues } from "../back-swipe/useSwipe.ts";
 import { RoomPage } from "./roomPage.tsx";
 import { ScreenViewContext } from "./screen-view.ts";
-import { SearchResults } from "./searchResults.tsx";
+import { SearchResults, type ResultPress } from "./searchResults.tsx";
 import { strings } from "./strings.ts";
 
 //
@@ -63,6 +63,8 @@ export interface SettingsProps {
   readonly initialSidebarWidth?: number;
   readonly initialQuery?: string;
   readonly initialMark?: string;
+  /** What pressing a search result does (AREAS.md, "Search"). */
+  readonly resultPress?: ResultPress;
   /** Where the page is scrolled to when the window opens, in points (a canvas entry's). */
   readonly initialScroll?: number;
   /** Values that differ from the catalog's at the start (the chart's range, a chosen hour). */
@@ -97,6 +99,12 @@ const Page = tiwi.view`
   overflow-hidden
 `;
 
+const FieldKeys = tiwi.view`
+  flex
+  flex-row
+  items-center
+`;
+
 const HomeSearch = tiwi.view`
   shrink-0
   w-full
@@ -120,6 +128,11 @@ const KEYMAP = defineShortcuts([Back, Forward], {
 
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
+// While results are shown the arrows move between them, in the search field too; at other times they
+// stay the page's, to scroll it.
+const FIELD_KEYS = ["ArrowUp", "ArrowDown"];
+const SEARCH_KEYS = [...KEYS, ...FIELD_KEYS];
+
 // What a swipe back or forward looks like: the arrow, or the cover navigation (coverPages.tsx), which
 // is here to be judged beside it.
 const SWIPE_LOOK: "arrow" | "cover" = "arrow";
@@ -139,7 +152,7 @@ const SWIPE_ARROW = 28;
 const SIDEBAR_WIDTH = 200, MIN_SIDEBAR_WIDTH = 160, MAX_SIDEBAR_WIDTH = 320;
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, initialPlaces, initialAt, swipeLook = SWIPE_LOOK, initialSidebarWidth = SIDEBAR_WIDTH, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, resultPress = "changes", initialValues, initialScroll, initialPlaces, initialAt, swipeLook = SWIPE_LOOK, initialSidebarWidth = SIDEBAR_WIDTH, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = typeof asked === "string" ? STRUCTURES[asked] : asked;
   const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
@@ -182,12 +195,17 @@ export const Settings: FC<SettingsProps> = props => {
   const keysRef = useRef<HostNode>(null);
   const [sidebarWidth, setSidebarWidth] = useState(initialSidebarWidth);
 
-  const hits = useMemo(() => searchSettings(query).filter((h) => isShown(h.placed.setting, battery, system) && homeOf(structure, h.placed.setting.id) != null), [query, structure, battery, system]);
-  const places = useMemo(() => searchThings(query).map((t) => ({
-    ...t,
-    title: t.id === "battery" && !hasBattery ? strings.noBattery : t.title,
-    summary: summaryOf(t, battery, system),
-  })), [query, battery, system, hasBattery]);
+  const index = useMemo(() => indexOf({
+    areas: areasOf(structure).map(named),
+    devices: system.devices,
+    printers: system.printers,
+    apps: system.apps,
+    isOffered: (id) => isShown(placedOf(id).setting, battery, system),
+  }), [structure, battery, system]);
+  const hits = useMemo(() => searchIn(index, query), [index, query]);
+  // The marked result: the first, until the arrows move it; another query starts over.
+  const [walked, setWalked] = useState<{ readonly query: string; readonly at: number }>();
+  const chosen = walked?.query === query ? Math.min(walked.at, Math.max(0, hits.length - 1)) : 0;
   const isSearching = query.trim() !== "";
 
   // The keys go to the window's content from the start, so that typing needs no click first.
@@ -201,11 +219,21 @@ export const Settings: FC<SettingsProps> = props => {
   // first (as rows, none until one is gone into).
   const isSplit = (a: Area) => layout !== "page" && tabsOf(a).length > 1;
 
+  // Leaving a search without opening a result gives the page back where it was.
+  const [returnKey, setReturnKey] = useState<string>();
+  const type = (to: string) => {
+    if (isSearching && to.trim() === "") {
+      setReturnKey(pageKey.replace(/^search/, ""));
+    }
+    setQuery(to);
+    setMark(undefined);
+  };
+
   // From a search, Back leaves the results first.
   const back = () => {
     setMark(undefined);
     if (isSearching) {
-      setQuery("");
+      type("");
     } else {
       pages.back();
     }
@@ -266,17 +294,78 @@ export const Settings: FC<SettingsProps> = props => {
     pages.show({ area: id });
   };
 
+  const openTarget = (target: Target) => {
+    switch (target.kind) {
+      case "setting":
+        open(target.id);
+        break;
+      case "device":
+        open(target.setting);
+        break;
+      case "area":
+        openArea(target.id);
+        break;
+      case "thing":
+        openThing(target.id);
+        break;
+      case "app":
+            setQuery("");
+        setMark(undefined);
+        pages.show({ area: homeOf(structure, "apps.list")?.area.id, thing: "apps", app: target.id });
+        break;
+    }
+  };
+  const openSelected = () => {
+    const hit = hits[chosen];
+    if (hit) {
+      openTarget(hit.found.target);
+    }
+  };
+
+  // What a result says under its name: where it lives; an area's page, what is in it.
+  const placeWords = (hit: SearchHit) => {
+    const { target } = hit.found;
+    switch (target.kind) {
+      case "setting": {
+        // Two of one name in one place (Sleep After on battery and plugged in) say their group too.
+        const where = whereOf(target.id);
+        const { group, thing } = placedOf(target.id);
+        const isTwin = hits.some((other) => other.found.target.kind === "setting" && other.found.target.id !== target.id && other.found.title === hit.found.title && whereOf(other.found.target.id) === where);
+        const heading = thing.groups[group]!.title;
+        return isTwin && heading != null ? `${where} › ${heading}` : where;
+      }
+      case "device":
+        return whereOf(target.setting);
+      case "app":
+        return whereOf("apps.list");
+      case "area": {
+        const area = areas.find((a) => a.id === target.id)!;
+        return area.line ?? area.title;
+      }
+      case "thing":
+        return areas.find((a) => a.blocks.some((b) => b.thing === target.id && b.show !== "link"))?.title ?? strings.appName;
+    }
+  };
+
+  const keys = isSearching ? SEARCH_KEYS : KEYS;
   const onKey = (e: KeyDownEvent) => {
     if (e.key === "Escape") {
-      setQuery("");
+      type("");
     } else if (e.key === "Backspace") {
-      setQuery((q) => q.slice(0, -1));
+      type(query.slice(0, -1));
     } else if (e.key === "Enter") {
-      if (hits[0]) {
-        open(hits[0].placed.setting.id);
+      openSelected();
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      if (hits.length > 0) {
+        setWalked({ query, at: Math.max(0, Math.min(hits.length - 1, chosen + (e.key === "ArrowUp" ? -1 : 1))) });
       }
     } else if (e.key.length === 1 && !e.cmd && !e.ctrl) {
-      setQuery((q) => q + e.key);
+      // A search begun from the sidebar's list takes the keys from it, so that the arrows move
+      // between the results and not between the areas.
+      if (!isSearching && keysRef.current) {
+        native.focus(keysRef.current);
+      }
+      type(query + e.key);
     }
   };
 
@@ -292,8 +381,9 @@ export const Settings: FC<SettingsProps> = props => {
   };
   const search = (
     <SearchField value={query} placeholder={strings.searchPlaceholder} label={strings.search} size={isHome ? "large" : undefined} variant={isHome ? "base" : "light"} testID={`${testID}-search`}
-      onChange={(q) => { setQuery(q); setMark(undefined); }} onSubmit={() => { if (hits[0]) { open(hits[0].placed.setting.id); } }} />
+      onChange={type} onSubmit={openSelected} />
   );
+  const searchField = <FieldKeys role="none" keys={FIELD_KEYS} onKeyDown={onKey}>{search}</FieldKeys>;
 
   // The page of a place: the one shown, or one under it in the history, which has no search results
   // and no mark.
@@ -326,8 +416,8 @@ export const Settings: FC<SettingsProps> = props => {
     const title = isResults ? strings.search : at.app != null ? (system.apps.find((a) => a.id === at.app)?.name ?? strings.appName) : agent != null ? `${agent.program}, ${agent.name}` : (screenIn?.name ?? page?.title ?? strings.appName);
 
     const content = isResults ? (
-      <SearchResults query={query} hits={hits} places={places} whereOf={whereOf} values={values} testID={`${id}-results`}
-        onOpen={open} onOpenThing={openThing} onChange={setValue} />
+      <SearchResults query={query} hits={hits} selected={chosen} isWalking={walked?.query === query} press={resultPress} whereOf={placeWords} values={values} testID={`${id}-results`}
+        onOpen={openTarget} onChange={setValue} />
     ) : at.app != null ? (
       <AppPage appId={at.app} values={values} markedId={markedId} testID={`${id}-app`} onChange={setValue} />
     ) : agent != null ? (
@@ -359,6 +449,10 @@ export const Settings: FC<SettingsProps> = props => {
     setOpenedKey(undefined);
   }
   const leftAt = useRef(new Map<string, number>());
+  // Only the page a search was left on comes back scrolled; any other move forgets it.
+  if (returnKey !== undefined && !isSearching && returnKey !== pageKey) {
+    setReturnKey(undefined);
+  }
 
   // The cover navigation (no home page in it): the pages are told apart by a number that a swipe
   // carries with the page, and that anything else leaves as it is, so that it cross-fades there.
@@ -397,8 +491,8 @@ export const Settings: FC<SettingsProps> = props => {
 
   // A page with its tabs, as the window draws it: the one shown, or one of the cover navigation's.
   const pageAt = (view: ReturnType<typeof viewOf>, isFront: boolean) => (
-    <SettingsPage pageKey={view.pageKey} tabs={view.tabs} testID={view.id} keysRef={isFront && isHome ? keysRef : undefined} onKeyDown={onKey}
-      initialScroll={(isCover ? leftAt.current.get(view.pageKey) : undefined) ?? (initialScroll == null || openedKey !== view.pageKey ? undefined : initialScroll)}
+    <SettingsPage pageKey={view.pageKey} tabs={view.tabs} testID={view.id} keysRef={isFront && isHome ? keysRef : undefined} keys={keys} onKeyDown={onKey}
+      initialScroll={(isCover || (isFront && returnKey === view.pageKey) ? leftAt.current.get(view.pageKey) : undefined) ?? (initialScroll == null || openedKey !== view.pageKey ? undefined : initialScroll)}
       onScrolled={(y) => leftAt.current.set(view.pageKey, y)}>
       {view.content}
     </SettingsPage>
@@ -462,11 +556,11 @@ export const Settings: FC<SettingsProps> = props => {
     <AgentViewContext.Provider value={(id) => { setMark(undefined); pages.show({ area: place.area, agent: id }); }}>
     <RowWidthContext.Provider value={rowWidth}>
     <WindowFrame title={strings.appName} isAppWindow={isAppWindow} width={width} height={height} layout="unified" testID={testID} header={
-      <WindowHeader title={title} startButtons={<NavigationButtons testID={`${testID}-nav`} />} search={isHome ? undefined : search} testID={`${testID}-header`} />
+      <WindowHeader title={title} startButtons={<NavigationButtons testID={`${testID}-nav`} />} search={isHome ? undefined : searchField} testID={`${testID}-header`} />
     }>
       {isHome ? (
         <WindowContent isAlone testID={`${testID}-content`}>
-          {place.area == null || isSearching ? <HomeSearch role="none">{search}</HomeSearch> : null}
+          {place.area == null || isSearching ? <HomeSearch role="none">{searchField}</HomeSearch> : null}
           {scrolling}
         </WindowContent>
       ) : (
@@ -479,7 +573,7 @@ export const Settings: FC<SettingsProps> = props => {
             maxWidth: MAX_SIDEBAR_WIDTH,
             isSidebar: true,
             content: (
-              <Keys ref={keysRef} role="none" focusable keys={KEYS} onKeyDown={onKey}>
+              <Keys ref={keysRef} role="none" focusable keys={keys} onKeyDown={onKey}>
                 <Sidebar label={strings.areas} sections={sections} selected={selected} expanded={place.area == null ? [] : [place.area]}
                   testID={`${testID}-area`} onSelect={(id) => (id.startsWith("part:") ? showPart(id.slice(5) as ThingId) : openArea(id))} />
               </Keys>

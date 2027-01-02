@@ -425,17 +425,36 @@ Where agents sit: A and B, in an area of their own; C, in "Apps & Agents"; the r
 
 ## 4. Search
 
-Search is the first way in, not a last resort.
+Search is the first way in, not a last resort. The field is at the top of the window, at its right end (owner, 2026-12-29), and the results take the page's place. What follows is what the prototype does (T3206), shown by the canvas entries "Settings: search, try it", "…what pressing a result does" and "…the states"; the owner has not judged it yet.
 
-- **The field is at the top of the window**, at its right end (owner, 2026-12-29: "it's going to be at the top instead of above the sidebar"). The results take the page's place; opening one brings its page, with the setting marked. The entry "Settings: search" shows the four states.
-- **Typing anywhere** in the window, with nothing clicked, goes into the search field. Escape clears it; Return opens the first result.
-- **Instant**: every key filters. A scan of the whole index (168 settings) takes 0.1 to 0.6 ms on the development machine; no index structure is needed at this size.
-- **What is matched**: every word typed must begin a word of the setting's title, its other words, or its thing's name. Title words weigh most, then other words, then the thing; a phrase that matches from the start weighs more.
-- **Other words**: synonyms ("dark" finds Light or Dark), other systems' names ("rollback", "time machine", "taskbar", "startup"), and the task in a person's words ("bigger text" finds Text Size; "factory reset" finds Erase This Computer).
-- **A result** says where the setting lives in this organization (Storage › Backup). A switch turns in the result itself. Anything else opens its pane, scrolled to the setting and marked with a tint until the next press.
-- **Places** (things whose own name answers) come first, as rows to go to.
+**What is found**
 
-What the real app's index needs from each pane: for every setting, a stable id, its title, its description, its other words (synonyms, other systems' names, task phrases, all translated with the rest of the strings), the thing and group it belongs to, its control's kind (so a result can be live), and how deep it is (so Return can open the right page). Panes register these at build time; nothing is scraped from the screen. Searching in a language other than English matches that language's words and also the English ones (a person reading an English guide).
+- Every setting, by its name, by its other names (synonyms, other systems' names, the task in a person's words: "resolution", "dark mode", "uninstall") and by the name of the thing it is in.
+- Every page: an area, and a part of one.
+- Devices, printers and apps, by name.
+- In the interface's language, in English, and in the other languages the person types in (a few German words stand for this). A result is shown in the interface's language.
+- Every word typed must begin a word of it, in any order ("size text"). Case, accents, hyphens and apostrophes make no difference ("wifi").
+- A typing error (one letter wrong, missing, added or swapped, in a word of four or more) is forgiven only when nothing answers what was typed as it is.
+- Not found: what this computer does not have, and what sits inside one app's or network's own page (the app is found by its name).
+
+**Order**: the exact name; then the start of words of the name; then other names (or the thing's); typing errors come alone. Within each, the order of the pages. Twelve results at most.
+
+**A result shows** its area's tile, its name, where it lives ("Network › Wi-Fi"), and what it is set to now where that is a word (On, Balanced); a slider, a button and a panel of their own show nothing. Found by another name that its own does not explain, it says which ("Screen · “resolution”"). Two of one name in one place say their group too ("… › Plugged In"). A thing is listed once: a switch with its page's name (Wi-Fi) stands for the page.
+
+**Pressing it**, two ways to be judged:
+
+- A: the row goes to the setting on its page, which is brought into view, marked, and given the keyboard.
+- B (the lean): a switch or a choice is changed right in the result; the rest of the row does as A. What is a switch or a choice is what a person most often searches for, and changing it where it is found saves a trip. A setting that cannot be changed here (not known, waiting on another, for administrators) has no control in its result.
+
+**When the results go**: the field is emptied (Escape, its clear button, Back), which gives the page back as it was; a result is opened (Back then goes to the page from before the search: the search is not a step); an area is chosen in the sidebar.
+
+**With the keyboard alone**: typing anywhere in the window, with nothing clicked, goes into the field. Up and Down move the mark from result to result, Return opens the marked one (the first, until the arrows move it), Tab reaches the results and their controls, Escape clears.
+
+**Screen reader**: as the words change it hears how many results there are and the first ("7 results. Wi-Fi, Network."), then each one the arrows reach, with its place ("Known Networks, Network, 3 of 7"), and "Nothing found for …". After Return it is on the setting's control.
+
+**Fast**: the results are in the frame of the key. Over the whole index (201 entries) a query takes 0.015 ms in the middle case and 0.16 ms at worst (a word that matches nothing, which is then tried for typing errors), measured in Node on an Apple M5; the index is built in a few milliseconds, once.
+
+The real app's index needs from each pane, for every setting: a stable id, its title, its description, its other names (translated with the rest of the strings), the thing and group it belongs to, its control's kind (so a result can be live), and how deep it is. Panes register these at build time; nothing is scraped from the screen.
 
 ## 5. Icons
 
@@ -487,7 +506,8 @@ Built locally in this prototype, plainly marked, and not added to the component 
 - **Destructive button** (`dangerButton.tsx`): the danger color on a neutral button, apart at a pane's end, always asking in a dialog with large controls. (Controls inventory: destructive button, confirmation dialog.)
 - **Storage bar** (`storageBar.tsx`): a segmented bar with its key, under a headline and a quieter figure at its end.
 - **Bar chart** (`barChart.tsx`): bars from the start of a span to its end, in a few tones, a scale's words at the end, words under the bars, units that can be pressed to select. The framework has no chart component; it was built from views. Whether a small chart belongs in the library (bars, a level over time, selection, a key) is for T279 and the coordinator: Settings needs it for the battery and could use it for storage and network use; no other app needs one yet.
-- **Showing a marked setting**: a search result opens its pane with the setting marked, but a result far down a pane is not yet brought into view. The sidebar does it for its open area, from the two rectangles and the scroll's place; the page wants the same, best as one call of the framework's.
+- **Showing a marked setting**: done with `native.reveal` and `native.focusFirst` around the row (`markedSpot.tsx`), since `SectionRow` takes no `ref`.
+- **The search field** takes no `ref`, no focus from code and no `aria-activedescendant`: typing from anywhere fills it without moving the caret into it, and the marked result is said by a live region (`searchResults.tsx`).
 - **A person's picture** (`personDisc.tsx`): their initials on a disc, in three sizes: the sidebar, a list, the top of their account.
 - **Not needed in this round**: stepper and number field (no setting here wants a number typed; D208 rules it out for the display), disclosure group (a row that leads in did the work).
 - **The window**: a settings window with a sidebar, search at its top and typing anywhere going into it; the same scene opened by Command-comma in an app for its own preferences (controls inventory: app-preferences window).
