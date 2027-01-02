@@ -1,4 +1,4 @@
-# Settings with a disposable account: Developer Mode, changing the password, what apps may do and Language & Time.
+# Settings with a disposable account: Developer Mode, changing the password and what apps may do.
 part settings-account 10
 build() {
   (cd "$kit/../apps/settings" &&

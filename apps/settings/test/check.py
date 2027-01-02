@@ -747,11 +747,11 @@ def password(home, listener):
 
 
 if __name__ == "__main__":
-    # Two parts, side by side in the shards: `pages` (links, places, hardware states) and `account`
-    # (Developer Mode, the password, app permissions, Language & Time; the bundle of test/password.tsx).
+    # Three parts, side by side in the shards: `pages` (links, places, hardware states), and on the bundle
+    # of test/password.tsx `account` (Developer Mode, the password, app permissions) and `language`.
     part = sys.argv[1] if len(sys.argv) > 1 else None
-    if part not in ("pages", "account"):
-        sys.exit("usage: check.py pages|account")
+    if part not in ("pages", "account", "language"):
+        sys.exit("usage: check.py pages|account|language")
     if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket",
                                           "/run/rouge/network", "/run/rouge-bluetooth/socket")):
         sys.exit("Settings check requires an isolated Linux session without system accounts or sleep services.")
@@ -769,8 +769,10 @@ if __name__ == "__main__":
             listener.bind(str(Path(run) / "accounts"))
             listener.listen()
             listener.settimeout(6)
-            developer_mode(Path(root) / "developer", listener)
-            password(Path(root) / "account", listener)
-            app_permissions(Path(root) / "permissions", listener)
-            language_time(Path(root) / "language", listener)
+            if part == "language":
+                language_time(Path(root) / "language", listener)
+            else:
+                developer_mode(Path(root) / "developer", listener)
+                password(Path(root) / "account", listener)
+                app_permissions(Path(root) / "permissions", listener)
     sys.exit(len(failures))
