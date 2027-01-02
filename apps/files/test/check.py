@@ -502,6 +502,20 @@ def copied_and_pasted(account, bundle):
         account.chmod(0o755)
 
 
+def sway_windows(pid):
+    """Where sway has the program's windows, by their ids: left, top, right and bottom."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True,
+                                     timeout=5, check=True).stdout)
+    found, stack = {}, [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid and n.get("type") in ("con", "floating_con"):
+            r = n["rect"]
+            found[n["id"]] = (r["x"], r["y"], r["x"] + r["width"], r["y"] + r["height"])
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return found
+
+
 def through_the_clipboard(account, bundle):
     """T3072. The system's clipboard, by real keys: between two windows, with a program that is not
     ours, and after Files has quit. Only this generated folder is read or written."""
@@ -689,13 +703,19 @@ def through_the_clipboard(account, bundle):
         end_peers()
         to(app.p.pid)
         first, = app.inspect.call("window")["windows"]
+        behind, = sway_windows(app.p.pid)
         key("ctrl+n")
-        check("files-home.second-window", wait_for(lambda: len(app.inspect.call("window")["windows"]) == 2, 50),
-              app.inspect.call("window")["windows"])
-        # The first window must still show somewhere. Wholly covered by the second, Kit's read of the
-        # clipboard is not answered until it shows again (a fault of Kit's clipboard, T3076).
-        subprocess.run(["swaymsg", "move right 150 px"], capture_output=True, timeout=5, check=True)
+        check("files-home.second-window", wait_for(lambda: len(app.inspect.call("window")["windows"]) == 2
+              and len(sway_windows(app.p.pid)) == 2, 50), [app.inspect.call("window")["windows"], sway_windows(app.p.pid)])
+        # The second wholly covers the first, which sway then gives no frame (T3135).
+        over, = [window for window in sway_windows(app.p.pid) if window != behind]
+        for window in (behind, over):
+            subprocess.run(["swaymsg", f"[con_id={window}] move position 40 40"], capture_output=True, timeout=5, check=True)
+        subprocess.run(["swaymsg", f"[con_id={over}] focus"], capture_output=True, timeout=5, check=True)
         time.sleep(0.5)
+        boxes = sway_windows(app.p.pid)
+        (left, top, right, bottom), (x, y, x2, y2) = boxes[over], boxes[behind]
+        check("files-home.first-window-covered", left <= x and top <= y and right >= x2 and bottom >= y2, boxes)
         second, = [window for window in app.inspect.call("window")["windows"] if window != first]
 
         def shown():
