@@ -277,6 +277,7 @@ jobs:
           m restore -- python3 -I tools/chromium/keep.py restore "$WORK" "$TARGET" "$SHA256" "$WORK/kept-$TARGET.tar.zst"
         fi
         m configure -- tools/chromium/box "$WORK" /scripts/configure.sh "$TARGET"
+        [ "$STAGE" = keep ] || python3 -I tools/chromium/keep.py configured "$WORK" "$TARGET"
     - name: What ninja would run, and why
       timeout-minutes: 10
       env:

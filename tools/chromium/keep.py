@@ -10,6 +10,7 @@ change was taken away.
 
     python3 -I keep.py apply WORK [CHANGE]        patches/*.patch, then change.py
     python3 -I keep.py restore WORK TARGET SHA256 WORK/kept-TARGET.tar.zst
+    python3 -I keep.py configured WORK TARGET     after configure.sh on a restored build
     python3 -I keep.py pack WORK TARGET           writes WORK/kept-TARGET.tar.zst
 
 A release is never built from what is kept.
@@ -31,6 +32,10 @@ from fetch import digest  # noqa: E402
 
 RECORD = "kept.json"  # In the build folder.
 TOUCHED = "touched.json"  # In WORK: what this job changed in the sources.
+GN = "gn-times.json"  # In WORK: gn's files as the kept build had them.
+# `gn gen` writes these anew in every job, and steps of the browser read
+# build.ninja (about_credits.html and all that is made from it).
+GN_FILES = ("build.ninja", "toolchain.ninja")
 
 
 def inputs(target):
@@ -94,6 +99,30 @@ def settle(src, old, touched):
     return again
 
 
+def gn_times(folder):
+    """{name: [sha256, mtime_ns]} of gn's files that are there."""
+    found = {}
+    for name in GN_FILES:
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            found[name] = [digest(path), os.stat(path).st_mtime_ns]
+    return found
+
+
+def configured(work, target):
+    """After `gn gen` on a kept build: a file it wrote with the same bytes gets
+    its old time back, so that nothing is made again for it."""
+    folder = os.path.join(work, "src", "out", target)
+    with open(os.path.join(work, GN)) as f:
+        old = json.load(f)
+    for name, (sha, mtime) in old.items():
+        path = os.path.join(folder, name)
+        if now_of(path) == sha:
+            os.utime(path, ns=(mtime, mtime))
+        else:
+            print(f"gn wrote a different {name}")
+
+
 def restore(work, target, sha, archive):
     found = digest(archive)
     if found != sha:
@@ -108,6 +137,8 @@ def restore(work, target, sha, archive):
         record = json.load(f)
     if record["inputs"] != inputs(target):
         sys.exit("REFUSED: pins.toml or the settings changed since this build was kept: build from nothing")
+    with open(os.path.join(work, GN), "w") as f:
+        json.dump(gn_times(os.path.join(out, target)), f)
     again = settle(os.path.join(work, "src"), record["changed"], touched_of(work))
     print(f"restored; changed since the kept build: {len(again)} files {' '.join(again[:20])}")
 
@@ -130,4 +161,4 @@ def pack(work, target):
 
 
 if __name__ == "__main__":
-    {"apply": apply, "restore": restore, "pack": pack}[sys.argv[1]](*sys.argv[2:])
+    {"apply": apply, "restore": restore, "configured": configured, "pack": pack}[sys.argv[1]](*sys.argv[2:])

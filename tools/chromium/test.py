@@ -6,6 +6,7 @@ made-up input. No Chromium, no network.
     python3 -I -B tools/chromium/test.py
 """
 import datetime
+import json
 import os
 import shutil
 import struct
@@ -195,6 +196,19 @@ class Folders(unittest.TestCase):
         self.assertEqual(os.stat(os.path.join(src, "same.cc")).st_mtime_ns, 7_000_000_001)
         for name in again:
             self.assertGreater(os.stat(os.path.join(src, name)).st_mtime_ns, 10**18)
+
+    def test_gn_s_own_files_keep_their_time_when_their_bytes_are_the_same(self):
+        for name in ("build.ninja", "toolchain.ninja"):
+            path = self.write("src/out/x64/" + name, b"rules")
+            os.utime(path, ns=(7, 7))
+        folder = os.path.join(self.root, "src", "out", "x64")
+        with open(os.path.join(self.root, keep.GN), "w") as f:
+            json.dump(keep.gn_times(folder), f)
+        self.write("src/out/x64/build.ninja", b"rules")  # Written again, the same.
+        self.write("src/out/x64/toolchain.ninja", b"others")
+        keep.configured(self.root, "x64")
+        self.assertEqual(os.stat(os.path.join(folder, "build.ninja")).st_mtime_ns, 7)
+        self.assertGreater(os.stat(os.path.join(folder, "toolchain.ninja")).st_mtime_ns, 10**18)
 
     def test_the_files_a_patch_names(self):
         path = self.write("a.patch", b"--- a/x/y.cc\n+++ b/x/y.cc\n@@ -1 +1 @@\n-a\n+b\n--- /dev/null\n+++ b/n.h\n")
