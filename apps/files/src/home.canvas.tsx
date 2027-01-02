@@ -308,7 +308,8 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
   };
   const fakes = [
     ...approvedIconFakes(MADE_ICONS),
-    fake(useAppsPlace, () => ({
+    // As the real one: nothing where Apps is not the place shown.
+    fake(useAppsPlace, isShown => !isShown ? undefined : ({
       entries: apps,
       status: "ready",
       isIncomplete: false,
