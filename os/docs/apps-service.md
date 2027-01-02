@@ -15,6 +15,7 @@ These calls change nothing for an app:
 | `About(id)` | who an installed app is from: what the question at its first start says of it | no |
 | `Links(scheme)` | which installed apps declare a kind of link of their own | no |
 | `Refresh(source)` | fetches the source's catalogue, and says how far it is | yes |
+| `SettingsPages()` | what our apps say of their settings ([below](#settings-of-our-own-apps)) | no |
 
 The others change one, or are about those that do. They are in [Installing, updating, removing](#installing-updating-removing) and [Updates by themselves](#updates-by-themselves):
 
@@ -571,6 +572,65 @@ For a link of an app's own kind the desktop does this, in this order, and hands 
 6. **Right before the answer, ask `Links` again**, since the question can stand for long, and hand over only if it still names the entry, with the same `id`, `source` and `installation`.
 
 `SchemeSupported` of the portal says yes for `http` and `https` alone, and for them when something is there to open the web.
+
+## Settings of our own apps
+
+Settings draws a page for each of our apps that describes one ([spec 18](../../specs/18-settings.md#settings-of-our-own-apps), D578, T3108). **Ours** is an app that the system carries, or a copy from a source of ours that is still checked as the image has it. The copy is the one that an ordinary start would take, as in `List`.
+
+### The description
+
+One file in the app's package, `/app/share/rouge/settings.json`: UTF-8, at most 256 KiB.
+
+```json
+{
+  "version": 1,
+  "groups": [
+    { "id": "text", "title": { "en": "Text", "fr": "Texte" },
+      "rows": [
+        { "id": "text-size", "kind": "choice",
+          "label": { "en": "Text size", "fr": "Taille du texte" },
+          "keywords": { "en": ["font size", "zoom"] } } ] } ]
+}
+```
+
+- `id`: `[a-z][a-z0-9-]{0,63}`. A row's is there once in the whole file, and so is a group's. It lasts: links and search use it.
+- `kind`: `switch`, `choice`, `status` or `button`. It holds the row's place before the page answers.
+- `label` is needed; `detail` (the quiet second line), a group's `title` and `keywords` may be left out.
+- Texts are by language tag, `en` always there, plain text, not empty, with no control characters: at most 120 characters, a `detail` 200. At most 8 keywords a language.
+- At most 16 groups, 64 rows in all, 64 languages for a text.
+- No value, no default and no range: those are the page's to say. It names no command: every app's page has the same one.
+- **The build of the image is strict:** a key or a kind of row that it does not know stops it (`rouge-apps --check-settings`, in `os/elements/delivery/core.bst`). **The computer is lenient:** it passes over such a key, leaves out such a row (and a group that is left with none) and keeps the rest, as an older image meets a newer app. Limits and ids are strict everywhere, and so are the texts of a row whose kind is known (and of a group). A group with no row, and a file with no group, stop the build; the computer leaves them out. `version` goes up only when an old reader could not read the file at all.
+
+### SettingsPages()
+
+`SettingsPages() -> (pages: []SettingsPage)`, all in one call, with no app started. Each has `id`, `commit`, `place`, and either `description` or `unusable`: `too_large`, `broken`, `version` or `failed`. The journal says more of an unusable one. An app with no description is not in the list. Name and picture come from `List` and `Art`. Ask again when `List`'s answer is another one. The file is read in the call's own process, its size looked at before anything of it is read, and no link is followed. One call gives at most 900 KiB of descriptions; one that no longer fits is `too_large`.
+
+### The page
+
+`/usr/libexec/rouge-apps/settings-page APP-ID COMMIT`, started by Settings with both pipes.
+
+- **stdin and stdout** are the command's, `/app/bin/settings-page`, as they are. The starter reads and writes nothing on them.
+- **stderr** goes to the journal under the app's id, whatever the caller gave. Only when the journal cannot be reached does it stay the caller's.
+- **The command** is a file of the app's package that can be run, not a link.
+- **The sandbox** is `flatpak run --sandbox` with one folder handed back: the app's `~/apps/<id>/data`, at the path that the app itself sees, as `XDG_DATA_HOME`. No network, no bus, no devices beyond a sandbox's own `/dev`, no window, no dev environments, nothing of `config`, `cache` or the person's folders. An app keeps no setting outside `data`.
+- **The folder** is opened from `~/apps` down with no link followed and no mount crossed, and must be the person's. For an app that never ran, Flatpak makes it first, by a start of the runtime's `/usr/bin/true`, which has 10 seconds and asks the person nothing.
+- **It ends** when the page ends. When the starter is killed, every process of the sandbox ends; the last of them may still be ending while a new page starts.
+- **One page of an app at a time.** The lock is the kernel's and goes with its holder.
+- **An update meanwhile:** a page that runs goes on with its build.
+
+| Exit status before the page runs | |
+| --- | --- |
+| 64 | wrong words |
+| 65 | a start now would take another build: ask `SettingsPages()` again |
+| 66 | no description that can be used, or not an app of ours |
+| 67 | a page of this app is still open |
+| 69 | it could not be started |
+
+A start that fails with 66 or 69 is 65 instead when the build that a start takes changed meanwhile.
+
+Any other status is the page's own, 128 and the signal's number when a signal ended it. A page does not itself end with 64 to 69. When Flatpak has named the sandbox and it then cannot be made, or the command cannot be started, the status is Flatpak's own (1, 126 or 127), not 69.
+
+While a page is open, it is one of the app's open instances to Flatpak, so `List` says that the app is running.
 
 ## Permissions
 

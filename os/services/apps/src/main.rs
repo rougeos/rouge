@@ -19,6 +19,7 @@ mod callers;
 mod catalogue;
 mod changed;
 mod data;
+mod description;
 mod failure;
 mod flatpak;
 mod framework;
@@ -31,6 +32,7 @@ mod links;
 mod lock;
 mod names;
 mod open;
+mod page;
 mod permissions;
 mod reasons;
 mod records;
@@ -343,7 +345,23 @@ fn die(what: &str, e: impl std::fmt::Display) -> ! {
     std::process::exit(1)
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
+    let mut words = std::env::args_os();
+    // The same program under the name that Settings starts (page.rs).
+    if words.next().is_some_and(|this| std::path::Path::new(&this).file_name() == Some("settings-page".as_ref())) {
+        return page::work(&words.collect::<Vec<_>>()).into();
+    }
+    // The build of the image's check of its apps' descriptions.
+    if std::env::args_os().nth(1).is_some_and(|w| w == "--check-settings") {
+        let wrong = description::check(&std::env::args_os().skip(2).map(PathBuf::from).collect::<Vec<_>>());
+        wrong.iter().for_each(|sentence| rouge_peer::log!("{sentence}"));
+        return u8::from(!wrong.is_empty()).into();
+    }
+    serve();
+    std::process::ExitCode::SUCCESS
+}
+
+fn serve() {
     let folder = |variable: &str| {
         let folder = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
         folder.unwrap_or_else(|| die(variable, "it does not name a folder"))

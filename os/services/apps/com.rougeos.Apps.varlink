@@ -714,6 +714,26 @@ method SetUpdates(on: bool) -> (
   updates_missing: ?string
 )
 
+# What one of our apps says of its own settings (D578): an app that the system
+# carries, or one from a source of ours, of the copy that an ordinary start
+# would take. An app that says nothing is not there.
+type SettingsPage (
+  id: string,
+  # Of that copy. Its page is started with it.
+  commit: string,
+  place: Place,
+  # The app's share/rouge/settings.json, with the keys and rows that this
+  # system knows. There, or unusable.
+  description: ?object,
+  # Why it cannot be used: too_large, broken, version, failed. There when
+  # description is not.
+  unusable: ?string
+)
+
+# The settings of all our apps. No app is started. Ask again when List's answer
+# is another one.
+method SettingsPages() -> (pages: []SettingsPage)
+
 # Neither the person's own program nor Software, or a call that Software may not
 # make.
 error NotAllowed ()

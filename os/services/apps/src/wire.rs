@@ -63,6 +63,7 @@ pub enum Call {
     Watch { more: bool },
     Settings,
     SetUpdates { on: bool },
+    SettingsPages,
     Text(Marked),
     Art { size: u32, of: Pictures },
     /// The service's own, for `UpdateAll`: no caller can send it.
@@ -300,6 +301,7 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "Cancel" => object::<OneJob>(parameters).and_then(|p| if is_ours(&p.job) { Ok(Call::Cancel { job: p.job }) } else { Err(BadCall::Malformed) }),
         "Watch" => object::<Nothing>(parameters).map(|_| Call::Watch { more: frame.more == Some(true) }),
         "Settings" => object::<Nothing>(parameters).map(|_| Call::Settings),
+        "SettingsPages" => object::<Nothing>(parameters).map(|_| Call::SettingsPages),
         "SetUpdates" => object::<Switch>(parameters).map(|p| Call::SetUpdates { on: p.on }),
         // Both answer in parts, and what cannot take those cannot be answered.
         "Text" | "Art" if frame.more != Some(true) => Err(BadCall::Malformed),
@@ -995,6 +997,23 @@ impl Serialize for WatchAnswer {
     }
 }
 
+/// What one of our apps says of its settings (description.rs).
+#[derive(Debug, Serialize)]
+pub struct SettingsPage {
+    pub id: String,
+    pub commit: String,
+    pub place: Place,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unusable: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PagesAnswer {
+    pub pages: Vec<SettingsPage>,
+}
+
 /// An answer that says only that it is done.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Empty {}
@@ -1649,6 +1668,9 @@ mod tests {
             code.insert(method.into(), seen(&[json(&Started { job: "1".into() })]));
         }
         code.insert("Cancel>".into(), seen(&[json(&Empty {})]));
+        let page = |is_given: bool| SettingsPage { id: "a".into(), commit: "c".into(), place: Place::Image, description: is_given.then(|| serde_json::json!({})), unusable: (!is_given).then_some("broken") };
+        code.insert("SettingsPage".into(), seen(&[json(&page(true)), json(&page(false))]));
+        code.insert("SettingsPages>".into(), seen(&[json(&PagesAnswer { pages: vec![page(true)] })]));
         for (asked, fields) in [("CatalogueIcons", &["source", "source_mark", "catalogue_mark", "names"][..]), ("InstalledIcon", &["id", "place", "commit"])] {
             code.insert(asked.into(), fields.iter().map(|f| (f.to_string(), false)).collect());
         }
@@ -1657,7 +1679,7 @@ mod tests {
         let end = || json(&Part::End { end: End::Done });
         code.insert("Text>".into(), seen(&[json(&Part::Text { size: 1, bytes: "eA==".into() }), end()]));
         code.insert("Art>".into(), seen(&[end()].into_iter().chain(pictures().map(|picture| json(&Part::Picture { picture }))).collect::<Vec<_>>()));
-        let calls: [(&str, &[&str]); 17] = [
+        let calls: [(&str, &[&str]); 18] = [
             ("List", &[]),
             ("Read", &["id"]),
             ("Look", &["id", "source"]),
@@ -1673,6 +1695,7 @@ mod tests {
             ("Watch", &[]),
             ("Settings", &[]),
             ("SetUpdates", &["on"]),
+            ("SettingsPages", &[]),
             ("Text", &["source", "source_mark", "catalogue_mark"]),
             ("Art", &["size", "catalogue?", "installed?"]),
         ];
@@ -1712,6 +1735,7 @@ mod tests {
                 Call::Watch { .. } => "Watch",
                 Call::Settings => "Settings",
                 Call::SetUpdates { .. } => "SetUpdates",
+                Call::SettingsPages => "SettingsPages",
                 Call::Text(_) => "Text",
                 Call::Art { .. } => "Art",
                 Call::Change(Ask::Shared) | Call::Newer | Call::Installed | Call::Speak { .. } => "not a caller's",
