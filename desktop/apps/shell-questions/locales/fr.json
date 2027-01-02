@@ -152,7 +152,7 @@
         "src/diskQuestion.tsx:60",
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:58",
+        "src/questions.tsx:59",
         "src/startFailQuestion.tsx:51",
         "src/stuckQuestion.tsx:51",
         "src/webLinkQuestion.tsx:41"
@@ -285,7 +285,7 @@
       "source": "Not Now",
       "where": [
         "src/diskQuestionDialog.tsx:96",
-        "src/linkCard.tsx:184",
+        "src/linkCard.tsx:227",
         "src/questionCard.tsx:234"
       ],
       "state": "draft",
@@ -339,50 +339,179 @@
       "state": "draft",
       "translation": "Annuler"
     },
-    "jyIicIAj": {
-      "source": "Linked",
+    "gE7s9AyC": {
+      "source": "{$appName} can read and change everything in “{$environment}”, including what you type in its terminals.",
       "where": [
-        "src/linkCard.tsx:143"
+        "src/linkCard.tsx:150"
       ],
       "state": "draft",
-      "translation": "Liaison établie"
+      "translation": "{$appName} peut lire et modifier tout ce qui se trouve dans « {$environment} », y compris ce que vous saisissez dans ses terminaux."
+    },
+    "83yZAs3o": {
+      "source": "There was no network.",
+      "where": [
+        "src/linkCard.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "Il n’y avait pas de réseau."
+    },
+    "AbX48zI2": {
+      "source": "There was not enough space.",
+      "where": [
+        "src/linkCard.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "Il n’y avait pas assez d’espace."
+    },
+    "_N3sOmZb": {
+      "source": "The image was not found.",
+      "where": [
+        "src/linkCard.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "L’image est introuvable."
+    },
+    "wkunKVf6": {
+      "source": "The image was damaged.",
+      "where": [
+        "src/linkCard.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "L’image était endommagée."
+    },
+    "hARj_TFy": {
+      "source": "“{$environment}” is downloaded first. {$appName} opens right away, and its commands wait until then.",
+      "where": [
+        "src/linkCard.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "« {$environment} » est d’abord téléchargé. {$appName} s’ouvre tout de suite, et ses commandes attendent jusque-là."
+    },
+    "WYbciOIE": {
+      "source": "“{$environment}” is still downloading. {$appName} opens right away, and its commands wait until then.",
+      "where": [
+        "src/linkCard.tsx:162"
+      ],
+      "state": "draft",
+      "translation": "« {$environment} » est encore en cours de téléchargement. {$appName} s’ouvre tout de suite, et ses commandes attendent jusque-là."
+    },
+    "0hWnpDJC": {
+      "source": "“{$environment}” could not be downloaded last time and is tried again. {$appName} opens right away, and its commands wait until then.",
+      "where": [
+        "src/linkCard.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "« {$environment} » n’a pas pu être téléchargé la dernière fois ; un nouvel essai est fait. {$appName} s’ouvre tout de suite, et ses commandes attendent jusque-là."
+    },
+    "RM8aWjL3": {
+      "source": "This connection is metered, so the download uses data.",
+      "where": [
+        "src/linkCard.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "Cette connexion est limitée, le téléchargement consomme donc des données."
     },
     "PYhis0EL": {
       "source": "Link to an Environment?",
       "where": [
-        "src/linkCard.tsx:143"
+        "src/linkCard.tsx:167"
       ],
       "state": "draft",
       "translation": "Relier à un environnement ?"
     },
+    "jyIicIAj": {
+      "source": "Linked",
+      "where": [
+        "src/linkCard.tsx:169"
+      ],
+      "state": "draft",
+      "translation": "Liaison établie"
+    },
     "hj_Zkwq-": {
       "source": "Run the command again.",
       "where": [
-        "src/linkCard.tsx:146"
+        "src/linkCard.tsx:171"
       ],
       "state": "draft",
       "translation": "Relancez la commande."
     },
-    "qv4sbkI1": {
-      "source": "{$appName} gets the folders of {$environment} when it starts again.",
+    "E-AnNR7O": {
+      "source": "{$appName} gets the folders of “{$environment}” when it starts again.",
       "where": [
-        "src/linkCard.tsx:147"
+        "src/linkCard.tsx:172"
       ],
       "state": "draft",
-      "translation": "{$appName} aura les dossiers de {$environment} à son prochain démarrage."
+      "translation": "{$appName} aura les dossiers de « {$environment} » à son prochain démarrage."
     },
-    "7ZSkRwKa": {
-      "source": "{$appName} can read and change everything in {$environment}, including what you type in its terminals.",
+    "3AH3p94H": {
+      "source": "This App Needs an Environment",
       "where": [
-        "src/linkCard.tsx:149"
+        "src/linkCard.tsx:175",
+        "src/linkCard.tsx:176"
       ],
       "state": "draft",
-      "translation": "{$appName} peut lire et modifier tout ce qui se trouve dans {$environment}, y compris ce que vous saisissez dans ses terminaux."
+      "translation": "Cette app a besoin d’un environnement"
+    },
+    "jtQ6Ko2_": {
+      "source": "{$appName} needs a development environment to work. It opens once it is linked to one.",
+      "where": [
+        "src/linkCard.tsx:175"
+      ],
+      "state": "draft",
+      "translation": "{$appName} a besoin d’un environnement de développement pour fonctionner. L’app s’ouvre une fois reliée à un environnement."
+    },
+    "BI8huwl9": {
+      "source": "{$appName} needs a development environment to work.",
+      "where": [
+        "src/linkCard.tsx:176"
+      ],
+      "state": "draft",
+      "translation": "{$appName} a besoin d’un environnement de développement pour fonctionner."
+    },
+    "W_AEYZDL": {
+      "source": "There is none yet. You can make one in Settings.",
+      "where": [
+        "src/linkCard.tsx:176"
+      ],
+      "state": "draft",
+      "translation": "Il n’y en a pas encore. Vous pouvez en créer un dans Réglages."
+    },
+    "DSotdb-F": {
+      "source": "This App Needs Developer Mode",
+      "where": [
+        "src/linkCard.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "Cette app a besoin du mode développeur"
+    },
+    "Kmtr_iM4": {
+      "source": "{$appName} runs commands on the computer, and that needs Developer Mode.",
+      "where": [
+        "src/linkCard.tsx:179"
+      ],
+      "state": "draft",
+      "translation": "{$appName} exécute des commandes sur l’ordinateur, ce qui demande le mode développeur."
+    },
+    "uI4k2p-1": {
+      "source": "You can turn it on in Settings.",
+      "where": [
+        "src/linkCard.tsx:179"
+      ],
+      "state": "draft",
+      "translation": "Vous pouvez l’activer dans Réglages."
+    },
+    "gtFbJOuX": {
+      "source": "An administrator can turn it on in Settings.",
+      "where": [
+        "src/linkCard.tsx:179"
+      ],
+      "state": "draft",
+      "translation": "Un administrateur peut l’activer dans Réglages."
     },
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
-        "src/linkCard.tsx:151",
+        "src/linkCard.tsx:184",
         "src/questionCard.tsx:183",
         "src/questionNotice.tsx:99"
       ],
@@ -392,7 +521,7 @@
     "mb6RaIUD": {
       "source": "It could not be linked.",
       "where": [
-        "src/linkCard.tsx:152"
+        "src/linkCard.tsx:185"
       ],
       "state": "draft",
       "translation": "La liaison n’a pas pu être établie."
@@ -400,7 +529,7 @@
     "5QsMHzBT": {
       "source": "It may not have been saved. Try again.",
       "where": [
-        "src/linkCard.tsx:153"
+        "src/linkCard.tsx:186"
       ],
       "state": "draft",
       "translation": "L’enregistrement n’a peut-être pas été effectué. Réessayez."
@@ -408,7 +537,7 @@
     "9iz3Bqod": {
       "source": "That environment is no longer there.",
       "where": [
-        "src/linkCard.tsx:154"
+        "src/linkCard.tsx:187"
       ],
       "state": "draft",
       "translation": "Cet environnement n’existe plus."
@@ -416,7 +545,8 @@
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/linkCard.tsx:165",
+        "src/linkCard.tsx:198",
+        "src/linkCard.tsx:221",
         "src/startFailDialog.tsx:27"
       ],
       "state": "draft",
@@ -425,15 +555,41 @@
     "AVlZoM4N": {
       "source": "Environment",
       "where": [
-        "src/linkCard.tsx:175"
+        "src/linkCard.tsx:208"
       ],
       "state": "draft",
       "translation": "Environnement"
     },
+    "DoPI_oIz": {
+      "source": "Don’t Open",
+      "where": [
+        "src/linkCard.tsx:216",
+        "src/questionCard.tsx:234"
+      ],
+      "state": "draft",
+      "translation": "Ne pas ouvrir"
+    },
+    "yzF66jOb": {
+      "source": "Link",
+      "where": [
+        "src/linkCard.tsx:217",
+        "src/linkCard.tsx:234"
+      ],
+      "state": "draft",
+      "translation": "Relier"
+    },
+    "F37c1sOY": {
+      "source": "Open Settings",
+      "where": [
+        "src/linkCard.tsx:222"
+      ],
+      "state": "draft",
+      "translation": "Ouvrir Réglages"
+    },
     "VLs54zvv": {
       "source": "Start Again",
       "where": [
-        "src/linkCard.tsx:185"
+        "src/linkCard.tsx:228"
       ],
       "state": "draft",
       "translation": "Redémarrer"
@@ -441,7 +597,7 @@
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/linkCard.tsx:187",
+        "src/linkCard.tsx:230",
         "src/questionCard.tsx:238"
       ],
       "state": "draft",
@@ -450,24 +606,16 @@
     "yZnsqij0": {
       "source": "Don’t Link",
       "where": [
-        "src/linkCard.tsx:190"
+        "src/linkCard.tsx:233"
       ],
       "state": "draft",
       "translation": "Ne pas relier"
-    },
-    "yzF66jOb": {
-      "source": "Link",
-      "where": [
-        "src/linkCard.tsx:191"
-      ],
-      "state": "draft",
-      "translation": "Relier"
     },
     "Pd7ae_5z": {
       "source": "Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:39",
-        "src/questions.tsx:58",
+        "src/questions.tsx:59",
         "src/startFailQuestion.tsx:51",
         "src/stuckQuestion.tsx:51",
         "src/webLinkQuestion.tsx:41"
@@ -479,7 +627,7 @@
       "source": "A question is waiting. Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:43",
-        "src/questions.tsx:65",
+        "src/questions.tsx:66",
         "src/stuckQuestion.tsx:59",
         "src/webLinkQuestion.tsx:45"
       ],
@@ -623,7 +771,7 @@
       "source": "Force Quit",
       "where": [
         "src/pausedAppRow.tsx:49",
-        "src/stuckDialog.tsx:28"
+        "src/stuckDialog.tsx:29"
       ],
       "state": "draft",
       "translation": "Forcer à quitter"
@@ -759,14 +907,6 @@
       "state": "draft",
       "translation": "Ne demande aucune autorisation"
     },
-    "DoPI_oIz": {
-      "source": "Don’t Open",
-      "where": [
-        "src/questionCard.tsx:234"
-      ],
-      "state": "draft",
-      "translation": "Ne pas ouvrir"
-    },
     "1TNIigcr": {
       "source": "Open",
       "where": [
@@ -882,7 +1022,7 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/stuckDialog.tsx:27"
+        "src/stuckDialog.tsx:28"
       ],
       "state": "draft",
       "translation": "Ne répond pas"
@@ -890,7 +1030,7 @@
     "k0WKIrQ7": {
       "source": "{$appName} is not answering. You can wait for it, or force it to quit. What it has not saved is then lost.",
       "where": [
-        "src/stuckDialog.tsx:27"
+        "src/stuckDialog.tsx:28"
       ],
       "state": "draft",
       "translation": "{$appName} ne répond pas. Vous pouvez attendre ou forcer l’app à quitter. Ce qu’elle n’a pas enregistré sera alors perdu."
@@ -898,7 +1038,7 @@
     "hQOBwUd5": {
       "source": "Wait",
       "where": [
-        "src/stuckDialog.tsx:28"
+        "src/stuckDialog.tsx:29"
       ],
       "state": "draft",
       "translation": "Attendre"

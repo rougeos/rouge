@@ -31,6 +31,7 @@ async function asking(environments) {
     say: (line) => (d.said.push(line), true),
     isHeld: () => false,
     watchHeld: () => {},
+    watchLinked: (listener) => (d.linkedElsewhere = listener),
     watchWindows: (listener) => listener(new Map([[EDITOR, 1]])),
     quit: (app) => d.quits.push(app),
     watchQuit: () => {},
@@ -116,4 +117,12 @@ test("the press is asked about by a number of the count that all the questions s
   const d = await asking([WORK]);
   const press = await d.press("link");
   assert.equal(press, nextPress() - 1);
+});
+
+test("an app that the system's question linked is not asked about again", async () => {
+  const d = await asking([WORK]);
+  d.linkedElsewhere(EDITOR);
+  assert.equal(d.flow.view(), undefined);
+  await d.tell([WORK]);
+  assert.equal(d.flow.isTaken(), false);
 });

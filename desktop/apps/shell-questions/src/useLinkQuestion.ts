@@ -12,8 +12,9 @@ import { apps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
 import { environments } from "@rouge-kit/system/environments";
 import { linkFlow, type LinkFailure, type LinkFlow } from "./linkFlow.ts";
 import { asker, plain } from "@rouge-kit/open-with/plain-text";
+import type { LinkDownload } from "./questionFlow.ts";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
-import { questionStands, watchQuestion } from "./useQuestion.ts";
+import { questionStands, watchLinkedByQuestion, watchQuestion } from "./useQuestion.ts";
 import { watchWebLinkQuestion, webLinkQuestionStands } from "./useWebLinkQuestion.ts";
 
 //
@@ -30,12 +31,24 @@ export interface LinkQuestion {
   readonly number: string;
   readonly appName: Text;
   readonly icon: AppIconFile | undefined;
-  readonly stage: "asking" | "linked";
+  /** `asking`, `linked`: an app that asked to run a command. The rest: an app that was opened and needs
+   *  an environment to work (D585): `needed` can link it; `noEnvironment` has none to link to;
+   *  `noDevMode` has Developer Mode off. */
+  readonly stage: "asking" | "linked" | "needed" | "noEnvironment" | "noDevMode";
   readonly environments: readonly LinkEnvironment[];
-  readonly chosen: LinkEnvironment;
+  /** Left out where there is none to link to. */
+  readonly chosen: LinkEnvironment | undefined;
+  /** `needed`: of the chosen one, while its image is not there. */
+  readonly download?: LinkDownload;
   /** The app has a window. */
   readonly isOpen: boolean;
   readonly failure: LinkFailure | undefined;
+  /** `noEnvironment`, `noDevMode`: the card has a button to Settings. */
+  readonly isSettingsOffered?: boolean;
+  /** `noDevMode`: the person can turn Developer Mode on. */
+  readonly isAdministrator?: boolean;
+  /** The person's own press opened the app that this is about: the card takes the keyboard as it shows. */
+  readonly isAsked?: boolean;
   /** How often the key that goes to what waits has led to it. */
   readonly reached: number;
 }
@@ -72,6 +85,7 @@ function theFlow(): LinkFlow {
       watchDiskQuestion(listener);
       watchWebLinkQuestion(listener);
     },
+    watchLinked: watchLinkedByQuestion,
     watchWindows: (listener) => {
       const tell = (told: ToldApps | undefined) => listener(told && new Map(told.apps.map(({ id, windows }) => [id, windows])));
       tell(watchApps(tell).now);

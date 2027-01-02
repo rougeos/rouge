@@ -9,7 +9,8 @@
 //   that the service takes back takes its dialog with it, and a renamed environment is named anew.
 // - A press belongs to what was on the card when it was made. One that the compositor has not judged
 //   yet when the card changes is dropped: it never takes an environment the person did not see.
-// - It waits while another question of the system's stands: the compositor knows one at a time.
+// - It waits while another question of the system's stands: the compositor knows one at a time. An app
+//   that was linked from that question, at its start (D585), is not asked about again.
 // - "Link" and "Don't Link" answer. Escape and the close button are neither: the service is told that
 //   it was closed. A "Don't Link" or a close that could not be said closes all the same.
 // - A link that was made is said, with what to do next. An app with a window open is offered a new
@@ -71,6 +72,8 @@ export interface LinkSurroundings {
   /** Whether another question of the system's stands, and each time that may have changed. */
   readonly isHeld: () => boolean;
   readonly watchHeld: (listener: () => void) => void;
+  /** Each app that another question linked. */
+  readonly watchLinked: (listener: (app: string) => void) => void;
   /** How many windows each app has; `undefined` while the compositor does not say. */
   readonly watchWindows: (listener: (windows: ReadonlyMap<string, number> | undefined) => void) => void;
   /** The compositor asks the app's windows to close, with the person's press. */
@@ -104,7 +107,7 @@ export const CLOSE_WAIT = 120_000;
 //
 
 export function linkFlow(around: LinkSurroundings): LinkFlow {
-  const { service, watchFeed, watchKey, say, isHeld, watchHeld, watchWindows, quit, watchQuit, start, after, now, log } = around;
+  const { service, watchFeed, watchKey, say, isHeld, watchHeld, watchLinked, watchWindows, quit, watchQuit, start, after, now, log } = around;
   const listeners = new Set<() => void>();
   let requests: LinkRequests = { apps: [], environments: [] };
   /** The apps that this program is done with, for as long as the service still lists them. */
@@ -384,6 +387,15 @@ export function linkFlow(around: LinkSurroundings): LinkFlow {
     }
     if (was !== isSeen()) {
       restartWait();
+      publish();
+    }
+  });
+  watchLinked((app) => {
+    // Done with it for as long as the service still lists it (`take`).
+    over.add(app);
+    if (item?.app === app && item.stage === "asking" && !sending?.isSent) {
+      clear();
+      next();
       publish();
     }
   });

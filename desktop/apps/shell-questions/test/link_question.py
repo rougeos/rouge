@@ -40,7 +40,7 @@ EDITOR, IDE = "org.example.Editor", "org.example.Ide"
 # Its name is two characters of which nothing is seen.
 UNSEEN = "org.example.Unseen"
 WORK, HOME = {"id": "0123456789ab", "name": "work"}, {"id": "ba9876543210", "name": "home-server"}
-SENTENCE = "{app} can read and change everything in {environment}, including what you type in its terminals."
+SENTENCE = "{app} can read and change everything in “{environment}”, including what you type in its terminals."
 
 
 class Environments:
@@ -52,7 +52,7 @@ class Environments:
         self.asking, self.environments, self.calls, self.written, self.listener = [], [WORK], [], 0, None
         # How often Requests was called.
         self.asked = 0
-        # What the next Answer gets instead of done: a reason of Refused.
+        # What the next Answer or Link gets instead of done: a reason of Refused.
         self.refusal = None
         self.lock = threading.Lock()
         self.listen()
@@ -96,11 +96,11 @@ class Environments:
                 reply = {"parameters": {"environments": [dict(e, folders=[], state="stopped", apps=[], sessions=[], ended=[]) for e in self.environments]}}
             else:
                 self.calls.append((method, parameters))
-                if method == "Answer" and self.refusal:
+                if method in ("Answer", "Link") and self.refusal:
                     reply = {"error": NAME + ".Refused", "parameters": {"reason": self.refusal}}
                     self.refusal = None
                 else:
-                    self.asking = [a for a in self.asking if a != parameters["app"]]
+                    self.asking = [a for a in self.asking if a != parameters.get("app")]
                     after = self.changed
         try:
             caller.sendall(json.dumps(reply).encode() + b"\0")
@@ -331,7 +331,7 @@ def the_dialog():
         time.sleep(0.3)
         q.press("link-confirm")
         linked = q.says("Run the command again.")
-        offered = q.says("Editor gets the folders of home-server when it starts again.")
+        offered = q.says("Editor gets the folders of “home-server” when it starts again.")
         check("link.the-chosen-one-is-linked", service.calls == [("Answer", {"app": EDITOR, "environment": HOME["id"]})] and linked, {"calls": service.calls, "card": q.card()})
         time.sleep(0.8)
         asked = lambda: int(editor.say("pings").split()[3])

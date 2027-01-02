@@ -246,6 +246,26 @@ test("another question takes its place, and waits its own half second", async ()
   assert.deepEqual(d.said.slice(1), ["down 1", "up 2 org.example.Other secret-token"]);
 });
 
+test("a permission that comes in before the compositor's word on a press: nothing is sent, and the next press counts", async () => {
+  const d = desktop();
+  await d.ready();
+  d.judges = undefined;
+  d.flow.answer();
+  const old = d.asked;
+  d.asks(question({ permissions: [...question().permissions, { word: "camera", isOn: true }] }));
+  d.hears({ judged: { press: old, counts: true } });
+  d.later(JUDGE_WAIT);
+  assert.equal(of(d, "answer").length, 0);
+  assert.deepEqual(d.said.slice(1), ["answered 1"]);
+  d.judges = true;
+  d.draw();
+  d.flow.answer();
+  assert.equal(of(d, "answer").length, 0, "half a second again");
+  d.later();
+  d.flow.answer();
+  assert.deepEqual(of(d, "answer"), [["answer", "1", "files=true notifications=false camera=true"]]);
+});
+
 test("the half second starts again when what the card asks changes", async () => {
   const d = desktop();
   await d.ready();

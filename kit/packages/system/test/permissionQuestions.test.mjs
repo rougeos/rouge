@@ -119,6 +119,16 @@ test("a word that is not known is read as the one that claims less, and a publis
   assert.deepEqual([seen[0].kind, seen[0].nameFrom, seen[0].maker, seen[0].publisher], ["not-known", "app", "not_confirmed", undefined]);
 });
 
+// The two words of an app that needs the computer's commands (D585). The base system's examples of them
+// come with its service (T3202): they then stand in the examples' file, and `QUESTIONS` has them.
+test("a question about linking an app, and one about Developer Mode, are read by their kind", async (t) => {
+  const first = EXAMPLES["watch-first"].answer.parameters.question;
+  const { questions } = await serving(t, ["link", "no_dev_mode"].map((kind, at) => ({ question: { ...first, number: String(at), kind, risks: [], permissions: [] } })));
+  const { seen } = following(t, questions);
+  await until(() => seen.length === 2, "both");
+  assert.deepEqual(seen.map((question) => [question.kind, question.permissions]), [["link", []], ["no_dev_mode", []]]);
+});
+
 test("who made the package is read only of a confirmed maker, and only as a yes or a no", async (t) => {
   const first = EXAMPLES["watch-first"].answer.parameters.question;
   const said = [
