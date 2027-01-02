@@ -212,6 +212,10 @@ while True:
 
 
 if __name__ == "__main__":
+    if os.environ.get("PROBE_EARLY"):
+        open("/tmp/t3192-early", "w").close()
+    elif os.path.exists("/tmp/t3192-early"):
+        os.unlink("/tmp/t3192-early")
     work = tempfile.mkdtemp(prefix="probe-")
     load = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(load)]
