@@ -25,7 +25,7 @@ def threads(pid):
     return out
 
 
-def main(work, presses):
+def main(work, presses, busy):
     rt, home, folder = (os.path.join(work, d) for d in ("run", "home", "shell.d"))
     for d in (rt, home, folder):
         os.mkdir(d, 0o700)
@@ -47,7 +47,7 @@ def main(work, presses):
     name = "probe"
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1")
     env.pop("WAYLAND_DISPLAY", None)
-    env["RUST_LOG"] = "info,rouge_compositor::menu_key=debug,rouge_compositor::popup_grab=debug"
+    env["ROUGE_COMPOSITOR_LOG"] = "rouge_compositor=info,rouge_compositor::menu_key=debug,rouge_compositor::popup_grab=debug"
     log_path = os.path.join(rt, "compositor.log")
     log = open(log_path, "w")
     comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", "1200x800", "--scale", "1", "--renderer", "pixman",
@@ -131,6 +131,10 @@ while True:
             if not wait_for(lambda: "ATTACHED" in open(out, errors="replace").read(), 120):
                 print("gdb did not attach", open(out).read()[-2000:])
             time.sleep(1)
+        late = int(os.environ.get("PROBE_LATE_LOAD", "0"))
+        if late:
+            busy.extend(subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(late))
+            busy.append(subprocess.Popen([sys.executable, "-c", f"import subprocess\nwhile True: subprocess.run([{NODE!r}, '-e', '0'])"]))
         for n in range(presses):
             samples = []
             stop = threading.Event()
@@ -167,6 +171,20 @@ while True:
                 b = before.get(tid, (tname, 0, 0, "", 0, 0))
                 if ran - b[1] > 5:
                     print(f"   thread {tname}: ran {ran - b[1]:.0f} ms, waited for a processor {waited - b[2]:.0f} ms, faults {minf - b[4]}/{majf - b[5]}")
+            if n == 0:
+                main_tid = pid
+                last = None
+                bucket = 0
+                for when, th in samples:
+                    t = when - at
+                    if t < bucket or main_tid not in th:
+                        continue
+                    name_, ran, waited, state, minf, majf = th[main_tid]
+                    total = sum(v[1] for v in th.values())
+                    if last:
+                        print(f"   at {t * 1000:5.0f}: main ran {ran - last[0]:4.0f} waited {waited - last[1]:4.0f} state {state}; all threads ran {total - last[2]:5.0f}")
+                    last = (ran, waited, total)
+                    bucket = t + 0.1
             text = open(log_path, errors="replace").read()[start_at:]
             for line in text.splitlines():
                 mm = re.match(r"(\S+Z)\s+\w+\s+(.*)", line)
@@ -199,7 +217,7 @@ if __name__ == "__main__":
     busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(load)]
     try:
         print(f"######## load {load}, processors {os.cpu_count()}")
-        main(work, int(sys.argv[2]) if len(sys.argv) > 2 else 3)
+        main(work, int(sys.argv[2]) if len(sys.argv) > 2 else 3, busy)
     finally:
         for p in busy:
             p.kill()
