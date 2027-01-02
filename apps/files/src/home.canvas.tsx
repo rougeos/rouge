@@ -480,7 +480,7 @@ const Signs: FC = () => (
         <Kind>{kind}</Kind>
         {TILES.map(tile => <FolderIcon key={tile} kind={kind} size={tile * 1024 / 832} />)}
         <Chosen role="none">
-          {TILES.slice(0, 2).map(tile => <FolderIcon key={tile} kind={kind} size={tile * 1024 / 832} isSelected />)}
+          {TILES.map(tile => <FolderIcon key={tile} kind={kind} size={tile * 1024 / 832} isSelected />)}
         </Chosen>
       </Line>
     ))}
@@ -496,5 +496,5 @@ export const HomeAndApps = entry("Home and Apps", () => <SwitchableAccount initi
 export const AppsList = entry("Apps", () => <SwitchableAccount initial={at("apps", ["com.rougeos.Notes"])} />, WINDOW);
 
 export const FolderSigns = entry("Folder signs", () => <Signs />, {
-  group: "Apps/Files/Places", size: [560, 860], padding: 24,
+  group: "Apps/Files/Places", size: [700, 940], padding: 24,
 });
