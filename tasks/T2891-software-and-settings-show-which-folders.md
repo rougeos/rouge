@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-02T10:29Z
+updated: 2027-01-02T10:38Z
 parent: T2882
 preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: new folders and long names; Prototypes/Settings/Folder access: eight folders, the list scrolls; Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
 priority: high
@@ -199,3 +199,9 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - The yes answers the question above it: a person may give an app a folder that it never asked for (“Any Folder”).
   - The design of the dialog, of the app's page and of its folder rows is settled as on kit/t2891-first-run at c4be085141.
   - Next: the checks (the tooltip, the whole name for a screen reader, the scrolling list), then landing after T372's library parts. The system's half for a folder never asked for, and for each folder's switch at the first start, is with OS.
+- 2027-01-02T10:34Z The form of the system's calls is agreed with OS (T3235, a choice for each folder; T3236, a folder never asked for).
+  - The dialog draws a switch for each folder only where the service says that it takes one; on an older image the rows stand as designed, with one switch for all.
+  - Settings offers Add Folder only once the app was opened, and only where the system says it can.
+  - Asked of OS: to leave out a folder that another asked folder already covers, so that no switch changes nothing.
+- 2027-01-02T10:35Z OS agreed: a folder that another asked folder already covers gets no row of its own, and takes that folder's answer. T3235 is being built.
+- 2027-01-02T10:38Z Built kit/t2891-build (approved dialog on T372's parts and T3203's card): a switch per folder only with takes_each_folder, else one for all. Node tests and types pass here; hosted runs on both processors next.

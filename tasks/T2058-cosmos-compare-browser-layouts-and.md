@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2027-01-02T10:32Z
+updated: 2027-01-02T10:55Z
 waiting: the owner
 parent: T503
-preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The sidebar hidden; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
 priority: high
 ---
 
@@ -86,6 +86,15 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - 1. Option for all our apps?
   - 2. Terminal changes tabs with Command-Shift-left and right since yesterday, as you asked. Should it move to Option too? I would say yes.
   - 3. Command-9: the last tab, as in most browsers, or the ninth? I would say the last.
+- 2027-01-02T10:46Z owner: Combine bookmark and library as combined button.
+  - For left mode, remove the home button and put a sidebar collapse button instead.
+  - Left mode also doesn't need a bookmark button.
+- 2027-01-02T10:48Z agent, state: On it: one joined button for bookmark and library, and on the left a button that hides the sidebar, without home and bookmark.
+- 2027-01-02T10:55Z agent, iteration 5: Bookmark and library are one joined button now. On the left, home and bookmark are gone, and a button hides the sidebar.
+  - With the sidebar hidden, the page has the whole window. Move the pointer to the left edge and the sidebar comes back over the page, with the window’s buttons. Press its button there to keep it open.
+  - The palette has Show Sidebar too, for the keyboard.
+  - On the left, a page is now bookmarked with ⌘D or from the palette.
+  - Is this right? The three questions about the tab shortcuts from the last round are still open.
 
 ## Done when
 
@@ -154,3 +163,9 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - Checked: types, the sidebar's 11 tests, pictures of every entry, a film of a page loading.
   - Not checked: the new shortcuts and typing in a real window.
   - The library's sidebar row has a new field, isLoading, that goes to Kit with the design.
+- 2027-01-02T10:48Z The owner, 2027-01-02T10:46Z: “Combine bookmark and library as combined button. For left mode, remove the home button and put a sidebar collapse button instead. Left mode also doesn't need a bookmark button.”
+  - The three questions about the tab keys are not answered yet.
+- 2027-01-02T10:54Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The sidebar hidden; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-02T10:55Z Round 5 is with the owner (607e5aae4a): bookmark and library joined, and on the left a button that hides the sidebar.
+  - All nine entries drawn and looked at, in light and dark. Hiding was filmed: the first film showed the sidebar staying under the pointer after its button was pressed, and see-through on its way. Both are repaired and filmed again.
+  - Not tried in a real window: the sidebar coming back at the left edge.

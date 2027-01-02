@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T10:30Z
-waiting: the owner
+updated: 2027-01-02T10:56Z
 parent: T2983
 preview: canvas kit/t2985-places: Apps/Files/Places/Folder signs; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps
 priority: high
@@ -105,6 +104,13 @@ Lean: 1
 - 2027-01-02T10:30Z agent, iteration 7: Both are redrawn, on the first page of the preview. Is it right now?
   - The person is a whole figure, with filled shoulders in place of the arc that looked like a mouth.
   - On a selected row the folder is light, front and back, and the document in it is dark yellow. This goes for every folder icon, not only these.
+- 2027-01-02T10:41Z owner: That's all much better.
+  - One last test: don't make the paper in the folder dark yellow on select, let's try another non-white color that it less contrasted with the white.
+- 2027-01-02T10:43Z agent, state: Trying softer colors for the paper, side by side.
+- 2027-01-02T10:43Z agent, iteration 8: The paper in a selected folder is now a soft gold, close to the white. It follows your accent color, so it is a soft blue on blue. I compared four tones on four accents, and this one was the calmest that still reads as paper.
+  - If it’s right, I build everything as shown: the places, the signs and the icons.
+- 2027-01-02T10:52Z owner: Ok that's good. Ship it.
+- 2027-01-02T10:54Z agent, state: On it: building the places, the signs and the icons as shown.
 
 ## Done when
 
@@ -207,3 +213,8 @@ Lean: 1
 - 2027-01-02T10:29Z The owner, 2027-01-02T10:28Z: “Right idea, but it looks like an unhappy face. Let's try another version. Also, I'm not sure the inverted versions of the icons work. The folder in the background should be the same color, it's the document that should be dark yellow.”
   - Read as: on a selected row the folder's front and back are both light, and the paper between them is dark yellow. Today the back is dark and the paper white.
 - 2027-01-02T10:30Z Seventh design pushed on kit/t2985-places: a whole figure on Files; the selected folder's back is light and its paper dark. Types and the drawing's tests pass; pictures looked at in light.
+- 2027-01-02T10:43Z The owner, 2027-01-02T10:41Z: “That's all much better. One last test: don't make the paper in the folder dark yellow on select, let's try another non-white color that it less contrasted with the white.”
+- 2027-01-02T10:43Z Eighth design pushed on kit/t2985-places: the paper of a selected folder is a soft tone of the accent. Looked at on yellow, blue, red and graphite; types and the drawing's tests pass.
+- 2027-01-02T10:54Z The owner, 2027-01-02 10:52Z, on iteration 8: "Ok that's good. Ship it."
+  - The design is right. The build of the places, the signs, the Trash drawing and the icons starts from the design branch.
+- 2027-01-02T10:56Z Build started on kit/t2985-build: the design branch with main and Open With… (T3243) merged. The one conflict in the command list keeps both.
