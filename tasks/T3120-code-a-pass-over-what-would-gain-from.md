@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T22:04Z
+updated: 2027-01-01T23:52Z
 parent: T3101
 ---
 
@@ -47,3 +47,6 @@ It is a reading first. Nothing is moved before the list has been read and put in
 - 2027-01-01T22:04Z checked: A list of the places worth changing in kit/ and desktop/, each with what is wrong today, what it would be, its size, its risk and what it saves
 - 2027-01-01T22:04Z checked: The same for apps/, by Apps, in the same form
 - 2027-01-01T22:04Z checked: The owner has the short version: what we do, in which order, and what we leave alone
+- 2027-01-01T23:47Z Preview's canvas (T3120 piece): started on kit/t3120-preview-canvas from main. The Current desktop entry (T3125) also imports the old copy, so it moves too
+- 2027-01-01T23:51Z Preview's canvas piece is on kit/t3120-preview-canvas (517bf76d27), not landed. The canvas and Current desktop draw the real Preview; motion/preview.tsx, usePreview.ts and preview.canvas.tsx are gone; no app code changed. PDF entries draw the same pixels (thumbnails: 28 pixels off by one level). The three picture entries and Current desktop's Preview window draw redrawn sample art (no birds or cloud lines). Preview tests 46 pass, 2 skipped; canvas 20; structure 6; kit types clean
+- 2027-01-01T23:52Z Step 6 is done and with Kit for desktop 96: Preview’s canvas and “Current desktop” draw the real Preview, and its older copy is deleted (kit/t3120-preview-canvas 517bf76d27). Read by the coordinator, and the pictures looked at. Left of Apps’ steps: 7, after T3094 lands.

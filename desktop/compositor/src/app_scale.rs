@@ -19,7 +19,7 @@
 //!   and what it is sent (positions, relative motion, scrolling, gestures)
 //!   is converted as it leaves (`Under`), grabs and drags included.
 //! - **Popups** stay in the app's points; the area they are kept in is
-//!   converted (state.rs, `unconstrain_popup`).
+//!   converted (menus.rs, `unconstrain_popup`).
 //!
 //! Why not Smithay's own client scale (`CompositorClientState::
 //! set_client_scale`): it leaves out xdg-shell (window sizes, popups) and the

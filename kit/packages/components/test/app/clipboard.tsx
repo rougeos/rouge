@@ -3,12 +3,15 @@
 // backend itself to read it six seconds later, B counts, M and N copy what a caller may not. A button and an item of the menu bar read it too, and the
 // app asks the backend once by itself as it starts. What came of each, and what useClipboard says, is in
 // the readouts.
+//
+// With CLIP_TWO=1 it has two windows that show the same, `b` opened over `a` and larger: J copies a text and
+// closes `b` at once, K reads and closes `b` at once, O opens it again.
 import { useEffect, useState, type FC } from "react";
 import {
   command, CommandWindow, defineShortcuts, item, STANDARD_COMMANDS, STANDARD_SHORTCUTS, useCommandHandler,
   useCommandRegistry, type MenuBarMenu,
 } from "@rouge-kit/commands";
-import { addKeyListener, ClipboardError, native, render, request, useClipboard } from "@rouge-kit/react";
+import { addKeyListener, ClipboardError, native, render, request, useClipboard, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, CommandMenuBar } from "../../src/index.ts";
 
@@ -23,6 +26,9 @@ const FILES: readonly string[] = JSON.parse(process.env.CLIP_FILES ?? "[]");
 /** More than this of a text is said by its length. */
 const SHOWN = 200;
 const LATE_MS = 6000;
+const HAS_TWO = process.env.CLIP_TWO === "1";
+const SMALL = { width: 300, height: 320 };
+const LARGE = { width: 460, height: 420 };
 
 //
 // Props.
@@ -91,6 +97,8 @@ const Content: FC = () => {
   const [start, setStart] = useState("none");
   const [late, setLate] = useState("none");
   const [beats, setBeats] = useState(0);
+  const [hasFirst, setHasFirst] = useState(true);
+  const [hasSecond, setHasSecond] = useState(true);
 
   const answered = (said: string) => {
     setRead(said);
@@ -144,6 +152,17 @@ const Content: FC = () => {
           case "b":
             setBeats(n => n + 1);
             return true;
+          case "j":
+            void native.copy("parting").then(isTaken => setCopy(isTaken ? "parting" : "refused"));
+            setHasSecond(false);
+            return true;
+          case "k":
+            readNow();
+            setHasSecond(false);
+            return true;
+          case "o":
+            setHasSecond(true);
+            return true;
           case "u":
             setTimeout(() => setLate(askUnasked()), LATE_MS);
             return true;
@@ -154,19 +173,42 @@ const Content: FC = () => {
     [],
   );
 
+  const readouts = (
+    <>
+      <Out id="kinds" value={`${hasFiles ? "files" : ""},${hasText ? "text" : ""}`} />
+      <Out id="read" value={read} />
+      <Out id="reads" value={String(reads)} />
+      <Out id="copy" value={copy} />
+      <Out id="start" value={start} />
+      <Out id="late" value={late} />
+      <Out id="beats" value={String(beats)} />
+    </>
+  );
+
+  if (HAS_TWO) {
+    return (
+      <>
+        {hasFirst && (
+          <Window id="a" title="Clipboard a" size={SMALL} minSize={SMALL} onClose={() => setHasFirst(false)}>
+            <Page>{readouts}</Page>
+          </Window>
+        )}
+        {hasSecond && (
+          <Window id="b" title="Clipboard b" size={LARGE} minSize={LARGE} onClose={() => setHasSecond(false)}>
+            <Page>{readouts}</Page>
+          </Window>
+        )}
+      </>
+    );
+  }
+
   return (
     <CommandWindow registry={registry}>
       <ReadHandler onRun={readNow} />
       <Page>
         <CommandMenuBar registry={registry} testID="bar" title={menu => <Button>{menu.title}</Button>} />
         <Button testID="read" onPress={readNow}>Read</Button>
-        <Out id="kinds" value={`${hasFiles ? "files" : ""},${hasText ? "text" : ""}`} />
-        <Out id="read" value={read} />
-        <Out id="reads" value={String(reads)} />
-        <Out id="copy" value={copy} />
-        <Out id="start" value={start} />
-        <Out id="late" value={late} />
-        <Out id="beats" value={String(beats)} />
+        {readouts}
       </Page>
     </CommandWindow>
   );

@@ -649,7 +649,7 @@ impl Comp {
         }
     }
 
-    /// The key of a view, once the keyboard is done with it (state.rs, `key_input`), or a
+    /// The key of a view, once the keyboard is done with it (keys.rs, `key_input`), or a
     /// press on the piece's own button for the panel (feed.rs).
     pub fn launcher_key(&mut self, view: View, time: InputTime) {
         let is_its = self.launcher.view == view;
