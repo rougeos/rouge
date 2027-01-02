@@ -275,7 +275,7 @@ def sizes_of_the_screens(hc, say, began, ended, out, q, said, is_at, rt, kept, e
     choose({mine: chosen})
     comes((default, chosen, chosen, None))
     got = q(ctl, cmd="set_scale", logical=[1280, 800])
-    say(got.get("ok") and json.load(open(kept)) == {mine: [1470, 956]}, f"the control socket's set_scale writes nothing: {open(kept).read()!r}")
+    say(got.get("ok") and json.load(open(kept)) == {mine: chosen}, f"the control socket's set_scale writes nothing: {open(kept).read()!r}")
 
     # Screens that come and go.
     added = q(ctl, cmd="test_screen_add", width=1920, height=1080, scale=1).get("output")
