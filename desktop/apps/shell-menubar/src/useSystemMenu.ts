@@ -44,8 +44,10 @@ export interface SystemMenuController {
 //
 
 const SETTINGS = "com.rougeos.Settings";
-/** A list that cannot be read holds the menu back no longer than this. */
-const WORK_WAIT_MS = 300;
+/** A list that is not read yet holds the menu back no longer than this, Menu's own limit (`isReady`). At
+ *  the key the compositor waits 250 ms for the menu (menu_key.rs, PATIENCE): one asked for later is
+ *  refused, and the key has done nothing (T3191). */
+const WORK_WAIT_MS = 100;
 
 //
 // Functions.
