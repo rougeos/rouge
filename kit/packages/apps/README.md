@@ -155,6 +155,9 @@ const one = await appsForKind("application/pdf");
 - **`openableKinds`** has every kind that an app opens, and every kind that the person chose an app for, also when
   that app is gone (`savedAppUnavailable`), so that the choice can be repaired. The web and mail come first and are
   always there.
+- **Kinds that installed apps define** (a project file of an app's own, T3138) are among them, with the app's name for
+  the kind and its endings. The system's kinds win: an app's is used only for a name that the system does not know.
+  The apps service reads the definitions; without it there are none.
 - **`group`** tells links from files. `web` is `x-scheme-handler/https` and `mail` is `x-scheme-handler/mailto`.
 - **The browser is one choice for http and https.** Ask for https. `x-scheme-handler/http` answers `unknownKind`,
   which does not mean that there is no browser. `saveDefaultApp` saves both.
