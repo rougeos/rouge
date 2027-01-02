@@ -2243,19 +2243,6 @@ def drag_out_of_files(root, bundle):
                 wait_for(lambda: node(app, prefix + "a.txt"))
             names = [name.removeprefix(prefix) for name in (item["id"] for item in walk(node(app, prefix + "list"))
                      if item.get("id", "").startswith(prefix))]
-            if view == "list":
-                # Past the name, a row is not dragged out: it sweeps.
-                first, last = names.index("a.txt"), names.index("d.txt")
-                want = names[first:last + 1]
-                swept("list.swept", point(source, prefix + "a.txt"), point(source, prefix + "d.txt"), prefix, names, want)
-            else:
-                # From the empty ground after the last icon, over every one.
-                want = names
-                x, y, wide, high = find(app.tree(), prefix + "list")["bounds"]
-                ground = (int(window["x"] + x + wide - 6), int(window["y"] + y + high - 6))
-                swept("icons.swept", ground, point(source, prefix + names[0]), prefix, names, want)
-            dropped(view + ".swept-then-dragged", prefix + "a.txt", path(*[name for name in want
-                    if not name.startswith("\0") and name != "link.txt"]))
             dropped(view + ".file", prefix + "a.txt", path("a.txt"))
             dropped(view + ".folder", prefix + "Things", path("Things"))
             press(source, prefix + "a.txt")
@@ -2295,6 +2282,20 @@ def drag_out_of_files(root, bundle):
                 nothing("list.rename-field", "files-table-edit")
                 desk.ok(cmd="test_key", code=1)
                 wait_for(lambda: not node(app, "files-table-edit"))
+            # Last, since it leaves several selected.
+            if view == "list":
+                # Past the name, a row is not dragged out: it sweeps.
+                first, last = names.index("a.txt"), names.index("d.txt")
+                want = names[first:last + 1]
+                swept("list.swept", point(source, prefix + "a.txt"), point(source, prefix + "d.txt"), prefix, names, want)
+            else:
+                # From the empty ground after the last icon, over every one.
+                want = [name for name in names if name != "list"]
+                x, y, wide, high = find(app.tree(), prefix + "list")["bounds"]
+                ground = (int(window["x"] + x + wide - 6), int(window["y"] + y + high - 6))
+                swept("icons.swept", ground, point(source, prefix + want[0]), prefix, names, want)
+            dropped(view + ".swept-then-dragged", prefix + "a.txt", path(*[name for name in want
+                    if not name.startswith("\0") and name != "link.txt"]))
 
         # Trash offers nothing. The item goes there by the key, and back by Undo.
         press(source, "files-toolbar-view-list")
