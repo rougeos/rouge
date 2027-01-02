@@ -175,6 +175,31 @@ fn holder(folder: &Path, session: &str, answer: Option<Vec<u8>>) {
     });
 }
 
+#[test]
+fn sessions_that_do_not_end_have_one_time_for_all_of_them() {
+    let (dir, person, id) = someone("ending");
+    let folder = holders(&person, &id);
+    for session in ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"] {
+        // Says what it is, and takes the end without ending.
+        let listener = UnixListener::bind(folder.join(session)).unwrap();
+        std::thread::spawn(move || {
+            let mut kept = Vec::new();
+            for (n, stream) in listener.incoming().enumerate() {
+                let Ok(mut stream) = stream else { return };
+                let _ = stream.read(&mut [0; 64]);
+                match n {
+                    0 => drop(stream.write_all(&named_so("stays").unwrap())),
+                    _ => kept.push(stream),
+                }
+            }
+        });
+    }
+    let began = Instant::now();
+    assert_eq!(end_all(&person, &id, "rebuilt").len(), 3);
+    assert!(began.elapsed() < ENDING + Duration::from_secs(2), "{:?}", began.elapsed());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 fn named_so(name: &str) -> Option<Vec<u8>> {
     Some(framed(&[(crate::frame::INFO, format!(r#"{{"name":"{name}","windows":0}}"#).as_bytes())]))
 }

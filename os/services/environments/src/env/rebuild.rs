@@ -102,9 +102,9 @@ pub fn ended(person: &Person, id: &str) -> Value {
     said.and_then(|s| serde_json::from_slice(&s).ok()).unwrap_or_else(|| json!([]))
 }
 
-/// `can_rebuild` of `List`: by the record and the mark alone.
+/// `can_rebuild` of `List`: by the record and `kept` alone.
 pub fn can(person: &Person, record: &Record) -> bool {
-    kept::mark(person, &record.id) == Ok(kept::Kept::Yes) && image::has_registry(&record.image)
+    kept::state(person, &record.id) == Ok(kept::Kept::Yes) && image::has_registry(&record.image)
 }
 
 /// Starts one, where none goes on. With the environment's lock; `Err`: the word

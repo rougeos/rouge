@@ -404,14 +404,14 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     }
     // Its home and Homebrew are kept outside it (kept.rs), from now on where
     // they were not yet. Where that cannot be done now, all stays as it was.
-    let mut keeps = kept::mark(person, &record.id)?;
+    let mut keeps = kept::state(person, &record.id)?;
     let mut is_committed = false;
     if keeps == kept::Kept::NotYet {
         match move_out(person, record, made.is_some()) {
             Ok(()) => is_committed = made.is_some(),
             Err(e) => rouge_peer::log!("rouge-env: {}: {e}", record.id),
         }
-        keeps = kept::mark(person, &record.id)?;
+        keeps = kept::state(person, &record.id)?;
     }
     if made.is_some() {
         let had = folders_of_main(person, &record.id)?;
@@ -503,7 +503,7 @@ fn commit_main(person: &Person, id: &str) -> Res<()> {
 
 /// Fills the home and Homebrew folders from what the environment is now: its
 /// stopped container, kept as an image, else what a main container would be
-/// made from. Until they are marked, the container stays the truth.
+/// made from. Until `kept` is there, the container stays the truth.
 fn move_out(person: &Person, record: &Record, has_main: bool) -> Res<()> {
     let mut exists = client(person, &record.id);
     exists.args(["image", "exists", KEPT]);
@@ -519,7 +519,7 @@ fn move_out(person: &Person, record: &Record, has_main: bool) -> Res<()> {
     let filled = kept::fill(person, record, image);
     // With nothing to mount, the container goes on as it is, and what was
     // committed is only room taken.
-    if has_main && kept::mark(person, &record.id)? != kept::Kept::Yes {
+    if has_main && kept::state(person, &record.id)? != kept::Kept::Yes {
         let mut done_with = client(person, &record.id);
         done_with.args(["untag", KEPT]);
         ask(done_with, "podman untag")?;

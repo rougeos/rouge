@@ -55,6 +55,8 @@ const EACH: Duration = Duration::from_millis(500);
 const INFO: usize = 4 << 10;
 /// How long Podman has to start a holder.
 pub(crate) const EXEC: Duration = Duration::from_secs(60);
+/// How long the sessions of one environment have to end, all together.
+const ENDING: Duration = Duration::from_secs(5);
 /// What waits for one side of a window before the other is no longer read.
 const ROOM: usize = 256 << 10;
 /// How long what is left has to be taken once a side has gone.
@@ -387,8 +389,10 @@ fn end_session(person: &Person, parameters: &Value) -> Value {
 }
 
 /// Ends every session of it, as `EndSession` does each, and all at once: which
-/// they were, with why, as `Ended` of the interface has them.
+/// they were, with why, as `Ended` of the interface has them. One time limit
+/// for them all, as the environment's lock is held.
 pub fn end_all(person: &Person, id: &str, cause: &str) -> Vec<Value> {
+    let until = Instant::now() + ENDING;
     let mut ended = Vec::new();
     let mut holders_of = Vec::new();
     let mut call = Vec::new();
@@ -396,7 +400,6 @@ pub fn end_all(person: &Person, id: &str, cause: &str) -> Vec<Value> {
     for session in sessions_of(person, id) {
         let Some(name) = session["id"].as_str() else { continue };
         let Ok(mut holder) = connect(&holders(person, id), name) else { continue };
-        let _ = holder.set_read_timeout(Some(Duration::from_secs(5)));
         if holder.write_all(&call).is_ok() {
             ended.push(json!({"id": name, "name": session["name"], "cause": cause}));
             holders_of.push(holder);
@@ -404,6 +407,10 @@ pub fn end_all(person: &Person, id: &str, cause: &str) -> Vec<Value> {
     }
     // A holder closes once its program has ended.
     for mut holder in holders_of {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() || holder.set_read_timeout(Some(left)).is_err() {
+            break;
+        }
         let _ = holder.read(&mut [0; 64]);
     }
     ended

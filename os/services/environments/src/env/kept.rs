@@ -1,20 +1,23 @@
 //! What of an environment is kept outside its containers (T3153): the home of
 //! the user that commands run as, and `/home/linuxbrew`, as the folders `home`
-//! and `brew` beside the record.
+//! and `brew` of the folder `kept` beside the record.
 //!
-//! The mark `home-kept` says how it stands. With no mark the container is the
-//! truth: the folders are thrown away and filled again, into `home.new` and
-//! `brew.new` from an image by `cp -a` in a container of it, so that nothing of
-//! an image is followed on the computer. The engine's view has whichever is to
-//! be written at `home` and `brew` (view.rs), and a rename does not move a
-//! mount, so the engine need not start again. Nothing here is read, listed or
-//! followed by the service once it is filled.
+//! That `kept` is there is the word that it is the truth: it is never emptied,
+//! replaced or removed but with the environment. Without it the container is
+//! the truth, and `kept.new` is filled from an image by `cp -a` in a container
+//! of it, so that nothing of an image is followed on the computer, then renamed
+//! to `kept`. The engine's view has whichever of the two is to be written at
+//! `home` and `brew` (view.rs), and a rename does not move a mount, so the
+//! engine need not start again. Nothing here is read, listed or followed by the
+//! service once it is filled.
 
 use crate::record::{Person, Record, Res, by_fd, open_directory};
 use crate::{PERSON_NET, client, link};
+use std::ffi::CString;
 use std::fs::File;
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -23,7 +26,10 @@ use std::process::{Command, Stdio};
 pub const BREW: &str = "/home/linuxbrew";
 /// The main container's label where it was made with the two.
 pub const LABEL: &str = "rouge.kept";
-const MARK: &str = "home-kept";
+const KEPT: &str = "kept";
+const NEW: &str = "kept.new";
+/// The image has no `cp`. Lost, it costs one more try.
+const NOT_KEPT: &str = "not-kept";
 /// The folders, with their modes: Homebrew's can be passed through by others.
 pub const FOLDERS: [(&str, u32); 2] = [("home", 0o700), ("brew", 0o755)];
 /// The container that fills them.
@@ -54,102 +60,79 @@ pub fn cut(point: &str) {
 
 #[derive(PartialEq, Debug, Clone, Copy)]
 pub enum Kept {
-    /// They are the truth.
+    /// `kept` is the truth.
     Yes,
-    /// The image has no `cp`: everything stays in the container, for good.
+    /// The image has no `cp`: everything stays in the container.
     No,
     NotYet,
 }
 
-/// Only a mark that is not there is "not yet": what cannot be read is an error,
-/// as "not yet" lets the folders be thrown away.
-pub fn mark(person: &Person, id: &str) -> Res<Kept> {
-    let path = person.folder_of(id).join(MARK);
-    match std::fs::read_to_string(&path) {
-        Ok(said) if said == "yes" => Ok(Kept::Yes),
-        Ok(said) if said == "no" => Ok(Kept::No),
-        Ok(_) => Err(format!("{}: not a word of ours", path.display())),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Kept::NotYet),
-        Err(e) => Err(format!("{}: {e}", path.display())),
+/// Only what is not there is "not yet": what cannot be looked at, or is no
+/// folder, is an error, as "not yet" lets the container be copied over it.
+pub fn state(person: &Person, id: &str) -> Res<Kept> {
+    let folder = person.folder_of(id);
+    let found = |name: &str| {
+        let path = folder.join(name);
+        match std::fs::symlink_metadata(&path) {
+            Ok(found) => Ok(Some(found)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{}: {e}", path.display())),
+        }
+    };
+    match found(KEPT)? {
+        Some(kept) if kept.is_dir() => Ok(Kept::Yes),
+        Some(_) => Err(format!("{}: no folder", folder.join(KEPT).display())),
+        None if found(NOT_KEPT)?.is_some() => Ok(Kept::No),
+        None => Ok(Kept::NotYet),
     }
 }
 
-/// Written once the folders are on the disk, not only in memory: from here on
-/// the containers they were filled from are thrown away.
-fn write_mark(person: &Person, id: &str, said: &str) -> Res<()> {
-    let folder = person.folder_of(id);
-    let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
-    let held = File::open(&folder).map_err(failed)?;
-    // SAFETY: a descriptor that is open.
-    if unsafe { libc::syncfs(held.as_raw_fd()) } < 0 {
-        return Err(failed(std::io::Error::last_os_error()));
+/// A folder with exactly this mode, whatever the umask is, if it is not there.
+fn make(path: &Path, mode: u32) -> std::io::Result<()> {
+    match std::fs::DirBuilder::new().mode(mode).create(path) {
+        Ok(()) => std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e),
     }
-    let new = folder.join("home-kept.new");
-    let _ = std::fs::remove_file(&new);
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&new)
-        .and_then(|mut f| f.write_all(said.as_bytes()).and_then(|()| f.sync_all()))
-        .and_then(|()| std::fs::rename(&new, folder.join(MARK)))
-        .and_then(|()| held.sync_all())
-        .map_err(failed)?;
-    link::changed(person);
-    Ok(())
 }
 
 /// For the engine's view, made where they are not there and opened through no
-/// link: where to find what is written at `home` and `brew` there. With no mark
-/// what an earlier try left goes first. Runs in the person's user namespace.
+/// link: where to find what is written at `home` and `brew` there. Nothing is
+/// removed. Runs in the person's user namespace.
 pub fn sources(person: &Person, id: &str) -> Res<Vec<(PathBuf, OwnedFd)>> {
-    let kept = mark(person, id)?;
-    if kept == Kept::No {
-        return Ok(Vec::new());
-    }
+    let within = match state(person, id)? {
+        Kept::Yes => KEPT,
+        Kept::NotYet => NEW,
+        Kept::No => return Ok(Vec::new()),
+    };
     let folder = person.folder_of(id);
     let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
     let own = open_directory(&folder).map_err(failed)?;
+    make(&by_fd(&own).join(within), 0o700).map_err(failed)?;
     FOLDERS
         .iter()
         .map(|&(name, mode)| {
-            let mut source = name.to_owned();
-            if kept == Kept::NotYet {
-                source.push_str(".new");
-                for old in [name, &source] {
-                    remove_tree(&by_fd(&own).join(old)).map_err(failed)?;
-                }
-            }
-            let path = by_fd(&own).join(&source);
-            match std::fs::DirBuilder::new().mode(mode).create(&path) {
-                // The mode whatever the umask is.
-                Ok(()) => std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).map_err(failed)?,
-                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(failed(e)),
-            }
-            let opened = open_directory(&folder.join(&source)).map_err(failed)?;
+            make(&by_fd(&own).join(within).join(name), mode).map_err(failed)?;
+            let opened = open_directory(&folder.join(within).join(name)).map_err(failed)?;
             Ok((folder.join(name), opened))
         })
         .collect()
 }
 
-/// `rouge-env empty ID`, in the person's user namespace: empties the folders
-/// before they are filled in an engine that runs on. The folders stay, as the
-/// view has them. Never once they are marked.
+/// `rouge-env empty ID`, in the person's user namespace: empties what is in
+/// `kept.new`, before it is filled. Its folders stay, as the view has them.
 pub fn empty(person: &Person, id: &str) -> Res<()> {
-    if mark(person, id)? != Kept::NotYet {
-        return Err("the folders are kept: not emptied".into());
-    }
-    let folder = person.folder_of(id);
+    let folder = person.folder_of(id).join(NEW);
     let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
-    let own = open_directory(&folder).map_err(failed)?;
+    let new = match open_directory(&folder) {
+        Ok(new) => new,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(failed(e)),
+    };
     for (name, _) in FOLDERS {
-        for name in [name.to_owned(), format!("{name}.new")] {
-            match open_directory(&folder.join(&name)) {
-                Ok(_) => empty_folder(&by_fd(&own).join(&name)).map_err(failed)?,
-                Err(e) if e.kind() == ErrorKind::NotFound => {}
-                Err(e) => return Err(failed(e)),
-            }
+        match empty_folder(&by_fd(&new).join(name)) {
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            done => done.map_err(failed)?,
         }
     }
     Ok(())
@@ -160,13 +143,33 @@ fn empty_by_command(id: &str) -> Res<()> {
     let own = std::env::current_exe().map_err(|e| format!("our own path: {e}"))?;
     let emptied = Command::new(PERSON_NET).arg("podman").arg(own).args(["empty", id]).stdin(Stdio::null()).status();
     if !emptied.map_err(|e| format!("{PERSON_NET}: {e}"))?.success() {
-        return Err("the folders could not be emptied".into());
+        return Err("kept.new could not be emptied".into());
     }
     Ok(())
 }
 
-/// Fills the folders from `image` and marks them. `Err`: not done, and the
-/// folders are not the truth. With the environment's lock and a running engine.
+/// `kept.new` takes the name `kept`, on the disk and not only in memory: from
+/// here on the containers it was filled from are thrown away. Never over what
+/// is there.
+fn keep(folder: &Path) -> std::io::Result<()> {
+    let held = File::open(folder)?;
+    // SAFETY: a descriptor that is open.
+    if unsafe { libc::syncfs(held.as_raw_fd()) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let [new, kept] = [NEW, KEPT].map(|name| CString::new(folder.join(name).as_os_str().as_bytes()));
+    let (new, kept) = (new?, kept?);
+    // SAFETY: two texts that live through the call.
+    let renamed = unsafe { libc::renameat2(libc::AT_FDCWD, new.as_ptr(), libc::AT_FDCWD, kept.as_ptr(), libc::RENAME_NOREPLACE) };
+    if renamed < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    cut("renamed");
+    held.sync_all()
+}
+
+/// Fills `kept` from `image`. `Err`: not done, and the container is still the
+/// truth. With the environment's lock and a running engine.
 pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
     let id = &record.id;
     // One that a command which was killed left running would go on writing.
@@ -185,13 +188,15 @@ pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
     let copying = run.spawn().map_err(|e| format!("podman: {e}"))?;
     cut("copying");
     let done = copying.wait_with_output().map_err(|e| format!("podman: {e}"))?;
+    let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
     match done.status.code() {
         Some(0) => {}
         Some(127) => {
             for (name, _) in FOLDERS {
-                let _ = std::fs::remove_dir(folder.join(format!("{name}.new")));
+                let _ = std::fs::remove_dir(folder.join(NEW).join(name));
             }
-            return write_mark(person, id, "no");
+            let _ = std::fs::remove_dir(folder.join(NEW));
+            return std::fs::write(folder.join(NOT_KEPT), "").map_err(failed);
         }
         _ => {
             // A copy that did not fit is not left to take the room.
@@ -200,16 +205,9 @@ pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
         }
     }
     cut("copied");
-    for (name, _) in FOLDERS {
-        match std::fs::rename(folder.join(format!("{name}.new")), folder.join(name)) {
-            // Renamed already, by a try that did not come as far as the mark.
-            Err(e) if e.kind() == ErrorKind::NotFound => {}
-            done => done.map_err(|e| format!("{}: {e}", folder.display()))?,
-        }
-        cut("renamed");
-    }
-    cut("unmarked");
-    write_mark(person, id, "yes")
+    keep(&folder).map_err(failed)?;
+    link::changed(person);
+    Ok(())
 }
 
 /// Removes what is at `path`, whatever it is; nothing where nothing is. No
@@ -331,23 +329,39 @@ mod tests {
     }
 
     #[test]
-    fn a_mark_that_cannot_be_read_is_not_taken_for_none() {
+    fn what_is_kept_is_never_taken_for_not_yet_and_never_emptied() {
         let top = folder();
         let person = Person { uid: 0, home: top.clone(), runtime: top.clone() };
         let id = new_id().unwrap();
         let own = person.folder_of(&id);
         std::fs::create_dir_all(&own).unwrap();
-        assert_eq!(mark(&person, &id), Ok(Kept::NotYet));
-        std::fs::write(own.join(MARK), "yes").unwrap();
-        assert_eq!(mark(&person, &id), Ok(Kept::Yes));
-        assert!(empty(&person, &id).is_err());
-        for bad in ["", "ye"] {
-            std::fs::write(own.join(MARK), bad).unwrap();
-            assert!(mark(&person, &id).is_err() && sources(&person, &id).is_err(), "{bad:?}");
-        }
-        std::fs::remove_file(own.join(MARK)).unwrap();
-        std::fs::create_dir(own.join(MARK)).unwrap();
-        assert!(mark(&person, &id).is_err());
+        assert_eq!(state(&person, &id), Ok(Kept::NotYet));
+        // What an earlier try left stays where it is filled.
+        assert_eq!(sources(&person, &id).unwrap().len(), 2);
+        std::fs::write(own.join("kept.new/home/half"), "x").unwrap();
+        std::fs::write(own.join(NOT_KEPT), "").unwrap();
+        assert_eq!(state(&person, &id), Ok(Kept::No));
+        std::fs::remove_file(own.join(NOT_KEPT)).unwrap();
+        keep(&own).unwrap();
+        // Kept wins over the other word, and over a try that is there again.
+        std::fs::write(own.join(NOT_KEPT), "").unwrap();
+        std::fs::create_dir_all(own.join("kept.new/home")).unwrap();
+        assert_eq!(state(&person, &id), Ok(Kept::Yes));
+        assert!(keep(&own).is_err());
+        std::fs::write(own.join("kept.new/home/again"), "x").unwrap();
+        empty(&person, &id).unwrap();
+        assert!(own.join("kept.new/home").is_dir() && !own.join("kept.new/home/again").exists());
+        std::fs::remove_dir(own.join("kept/brew")).unwrap();
+        assert_eq!(sources(&person, &id).unwrap().len(), 2);
+        assert!(own.join("kept/home/half").is_file() && own.join("kept/brew").is_dir());
+        // No folder in its place: an error, and nothing goes.
+        std::fs::rename(own.join(KEPT), own.join("aside")).unwrap();
+        std::os::unix::fs::symlink(own.join("aside"), own.join(KEPT)).unwrap();
+        assert!(state(&person, &id).is_err() && sources(&person, &id).is_err());
+        std::fs::remove_file(own.join(KEPT)).unwrap();
+        std::fs::write(own.join(KEPT), "x").unwrap();
+        assert!(state(&person, &id).is_err() && sources(&person, &id).is_err());
+        assert!(own.join("aside/home/half").is_file());
         std::fs::remove_dir_all(top).unwrap();
     }
 }

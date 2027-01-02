@@ -13,7 +13,7 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE68; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE69; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
@@ -27,7 +27,7 @@ EE56 one that loses its network (T3010). EE57 and EE58 are `Watch` (T3127),
 EE59 an environment with no folder (T3152).
 EE60 to EE62 are the home and Homebrew kept outside the container and Remove,
 EE63 to EE65 the move of an environment from before, EE66 to EE68 Rebuild
-(T3153). EE65, EE68 and parts of EE67 need `rouge-env-cuts` in BUILT: `rouge-env`
+and EE69 a start with every small file but the record gone (T3153). EE65, EE68 and parts of EE67 need `rouge-env-cuts` in BUILT: `rouge-env`
 built with the feature `cuts`.
 `ONLY=EE57,EE58` in the environment runs these alone, after the setup.
 """
@@ -3830,10 +3830,8 @@ def of_env(env, *parts):
 
 
 def mark_of(env):
-    try:
-        return open(of_env(env, "home-kept")).read()
-    except OSError:
-        return None
+    """How its home is kept: "yes" in `kept`, "no" where the image cannot, else None."""
+    return "yes" if os.path.isdir(of_env(env, "kept")) else "no" if os.path.isfile(of_env(env, "not-kept")) else None
 
 
 def subordinate():
@@ -3847,13 +3845,13 @@ def ee60():
     engine_socket(env)
     seen = inside(env, "cat /root/.from-image /home/linuxbrew/from-image; readlink /root/link-of-image;"
                   " echo mine > /root/mine; echo brewed > /home/linuxbrew/brewed; cat /etc/passwd > /dev/null")
-    host = lambda *p: open(of_env(env, *p)).read() if os.path.isfile(of_env(env, *p)) else None
+    host = lambda *p: open(of_env(env, "kept", *p)).read() if os.path.isfile(of_env(env, "kept", *p)) else None
     checks = {
         "the image's files are there, its link a link": seen.splitlines()[-3:] == ["image", "image", "/etc"]
-        and os.path.islink(of_env(env, "home", "link-of-image")),
+        and os.path.islink(of_env(env, "kept", "home", "link-of-image")),
         "marked": mark_of(env) == "yes",
         "what is written is in the folders, the person's": host("home", "mine") == "mine\n" and host("brew", "brewed") == "brewed\n"
-        and os.stat(of_env(env, "home", "mine")).st_uid == UID,
+        and os.stat(of_env(env, "kept", "home", "mine")).st_uid == UID,
         "no folder of a copy is left": not [n for n in os.listdir(of_env(env)) if n.endswith(".new")],
         "no container of the copy is left": podman(env, "ps", "-a", "--format", "{{.Names}}")[1] == "main",
     }
@@ -3914,7 +3912,7 @@ def ee62():
     inside(env, "true")
     env_cmd("stop", env)
     first, group = subordinate()
-    home, brew = of_env(env, "home"), of_env(env, "brew")
+    home, brew = of_env(env, "kept", "home"), of_env(env, "kept", "brew")
     deep(home, 100_000, first, group)
     os.mkdir(f"{brew}/theirs")
     write(f"{brew}/theirs/file", "x")
@@ -3947,6 +3945,22 @@ def ee62():
         "and then deleted, a hundred thousand folders deep": bool(done),
         "no link was followed": os.path.isfile(f"{PRIVATE}/MARK-private"),
     }, {"out": out, "took": took, "swept": swept, "left": left, "journal": journal(env)})
+
+
+def ee69():
+    """No small file gives leave to delete the home."""
+    env = create("bare", WORK)
+    engine_socket(env)
+    inside(env, "echo mine > /root/mine; echo brewed > /home/linuxbrew/brewed")
+    env_cmd("stop", env)
+    gone_files = [n for n in os.listdir(of_env(env)) if n != "environment.json" and not os.path.isdir(of_env(env, n))]
+    for name in gone_files:
+        os.unlink(of_env(env, name))
+    said = inside(env, "cat /root/mine /home/linuxbrew/brewed")
+    check("EE69 a start keeps the home where every small file but the record is gone",
+          {"both are there": said.splitlines()[-2:] == ["mine", "brewed"]},
+          {"removed": gone_files, "said": said, "journal": journal(env)})
+    env_cmd("remove", env)
 
 
 CUTS = f"{ENV_PROG}-cuts"
@@ -3996,9 +4010,9 @@ def ee63():
     checks["a running one is not moved"] = mark_of(env) is None
     env_cmd("stop", env)
     checks["after a stop it is moved, with all that it held"] = moved(env) and mark_of(env) == "yes"
-    checks["its files are in the folders"] = os.path.isfile(of_env(env, "home", "mine")) \
-        and os.path.isfile(of_env(env, "brew", "brewed")) \
-        and os.stat(of_env(env, "home", "mine")).st_ino == os.stat(of_env(env, "home", "hard")).st_ino
+    checks["its files are in the folders"] = os.path.isfile(of_env(env, "kept", "home", "mine")) \
+        and os.path.isfile(of_env(env, "kept", "brew", "brewed")) \
+        and os.stat(of_env(env, "kept", "home", "mine")).st_ino == os.stat(of_env(env, "kept", "home", "hard")).st_ino
     checks["the kept image's name is gone, and one container is there"] = (
         podman(env, "image", "exists", "localhost/rouge-env-main")[0] == 1
         and podman(env, "ps", "-a", "--format", "{{.Names}}")[1] == "main")
@@ -4019,7 +4033,7 @@ def ee64():
            "cp /usr/bin/cp /usr/bin/cp.real; printf '#!/bin/sh\\necho half > /run/rouge-fill/home/half\\nexit 1\\n' > /usr/bin/cp")
     env_cmd("stop", env)
     checks = {"it starts as before": moved(env), "and is not marked": mark_of(env) is None,
-              "no half copy takes room": not os.listdir(of_env(env, "home.new"))}
+              "no half copy takes room": not os.listdir(of_env(env, "kept.new", "home"))}
     podman(env, "exec", "main", "sh", "-c", "echo later > /root/mine; rm /root/theirs; cat /usr/bin/cp.real > /usr/bin/cp")
     env_cmd("stop", env)
     said = inside(env, "cat /root/mine; ls /root")
@@ -4052,7 +4066,7 @@ def ee65():
         print("SKIP EE65: no rouge-env-cuts", flush=True)
         return
     checks, said = {}, {}
-    for point in ("committed", "copying", "copied", "renamed", "unmarked", "marked", "removed", "created"):
+    for point in ("committed", "copying", "copied", "renamed", "marked", "removed", "created"):
         env = old_environment(f"cut-{point}")
         rc, out = cut_run(env, point)
         checks[f"{point}: it was ended there"] = rc == 86
@@ -4373,6 +4387,7 @@ def main():
         guard("EE66", ee66)
         guard("EE67", ee67)
         guard("EE68", ee68)
+        guard("EE69", ee69)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))
