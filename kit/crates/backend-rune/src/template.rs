@@ -222,6 +222,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, sides: f32, inh: &Inherit
     // A list lands added and removed rows at their full height at once (D62, D70): the renderer's
     // growth spring would ease them in, and collapse a removed row over several frames.
     let growth = rune::GrowthSpec { spring: rune::Spring::NONE, ..Default::default() };
+    // A list that follows its end keeps it in view.
+    let follow = tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
     let build_row = move |h: &Host, i| {
         crate::rows::built(id, i, false);
         let given = h.tree().row(id, i);
