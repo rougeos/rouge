@@ -11,7 +11,7 @@ p = boot(d)
 WHICH = globals().get("WHICH", "trash")
 DUMP = ("cd ~/files && find Documents Downloads -type f -exec sha256sum {} + | cut -c1-12,65- | LC_ALL=C sort -k2; echo -- dirs; "
         "find Documents Downloads -mindepth 1 -type d | sort; echo -- trash; "
-        "for t in $(find ~ -maxdepth 6 -type d -name Trash 2>/dev/null); do echo \"[$t]\"; (cd $t && find . -mindepth 1 | LC_ALL=C sort | head -60); done")
+        "cd ~/trash && find . -mindepth 1 | LC_ALL=C sort | head -60; find files -type f -exec sha256sum {} + | cut -c1-12,65-")
 
 
 def disk(tag):
@@ -171,7 +171,7 @@ def trash():
     got = disk("after Put Back of pile")
     verdict("T2885 Put Back of a folder by key: whole again in Documents", "Documents/pile/deep/b.txt" in got.split("-- dirs")[0] and "pile" not in trashed(got))
     place("Trash")
-    row("report", button="right")
+    row("report.txt", button="right")
     menu("Put Back", "ctx-putback")
     time.sleep(2)
     got = disk("after Put Back of report")
@@ -236,7 +236,7 @@ def trash():
     got = disk("after Delete Immediately of pile")
     verdict("T2885 Delete Immediately of a folder: gone from disk, the rest stays",
             "pile" not in trashed(got) and "list.txt" in trashed(got) and kept(got) == kept(before))
-    row("list")
+    row("list.txt")
     d.key("ctrl+alt+backspace")
     time.sleep(3)
     p.shot("delete-file-question")
@@ -256,7 +256,7 @@ def trash():
     time.sleep(3)
     place("Trash")
     before = disk("before Empty Trash")
-    row_any = find(p, FILES, lambda n: str(n[2]) == "keep" and n[3][0] > 185)
+    row_any = find(p, FILES, lambda n: str(n[2]) == "keep.txt" and n[3][0] > 185)
     if row_any:
         d.click(*at(p, FILES, row_any))
     d.key("ctrl+shift+backspace")
