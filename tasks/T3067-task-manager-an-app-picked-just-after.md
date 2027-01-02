@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:31Z
+updated: 2027-01-02T03:49Z
 parent: T506
 ---
 
@@ -36,3 +36,5 @@ The selection is held against the processes that the row had when it was pressed
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
 - 2027-01-01T19:31Z Seen once more on the M1 Air with image 42, which does not have the repair yet: the first app picked after Task Manager's start is dropped. It is in desktop 93, so image 43 must show it right
+- 2027-01-01T23:56Z Image 43, x86_64 VM: right, 15 of 15. An app picked 1.9 to 2.6 s after its start stays picked and Force Quit asks (gh-53212182709). The M1 Air item is not seen.
+- 2027-01-02T03:49Z On the build of 53219419430, x86_64 VM (gh-53242212504): what is picked just after a start stays picked and can be force quit, 10 of 10 (5 new Notes, 5 new Task Manager). In one of the five the rows re-sorted under the pointer before the press, which then picked Files; that pick stayed.

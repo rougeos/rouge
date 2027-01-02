@@ -1,11 +1,11 @@
 ---
 id: T3089
 title: Setup: Return in a search never goes on with the choice from before
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T02:54Z
+updated: 2027-01-02T04:04Z
 parent: T497
 ---
 
@@ -40,3 +40,8 @@ It is settled before the approved screens replace the stand-in in the image (T29
 - 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
 - 2027-01-02T02:37Z On the build of 53219419430, x86_64 VM: with nothing picked, Return does not go on, 2 of 2 each with no city found and with many; with one city found the first Return picks it and stays (gh-53235537955).
 - 2027-01-02T02:54Z On the build of 53219419430, x86_64 VM (gh-53236839597): with one city found, the first Return picks it; a second and third Return from the search field do not press the highlighted Continue, 2 of 2.
+- 2027-01-02T04:04Z done
+
+## Result
+
+With nothing picked, Return in Setup’s searches goes nowhere. Seen on the build of image 45, which is on main (x86_64 virtual machine): gh-53235537955. A second Return after the one city found is picked is T3187, for desktop 98.

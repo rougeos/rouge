@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T03:38Z
+updated: 2027-01-02T03:59Z
 blocked: Waiting on IconGrid and Table drag-selection support in T3181
 ---
 
@@ -39,3 +39,9 @@ Ensure drag-selection works smoothly alongside existing Files behaviors: draggin
   - Files: useTrash.ts, useTrashRemoval.ts, trashTable.tsx, trashDialog.tsx, removalDialog.tsx, filesBrowser.tsx, files.canvas.tsx, locales, test/trashView.test.mjs, test/check.py.
   - Half-done: Put Back goes on past an item that cannot go back and stops only with no Trash or no answer; taken names are asked after the rest, one at a time; the ones not put back are named and stay selected. Delete of several names what is left. Empty Trash's words stay.
 - 2027-01-02T03:38Z Trash part built and pushed on kit/t3182-trash-several (541f274051, fa6afa99d5). Mac: types pass, Files unit tests 1092 pass, 176 skipped (Linux only); 17 tests fail without the change. files-home started hosted: arm64 gh-53243144969, x86_64 gh-53243150631.
+- 2027-01-02T03:58Z Trash part ready for review on kit/t3182-trash-several, head 2d4c96c2f8.
+  - files-home passed hosted at fa6afa99d5: arm64 gh-53243144969 and x86_64 gh-53243150631, each 396 PASS, 0 FAIL, 0 UNJUDGED, 17 of them the new Trash checks (head adds canvas entries only).
+  - On the Mac: types, unit tests 1092 pass and 176 skipped, plan_test and imports_test pass.
+  - Stills of the question and menu, light and dark, looked at.
+  - The dragging part of this task still waits on T3181.
+- 2027-01-02T03:59Z Coordinator's review taken: merging kit/apps-98, fixing the two faults in advance(), subtitle as folders, two window cases, spec lines, flake counts.
