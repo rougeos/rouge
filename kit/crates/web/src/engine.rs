@@ -37,8 +37,10 @@ use crate::line::{Arrived, End, Ledger, Line, NUMBER, PROFILES, Picture, Room, U
 #[cfg(target_os = "linux")]
 use crate::line::{Opened, Pixels};
 use crate::program::{Far, How, Program, way};
-use crate::serve::{MOMENTUM_ENDS, OPEN_PAGES};
+use crate::serve::{MOMENTUM_ENDS, OPEN_PAGES, PRESSES};
 
+/// The most key presses of one page that may still come back unused.
+const PRESSED: usize = 64;
 /// How long the engine may take to answer before its pages say so.
 pub const ANSWER: Duration = Duration::from_secs(5);
 /// How long in all to wait for the engine's thread, independently of any page load.
@@ -227,6 +229,8 @@ struct Run {
     has_greeted: bool,
     /// The engine said in its hello that it takes [`MOMENTUM_ENDS`].
     takes_momentum_ends: bool,
+    /// And [`PRESSES`].
+    takes_presses: bool,
     /// Since when an answer, or the first word, is awaited.
     asked: Option<Instant>,
     /// Something was said since then, so the answer is followed by the next question.
@@ -254,6 +258,9 @@ enum ForSurface {
     Say(Arc<dyn SurfaceHold>, ToApp),
     /// A page's pointer picture, all its parts in.
     Picture(Arc<dyn SurfaceHold>, u32, Arc<CursorPicture>, u64),
+    /// The page had no use for the press that the surface gave under this number.
+    Unused(Arc<dyn SurfaceHold>, u64),
+    Answering(Arc<dyn SurfaceHold>, bool),
     /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
     Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
 }
@@ -301,6 +308,10 @@ struct Slot {
     asked: Option<(u32, Option<bool>)>,
     /// It did not answer about a stroke in time: none is waited for until it has answered, or has a new document.
     is_late: bool,
+    /// The key presses that the page may still say it had no use for: the engine's number and the surface's, the
+    /// oldest first.
+    presses: VecDeque<(u32, u64)>,
+    pressed: u32,
     /// The largest it was while it had this page, in pixels: pictures of its older sizes are still on their way.
     largest: (u32, u32),
     has_focus: bool,
@@ -903,6 +914,28 @@ impl SurfaceClient for Client {
         });
     }
 
+    fn press(&self, number: u64, input: Input) {
+        let is_asked = self.shared.with(|s, _| {
+            let Some(slot) = s.views.get_mut(&self.id) else { return false };
+            let Some((run, page)) = s.run.as_ref().zip(slot.page) else { return false };
+            if !(run.takes_presses && run.has_greeted && !run.is_silent) {
+                return false;
+            }
+            slot.pressed = slot.pressed.wrapping_add(1);
+            let press = slot.pressed;
+            if slot.presses.len() == PRESSED {
+                slot.presses.pop_front();
+            }
+            slot.presses.push_back((press, number));
+            self.shared.say(s, ToEngine::Press { page, press, input: input.clone() });
+            true
+        });
+        // An engine of before takes the key all the same.
+        if !is_asked {
+            self.input(input);
+        }
+    }
+
     fn takes_edits(&self) -> bool {
         true
     }
@@ -1027,6 +1060,8 @@ impl Slot {
             strokes: 0,
             asked: None,
             is_late: false,
+            presses: VecDeque::new(),
+            pressed: 0,
             largest: UNSEEN.pixels(),
             has_focus: false,
             is_secret: false,
@@ -1076,6 +1111,7 @@ impl Slot {
     /// the web.
     fn leave(&mut self, after: &mut After) {
         (self.page, self.is_secret, self.is_late, self.asked) = (None, false, false, None);
+        self.presses.clear();
         self.forget_pointer();
         after.ended.extend(self.hold.take());
         (self.unheard, self.unheard_bytes) = (0, 0);
@@ -1097,6 +1133,7 @@ impl Run {
             number,
             line,
             ledger: Ledger::default(),
+            takes_presses: false,
             shown_by: HashMap::new(),
             offers: HashMap::new(),
             questions: HashMap::new(),
@@ -1550,6 +1587,14 @@ impl Shared {
         let (surface, message) = match for_surface {
             None => return Ok(()),
             Some(ForSurface::Say(surface, message)) => (surface, message),
+            Some(ForSurface::Unused(surface, press)) => {
+                surface.unused(press);
+                return Ok(());
+            }
+            Some(ForSurface::Answering(surface, is_answering)) => {
+                surface.answering(is_answering);
+                return Ok(());
+            }
             Some(ForSurface::Picture(surface, page, picture, newest)) => {
                 let _in_order = self.pointer.lock().unwrap_or_else(PoisonError::into_inner);
                 self.give_picture(number, page, &*surface, &picture, newest);
@@ -1652,6 +1697,7 @@ impl State {
         }
         if let ToApp::Hello { can, .. } = &message {
             run.takes_momentum_ends = can.iter().any(|c| c == MOMENTUM_ENDS);
+            run.takes_presses = can.iter().any(|c| c == PRESSES);
         }
         if matches!(&message, ToApp::Hello { can, .. } if can.iter().any(|c| c == OPEN_PAGES)) {
             eprintln!("kit: web pages are not shut in here: a development run asked for open pages (docs/web-view.md)");
@@ -1691,6 +1737,7 @@ impl State {
                     // Another document, not a page that only rewrote its address (which loads nothing).
                     if slot.state.address != was_at && (loading || was_loading) {
                         slot.forget_pointer();
+                        slot.presses.clear();
                         after.moved_on.extend(slot.hold.clone());
                     }
                     // A new document has not been late yet.
@@ -1765,6 +1812,16 @@ impl State {
                 self.given += 1;
                 run.downloads.insert(self.given, Download { number: download, finished: None });
                 Some(Event::Download { download: self.given, address, name })
+            }
+            ToApp::Unused { press, .. } => {
+                let Some(slot) = slot else { return Ok(None) };
+                // Only one that it was given, and once. What was pressed before it was used.
+                let Some(at) = slot.presses.iter().position(|(n, _)| *n == press) else { return Ok(None) };
+                let number = slot.presses.drain(..=at).next_back().map(|(_, number)| number);
+                return Ok(slot.hold.clone().zip(number).map(|(surface, number)| ForSurface::Unused(surface, number)));
+            }
+            ToApp::Answering { answering, .. } => {
+                return Ok(slot.and_then(|slot| slot.hold.clone()).map(|surface| ForSurface::Answering(surface, answering)));
             }
             ToApp::Stroke { stroke, free, .. } => {
                 // Once, and only while it is waited for.

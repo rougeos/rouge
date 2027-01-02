@@ -891,14 +891,14 @@ impl Props {
     }
 }
 
-/// Whether a press runs Quit in a window whose published commands are `doc` (docs/commands.md, "Keys and
-/// focus"): the document's `quit` lists the strokes that would, and is there only while Quit can run. An
-/// element that otherwise takes every key (a web page's surface) leaves such a press to the window. The
-/// arguments are the `key` event's.
-pub fn runs_quit(doc: &serde_json::Value, key: &str, cmd: bool, ctrl: bool, alt: bool, shift: bool) -> bool {
+/// Whether a press is one of the strokes that `list` names in the published commands `doc` of a window
+/// (docs/commands.md, "Keys and focus"). An element that takes every key (a web page's surface) leaves the
+/// `kept` ones to the window, and the `silent` ones while its page does not answer; each lists only what can
+/// run. The other arguments are the `key` event's.
+pub fn is_listed_stroke(doc: &serde_json::Value, list: &str, key: &str, cmd: bool, ctrl: bool, alt: bool, shift: bool) -> bool {
     let is_mac = doc["platform"] == "mac";
     let typed = if key.chars().count() == 1 { key.to_lowercase() } else { key.to_string() };
-    doc["quit"].as_array().into_iter().flatten().any(|stroke| {
+    doc[list].as_array().into_iter().flatten().any(|stroke| {
         let has = |m: &str| stroke["modifiers"].as_array().is_some_and(|all| all.iter().any(|x| x == m));
         // As `matches` in @rouge-kit/commands (stroke.ts).
         let is_held = if is_mac {
@@ -936,26 +936,26 @@ pub fn claims_key(keys: &[String], key: &str, cmd: bool, ctrl: bool, typed: bool
 }
 
 #[cfg(test)]
-mod quit_tests {
-    use super::runs_quit;
+mod listed_stroke_tests {
+    use super::is_listed_stroke;
     use serde_json::json;
 
     #[test]
-    fn the_published_strokes_of_quit_are_matched_as_the_commands_match_them() {
-        let other = json!({"platform": "other", "quit": [{"keys": ["q"], "modifiers": ["mod"]}]});
-        assert!(runs_quit(&other, "q", true, true, false, false));
-        assert!(runs_quit(&other, "Q", true, false, false, false));
-        assert!(!runs_quit(&other, "q", false, false, false, false), "a letter typed");
-        assert!(!runs_quit(&other, "q", true, true, false, true), "with Shift it is another chord");
-        assert!(!runs_quit(&other, "q", true, true, true, false), "with Alt it is another chord");
-        assert!(!runs_quit(&other, "w", true, true, false, false), "another key");
-        let mac = json!({"platform": "mac", "quit": [{"keys": ["q"], "modifiers": ["mod"]}]});
-        assert!(runs_quit(&mac, "q", true, false, false, false));
-        assert!(!runs_quit(&mac, "q", false, true, false, false), "Control is the page's there");
-        let shifted = json!({"platform": "other", "quit": [{"keys": ["/", "?"], "modifiers": ["shift", "mod"]}]});
-        assert!(runs_quit(&shifted, "?", true, true, false, true));
-        assert!(!runs_quit(&shifted, "?", true, true, false, false));
-        assert!(!runs_quit(&json!({"platform": "other"}), "q", true, true, false, false), "no Quit that can run");
-        assert!(!runs_quit(&serde_json::Value::Null, "q", true, true, false, false), "no commands at all");
+    fn the_published_strokes_are_matched_as_the_commands_match_them() {
+        let other = json!({"platform": "other", "kept": [{"keys": ["q"], "modifiers": ["mod"]}]});
+        assert!(is_listed_stroke(&other, "kept", "q", true, true, false, false));
+        assert!(is_listed_stroke(&other, "kept", "Q", true, false, false, false));
+        assert!(!is_listed_stroke(&other, "kept", "q", false, false, false, false), "a letter typed");
+        assert!(!is_listed_stroke(&other, "kept", "q", true, true, false, true), "with Shift it is another chord");
+        assert!(!is_listed_stroke(&other, "kept", "q", true, true, true, false), "with Alt it is another chord");
+        assert!(!is_listed_stroke(&other, "kept", "w", true, true, false, false), "another key");
+        let mac = json!({"platform": "mac", "kept": [{"keys": ["q"], "modifiers": ["mod"]}]});
+        assert!(is_listed_stroke(&mac, "kept", "q", true, false, false, false));
+        assert!(!is_listed_stroke(&mac, "kept", "q", false, true, false, false), "Control is the page's there");
+        let shifted = json!({"platform": "other", "kept": [{"keys": ["/", "?"], "modifiers": ["shift", "mod"]}]});
+        assert!(is_listed_stroke(&shifted, "kept", "?", true, true, false, true));
+        assert!(!is_listed_stroke(&shifted, "kept", "?", true, true, false, false));
+        assert!(!is_listed_stroke(&json!({"platform": "other"}), "kept", "q", true, true, false, false), "no Quit that can run");
+        assert!(!is_listed_stroke(&serde_json::Value::Null, "kept", "q", true, true, false, false), "no commands at all");
     }
 }

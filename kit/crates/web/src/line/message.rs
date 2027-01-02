@@ -167,6 +167,9 @@ pub enum ToEngine {
     /// The first movement of a sideways stroke: given to the page as an [`Input`], and answered with
     /// [`ToApp::Stroke`] once it is known whether anything there can use the stroke, or not at all.
     Stroke { page: u32, stroke: u32, input: Input },
+    /// A key's press: given to the page as an [`Input`], and answered with [`ToApp::Unused`] if the page had no use
+    /// for it. Sent only to an engine that said [`crate::serve::PRESSES`] in its hello.
+    Press { page: u32, press: u32, input: Input },
     #[serde(other, skip_serializing)]
     Unknown,
 }
@@ -282,6 +285,11 @@ pub enum ToApp {
     /// The answer to [`ToEngine::Stroke`]. `free`: nothing in the page can use the stroke, and it does not handle
     /// the wheel itself. One that is late, or that nobody waits for, is left alone.
     Stroke { page: u32, stroke: u32, free: bool },
+    /// Of [`ToEngine::Press`]: nothing in the page used the key. One that it used is not answered.
+    Unused { page: u32, press: u32 },
+    /// The page's own process has not answered a key press for [`PAGE_ANSWER`](crate::press::PAGE_ANSWER), or
+    /// answers again.
+    Answering { page: u32, answering: bool },
     /// The last word of a page, once, whoever closed it.
     Closed { page: u32 },
     #[serde(other, skip_serializing)]
@@ -298,6 +306,7 @@ impl ToApp {
             ToApp::Copied { page, .. } => Some(*page),
             ToApp::Visit { page, .. } | ToApp::Download { page, .. } | ToApp::Closed { page } => Some(*page),
             ToApp::Offered { opener, .. } => Some(*opener),
+            ToApp::Unused { page, .. } | ToApp::Answering { page, .. } => Some(*page),
             ToApp::Stroke { page, .. } => Some(*page),
             ToApp::Picture(p) => Some(p.page),
             ToApp::Hello { .. } | ToApp::Here { .. } | ToApp::Downloaded { .. } | ToApp::Unknown => None,
@@ -569,7 +578,7 @@ impl Message for ToEngine {
             ToEngine::NewPage { address, size: s, .. } => text(address, ADDRESS).and(size(s)),
             ToEngine::Adopt { size: s, .. } | ToEngine::Resize { size: s, .. } => size(s),
             ToEngine::Go { address: t, .. } | ToEngine::Script { script: t, .. } => text(t, ADDRESS),
-            ToEngine::Input { input: i, .. } | ToEngine::Stroke { input: i, .. } => input(i),
+            ToEngine::Input { input: i, .. } | ToEngine::Stroke { input: i, .. } | ToEngine::Press { input: i, .. } => input(i),
             ToEngine::Save { path, .. } => text(path, ADDRESS),
             ToEngine::Cancel { .. } | ToEngine::Watch { .. } => Ok(()),
             ToEngine::Close { .. } | ToEngine::Do { .. } | ToEngine::Edit { .. } | ToEngine::PictureDone { .. } | ToEngine::Show { .. } => Ok(()),
@@ -637,6 +646,7 @@ impl Message for ToApp {
             ToApp::Copied { text: t, .. } => text(t, TYPED),
             ToApp::Question { asks: Asks::Unknown, .. } | ToApp::Here { .. } | ToApp::Cursor { .. } => Ok(()),
             ToApp::FocusLeaves { .. } | ToApp::Stroke { .. } | ToApp::Closed { .. } | ToApp::Unknown => Ok(()),
+            ToApp::Unused { .. } | ToApp::Answering { .. } => Ok(()),
         }
     }
 
@@ -657,6 +667,7 @@ impl Message for ToApp {
             (ToApp::CursorPicture { page: a, from: 0, .. }, ToApp::Cursor { page: b, .. } | ToApp::CursorPicture { page: b, .. }) => a == b,
             (ToApp::Caret { page: a, .. }, ToApp::Caret { page: b, .. }) => a == b,
             (ToApp::FocusLeaves { page: a, .. }, ToApp::FocusLeaves { page: b, .. }) => a == b,
+            (ToApp::Answering { page: a, .. }, ToApp::Answering { page: b, .. }) => a == b,
             _ => false,
         }
     }

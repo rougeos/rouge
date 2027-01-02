@@ -1,6 +1,5 @@
-// Cosmos's keys and menus (T3165). A page that has the keyboard takes every key but Quit's
-// (kit/docs/web-view.md), so the others reach the window only from the rest of it; the menus work
-// from anywhere.
+// Cosmos's keys and menus (T3165). While a page has the keyboard, Close Window, Quit and the address
+// are the window's, and the page takes the others first (kit/docs/web-view.md).
 import {
   Back, CloseWindow, command, defineShortcuts, Forward, item, Quit, Reload, role, SHARED_SHORTCUTS,
   STANDARD_SHORTCUTS, type MenuBarMenu,

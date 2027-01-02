@@ -34,17 +34,18 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::time::Instant;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, Weak};
 
 use kit_core::NodeId;
-use kit_core::protocol::Kind;
+use kit_core::protocol::{Event, Kind};
 use kit_core::surface::{self as ks, Alpha, Caret, CursorPicture, Form, Frame, FrameHandle, Input, Layer, Lent, Part, SurfaceClient, SurfaceHold, SurfaceHost, SurfaceSize};
 use rune::native_surface::{ByteFrame, ColorInfo, Format, Matrix, Orient};
 use rune::{Align, CursorImage, El, Ime, ImePurpose, NativeSurface, SampleAspect, SurfaceFit, Tx, VideoFrame, el};
 
-use crate::HANDLE;
+use crate::{HANDLE, emit};
 use crate::view::Host;
 
 /// Whose the stroke of the fingers over a surface is.
@@ -106,7 +107,12 @@ struct State {
     rect: Option<[f32; 4]>,
     caret: Option<Caret>,
     has_keyboard: bool,
-    /// The press of Quit that was left to the window, while the key is held: the producer hears nothing of it.
+    /// The presses that the producer may yet say it had no use for, the oldest first.
+    pressed: VecDeque<Press>,
+    presses: u64,
+    /// The producer's page does not answer.
+    is_silent: bool,
+    /// The press that was left to the window, while the key is held: the producer hears nothing of it.
     withheld: Option<Pressed>,
     /// The modifier keys that the producer was told are down, by the kernel's numbers (Linux).
     modifiers: Vec<u32>,
@@ -474,6 +480,11 @@ impl RuneSurface {
     }
 
     pub(crate) fn send(&self, input: Input) {
+        self.give(input, None);
+    }
+
+    /// As [`Self::send`]; `press`: a key's press that may come back unused, by this number.
+    fn give(&self, input: Input, press: Option<u64>) {
         let is_text = matches!(input, Input::Compose { .. } | Input::Commit { .. });
         let (client, has_given_up) = {
             let mut st = self.state.lock().unwrap();
@@ -486,7 +497,82 @@ impl RuneSurface {
         if has_given_up && !is_text {
             c.input(NOTHING);
         }
-        c.input(input)
+        match press {
+            Some(number) => c.press(number, input),
+            None => c.input(input),
+        }
+    }
+
+    /// Keeps a press that the producer is about to be given, and says its number. `None`: one that never comes
+    /// back to the window.
+    fn keeps(&self, name: String, mods: rune::Mods, repeat: bool) -> Option<u64> {
+        // Tab walks the page's own stops, and the menu key asks for the page's menu.
+        if name == "Tab" || name == "ContextMenu" {
+            return None;
+        }
+        let mut st = self.state.lock().unwrap();
+        // Where the page has a field, what types and what edits is the field's.
+        if st.caret.is_some() && is_of_a_field(&name, mods) {
+            return None;
+        }
+        st.presses += 1;
+        let number = st.presses;
+        if st.pressed.len() == PRESSED {
+            st.pressed.pop_front();
+        }
+        let document = self.document.load(Ordering::Relaxed);
+        st.pressed.push_back(Press { number, name, mods, repeat, at: Instant::now(), document });
+        Some(number)
+    }
+
+    /// The producer had no use for this press: the window's commands get it, unless it is late or the keyboard
+    /// or the page has changed since.
+    fn unused(self: &Arc<Self>, number: u64) {
+        let press = {
+            let mut st = self.state.lock().unwrap();
+            let Some(at) = st.pressed.iter().position(|p| p.number == number) else { return };
+            st.pressed.drain(..=at).next_back().filter(|p| !st.is_silent && p.at.elapsed() < ks::PAGE_ANSWER)
+        };
+        if let Some(press) = press {
+            self.give_the_window(vec![press], false);
+        }
+    }
+
+    /// A page that does not answer leaves Reload, Stop, Back and Forward to the app, also those just pressed.
+    /// What it says later of any press changes nothing.
+    fn answering(self: &Arc<Self>, is_answering: bool) {
+        let waiting = {
+            let mut st = self.state.lock().unwrap();
+            st.is_silent = !is_answering;
+            if is_answering {
+                return;
+            }
+            std::mem::take(&mut st.pressed)
+        };
+        let waiting: Vec<_> = waiting.into_iter().filter(|p| p.at.elapsed() < 2 * ks::PAGE_ANSWER).collect();
+        if !waiting.is_empty() {
+            self.give_the_window(waiting, true);
+        }
+    }
+
+    /// Tells the window of these presses as of keys that no element used. `silent_only`: of those that a page
+    /// which does not answer leaves to the app.
+    fn give_the_window(self: &Arc<Self>, presses: Vec<Press>, silent_only: bool) {
+        let surface = self.clone();
+        self.update(move |h: &mut Host, tx: &mut Tx| {
+            for p in presses {
+                let is_for_it = {
+                    let st = surface.state.lock().unwrap();
+                    st.has_keyboard && p.document == surface.document.load(Ordering::Relaxed)
+                };
+                if is_for_it && (!silent_only || is_listed(h, "silent", &p.name, p.mods)) {
+                    let early = crate::signals::early(h, tx, 0);
+                    emit(Event::Key { key: p.name, shift: p.mods.shift, cmd: p.mods.cmd, alt: p.mods.alt, ctrl: p.mods.ctrl, repeat: p.repeat, root: h.node(), early, popup: None });
+                }
+            }
+            tx.live_only();
+            false
+        });
     }
 
     /// The composition is empty. The platform says the same just before it gives the text that is written, and a
@@ -513,6 +599,7 @@ impl RuneSurface {
         });
         if !on {
             self.lift_modifiers();
+            self.state.lock().unwrap().pressed.clear();
         }
         let takes_text = {
             let mut st = self.state.lock().unwrap();
@@ -626,6 +713,8 @@ impl RuneSurface {
         let before = {
             let mut st = self.state.lock().unwrap();
             (st.popup, st.cursor, st.caret, st.is_composing, st.has_given_up) = Default::default();
+            st.is_silent = false;
+            st.pressed.clear();
             (st.pointing, st.is_inside) = Default::default();
             st.is_picture_only = is_picture_only.unwrap_or(st.is_picture_only);
             std::mem::replace(&mut st.client, client)
@@ -790,6 +879,18 @@ impl SurfaceHold for Hold {
 
     fn moved_on(&self) {
         self.has(|s| s.document.fetch_add(1, Ordering::Relaxed));
+    }
+
+    fn unused(&self, press: u64) {
+        if self.has(|_| ()).is_some() {
+            self.surface.unused(press);
+        }
+    }
+
+    fn answering(&self, is_answering: bool) {
+        if self.has(|_| ()).is_some() {
+            self.surface.answering(is_answering);
+        }
     }
 
     fn copy(&self, text: String, then: Box<dyn FnOnce(bool) + Send>) {
@@ -1471,11 +1572,38 @@ impl Pressed {
     }
 }
 
-/// Whether this press runs Quit in the window: a press that a producer's page does not get, as Copy is not.
-fn is_quit(h: &Host, k: &rune::KeyEvent) -> bool {
-    let Some(name) = crate::keys::key_name(k) else { return false };
+/// The most presses that may still come back.
+const PRESSED: usize = 64;
+
+/// A key's press that its producer may yet say it had no use for.
+struct Press {
+    number: u64,
+    /// As the `key` event names it.
+    name: String,
+    mods: rune::Mods,
+    repeat: bool,
+    at: Instant,
+    /// The one that the surface showed then.
+    document: u64,
+}
+
+/// Whether the window's published commands name this press in `list` (docs/commands.md, "Keys and focus").
+fn is_listed(h: &Host, list: &str, name: &str, mods: rune::Mods) -> bool {
     let commands = h.tree().commands_kept(h.root);
-    commands.is_some_and(|doc| kit_core::props::runs_quit(&doc, &name, k.mods.cmd, k.mods.ctrl, k.mods.alt, k.mods.shift))
+    commands.is_some_and(|doc| kit_core::props::is_listed_stroke(&doc, list, name, mods.cmd, mods.ctrl, mods.alt, mods.shift))
+}
+
+/// Whether a key in a page's field is the field's whatever it says of it: typing and moving, and the editing
+/// chords. One of these that does nothing there (an Undo with nothing to undo) is not the app's.
+fn is_of_a_field(name: &str, mods: rune::Mods) -> bool {
+    if !(mods.cmd || mods.ctrl || mods.alt) {
+        return true;
+    }
+    if !(mods.cmd || mods.ctrl) {
+        return false;
+    }
+    matches!(name, "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End" | "Backspace" | "Delete")
+        || matches!(name.to_lowercase().as_str(), "a" | "c" | "v" | "x" | "y" | "z")
 }
 
 /// The Copy, Cut or Paste that a key is, as the renderer's own fields take it. `None`: any other.
@@ -1683,9 +1811,10 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
             tx.live_only();
             return true;
         }
-        // Quit is the window's, though the page has the keyboard (docs/web-view.md): the key goes on to the
-        // window's commands, once, and the page hears nothing of it until it is let go. A key that the page has
-        // already, and that only now makes the chord as it repeats, stays the page's.
+        // Some keys are the window's though the page has the keyboard (docs/web-view.md): such a key goes on to
+        // the window's commands, once, and the page hears nothing of it until it is let go. A key that the page
+        // has already, and that only now makes the chord as it repeats, stays the page's.
+        let name = crate::keys::key_name(k);
         let code = tx.physical_key();
         {
             let is_withheld = s6.state.lock().unwrap().withheld.as_ref().is_some_and(|w| w.is(code, &key));
@@ -1694,15 +1823,19 @@ pub fn element(id: NodeId, node_key: &str, source: &str, [top, right, bottom, le
                 return true;
             }
             if !tx.key_repeat() {
-                let is_quit = is_quit(h, k);
-                s6.state.lock().unwrap().withheld = is_quit.then(|| Pressed { code, key: key.clone() });
-                if is_quit {
+                let is_silent = s6.state.lock().unwrap().is_silent;
+                let is_windows = name.as_ref().is_some_and(|n| is_listed(h, "kept", n, k.mods) || is_silent && is_listed(h, "silent", n, k.mods));
+                s6.state.lock().unwrap().withheld = is_windows.then(|| Pressed { code, key: key.clone() });
+                if is_windows {
                     return false;
                 }
             }
         }
         // Tab and Shift-Tab go to the page too; it hands focus back when it runs out of stops.
-        s6.send(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: scancode(code), text });
+        // Every other key is the page's first, and comes back if nothing there uses it. One of the window's that
+        // only now makes its chord, as it repeats, stays the page's.
+        let press = name.filter(|name| !(tx.key_repeat() && is_listed(h, "kept", name, k.mods))).and_then(|name| s6.keeps(name, k.mods, tx.key_repeat()));
+        s6.give(Input::Key { key, down: true, repeat: tx.key_repeat(), mods: mods(k.mods), native: scancode(code), text }, press);
         tx.live_only();
         true
     });

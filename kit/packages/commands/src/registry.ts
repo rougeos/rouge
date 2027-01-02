@@ -41,7 +41,7 @@ import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } fro
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import { inOrder, itemAt, itemNamer, ROLE_COMMANDS, submenu, type MenuBarMenu, type MenuItem, type PublishedMenuItem, type ResolvedMenuItem } from "./menu.ts";
 import { defineShortcuts, type Keymap } from "./shortcuts.ts";
-import { Back, CloseWindow, Copy, Cut, Forward, Hide, Minimize, Paste, Quit, Redo, SelectAll, Settings, STANDARD_SHORTCUTS, Undo, Zoom } from "./standard.ts";
+import { Back, CloseWindow, Copy, Cut, Forward, Hide, Minimize, Paste, Quit, Redo, Reload, SelectAll, Settings, STANDARD_SHORTCUTS, Undo, Zoom } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform, type Modifier } from "./notation.ts";
 import { matches, keysOf } from "./stroke.ts";
 
@@ -130,6 +130,10 @@ const SETTINGS_KEYMAP = defineShortcuts([Settings], { "app.settings": STANDARD_S
 /** What is the app's or the window manager's and not what the window shows: a modal scope leaves these. */
 const PASSES_MODAL: ReadonlySet<string> = new Set([Quit.id, Hide.id, Minimize.id, Zoom.id]);
 
+// What a person asks of a page that has stopped answering (docs/web-view.md, "Keys over a page"). Stop
+// has no shared command: an app's own is known by its id.
+const SILENT_PAGE: readonly string[] = [Reload.id, "view.stop", Back.id, Forward.id];
+
 /** How many recent errors the registry keeps for the inspect interface. */
 const KEPT_ERRORS = 20;
 
@@ -208,6 +212,7 @@ export class CommandRegistry {
   private modalCount = 0;
   private actions: WindowActions | undefined;
   private field: FocusedField | undefined;
+  private keptFromPages: readonly string[] = [];
   /** Bumped on every change, for subscribers that compare snapshots (useSyncExternalStore). */
   version = 0;
   /** The menu bar's menus and everything in them, each before what is in it. The first has the
@@ -274,6 +279,17 @@ export class CommandRegistry {
       return;
     }
     this.actions = actions;
+    this.changed();
+  }
+
+  /** The commands that a web page never takes, beside Close Window and Quit (CommandWindow). */
+  setKeptFromPages(commands: readonly Command[]) {
+    const ids = commands.map((c) => c.id);
+    if (ids.join() === this.keptFromPages.join()) {
+      return;
+    }
+    commands.forEach((c) => this.known(c));
+    this.keptFromPages = ids;
     this.changed();
   }
 
@@ -812,14 +828,15 @@ export class CommandRegistry {
     }
   }
 
-  /** The strokes that run Quit here and now: the table's where Quit can run, and else Command-Q where it
-   *  is left to Quit all the same. */
-  private quitStrokes(): PublishedStroke[] {
-    const named = this.keymap.commands.has(Quit.id) ? this.resolveOutside(Quit.id) : undefined;
-    const handled = this.handlers.get(Quit.id)?.size;
-    const strokes = named?.handler ? this.keymap.strokes(Quit.id, this.platform)
-      : !handled && this.takesQuitKey() ? QUIT_KEYMAP.strokes(Quit.id, this.platform) : [];
-    return strokes.filter((s) => s.on !== "up").map((s) => ({ keys: keysOf(s), modifiers: s.modifiers }));
+  /** The strokes that run one of these commands here and now: none for one that the app's table does
+   *  not name or that cannot run. For Quit, Command-Q too where it is left to Quit all the same. */
+  private strokesThatRun(ids: readonly string[]): PublishedStroke[] {
+    return ids.flatMap((id) => {
+      const named = this.keymap.commands.has(id) && this.resolveOutside(id).handler;
+      const strokes = named ? this.keymap.strokes(id, this.platform)
+        : id === Quit.id && !this.handlers.get(id)?.size && this.takesQuitKey() ? QUIT_KEYMAP.strokes(id, this.platform) : [];
+      return strokes.filter((s) => s.on !== "up").map((s) => ({ keys: keysOf(s), modifiers: s.modifiers }));
+    });
   }
 
   /** What the window publishes to the core, and the inspect interface reports, its titles
@@ -842,10 +859,12 @@ export class CommandRegistry {
     });
     let number = this.firstNumber;
     const next = () => number++;
-    const quit = this.quitStrokes();
+    const kept = this.strokesThatRun([Quit.id, CloseWindow.id, ...this.keptFromPages]);
+    const silent = this.strokesThatRun(SILENT_PAGE);
     return {
       platform: this.platform,
-      ...(quit.length ? { quit } : undefined),
+      ...(kept.length ? { kept } : undefined),
+      ...(silent.length ? { silent } : undefined),
       focus: this.focusPath(),
       commands,
       menus: this.resolveMenuBar().map((m) => ({ number: next(), title: String(m.title), items: written(m.items, next) })),
@@ -863,9 +882,12 @@ export interface PublishedStroke {
 /** The publication: the commands, their state and shortcuts, the menus and recent errors. */
 export interface CommandsDocument {
   readonly platform: Platform;
-  /** The strokes that run Quit now, absent while none would: an element that takes every key (a web
-   *  page) leaves these to the window. */
-  readonly quit?: readonly PublishedStroke[];
+  /** The strokes that an element that takes every key (a web page) leaves to the window: those of
+   *  Close Window, Quit and the commands that the window keeps from pages. Absent while none would run. */
+  readonly kept?: readonly PublishedStroke[];
+  /** The strokes that it leaves to the window too while its page does not answer: Reload, Stop,
+   *  Back and Forward. */
+  readonly silent?: readonly PublishedStroke[];
   /** The current focus scopes from the window down, by name: the panel keys and the menu bar
    *  reach (empty before the focus has entered one). */
   readonly focus: readonly string[];

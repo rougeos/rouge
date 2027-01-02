@@ -8,7 +8,7 @@ import { native, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { WebView } from "@rouge-kit/web";
 import { BrowserCommands } from "./browserCommands.tsx";
-import { COSMOS_KEYMAP, COSMOS_MENUS } from "./commands.ts";
+import { COSMOS_KEYMAP, COSMOS_MENUS, OpenLocation } from "./commands.ts";
 import { useBrowser, type Profile } from "./useBrowser.ts";
 
 //
@@ -17,6 +17,9 @@ import { useBrowser, type Profile } from "./useBrowser.ts";
 
 // The app ends with its only window.
 const onClose = () => {};
+
+// What a page never takes, beside Close Window and Quit.
+const KEPT_FROM_PAGES = [OpenLocation] as const;
 
 //
 // Props.
@@ -165,7 +168,7 @@ export const Browser: FC<BrowserProps> = props => {
 
   return (
     <Window title={pageTitle} isLoading={isLoading} onClose={onClose}>
-      <CommandWindow registry={registry}>
+      <CommandWindow registry={registry} keptFromPages={KEPT_FROM_PAGES}>
         <BrowserCommands
           canGoBack={canGoBack}
           canGoForward={canGoForward}

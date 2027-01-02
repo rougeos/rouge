@@ -13,15 +13,22 @@ use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
 use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Profile, written};
 use kit_web::line::within;
+use kit_web::press::{PAGE_ANSWER, Presses, Sent as Pressed};
 use kit_web::pace::{PageCursor, Shape, Tell};
 
-use crate::{Sent, keys, offered_view, on, on_ui_later, page, paint, say_offered, string, stroke};
+use crate::{Sent, keys, offered_view, on, on_ui_later, page, paint, say, say_offered, string, stroke};
 
 /// The platform's cursor handle in `on_cursor_change` (unused: we map the cursor type).
 #[cfg(target_os = "macos")]
 type NativeCursor = *mut u8;
 #[cfg(not(target_os = "macos"))]
 type NativeCursor = std::os::raw::c_ulong;
+
+/// The platform's key event in `on_key_event` (unused: ours is enough).
+#[cfg(target_os = "macos")]
+type NativeKey<'a> = *mut u8;
+#[cfg(not(target_os = "macos"))]
+type NativeKey<'a> = Option<&'a mut XEvent>;
 
 /// What a page does.
 pub enum Event {
@@ -79,6 +86,8 @@ pub struct CefView {
     /// No browser yet, as its profile's store is not ready.
     is_waiting: AtomicBool,
     has_focus: AtomicBool,
+    /// The key presses that may come back unused, and whether the page's process answers.
+    presses: Mutex<Presses>,
     /// Asked for of it, also while there is no browser yet.
     is_hidden: AtomicBool,
     is_watched: AtomicBool,
@@ -96,7 +105,7 @@ struct Offer {
 impl CefView {
     pub fn new(surface: Sent, size: SurfaceSize, events: Events, options: ViewOptions) -> CefView {
         let profile = options.profile.clone();
-        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), pointer: Mutex::default(), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
+        CefView { surface, events, size: Mutex::new(within(size)), buttons: Mutex::new(0), pointer: Mutex::default(), focus: Mutex::default(), copying: Mutex::default(), cutting: Mutex::default(), failing: Mutex::default(), offer: None, options: Mutex::new(options), profile, is_waiting: AtomicBool::new(true), has_focus: AtomicBool::new(false), presses: Mutex::default(), is_hidden: AtomicBool::new(false), is_watched: AtomicBool::new(false) }
     }
 
     pub fn address(&self) -> String {
@@ -130,6 +139,7 @@ impl CefView {
             KitFocus::new(self.clone()),
             KitLife::new(self.clone()),
             KitRequest::new(self.clone()),
+            KitKeys::new(self.clone()),
             self.clone(),
         )
     }
@@ -196,6 +206,9 @@ impl CefView {
     fn hears(&self, browser: &Browser, frame: &Frame, message: &ProcessMessage) {
         let Some(said) = message.argument_list() else { return };
         let (id, focus) = (string(&frame.identifier()), said.int(0) as u32);
+        if string(&message.name()) == "pong" {
+            return self.answers(self.presses.lock().unwrap().answered());
+        }
         if string(&message.name()) == "selected" {
             let ticket = page::ticket(&said);
             // Only the frame that was asked, once: another's process may be a hostile page's.
@@ -321,6 +334,7 @@ wrap_client! {
         focus: FocusHandler,
         life: LifeSpanHandler,
         request: RequestHandler,
+        keys: KeyboardHandler,
         view: Arc<CefView>,
     }
     impl Client {
@@ -330,6 +344,7 @@ wrap_client! {
         fn focus_handler(&self) -> Option<FocusHandler> { Some(self.focus.clone()) }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
         fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> { Some(self.keys.clone()) }
         fn download_handler(&self) -> Option<DownloadHandler> { Some(crate::download::Handler::new(self.view.page())) }
         fn frame_handler(&self) -> Option<FrameHandler> { Some(KitFrames::new(self.view.clone())) }
         fn on_process_message_received(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _source: ProcessId, message: Option<&mut ProcessMessage>) -> ::std::os::raw::c_int {
@@ -461,6 +476,19 @@ wrap_load_handler! {
     }
 }
 
+wrap_keyboard_handler! {
+    struct KitKeys { view: Arc<CefView> }
+    impl KeyboardHandler {
+        // Only what nothing in the page used comes here.
+        fn on_key_event(&self, _browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os: NativeKey<'_>) -> ::std::os::raw::c_int {
+            if let Some(event) = event {
+                self.view.came_back(event);
+            }
+            0
+        }
+    }
+}
+
 wrap_focus_handler! {
     struct KitFocus { view: Arc<CefView> }
     impl FocusHandler {
@@ -474,6 +502,7 @@ wrap_request_handler! {
     struct KitRequest { view: Arc<CefView> }
     impl RequestHandler {
         fn on_document_available_in_main_frame(&self, browser: Option<&mut Browser>) {
+            self.view.starts_over();
             paint::document(self.view.page(), browser.as_deref());
         }
         fn on_render_process_terminated(&self, browser: Option<&mut Browser>, status: TerminationStatus, code: ::std::os::raw::c_int, _error: Option<&CefString>) {
@@ -484,6 +513,7 @@ wrap_request_handler! {
                 });
             }
             self.view.drop_picture();
+            self.view.starts_over();
             (self.view.events)(Event::Crashed(Ended { cause: cause(status), code }))
         }
     }
@@ -750,13 +780,60 @@ impl CefView {
         });
     }
 
+    /// A key's press that is to be answered if the page has no use for it.
+    pub fn press(self: &Arc<Self>, press: u32, input: Input) {
+        self.takes(input, Some(press));
+        let question = self.presses.lock().unwrap().ask();
+        let Some(question) = question else { return };
+        self.with(|b| {
+            if let Some(frame) = b.focused_frame().or_else(|| b.main_frame()) {
+                page::send(&frame, ProcessId::RENDERER, "ping", question, |_| {});
+            }
+        });
+        let page = self.surface.page;
+        on_ui_later(PAGE_ANSWER, Box::new(move || {
+            if let Some(view) = on(page)
+                && view.presses.lock().unwrap().is_late(question)
+            {
+                say(ToApp::Answering { page, answering: false });
+            }
+        }));
+    }
+
+    fn came_back(&self, event: &KeyEvent) {
+        let sent = match event.type_ {
+            KeyEventType::RAWKEYDOWN => Pressed::Down { native: event.native_key_code, windows: event.windows_key_code },
+            KeyEventType::CHAR => Pressed::Char { native: event.native_key_code, character: event.character },
+            _ => return,
+        };
+        let unused = self.presses.lock().unwrap().came_back(sent);
+        if let Some(press) = unused {
+            say(ToApp::Unused { page: self.surface.page, press });
+        }
+    }
+
+    fn answers(&self, is_again: bool) {
+        if is_again {
+            say(ToApp::Answering { page: self.surface.page, answering: true });
+        }
+    }
+
+    fn starts_over(&self) {
+        let was_silent = self.presses.lock().unwrap().starts_over();
+        self.answers(was_silent);
+    }
+
     pub fn input(&self, input: Input) {
+        self.takes(input, None);
+    }
+
+    fn takes(&self, input: Input, press: Option<u32>) {
         let writes = match &input {
             Input::Compose { text, .. } => Some(!text.is_empty()),
             Input::Key { down: true, .. } | Input::Commit { .. } => Some(false),
             _ => None,
         };
-        self.give(input);
+        self.give(input, press);
         if let Some(is_composing) = writes {
             // What the page does with it may change the field.
             self.with(|b| {
@@ -782,7 +859,7 @@ impl CefView {
         self.input(input);
     }
 
-    fn give(&self, input: Input) {
+    fn give(&self, input: Input, press: Option<u32>) {
         match input {
             Input::PointerMove { x, y, mods } => {
                 self.set_beside(*self.buttons.lock().unwrap() != 0 && self.is_beside(x, y));
@@ -880,6 +957,14 @@ impl CefView {
                     }
                 } else {
                     events.push(ev(KeyEventType::KEYUP, ch));
+                }
+                // Noted before they are given: one may come back during the call.
+                if let Some(press) = press.filter(|_| down) {
+                    let sent = events.iter().map(|e| match e.type_ {
+                        KeyEventType::CHAR => Pressed::Char { native: e.native_key_code, character: e.character },
+                        _ => Pressed::Down { native: e.native_key_code, windows: e.windows_key_code },
+                    });
+                    self.presses.lock().unwrap().sent(press, sent);
                 }
                 self.with_host(|h| events.iter().for_each(|e| h.send_key_event(Some(e))));
             }

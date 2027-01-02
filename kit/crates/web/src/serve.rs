@@ -35,6 +35,8 @@ pub const OPEN_PAGES: &str = "open-pages";
 /// With this in its hello, an engine takes where the system's momentum begins and ends
 /// ([`kit_core::surface::WheelPhase`]). To one that does not say it, all of it goes as momentum that moves.
 pub const MOMENTUM_ENDS: &str = "momentum-ends";
+/// Said in the hello of an engine that takes [`ToEngine::Press`] and answers it.
+pub const PRESSES: &str = "presses";
 
 /// The engine's end of the line.
 pub struct Served {
@@ -191,7 +193,7 @@ impl Served {
         }
         // A person goes on while a page holds the engine's thread. What they do so far ahead is lost, and
         // the line is not ended for it.
-        if heard.len() >= WAITING / 2 && matches!(&message, ToEngine::Input { input, .. } if !lets_go(input)) {
+        if heard.len() >= WAITING / 2 && matches!(&message, ToEngine::Input { input, .. } | ToEngine::Press { input, .. } if !lets_go(input)) {
             return true;
         }
         let has_room = heard.len() < WAITING || message == ToEngine::End;
