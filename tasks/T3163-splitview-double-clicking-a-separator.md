@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T03:46Z
+updated: 2027-01-02T08:47Z
 parent: T3162
 ---
 
@@ -36,3 +36,9 @@ Preserve existing collapse behavior on collapsible sidebars (canCollapse), and m
 - 2027-01-02T02:28Z checked: Collapsible sidebars (canCollapse) keep their existing behavior
 - 2027-01-02T02:28Z checked: Covered by SplitView + Terminal tests on both architectures
 - 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
+- 2027-01-02T07:58Z Installed images 46 and 47 (x86_64 VM, run 53266990704): PASS. A double press on a divider evened the two sides, they stayed even in a wider window and after reopening; with three columns only the two beside the pressed divider changed. Even here means as even as a freshly made split (the left one 6 pt narrower in both).
+- 2027-01-02T08:28Z Not closed yet: with no sidebar, the left of two even panels is 6 points narrower than the right one, also in a fresh split. The window's edge is counted into the first panel's half (read in the code). The owner asked for the same size, so it is being repaired on kit/t3163-even-panels.
+- 2027-01-02T08:29Z Apps' measurement on the installed image, in points, panes' own edges: 424 and 430 in a window 879 wide, 524 and 530 at 1079. With three columns, after a press on the second divider: 392 and 390.
+  - Two causes then: the window's left edge (8), and about 2 on the last panel, which is still to be found. Both given to the repair.
+- 2027-01-02T08:30Z Read: Terminal's split columns are marked isSidebar and draw their own cards, so its 8 points at the left (the first column's own padding) and the 2 missing at the right (the last column keeps the 10 point divider room) are Terminal's own boxes. The library has the 8 point fault for its own panels.
+- 2027-01-02T08:47Z Repaired in the library on kit/t3163-even-panels: the window's edge is the split view's own room. Check failed first (panels 523.5 and 531.5; three 343.7, 351.7, 351.7), then passed on a hosted arm64 runner (527.5 and 527.5; three 349 each; edge follows the sidebar's slide at every frame). Kit run started. Terminal is unchanged: its split columns are its own boxes.

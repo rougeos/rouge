@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T02:53Z
+updated: 2027-01-02T09:08Z
 waiting: the owner
 preview: canvas kit/t2691-web-swipe: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
 ---
@@ -229,3 +229,10 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - it needs one more call in the renderer; that goes to our fork together with the swipe, once the owner has said that it is right
   - one recorded stroke in a list at its end moves the inner list and not the outer one: accepted
   - both previews are on it now (T973, T2691), with ready modules
+- 2027-01-02T07:48Z The owner asks to see the page that slides over in Settings, beside the arrow (T372, 2027-01-02): "If it doesn't look good, we'll keep the side pill navigation."
+- 2027-01-02T09:08Z Owner 2027-01-02: "Random: for the previous next gestures, when using the yellow pills, could we have something that on a quick swipe behaves like today (if the user lets go before they reach full size) and still take action, but if the user goes slow and the pill turns yellow, we could use the trackpad taptic engine to send a 'tap'/"
+  - Two parts:
+  - 1. Confirm quick-flick behavior: a quick swipe that lifts before the pill reaches full size still triggers Back/Forward cleanly (matching back-swipe.md's quick-flick rule), with no haptic tap needed since it wasn't held to the armed state.
+  - 2. On a slow swipe where the pill crosses the arming threshold and turns yellow: fire a crisp haptic detent tap on the trackpad's Taptic Engine (and optionally on disarm if pulled back, tuned by feel).
+  - On macOS: NSHapticFeedbackManager (alignment/generic detent) works immediately so the owner can feel it live in Open Preview.
+  - On the desktop itself: after the touchpad work (T3194 / Stage 7 haptic feedback).

@@ -1,5 +1,6 @@
 // Terminal's client for com.rougeos.Environments.varlink (T507). Creating a shell is a
 // separate, one-shot action. Only the returned pair is needed to open or restore a window.
+// What changes elsewhere is followed through Kit's list (T3128).
 import type { TerminalHandle, TerminalInputHandler, TerminalSize, TerminalViewProps } from "@rouge-kit/components";
 import {
   callService,
@@ -8,7 +9,10 @@ import {
   type ServiceResult,
   type ServiceStream,
   type StreamWrite,
+  current,
+  watch,
 } from "@rouge-kit/system";
+import { developmentEnvironments } from "@rouge-kit/system/environments";
 import { detachFrame, inputFrames, resizeFrame, sessionReader, type SessionEvent } from "./sessionFrames.ts";
 
 const service = {
@@ -111,6 +115,29 @@ export async function listEnvironments(signal?: AbortSignal): Promise<Listing> {
   if (result.kind !== "done") return result;
   const { environments, isDeveloperModeOn } = result.value;
   return { kind: "done", value: environments, ...(isDeveloperModeOn !== undefined && { isDeveloperModeOn }) };
+}
+
+/** What the service says by itself after a change. */
+export type News = Pick<Listing, "isDeveloperModeOn"> & {
+  readonly environments: readonly Pick<Environment, "id" | "name" | "state" | "folders" | "needsDownload">[];
+};
+
+/** Tells each reading of the environments that Kit's list makes: at each change, which in the sandbox
+ * the service says (`Watch`), and once as it begins. A reading that failed or was refused is not told.
+ * Returns the end of it. */
+export function followEnvironments(onNews: (news: News) => void): () => void {
+  const { list } = developmentEnvironments;
+  return watch(list, () => {
+    const now = current(list);
+    if (now.kind !== "value" || now.value.kind !== "read") return;
+    const { environments, isDeveloperModeOn } = now.value;
+    onNews({
+      ...(isDeveloperModeOn !== undefined && { isDeveloperModeOn }),
+      environments: environments.map(({ id, name, state, folders, setup }) => (
+        { id, name, state, folders, ...(setup.kind !== "ready" && { needsDownload: true }) }
+      )),
+    });
+  });
 }
 
 const create: ServiceMethod<TerminalSize & { readonly environment: string; readonly name?: string }, string> = {

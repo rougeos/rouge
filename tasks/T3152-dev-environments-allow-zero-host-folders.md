@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T02:29Z
+updated: 2027-01-02T06:57Z
 parent: T2937
 ---
 
@@ -21,7 +21,7 @@ Coordinate OS + Apps:
 
 ## Done when
 
-- [ ] os/services/environments accepts folders: [] in Create and SetFolders, starts shells cleanly in the env's home dir with zero host folders mounted, and specs/43-dev-environments.md is updated
+- [x] os/services/environments accepts folders: [] in Create and SetFolders, starts shells cleanly in the env's home dir with zero host folders mounted, and specs/43-dev-environments.md is updated
 - [ ] Settings allows creating/editing an environment with 0 folders (and Terminal displays/runs it cleanly)
 - [ ] Verified on both architectures with service + UI tests
 
@@ -34,3 +34,6 @@ Coordinate OS + Apps:
 - 2027-01-02T02:29Z Built and read: a dev environment can have no folder of the person's. Its shells start in the home inside it. It still shares the computer's network.
   - The environment tests pass on Arm with a real Podman; two rows that had to change were repeated by themselves.
   - It is in image 46's branch. The switch in Settings is with the apps coordinator.
+- 2027-01-02T06:57Z checked: os/services/environments accepts folders: [] in Create and SetFolders, starts shells cleanly in the env's home dir with zero host folders mounted, and specs/43-dev-environments.md is updated
+- 2027-01-02T06:57Z On main with images 46 and 47 (fa61d2fd1a): the system takes an environment with no folder, and the spec says what it is and that the network is shared.
+  - Left: Settings offering it, which is with the apps coordinator, and a look at it in Terminal.

@@ -1,13 +1,11 @@
 ---
 id: T2939
 title: Dev environments: default Ubuntu image with Homebrew, nested Podman, UID mapping, and container networking
-status: in-progress
+status: done
 owner: t2939-research
 area: os
 created: 2026-12-31
-updated: 2026-12-31T22:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-02T07:33Z
 parent: T2353
 priority: high
 ---
@@ -60,6 +58,10 @@ I would choose answer 1. It is closed until you say otherwise, and people who ke
 
 Lean: 1
 
+## Answer
+
+- 2027-01-02T07:32Z option 2: Always closed; I think we might open it to linked app later, but for now let's start closed.
+
 ## Thread
 
 - 2026-12-31T12:59Z agent: The trials you asked for are done, and all four of your ideas work. Measured on arm64, in a virtual machine with our system; a run on x86_64 has just started.
@@ -72,10 +74,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] Trial nested rootless Podman-in-Podman with --userns=keep-id, D198 subuid slicing, and a bind-mounted inner container store in a Rouge VM (arbitrary parent mounts, host file ownership, compose, and os/tools/bst)
-- [ ] Assess Ubuntu LTS + Homebrew + Podman + core dev tools as the default multi-arch Rouge environment image (size, arm64 bottle support, persistence, and maintenance)
-- [ ] Define the container networking isolation model (parent-scoped container networks vs. browser localhost access and cross-environment isolation) and DOCKER_HOST for linked editors
-- [ ] Post a cold-reader-checked decision question in the owner's Tasks inbox with measured tradeoffs and a recommendation before implementation
+- [x] Trial nested rootless Podman-in-Podman with --userns=keep-id, D198 subuid slicing, and a bind-mounted inner container store in a Rouge VM (arbitrary parent mounts, host file ownership, compose, and os/tools/bst)
+- [x] Assess Ubuntu LTS + Homebrew + Podman + core dev tools as the default multi-arch Rouge environment image (size, arm64 bottle support, persistence, and maintenance)
+- [x] Define the container networking isolation model (parent-scoped container networks vs. browser localhost access and cross-environment isolation) and DOCKER_HOST for linked editors
+- [x] Post a cold-reader-checked decision question in the owner's Tasks inbox with measured tradeoffs and a recommendation before implementation
 
 ## Log
 
@@ -111,3 +113,16 @@ Lean: 1
 - 2026-12-31T13:06Z The run on x86_64 passed whole (gh-52968980204): the default environment set up twice in 82 and 70 seconds with the same packages, Homebrew and its 12 tools ready-made, containers inside, and a build of ours with its privileged container.
   - It used the test computer's own Podman and not our system, so it shows the design on that processor and not our image.
 - 2026-12-31T22:31Z priority: high
+- 2027-01-02T07:32Z answered: option 2 (Always closed); I think we might open it to linked app later, but for now let's start closed.
+- 2027-01-02T07:33Z checked: Trial nested rootless Podman-in-Podman with --userns=keep-id, D198 subuid slicing, and a bind-mounted inner container store in a Rouge VM (arbitrary parent mounts, host file ownership, compose, and os/tools/bst)
+- 2027-01-02T07:33Z checked: Assess Ubuntu LTS + Homebrew + Podman + core dev tools as the default multi-arch Rouge environment image (size, arm64 bottle support, persistence, and maintenance)
+- 2027-01-02T07:33Z checked: Define the container networking isolation model (parent-scoped container networks vs. browser localhost access and cross-environment isolation) and DOCKER_HOST for linked editors
+- 2027-01-02T07:33Z checked: Post a cold-reader-checked decision question in the owner's Tasks inbox with measured tradeoffs and a recommendation before implementation
+- 2027-01-02T07:33Z done
+
+## Result
+
+Tried and decided. The owner, 2027-01-02: "Always closed; I think we might open it to linked app later, but for now let's start closed." It is recorded as D584.
+Two tasks build it:
+- T3199: each environment has a network of its own. It reaches the internet, and nothing on the computer outside of it. It comes first.
+- T3200: the default environment with Ubuntu, Homebrew and Podman.

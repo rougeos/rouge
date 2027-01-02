@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T03:46Z
+updated: 2027-01-02T08:28Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -119,3 +119,6 @@ Lean: 1
   - Clear History’s key waits for the owner, with the other two.
   - Not tried: an installed system, and macOS.
 - 2027-01-02T03:46Z Desktop 97 is on main (6dded88ba7) with the shortcuts of Files, Software, Notes, Preview and Cosmos. Terminal’s follow with 98.
+- 2027-01-02T07:58Z What is in desktop 97, on installed images 46 and 47 (x86_64 VM, runs 53265996145 and 53267350935), Command forced by file: Files views, Find, Open, Back, Forward, Enclosing Folder, New Folder, sidebar (Control-Command-S); Notes New, Find, note list, close; Preview zoom keys and Quit; Software Find, and the sidebar in a narrow window: all act. In a wide Software window Hide Sidebar is greyed, as built. Terminal's part is not in this image. Cosmos Back and Forward: follow.
+- 2027-01-02T08:01Z Cosmos Back and Forward by Command-[ and ] between two pages: PASS (run 53268516838). Seen beside it (run 53267350935): an address typed without https:// (example.com) is refused with 'Enter an HTTP or HTTPS address...', 2 of 2.
+- 2027-01-02T08:28Z The missing keys beside as Icons, as List, as Columns and Zoom to Fit are no fault: a row that can have a check mark shows no key, as the owner decided. Terminal's Copy and Paste show theirs with desktop 98.

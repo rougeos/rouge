@@ -1,11 +1,11 @@
 ---
 id: T3150
 title: Preview: the same picture opens in windows of two sizes
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T03:46Z
+updated: 2027-01-02T08:27Z
 parent: T103
 ---
 
@@ -24,9 +24,9 @@ From reading the source, not shown yet: 500 × 320 is the size that fits the pic
 
 ## Done when
 
-- [ ] The same picture opens in a window of the same size every time, from Files, after Quit and after Preview was opened empty
-- [ ] A check opens one picture several times and compares the sizes; it fails without the repair
-- [ ] Seen on an installed image
+- [x] The same picture opens in a window of the same size every time, from Files, after Quit and after Preview was opened empty
+- [x] A check opens one picture several times and compares the sizes; it fails without the repair
+- [x] Seen on an installed image
 
 ## Log
 
@@ -42,3 +42,12 @@ From reading the source, not shown yet: 500 × 320 is the size that fits the pic
 - 2027-01-02T02:45Z In desktop 97 (29c366bd2c on kit/apps-97; Kit’s whole run is 53237510002). Pictures only: a PDF can still open at the standard size on a very busy computer, and a proposal for that goes to Kit.
 - 2027-01-02T02:50Z Kit run 53233626128 ended: arm64 all green but one FAIL, the missing apps-readers line (fixed in Kit's join, kit/apps-97 29c366bd2c); behaviour-9 passed the window check, no other FAIL in any job's log; x86_64 jobs did not run. Nothing more to push from this branch. Left: PDF (a proposal for Kit is in the report) and the sight on an installed image
 - 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
+- 2027-01-02T07:23Z Installed image 46 and 47 (full run 53247924097, x86_64 VM, real keys): a 300 by 200 picture opened from Files 6 times, after Quit, after Close Window and after Preview was opened empty, was 500 by 320 every time. Light only; one picture, no load on the machine, no PDF (gh-53263596404). arm64 not seen.
+- 2027-01-02T08:27Z checked: The same picture opens in a window of the same size every time, from Files, after Quit and after Preview was opened empty
+- 2027-01-02T08:27Z checked: A check opens one picture several times and compares the sizes; it fails without the repair
+- 2027-01-02T08:27Z checked: Seen on an installed image
+- 2027-01-02T08:27Z done
+
+## Result
+
+Done. The same picture opened at 500 by 320 in six of six opens on installed images 46 and 47 (x86_64 virtual machine). A test fails without the repair. Not covered: PDFs, which are a proposal for Kit, and an arm64 image.

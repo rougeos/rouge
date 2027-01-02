@@ -5,7 +5,7 @@ status: in-progress
 owner: t2306-window-lights
 area: kit
 created: 2026-12-28
-updated: 2027-01-01T21:19Z
+updated: 2027-01-02T08:18Z
 waiting: the owner
 preview: canvas kit/t2306-window-lights: Window buttons: gray, see-through
 priority: high
@@ -78,6 +78,15 @@ Lean: 5
   - Open Preview: the first table is gray, the second the colors, each beside today's; then both in windows.
   - On a screen at 100 percent the lines are half a pixel, so there the difference to today is small.
   - your turn: soft or clear? And B or A, or not yet? (my pick: clear, and B)
+- 2027-01-02T07:54Z owner: On the colors, clear is needed otherwise it's almost not visible. On the grey, soft might be better otherwise it stands out too much. A is better than B. Can we try that? (One more round).
+- 2027-01-02T07:54Z agent, state: seen: clear on the colors, soft on the gray, with A. One more round, working on it
+- 2027-01-02T07:58Z agent, iteration 4: One design now, as you asked: the clear top edge on the colored buttons, and gray A with the soft edge. Close the preview and open it again.
+  - Each pair of rows is the new look above today's, on a colorful, a light and a dark wallpaper. In each: a window in front, two behind it, and Peek. Two small tables stand under them, one of them with every accent color.
+  - Dark mode is as you saw it last time.
+  - One thing to look at in light mode: on a see-through window the gray is fainter than today's, which has a line all round. You see it mostly by its shadow, and its top almost melts into the bar.
+  - At 1440x900, the M1 Air's new size, the edge is softer but still there. On a screen at 100 percent, little is left of it.
+  - Looked at in pictures, not in a real window. The 1440x900 view is a calculated one.
+  - Your turn: is this the one? If the gray is too faint on see-through windows, I would make only its edge a little stronger and keep A. (my pick: as it is)
 
 ## Done when
 
@@ -118,3 +127,15 @@ Lean: 5
 - 2027-01-01T21:06Z The owner in the thread, 2027-01-01T21:01Z: 'I like A and B. Haven't decided yet but we can restrict the choice.', then: 'On light mode, the grey blends too much into the background at the top. We need a stronger border or stronger top highlight.' and 'For the colorful pills, the top highlights is very visible in dark mode (good!) but not at all in light mode. We need to tweak.'
   - Drawn on kit/t2306-window-lights (0141093fe0): in light, a fine darker rim at the top with a light line under it, soft and clear beside today's, on gray A and B and on Rich; dark pixel-identical. Top edge against the bar at 2x: gray 1.16 today, 1.38 soft, 1.52 clear; yellow 1.74, 3.24, 4.17. At scale 1 the half-point lines nearly vanish. Stills looked at off screen; sent to the coordinator before posting.
 - 2027-01-01T21:19Z Iteration 3 of the thread posted at 0141093fe0. The focused canvas opened on a hosted runner at 1440 x 900 (gh-53200708385): light, 100%, the gray table at the top of the first screen with the colored one under it; dark switches. No pointer driven this time. Waiting for the owner.
+- 2027-01-02T07:54Z The owner on iteration 3, in the thread, 2027-01-02 07:54Z: "On the colors, clear is needed otherwise it's almost not visible. On the grey, soft might be better otherwise it stands out too much. A is better than B. Can we try that? (One more round)."
+  - Round 4: the rich colors with the clear top edge, the gray at strength A with the soft one, as one design in windows.
+- 2027-01-02T07:58Z Round 4 drawn on kit/t2306-window-lights, as one design beside today's: the colors with the clear top edge, the gray at strength A with the soft one; dark as in round 3.
+  - Stills off screen, light and dark, also at 100 percent and at 16/9 drawn at 2 and shrunk. On a see-through window in light over the colorful and the light wallpaper the gray is fainter than today's: disc against the bar 1.19 and 1.25 to 1 (today 1.39 and 1.42), top edge 1.23 and 1.26 (today 2.11 and 2.18). It can be seen, by its shadow more than its top. Sent to the coordinator before posting.
+- 2027-01-02T07:58Z Round 4 looked at by the coordinator, light and dark, and posted (805b09be3d). Measured on a see-through window in light: gray A soft stands against the bar at 1.19 to 1.25, today's at 1.39 to 1.42. The library's change is being prepared on a branch of its own; it waits for the owner's yes.
+- 2027-01-02T08:18Z The library's change is ready on kit/t2306-land, from main, not for landing before the owner's yes: the window controls as in round 4, their colors as theme tokens made from the accent by a rule in the core.
+  - At rest and with signs, and pressed on the colored ones, its pixels are those of the design (yellow, light and dark); six accents drawn. One difference: the gray ones do not darken under a press, as today.
+  - Run on the Mac and passing: the core's accent and protocol tests, the style resolver's, the component library's and the style package's, the type check. Not run: the Linux session checks (painter, accent.py) and the workflow.
+- 2027-01-02T08:18Z The library's change is ready on kit/t2306-land (3af5ba7dc2) and waits for the owner's yes: the window buttons with the new look, their colors made from the accent by one rule.
+  - At rest, with their signs and with a colored button pressed, they match the design to the pixel, in light and dark (compared in yellow).
+  - One difference: in the design a gray button darkens under a press, in the library it does not yet.
+  - Tests of the library and the accent rule pass. Not run: the whole workflow and the desktop's own checks.

@@ -26,6 +26,33 @@ function webAddress(input: string): string | undefined {
   return url && !url.username && !url.password ? url.href : undefined;
 }
 
+// What a person types may leave out the scheme, when it can only be a host. The other addresses keep
+// to `webAddress`.
+export function typedAddress(input: string): string | undefined {
+  const address = input.trim();
+  if (/^https?:\/\//i.test(address)) {
+    return webAddress(address);
+  }
+  // A host, in brackets if it is IPv6, then a port in digits: no other scheme and no name or password.
+  const authority = address.split(/[/?#]/, 1)[0] ?? "";
+  const host = /^(\[[^\]]*\]|[^:@\\%[\]]+)(:\d+)?$/.exec(authority)?.[1];
+  const url = host && !/\s/.test(address) ? URL.parse(`https://${address}`) : null;
+  if (!host || !url) {
+    return undefined;
+  }
+  const name = url.hostname.replace(/\.$/, "");
+  const isAddress = /^\d+\.\d+\.\d+\.\d+$/.test(name);
+  // A parser also reads 3.14 or 127.1 as an address. Only one written in full is taken for one.
+  if (isAddress && name !== host.replace(/\.$/, "")) {
+    return undefined;
+  }
+  const isLocal = name === "localhost" || name.endsWith(".localhost") || name === "[::1]" || (isAddress && name.startsWith("127."));
+  if (!isLocal && !name.startsWith("[") && !/^[\w-]+(\.[\w-]+)+$/.test(name)) {
+    return undefined;
+  }
+  return isLocal ? new URL(`http://${address}`).href : url.href;
+}
+
 export const useBrowser = controller(function useBrowser(defaultAddress: string | undefined, selected: Profile): BrowserController {
   // A changed address asks for another visit. Keep the first one through links and redirects.
   const [initialAddress] = useState(() => webAddress(defaultAddress ?? "") ?? "about:blank");
@@ -46,7 +73,7 @@ export const useBrowser = controller(function useBrowser(defaultAddress: string 
     idleAddress,
     isInitiallyBlank: selected === "studio" || initialAddress === "about:blank",
     visit: address => {
-      const url = webAddress(address);
+      const url = typedAddress(address);
       if (!url) {
         return false;
       }

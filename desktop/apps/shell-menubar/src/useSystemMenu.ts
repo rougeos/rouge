@@ -5,14 +5,16 @@
 // windows first. About This Computer has no window yet.
 //
 // The work under way is followed only while the menu is open: while it is watched the login service's
-// list is read every second (T3046). The menu is drawn once the first reading is there, so that no row
-// is without its "…" for a moment, and no later than the key can wait (T3191).
+// list is read every second (T3046). It is also read once at the start (T3192). An opening draws the
+// last reading at once and then the fresh one: to wait for that took longer than the key can on a busy
+// machine. Its "…" may so be the last reading's for a moment; what is asked before an end does not
+// come from here (useSessionEnd.ts).
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useHasSettings } from "@rouge-kit/shell-controls/useHasSettings";
 import { askForLock, watchCanLock, watchEnding } from "@rouge-kit/shell-feed";
 import { noteStart } from "@rouge-kit/shell-launcher/starts";
-import { accounts, loginSession, useSystemValue } from "@rouge-kit/system";
+import { accounts, loginSession, useSystemValue, type SessionWork, type SystemValue } from "@rouge-kit/system";
 import { useEffect, useState } from "react";
 import type { SessionEnd } from "./sessionEnd.ts";
 import { sessionEnd } from "./useSessionEnd.ts";
@@ -44,10 +46,13 @@ export interface SystemMenuController {
 //
 
 const SETTINGS = "com.rougeos.Settings";
-/** A list that is not read yet holds the menu back no longer than this, Menu's own limit (`isReady`). At
+/** A list that was never read holds the menu back no longer than this, Menu's own limit (`isReady`). At
  *  the key the compositor waits 250 ms for the menu (menu_key.rs, PATIENCE): one asked for later is
  *  refused, and the key has done nothing (T3191). */
 const WORK_WAIT_MS = 100;
+/** The reading at the start is given up after this: a login service that only fails is not asked every
+ *  second for the whole session. */
+const FIRST_READING_MS = 30_000;
 
 //
 // Functions.
@@ -88,7 +93,17 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
   const accountList = useSystemValue(accounts.list);
   const own = accountList.kind === "value" ? accountList.value.own : undefined;
   const [isOpen, setIsOpen] = useState(false);
-  const work = useSystemValue(isOpen ? loginSession.unfinishedWork : undefined);
+  const [lastWork, setLastWork] = useState<SystemValue<SessionWork>>();
+  const [isStarting, setIsStarting] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsStarting(false), FIRST_READING_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const work = useSystemValue(isOpen || (isStarting && !lastWork) ? loginSession.unfinishedWork : undefined);
+  useEffect(() => {
+    if (work.kind !== "unknown") setLastWork(work);
+  }, [work]);
+  const told = work.kind === "unknown" ? lastWork : work;
   // Keeps the session helper running, which reads nothing for this: one started as the menu opens
   // answers too late for the key (T3191).
   useSystemValue(loginSession.sleep);
@@ -101,7 +116,7 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
       setIsLate(false);
     };
   }, [isOpen]);
-  const isBusy = work.kind === "value" && (work.value.apps.length > 0 || work.value.hasOthers);
+  const isBusy = told?.kind === "value" && (told.value.apps.length > 0 || told.value.hasOthers);
   const hasSettings = useHasSettings();
   const ends: readonly SessionEnd[] = ["restart", "shutDown", "signOut"];
 
@@ -109,7 +124,7 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
     personName: own?.displayName ?? own?.signInName ?? process.env.USER ?? "",
     offered: [...(hasSettings ? (["settings"] as const) : []), "sleep", ...(canLock ? (["lock"] as const) : []), ...(canEnd ? ends : [])],
     asked: isBusy ? ends : [],
-    isReady: work.kind !== "unknown" || isLate,
+    isReady: told !== undefined || isLate,
     follow: setIsOpen,
     choose: (row) => {
       if (row === "settings") {

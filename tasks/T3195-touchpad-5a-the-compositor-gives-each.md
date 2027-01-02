@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T07:22Z
+updated: 2027-01-02T08:54Z
 parent: T3194
 ---
 
@@ -29,3 +29,10 @@ Design: desktop/compositor/docs/proposals/touchpad.md, sections 6.1 and 10.2. Wh
 ## Log
 
 - 2027-01-02T07:22Z started
+- 2027-01-02T07:26Z Step 1 committed and pushed to kit/t3195-pad-reader (the path backend, with a check against the library's own udev backend on a virtual card). Running it on hosted runners, arm64 and x86_64. Scope change noted: every capable touchpad, built in or not, each on its own.
+- 2027-01-02T07:27Z Coordinator: the class is now every touchpad with the capabilities, external ones too (D284). Several at once, each with its own hand-over and its own fault.
+- 2027-01-02T07:35Z Steps 2 to 4 pushed (one owner per device, our reader, every capable pad on its own, control socket switch), with their check. Step 1's own commit missed a struct field (fixed in a second commit: land the two together). First full results pending.
+- 2027-01-02T07:35Z Waiting on four hosted runs (step 1 and all steps, both processors).
+- 2027-01-02T08:09Z First full virtual-card checks: the reader, class, faults, scroll stop and hot-plug pass on both processors; open: a button held at a hand-over is not released, the check's session switch does not happen yet, and it read open devices wrongly (fixed).
+- 2027-01-02T08:31Z Rerunning both processors: release of a held button at a hand-over added; the check's session switch fixed (seatd numbers its clients from 0).
+- 2027-01-02T08:54Z The return-of-session failure was the check's own: it gave the session back within 62 ms of taking it, before the compositor had finished closing its devices, and the return was then never dispatched (read from the seat daemon's log; likely the same with the udev backend, not tried). The check now waits a moment. Full checks running on both processors (runs 53274936550, 53274938745).

@@ -1,11 +1,11 @@
 ---
 id: T3156
 title: Terminal: progressive Cmd+W close (shell -> tab -> window)
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T03:46Z
+updated: 2027-01-02T08:27Z
 ---
 
 ## Goal
@@ -47,3 +47,10 @@ Behavior:
   - With Control as the shortcut key, closing step by step and the arrows have no keys: the shell needs them. Control-Shift-W closes the window; changing that is one of the three questions in T3165.
   - Left: a look at it on an installed image, with real shells.
 - 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
+- 2027-01-02T07:58Z Installed images 46 and 47 (x86_64 VM, run 53266990704), real keys, Command forced as the shortcut key (the VM has a PC keyboard): PASS. Four panes in three tabs closed with Command-W one step at a time (panes, then tabs, then the window), the keyboard staying in a shell each time.
+  - Command-W on a window with no tab closes it; Command-Shift-W closes a whole window at once. With Control as the key, Control-W stays the shell's and Control-Shift-W closes the window. The menus were looked at only with one pane.
+- 2027-01-02T08:27Z done
+
+## Result
+
+Done. Seen on installed images 46 and 47 with real keys (x86_64 virtual machine, desktop 97), and its tests pass on both processors. The coordinator read the report and looked at pictures of the run. Not seen: an arm64 image and a real Apple keyboard.

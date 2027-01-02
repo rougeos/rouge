@@ -341,6 +341,8 @@
 //!   scale-heard                                  the same without asking the compositor anything: what has come by
 //!                                                itself, also while the compositor's loop is held (T830)
 //!   redraw                                       draw the window again at its size and the scale told now
+//!   layer NAME LAYER W H RRGGBB fractional       drawn as a `fractional` window is: a pattern at the
+//!                                                scale told to the surface, through a viewport
 //!   layer-size                                   "size W H": the last layer surface configure's size
 //!   layers-told                                  "told N": how many of them came since the last `layers-told`
 //!   buffer-scale N                               set_buffer_scale(N) and commit (no new buffer): "ok" or "dead ..."
@@ -4309,6 +4311,13 @@ fn main() {
                     let names: Vec<u32> = cx.globals.contents().with_list(|all| all.iter().filter(|g| g.interface == "wl_output").map(|g| g.name).collect());
                     cx.globals.registry().bind(names[n.parse::<usize>().unwrap()], 1, &cx.qh, ())
                 });
+                // `fractional`: drawn at the fractional scale told, a pattern, through a viewport.
+                // (Made before the first commit, so that it is told by the configure.)
+                let scaled = opts.contains(&"fractional").then(|| {
+                    let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
+                    let v: WpViewporter = cx.globals.bind(&cx.qh, 1..=1, ()).expect("viewporter");
+                    (m.get_fractional_scale(&surface, &cx.qh, ()), v.get_viewport(&surface, &cx.qh, ()))
+                });
                 let ls = shell.get_layer_surface(&surface, output.as_ref(), layer, name.to_string(), &cx.qh, ());
                 ls.set_size(w, h);
                 for o in opts {
@@ -4360,7 +4369,16 @@ fn main() {
                         ls.set_exclusive_zone(zone.unwrap_or(0));
                     }
                     let (bw, bh) = (if cw > 0 { cw } else { w } as i32, if ch > 0 { ch } else { h } as i32);
-                    let buf = cx.layer_buffer(bw, bh, rgb, opts);
+                    let (buf, bw, bh) = match &scaled {
+                        Some((f, viewport)) => {
+                            cx.roundtrip();
+                            let f = cx.state.told_fractional_each.get(&f.id()).copied().unwrap_or(120) as f64 / 120.0;
+                            viewport.set_destination(bw, bh);
+                            let (pw, ph) = ((bw as f64 * f).round() as i32, (bh as f64 * f).round() as i32);
+                            (cx.pattern(pw, ph, rgb), pw, ph)
+                        }
+                        None => (cx.layer_buffer(bw, bh, rgb, opts), bw, bh),
+                    };
                     cx.layer_opaque(&surface, opts);
                     surface.attach(Some(&buf), 0, 0);
                     surface.damage_buffer(0, 0, bw, bh);
