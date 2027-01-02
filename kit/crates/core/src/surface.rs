@@ -417,13 +417,13 @@ pub trait SurfaceHost: Send + Sync {
     fn leave(&self, client: &dyn SurfaceClient);
 }
 
-/// A producer's hold on a surface: what it shows there, and says of it. Methods may be called from any
-/// thread. Once the hold has ended, by [`SurfaceHold::stop`], by [`SurfaceHold::end`] or because the surface was
-/// given to another, none of them does anything, and a call that is under way is through or comes to nothing.
 /// How long a producer may take over a key's press before it is taken not to answer, and for how long after
 /// the press its being unused still counts (`docs/web-view.md`, "Keys over a page").
 pub const PAGE_ANSWER: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// A producer's hold on a surface: what it shows there, and says of it. Methods may be called from any
+/// thread. Once the hold has ended, by [`SurfaceHold::stop`], by [`SurfaceHold::end`] or because the surface was
+/// given to another, none of them does anything, and a call that is under way is through or comes to nothing.
 pub trait SurfaceHold: Send + Sync {
     /// Shows a frame. The handle is valid during the call only (see [`FrameHandle`]). Without `lent`
     /// so are the pixels, as far as the producer says; a backend that reads them later may then
