@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T01:02Z
+updated: 2027-01-02T01:05Z
 parent: T508
 ---
 
@@ -27,3 +27,9 @@ Wire the Software toolbar refresh action (and Refresh command / Cmd+R) so clicki
 ## Log
 
 - 2027-01-02T01:02Z started
+- 2027-01-02T01:04Z Stopped at the lead’s word before anything was built. The owner, as relayed by the lead, 2027-01-02T01:03Z: “No need to wire the button. That’s not how it should work anyway. The user shouldn’t have to do any of this.”
+  - Waits for the new direction: the catalogs are kept fresh by themselves, and the button goes.
+  - Found: the service fetches only when the list is asked for and the one it has is older than 24 hours.
+- 2027-01-02T01:05Z Owner 2027-01-01: "No need to wire the button. That's not how it should work anyway. The user shouldn't have to do any of this." and "The store need a big rethink anyway. But I have more important things to get to first." Standing down UI button work; keep queued until the broader Software rethink (where catalogs stay fresh automatically in the background without a manual reload button).
+- 2027-01-02T01:05Z Parked for the rethink of Software. The owner, as relayed by the lead, 2027-01-02T01:05Z: “The store need a big rethink anyway. But I have more important things to get to first.”
+  - For then: no button; the lists are kept fresh by themselves. The coordinator’s proposal: show the list on disk at once, check each source behind it when Software opens or comes back to the front, and once an hour while it is open; not on a metered line. To be measured first: what a check of an unchanged source costs.

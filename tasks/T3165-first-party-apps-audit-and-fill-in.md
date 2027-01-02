@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T01:01Z
+updated: 2027-01-02T01:29Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -72,3 +72,31 @@ Lean: 1
 - 2027-01-02T01:01Z Blocker for the sidebar's key: Alt+Mod+S is Command-Option-S with Command chosen, which the compositor takes for the screen reader switch (reader_switch.rs, D478); the app gets nothing. With Control chosen it works. Sent to the coordinator with the choices; code keeps the key until answered, and should not join desktop 97 with it.
 - 2027-01-02T01:01Z The key for Show/Hide Sidebar changes, decided by the coordinator: Option-Command-S is the desktop’s switch for the screen reader (T2603, D478), which the audit missed. With Command as the shortcut key it is Control-Command-S, a key the Mac uses for this too and which nothing of the desktop takes; with Control it stays Control-Alt-S.
   - Every other new key is checked against what the desktop takes before any app, by reading and by a real press under the compositor.
+- 2027-01-02T01:05Z Sidebar key is Control-Command-S with Command chosen (76a7ed46a7). Software: Reload left out (owner, relayed by the coordinator); menu bar check for both choices written, hosted trial gh-53227013277 running. Task Manager and Settings take the shared Find.
+- 2027-01-02T01:08Z Files: first hosted window runs (arm64 and x86_64) passed 254 checks each and stopped on a fault in the new check itself; fixed, both started again. Joined 76a7ed46 (sidebar key). Static reading: none of Files' keys is one the compositor takes; each is now also pressed under it.
+- 2027-01-02T01:10Z Keys of this task against what the compositor takes before any app (is_key and its like in desktop/compositor/src), by reading. Cmd is the Command choice, Ctrl the Control choice.
+  - | What | Command chosen | Control chosen | Compositor |
+  - |---|---|---|---|
+  - | Find | Cmd-F | Ctrl-F | free |
+  - | Reload (Cosmos) | Cmd-R | Ctrl-R | free |
+  - | Zoom In, Zoom Out | Cmd-Plus and =, Cmd-Minus | Ctrl-Plus and =, Ctrl-Minus | free |
+  - | Actual Size, Zoom to Fit | Cmd-0, Cmd-9 | Ctrl-0, Ctrl-9 | free |
+  - | Show/Hide Sidebar, Note List | Control-Cmd-S | Ctrl-Alt-S | free (Command-Option-S was the screen reader's: changed) |
+  - | Checklist | Shift-Cmd-L | Shift-Ctrl-L | free |
+  - | Open Location, Stop | Cmd-L, Cmd-Period | Ctrl-L, Ctrl-Period | free (Control-Cmd-Q is lock, not Cmd-L) |
+  - | Back, Forward | Cmd-[ and ] | Ctrl-[ and ] | free |
+  - | Previous, Next Page | PageUp, PageDown | PageUp, PageDown | free |
+  - | Close Window, Quit | Cmd-W, Cmd-Q | Ctrl-W, Ctrl-Q | free; dropped only while a question stands beside the window |
+  - | Waiting: Command-K | Cmd-K | Ctrl-K | free |
+  - | Waiting: Option-Cmd-Q, Option-Shift-Cmd-Q | as named | Ctrl-Alt-Q, Ctrl-Alt-Shift-Q | free (lock needs Control and Command together, no Option); dropped while a question stands |
+  - | Waiting: Control-Shift-W, Control-comma | as named | as named | free; Control-Shift-W dropped while a question stands |
+  - Looked at: launcher (Command with Space or ?), desktops (Control-Command with arrows), switcher (Tab, key above Tab), shortcut_key (Alt-F4), minimize (Command-M, Command-H, Option-Command-H), lock (Control-Command-Q), reader_switch (Command-F5, Command-Option-S), way_back (Command-Escape), waiting_key (Control-Command-N), dock_keys (Control-F3), menu_key (Control-Escape), typing (Control-Space).
+- 2027-01-02T01:19Z Files: the window check's 150 px workaround for Paste in a second window is taken out in a commit of its own (fcdeca1946), with a check that the first window is wholly covered. Runs: gh-53228634512 (arm64), gh-53228642912 (x86_64).
+- 2027-01-02T01:20Z Hosted arm64 trials: Software window part passes whole (gh-53227013277, menu bar both shortcut keys). Notes real keys pass whole (gh-53227887670); Preview and Cosmos checks failed there on the checks' own side or start, being looked at (gh-53228703317). Unit tests with the apps' src set back to the base: Software 4, Notes 4, Preview 5, Cosmos 3 fail.
+- 2027-01-02T01:28Z Files part, on kit/t3165-files at fcdeca1946: menus and keys built and passing hosted trials on both processors (356 checks gh-53228159941 and gh-53228168093; 357 with the covered-window change gh-53228634512 and gh-53228642912; none failed). The covered-window commit is kept. No full kit run yet; desktop 96 was not on main when last looked.
+- 2027-01-02T01:29Z Files’ part is read by the coordinator: yes to kit/t3165-files, fcdeca1946. It lands after the shared titles have their German and Korean texts.
+  - 357 checks pass in the window on each architecture, every key pressed once under the real compositor.
+  - Kept: for half a second after the window goes into Trash or out of it, neither Put Back nor Move to Trash acts, since they share a key.
+  - The item in the Go menu is Files for now. It follows the name that the owner chooses in T2985.
+  - No Quick Look in the menu: the browser window has none yet (T102).
+  - For specs/16-files-app.md, in the commit that lands it: Rename can also be chosen in the File menu.
