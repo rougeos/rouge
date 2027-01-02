@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Terminal's closing keys, pressed for real (T3156): the real Terminal over a stand-in for the
+"""Terminal's keys for closing and for its tabs, pressed for real (T3156, T3158): the real Terminal over a stand-in for the
 environments' service (test/window/app.tsx), on our desktop under our compositor, which alone says
 that the logo key, Command, was pressed.
 
 - `.control-w`: plain Control-W is the shell's, and closes nothing.
+- `.arrows.*`: Command-Left and Right go from tab to tab, round from the ends and on while held, with
+  the keyboard; with one tab they do nothing. Arrows alone, with Shift, Control or Option are the
+  shell's.
 - `.menu`: the File menu says what Command-W will do: Close Pane, Close Tab or only Close Window.
 - `.paste-question`, `.sessions-menu`, `.context-menu`: with any of them open neither Command-W nor
   Shift-Command-W closes what is behind.
@@ -36,7 +39,7 @@ from kitapp import App, find  # noqa: E402
 BUNDLE = str(APP / "dist" / "windowCheck.mjs")
 PEER = str(KIT / "packages/components/test/clipboard_peer.py")
 # The kernel's numbers of the keys.
-ESCAPE, W, T, CTRL, D, SHIFT, V, LOGO, MENU = 1, 17, 20, 29, 32, 42, 47, 125, 127
+ESCAPE, W, T, CTRL, D, SHIFT, V, ALT, LEFT, RIGHT, LOGO, MENU = 1, 17, 20, 29, 32, 42, 47, 56, 105, 106, 125, 127
 
 
 class Terminal:
@@ -144,11 +147,19 @@ class Terminal:
         got = self.inputs(mark)
         return got[0][0] if len(got) == 1 and got[0][1] in ("key ctrl+w\n", "\x17") else got
 
-    def rows(self):
-        """The File menu's rows of closing: title, shortcut."""
+    def rows(self, title="File", ids=("file.close", "window.close")):
+        """A menu's rows of these commands, as published: title, shortcut."""
         menus = self.app.inspect.call("commands")["menus"]
-        file = next(menu for menu in menus if menu["title"] == "File")
-        return [f"{row['title']} {row.get('shortcut') or '-'}" for row in file["items"] if row.get("id") in ("file.close", "window.close")]
+        menu = next(menu for menu in menus if menu["title"] == title)
+        return [f"{row['title']} {row.get('shortcut') or '-'}{'' if row['isEnabled'] else ' (off)'}"
+                for row in menu["items"] if row.get("id") in ids]
+
+    def tab_rows(self):
+        return self.rows("Window", ("window.showPreviousTab", "window.showNextTab"))
+
+    def shows(self, session):
+        self.wait(lambda: self.screens() == [session])
+        return self.screens()
 
     def gone(self):
         return bool(self.wait(lambda: self.app.p.poll() is not None))
@@ -253,6 +264,69 @@ def steps(t):
     check("terminal-keys.last", t.gone(), t.app.p.poll())
 
 
+def arrows(t):
+    mark = t.mark()
+    t.key(LEFT, LOGO)
+    t.key(RIGHT, LOGO)
+    off = ["Show Previous Tab Mod+Left (off)", "Show Next Tab Mod+Right (off)"]
+    check("terminal-keys.arrows.one-tab", t.tab_rows() == off and t.screens() == ["one"] and not t.inputs(mark),
+          [t.tab_rows(), t.inputs(mark)])
+    check("terminal-keys.arrows.one-tab.keyboard", t.typed_at() == "one", t.screens())
+    t.key(T, LOGO)
+    t.shows("new1")
+    t.key(T, LOGO)
+    t.shows("new2")
+    t.settle()
+    check("terminal-keys.arrows.menu", t.tab_rows() == ["Show Previous Tab Mod+Left", "Show Next Tab Mod+Right"], t.tab_rows())
+    seen = []
+    mark = t.mark()
+    for code, want in ((LEFT, "new1"), (LEFT, "one"), (LEFT, "new2"), (RIGHT, "one"), (RIGHT, "new1")):
+        t.key(code, LOGO)
+        shown = t.shows(want)
+        seen.append(shown[0] if len(shown) == 1 else shown)
+    check("terminal-keys.arrows.round", seen == ["new1", "one", "new2", "one", "new1"], seen)
+    check("terminal-keys.arrows.no-strays", not t.inputs(mark), t.inputs(mark))
+    check("terminal-keys.arrows.keyboard", t.typed_at() == "new1", t.screens())
+
+    # The shell's own: each reaches it, and the tab stays.
+    for name, held in (("plain", ()), ("shift", (SHIFT,)), ("control", (CTRL,)), ("option", (ALT,))):
+        mark = t.mark()
+        t.key(LEFT, *held)
+        t.key(RIGHT, *held)
+        t.wait(lambda: len(t.inputs(mark)) >= 2)
+        got = t.inputs(mark)
+        check(f"terminal-keys.arrows.{name}.shell",
+              [session for session, _ in got] == ["new1", "new1"] and got[0] != got[1] and t.screens() == ["new1"], got)
+
+    # Held, it goes from tab to tab. Each tab that is shown is told to the app's tree only once it is
+    # at rest, so the count is of the shells that the keyboard reached: none was typed into.
+    t.send(cmd="test_key", code=LOGO, state="press")
+    t.send(cmd="test_key", code=RIGHT, state="press")
+    visited = set()
+    end = time.monotonic() + 2
+    while time.monotonic() < end:
+        visited.update(t.screens())
+        time.sleep(0.02)
+    t.send(cmd="test_key", code=RIGHT, state="release")
+    t.send(cmd="test_key", code=LOGO, state="release")
+    t.settle()
+    check("terminal-keys.arrows.held", visited == {"one", "new1", "new2"}, sorted(visited))
+    after = t.screens()
+    check("terminal-keys.arrows.held.keyboard", [t.typed_at()] == after, after)
+
+    # From the row of tabs: one tab on, not two, and into its shell.
+    t.app.action("terminal-tabs-one", "focus")
+    t.settle()
+    t.app.action("terminal-tabs-one")
+    t.shows("one")
+    t.app.action("terminal-tabs-one", "focus")
+    t.settle()
+    t.key(RIGHT, LOGO)
+    t.shows("new1")
+    got = t.typed_at()
+    check("terminal-keys.arrows.tab-row", t.screens() == ["new1"] and got == "new1", [t.screens(), got])
+
+
 def at_once(t):
     t.app.action("terminal-split-right")
     t.wait(lambda: len(t.screens()) == 2)
@@ -268,7 +342,7 @@ def main():
     if not os.path.exists(BUNDLE):
         check("terminal-keys.app", False, "no bundle (its part builds it)")
         return len(failures)
-    for run in (steps, at_once):
+    for run in (steps, arrows, at_once):
         t = None
         try:
             t = Terminal()

@@ -10,7 +10,9 @@ import { t, Tr } from "@rouge-kit/intl";
 import { WindowActionsContext } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
-import { ClearHistory, Close, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
+import {
+  ClearHistory, Close, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh, ShowNextTab, ShowPreviousTab,
+} from "./commands.ts";
 import { Connection, type OpenShell } from "./connection.tsx";
 import { keyOf, keepPanes, newTab, panesOf, reconcile, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
@@ -356,6 +358,18 @@ export const Workspace: FC<WorkspaceProps> = props => {
     isHidden: isHeld || (isLast && !hasCloseKey),
   });
   useCommandHandler(CloseWindow, closeWindow, { isHidden: isLast && !isHeld && hasCloseKey });
+  // Round from the last tab to the first. The keyboard goes with the tab that is shown.
+  function stepTab(by: 1 | -1) {
+    if (session && shownTab) {
+      const { tabs } = session;
+      const at = tabs.findIndex(item => item.id === shownTab.id);
+      update({ ...session, activeTab: tabs[(at + by + tabs.length) % tabs.length].id });
+      focusShell();
+    }
+  }
+  const canStep = !isBusy && !!shownTab && session!.tabs.length > 1;
+  useCommandHandler(ShowPreviousTab, () => stepTab(-1), { isEnabled: canStep });
+  useCommandHandler(ShowNextTab, () => stepTab(1), { isEnabled: canStep });
   useCommandHandler(NewTab, () => add("tab"), { isEnabled: canCreate && !!tab });
   useCommandHandler(NewSession, () => host && start(host.id), { isEnabled: canCreate && !!host });
   useCommandHandler(Refresh, refresh, { isEnabled: !isBusy });

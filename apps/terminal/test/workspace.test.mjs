@@ -980,3 +980,52 @@ test("with the shortcuts on Control, Control-Shift-W stays Close Window's and cl
   assert.equal(ui.windowCloses(), 1);
   assert.equal(ui.screens().length, 2);
 });
+
+const arrow = (ui, key, more) => closeKey(ui, { key, ...more });
+const windowRows = ui => ui.registry().snapshot().menus.find(menu => menu.title === "Window").items
+  .map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
+
+test("Command-Left and Right show the tab before and after, round from the ends, with the keyboard", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
+  assert.deepEqual(windowRows(ui), ["Show Previous Tab Mod+Left (off)", "Show Next Tab Mod+Right (off)"]);
+  assert.equal(ui.registry().key({ ...PRESS, key: "ArrowRight" }), false);
+  await ui.add();
+  await ui.add();
+  assert.deepEqual(windowRows(ui), ["Show Previous Tab Mod+Left", "Show Next Tab Mod+Right"]);
+  const seen = [];
+  for (const key of ["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowRight", "ArrowRight"]) {
+    const focused = native.focusFirst.mock.callCount();
+    await arrow(ui, key);
+    assert.ok(native.focusFirst.mock.callCount() > focused);
+    seen.push(ui.props(Tabs).selected);
+  }
+  assert.deepEqual(seen, ["new1", "one", "new2", "one", "new1"]);
+  // Held, it goes on.
+  await arrow(ui, "ArrowRight", { repeat: true });
+  assert.equal(ui.props(Tabs).selected, "new2");
+  assert.deepEqual(ui.detached, []);
+});
+
+test("from the row of tabs, Command-Right goes into the shell of the tab it shows", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
+  await ui.add();
+  await ui.select("one", "arrow");
+  const focused = native.focusFirst.mock.callCount();
+  await arrow(ui, "ArrowRight");
+  assert.equal(ui.props(Tabs).selected, "new1");
+  assert.ok(native.focusFirst.mock.callCount() > focused);
+});
+
+test("arrows with Shift, Control or Option are not the window's, nor any behind the paste question", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.add();
+  for (const key of ["ArrowLeft", "ArrowRight"]) {
+    for (const more of [{ cmd: false }, { cmd: false, shift: true }, { cmd: false, ctrl: true }, { cmd: false, alt: true }, { shift: true }]) {
+      assert.equal(ui.registry().key({ ...PRESS, key, ...more }), false);
+    }
+  }
+  await ui.tell(2, { is: "confirmPaste", ticket: 1, lines: 2 });
+  await arrow(ui, "ArrowLeft");
+  assert.equal(ui.props(Tabs).selected, "new1");
+  assert.equal(ui.has("terminal-paste"), true);
+});
