@@ -93,7 +93,7 @@ fn a_press_counts_and_a_drag_goes_on() {
     assert_eq!(story(&events), ["touched", "down", "up"]);
     let t = invented(&[Step::Hand { fingers: vec![go(0, 600)] }]);
     let mut all = frames(&t);
-    all.iter_mut().take(55).skip(2).for_each(|f| f.btn = vec![Button::Left]);
+    all.iter_mut().take(55).skip(1).for_each(|f| f.btn = vec![Button::Left]);
     let events = play_with(&t, &all, Settings::default(), &[(1_100_000, KEY)]);
     assert!((gone(&events) - 40.0).abs() < 6.0 && story(&events)[..3] == ["touched", "down", "motion"], "{}", gone(&events));
 }
