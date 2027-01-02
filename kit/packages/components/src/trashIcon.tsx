@@ -1,8 +1,7 @@
 // The Trash's icon (T2884; trash-drawing.ts). `size` is as `FolderIcon`'s: the side of the box, of
 // which the drawing's tile takes 832 of 1024.
 //
-// Its picture changes when a file is held over it, goes in, or it is emptied: the old one fades into the
-// new one. With Reduce Motion it changes at once.
+// Its picture changes when a file goes in or it is emptied: the old one fades into the new one. With Reduce Motion it changes at once.
 import type { FC } from "react";
 import type { Text } from "@rouge-kit/intl";
 import { Image, useIsMotionReduced } from "@rouge-kit/react";
@@ -17,13 +16,11 @@ import { useDrawnIcons } from "./useDrawnIcons.ts";
 //
 
 export interface TrashIconProps {
-  /** As it stood before it was lifted and its paper lowered: until the owner has said yes. */
+  /** With the paper where it lay before: until the owner has said yes to where it lies now. */
   readonly isBefore?: boolean;
   /** Each side, in points. */
   readonly size: number;
   readonly isFull: boolean;
-  /** A file is held over it. */
-  readonly isOpen?: boolean;
   /** Its name, where nothing beside the icon says it; otherwise the icon is hidden from assistive
    *  technology. */
   readonly label?: Text;
@@ -53,9 +50,9 @@ const Picture = tiwi(Image)`
 //
 
 export const TrashIcon: FC<TrashIconProps> = props => {
-  const { isBefore = false, size, isFull, isOpen = false, label, testID } = props;
+  const { isBefore = false, size, isFull, label, testID } = props;
   const tile = (size * 832) / 1024, side = tile * PICTURE, over = (size - side) / 2;
-  const state = isFull ? (isOpen ? "fullOpen" : "full") : isOpen ? "emptyOpen" : "empty";
+  const state = isFull ? "full" : "empty";
   const drawing = isBefore ? "before" : "now";
   const picture = useDrawnIcons(tile)(trashIcons[drawing][state], false);
   const isStill = useIsMotionReduced();

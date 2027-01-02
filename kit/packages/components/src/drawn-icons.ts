@@ -62,18 +62,13 @@ export const foldersWithBar: Readonly<Record<"folder" | FolderKind, DrawnIcon>> 
   projects: folder("projects", true),
 };
 
-const trash = (isBefore: boolean, isFull: boolean, isOpen: boolean): DrawnIcon => ({
-  svg: ({ isSmall }) => trashSvg({ isBefore, isFull, isOpen, isSmall }),
+const trash = (isBefore: boolean, isFull: boolean): DrawnIcon => ({
+  svg: ({ isSmall }) => trashSvg({ isBefore, isFull, isSmall }),
 });
 
-const trashOf = (isBefore: boolean) => ({
-  empty: trash(isBefore, false, false),
-  emptyOpen: trash(isBefore, false, true),
-  full: trash(isBefore, true, false),
-  fullOpen: trash(isBefore, true, true),
-});
+const trashOf = (isBefore: boolean) => ({ empty: trash(isBefore, false), full: trash(isBefore, true) });
 
-/** The Trash in each state, for `TrashIcon`; `before` is how it stood before. */
+/** The Trash in each state, for `TrashIcon`; `before` has its paper where it lay before. */
 export const trashIcons: Readonly<Record<"now" | "before", ReturnType<typeof trashOf>>> = { now: trashOf(false), before: trashOf(true) };
 
 //

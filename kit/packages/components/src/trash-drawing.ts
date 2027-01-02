@@ -12,11 +12,9 @@ import { blur, CELL, clip, corner, E, END, gradient, mask, MIDDLE, N, picture, S
 //
 
 export interface TrashDrawing {
-  /** As it stood before the bin was lifted and its paper lowered: until the owner has said yes. */
+  /** With the paper where it lay before: until the owner has said yes to where it lies now. */
   readonly isBefore: boolean;
   readonly isFull: boolean;
-  /** A file is held over it: its mouth is wider. */
-  readonly isOpen: boolean;
   /** For a tile up to `SMALL_TILE`: it is redrawn on whole pixels. */
   readonly isSmall: boolean;
 }
@@ -46,10 +44,10 @@ const LIFT = CELL / 3;
 /** Half the width of the rim and of the foot: the rim is 14 of the tile's 16 columns wide. */
 const RIM_HALF = 7 * CELL, FOOT_HALF = 5.4 * CELL;
 /** The paper is placed for a rim 13 columns wide and a bin that stands on the tile's end: it is spread
- *  and grown to fill the wider one, and lies 1.5 points at 48 lower in it. */
-const SPREAD = 14 / 13, GROWTH = 1.04, SINK = CELL / 2;
+ *  and grown to fill the wider one, and lies `SINK` lower in it: 2.5 points at 48, and before that 1.5. */
+const SPREAD = 14 / 13, GROWTH = 1.04, SINK = (5 * CELL) / 6, SINK_BEFORE = CELL / 2;
 /** Half the height of the mouth and of the foot, which lie down. */
-const MOUTH = 74, OPEN_MOUTH = 98, SOLE = 62;
+const MOUTH = 74, SOLE = 62;
 /** The side below the front, the rim's own side, and how wide the rim is at its sides and its front. */
 const SIDE = 26, LIP = 16, RIM = 24, RIM_FRONT = 17;
 /** How much of it is there: the rest is what is behind it. */
@@ -86,7 +84,7 @@ const BELOW: readonly Ball[] = [
 ];
 
 /** At 16, in cells from the tile's upper left corner. It is lifted by half a cell, a whole pixel at a
- *  scale of 2; the paper stays where it was, and so lies lower in it. */
+ *  scale of 2. The paper stands half a cell over the rim, and no lower, or it would not be read. */
 const SMALL = {
   outline: "M2.5 .5H13.5Q14.5 .5 14.5 1.5V3.5L13.1 14.5Q13 15.5 12 15.5H4Q3 15.5 2.9 14.5L1.5 3.5V1.5Q1.5 .5 2.5 .5Z",
   front: "M2.1 3.5H13.9L12.5 14.5H3.5Z",
@@ -95,15 +93,6 @@ const SMALL = {
   paper: "M3.5 2.5V1H5V0H8V1H9V0H11V1H12.5V2.5Z",
   gaps: "M5 2H6V2.5H5ZM8 2H9V2.5H8ZM10 2H11V2.5H10Z",
   folds: "M7 1H8V2H7ZM10 1H11V2H10Z",
-};
-const SMALL_BEFORE: typeof SMALL = {
-  outline: "M2.5 1H13.5Q14.5 1 14.5 2V4L13.1 15Q13 16 12 16H4Q3 16 2.9 15L1.5 4V2Q1.5 1 2.5 1Z",
-  front: "M2.1 4H13.9L12.5 15H3.5Z",
-  rim: "M2.5 1H13.5V2H14.5V4H1.5V2H2.5Z",
-  mouth: "M2.5 2H13.5V3H2.5Z",
-  paper: "M3.5 3V1H5V0H8V1H9V0H11V1H12.5V3Z",
-  gaps: "M5 2H6V3H5ZM8 2H9V3H8ZM10 2H11V3H10Z",
-  folds: SMALL.folds,
 };
 
 //
@@ -146,34 +135,33 @@ function crumpled(id: string, { x, y, radius, turn, isMirrored }: Ball): readonl
   ];
 }
 
-function smallTrashSvg({ isBefore, isFull, isOpen }: TrashDrawing): string {
-  const shape = isBefore ? SMALL_BEFORE : SMALL;
+function smallTrashSvg({ isFull }: TrashDrawing): string {
   const part = (d: string, fill: string) => `<path d="${d}" transform="translate(${START} ${START}) scale(${CELL})" ${fill}/>`;
   return picture([gradient("body", START, END, [[0, tone(0.97)], [1, tone(0.87)]])], [
-    isFull ? part(shape.paper, `fill="none" stroke="${SHADE}" stroke-opacity="0.4" stroke-width="1"`) : "",
-    part(shape.outline, `fill="${tone(0.66)}"`),
-    part(shape.front, `fill="url(#body)"`),
-    part(shape.rim, `fill="#ffffff"`),
-    part(shape.mouth, `fill="${tone(isOpen ? 0.4 : 0.52)}"`),
-    isFull ? part(shape.paper, `fill="#ffffff"`) + part(shape.gaps, `fill="${tone(0.62)}"`) + part(shape.folds, `fill="${tone(0.8)}"`) : "",
+    isFull ? part(SMALL.paper, `fill="none" stroke="${SHADE}" stroke-opacity="0.4" stroke-width="1"`) : "",
+    part(SMALL.outline, `fill="${tone(0.66)}"`),
+    part(SMALL.front, `fill="url(#body)"`),
+    part(SMALL.rim, `fill="#ffffff"`),
+    part(SMALL.mouth, `fill="${tone(0.52)}"`),
+    isFull ? part(SMALL.paper, `fill="#ffffff"`) + part(SMALL.gaps, `fill="${tone(0.62)}"`) + part(SMALL.folds, `fill="${tone(0.8)}"`) : "",
   ]);
 }
 
 export function trashSvg(drawing: TrashDrawing): string {
-  const { isBefore, isFull, isOpen, isSmall } = drawing;
-  const lift = isBefore ? 0 : LIFT, top = START + CELL - lift, foot = END - lift;
+  const { isBefore, isFull, isSmall } = drawing;
+  const top = START + CELL - LIFT, foot = END - LIFT, sink = isBefore ? SINK_BEFORE : SINK;
   if (isSmall) {
     return smallTrashSvg(drawing);
   }
 
-  const depth = isOpen ? OPEN_MOUTH : MOUTH, mouth = top + depth, sole = foot - SOLE;
-  const bin = (base: number) => `M${MIDDLE - RIM_HALF} ${mouth}${upper(MIDDLE, mouth, RIM_HALF, depth)}L${MIDDLE + FOOT_HALF} ${base}${lower(MIDDLE, base, FOOT_HALF, SOLE)}Z`;
+  const mouth = top + MOUTH, sole = foot - SOLE;
+  const bin = (base: number) => `M${MIDDLE - RIM_HALF} ${mouth}${upper(MIDDLE, mouth, RIM_HALF, MOUTH)}L${MIDDLE + FOOT_HALF} ${base}${lower(MIDDLE, base, FOOT_HALF, SOLE)}Z`;
   const whole = bin(sole), body = bin(sole - SIDE);
-  const rim = loop(mouth, RIM_HALF, depth), hole = [mouth + 1, RIM_HALF - RIM, depth - RIM_FRONT] as const, inside = loop(...hole);
+  const rim = loop(mouth, RIM_HALF, MOUTH), hole = [mouth + 1, RIM_HALF - RIM, MOUTH - RIM_FRONT] as const, inside = loop(...hole);
   // What is in it is seen over the back of the rim, and not through its front.
   const over = `M0 -8H1024V${hole[0]}H${MIDDLE + hole[1]}${lower(MIDDLE, ...hole)}H0Z`;
 
-  const fit = (ball: Ball): Ball => ({ ...ball, x: MIDDLE + (ball.x - MIDDLE) * SPREAD, y: ball.y - lift + (isBefore ? 0 : SINK), radius: ball.radius * GROWTH });
+  const fit = (ball: Ball): Ball => ({ ...ball, x: MIDDLE + (ball.x - MIDDLE) * SPREAD, y: ball.y - LIFT + sink, radius: ball.radius * GROWTH });
   const papers = isFull ? BALLS.map((ball, i) => crumpled(`paper-${i}`, fit(ball))) : [];
   const below = isFull ? BELOW.map((ball, i) => crumpled(`below-${i}`, fit(ball))) : [];
 
@@ -181,14 +169,14 @@ export function trashSvg(drawing: TrashDrawing): string {
     blur("ground-blur", 10, 12), blur("rim-blur", 20, 14), blur("paper-blur", 8, 10),
     gradient("body", mouth, foot, [[0, tone(0.985)], [0.5, tone(0.965)], [1, tone(0.905)]]),
     gradient("side", foot - 2 * CELL, foot, [[0, tone(0.8)], [1, tone(0.68)]]),
-    gradient("rim", top, mouth + depth, [[0, tone(0.94)], [0.5, tone(0.985)], [1, "#ffffff"]]),
-    gradient("inside", top, mouth + depth, [[0, tone(0.76)], [1, tone(0.54)]]),
+    gradient("rim", top, mouth + MOUTH, [[0, tone(0.94)], [0.5, tone(0.985)], [1, "#ffffff"]]),
+    gradient("inside", top, mouth + MOUTH, [[0, tone(0.76)], [1, tone(0.54)]]),
     // Round its corners the front turns away from the light.
     `<linearGradient id="turn" gradientUnits="userSpaceOnUse" x1="${MIDDLE - RIM_HALF}" x2="${MIDDLE + RIM_HALF}" y1="0" y2="0">${[[0, 0.17], [0.1, 0.07], [0.24, 0], [0.76, 0], [0.9, 0.07], [1, 0.17]].map(([offset, opacity]) => `<stop offset="${offset}" stop-color="${SHADE}" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`,
     clip("in-whole", whole), clip("over-rim", over),
     // The bin lets through what is behind it, and that is not its own shadow.
     mask("beside", `<rect ${WHOLE} fill="#fff"/><path d="${whole}" fill="#000"/>`),
-    ...[...papers, ...below].map(([definitions]) => definitions), blur("below-blur", 0, 6), gradient("fade", mouth + depth, foot - 2 * CELL, [[0, "#ffffff"], [0.45, "#a0a0a0"], [1, "#000000"]]), mask("fading", `<rect ${WHOLE} fill="url(#fade)"/>`), clip("in-body", body),
+    ...[...papers, ...below].map(([definitions]) => definitions), blur("below-blur", 0, 6), gradient("fade", mouth + MOUTH, foot - 2 * CELL, [[0, "#ffffff"], [0.45, "#a0a0a0"], [1, "#000000"]]), mask("fading", `<rect ${WHOLE} fill="url(#fade)"/>`), clip("in-body", body),
   ], [
     `<g mask="url(#beside)"><path d="${whole}" fill="#000" fill-opacity="0.34" filter="url(#ground-blur)"/><path d="${whole}" fill="none" stroke="${SHADE}" stroke-opacity="${EDGE}" stroke-width="13"/></g>`,
     `<g opacity="${BODY}"><path d="${whole}" fill="url(#side)"/><path d="${body}" fill="url(#body)"/>`,

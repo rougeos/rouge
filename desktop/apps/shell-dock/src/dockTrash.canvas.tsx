@@ -76,19 +76,19 @@ const downloads: DockFolder = {
   contents: { now: () => NOTHING_IN_IT, subscribe: () => () => {}, setSide: () => {}, setIsOpen: () => {}, end: () => {} },
 };
 
-/** Whether the bin opens for a file held over it: not decided, so the round shows both. */
-const WAYS = [{ value: "opens" as const, label: "Opens for a file" }, { value: "stays" as const, label: "Stays as it is" }];
-/** Of the page with the large ones: a large tile, and the space between two. All seven fit beside the
- *  thread in a window of 1440 points. */
-const LARGE = 104, LARGE_GAP = 16;
+/** Of the page with the large ones: a large tile, and the space between two. */
+const LARGE = 144, LARGE_GAP = 20;
 /** The made-up pictures of apps are too small for it, so here they are drawn from their own files. */
 const largeApp = (drawing: string) => ({ pixels: drawOwnSvg(drawing, Math.round(LARGE * DRAWN * 2)) });
-const WIDTHS: readonly (readonly [boolean, string])[] = [[true, "Before"], [false, "Now: the bin a little higher, its paper a little lower"]];
+const PAPERS: readonly (readonly [boolean, string])[] = [[true, "The paper as it was"], [false, "The paper a little lower (new)"]];
 /** One end of a dock in the page with every size: the folder and the Trash after it. */
 const SPOT = 130;
 const SIZES: readonly number[] = [48, 40, 32, 24, 16];
-/** What the Trash is in each of the three places of a size. */
-const STATES = [{ key: "empty", isFull: false, isTarget: false }, { key: "full", isFull: true, isTarget: false }, { key: "held", isFull: false, isTarget: true }] as const;
+/** What the Trash is in each of the four places of a size. */
+const STATES = [
+  { key: "empty", isFull: false, isTarget: false }, { key: "full", isFull: true, isTarget: false },
+  { key: "empty-held", isFull: false, isTarget: true }, { key: "full-held", isFull: true, isTarget: true },
+] as const;
 
 const nothing = () => {};
 
@@ -113,10 +113,8 @@ interface LargeRowProps {
 }
 
 interface SmallDockProps {
-  readonly isBefore: boolean;
   readonly isFull: boolean;
   readonly isTarget: boolean;
-  readonly isStillUnderFile: boolean;
   readonly wallpaper: WallpaperId;
   readonly tile: number;
 }
@@ -237,15 +235,6 @@ const Tile = tiwi(Row)`
   justify-center
 `;
 
-// The plate the dock puts round the Trash under a held file, at the large size.
-const LargePlate = tiwi.view`
-  absolute
-  rounded-2xl
-  corner-continuous
-  bg-black/12
-  dark:bg-white/18
-`;
-
 const Caption = tiwi.text`
   text-xs
   text-secondary
@@ -276,7 +265,6 @@ const FileView: FC<FileViewProps> = props => {
 const TryIt: FC<TryItProps> = props => {
   const { size, amount, wallpaper } = props;
   const [count, setCount] = useState(0);
-  const [way, setWay] = useState<"opens" | "stays">("opens");
   const [gone, setGone] = useState<readonly string[]>([]);
   const [selected, setSelected] = useState<string>();
   // The file under the drag: how far its picture is from it, and whether the pointer is on the Trash.
@@ -339,7 +327,7 @@ const TryIt: FC<TryItProps> = props => {
         ...dockFakes(apps, minimized),
         fake(useDockKeys, () => ({ times })),
         fake(useDockTrash, () => ({
-          trash: { isStillUnderFile: way === "stays", isFull: count > 0, count, isTarget },
+          trash: { isFull: count > 0, count, isTarget },
           onOpenTrash: () => setNote("Files would open here, showing what is in the Trash."),
           onEmptyTrash: () => setIsAsking(true),
         })),
@@ -351,7 +339,6 @@ const TryIt: FC<TryItProps> = props => {
         <Heading role="heading" style={{ abs: [WINDOW[0] + 16, WINDOW[1] + 14] }}>Documents (made up)</Heading>
         <Note role="none" style={{ abs: [600, 40], w: 300 }}>
           <Words role="status">{note ?? "Drag a file onto the Trash. Press the Trash to open it. Right-click it to empty it."}</Words>
-          <SegmentedControl label="Under a held file" options={WAYS} value={way} testID="way" onChange={setWay} />
           <SegmentedControl label="What is in the Trash" options={[{ value: "empty", label: "Empty" }, { value: "full", label: "Full" }]} value={count > 0 ? "full" : "empty"} testID="amount" onChange={value => setCount(value === "full" ? 3 : 0)} />
           <Row role="none" className="gap-controls">
             <Button size="small" testID="keyboard" onPress={() => setTimes((times ?? 0) + 1)}>Use the Keyboard (Control-F3)</Button>
@@ -399,24 +386,16 @@ const TryIt: FC<TryItProps> = props => {
   );
 };
 
-/** An app, a folder, the Trash empty, full, and with a file held over it in each of the two ways, and
- *  another app, each in a large tile with what it is under it. */
+/** An app, a folder, the Trash empty and full, and another app, each in a large tile, with what the
+ *  Trash is under it. */
 const LargeRow: FC<LargeRowProps> = props => {
   const { isBefore } = props;
   const size = LARGE * DRAWN;
-  const held = (isOpen: boolean) => (
-    <>
-      <LargePlate role="none" style={{ abs: [0, 0], w: LARGE, h: LARGE }} />
-      <TrashIcon isBefore={isBefore} size={size} isFull={false} isOpen={isOpen} />
-    </>
-  );
   const icons: readonly (readonly [key: string, caption: string, ReactNode])[] = [
     ["photos", "", <Image source={largeApp(photosDrawing)} isDecorative style={{ w: size, h: size }} />],
     ["folder", "", <FolderIcon size={size} />],
     ["empty", "Empty", <TrashIcon isBefore={isBefore} size={size} isFull={false} />],
     ["full", "Full", <TrashIcon isBefore={isBefore} size={size} isFull />],
-    ["opens", WAYS[0]!.label, held(true)],
-    ["stays", WAYS[1]!.label, held(false)],
     ["settings", "", <Image source={largeApp(settingsDrawing)} isDecorative style={{ w: size, h: size }} />],
   ];
 
@@ -434,7 +413,7 @@ const LargeRow: FC<LargeRowProps> = props => {
 
 /** The end of the real dock over one wallpaper, in a room so wide that its tiles are `tile` large. */
 const SmallDock: FC<SmallDockProps> = props => {
-  const { isBefore, isFull, isTarget, isStillUnderFile, wallpaper, tile } = props;
+  const { isFull, isTarget, wallpaper, tile } = props;
   const keys = ["launcher", "separator", ...FEW.map(({ id }) => id), "end-separator", "folder", "trash"];
   const size: DockSize = tile === 40 ? "small" : "regular";
   let w = 400;
@@ -447,11 +426,11 @@ const SmallDock: FC<SmallDockProps> = props => {
   const x = SPOT - 10 - Math.floor((w - layout.width) / 2) - layout.width;
 
   return (
-    <Fakes fakes={[...dockFakes(FEW, []), fake(useDockKeys, () => ({ times: undefined })), fake(useDockTrash, () => ({ trash: { isBefore, isStillUnderFile, isFull, count: isFull ? 3 : 0, isTarget }, onOpenTrash: nothing, onEmptyTrash: nothing }))]}>
+    <Fakes fakes={[...dockFakes(FEW, []), fake(useDockKeys, () => ({ times: undefined })), fake(useDockTrash, () => ({ trash: { isFull, count: isFull ? 3 : 0, isTarget }, onOpenTrash: nothing, onEmptyTrash: nothing }))]}>
       <Screen role="none" style={{ w: SPOT, h, radius: 10 }}>
         <Fill role="none" style={{ abs: [0, 0] }}><WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={SPOT} h={h} /></Fill>
         <Bottom role="none" style={{ abs: [x, h - surface], w, h: surface }}>
-          <DockBar size={size} isHiding={false} testID={`dock-${tile}-${isBefore ? "before" : "now"}-${isTarget ? "held" : isFull ? "full" : "empty"}`} onHide={nothing} />
+          <DockBar size={size} isHiding={false} testID={`dock-${tile}-${isFull ? "full" : "empty"}${isTarget ? "-held" : ""}`} onHide={nothing} />
         </Bottom>
       </Screen>
     </Fakes>
@@ -478,7 +457,7 @@ export const Try = entry("Trash in the dock (T2884): try it", () => {
 export const Large = entry("Trash in the dock (T2884): large", () => (
   <Around>
     <Sheet role="none">
-      {WIDTHS.map(([isBefore, title]) => (
+      {PAPERS.map(([isBefore, title]) => (
         <Column key={title} role="none" className="gap-5">
           <Title role="heading">{title}</Title>
           <LargeRow isBefore={isBefore} />
@@ -490,26 +469,15 @@ export const Large = entry("Trash in the dock (T2884): large", () => (
 
 export const Sizes = entry("Trash in the dock (T2884): every size", () => {
   const { wallpaper } = useKnobs({ wallpaper: knob<WallpaperId>("warm", ["warm", "bright", "vivid", "night"]) });
-  const [way, setWay] = useState<"opens" | "stays">("opens");
   return (
     <Around>
       <Sheet role="none">
-        <Line role="none" className="gap-4">
-          <Title role="heading">At 48, 40, 32, 24 and 16 points: empty, full, under a held file</Title>
-          <SegmentedControl label="Under a held file" options={WAYS} value={way} testID="way" onChange={setWay} />
-        </Line>
-        <Line role="none" className="gap-6">
-          {WIDTHS.map(([isBefore, title]) => (
-            <Column key={title} role="none" className="gap-4">
-              <Title role="heading">{title}</Title>
-              {SIZES.map(tile => (
-                <Line key={tile} role="none" className="gap-2">
-                  {STATES.map(state => <SmallDock key={state.key} isBefore={isBefore} isFull={state.isFull} isTarget={state.isTarget} isStillUnderFile={way === "stays"} wallpaper={wallpaper} tile={tile} />)}
-                </Line>
-              ))}
-            </Column>
-          ))}
-        </Line>
+        <Title role="heading">At 48, 40, 32, 24 and 16 points: empty, full, and each under a held file</Title>
+        {SIZES.map(tile => (
+          <Line key={tile} role="none" className="gap-4">
+            {STATES.map(state => <SmallDock key={state.key} isFull={state.isFull} isTarget={state.isTarget} wallpaper={wallpaper} tile={tile} />)}
+          </Line>
+        ))}
       </Sheet>
     </Around>
   );
