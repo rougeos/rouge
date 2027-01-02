@@ -925,7 +925,8 @@ def shared_copy(account, bundle):
     for number in range(count):
         (folder / f"item-{number:04}").write_bytes(b"x" * 4096)
     env = {**account_folder(account), "KIT_LANG": "en"}
-    if can_share(account):
+    # In Files: nothing can be added at the account's top.
+    if can_share(home):
         print("NOTE files-home.shared-copy: a real copy, on a disk that shares data", flush=True)
     else:
         print("NOTE files-home.shared-copy: this disk shares nothing; sharedDisk.cjs stands in", flush=True)

@@ -481,7 +481,8 @@ async function reports(t, sizes, shared, { stopAt } = {}) {
       const name = Number(entryName(from));
       if (name === stopAt) stop.abort();
       await delay(110);
-      const result = await kit.copyWithoutReplacing(from, to, options);
+      // Without this disk's own count of bytes: a copy that shares has none (Kit's copy says nothing then).
+      const result = await kit.copyWithoutReplacing(from, to, { ...options, onProgress: undefined });
       if (result.kind !== "copied") return result;
       return shared(name)
         ? { ...result, isShared: true, completedBytes: 0 }
