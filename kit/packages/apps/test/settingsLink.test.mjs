@@ -13,7 +13,7 @@ test("a link reads back as what it was written from", () => {
   assert.equal(settingsLink({ page }), "rouge-settings:apps.defaults");
   assert.equal(settingsLink({ page, kind: "application/pdf" }), "rouge-settings:apps.defaults?kind=application/pdf");
   assert.deepEqual(readSettingsLink(settingsLink({ page })), { page });
-  for (const other of ["battery", "sound", "wifi", "bluetooth", "keyboard", "storage", "account"]) {
+  for (const other of ["battery", "sound", "wifi", "bluetooth", "keyboard", "storage", "account", "environments"]) {
     assert.equal(settingsLink({ page: other }), `rouge-settings:${other}`);
     assert.deepEqual(readSettingsLink(`rouge-settings:${other}`), { page: other });
   }
