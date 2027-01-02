@@ -830,6 +830,110 @@ def back_into_view(app, home, trash, view, prefix, ids, names):
     capture(app, f"trash-back-{view}")
 
 
+def menu_keys(account, bundle):
+    """T3165. The keys of the menu bar by real presses, with Control as the shortcut key."""
+    home = account / "files"
+    (home / "Documents").mkdir(parents=True)
+    (home / "Documents" / "Guide.md").write_bytes(b"guide")
+    (home / "Z.txt").write_bytes(b"last")
+    with trash_account(account) as env:
+        app = App(bundle=bundle, cwd=APP, size=None, env=env)
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            app.inspect.idle(5)
+            menu_key_checks(app, account, home)
+        finally:
+            app.stop()
+
+
+def menu_key_checks(app, account, home):
+    divider = "files-split-divider-sidebar"
+    payloads = account / "trash" / "files"
+
+    def trashed():
+        return sorted(path.name for path in payloads.iterdir())
+
+    def held(*modifiers, name):
+        # Down for long enough that the keyboard repeats it.
+        pressed = [flag for modifier in modifiers for flag in ("-M", modifier)]
+        released = [flag for modifier in modifiers for flag in ("-m", modifier)]
+        subprocess.run(["wtype", *pressed, "-P", name, "-s", "2000", "-p", name, *released], check=True, timeout=10)
+        time.sleep(0.5)
+
+    wait_for(lambda: node(app, "files-table-Z.txt"), 40)
+    click(app, "files-table-Z.txt")
+    for press, shown in (("ctrl+1", "files-icons"), ("ctrl+3", "files-columns"), ("ctrl+2", "files-table")):
+        key(press)
+        check(f"files-home.menu-view-{shown}", bool(wait_for(lambda: node(app, shown))), focused(app))
+    key("ctrl+alt+s")
+    check("files-home.menu-hide-sidebar", wait_for(lambda: not node(app, divider)), focused(app))
+    key("ctrl+alt+s")
+    check("files-home.menu-show-sidebar", bool(wait_for(lambda: node(app, divider))), focused(app))
+
+    time.sleep(0.6)
+    click(app, "files-table-Documents")
+    key("ctrl+o")
+    wait_for(lambda: node(app, "files-table-Guide.md"), 40)
+    key("ctrl+shift+h")
+    check("files-home.menu-go-files", bool(wait_for(lambda: node(app, "files-table-Z.txt"))), focused(app))
+
+    # The search field keeps its own Backspace chords: nothing selected in the list moves.
+    time.sleep(0.6)
+    click(app, "files-table-Z.txt")
+    click(app, "files-toolbar-search")
+    typed("Z")
+    key("ctrl+BackSpace", "shift+ctrl+BackSpace", "alt+ctrl+BackSpace")
+    time.sleep(0.5)
+    check("files-home.menu-field-keeps", (home / "Z.txt").is_file() and trashed() == [], [trashed(), focused(app)])
+    key("Escape")
+
+    wait_for(lambda: node(app, "files-table-Z.txt"), 40)
+    time.sleep(0.6)
+    click(app, "files-table-Z.txt")
+    key("ctrl+BackSpace")
+    check("files-home.menu-move", wait_for(lambda: trashed() == ["Z.txt"]), [trashed(), focused(app)])
+
+    def in_trash():
+        click(app, "files-sidebar-/trash")
+        wait_for(lambda: node(app, "files-trash-Z.txt"), 40)
+        time.sleep(0.8)
+        click(app, "files-trash-Z.txt")
+
+    def came_back():
+        return wait_for(lambda: (home / "Z.txt").is_file() and "selected" in
+                        node(app, "files-table-Z.txt").get("states", []), 40)
+
+    in_trash()
+    key("ctrl+BackSpace")
+    back = came_back()
+    # The second press of a double press, on the way back to the folder.
+    key("ctrl+BackSpace")
+    time.sleep(1)
+    check("files-home.menu-put-back-once", bool(back) and (home / "Z.txt").is_file() and trashed() == [],
+          [back, trashed(), focused(app)])
+    # The list has the keyboard, so the same key now moves it: the press above was held back, not lost.
+    key("ctrl+BackSpace")
+    check("files-home.menu-move-after", wait_for(lambda: trashed() == ["Z.txt"]), [trashed(), focused(app)])
+
+    in_trash()
+    held("ctrl", name="BackSpace")
+    check("files-home.menu-held-put-back", wait_for(lambda: (home / "Z.txt").is_file(), 40) and trashed() == [],
+          [trashed(), focused(app)])
+
+    time.sleep(0.8)
+    click(app, "files-table-Z.txt")
+    key("ctrl+BackSpace")
+    wait_for(lambda: trashed() == ["Z.txt"])
+    in_trash()
+    key("shift+ctrl+BackSpace")
+    question = wait_for(lambda: node(app, "files-removal"), 40)
+    check("files-home.menu-empty-asks", bool(question) and trashed() == ["Z.txt"], [question.get("label"), trashed()])
+    key("Escape")
+    check("files-home.menu-empty-cancelled", wait_for(lambda: not node(app, "files-removal")) and trashed() == ["Z.txt"],
+          trashed())
+
+
 def trash_view(account, bundle):
     """T2885. Open Trash and Put Back in an account's own Trash."""
     home = account / "files"
@@ -908,7 +1012,6 @@ def put_back_checks(env, bundle, home, trash):
         (home / "Kept.txt").unlink()
         click(app, "files-trash-A.txt")
         key("Delete")
-        key("ctrl+BackSpace")
         app.inspect.idle(5)
         check("files-home.trash-delete-keeps", names() == ["A.txt", "Z.txt"] and not node(app, "files-restore"),
               names())
@@ -1028,7 +1131,6 @@ def several(env, bundle, home, trash):
         check("files-home.trash-join-list", bool(wait_for(lambda: listed() == chosen)), listed())
         click(app, "files-trash-A.txt")
         key("Delete")
-        key("ctrl+BackSpace")
         app.inspect.idle(5)
         check("files-home.trash-join-delete-off", sorted(held(trash)) == sorted(chosen), sorted(held(trash)))
         click(app, "files-toolbar-put-back")
@@ -1519,6 +1621,10 @@ def disk_scenes(root):
         check("files-disks.survivor", wait_for(lambda: not node(app, first) and not node(app, first_archive)
               and still_open(), 32), [title(), label(second_archive), label(toolbar), rows(app)])
         capture(app, "disks-survivor")
+        # T3165. The key of the Eject button.
+        key("ctrl+e")
+        check("files-disks.key", wait_for(lambda: not node(app, second) and not node(app, second_archive), 32),
+              [title(), label(toolbar), rows(app)])
 
     def busy():
         dialog = "system-disk-busy"
@@ -1637,7 +1743,8 @@ def main():
     # So has the Trash view (T2885): `check.py trash`.
     if sys.argv[1:] == ["trash"]:
         for prefix, scene in (("files-trash-", trash_view), ("files-trash-many-", trash_many),
-                              ("files-trash-removal-", trash_removed)):
+                              ("files-trash-removal-", trash_removed),
+                              ("files-menu-", menu_keys)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
         return
