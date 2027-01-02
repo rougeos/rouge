@@ -125,15 +125,22 @@ test("the count stops at a thousand", async t => {
   await trash.directory.close();
 });
 
+// macOS (FSEvents) can lose a change made the moment after a watch is set: 13 of 300 tries on a new
+// folder, none after a pause. Linux (inotify) hears from the call on, and is not waited for.
+const listening = () => process.platform === "darwin" && delay(100);
+
 test("Trash made, replaced and removed while it is watched is followed", async t => {
   const { volume, trash, make, follow, add } = await account(t, { isMade: false });
   const first = follow();
   await first.becomes(unavailable);
+  await listening();
   await make();
   await first.becomes(empty);
+  await listening();
   await add("one");
   await first.becomes(full(1));
 
+  await listening();
   const other = join(volume, "other");
   await make(other);
   await writeFile(join(other, "files/a"), "");
@@ -141,23 +148,31 @@ test("Trash made, replaced and removed while it is watched is followed", async t
   await rename(join(volume, "trash"), join(volume, "old"));
   await rename(other, join(volume, "trash"));
   await first.becomes(full(2));
+  await listening();
   await add("c");
   await first.becomes(full(3));
 
   // Only the folder of the items, made again.
+  await listening();
   await rm(trash, { recursive: true });
   await first.becomes(unavailable);
+  await listening();
   await mkdir(trash);
   await first.becomes(empty);
+  await listening();
   await add("again");
   await first.becomes(full(1));
 
+  await listening();
   await rm(join(volume, "trash/info"), { recursive: true });
   await first.becomes(unavailable);
+  await listening();
   await mkdir(join(volume, "trash/info"));
   await first.becomes(full(1));
+  await listening();
   await rm(join(volume, "trash"), { recursive: true });
   await first.becomes(unavailable);
+  await listening();
   await make();
   await first.becomes(empty);
 });
