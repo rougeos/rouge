@@ -12,6 +12,32 @@ The owner chose a trial with native Kit rows and a separately updated test Flatp
 
 [D578](../decisions/D578-settings-of-our-apps-inside-settings.md) places the settings of our own apps in Settings, under Apps and the app’s name (owner, 2027-01-01, T3098). How that is done is proposed in [Settings of our own apps](#settings-of-our-own-apps).
 
+## The areas and the layout
+
+> **Draft** for the coordinator (T372, [D286](../decisions/D286-settings-areas-and-layout.md)). The [map of areas](../kit/apps/prototypes/settings/AREAS.md) says what each area holds and where each setting lives today.
+
+**Decided.** A sidebar of areas, each about one subject, in six groups with no title:
+
+1. Account (the person's own, first, with their initials).
+2. Network, Devices.
+3. Screen, Appearance, Sound, Notifications, Keyboard & Mouse.
+4. Apps, Agents, Privacy.
+5. Battery (Power on a computer without one), Storage, Maintenance.
+6. Language & Time, Accessibility.
+
+The layout rules:
+
+- An area of several parts shows one at a time, on tabs fixed over the page. Content scrolls under them, behind a progressive blur that ends before the scroll bar.
+- The tabs have 20 points above and under them, and every page starts and ends with 20.
+- The tabs' words and the page cross-fade; a page without tabs takes them away on the same fade.
+- A list without an end is the last section of its page, with what a person does to it above.
+- The line under a row or a section takes one line unless there is a strong reason.
+- A pressed sidebar row comes wholly into view.
+- Search is at the top of the window, and typing anywhere goes into it.
+- A swipe back or forward shows the arrow; sideways scrolling comes first.
+
+**Open.** Search in the built app (T3206). What has no system behind it yet is listed by the task that builds the app (T3217).
+
 ## Automatic sleep
 
 The computer sleeps after 10 minutes of inactivity on battery or 30 minutes plugged in by default. Settings offers a separate time for each power source, including **Never** when plugged in. **Never** applies only to the idle timer. If the computer wakes and nobody interacts with it, it still goes back to sleep after two minutes. Closing the lid follows [separate rules](22-sleep-and-power.md).
