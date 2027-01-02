@@ -127,9 +127,21 @@ class Trash(Dock):
         return lines()
 
     def picture_of_it(self):
-        x, y = (round(v) for v in self.place(TRASH))
-        rows = self.picture()
-        return [pixel(rows, x + dx, y + dy) for dy in range(-20, 21, 4) for dx in range(-16, 17, 4)]
+        """Its picture once it rests: the row grows to take it and one drawing gives way to the other over a
+        moment. The pointer is taken away, so that neither it nor the name over the tile is in it."""
+        self.over(SCREEN[0] / 2, SCREEN[1] / 2)
+
+        def points():
+            x, y = (round(v) for v in self.place(TRASH))
+            rows = self.picture()
+            return [pixel(rows, x + dx, y + dy) for dy in range(-20, 21, 4) for dx in range(-16, 17, 4)]
+
+        def rests():
+            was = points()
+            time.sleep(0.3)
+            return was if points() == was else None
+
+        return wait_for(rests, 6, 0.01) or points()
 
     def differing(self, before):
         """How many of the points of its picture are not as they were."""
