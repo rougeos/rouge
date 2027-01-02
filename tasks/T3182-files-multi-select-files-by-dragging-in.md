@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T03:59Z
+updated: 2027-01-02T04:16Z
 blocked: Waiting on IconGrid and Table drag-selection support in T3181
 ---
 
@@ -45,3 +45,9 @@ Ensure drag-selection works smoothly alongside existing Files behaviors: draggin
   - Stills of the question and menu, light and dark, looked at.
   - The dragging part of this task still waits on T3181.
 - 2027-01-02T03:59Z Coordinator's review taken: merging kit/apps-98, fixing the two faults in advance(), subtitle as folders, two window cases, spec lines, flake counts.
+- 2027-01-02T04:05Z Several items in Trash: built on kit/t3182-trash-several, read by the coordinator and by an independent reader. It is not in desktop 98 yet.
+  - Right as built: what is confirmed is fixed by identity and checked again at each removal; items hidden by a search, later arrivals and a second window’s removals are handled; no move overwrites anything.
+  - Being repaired first: an open row menu keeps names, not items, so an item that took a name meanwhile could be deleted in its place. Rare, and older than this work for a single item.
+  - Also: Put Back could stop answering after Trash was left at the wrong moment; a report gave a reason for items that were never tried; a quick second press could answer the next question; a folder goes back before what came out of it.
+- 2027-01-02T04:13Z Repaired the independent reader's findings 1 to 8 (4b is left as it is, known: an external disk opened from the sidebar while items are being put back unmounts the view, and the run's result is not said). Unit tests 1109 pass, 0 fail, 176 skipped; the 19 tests that are new or changed for this fail without the change. Pushed; the window check on both processors is next.
+- 2027-01-02T04:16Z Handed off: head c010a19228 holds the review repairs; the window check on both processors is started at it and not yet read. Details for the next agent are in the untracked build/apps/handoff/.
