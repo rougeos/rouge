@@ -23,6 +23,7 @@ UNJUDGED without the compositor's binary (KIT_COMPOSITOR). Linux:
 """
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import subprocess
@@ -74,6 +75,11 @@ class Terminal:
         self.app.wait_sockets()
         self.wait(lambda: self.has("terminal-screen-one"))
         self.settle()
+        # The program that copied had the keyboard: a click into the shell brings it here.
+        window = next(w for w in ask(self.control, {"cmd": "windows"})["windows"] if w["mapped"] and w["title"] != "clipboard-peer")
+        x, y, wide, high = find(self.app.tree(), "terminal-screen-one")["bounds"]
+        self.send(cmd="test_click", x=int(window["x"] + x + wide / 2), y=int(window["y"] + y + high / 2))
+        self.settle()
 
     def stop(self):
         self.app.stop()
@@ -122,9 +128,9 @@ class Terminal:
         found = []
 
         def walk(node):
-            name = str(node.get("id") or "")
-            if name.startswith("terminal-screen-") and not name.endswith(("-error", "-refresh")):
-                found.append(name[len("terminal-screen-"):])
+            shell = re.fullmatch(r"terminal-screen-(one|other|new\d+)", str(node.get("id") or ""))
+            if shell:
+                found.append(shell[1])
             for child in node.get("children", []):
                 walk(child)
         walk(self.app.tree())

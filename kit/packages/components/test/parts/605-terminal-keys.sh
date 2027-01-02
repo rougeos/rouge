@@ -5,4 +5,4 @@
 # every shard fetches.
 part terminal-keys 3
 build() { (cd "$kit/../apps/terminal" && timeout 120 node "$cli" build --entry test/window/app.tsx --css src/app.css --out dist/windowCheck.mjs); }
-run() { timeout 300 python3 ../apps/terminal/test/window.py; }
+run() { timeout 400 python3 ../apps/terminal/test/window.py; }
