@@ -20,6 +20,7 @@ import { folderIndex, renameTarget, searchMatch } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { RemovalDialog } from "./removalDialog.tsx";
+import { PasteHoldContext } from "./pasteHold.ts";
 import { OpenProblemDialog } from "./openProblemDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import { TransferFooter } from "./transfers.tsx";
@@ -234,6 +235,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const isTrashWaiting = removal.isRemoving || removal.isPending || discarded.isPending || trash.isPending;
   const canUndo = !isTrashBusy && !isTrashWaiting && trash.canUndo;
   const [hasListFocus, setListFocus] = useState(false);
+  const [pasteHolds, setPasteHolds] = useState(0);
   const clipboardActions = pasteWriter && !isTrashDisabled ? {
     selection: state.selected,
     canPaste: clipboard.canPaste,
@@ -687,13 +689,16 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
           onChangeView={isInTrash || editing || holdEdit ? undefined : changeView}
           onGoFiles={!holdEdit && (volume || path) ? () => goTo("") : undefined}
           onEject={ejectDisk}
+          onPaste={clipboardActions?.canPaste && !pasteHolds ? clipboardActions.onPaste : undefined}
         />
-        <SplitView
-          panes={panes}
-          testID={`${testID}-split`}
-          onResize={(_, next) => onResizeSidebar(next)}
-          onCollapsedChange={(_, isCollapsed) => onCollapseSidebar(isCollapsed)}
-        />
+        <PasteHoldContext.Provider value={setPasteHolds}>
+          <SplitView
+            panes={panes}
+            testID={`${testID}-split`}
+            onResize={(_, next) => onResizeSidebar(next)}
+            onCollapsedChange={(_, isCollapsed) => onCollapseSidebar(isCollapsed)}
+          />
+        </PasteHoldContext.Provider>
         {isConfirming && renaming ? (
           <CommandScope name="extension" isModal>
             <Dialog

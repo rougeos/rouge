@@ -206,6 +206,9 @@ async function screen(t, cache, windows, key, { more = [], ...props } = {}) {
   const texts = () => JSON.stringify(tree.toJSON());
   return {
     browser, close, registry, table, sidebar, dialogs, toolbar, texts,
+    scope: name => tree.root.findByProps({ name, isFocusScope: true }),
+    menus: () => tree.root.findAllByType(ContextMenu),
+    panes: () => tree.root.findAll(node => !!node.props.onFocusWithin && /^files-columns-\d+-pane$/.test(node.props.testID ?? "")),
     asking: () => tree.root.findAllByType(OpenWithFiles)[0]?.props,
     dialog: () => tree.root.findByType(Dialog).props,
     menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
@@ -1516,6 +1519,113 @@ test("Empty Trash by its key asks and removes nothing, and the list's keys need 
   }
   assert.equal(account.fs.removeFromTrash.mock.callCount(), 0);
   assert.equal((await readdir(account.trash)).length, 4);
+});
+
+// T3185. Paste needs the folder that is shown, not a place in its list.
+
+async function pasteScreen(t, view) {
+  const account = await home(t);
+  await mkdir(join(account.files, "Documents", "Inner"), { recursive: true });
+  await writeFile(join(account.files, "Keep.txt"), "keep");
+  const cache = account.openCache();
+  const pasted = [];
+  cache.clipboard = {
+    home: account.files,
+    paste: async (names, target) => { pasted.push([names, target]); return { kind: "queued", ids: [] }; },
+  };
+  cache.edits = { prepareCreateFolder: async () => assert.fail, prepareRename: async () => assert.fail };
+  const more = [fake(useSystemClipboard, () => ({
+    hasFiles: true,
+    copy: async () => true,
+    read: async () => ({ files: [join(account.files, "Keep.txt")], text: undefined }),
+  }))];
+  const ui = await screen(t, cache, new FilesWindows(await database(t)), undefined, { more, isAppWindow: true });
+  await until(() => ui.table().rows.some(row => row.name === "Keep.txt"));
+  const isOn = () => ui.registry.snapshot().menus.find(menu => menu.title === "Edit").items
+    .find(entry => entry.id === "edit.paste").isEnabled;
+  // The keyboard goes into one of the window's panes, as a click there takes it.
+  const enter = name => act(() => ui.scope(name).find(node => typeof node.type === "string" && node.props.onFocusWithin)
+    .props.onFocusWithin(true));
+  // A key with the logo or Control held, without moving the keyboard.
+  const chord = async (key, shift = false) => {
+    let ran;
+    await act(async () => {
+      ran = ui.registry.key({ key, cmd: true, ctrl: ui.registry.platform === "other", alt: false, shift });
+    });
+    return ran;
+  };
+  const press = () => chord("v");
+  if (view) {
+    await chord(view);
+    await until(() => ui.toolbar().actions.view === "columns");
+  }
+  return { ui, account, pasted, isOn, enter, press, chord };
+}
+
+test("Paste goes into the folder shown, wherever the keyboard is but in a field", async t => {
+  const { ui, pasted, isOn, enter, press } = await pasteScreen(t);
+  // Nothing in the window has had the keyboard yet.
+  await until(() => isOn());
+  assert.equal(await press(), true);
+  await until(() => pasted.length === 1);
+  await enter("sidebar");
+  await act(() => ui.sidebar().onSelect("Documents"));
+  await until(() => ui.browser.get().path === "Documents" && isOn());
+  assert.equal(await press(), true);
+  await until(() => pasted.length === 2);
+  assert.deepEqual(pasted.map(([, target]) => target), ["", "Documents"]);
+  await enter("table");
+  assert.equal(isOn(), true);
+  assert.equal(await press(), true);
+  await until(() => pasted.length === 3);
+  // A field with the keyboard keeps the key for its own text.
+  const edited = [];
+  await act(() => ui.registry.setField({ can: ["paste"], edit: edit => edited.push(edit) }));
+  assert.equal(await press(), true);
+  assert.deepEqual(edited, ["paste"]);
+  assert.equal(pasted.length, 3);
+});
+
+test("Paste is off behind an open menu and a question", async t => {
+  const { ui, pasted, isOn, enter, press, chord } = await pasteScreen(t);
+  await until(() => isOn());
+  await enter("sidebar");
+  const menuOf = end => ui.menus().find(menu => menu.props.testID.endsWith(end)).props;
+  for (const end of ["-sidebar-folder-menu", "-context"]) {
+    await act(() => menuOf(end).onOpenChange(true));
+    await until(() => !isOn());
+    assert.equal(await press(), false, end);
+    await act(() => menuOf(end).onOpenChange(false));
+    await until(() => isOn());
+  }
+  assert.equal(await chord("n", true), true);
+  assert.equal(ui.dialogs().length, 1);
+  assert.equal(isOn(), false);
+  assert.equal(await press(), false);
+  assert.equal(pasted.length, 0);
+});
+
+test("in Columns, Paste is the shown folder's from its column and the sidebar, and off from another column", async t => {
+  const { ui, pasted, isOn, enter, press } = await pasteScreen(t, "3");
+  await enter("sidebar");
+  await act(() => ui.sidebar().onSelect("Documents"));
+  await until(() => ui.browser.get().path === "Documents" && isOn());
+  const column = async (end, isWithin) => {
+    const pane = ui.panes().find(node => node.props.testID === `files-columns-${end}-pane`);
+    await act(() => pane.props.onFocusWithin(isWithin));
+  };
+  await column(1, true);
+  assert.equal(isOn(), true);
+  await column(1, false);
+  await column(0, true);
+  assert.equal(isOn(), false);
+  assert.equal(await press(), false);
+  await column(0, false);
+  await enter("sidebar");
+  assert.equal(isOn(), true);
+  assert.equal(await press(), true);
+  await until(() => pasted.length === 1);
+  assert.equal(pasted[0][1], "Documents");
 });
 
 test("an Open or Save dialog has no key or menu item of the browser's", () => {
