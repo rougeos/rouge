@@ -36,6 +36,8 @@ interface Sample {
   readonly change: (id: string, change: Partial<SampleEnvironment>) => void;
   readonly add: (environment: SampleEnvironment) => void;
   readonly link: (app: string, environments: readonly string[]) => void;
+  /** Opens a terminal in each that is ready, or ends all that runs. */
+  readonly setRunning: (isRunning: boolean) => void;
 }
 
 //
@@ -55,6 +57,7 @@ const APPS = [
   { id: "code", name: "Visual Studio Code", isRunning: true, hasRefused: false },
   { id: "zed", name: "Zed", isRunning: false, hasRefused: false },
 ];
+const LINKED: Sample["linked"] = { code: ["development"], zed: [] };
 const TOTAL = 388_000_000;
 const STEP = 16_000_000;
 const TICK_MS = 300;
@@ -78,6 +81,8 @@ export const WEBSITE = environment("website", "Website", "green", "example/ubunt
 export const EXPERIMENTS = environment("experiments", "Experiments", "orange", "example/fedora:45", []);
 export const ENVIRONMENTS: readonly SampleEnvironment[] = [DEVELOPMENT, WEBSITE, EXPERIMENTS];
 export const DOWNLOADING: EnvironmentSetup = { kind: "fetching", received: 96_000_000, total: TOTAL };
+
+const STOPPED = { state: "stopped", sessions: [], isRestartNeeded: false } as const;
 
 const SampleContext = createContext<Sample>(undefined as unknown as Sample);
 
@@ -172,7 +177,7 @@ interface EnvironmentSamplesProps {
 /** What one moment does to an environment that is at something. */
 function moved(one: SampleEnvironment, downloads: SampleDownloads): SampleEnvironment {
   const { work, setup } = one;
-  const stopped = { ...one, state: "stopped", sessions: [], isRestartNeeded: false } as const;
+  const stopped = { ...one, ...STOPPED };
   if (work?.kind === "restarting") {
     return { ...stopped, work: undefined };
   }
@@ -211,10 +216,23 @@ function moved(one: SampleEnvironment, downloads: SampleDownloads): SampleEnviro
   return isRebuilding ? { ...one, work: { kind: "rebuilding", phase: "downloading", ...far } } : { ...one, setup: { kind: "fetching", ...far } };
 }
 
+/** For a control of the canvas: whether something runs in an environment of the sample. */
+export function useSampleTerminals() {
+  const { environments, setRunning } = useContext(SampleContext);
+  return { isRunning: environments.some(one => one.state === "running"), setRunning };
+}
+
 export const EnvironmentSamples: FC<EnvironmentSamplesProps> = props => {
   const { environments: start, isStill, downloads = "work", children } = props;
+  const [begun, setBegun] = useState(start);
   const [environments, setEnvironments] = useState(start);
-  const [linked, setLinked] = useState<Sample["linked"]>({ code: ["development"], zed: [] });
+  const [linked, setLinked] = useState(LINKED);
+  // Another start: everything is as it says again.
+  if (begun !== start) {
+    setBegun(start);
+    setEnvironments(start);
+    setLinked(LINKED);
+  }
   const isAtWork = environments.some(({ work, setup }) => setup.kind === "fetching" || work?.kind === "rebuilding");
 
   useEffect(() => {
@@ -229,9 +247,10 @@ export const EnvironmentSamples: FC<EnvironmentSamplesProps> = props => {
   const change = (id: string, next: Partial<SampleEnvironment>) => {
     setEnvironments(list => list.map(one => one.id === id ? { ...one, ...next } : one));
     if (next.work?.kind === "restarting") {
-      setTimeout(() => setEnvironments(list => list.map(one => one.id === id ? moved(one, downloads) : one)), 1500);
+      setTimeout(() => setEnvironments(list => list.map(one =>
+        one.id === id && one.work?.kind === "restarting" ? moved(one, downloads) : one)), 1500);
     } else if (next.work?.kind === "removing") {
-      setTimeout(() => setEnvironments(list => list.filter(one => one.id !== id)), 1500);
+      setTimeout(() => setEnvironments(list => list.filter(one => one.id !== id || one.work?.kind !== "removing")), 1500);
     }
   };
 
@@ -240,6 +259,10 @@ export const EnvironmentSamples: FC<EnvironmentSamplesProps> = props => {
       environments, linked, change,
       add: one => setEnvironments(list => [...list, one]),
       link: (app, ids) => setLinked(now => ({ ...now, [app]: ids })),
+      setRunning: isRunning => setEnvironments(list => list.map(one =>
+        !isRunning ? { ...one, ...STOPPED }
+          : one.setup.kind !== "ready" ? one
+            : { ...one, state: "running", sessions: [{ id: "one", name: "Shell", windows: 1 }] })),
     }}>
       <Fakes fakes={FAKES}>{children}</Fakes>
     </SampleContext.Provider>

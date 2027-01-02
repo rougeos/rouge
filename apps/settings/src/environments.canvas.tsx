@@ -9,7 +9,7 @@ import { bluetoothAt } from "@rouge-kit/system/bluetooth";
 import { EnvironmentDialog } from "./environmentDialog.tsx";
 import { EnvironmentQuestion } from "./environmentQuestion.tsx";
 import {
-  DEVELOPMENT, DOWNLOADING, ENVIRONMENTS, EnvironmentSamples, EXPERIMENTS, IMAGES, PROJECTS, WEBSITE, type SampleDownloads,
+  DEVELOPMENT, DOWNLOADING, ENVIRONMENTS, EnvironmentSamples, EXPERIMENTS, IMAGES, PROJECTS, WEBSITE, type SampleDownloads, useSampleTerminals,
 } from "./environmentSamples.tsx";
 import { whatStops } from "./environmentWords.ts";
 import { Settings, type SettingsProps } from "./settings.tsx";
@@ -98,24 +98,38 @@ const Over = tiwi.view`
 // Component.
 //
 
+/** Something at work or not, in the sample: what a question says follows it. */
+const Terminals: FC = () => {
+  const { isRunning, setRunning } = useSampleTerminals();
+
+  return (
+    <>
+      <Caption>Terminals</Caption>
+      <SegmentedControl label="Terminals" value={isRunning ? "open" : "closed"} testID="sample-terminals"
+        onChange={value => setRunning(value === "open")} options={[{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }]} />
+    </>
+  );
+};
+
 const TryIt: FC = () => {
   const [start, setStart] = useState<Start>("several");
   const [downloads, setDownloads] = useState<SampleDownloads>("work");
 
   return (
-    <Page role="none">
-      <Controls role="none">
-        <Caption>Start with</Caption>
-        <Select label="Start with" value={start} testID="sample-start" onChange={value => setStart(value as Start)}
-          options={(Object.keys(STARTS) as Start[]).map(value => ({ value, label: STARTS[value].label }))} />
-        <Caption>Downloads</Caption>
-        <SegmentedControl label="Downloads" value={downloads} testID="sample-downloads" onChange={setDownloads}
-          options={[{ value: "work", label: "Work" }, { value: "fail", label: "Fail" }, { value: "offline", label: "Offline" }]} />
-      </Controls>
-      <EnvironmentSamples key={start} environments={STARTS[start].environments} downloads={downloads}>
-        <Settings {...SERVICES} canvasSize={WINDOW} />
-      </EnvironmentSamples>
-    </Page>
+    <EnvironmentSamples environments={STARTS[start].environments} downloads={downloads}>
+      <Page role="none">
+        <Controls role="none">
+          <Caption>Start with</Caption>
+          <Select label="Start with" value={start} testID="sample-start" onChange={value => setStart(value as Start)}
+            options={(Object.keys(STARTS) as Start[]).map(value => ({ value, label: STARTS[value].label }))} />
+          <Caption>Downloads</Caption>
+          <SegmentedControl label="Downloads" value={downloads} testID="sample-downloads" onChange={setDownloads}
+            options={[{ value: "work", label: "Work" }, { value: "fail", label: "Fail" }, { value: "offline", label: "Offline" }]} />
+          <Terminals />
+        </Controls>
+        <Settings key={start} {...SERVICES} canvasSize={WINDOW} />
+      </Page>
+    </EnvironmentSamples>
   );
 };
 
@@ -162,6 +176,10 @@ export const RestartQuestion = entry("Environment: the question of Restart", () 
       testID="environment-question" onConfirm={nothing} onCancel={nothing} />
   </Still>
 ), PAGE);
+
+export const Stopping = entry("Environment: being stopped for a restart", () => (
+  <Still environments={[{ ...CHANGED, work: { kind: "restarting" } }, WEBSITE, EXPERIMENTS]} selected="development" />
+), { ...PAGE, moving: true });
 
 export const Rebuild = entry("Environment: the question of Rebuild", () => (
   <Still selected="development">

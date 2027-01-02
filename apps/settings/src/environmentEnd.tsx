@@ -90,7 +90,11 @@ export const EnvironmentEnd: FC<EnvironmentEndProps> = (props) => {
               isStatus
               testID={`${testID}-rebuild`}
             >
-              <Button testID={`${testID}-rebuild-button`} onPress={onRebuild}>
+              {/* What was opened since the first question ends with it too. */}
+              <Button
+                testID={`${testID}-rebuild-button`}
+                onPress={() => (ending === undefined ? onRebuild() : ask("rebuild"))}
+              >
                 <Tr>Try Again</Tr>
               </Button>
             </SectionRow>

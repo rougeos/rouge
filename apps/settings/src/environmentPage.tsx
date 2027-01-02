@@ -330,7 +330,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                       doing === "removing"
                         ? t`Removing…`
                         : doing === "restarting"
-                          ? t`Restarting…`
+                          ? t`Stopping…`
                           : atWork?.kind === "rebuilding"
                             ? atWork.isWaitingForNetwork
                               ? t`Waiting for the network…`

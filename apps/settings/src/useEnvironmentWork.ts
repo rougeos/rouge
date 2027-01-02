@@ -9,6 +9,7 @@ import type { SetupFailure } from "@rouge-kit/system/environments";
 //
 
 export type EnvironmentWork =
+  /** What runs in it is being ended: the row and the list say that, and not that it starts. */
   | { readonly kind: "restarting" }
   | { readonly kind: "restartFailed" }
   /** The new system is downloaded, then built, and the old one stays in use with all that runs in it.

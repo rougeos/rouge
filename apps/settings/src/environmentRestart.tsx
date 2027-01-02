@@ -39,7 +39,7 @@ export const EnvironmentRestart: FC<EnvironmentRestartProps> = (props) => {
       <SectionRow
         label={
           work?.kind === "restarting"
-            ? t`Restarting…`
+            ? t`Stopping…`
             : work?.kind === "restartFailed"
               ? t`Couldn’t restart`
               : t`Restart to apply folder changes`
@@ -48,7 +48,7 @@ export const EnvironmentRestart: FC<EnvironmentRestartProps> = (props) => {
         testID={testID}
       >
         {work?.kind === "restarting" ? (
-          <Spinner size={20} tone="accent" label={t`Restarting ${name}`} isImmediate />
+          <Spinner size={20} tone="accent" label={t`Stopping ${name}`} isImmediate />
         ) : (
           onRestart && (
             <Button
