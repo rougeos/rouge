@@ -32,7 +32,7 @@ use smithay::reexports::{
 use crate::{
     backend::Backend,
     devices,
-    pad_reader::{self, Driven, Fault, Made, Reading, Sink, Stop, monotonic_us},
+    pad_reader::{self, Driven, Fault, Made, Reading, Stop, monotonic_us},
     state::Comp,
     touchpad,
 };

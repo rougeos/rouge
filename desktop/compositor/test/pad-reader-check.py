@@ -383,4 +383,6 @@ def main():
     return 0 if ok else 1
 
 
-sys.exit(main())
+# (pad-join-check.py takes the pads from here.)
+if __name__ == "__main__":
+    sys.exit(main())

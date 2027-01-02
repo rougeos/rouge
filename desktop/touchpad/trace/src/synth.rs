@@ -89,6 +89,8 @@ pub enum Step {
     Tap { fingers: u32, at: Mm, ms: u64 },
     /// One finger down, the pad pressed for `ms`, released, lifted.
     Click { at: Mm, ms: u64 },
+    /// Fingers side by side down, the pad pressed for `ms`, released, lifted. No `lib` lines.
+    Press { fingers: u32, at: Mm, ms: u64 },
     /// Two fingers side by side, their gap from `from` to `to` millimeters.
     Pinch { at: Mm, from: f64, to: f64, ms: u64 },
     /// Any fingers, each on its own way and in its own time. No `lib` lines.
@@ -313,6 +315,17 @@ impl Gen<'_> {
                 self.frame(&[], &[], false);
                 self.tick();
             }
+            Step::Press { fingers, at, ms } => {
+                let (ids, p) = (self.ids(fingers), spread(at, fingers, 18.0));
+                self.frame(&p, &ids, false);
+                self.tick();
+                self.frame(&p, &ids, true);
+                self.t += ms * 1000;
+                self.frame(&p, &ids, false);
+                self.tick();
+                self.frame(&[], &[], false);
+                self.tick();
+            }
             Step::Pinch { at, from, to, ms } => {
                 let places = |f: f64| spread(at, 2, from + (to - from) * f);
                 self.gesture(2, ms, places, |g, k, n, _, _| {
@@ -370,12 +383,36 @@ pub fn named(name: &str) -> Option<Vec<Step>> {
             Step::Stroke { fingers: 2, at: (50.0, 50.0), by: (0.0, -40.0), ms: 100 },
             Step::Wait { ms: 500 },
         ],
+        // What the compositor's join check (T3198) plays to both readers.
+        "taps" => (1..=3).flat_map(|fingers| [Step::Tap { fingers, at: mid, ms: 60 }, Step::Wait { ms: 500 }]).collect(),
+        "presses" => (1..=3)
+            .flat_map(|fingers| [Step::Press { fingers, at: mid, ms: 100 }, Step::Wait { ms: 500 }])
+            .chain([Step::Press { fingers: 1, at: (85.0, 57.0), ms: 100 }, Step::Wait { ms: 500 }])
+            .collect(),
+        "tap-and-drag" => vec![
+            Step::Tap { fingers: 1, at: mid, ms: 60 },
+            Step::Wait { ms: 100 },
+            Step::Stroke { fingers: 1, at: mid, by: (15.0, 5.0), ms: 300 },
+            Step::Wait { ms: 600 },
+        ],
+        "swipes" => vec![
+            Step::Stroke { fingers: 3, at: (70.0, 30.0), by: (-40.0, 0.0), ms: 200 },
+            Step::Wait { ms: 1200 },
+            Step::Stroke { fingers: 3, at: (30.0, 30.0), by: (40.0, 0.0), ms: 200 },
+            Step::Wait { ms: 1200 },
+        ],
+        "pinches" => vec![
+            Step::Pinch { at: mid, from: 20.0, to: 50.0, ms: 300 },
+            Step::Wait { ms: 400 },
+            Step::Pinch { at: mid, from: 50.0, to: 20.0, ms: 300 },
+            Step::Wait { ms: 400 },
+        ],
         _ => return None,
     })
 }
 
 /// The names `named` knows.
-pub const NAMES: &[&str] = &["replay-check", "scroll-slow-fast"];
+pub const NAMES: &[&str] = &["replay-check", "scroll-slow-fast", "taps", "presses", "tap-and-drag", "swipes", "pinches"];
 
 #[cfg(test)]
 mod tests {

@@ -125,7 +125,7 @@ class Touchpad:
         self.lift()
 
 
-def run(card, target, rt):
+def run(card, target, rt, ours):
     pad = Touchpad()
     subprocess.run(["udevadm", "settle", "--timeout=10"], check=False)
     tools, state = os.path.join(rt, "bin"), os.path.join(rt, "state")
@@ -176,6 +176,9 @@ def run(card, target, rt):
         devices = hc.ask(ctl, {"cmd": "touchpad"})["touchpad"]["devices"]
         check([d["name"] for d in devices] == ["rouge-swipe-check"] and row == [one],
               f"the input library takes it for a touchpad, and there is one desktop: {devices}, {row}")
+        if ours:
+            said = hc.ask(ctl, {"cmd": "set_pad_reader", "on": True})
+            assert said["ok"] and [p["reader"] for p in said["pads"]] == ["ours"], said
 
         pad.swipe(-40, 200)
         row, sight = settled()
@@ -242,6 +245,7 @@ def run(card, target, rt):
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("--target", default="target/checked")
+    args.add_argument("--ours", action="store_true", help="with our own reader of the touchpad (T3198)")
     a = args.parse_args()
     card = next((c for c in sorted(glob.glob("/dev/dri/card*"))
                  if "vkms" in os.path.realpath(f"/sys/class/drm/{os.path.basename(c)}/device")), None)
@@ -249,7 +253,7 @@ def main():
     if why is None:
         with tempfile.TemporaryDirectory() as rt:
             try:
-                run(card, os.path.abspath(a.target), rt)
+                run(card, os.path.abspath(a.target), rt, a.ours)
             except Exception as e:
                 check(False, f"{type(e).__name__}: {e}")
     if why:

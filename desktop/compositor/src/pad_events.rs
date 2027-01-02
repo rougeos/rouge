@@ -92,7 +92,7 @@ impl Comp {
                 // (A screen that was dark is only lit: the pointer stays.)
                 if !self.unused.only_lights {
                     let raw = raw_mm.map(|v| v * UNITS_PER_MM);
-                    self.pointer_moves(points.into(), raw.into(), time);
+                    self.pointer_moves((points[0], points[1]).into(), (raw[0], raw[1]).into(), time);
                 }
             }
             What::Button { which, is_down } => {
