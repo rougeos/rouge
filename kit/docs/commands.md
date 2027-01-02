@@ -130,7 +130,7 @@ keys; a table that names a command the app did not declare throws. No menu role 
 | `ZoomOut` (`view.zoomOut`) | Zoom Out | `Mod+-` |
 | `ActualSize` (`view.actualSize`) | Actual Size | `Mod+0` |
 | `ZoomToFit` (`view.zoomToFit`) | Zoom to Fit | none shared: the app binds it (Preview, `Mod+9`), as elsewhere `Mod+9` is the ninth tab |
-| `ToggleSidebar` (`view.toggleSidebar`) | Show Sidebar | `Alt+Mod+S` |
+| `ToggleSidebar` (`view.toggleSidebar`) | Show Sidebar | `Ctrl+Mod+S` with Command (`mac`), `Alt+Mod+S` with Control. Command-Option-S is the screen reader's switch (D478), which no app hears |
 
 ```ts
 const KEYMAP = defineShortcuts([Find, Reload, ToggleSidebar], {

@@ -88,7 +88,7 @@ export const STANDARD_ALTERNATES = {
   "go.forward": { mac: "none", default: "Alt+Right" },
 } as const;
 
-/** The keys of the shared commands, the same on every platform. Not to be spread: an app names the
+/** The keys of the shared commands. Not to be spread: an app names the
  *  entry of each command it has (a table that names a command the app did not declare throws). */
 export const SHARED_SHORTCUTS = {
   "edit.find": "Mod+F",
@@ -96,7 +96,9 @@ export const SHARED_SHORTCUTS = {
   "view.zoomIn": "Mod++",
   "view.zoomOut": "Mod+-",
   "view.actualSize": "Mod+0",
-  "view.toggleSidebar": "Alt+Mod+S",
+  // With Command chosen, Command-Option-S is the desktop's switch for the screen reader (D478),
+  // which the compositor takes before any app: the key is Control-Command-S there.
+  "view.toggleSidebar": { mac: "Ctrl+Mod+S", default: "Alt+Mod+S" },
 } as const;
 
 /** Zoom In is also the key with = on it, without Shift. */
