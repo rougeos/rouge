@@ -170,7 +170,7 @@ export const Settings: FC<SettingsProps> = props => {
         <PageCommands canGoBack={pages.canGoBack} canGoForward={pages.canGoForward} onBack={pages.back} onForward={pages.forward} />
         <WindowFrame title={t`Settings`} isAppWindow layout="unified" testID="settings" header={
           <WindowHeader title={title} testID="settings-header" startButtons={<NavigationButtons testID="settings-nav" />} search={
-            <SearchField findCommand={Find} value={query} variant="light" label={t`Search Settings`} placeholder={t`Search`}
+            <SearchField findCommand={Find} value={query} variant="light" label={t`Search Settings`} placeholder={t`Search settings`}
               testID="settings-search" onChange={setQuery} onSubmit={() => {
                 const first = shownAreas[0];
                 if (first) {
