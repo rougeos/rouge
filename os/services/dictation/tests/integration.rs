@@ -873,7 +873,7 @@ fn dt8_static_unit_sysusers_udev_and_hygiene_assertions() {
         "NoNewPrivileges=yes",
         "ProtectSystem=strict",
         "ReadOnlyPaths=/run",
-        "BindReadOnlyPaths=-/var/lib/rouge/models/dictation",
+        "BindReadOnlyPaths=-/var/lib/rouge/machine/models/dictation:/var/lib/rouge/models/dictation",
         "ProtectHome=yes",
         "PrivateTmp=yes",
         "PrivateDevices=no",

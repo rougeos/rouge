@@ -19,10 +19,12 @@ UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-# Strict read-only filesystem; models are bind-mounted read-only if present.
+# Strict read-only filesystem. The models are kept on the machine's subvolume
+# and bound read-only where the service reads them; where that folder is not
+# there, nothing is bound and no model is listed.
 ProtectSystem=strict
 ReadOnlyPaths=/run
-BindReadOnlyPaths=-/var/lib/rouge/models/dictation
+BindReadOnlyPaths=-/var/lib/rouge/machine/models/dictation:/var/lib/rouge/models/dictation
 ProtectHome=yes
 PrivateTmp=yes
 # PrivateDevices=no exposes /dev/accel/*; DevicePolicy=closed blocks all other
