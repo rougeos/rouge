@@ -1,5 +1,6 @@
 # Terminal's own keys, pressed for real on our desktop: Command-W closes the pane, its tab, then the
-# window, Command-Left and Right change tabs, and Control-W and the other arrows stay the shell's
+# window, Command with an arrow goes between panes and tabs, and Control-W and the other arrows stay
+# the shell's
 # (T3156, T3158; apps/terminal/test/window.py). UNJUDGED without the compositor's binary, which
 # every shard fetches.
 part terminal-keys 3

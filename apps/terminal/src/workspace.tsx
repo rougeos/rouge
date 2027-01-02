@@ -6,15 +6,19 @@ import {
   WindowContent, WindowFrame, useMetrics, type MenuEntry, type SplitViewPane,
 } from "@rouge-kit/components";
 import { chevronDown, columns2, plus, rows2, server, terminal, x } from "@rouge-kit/icons";
-import { t, Tr } from "@rouge-kit/intl";
+import { t, Tr, useLocale } from "@rouge-kit/intl";
 import { WindowActionsContext } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import {
-  ClearHistory, Close, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh, ShowNextTab, ShowPreviousTab,
+  ClearHistory, Close, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh, SelectPaneAbove, SelectPaneBelow,
+  SelectPaneLeft, SelectPaneRight, ShowNextTab, ShowPreviousTab,
 } from "./commands.ts";
 import { Connection, type OpenShell } from "./connection.tsx";
-import { keyOf, keepPanes, newTab, panesOf, reconcile, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
+import {
+  keyOf, keepPanes, newTab, paneAcross, paneAlong, paneAtEdge, panesOf, reconcile, single, split,
+  type Layout, type Tab, type WorkspaceSession,
+} from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
 import type { Session } from "./sessions.ts";
 import { Shell } from "./shell.tsx";
@@ -27,6 +31,8 @@ import type { WindowState } from "./windowState.ts";
 
 const CLOSE_PANE = t`Close Pane`;
 const CLOSE_TAB = t`Close Tab`;
+const PREVIOUS_TAB = t`Show Previous Tab`;
+const NEXT_TAB = t`Show Next Tab`;
 
 //
 // Props.
@@ -358,18 +364,45 @@ export const Workspace: FC<WorkspaceProps> = props => {
     isHidden: isHeld || (isLast && !hasCloseKey),
   });
   useCommandHandler(CloseWindow, closeWindow, { isHidden: isLast && !isHeld && hasCloseKey });
-  // Round from the last tab to the first. The keyboard goes with the tab that is shown.
-  function stepTab(by: 1 | -1) {
-    if (session && shownTab) {
-      const { tabs } = session;
-      const at = tabs.findIndex(item => item.id === shownTab.id);
-      update({ ...session, activeTab: tabs[(at + by + tabs.length) % tabs.length].id });
+  // Left and right are the screen's: what is read from the right has its columns and tabs mirrored.
+  const isMirrored = useLocale().direction === "rtl";
+  const leftward = isMirrored ? 1 : -1;
+  const rightward = isMirrored ? -1 : 1;
+  // The pane is the one in use, in its tab, which is shown, and the keyboard goes there.
+  function showPane(into: Tab, pane: Session) {
+    if (session) {
+      const tabs = session.tabs.map(item => item.id === into.id ? { ...item, activePane: pane.session } : item);
+      update({ ...session, activeTab: into.id, tabs });
       focusShell();
     }
   }
-  const canStep = !isBusy && !!shownTab && session!.tabs.length > 1;
-  useCommandHandler(ShowPreviousTab, () => stepTab(-1), { isEnabled: canStep });
-  useCommandHandler(ShowNextTab, () => stepTab(1), { isEnabled: canStep });
+  // Round from the last tab to the first.
+  const tabBeside = (by: -1 | 1) => session!.tabs[(session!.tabs.findIndex(item => item.id === shownTab!.id) + by + session!.tabs.length) % session!.tabs.length];
+  const hasTabs = !!shownTab && session!.tabs.length > 1;
+  function stepTab(by: -1 | 1) {
+    const into = tabBeside(by);
+    showPane(into, into.columns.flatMap(column => column.panes).find(pane => pane.session === into.activePane)!);
+  }
+  // From the column at the edge, on into the tab beside, at its near edge.
+  function stepAcross(by: -1 | 1) {
+    const pane = paneAcross(shownTab!, by);
+    if (pane) {
+      showPane(shownTab!, pane);
+    } else {
+      const into = tabBeside(by);
+      showPane(into, paneAtEdge(into, shownTab!, by));
+    }
+  }
+  const canStepAcross = (by: -1 | 1) => !isBusy && !!shownTab && (hasTabs || !!paneAcross(shownTab, by));
+  const above = shownTab && paneAlong(shownTab, -1);
+  const below = shownTab && paneAlong(shownTab, 1);
+  useCommandHandler(SelectPaneAbove, () => showPane(shownTab!, above!), { isEnabled: !isBusy && !!above });
+  useCommandHandler(SelectPaneBelow, () => showPane(shownTab!, below!), { isEnabled: !isBusy && !!below });
+  useCommandHandler(SelectPaneLeft, () => stepAcross(leftward), { isEnabled: canStepAcross(leftward) });
+  useCommandHandler(SelectPaneRight, () => stepAcross(rightward), { isEnabled: canStepAcross(rightward) });
+  // The command of each side is named by the tab that stands there.
+  useCommandHandler(ShowPreviousTab, () => stepTab(leftward), { isEnabled: !isBusy && hasTabs, title: isMirrored ? NEXT_TAB : PREVIOUS_TAB });
+  useCommandHandler(ShowNextTab, () => stepTab(rightward), { isEnabled: !isBusy && hasTabs, title: isMirrored ? PREVIOUS_TAB : NEXT_TAB });
   useCommandHandler(NewTab, () => add("tab"), { isEnabled: canCreate && !!tab });
   useCommandHandler(NewSession, () => host && start(host.id), { isEnabled: canCreate && !!host });
   useCommandHandler(Refresh, refresh, { isEnabled: !isBusy });

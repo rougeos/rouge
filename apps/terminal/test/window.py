@@ -4,9 +4,10 @@ environments' service (test/window/app.tsx), on our desktop under our compositor
 that the logo key, Command, was pressed.
 
 - `.control-w`: plain Control-W is the shell's, and closes nothing.
-- `.arrows.*`: Command-Left and Right go from tab to tab, round from the ends and on while held, with
-  the keyboard; with one tab they do nothing. Arrows alone, with Shift, Control or Option are the
-  shell's.
+- `.arrows.*`: over two tabs, one with a pane beside two that stand above each other: Command with an
+  arrow goes from pane to pane and on to the tab beside at an edge, with Shift from tab to tab, round
+  from the ends, and the keyboard with it. With one pane in one tab they do nothing and reach no
+  program. Arrows alone, with Shift, Control or Option are the shell's.
 - `.menu`: the File menu says what Command-W will do: Close Pane, Close Tab or only Close Window.
 - `.paste-question`, `.sessions-menu`, `.context-menu`: with any of them open neither Command-W nor
   Shift-Command-W closes what is behind.
@@ -39,7 +40,7 @@ from kitapp import App, find  # noqa: E402
 BUNDLE = str(APP / "dist" / "windowCheck.mjs")
 PEER = str(KIT / "packages/components/test/clipboard_peer.py")
 # The kernel's numbers of the keys.
-ESCAPE, W, T, CTRL, D, SHIFT, V, ALT, LEFT, RIGHT, LOGO, MENU = 1, 17, 20, 29, 32, 42, 47, 56, 105, 106, 125, 127
+ESCAPE, W, T, CTRL, D, SHIFT, V, ALT, UP, LEFT, RIGHT, DOWN, LOGO, MENU = 1, 17, 20, 29, 32, 42, 47, 56, 103, 105, 106, 108, 125, 127
 
 
 class Terminal:
@@ -154,8 +155,21 @@ class Terminal:
         return [f"{row['title']} {row.get('shortcut') or '-'}{'' if row['isEnabled'] else ' (off)'}"
                 for row in menu["items"] if row.get("id") in ids]
 
-    def tab_rows(self):
-        return self.rows("Window", ("window.showPreviousTab", "window.showNextTab"))
+    def window_rows(self):
+        """The Window menu's rows of the arrows: the four for panes, then the two for tabs."""
+        menus = self.app.inspect.call("commands")["menus"]
+        panes, _, *tabs = next(menu for menu in menus if menu["title"] == "Window")["items"]
+        return [f"{row['title']} {row.get('shortcut') or '-'}{'' if row['isEnabled'] else ' (off)'}" for row in [*panes["items"], *tabs]]
+
+    def walk(self, steps, *held):
+        """Presses each arrow with `held`, and says after each where the keyboard is."""
+        seen = []
+        for code in steps:
+            mark = self.mark()
+            self.key(code, *held)
+            strays = self.inputs(mark)
+            seen.append(strays or self.typed_at())
+        return seen
 
     def shows(self, session):
         self.wait(lambda: self.screens() == [session])
@@ -265,66 +279,75 @@ def steps(t):
 
 
 def arrows(t):
+    off = ["Select Pane Above Mod+Up (off)", "Select Pane Below Mod+Down (off)", "Select Pane to the Left Mod+Left (off)",
+           "Select Pane to the Right Mod+Right (off)", "Show Previous Tab Shift+Mod+Left (off)", "Show Next Tab Shift+Mod+Right (off)"]
     mark = t.mark()
-    t.key(LEFT, LOGO)
-    t.key(RIGHT, LOGO)
-    off = ["Show Previous Tab Mod+Left (off)", "Show Next Tab Mod+Right (off)"]
-    check("terminal-keys.arrows.one-tab", t.tab_rows() == off and t.screens() == ["one"] and not t.inputs(mark),
-          [t.tab_rows(), t.inputs(mark)])
-    check("terminal-keys.arrows.one-tab.keyboard", t.typed_at() == "one", t.screens())
-    t.key(T, LOGO)
-    t.shows("new1")
-    t.key(T, LOGO)
-    t.shows("new2")
-    t.settle()
-    check("terminal-keys.arrows.menu", t.tab_rows() == ["Show Previous Tab Mod+Left", "Show Next Tab Mod+Right"], t.tab_rows())
-    seen = []
-    mark = t.mark()
-    for code, want in ((LEFT, "new1"), (LEFT, "one"), (LEFT, "new2"), (RIGHT, "one"), (RIGHT, "new1")):
+    for code in (UP, DOWN, LEFT, RIGHT):
         t.key(code, LOGO)
-        shown = t.shows(want)
-        seen.append(shown[0] if len(shown) == 1 else shown)
-    check("terminal-keys.arrows.round", seen == ["new1", "one", "new2", "one", "new1"], seen)
-    check("terminal-keys.arrows.no-strays", not t.inputs(mark), t.inputs(mark))
-    check("terminal-keys.arrows.keyboard", t.typed_at() == "new1", t.screens())
+        t.key(code, LOGO, SHIFT)
+    check("terminal-keys.arrows.nowhere", t.window_rows() == off and t.screens() == ["one"] and not t.inputs(mark),
+          [t.window_rows(), t.inputs(mark)])
+    check("terminal-keys.arrows.nowhere.keyboard", t.typed_at() == "one", t.screens())
 
-    # The shell's own: each reaches it, and the tab stays.
+    # "one" at the left, "new1" above "new2" at the right; then a second tab with "new3".
+    t.app.action("terminal-split-right")
+    t.wait(lambda: t.screens() == ["new1", "one"])
+    t.settle()
+    t.app.action("terminal-split-below")
+    t.wait(lambda: t.screens() == ["new1", "new2", "one"])
+    t.settle()
+    t.key(T, LOGO)
+    t.shows("new3")
+    t.settle()
+
+    # Right off the last tab, round to the first at its left column.
+    got = t.walk((RIGHT, RIGHT, DOWN, DOWN, UP, UP), LOGO)
+    check("terminal-keys.arrows.right-and-down", got == ["one", "new1", "new2", "new2", "new1", "new1"], got)
+    got = t.walk((DOWN, LEFT, RIGHT, RIGHT), LOGO)
+    check("terminal-keys.arrows.beside", got == ["new2", "one", "new1", "new3"], got)
+    got = t.walk((LEFT, LEFT, LEFT), LOGO)
+    check("terminal-keys.arrows.left", got == ["new1", "one", "new3"], got)
+    # With Shift, from tab to tab: the pane that was in use there.
+    got = t.walk((RIGHT, RIGHT, LEFT, LEFT), LOGO, SHIFT)
+    check("terminal-keys.arrows.tabs", got == ["one", "new3", "one", "new3"], got)
+
+    # The shell's own: each reaches it, and nothing moves.
     for name, held in (("plain", ()), ("shift", (SHIFT,)), ("control", (CTRL,)), ("option", (ALT,))):
         mark = t.mark()
-        t.key(LEFT, *held)
-        t.key(RIGHT, *held)
-        t.wait(lambda: len(t.inputs(mark)) >= 2)
+        for code in (LEFT, RIGHT, UP, DOWN):
+            t.key(code, *held)
+        t.wait(lambda: len(t.inputs(mark)) >= 4)
         got = t.inputs(mark)
         check(f"terminal-keys.arrows.{name}.shell",
-              [session for session, _ in got] == ["new1", "new1"] and got[0] != got[1] and t.screens() == ["new1"], got)
+              [session for session, _ in got] == ["new3"] * 4 and len({said for _, said in got}) == 4 and t.screens() == ["new3"], got)
 
-    # Held, it goes from tab to tab. Each tab that is shown is told to the app's tree only once it is
-    # at rest, so the count is of the shells that the keyboard reached: none was typed into.
-    t.send(cmd="test_key", code=LOGO, state="press")
-    t.send(cmd="test_key", code=RIGHT, state="press")
+    # Held, it goes on from tab to tab.
+    mark = t.mark()
+    for code, state in ((LOGO, "press"), (SHIFT, "press"), (RIGHT, "press")):
+        t.send(cmd="test_key", code=code, state=state)
     visited = set()
     end = time.monotonic() + 2
     while time.monotonic() < end:
-        visited.update(t.screens())
+        visited.add(tuple(t.screens()))
         time.sleep(0.02)
-    t.send(cmd="test_key", code=RIGHT, state="release")
-    t.send(cmd="test_key", code=LOGO, state="release")
+    for code in (RIGHT, SHIFT, LOGO):
+        t.send(cmd="test_key", code=code, state="release")
     t.settle()
-    check("terminal-keys.arrows.held", visited == {"one", "new1", "new2"}, sorted(visited))
-    after = t.screens()
-    check("terminal-keys.arrows.held.keyboard", [t.typed_at()] == after, after)
+    check("terminal-keys.arrows.held", {("new3",), ("new1", "new2", "one")} <= visited and not t.inputs(mark),
+          [sorted(visited), t.inputs(mark)])
 
     # From the row of tabs: one tab on, not two, and into its shell.
-    t.app.action("terminal-tabs-one", "focus")
-    t.settle()
-    t.app.action("terminal-tabs-one")
-    t.shows("one")
-    t.app.action("terminal-tabs-one", "focus")
-    t.settle()
-    t.key(RIGHT, LOGO)
-    t.shows("new1")
-    got = t.typed_at()
-    check("terminal-keys.arrows.tab-row", t.screens() == ["new1"] and got == "new1", [t.screens(), got])
+    if t.screens() != ["new3"]:
+        t.key(RIGHT, LOGO, SHIFT)
+        t.shows("new3")
+    for held in ((LOGO, SHIFT), (LOGO,)):
+        t.app.action("terminal-tabs-new3", "focus")
+        t.settle()
+        got = t.walk((RIGHT,), *held)
+        check(f"terminal-keys.arrows.tab-row.{'shift' if SHIFT in held else 'panes'}",
+              got == ["one"] and len(t.screens()) == 3, [got, t.screens()])
+        t.key(RIGHT, LOGO, SHIFT)
+        t.shows("new3")
 
 
 def at_once(t):

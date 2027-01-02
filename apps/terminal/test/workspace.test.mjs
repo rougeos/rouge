@@ -1,7 +1,7 @@
 // Real workspace, Kit views and terminal hooks. Only the native engine and the environment service
 // are stand-ins. No user environment, app database or desktop window is opened here.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -22,6 +22,7 @@ await build({
       export { Restored } from "./terminal.canvas.tsx";
       export { openWindowState } from "./windowState.ts";
       export { LiveDb } from "@rouge-kit/live-query";
+      export { setLanguage } from "@rouge-kit/intl";
       export { native, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
       export { Button, CommandContextMenu, ContextMenu, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
@@ -40,7 +41,7 @@ await build({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.KIT_LANG = "en";
-const { Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
+const { Terminal, Restored, openWindowState, LiveDb, setLanguage, native, Window, CommandWindow,
   Button, CommandContextMenu, ContextMenu, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
 
 function host(id, sessions = [], state = "running") {
@@ -981,51 +982,97 @@ test("with the shortcuts on Control, Control-Shift-W stays Close Window's and cl
   assert.equal(ui.screens().length, 2);
 });
 
-const arrow = (ui, key, more) => closeKey(ui, { key, ...more });
-const windowRows = ui => ui.registry().snapshot().menus.find(menu => menu.title === "Window").items
-  .map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
+const arrow = (ui, key, more) => closeKey(ui, { key: `Arrow${key}`, ...more });
+const windowRows = ui => {
+  const [panes, , ...tabs] = ui.registry().snapshot().menus.find(menu => menu.title === "Window").items;
+  return [...panes.items, ...tabs].map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
+};
+const ALL_OFF = [
+  "Select Pane Above Mod+Up (off)", "Select Pane Below Mod+Down (off)", "Select Pane to the Left Mod+Left (off)",
+  "Select Pane to the Right Mod+Right (off)", "Show Previous Tab Shift+Mod+Left (off)", "Show Next Tab Shift+Mod+Right (off)",
+];
 
-test("Command-Left and Right show the tab before and after, round from the ends, with the keyboard", async t => {
-  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
-  assert.deepEqual(windowRows(ui), ["Show Previous Tab Mod+Left (off)", "Show Next Tab Mod+Right (off)"]);
-  assert.equal(ui.registry().key({ ...PRESS, key: "ArrowRight" }), false);
+// Tab "one": "one" at the left, "new1" above "new2" at the right. Tab "new3": one pane.
+async function twoTabs(t) {
+  const saved = layoutStore();
+  const ui = await mount(t, [host("web", ["one"])], saved, { createNodeMock: shellAreas });
+  await ui.press("terminal-split-right");
+  await ui.press("terminal-split-below");
   await ui.add();
-  await ui.add();
-  assert.deepEqual(windowRows(ui), ["Show Previous Tab Mod+Left", "Show Next Tab Mod+Right"]);
-  const seen = [];
-  for (const key of ["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowRight", "ArrowRight"]) {
-    const focused = native.focusFirst.mock.callCount();
-    await arrow(ui, key);
-    assert.ok(native.focusFirst.mock.callCount() > focused);
-    seen.push(ui.props(Tabs).selected);
-  }
-  assert.deepEqual(seen, ["new1", "one", "new2", "one", "new1"]);
-  // Held, it goes on.
-  await arrow(ui, "ArrowRight", { repeat: true });
-  assert.equal(ui.props(Tabs).selected, "new2");
+  const at = () => inUse(ui, saved).pane;
+  // Each press: the pane in use afterwards. One that moves takes the keyboard.
+  const walk = async (keys, more) => {
+    const seen = [];
+    for (const key of keys) {
+      const before = at();
+      const focused = native.focusFirst.mock.callCount();
+      await arrow(ui, key, more);
+      assert.equal(native.focusFirst.mock.callCount() > focused, at() !== before, `${key} from ${before}`);
+      seen.push(at());
+    }
+    return seen;
+  };
+  return { ui, at, walk };
+}
+
+test("Command with an arrow goes from pane to pane, and on to the tab beside at an edge", async t => {
+  const { ui, at, walk } = await twoTabs(t);
+  assert.equal(at(), "new3");
+  // Right off the last tab, round to the first, at its left column.
+  assert.deepEqual(await walk(["Right", "Right", "Down", "Down", "Up", "Up"]),
+    ["one", "new1", "new2", "new2", "new1", "new1"]);
+  // The lower of two is left for the one beside it, and beside a whole height the upper is come to.
+  assert.deepEqual(await walk(["Down", "Left", "Right", "Right"]), ["new2", "one", "new1", "new3"]);
+  // Back: at its right column.
+  assert.deepEqual(await walk(["Left", "Left", "Left"]), ["new1", "one", "new3"]);
+  assert.deepEqual(await walk(["Up", "Down"]), ["new3", "new3"]);
   assert.deepEqual(ui.detached, []);
 });
 
-test("from the row of tabs, Command-Right goes into the shell of the tab it shows", async t => {
-  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
-  await ui.add();
-  await ui.select("one", "arrow");
-  const focused = native.focusFirst.mock.callCount();
-  await arrow(ui, "ArrowRight");
-  assert.equal(ui.props(Tabs).selected, "new1");
-  assert.ok(native.focusFirst.mock.callCount() > focused);
+test("Shift-Command-Left and Right show the tab beside, in the pane last in use there, held or not", async t => {
+  const { ui, at, walk } = await twoTabs(t);
+  assert.deepEqual(await walk(["Left", "Down"]), ["new1", "new2"]);
+  assert.deepEqual(await walk(["Right", "Left", "Left"], { shift: true }), ["new3", "new2", "new3"]);
+  assert.deepEqual(await walk(["Right"], { shift: true, repeat: true }), ["new2"]);
+  assert.equal(ui.props(Tabs).selected, "one");
 });
 
-test("arrows with Shift, Control or Option are not the window's, nor any behind the paste question", async t => {
+test("with one tab and one pane the arrows do nothing, and the rows are off", async t => {
   const ui = await mount(t, [host("web", ["one"])]);
-  await ui.add();
-  for (const key of ["ArrowLeft", "ArrowRight"]) {
-    for (const more of [{ cmd: false }, { cmd: false, shift: true }, { cmd: false, ctrl: true }, { cmd: false, alt: true }, { shift: true }]) {
+  assert.deepEqual(windowRows(ui), ALL_OFF);
+  for (const key of ["Up", "Down", "Left", "Right"]) {
+    for (const shift of [false, true]) {
+      assert.equal(ui.registry().key({ ...PRESS, key: `Arrow${key}`, shift }), false);
+    }
+  }
+  await ui.press("terminal-split-right");
+  assert.deepEqual(windowRows(ui), ALL_OFF.map(row => row.startsWith("Select Pane to the Left") ? row.replace(" (off)", "") : row));
+});
+
+test("arrows with Control, Option or alone are not the window's, nor any behind the paste question", async t => {
+  const { ui, at } = await twoTabs(t);
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+    for (const more of [{ cmd: false }, { cmd: false, shift: true }, { cmd: false, ctrl: true }, { cmd: false, alt: true }, { alt: true }]) {
       assert.equal(ui.registry().key({ ...PRESS, key, ...more }), false);
     }
   }
-  await ui.tell(2, { is: "confirmPaste", ticket: 1, lines: 2 });
-  await arrow(ui, "ArrowLeft");
-  assert.equal(ui.props(Tabs).selected, "new1");
+  await ui.tell(4, { is: "confirmPaste", ticket: 1, lines: 2 });
+  await arrow(ui, "Left");
+  await arrow(ui, "Left", { shift: true });
+  assert.equal(at(), "new3");
   assert.equal(ui.has("terminal-paste"), true);
+});
+
+test("where the language is read from the right, left is still left on the screen", async t => {
+  // A catalog with no words of its own: the text stays English, read from the right.
+  const catalogs = join(folder, "catalogs");
+  await mkdir(catalogs, { recursive: true });
+  await writeFile(join(catalogs, "ar.json"), JSON.stringify({ messages: {} }));
+  setLanguage("ar", catalogs);
+  t.after(() => setLanguage("en"));
+  const { ui, walk } = await twoTabs(t);
+  // The screen's left column is the last one, so "right" from the first column leaves the tab.
+  assert.deepEqual(await walk(["Left", "Left", "Right"]), ["one", "new1", "one"]);
+  const rows = ui.registry().snapshot().menus.at(-1).items.slice(2);
+  assert.deepEqual(rows.map(row => row.shortcut), ["Shift+Mod+Left", "Shift+Mod+Right"]);
 });
