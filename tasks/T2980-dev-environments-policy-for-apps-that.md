@@ -1,13 +1,11 @@
 ---
 id: T2980
 title: Dev environments: policy for apps that request host command execution (org.freedesktop.Flatpak)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T19:30Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-02T07:43Z
 parent: T826
 priority: high
 ---
@@ -72,6 +70,10 @@ We recommend (1). It spares people the surprise, which is the real harm here, an
 
 Lean: 1
 
+## Answer
+
+- 2027-01-02T07:40Z option 2: Block the 25 that are useless without it until they are linked, explain for the rest; I think we should add a flatpak attribute that flatport can add to mark as app as "I know it requires spawn, but it can still work without". In that case, we allow install. In the other case, we grey out the app in the store, and in explain that it cannot be installed without dev mode.
+
 ## Done when
 
 - [x] Audit real Flathub/Flatport apps that request org.freedesktop.Flatpak, categorizing pure dev tools vs non-dev/optional-usage apps
@@ -124,3 +126,11 @@ Lean: 1
   - For comparison, the earlier check of a linked VS Code (run 53142853048, image 40) was Flathub's package, installed by command.
 - 2027-01-01T17:23Z Flatport’s package, the one that Software installs, works once it is linked (14 of 14, 53169426590), and the packagers have been told. So “Request Refused” for org.freedesktop.Flatpak on the page before the install is not the whole truth: the app gets commands in an environment, and only there, when a person links it. The words of T3053 should say that.
 - 2027-01-01T19:30Z priority: high
+- 2027-01-02T07:40Z answered: option 2 (Block the 25 that are useless without it until they are linked, explain for the rest); I think we should add a flatpak attribute that flatport can add to mark as app as "I know it requires spawn, but it can still work without". In that case, we allow install. In the other case, we grey out the app in the store, and in explain that it cannot be installed without dev mode.
+- 2027-01-02T07:43Z done
+
+## Result
+
+Researched, asked and decided. An app that is useless without running commands on the computer needs Developer Mode, and opens only when it is linked to a dev environment. Every other app that asks is only explained. It is recorded as D585.
+- T3202 builds the system's half, T3201 is Software's.
+- A package says by a mark that it works without. Flathub's apps are told by a list of ours, which begins with 25.

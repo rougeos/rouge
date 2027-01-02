@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2027-01-02T06:32Z
+updated: 2027-01-02T07:43Z
 parent: T086
 ---
 
@@ -122,3 +122,4 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
 - 2027-01-02T05:36Z The 30-minute run ended early twice because of a fault in my test harness, now repaired; it is running again.
 - 2027-01-02T06:01Z 30 minutes with memory and disk full (4 KiB): no wrong page or file; a small write into a person's folder took up to 7 s once and otherwise about 3 s at most. The same with 16 KiB pages is running.
 - 2027-01-02T06:32Z The same 30 minutes with 16 KiB pages: passed, no wrong data, longest small write about 3 s. The other trials are rerunning on the final image.
+- 2027-01-02T07:43Z All trials of the joined swap files passed, with pages of 4 and of 16 KiB; the marker check was shown able to fail. The change that lets files go one after the other after ten calm minutes is tried by unit tests only. Nothing is switched on, and it is not tried on a real computer.

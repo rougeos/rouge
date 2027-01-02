@@ -105,6 +105,12 @@ Our images are read without an account, from a registry that documents no limit 
 
 **Offered after an install** to an account with dev mode, when the app is filed under Development or asks to run host commands. The App Store tells the helper; the desktop shows the dialog.
 
+**Decided, not built ([D585](../decisions/D585-apps-that-need-to-run-commands-on-the-computer.md), owner, 2027-01-02, T2980): an app that is useless without host commands needs Developer Mode, and opens only when it is linked.** Without the mode it cannot be installed, and the App Store shows it in gray with the reason. Every other app that asks is installed and opened as today, and the App Store says that some features may not work.
+
+- **Which kind an app is:** the mark `host-commands-optional=true` in `[X-Sandbox-Permissions]` of its metadata says that it works without, from any source. An app of Flatport that asks and has no mark needs the mode. For every other source the image has a list of those that need it.
+- **Where it holds:** the apps service refuses the install, with a reason of its own in `Offer`; our Flatpak refuses the start, from the Dock, a file, another app or the command line alike. The desktop asks for the link instead of starting it.
+- **An app that is installed already** and comes under the rule stays, with its data, and says why it does not open.
+
 **Offered at the first host command** of an app with no link:
 
 1. **How the call reaches us.** Without dev mode the app's bus filter refuses the name before anyone hears it. With dev mode on, our Flatpak (patch 0021) lets an app **whose package asks for that name** talk to it: no other app, no other account. Dev mode is read from the account service's list, which only root writes. A linked app's folders come from the link itself, a file of the person's in the app's record, `~/apps/<id>/rouge-link`; there is no root-owned grant of a link. The reason: an app sees only its own folders inside `~/apps/<id>` and never the record ([spec 03](03-apps.md), sections 4.2 and 4.4), so no app can write its own link, and the right to dev mode comes from root's list. Any program of the person's outside a sandbox can write the file, and can as well answer "yes" to the question about `~/files`, which holds every folder a link can give.
