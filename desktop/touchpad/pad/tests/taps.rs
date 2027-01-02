@@ -93,7 +93,7 @@ fn a_touch_that_stops_a_glide_is_no_tap() {
     }
     // The first only stops it; the second clicks.
     assert_eq!(story(&out), ["touched", "down", "up"]);
-    assert!(out[1].t > 1_200_000);
+    assert!(out.iter().filter(|e| matches!(e.what, What::Button { .. })).all(|e| e.t > 1_200_000));
     // A glide that ended by itself.
     let mut pad = Pad::new(&Description { header: t.header.clone(), is_built_in: true }, Settings::default());
     out.clear();

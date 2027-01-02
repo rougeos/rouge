@@ -5,12 +5,13 @@
 //! long enough to be a hold, and then still move and be something else.
 
 use crate::{
-    Button, Description, Event, Fact, Frame, Hold, Pinch, Prop, SecondaryClick, Settings, Swipe, What,
+    Button, Description, Event, Fact, Frame, Hold, Pinch, SecondaryClick, Settings, Swipe, What,
     clock::Clock,
     contacts::{Around, Finger, Held, SAME_WAY, Standing, counts, follow, is_low},
     pointer,
     vector::{Vector, add, cross, dot, length, mean, sub, times, turn},
 };
+use rouge_touchpad_trace::Prop;
 
 // The travel that says what fingers are doing, in millimeters from where they
 // were when they began. All ours, to be felt: the shorter, the sooner the

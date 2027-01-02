@@ -54,9 +54,13 @@ fn a_straight_scroll_is_not_turned_to_an_axis_nor_held() {
     let events = play(&invented(&[stroke(2, [0.087, -0.996], 20.0, 400)]));
     let first: Vec<[f64; 2]> = scrolls(&events).into_iter().take(4).collect();
     assert!(sum(first.iter().copied())[0] < -0.1, "{first:?}");
-    // And the first of it comes with the travel a tap may wobble (the 3rd report).
-    let began = events.iter().find(|e| matches!(e.what, What::Scroll { .. })).unwrap();
-    assert!(began.t - events[0].t <= 30_000, "{}", began.t - events[0].t);
+    // And the first of it comes with the travel a tap may wobble (1.5 mm, the
+    // 4th report), and with no tap to wait for within 1 mm (the 2nd).
+    let began = |events: &[rouge_touchpad_pad::Event]| events.iter().find(|e| matches!(e.what, What::Scroll { .. })).unwrap().t - events[0].t;
+    assert!(began(&events) <= 40_000, "{}", began(&events));
+    let t = invented(&[stroke(2, [0.087, -0.996], 20.0, 400)]);
+    let events = play_frames(&t, &frames(&t), Settings { tap_to_click: false, ..Settings::default() });
+    assert!(began(&events) <= 20_000, "{}", began(&events));
 }
 
 #[test]
