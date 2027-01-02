@@ -5,9 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T07:49Z
+updated: 2027-01-02T08:03Z
+waiting: the owner
 parent: T2983
-preview: canvas kit/t2985-home: Apps/Files/Home and Go menu
+preview: canvas kit/t2985-places: Apps/Files/Places
 priority: high
 ---
 
@@ -67,6 +68,13 @@ Lean: 1
   - In Files they are shown as Apps, Config, Files and Trash, like every other name of a place. The preview does this already.
   - Home stays one level up, as it is.
   - Next in the preview: icons of their own for Files, Apps and Config, the trash icon for Trash, and inside Apps the real apps with their names, icons and actions, taken from the prototype you have seen. I write here when it is on screen.
+- 2027-01-02T08:03Z agent, iteration 3: Files, Apps and Config have icons of their own, Trash has the trash icon, and Apps lists the real apps.
+  - In the preview, press Go, then Home. Files has a sheet of paper on its folder, Apps four tiles, Config two sliders. They are pressed in, like the signs you approved for Documents and Downloads, which Files now shows as well.
+  - Trash is the frosted one you chose for the dock. The little more width you asked for there comes here too.
+  - Open Apps: names and icons as they are, the uninstalled ones pale at the end. Press an app with the right button for its actions: Open, Show App Data, Move to Trash.
+  - Folder signs, the last entry, shows all signs side by side, small and large.
+  - The apps are samples, and nothing is removed. The headings Installed and Uninstalled from the earlier preview are not in this one yet: the list of today cannot draw them, they come with T1960.
+  - Are the three signs right? And one question is still open: inside Apps and Config, only look, or change things like in any folder? I would keep them for looking only. The switch appsAndConfigReadOnly shows both.
 
 ## Done when
 
@@ -142,3 +150,16 @@ Lean: 1
 - 2027-01-01T21:34Z Open Preview failed for the owner, and not because of this design. Since December 31 agents may open no window on the owner’s Mac; the owner’s own press was taken for an agent’s, as their Tasks app has been open since before that rule. It hits every preview with the rule in its branch.
   - Repaired at 85199e2de9 on kit/preview-press and with Kit to land. Nothing has to be restarted.
 - 2027-01-01T21:34Z The repair of Open Preview is on main (85199e2de9). The preview is asked for again, with the one question that was open: whether Apps and Config are for looking only.
+- 2027-01-02T07:51Z Iteration 3 started: a new preview branch kit/t2985-places from main, with drawn signs for Files, Apps and Config, the Trash drawing, and the apps list inside Apps.
+- 2027-01-02T08:02Z Iteration 3 is pushed on kit/t2985-places at 849af740c6, for the coordinator to look at.
+  - Entries, group Apps/Files/Places: Home and Apps, Apps, Folder signs.
+  - New signs: Files a sheet, Apps four tiles, Config two sliders. Trash uses the T2884 drawing, frosted, which the owner has not approved.
+  - No group headings in Apps: main's table has none yet (T1960). Nothing posted, preview line unchanged.
+  - Files tests: 2 expected failures, both list the old Go menu. Translations not extracted. No live window or pointer check.
+- 2027-01-02T08:02Z kit/t2985-places is now at f8d35cb5fd: the Folder signs entry also shows the selected signs at 96.
+- 2027-01-02T08:03Z preview: canvas kit/t2985-places: Apps/Files/Places
+- 2027-01-02T08:03Z The third round is with the owner: kit/t2985-places at f8d35cb5fd, on today's main, over sample data. The coordinator looked at Home, Apps, the signs, the Go menu, both dialogs and the smallest window, in light or dark.
+  - The owner, 2027-01-02: “Yes Home one level up is good.” That part is settled.
+  - Types pass. Two tests of Files fail on this branch, because they still expect the old Go menu; they are brought up to date when it is wired.
+  - For Kit to agree to after the owner's yes: three new folder signs, the Trash drawing (from T2884, with its final width), and app icons in the grid of icons.
+  - Known: in the smallest window the line under the title is cut. Columns shows apps as plain folders. No real pointer was tried.
