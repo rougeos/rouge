@@ -1,11 +1,11 @@
 ---
 id: T3181
 title: IconGrid and Table: drag-to-select multiple items (marquee in IconGrid, Finder-style without rect in Table)
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T06:15Z
+updated: 2027-01-02T07:13Z
 ---
 
 ## Goal
@@ -32,7 +32,7 @@ Behavior (classic macOS Finder / D63):
 
 - [x] IconGrid draws a marquee rectangle when dragging from empty space and live-selects intersecting items (with auto-scroll and modifier support) while preserving item drag-out
 - [x] Table supports Finder-style drag-selection from empty space without drawing a rectangle (with auto-scroll and modifier support) while preserving row drag-out and column resize
-- [ ] Automated interaction and visual checks pass on both x86_64 and aarch64 and kit/docs/changes/ entry added for Apps
+- [x] Automated interaction and visual checks pass on both x86_64 and aarch64 and kit/docs/changes/ entry added for Apps
 
 ## Log
 
@@ -61,3 +61,9 @@ Behavior (classic macOS Finder / D63):
 - 2027-01-02T06:15Z Touch screen: no finger can be tried, and none scrolls today, on main or on this branch. Our compositor offers apps no touch input (only keyboard and pointer), drops what a touch screen reports and has no touch test input; its README lists a touch screen as not done. Read from the code, nothing run. Nothing changed (a1a01f5098).
   - For whoever adds touch: read from the renderer's code, a finger on an element that listens for a drag drags it instead of panning. So a sweep must then be kept to a mouse or touchpad press, in IconGrid's and Table's empty ground and rows, with a check.
 - 2027-01-02T06:15Z Coordinator: joined into kit/joint-98 (b596d23cd5) for Desktop 98. Our compositor has no touch screens yet, so nothing is lost today; what a finger has to do is written in T3193. Left: 98's whole run.
+- 2027-01-02T07:13Z checked: Automated interaction and visual checks pass on both x86_64 and aarch64 and kit/docs/changes/ entry added for Apps
+- 2027-01-02T07:13Z done
+
+## Result
+
+On main with Desktop 98 (3674a48aae). Several items are selected by dragging in the icon grid, with a rectangle, and in a table, without one. Its checks passed on both processors in the whole run. A finger on a touch screen is T3193.

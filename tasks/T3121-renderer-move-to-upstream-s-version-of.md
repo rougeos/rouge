@@ -5,7 +5,7 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T06:29Z
+updated: 2027-01-02T06:48Z
 parent: T385
 ---
 
@@ -69,3 +69,5 @@ The desktop stays on today's version until all of it is green and measured (D215
 - 2027-01-02T05:28Z Second repair works: assistive tree, lock-screen move, first click, label selection and canvas zoom pass again. Looking at what is left: a slider's fill lags a press for a few frames, some pictures, and some checks that need rerunning with all their programs built.
 - 2027-01-02T06:08Z Pictures: upstream also turned dithering on (noise of a few levels on translucent fills and soft shadows); turned off as before (kit 130d0a72cb, tag pin-2027-01-02c), pictures running again.
 - 2027-01-02T06:29Z Slider: at a press during a glide the fill takes about 60 ms to reach the knob on the new base (at once on the old). Cause being narrowed. macOS view-size times out in 3 of 3 runs; activating-press passes.
+- 2027-01-02T06:48Z Hosted reruns on the repaired head: pictures pass in full with dithering off; x86_64 ring and tree parts 301 passed, 0 failed (terminal-keys included); x86_64 long menus 453 passed, 0 failed.
+  - macOS view-size: passes 3 of 3 on the old pin in the same job that fails 3 of 3 on the new, so it is the move's.

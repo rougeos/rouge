@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T05:59Z
+updated: 2027-01-02T07:13Z
 ---
 
 ## Goal
@@ -24,8 +24,8 @@ Not known: whether the press was lost, or the menu was drawn and not told to the
 
 ## Done when
 
-- [ ] The cause is known and shown by a check that fails without the repair
-- [ ] Repaired, with the check green on both processors and repeated under load
+- [x] The cause is known and shown by a check that fails without the repair
+- [x] Repaired, with the check green on both processors and repeated under load
 
 ## Log
 
@@ -33,3 +33,6 @@ Not known: whether the press was lost, or the menu was drawn and not told to the
 - 2027-01-02T05:39Z Repaired on kit/t3191-menu-key: the session helper stays while the menu is closed, and the menu waits 100 ms for the work, not 300. Checks red without each change, green with both 6 times on each processor. Rounds of 60 under load: one miss a run with the repair, always the first press after the program started (a cold start, not repaired). Now running the bar's other parts.
 - 2027-01-02T05:58Z Menu bar's parts green on arm64 and x86_64 (runs 53255600488, 53255608063). Head a3be0e42be is ready for review; no whole kit run.
 - 2027-01-02T05:59Z Coordinator: the repair is read and accepted (a3be0e42be) and joined into kit/joint-98 as one commit, for Desktop 98. The first press after the desktop starts is a task of its own, T3192. Left: 98's whole run, and the base system's own test of the menu on an image with 98.
+- 2027-01-02T07:13Z checked: The cause is known and shown by a check that fails without the repair
+- 2027-01-02T07:13Z checked: Repaired, with the check green on both processors and repeated under load
+- 2027-01-02T07:13Z On main with Desktop 98 (3674a48aae), its checks green on both processors. Left: the base system's own test of the menu on image 48, where it was first seen.

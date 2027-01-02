@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2027-01-02T06:31Z
+updated: 2027-01-02T07:13Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ To decide first: which commands are in the first kind for a browser and for an a
   - Stand-in web-view part: 0 failed on both. Rust tests, lints and the engine's compile passed on arm64.
   - Not checked: macOS (not compiled); the engine with its walls on. A whole workflow run is needed before landing.
 - 2027-01-02T06:31Z Coordinator: read whole and joined into Desktop 98 (kit/joint-98 fba4c8e02a). Only a key that the person pressed can come back to the window, and once. Left: 98's whole run, macOS included, and a look at it on the running system.
+- 2027-01-02T07:13Z On main with Desktop 98 (3674a48aae); the whole run is green on both processors and macOS compiles and passes. Left: a look in Cosmos on the running system, with the engine as it is shipped.
