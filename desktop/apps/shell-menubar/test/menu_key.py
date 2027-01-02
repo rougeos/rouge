@@ -6,8 +6,10 @@ menu_key.rs), and an ordinary window with a field in front (the shell part's tes
   the keyboard;
 - Escape closes it, the window has the keyboard again and what is typed goes to its field;
 - the same key closes it too;
-- the same key opens it while the login service is slow to say what work is under way (T3191): the
-  compositor waits a quarter second for the menu, and the menu does not wait as long for the list;
+- the list of work under way is read at the start, before any key (T3192);
+- the first opening shows what that reading said, "Restart…" for work under way, without waiting for
+  the login service, which says nothing meanwhile; a later reading takes its place;
+- the same key opens it while the login service is slow to say what work is under way (T3191);
 - the helper that reads that list runs while the menu is closed, so that no opening waits for a
   program to start (T3191);
 - over an app in full screen (the compositor's probe client) the key opens the menu under the app's name
@@ -56,8 +58,10 @@ STILL_S = 0.6
 
 
 class NoWork(Login):
-    """The login service, on a system bus of its own: nobody has work under way. While `answers` is
-    clear it says nothing."""
+    """The login service, on a system bus of its own: nobody has work under way, or, while `is_busy`,
+    a program that is no app has. While `answers` is clear it says nothing."""
+
+    is_busy = False
 
     def serve(self):
         while (m := self.read()) is not None:
@@ -70,8 +74,13 @@ class NoWork(Login):
                 continue
             self.came += 1
             self.answers.wait()
-            # An empty list: its length, and the padding before where its first line would be.
-            self.send(RETURN, to + [(SIGNATURE, "g", "a(ssssuu)")], padded(struct.pack("<I", 0), 8))
+            line = b""
+            if self.is_busy:
+                for word in (b"shutdown", b"Copier", b"Copying", b"block"):
+                    line = padded(line, 4) + struct.pack("<I", len(word)) + word + b"\0"
+                line = padded(line, 4) + struct.pack("<II", os.getuid(), os.getpid())
+            # The list: its length, and the padding before where its first line would be.
+            self.send(RETURN, to + [(SIGNATURE, "g", "a(ssssuu)")], padded(struct.pack("<I", len(line)), 8) + line)
 
 
 def items(node, out=None):
@@ -97,12 +106,13 @@ def run(work):
     given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper, "KIT_SYSTEM_IMAGE": os.path.dirname(share),
              "KIT_TEST_IMAGE_SHARE": share, "KIT_TEST_IMAGE_UNITS": units, "KIT_TEST_OWNER_UNCHECKED": "1"}
     login = NoWork(work, "system")
+    login.is_busy = True
     given["DBUS_SYSTEM_BUS_ADDRESS"] = login.address
     with open(os.path.join(folder, "shell.shell"), "w") as f:
         # A piece's program gets few variables of the compositor's (src/shell.rs, PASSED), so those
         # this check needs are given in its command.
         f.write(f"command = /usr/bin/env {' '.join(f'{k}={v}' for k, v in given.items())} {NODE} {CLI} start --app {PROGRAM} --bundle {PROGRAM}/dist/app.mjs\n"
-                "order = 20\nreserves = yes\nfeed = yes\napps = yes\napp_menus = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\nlauncher = com.rougeos.Shell.launcher\n")
+                "order = 20\nreserves = yes\nfeed = yes\napps = yes\napp_menus = yes\nmay_lock = yes\nmenu = com.rougeos.Shell.menu-bar\nends = yes\nlauncher = com.rougeos.Shell.launcher\n")
     name = "menu-key"
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1")
     env.pop("WAYLAND_DISPLAY", None)
@@ -164,7 +174,21 @@ def run(work):
             chord()
             return wait_for(rows, 5) or []
 
+        # Read twice for a list with a line in it.
+        read = wait_for(lambda: login.came >= 2, 10)
+        check("menu-key.the-work-is-read-at-the-start", bool(read), {"times the list was asked for": login.came})
+        time.sleep(STILL_S)
+        asked = login.came
+        login.answers.clear()
         shown = opens()
+        time.sleep(STILL_S)
+        first = rows() or []
+        check("menu-key.the-first-opening-has-the-last-reading", "Restart…" in first and login.came > asked,
+              {"rows": first, "asked again": login.came > asked})
+        login.is_busy = False
+        login.answers.set()
+        fresh = wait_for(lambda: "Restart" in (rows() or []), 5)
+        check("menu-key.a-later-reading-takes-its-place", bool(fresh), {"rows": rows()})
         check("menu-key.opens", "Sleep" in shown and not focused(), {"rows": shown, "window has the keyboard": focused(), "log": open(log_path, errors="replace").read()[-600:] if not shown else ""})
         key(ESC)
         gone = wait_for(lambda: rows() is None and focused(), 5)

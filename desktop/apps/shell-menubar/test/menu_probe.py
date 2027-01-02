@@ -97,6 +97,18 @@ def main(work, presses, busy):
             except OSError:
                 pass
         print("program", pid)
+        for p in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                with open(f"/proc/{p}/cmdline", "rb") as f:
+                    words = f.read().split(b"\0")
+                if words[1:2] == [b"session"] and words[0].endswith(b"kit-system"):
+                    status = dict(l.split(":", 1) for l in open(f"/proc/{p}/status").read().splitlines())
+                    ran = sum(v[1] for v in threads(int(p)).values())
+                    print(f"COST helper rss {status['VmRSS'].split()[0]} kB, threads {status['Threads'].strip()}, ran {ran:.1f} ms, asked {login.came}")
+            except OSError:
+                pass
+        rss = dict(l.split(":", 1) for l in open(f"/proc/{pid}/status").read().splitlines())["VmRSS"].split()[0]
+        print(f"COST program rss {rss} kB, ran {sum(v[1] for v in threads(pid).values()):.0f} ms")
         if GDB:
             script = os.path.join(work, "gdb.py")
             with open(script, "w") as f:
