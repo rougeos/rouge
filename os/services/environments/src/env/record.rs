@@ -17,9 +17,16 @@ pub struct Record {
     pub name: String,
     pub image: String,
     pub folders: Vec<PathBuf>,
+    /// The home of the user that commands run as in it: kept (kept.rs).
+    #[serde(default = "root_home")]
+    pub home: PathBuf,
     /// As written: empty in a record of before. Read it with `color`.
     #[serde(default)]
     pub color: String,
+}
+
+pub fn root_home() -> PathBuf {
+    "/root".into()
 }
 
 /// The colors an environment can have. The words are all that is kept here: the
