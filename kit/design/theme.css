@@ -118,6 +118,31 @@
   --color-on-accent-ink: var(--chosen-on-accent-ink, light-dark(#ffffff, #ffffff));
   /* A selected row's soft tint of the accent (the `tint` look, T127), under primary text. */
   --color-accent-tint: var(--chosen-accent-tint, light-dark(rgb(240 177 0 / 0.25), rgb(208 135 0 / 0.3)));
+  /* A window's three controls (T2306): close is the accent, minimize and zoom turn toward its
+     neighbors. Each is lit from above, with a fine rim inside its top edge and a light line under
+     the rim in light, and a white rim in dark. Made from the accent by the same rule. */
+  --color-window-minimize: var(--chosen-window-minimize, light-dark(#e7961a, #c56d10));
+  --color-window-zoom: var(--chosen-window-zoom, light-dark(#e07b1b, #b75622));
+  --color-window-close-top: var(--chosen-window-close-top, light-dark(#ffbf0d, #ec9900));
+  --color-window-close-bottom: var(--chosen-window-close-bottom, light-dark(#dea400, #be7b00));
+  --color-window-close-rim: var(--chosen-window-close-rim, light-dark(#a97c00, rgb(255 255 255 / 0.24)));
+  --color-window-close-line: var(--chosen-window-close-line, light-dark(#ffe08a, rgb(255 255 255 / 0)));
+  --color-window-minimize-top: var(--chosen-window-minimize-top, light-dark(#eaa233, #df7b12));
+  --color-window-minimize-bottom: var(--chosen-window-minimize-bottom, light-dark(#d88c17, #b4640f));
+  --color-window-minimize-rim: var(--chosen-window-minimize-rim, light-dark(#a86d12, rgb(255 255 255 / 0.24)));
+  --color-window-minimize-line: var(--chosen-window-minimize-line, light-dark(#f6d5a4, rgb(255 255 255 / 0)));
+  --color-window-zoom-top: var(--chosen-window-zoom-top, light-dark(#e68931, #cf6126));
+  --color-window-zoom-bottom: var(--chosen-window-zoom-bottom, light-dark(#d07219, #a84f1f));
+  --color-window-zoom-rim: var(--chosen-window-zoom-rim, light-dark(#a05813, rgb(255 255 255 / 0.24)));
+  --color-window-zoom-line: var(--chosen-window-zoom-line, light-dark(#f4c9a0, rgb(255 255 255 / 0)));
+  /* The sign on a grey control, see-through as the control is. */
+  --color-window-sign: light-dark(rgb(0 0 0 / 0.65), rgb(255 255 255 / 0.8));
+  /* What is drawn inside a window control's edge: the line, the rim over it, the shade along the
+     bottom and, on a colored one in light, a ring. `off` is the grey, see-through one. */
+  --shadow-window-close: inset 0 1px 0 var(--color-window-close-line), inset 0 0.5px 0 var(--color-window-close-rim), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.3)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0));
+  --shadow-window-minimize: inset 0 1px 0 var(--color-window-minimize-line), inset 0 0.5px 0 var(--color-window-minimize-rim), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.3)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0));
+  --shadow-window-zoom: inset 0 1px 0 var(--color-window-zoom-line), inset 0 0.5px 0 var(--color-window-zoom-rim), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.3)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0));
+  --shadow-window-off: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0)), inset 0 0.5px 0 light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.2)), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.2));
   --color-knob: #ffffff;  /* the switch thumb, on and off */
   --color-knob-pressed: light-dark(#e6e6e6, #d1d1d1);  /* the thumb while the switch is pressed (ours; the track does not change) */
 

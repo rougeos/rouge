@@ -111,3 +111,43 @@ fn it_is_filled_in_once_chosen_and_a_picture_may_have_another() {
     assert_eq!((key(), color(Part::Accent, false, own)), (0, own), "ours, chosen, is the theme's as it is written");
     assert!(!choose(None));
 }
+
+const BUTTONS: [&str; 3] = ["close", "minimize", "zoom"];
+
+/// A window control's color by its token, `face` that of the first being the accent's own.
+fn window_part(button: &str, shade: &str) -> Part {
+    match (button, shade) {
+        ("close", "face") => Part::Accent,
+        (_, "face") => Part::named(&format!("window-{button}")).unwrap(),
+        _ => Part::named(&format!("window-{button}-{shade}")).unwrap(),
+    }
+}
+
+/// The three can be told apart, each deeper than the one before, with its sign seen on it, for the
+/// six accents and for a gray one, which only darkens.
+#[test]
+fn a_windows_controls_step_down_in_every_accent() {
+    let sign = Color { a: 140, ..Color::BLACK };
+    for (name, rgb) in ACCENTS.into_iter().chain([("graphite", 0x8e8e93)]) {
+        let accent = Accent::of(Color::rgb(rgb));
+        for side in [0, 1] {
+            let of = |button, shade| accent.color(window_part(button, shade), side == 1, at(255));
+            let faces = BUTTONS.map(|button| of(button, "face"));
+            let lum = |c| contrast(c, Color::BLACK);
+            assert!(lum(faces[0]) > lum(faces[1]) && lum(faces[1]) > lum(faces[2]), "{name}, side {side}: {faces:?}");
+            let signs = faces.map(|face| contrast(over(sign, face), face));
+            println!("{name} {}: signs {:.2} {:.2} {:.2}", ["light", "dark"][side], signs[0], signs[1], signs[2]);
+            assert!(signs.into_iter().all(|c| c >= 1.8), "{name}, side {side}: {signs:?}");
+            for button in BUTTONS {
+                let [face, top, bottom] = ["face", "top", "bottom"].map(|shade| of(button, shade));
+                assert!(lum(top) > lum(face) && lum(face) > lum(bottom), "{name} {button}, side {side}");
+                if side == 0 {
+                    assert!(lum(of(button, "line")) > lum(top) && lum(of(button, "rim")) < lum(bottom), "{name} {button}'s edge");
+                }
+                if name == "graphite" {
+                    assert!([face, top, bottom].into_iter().all(|c| c.r.abs_diff(c.b) < 16 && c.r.abs_diff(c.g) < 16), "graphite stays gray: {face:?}");
+                }
+            }
+        }
+    }
+}

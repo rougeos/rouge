@@ -1,5 +1,5 @@
 // The window frame (D62): ours, in the manner of the macOS frame. Three window controls at the
-// top left in the accent colour, each a step lower in brightness so they can be told apart, their
+// top left in the accent colour, each deeper than the one before so they can be told apart, their
 // glyphs shown while the pointer is over the group (as on macOS; the one hover change we make,
 // since the glyphs are how the controls are named); a centred title; an optional toolbar area
 // that joins the title bar; active and inactive states; continuous corners and the window shadow.

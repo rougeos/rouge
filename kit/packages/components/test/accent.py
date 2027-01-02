@@ -211,8 +211,9 @@ def painter(work):
     lines = lambda *words: [l for l in open(log_path, errors="replace").read().splitlines() if all(w in l for w in words)]
 
     def shown(name, color, timeout):
-        # The close control, 20 points a side with its corner at 160, 20.
-        is_in, told = settled(lambda: [pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"]), 170, 30)], [color], timeout)
+        # The close control, 20 points a side with its corner at 160, 20: one pixel below its middle,
+        # where its light from above passes through the accent itself.
+        is_in, told = settled(lambda: [pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"]), 170, 31)], [color], timeout)
         sets = [l.split("`")[1] for l in lines("switched to set `")]
         ended = lines("protocol error") + lines("too_many_hellos") + lines("shell process", "ended")
         check(f"accent.painter.{name}", is_in and sets[-1:] == [f"rouge-1-{color[1:]}"] and not ended, {**told, "sets": sets, "ended": ended[:3]})

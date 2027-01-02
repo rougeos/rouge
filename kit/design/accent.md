@@ -32,6 +32,8 @@ values, to the bit, and a test holds it to that.
 | The ring around what has the keyboard | `focus-ring` | The accent at 50% |
 | Selected text | `selection` | The accent at 35% |
 | The caret | `--caret-ink` | The accent |
+| A window's minimize and zoom | `window-minimize`, `window-zoom` | Close is the accent. These two are 0.06 and 0.115 lower in lightness, with 2% and 4% less chroma, their hue turned 13 degrees a step toward red for a warm accent (a hue under 120 or over 330) and 8 degrees a step toward violet for another: deeper, with no black added, which makes a yellow brown. A gray only darkens |
+| A window control's light and edges | `window-close-top`, `-bottom`, `-rim`, `-line`, and so for the other two | Its face with HSL's lightness moved by +0.055 (top), -0.035 (bottom), -0.14 (the rim inside the top edge) and +0.3 (the line under the rim). In dark the rim is white and there is no line |
 
 A class that asks for less of a color (`bg-accent/20`) has that share of the chosen one.
 

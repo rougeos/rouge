@@ -318,7 +318,13 @@ pub fn round3(n: f64) -> f64 {
 // ---------------------------------------------------------------- colours
 
 /// The tokens made from the accent a person chose, by the names the core knows (its `accent::Part`).
-const CHOSEN: [&str; 8] = ["accent", "accent-active", "on-accent", "accent-ink", "on-accent-ink", "accent-tint", "focus-ring", "selection"];
+const CHOSEN: [&str; 22] = [
+    "accent", "accent-active", "on-accent", "accent-ink", "on-accent-ink", "accent-tint", "focus-ring", "selection",
+    "window-minimize", "window-zoom",
+    "window-close-top", "window-close-bottom", "window-close-rim", "window-close-line",
+    "window-minimize-top", "window-minimize-bottom", "window-minimize-rim", "window-minimize-line",
+    "window-zoom-top", "window-zoom-bottom", "window-zoom-rim", "window-zoom-line",
+];
 
 /// sRGB 0..1 with alpha, or a light/dark pair.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -35,6 +35,23 @@ pub enum Part {
     FocusRing,
     /// Selected text.
     Selection,
+    /// A window's three controls (T2306): the face of the second and of the third (the first's is
+    /// the accent itself); and of each, the face lit at its top and its bottom, the fine rim inside
+    /// its top edge and the light line under the rim, both of which dark draws in white.
+    WindowMinimize,
+    WindowZoom,
+    WindowCloseTop,
+    WindowCloseBottom,
+    WindowCloseRim,
+    WindowCloseLine,
+    WindowMinimizeTop,
+    WindowMinimizeBottom,
+    WindowMinimizeRim,
+    WindowMinimizeLine,
+    WindowZoomTop,
+    WindowZoomBottom,
+    WindowZoomRim,
+    WindowZoomLine,
 }
 
 impl Part {
@@ -60,6 +77,13 @@ const DARK: (f64, f64) = (0.56, 0.682);
 const PALER: f64 = 0.93;
 const TURN: f64 = 97.3;
 const WARM: std::ops::Range<f64> = 45.0..110.0;
+/// A window's three controls: how much lower in OKLCH's lightness each is than the accent, the
+/// degrees of hue each turns per step (a warm one, between yellow-green and violet-red, toward
+/// red), and how much HSL's lightness of a face moves for its top, bottom, rim and line (T2306).
+const WINDOW_STEPS: [f64; 3] = [0.0, 0.06, 0.115];
+const WINDOW_TURN_WARM: f64 = -13.0;
+const WINDOW_TURN: f64 = 8.0;
+const WINDOW_LIGHT: [f64; 4] = [0.055, -0.035, -0.14, 0.3];
 /// What is left of the accent's lightness and chroma under a press: 30% black, mixed in Oklab.
 const PRESSED: f64 = 0.7;
 /// The chrome, the ground on which a tinted row is the hardest to read, and its second words.
@@ -76,6 +100,8 @@ pub struct Accent {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Side {
+    /// Close, minimize and zoom, each its face, top, bottom, rim and line ([`Shade`]).
+    window: [[Color; 5]; 3],
     accent: Color,
     active: Color,
     mark: Color,
@@ -102,9 +128,74 @@ impl Accent {
             Part::OnAccent => side.mark,
             Part::AccentInk => side.ink,
             Part::OnAccentInk => side.on_ink,
+            Part::WindowMinimize => side.window[1][Shade::Face as usize],
+            Part::WindowZoom => side.window[2][Shade::Face as usize],
+            Part::WindowCloseTop => side.window[0][Shade::Top as usize],
+            Part::WindowCloseBottom => side.window[0][Shade::Bottom as usize],
+            Part::WindowCloseRim => side.window[0][Shade::Rim as usize],
+            Part::WindowCloseLine => side.window[0][Shade::Line as usize],
+            Part::WindowMinimizeTop => side.window[1][Shade::Top as usize],
+            Part::WindowMinimizeBottom => side.window[1][Shade::Bottom as usize],
+            Part::WindowMinimizeRim => side.window[1][Shade::Rim as usize],
+            Part::WindowMinimizeLine => side.window[1][Shade::Line as usize],
+            Part::WindowZoomTop => side.window[2][Shade::Top as usize],
+            Part::WindowZoomBottom => side.window[2][Shade::Bottom as usize],
+            Part::WindowZoomRim => side.window[2][Shade::Rim as usize],
+            Part::WindowZoomLine => side.window[2][Shade::Line as usize],
         };
         Color { a: own.a, ..color }
     }
+}
+
+/// A window control's colors, in the order of [`Side::window`]'s.
+enum Shade {
+    Face,
+    Top,
+    Bottom,
+    Rim,
+    Line,
+}
+
+/// The face of a window's control, `index` 0 for close, and the four colors drawn on it. The second
+/// and third are deeper by turning the color toward its neighbor rather than by adding black, which
+/// makes a yellow brown (the owner's choice, T2306); a warm color turns toward red, another toward
+/// violet. A gray has no color to turn and only darkens.
+fn window_control(accent: Color, index: usize, is_dark: bool) -> [Color; 5] {
+    let [l, c, h] = to_lch(accent);
+    let turn = if !(120.0..=330.0).contains(&h) { WINDOW_TURN_WARM } else { WINDOW_TURN };
+    let step = index as f64;
+    let face = if index == 0 {
+        accent
+    } else {
+        let (l, h) = (l - WINDOW_STEPS[index], h + turn * step);
+        // Out of what a screen shows, the chroma gives way by a twenty-fifth at a time: a little
+        // more than `from_lch` takes, as in the design the owner chose.
+        let mut c = c * (1.0 - 0.02 * step);
+        while c > 0.002 && linear_of([l, c, h]).iter().any(|v| !(-0.001..=1.001).contains(v)) {
+            c *= 0.96;
+        }
+        from_lch([l, c, h])
+    };
+    let [top, bottom, rim, line] = WINDOW_LIGHT.map(|by| lighten(face, by));
+    // Dark keeps its white edge: how much of it shows is the theme's.
+    let (rim, line) = if is_dark { (Color::WHITE, Color::WHITE) } else { (rim, line) };
+    [face, top, bottom, rim, line]
+}
+
+/// `color` with HSL's lightness moved by `by` (from 0 to 1), its hue and saturation kept.
+fn lighten(color: Color, by: f64) -> Color {
+    let rgb = [color.r, color.g, color.b].map(|v| f64::from(v) / 255.0);
+    let (low, high) = (rgb.into_iter().fold(1.0, f64::min), rgb.into_iter().fold(0.0, f64::max));
+    let (light, chroma) = ((high + low) / 2.0, high - low);
+    let saturation = if chroma == 0.0 { 0.0 } else { chroma / (1.0 - (2.0 * light - 1.0).abs()) };
+    let next = (light + by).clamp(0.0, 1.0);
+    let spread = saturation * (1.0 - (2.0 * next - 1.0).abs());
+    // Each channel keeps its place between the lowest and the highest.
+    let [r, g, b] = rgb.map(|v| {
+        let place = if chroma == 0.0 { 0.5 } else { (v - low) / chroma };
+        ((next + (place - 0.5) * spread) * 255.0).round().clamp(0.0, 255.0) as u8
+    });
+    Color { r, g, b, a: 255 }
 }
 
 /// `color` at `share` of the strength `a`.
@@ -128,6 +219,7 @@ impl Side {
             contrast(over(SECOND[side], row), row) >= READS
         };
         Side {
+            window: [0, 1, 2].map(|index| window_control(accent, index, side == 1)),
             accent,
             active: from_lch([l * PRESSED, c * PRESSED, h]),
             mark: if contrast(Color::WHITE, accent) >= MARKED { Color::WHITE } else { ink },
@@ -254,19 +346,22 @@ fn to_lch(color: Color) -> [f64; 3] {
     [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, a.hypot(y), y.atan2(a).to_degrees().rem_euclid(360.0)]
 }
 
+/// Linear red, green and blue of a lightness, chroma and hue, which may be outside what is shown.
+fn linear_of([lightness, chroma, hue]: [f64; 3]) -> [f64; 3] {
+    let (a, y) = (chroma * hue.to_radians().cos(), chroma * hue.to_radians().sin());
+    let l = (lightness + 0.3963377774 * a + 0.2158037573 * y).powi(3);
+    let m = (lightness - 0.1055613458 * a - 0.0638541728 * y).powi(3);
+    let s = (lightness - 0.0894841775 * a - 1.291485548 * y).powi(3);
+    [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ]
+}
+
 /// The nearest color of that lightness and hue that a display has: only the chroma gives way.
 fn from_lch([lightness, chroma, hue]: [f64; 3]) -> Color {
-    let rgb = |chroma: f64| {
-        let (a, y) = (chroma * hue.to_radians().cos(), chroma * hue.to_radians().sin());
-        let l = (lightness + 0.3963377774 * a + 0.2158037573 * y).powi(3);
-        let m = (lightness - 0.1055613458 * a - 0.0638541728 * y).powi(3);
-        let s = (lightness - 0.0894841775 * a - 1.291485548 * y).powi(3);
-        [
-            4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-            -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-        ]
-    };
+    let rgb = |chroma: f64| linear_of([lightness, chroma, hue]);
     let is_shown = |rgb: &[f64; 3]| rgb.iter().all(|v| (-1e-4..=1.0 + 1e-4).contains(v));
     let mut chroma = chroma;
     while chroma > 0.0 && !is_shown(&rgb(chroma)) {

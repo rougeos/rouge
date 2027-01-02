@@ -30,7 +30,7 @@ fn tokens() -> Vec<String> {
 fn our_own_accent_gives_the_themes_own_colors() {
     let r = Resolver::new(None);
     let tokens = tokens();
-    assert_eq!(tokens.len(), 8, "{tokens:?}");
+    assert_eq!(tokens.len(), 22, "{tokens:?}");
     for class in tokens.iter().map(|t| format!("bg-{t}")).chain(["bg-accent/20".into(), "bg-accent-ink/15".into()]) {
         let ColorValue::Chosen { a: part, l, d } = value(&r, &class).1 else { panic!("{class} does not follow the accent") };
         let made = Accent::of(now());

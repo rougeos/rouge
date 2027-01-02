@@ -45,7 +45,7 @@ function templates(src) {
 
 // True circles: a round dot or button whose two sides are equal is drawn as a circle, as macOS
 // draws its window controls and radio dots.
-const CIRCLES = new Set(["RadioCircle", "RadioDot", "Light", "Dim", "ClearDisc"]);
+const CIRCLES = new Set(["RadioCircle", "RadioDot", "Light", "Lit", "Sunk", "ClearDisc"]);
 
 test("every rounded template of ours chooses continuous corners", () => {
   const bad = [];
