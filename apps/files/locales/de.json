@@ -333,7 +333,7 @@
         "src/appsPane.tsx:28"
       ],
       "state": "draft",
-      "translation": "Deinstalliert · Daten behalten"
+      "translation": "Entfernt, mit Daten"
     },
     "dPIVSqze": {
       "source": "App Data",
@@ -349,7 +349,7 @@
         "src/appsPane.tsx:32"
       ],
       "state": "draft",
-      "translation": "Noch keine Daten"
+      "translation": "Keine Daten"
     },
     "Ef7StMIK": {
       "source": "Unknown",

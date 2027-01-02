@@ -5,7 +5,7 @@
 import { useLayoutEffect, useMemo, useState, type FC } from "react";
 import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { useCommandPlace } from "@rouge-kit/commands";
-import { Button, Column, CommandMenuBar, FolderIcon, Row, Sidebar, type FolderKind } from "@rouge-kit/components";
+import { Button, Column, CommandMenuBar, FolderIcon, Preview, Row, Sidebar, type FolderKind } from "@rouge-kit/components";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import {
   archive, download, fileStack, fileText, files, folder as folderSign, folderCode, folderOpen, folders as folderStack, folderUser, layers, layoutGrid,
@@ -594,27 +594,33 @@ export const AppsUnavailable = entry("Apps, no list", () => (
 ), WINDOW);
 
 export const AppsDataQuestion = entry("Apps, data not known", () => (
-  <SampleAccount
-    initial={at("apps")}
-    isReadOnly
-    appsState={{ ...AS_BUILT, prompt: { app: { ...APPS[4], hasData: undefined }, question: "showData" } }}
-  />
+  <Preview>
+    <SampleAccount
+      initial={at("apps")}
+      isReadOnly
+      appsState={{ ...AS_BUILT, prompt: { app: { ...APPS[4], hasData: undefined }, question: "showData" } }}
+    />
+  </Preview>
 ), WINDOW);
 
 export const AppsUninstalled = entry("Apps, open an uninstalled app", () => (
-  <SampleAccount
-    initial={at("apps")}
-    isReadOnly
-    appsState={{ ...AS_BUILT, prompt: { app: APPS[6], question: "uninstalled" } }}
-  />
+  <Preview>
+    <SampleAccount
+      initial={at("apps")}
+      isReadOnly
+      appsState={{ ...AS_BUILT, prompt: { app: APPS[6], question: "uninstalled" } }}
+    />
+  </Preview>
 ), WINDOW);
 
 export const AppsStartFailed = entry("Apps, an app that did not start", () => (
-  <SampleAccount
-    initial={at("apps")}
-    isReadOnly
-    appsState={{ ...AS_BUILT, prompt: { app: APPS[4], question: "startFailed" } }}
-  />
+  <Preview>
+    <SampleAccount
+      initial={at("apps")}
+      isReadOnly
+      appsState={{ ...AS_BUILT, prompt: { app: APPS[4], question: "startFailed" } }}
+    />
+  </Preview>
 ), WINDOW);
 
 export const FolderSigns = entry("Folder signs", () => <Signs />, {
