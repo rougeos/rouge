@@ -5,7 +5,7 @@ status: in-progress
 owner: t2884-dock-trash
 area: kit
 created: 2026-12-31
-updated: 2027-01-02T09:48Z
+updated: 2027-01-02T11:08Z
 parent: T780
 preview: canvas kit/t2884-trash-glass: Trash in the dock (T2884): large; Trash in the dock (T2884): try it; Trash in the dock (T2884): every size
 priority: high
@@ -187,3 +187,10 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
 - 2027-01-02T09:48Z Owner, 2027-01-02T09:45Z: "Slight is good. Ship it!"
   - On kit/t2884-trash-glass the switch and the other two amounts are gone; the drawing is the same as the one approved.
   - Checked: types and the components unit tests pass (452, 1 skipped); the drawings as text are identical before and after; stills light and dark match apart from where the switch was.
+- 2027-01-02T10:02Z The branch has the settled look merged (the slightly translucent bin), a check of the dock's Trash with a stand-in for Files, and the text of what is built. The checks run on the branch.
+- 2027-01-02T11:04Z Desktop 99 merged into the branch, and what the first runs found is repaired: the canvas entries that draw the whole dock show no Trash, one test no longer imports another, and two picture checks of the dock's Trash now wait for the picture to rest.
+  - The dock's Trash check passes on Linux; broken on purpose in eight ways it failed each time. Runs of the kit and desktop checks on both processors are started. The join with Files' half waits for its commit.
+- 2027-01-02T11:08Z The dock's half is done, on main's desktop 99 (c9eb8d4049). Its full runs on both processors have started.
+  - The dock's own checks pass on Linux; broken on purpose in eight ways, each was caught.
+  - Faults of the first full run were the work's own and are repaired: canvas entries with the whole dock opened a database, and two pictures were compared while they still changed.
+  - It waits for Files' half (T3208): then the check with the real Files runs, and both outside readers see the whole.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2027-01-02T09:07Z
+updated: 2027-01-02T10:20Z
 blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.
 ---
 
@@ -390,3 +390,4 @@ Lean: 1
   - Ten repeats, five at a time, on arm64: 1330 pass, none fail. The old check passed ten such rounds too, so the repeats show that nothing broke, not that the rare failure is gone.
   - A first repair, in the test's program, was wrong and is not used.
   - It lands with the next join (9138772aab).
+- 2027-01-02T10:20Z The check's repair is on main with desktop 99 (8cc0762e0b).

@@ -1,11 +1,11 @@
 ---
 id: T3163
 title: SplitView: double-clicking a separator equalizes the two adjacent panels
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T10:42Z
+updated: 2027-01-02T11:27Z
 parent: T3162
 ---
 
@@ -21,7 +21,7 @@ Preserve existing collapse behavior on collapsible sidebars (canCollapse), and m
 
 ## Done when
 
-- [ ] Double-clicking a SplitView separator between non-collapsible panes sets the panels on both sides to equal size (50/50 of their combined share/width, respecting min/max) and persists via onResize
+- [x] Double-clicking a SplitView separator between non-collapsible panes sets the panels on both sides to equal size (50/50 of their combined share/width, respecting min/max) and persists via onResize
 - [x] Collapsible sidebars (canCollapse) keep their existing behavior
 - [x] Covered by SplitView + Terminal tests on both architectures
 
@@ -53,3 +53,6 @@ Preserve existing collapse behavior on collapsible sidebars (canCollapse), and m
 - 2027-01-02T09:57Z Apps: Terminal's half is read and given to Kit: kit/t3163-terminal-columns at 31090d3853, with Kit's half and apps-99 in it. Equal cards with two and three columns on both processors, gaps as before. Not seen on an installed image yet.
 - 2027-01-02T10:20Z The library's half is on main with desktop 99 (8cc0762e0b). Terminal's half goes into desktop 100.
 - 2027-01-02T10:42Z Terminal's even panels are in desktop 100 (Kit's join at 843c973380); it lands when its checks are green.
+- 2027-01-02T11:27Z checked: Double-clicking a SplitView separator between non-collapsible panes sets the panels on both sides to equal size (50/50 of their combined share/width, respecting min/max) and persists via onResize
+- 2027-01-02T11:27Z On main: the library with desktop 99, Terminal with desktop 100 (e53e7a2665).
+- 2027-01-02T11:27Z done
