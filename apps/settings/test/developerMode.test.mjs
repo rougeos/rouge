@@ -374,10 +374,9 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
   await until(() => page?.status === "ready");
   assert.ok(text("old.example/system:1"));
   assert.ok(text("1 folder"));
-  assert.ok(!text("0 apps"));
+  assert.ok(text("No folders"));
   await act(async () => eligibility.resolve());
   await ready();
-  assert.ok(text("1 folder, 1 app"));
   assert.ok(text("Debian 13"));
   assert.ok(!text("example/past:13"));
   await hit("new");
@@ -411,6 +410,11 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
   assert.equal(changed.name, "Site");
   assert.equal(changed.color, "purple");
   assert.deepEqual(changed.folders, [projects]);
+  assert.ok(!has("folders-none"));
+  // The last one can go too. The stand-in refuses it, as the service does until T3152.
+  await hit("folders-remove-0");
+  await ready();
+  assert.deepEqual(writes.at(-1), ["SetFolders", { environment: created.id, folders: [] }]);
   await act(async () => press("back"));
   await hit("dev");
   assert.ok(!has("other"));
@@ -423,7 +427,14 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
   await hit("confirm-confirm");
   await ready();
   assert.deepEqual(links.apps[0].linked, ["tools", "dev"]);
-  assert.deepEqual(writes.map(([name]) => name), ["Create", "Rename", "SetColor", "SetFolders", "Unlink", "Link"]);
+  assert.deepEqual(writes.map(([name]) => name), ["Create", "Rename", "SetColor", "SetFolders", "SetFolders", "Unlink", "Link"]);
+  await act(async () => press("back"));
+  await hit("new");
+  await type("Alone");
+  await hit("draft-remove-0");
+  await hit("edit-confirm");
+  await ready();
+  assert.deepEqual(writes.at(-1), ["Create", { name: "Alone", image: "full", folders: [] }]);
   await act(async () => accounts.report({ revision: 9, hasDevMode: false }));
   assert.ok(ops.some(op => op[0] === "d" && op[2] === id("area-environments")));
 });
