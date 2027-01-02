@@ -187,6 +187,16 @@ def run(card, target, rt):
         words = lambda: probe("pointer").split()  # noqa: E731
         check(hc.wait_for(lambda: int(words()[1]) > 0, 5), f"the pointer is over a window: {words()}")
 
+        # What the library itself does as a pad with a button down is unplugged.
+        held_down = Pad("rouge-check-pad-held")
+        time.sleep(0.5)
+        held_down.down((50, 30))
+        before = int(words()[3])
+        held_down.click(True)
+        hc.wait_for(lambda: int(words()[3]) == before + 1, 5)
+        held_down.destroy()
+        check(hc.wait_for(lambda: int(words()[3]) == before + 2, 5), f"unplugged with its button down, it is released: {before} then {words()}")
+
         # A held button ends as the pad changes hands.
         one.down((50, 30))
         before = int(words()[3])
