@@ -31,6 +31,17 @@ export interface Listing {
   readonly version?: string;
   readonly size?: number;
   readonly license?: string;
+  /** It asks to run commands on the computer (D585): it needs that to be of use, or works without. */
+  readonly hostCommands?: "needed" | "optional";
+}
+
+/** What decides whether an app that needs to run commands can be installed and opened (D585). */
+export interface CommandAccess {
+  readonly isModeOn: boolean;
+  readonly isAdministrator: boolean;
+  /** The apps that are linked to an environment. */
+  readonly linked: readonly string[];
+  readonly openSettings: () => void;
 }
 
 export type State = "installed" | "ready" | "new" | "removed" | "blocked";
@@ -81,6 +92,8 @@ export interface MarketController extends MarketState {
   readonly apps: readonly Listing[] | undefined;
   readonly sample: Examples | undefined;
   readonly group?: Group;
+  /** The sample's alone until the apps service says it (T3202). */
+  readonly commands?: CommandAccess;
   readonly change: (id: string, action: Action) => void;
 }
 

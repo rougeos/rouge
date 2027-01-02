@@ -37,6 +37,8 @@ const picks: readonly [string,string,string,number,string][] = [
   ["Field Notes", "Northlight", "Identify local wildlife", 4, "Learn how to identify local species from their markings. Build a personal record of your walks."],
   ["Prompt", "Oriel", "A fast, flexible terminal", 6, "Save a layout for each project and work across several shells at once."],
   ["Margin", "Linen", "Capture a thought or a whole story", 3, "Collect quick ideas and develop longer pieces with outlines, tags and distraction-free writing."],
+  ["Shellfold", "Oriel", "A terminal with split panes", 6, "Run your shells side by side and keep a layout for each project."],
+  ["Lathe", "Northlight", "Edit and run your code", 6, "A small code editor. Open a folder, edit its files and run them from the same window."],
 ];
 const requests = [
   ["shared=network;", "devices=dri;"], ["sockets=wayland;", "devices=dri;"], ["sockets=pulseaudio;"],
@@ -64,7 +66,9 @@ export function sampleMarket(): Examples {
       id: `org.example.${name.replaceAll(" ", "")}`,
       name, publisher, summary, category, description,
       mustCloseToUpdate: name === "Paperplane",
-      icon: sampleIcon(i),
+      hostCommands: name === "Shellfold" ? "needed" : name === "Lathe" ? "optional" : undefined,
+      // The terminal and the editor wear icons that say what they are.
+      icon: sampleIcon(name === "Shellfold" ? 9 : name === "Lathe" ? 5 : i),
       requests: requests[i < 10 ? i : category === 2 && variant === 5 ? 0 : [1,4,2,3,0,1,8,3][category]],
       version: `${2 + (i % 5)}.${(i + 4) % 10}`,
       size: 48 + (i * 79) % 218,

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { entry } from "@rouge-kit/canvas";
+import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { AppStore } from "./appStore.tsx";
 import { useCatalog } from "./useCatalog.ts";
@@ -24,6 +24,34 @@ const AUTOMATIC: readonly Fake[] = [fake(useMarket, () => useSampleMarket(useMem
 }, [])))];
 const FIRST: readonly Fake[] = [SAMPLE, fake(useCatalog, () => ({ apps: undefined }))];
 const EMPTY: readonly Fake[] = [SAMPLE, fake(useCatalog, () => ({ apps: [] }))];
+
+const TERMINAL = "org.example.Shellfold";
+
+// The sample with an app that needs to run commands (T3201), and knobs for what decides it.
+function commandsFake(defaults: { developerMode: boolean; shellfold: string }): readonly Fake[] {
+  return [fake(useMarket, () => {
+    const { developerMode, administrator, shellfold } = useKnobs({
+      developerMode: defaults.developerMode,
+      administrator: true,
+      shellfold: knob(defaults.shellfold, ["not installed", "installed", "linked"]),
+    });
+    const market = useSampleMarket(useMemo(sampleMarket, []));
+    return {
+      ...market,
+      state: shellfold === "not installed" ? market.state : { [TERMINAL]: "installed" as const, ...market.state },
+      commands: {
+        isModeOn: developerMode,
+        isAdministrator: administrator,
+        linked: shellfold === "linked" ? [TERMINAL] : [],
+        openSettings: () => {},
+      },
+    };
+  })];
+}
+
+const WALK = commandsFake({ developerMode: false, shellfold: "not installed" });
+const OFF = commandsFake({ developerMode: false, shellfold: "not installed" });
+const ON = commandsFake({ developerMode: true, shellfold: "not installed" });
 
 //
 // Entries.
@@ -88,3 +116,21 @@ export const NoMatches = entry("No matches", () => (
 export const Empty = entry("Empty app catalog", () => (
   <Fakes fakes={EMPTY}><AppStore testID="appStore-empty" /></Fakes>
 ), SETTINGS);
+
+const NEEDS = { ...SETTINGS, group: "Apps/Software/Developer Mode" } as const;
+
+export const CommandsWalk = entry("From a search to the page", () => (
+  <Fakes fakes={WALK}><AppStore defaultQuery="shell" testID="appStore-commands" /></Fakes>
+), NEEDS);
+
+export const CommandsOff = entry("An app that needs it, mode off", () => (
+  <Fakes fakes={OFF}><AppStore defaultItem={TERMINAL} testID="appStore-commands-off" /></Fakes>
+), NEEDS);
+
+export const CommandsOn = entry("The same app, mode on", () => (
+  <Fakes fakes={ON}><AppStore defaultItem={TERMINAL} testID="appStore-commands-on" /></Fakes>
+), NEEDS);
+
+export const CommandsOptional = entry("An app that works without it", () => (
+  <Fakes fakes={OFF}><AppStore defaultItem="org.example.Lathe" testID="appStore-commands-optional" /></Fakes>
+), NEEDS);

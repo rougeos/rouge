@@ -8,8 +8,9 @@ import { FlatPortDetails } from "./flatPortDetails.tsx";
 import { ProductAccess } from "./productAccess.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { SettledButton } from "./settledButton.tsx";
+import { CommandsNote } from "./commandsNote.tsx";
 import { categories } from "./categories.ts";
-import { type LiveMarket, type Listing, type Action, type Stage, type State, type Selection } from "./useMarket.ts";
+import { type CommandAccess, type LiveMarket, type Listing, type Action, type Stage, type State, type Selection } from "./useMarket.ts";
 
 //
 // Props.
@@ -21,6 +22,7 @@ interface ProductProps {
   readonly state?: State;
   readonly isCompact: boolean;
   readonly isSample: boolean;
+  readonly commands?: CommandAccess;
   readonly stage?: Stage;
   readonly isGroupUpdate: boolean;
   readonly screenshots: readonly ImageSource[];
@@ -37,6 +39,12 @@ interface ProductProps {
 const Header = tiwi(Row)`
   items-center
   gap-4
+`;
+
+const Art = tiwi(AppIcon)`
+  ${{
+    unavailable: `opacity-40`,
+  }}
 `;
 
 const Identity = tiwi(Column)`
@@ -146,10 +154,13 @@ const Label = tiwi(Row)`
 //
 
 export const Product: FC<ProductProps> = props => {
-  const { app, live, state, isCompact, isSample, stage, isGroupUpdate, screenshots, onChooseSource, onPublisher, onEnlarge, onChange } = props;
+  const { app, live, state, isCompact, isSample, commands, stage, isGroupUpdate, screenshots, onChooseSource, onPublisher, onEnlarge, onChange } = props;
   const [isExpanded, setExpanded] = useState(false);
   const isInstalled = state === "installed" || state === "ready" || state === "new";
-  const { name, publisher } = app;
+  const { name, publisher, hostCommands } = app;
+  const isNeeded = hostCommands === "needed" && !!commands;
+  const isWithoutMode = isNeeded && !commands.isModeOn;
+  const isClosed = isNeeded && isInstalled && (isWithoutMode || !commands.linked.includes(app.id));
   const page = live?.store.page;
   const offer = page?.offered?.kind === "done" ? page.offered.value : undefined;
   const actions = live?.actions;
@@ -166,7 +177,7 @@ export const Product: FC<ProductProps> = props => {
   return (
     <>
       <Header>
-        <AppIcon icon={app.icon} size={84} />
+        <Art icon={app.icon} size={84} $unavailable={isWithoutMode} />
         <Identity>
           <Name role="heading">{app.name}</Name>
           {!!app.summary && <Tagline>{app.summary}</Tagline>}
@@ -228,7 +239,7 @@ export const Product: FC<ProductProps> = props => {
                   <Button variant="primary" size="large" onPress={() => onChange("start")}><Tr>Update</Tr></Button>
                 )}
               </Controls>
-            ) : (
+            ) : isWithoutMode ? undefined : (
               <>
                 <Button variant="primary" size="large" isPill onPress={() => onChange("start")}><Tr>Install</Tr></Button>
                 {app.size && <Meta>{t`${app.size} MB`}</Meta>}
@@ -236,6 +247,10 @@ export const Product: FC<ProductProps> = props => {
             )}
         </Action>
       </Header>
+      {commands && hostCommands && (
+        <CommandsNote kind={hostCommands} isInstalled={isInstalled} isLinked={commands.linked.includes(app.id)}
+          isModeOn={commands.isModeOn} isAdministrator={commands.isAdministrator} onOpenSettings={commands.openSettings} />
+      )}
       {actions?.reservation ? (
         <Body role="status">{actions.reservation === "app"
           ? t`This app comes with the system and can’t be installed separately.`
@@ -265,7 +280,7 @@ export const Product: FC<ProductProps> = props => {
       {state === "blocked" && <Body role="status"><Tr>Software couldn’t verify this app’s signature. Nothing was installed.</Tr></Body>}
       {state === "ready" && <Body role="status"><Tr>Quit and reopen the app to use the update.</Tr></Body>}
       {state === "new" && !stage && <Body role="status"><Tr>An update is available.</Tr></Body>}
-      {state === "installed" && <Body role="status"><Tr>Installed. Find this app in your Library.</Tr></Body>}
+      {state === "installed" && !isClosed && <Body role="status"><Tr>Installed. Find this app in your Library.</Tr></Body>}
       {state === "removed" && !stage && <Body role="status"><Tr>App removed.</Tr></Body>}
       {!!screenshots.length && (
         <Shots>

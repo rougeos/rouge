@@ -193,12 +193,15 @@ export const AppStore: FC<AppStoreProps> = props => {
   });
   const current = trail.at(-1)!;
   const { query, section, item, publisher, limit, top } = current;
-  const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
+  const { apps, sample, state, recent, jobs, group, change, live, commands } = useMarket(current);
   const body = useRef<HostNode>(null);
   const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
   const measured = useViewSize(body, { when: "settled" });
   function stateOf(app: Listing) {
     return live ? live.stateOf(app.id, app.source) : state[app.id];
+  }
+  function needsDeveloperMode(app: Listing) {
+    return app.hostCommands === "needed" && !!commands && !commands.isModeOn;
   }
   const [shot, setShot] = useState<number>();
   const returnToPage = useRef(false);
@@ -471,6 +474,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                       state={stateOf(selected)}
                       isCompact={isCompact}
                       isSample={!!sample}
+                      commands={commands}
                       stage={selectedJob?.stage}
                       isGroupUpdate={!!selectedJob?.group}
                       screenshots={pictures}
@@ -547,6 +551,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                                 : stage === "downloading" ? t`Downloading…`
                                 : stage === "preparing" ? t`Preparing…`
                                 : stage === "waiting" ? t`Waiting…`
+                                : needsDeveloperMode(app) ? t`Needs Developer Mode`
                                 : currentState === "new" ? t`Update available`
                                 : currentState === "ready" ? t`Ready on next launch`
                                 : currentState === "installed" ? t`Installed` : undefined;
@@ -555,6 +560,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                                   key={app.id}
                                   app={app}
                                   rank={section === "chart" || showsChart ? i + j + 1 : undefined}
+                                  isUnavailable={needsDeveloperMode(app)}
                                   isBusy={!!job}
                                   percent={stage === "downloading" ? job?.downloadPercent : undefined}
                                   status={status}

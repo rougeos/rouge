@@ -12,6 +12,8 @@ import type { Listing } from "./useMarket.ts";
 interface AppTileProps {
   readonly app: Listing;
   readonly rank?: number;
+  /** It can't be used as things are: drawn gray, and still opens to say why. */
+  readonly isUnavailable?: boolean;
   readonly isBusy?: boolean;
   readonly percent?: number;
   readonly status?: Text;
@@ -66,12 +68,22 @@ const Copy = tiwi(Column)`
   gap-0.5
 `;
 
+const Art = tiwi(AppIcon)`
+  ${{
+    unavailable: `opacity-40`,
+  }}
+`;
+
 const Name = tiwi.text`
   text-[15px]
   leading-5
   font-semibold
   text-primary
   truncate
+
+  ${{
+    unavailable: `text-secondary`,
+  }}
 `;
 
 const Summary = tiwi.text`
@@ -86,16 +98,17 @@ const Summary = tiwi.text`
 //
 
 export const AppTile: FC<AppTileProps> = props => {
-  const { app, rank, isBusy, percent, status, showsPublisher, onPress } = props;
+  const { app, rank, isUnavailable, isBusy, percent, status, showsPublisher, onPress } = props;
   const { name, publisher, summary } = app;
   const detail = showsPublisher && publisher ? status ? t`${publisher} · ${status}` : publisher : status;
   const description = summary && detail ? t`${summary}. ${detail}` : detail || summary;
   return (
-    <Tile label={rank ? t`${rank}. ${name}` : name} description={description} onPress={onPress}>
+    <Tile label={rank ? t`${rank}. ${name}` : name}
+      description={isUnavailable ? t`Unavailable. ${description}` : description} onPress={onPress}>
       {rank && <Rank>{rank}</Rank>}
-      <AppIcon icon={app.icon} size={showsPublisher ? 52 : 44} />
+      <Art icon={app.icon} size={showsPublisher ? 52 : 44} $unavailable={isUnavailable} />
       <Copy>
-        <Name>{name}</Name>
+        <Name $unavailable={isUnavailable}>{name}</Name>
         {!!summary && <Summary>{summary}</Summary>}
         {!!detail && <Summary>{detail}</Summary>}
       </Copy>
