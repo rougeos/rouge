@@ -27,16 +27,27 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
     `/usr/share/rouge/variants/apple/dictation/apple-ane.json`
     (`os/files/variants/apple/dictation/apple-ane.json`).
 - **Varlink interface** (`com.rougeos.Dictation.varlink`, `MIT OR Apache-2.0`):
-  - `GetStatus()` returns accelerator availability and the IDs of installed
-    bundles whose signed manifests verify and whose referenced payload files
-    are present with matching sizes (full SHA-256 verification runs on
-    `Transcribe` to avoid hashing multi-hundred-MB weights on status polls).
+  - `GetStatus()` returns accelerator availability and, in `models`, what can
+    be called now: installed bundles whose signed manifests verify, whose
+    referenced payload files are present with matching sizes, and whose
+    `accelerator` this computer has (the files' contents are checked on
+    `Transcribe`, to avoid reading multi-hundred-MB weights on status polls).
+    Each is `(id, languages, longest_samples)`: `languages` is the manifest's
+    `supported_languages`, or the service's own list where it has none;
+    `longest_samples` is 160 samples for each of the manifest's `mel_frames`,
+    at most 960,000. Best first: the longest `longest_samples`, then by `id`.
   - `Transcribe(model_id, language, sample_rate, sample_count)` takes exactly
     one `SCM_RIGHTS` audio descriptor (`S_ISREG` or `S_ISFIFO`, 16 kHz mono
     PCM16 little-endian, 320..=960,000 samples / 20 ms to 60 seconds /
     640..=1,920,000 bytes). FIFO callers should close their write end after
     writing `sample_count * 2` bytes. Log-mel framing uses a 10 ms hop
     (`160`-sample) centered STFT matching Cohere's feature extractor.
+- **Where models are**: the computer keeps them on the machine's subvolume, in
+  `/var/lib/rouge/machine/models/dictation/<model_id>/` (root's, made at boot
+  by `tmpfiles.d`, from `os/elements/rouge/dictation-rights.bst`). The unit
+  binds that folder read-only at `/var/lib/rouge/models/dictation`, which is the
+  path the service reads. Without the machine area there is nothing to bind
+  that lasts, and no model.
 - **Signed AOT bundles, verified one file at a time**: models under
   `/var/lib/rouge/models/dictation/<model_id>/` are opened via
   `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)`. Every manifest must verify
@@ -45,10 +56,8 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
   in the release binary).
   `manifest.json` is one JSON object, `format_version` 1, whose `files` list
   names each payload with its `path`, `sha256` and `size`, and optionally
-  `fsverity` (64 lower-case hex digits: the file's fs-verity digest, SHA-256,
-  4096-byte blocks, no salt; checked for form only, nothing uses it yet).
-  Every payload file's SHA-256 is verified over its already-opened file
-  descriptor before use (zero TOCTOU). Encoder subgraphs (up to 128 subgraphs /
+  `fsverity` (see "fs-verity"). Every payload file is verified over its
+  already-opened file descriptor before use (zero TOCTOU). Encoder subgraphs (up to 128 subgraphs /
   256 manifest files) are streamed and verified one at a time, dropping each
   subgraph buffer before loading the next, and decoder/tokenizer weights are
   loaded only after the encoder loop completes and encoder buffers are freed.
@@ -62,6 +71,22 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
   accelerator buffer objects and model weights are released.
 - **Zero audio/transcript logging**: audio samples and decoded transcripts are
   never written to stdout, stderr, or the system journal.
+
+## fs-verity
+
+Each entry of `files` may carry `"fsverity"`: 64 lower-case hex digits, the
+file's fs-verity digest, **SHA-256, Merkle blocks of 4096 bytes, no salt, no
+built-in signature** (what `FS_IOC_MEASURE_VERITY` returns, algorithm 1), beside
+`sha256` and `size`.
+
+- The part that puts a model in place enables fs-verity on each file and
+  compares the kernel's digest with `fsverity`.
+- The worker asks the kernel for the digest of the file it opened and compares;
+  if equal, it reads without hashing, and the kernel checks each block that it
+  reads from disk. A different digest is refused (`hash_mismatch`), never a
+  fallback. A file without fs-verity, or an entry without `fsverity`, is hashed
+  whole with SHA-256.
+- The signing tool always writes the field.
 
 ## Keys and signatures
 
@@ -158,7 +183,8 @@ openssl pkeyutl -sign -inkey private.pem -rawin -in manifest.json \
   - One `SCM_RIGHTS` audio descriptor (verified `S_ISREG` or `S_ISFIFO`,
     strictly bounded to `sample_count * 2 <= 1,920,000` bytes).
   - Model directory contents under read-only `/var/lib/rouge/models/dictation`
-    (untrusted until the manifest signature and per-file SHA-256 pass).
+    (untrusted until the manifest signature and each file's fs-verity digest or
+    SHA-256 pass).
 - **What it does when it cannot tell**: fails closed. Missing `rouge-peer`
   identity or unavailable `seat0` active-session state refuses non-root
   callers; missing/invalid keys or signatures refuse model loading; absent or
