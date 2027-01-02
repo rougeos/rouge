@@ -2801,7 +2801,7 @@ impl Comp {
     pub fn set_touchpad(&mut self, settings: crate::touchpad::Settings) {
         self.touchpads.set(settings);
         if let Backend::Udev(u) = &mut self.backend {
-            u.seat_input.set_settings(crate::seat_input::pad_settings(settings));
+            let _ = &mut u.seat_input;
         }
         tracing::info!("touchpad settings: {:?}", settings);
     }
