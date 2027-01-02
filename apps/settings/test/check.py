@@ -103,6 +103,9 @@ def exercise(home, desktop):
         if not desktop:
             rect = window_rect(app.p.pid)
             check("settings.size", rect and [rect["width"], rect["height"]] == [980, 680], rect)
+            # With no saved place the window opens on the account.
+            expect(app, "first-place", "header-title", "Account")
+            click(app, "settings-area-power")
             expect(app, "no-power", "battery-status-label", "Battery service unavailable")
             expect(app, "unknown-hardware", "header-title", "Battery")
             capture(app, "unavailable")
@@ -605,16 +608,23 @@ def password(home, listener):
 
 
 if __name__ == "__main__":
+    # Two parts, side by side in the shards: `pages` (links, places, hardware states) and `account`
+    # (Developer Mode, the password, app permissions; the bundle of test/password.tsx).
+    part = sys.argv[1] if len(sys.argv) > 1 else None
+    if part not in ("pages", "account"):
+        sys.exit("usage: check.py pages|account")
     if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket",
                                           "/run/rouge/network", "/run/rouge-bluetooth/socket")):
         sys.exit("Settings check requires an isolated Linux session without system accounts or sleep services.")
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="settings-") as root:
-        exercise(Path(root), desktop=False)
-        exercise(Path(root), desktop=True)
-        status_menus(Path(root))
-        places(Path(root) / "places")
-        sound_names(Path(root))
+        if part == "pages":
+            exercise(Path(root), desktop=False)
+            exercise(Path(root), desktop=True)
+            status_menus(Path(root))
+            places(Path(root) / "places")
+            sound_names(Path(root))
+            sys.exit(len(failures))
         with tempfile.TemporaryDirectory(dir=run_folder()) as run, socket.socket(socket.AF_UNIX) as listener:
             listener.bind(str(Path(run) / "accounts"))
             listener.listen()

@@ -185,6 +185,9 @@ test("the tab is kept over a restart, and a step in has the page that holds it b
 test("Back and Forward go through the pages, and a tab is no step to come back from", async t => {
   await mount(t, () => useSettingsWindow(undefined, () => {}));
   assert.equal(page.canGoBack, false);
+  // With no saved place, the account.
+  assert.equal(page.place.page, "account");
+  await act(async () => page.show({ page: "battery" }));
   await act(async () => page.show({ page: "account" }));
   await act(async () => page.swap({ page: "environments" }));
   await act(async () => page.show({ page: "environments", environment: "tools" }));
