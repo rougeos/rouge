@@ -1,6 +1,6 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { cloneElement, Component, type ComponentProps, type ContextType, type ReactElement, type ReactNode } from "react";
-import type { serveFileRequests, serveShowRequests, ShowAnswer, ShownItem, ShowTurn } from "@rouge-kit/apps";
+import type { FileRequest, serveFileRequests, serveShowRequests, ShowAnswer, ShownItem, ShowTurn } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import { t } from "@rouge-kit/intl";
 import { isDiskFull, LiveDb } from "@rouge-kit/live-query";
@@ -12,6 +12,7 @@ import {
   type ClosingReason, type CloseReason, type WindowSize,
 } from "@rouge-kit/react";
 import { destinationName } from "./byteNames.ts";
+import { dialogFolders } from "./dialogFolders.ts";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
 import { FileDialogs } from "./fileDialogs.tsx";
 import { fileRequestServer } from "./fileRequests.ts";
@@ -120,14 +121,23 @@ export async function startFiles(
 
   // Dialogs share the session's cache, never the browser's lifetime or queue.
   const dialogs = new Set<() => void>();
-  const requestDialog = (dialog: Dialog, caller: AbortSignal, check?: CheckChoice) => {
+  const startsIn = dialogFolders(db);
+  // `app` is who asks. Files' own dialogs have none and begin where they did.
+  const requestDialog = (dialog: Dialog, caller: AbortSignal, check?: CheckChoice, app?: FileRequest["app"]) => {
     if (finished) {
       throw new Error("Files session ended");
     }
     if (check && !identify) { throw new Error("File identities unavailable"); }
-    const request = dialogRequest(cache, dialog, caller, undefined, check && identify ? { identify, check } : undefined);
+    const request = dialogRequest(cache, dialog, caller, undefined, check && identify ? { identify, check } : undefined,
+      app && (signal => startsIn.candidates(dialog, app.id, signal)));
     dialogs.add(request.dispose);
-    void request.result.then(() => dialogs.delete(request.dispose));
+    void request.result.then(result => {
+      dialogs.delete(request.dispose);
+      // A confirmation that the caller has given up on is never delivered.
+      if (result.kind === "confirmed" && !caller.aborted) {
+        startsIn.remember(app?.id, "targets" in result ? result.targets[0] : result.target);
+      }
+    });
     return request;
   };
 

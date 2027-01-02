@@ -44,6 +44,14 @@ export interface StandardFolders {
   readonly projects: FolderPath | undefined;
 }
 
+/** What `folders.standard` holds: the three above, and the folders for a kind of file where the
+ *  account has set one. Those three are left out, not undefined, where it has none. */
+export interface AccountFolders extends StandardFolders {
+  readonly pictures?: FolderPath;
+  readonly music?: FolderPath;
+  readonly videos?: FolderPath;
+}
+
 const FILE = "user-dirs.dirs";
 const MAX_FILE = 64 * 1024;
 /** The system's own limits: a path's length, and the links followed on the way. */
@@ -79,7 +87,7 @@ export function readUserDirs(file: string, home: string): Map<string, string> {
 
 /** Calls `onValue` with the folders once they are read, then each time one of them changes, until
  *  the returned function is called. */
-export function observeStandardFolders(onValue: (value: StandardFolders) => void): () => void {
+export function observeStandardFolders(onValue: (value: AccountFolders) => void): () => void {
   const { constants, watch } = process.getBuiltinModule("node:fs");
   const { lstat, open, readlink } = process.getBuiltinModule("node:fs/promises");
   const { homedir } = process.getBuiltinModule("node:os");
@@ -205,6 +213,9 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
     let documents: string | undefined;
     let downloads: string | undefined;
     let projects: string | undefined;
+    let pictures: string | undefined;
+    let music: string | undefined;
+    let videos: string | undefined;
     try {
       const account = heldAs(homedir());
       const set = process.env.XDG_CONFIG_HOME;
@@ -214,6 +225,9 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       documents = await inFiles(paths.get("XDG_DOCUMENTS_DIR"), files);
       downloads = await inFiles(paths.get("XDG_DOWNLOAD_DIR"), files);
       projects = await inFiles(paths.get("XDG_PROJECTS_DIR"), files);
+      pictures = await inFiles(paths.get("XDG_PICTURES_DIR"), files);
+      music = await inFiles(paths.get("XDG_MUSIC_DIR"), files);
+      videos = await inFiles(paths.get("XDG_VIDEOS_DIR"), files);
     } catch {
       // No file, or none that can be read, or no Files: no folder is set.
     }
@@ -234,7 +248,7 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       timer = setTimeout(read, AGAIN_MS);
     }
     if (isDirty) onChange();
-    const now = JSON.stringify([documents, downloads, projects]);
+    const now = JSON.stringify([documents, downloads, projects, pictures, music, videos]);
     if (now === last) return;
     last = now;
     const given = (path: string | undefined): FolderPath | undefined => {
@@ -242,7 +256,11 @@ export function observeStandardFolders(onValue: (value: StandardFolders) => void
       const bytes = bytesOf(path);
       return isUtf8(bytes) ? bytes.toString() : Uint8Array.from(bytes);
     };
-    onValue({ documents: given(documents), downloads: given(downloads), projects: given(projects) });
+    const more: Record<string, FolderPath> = {};
+    for (const [kind, path] of Object.entries({ pictures, music, videos })) {
+      if (path !== undefined) more[kind] = given(path)!;
+    }
+    onValue({ documents: given(documents), downloads: given(downloads), projects: given(projects), ...more });
   };
 
   void read();

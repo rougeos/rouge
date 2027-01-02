@@ -331,6 +331,9 @@ never guessed by its name: an older account with no file has none, whatever its 
   before it has no line for it, and gives none though a folder of that name may be there. The app
   decides what to do then.
 - There is no translated name in it.
+- **`pictures`, `music`, `videos`** (`XDG_PICTURES_DIR` and so on; the type of the value is
+  `AccountFolders`) are there only where the account has set them, by the same rules, and left out
+  where it has none. A new account has them set to Files itself, which is none.
 
 ```ts
 // src/useStandardFolders.ts

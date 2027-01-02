@@ -17,9 +17,9 @@ export interface StandardFoldersController {
 
 // A single undecodable name makes the whole path bytes. Encode each
 // component separately to get the exact keys used by the listings.
-function destination(kind: Destination["kind"], path: FolderPath): Destination {
+export function folderKey(path: FolderPath): string {
   if (typeof path === "string") {
-    return { kind, path, displayPath: path };
+    return path;
   }
   const bytes = Buffer.from(path);
   const keys = [];
@@ -30,7 +30,11 @@ function destination(kind: Destination["kind"], path: FolderPath): Destination {
       start = end + 1;
     }
   }
-  return { kind, path: keys.join("/"), displayPath: byteLabel(bytes) };
+  return keys.join("/");
+}
+
+function destination(kind: Destination["kind"], path: FolderPath): Destination {
+  return { kind, path: folderKey(path), displayPath: typeof path === "string" ? path : byteLabel(Buffer.from(path)) };
 }
 
 // Kit observes the account once across browser windows and dialogs. It

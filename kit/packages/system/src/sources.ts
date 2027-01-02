@@ -8,7 +8,7 @@ import { readAppMenuRows, type AppMenuRow } from "./appMenuRows.ts";
 import { isScope, observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
 import { current as valueNow, watch } from "./family.ts";
 import { observeRunningApps, type RunningApp } from "./runningApps.ts";
-import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
+import { observeStandardFolders, type AccountFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
 export type SystemValue<T> =
@@ -508,9 +508,10 @@ const menu: WritableHelperSource<StatusMenu | undefined, StatusMenuWrite> = {
  *  `openStatusMenu` opens it. */
 export const statusIcons = { items, menu } as const;
 
-const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
+const standard: OwnSource<AccountFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
 
-/** The folders family: the person's Documents, Downloads and Projects. */
+/** The folders family: the person's Documents, Downloads and Projects, and their folders for pictures,
+ *  music and videos where set. */
 export const folders = { standard } as const;
 
 /** The starts as they are told, for what reads them beside the control groups. `onNoService`: there is

@@ -8,6 +8,12 @@ import type { WindowState } from "./windowState.ts";
 // The chooser must return the whole ordered choice within the desktop limit.
 const MAX_CHOICES = 1_000;
 const DRAFT_SETTLE_MS = 250;
+// How long finding a folder to begin in may hold back the first listing. A folder that does not
+// answer is passed over for the Files folder.
+const START_DEADLINE_MS = 500;
+
+/** The folders to begin in, in order, when the app named none that opens. */
+export type StartFolders = (signal: AbortSignal) => Promise<readonly string[]>;
 
 export type Dialog = {
   readonly folder?: FilePath;
@@ -109,6 +115,7 @@ export function isFolderChoice({ picksFolders, selected, snapshot }: DialogState
 // Forward and search. Dialogs never acquire a saved browser window key.
 export function dialogRequest(
   cache: FolderCache, dialog: Dialog, caller: AbortSignal, match = matchFilters, observer?: ChoiceCheck,
+  starts?: StartFolders, startDeadline = START_DEADLINE_MS,
 ) {
   const isSaving = dialog.kind === "save";
   const allowsSeveral = !isSaving && dialog.allowsSeveral === true;
@@ -396,6 +403,25 @@ export function dialogRequest(
     refresh();
   }
 
+  // The first of the folders that can be read now. Reading them is what proves it.
+  async function startFolder(signal: AbortSignal) {
+    if (!starts) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>(done => { timer = setTimeout(() => done(undefined), startDeadline); });
+    const find = async () => {
+      for (const candidate of await starts(signal)) {
+        const path = await cache.prepareFolderHint(cache.folderBytes(candidate), signal);
+        if (signal.aborted) return;
+        if (path !== undefined) return path;
+      }
+    };
+    try {
+      return await Promise.race([find().catch(() => undefined), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // Only present a listing once the initial destination is known. An
   // existing file supplies both parts. For a new file the separate hints
   // take priority. A byte-only leaf must never become a different name.
@@ -433,6 +459,7 @@ export function dialogRequest(
         }
       }
       if (folder) path = await cache.prepareFolderHint(folder, pin.signal) ?? path;
+      path ??= await startFolder(pin.signal);
       show(path ?? "", name);
     } catch {
       if (!pin.signal.aborted) dispose();
@@ -456,7 +483,7 @@ export function dialogRequest(
     finish({ kind: "unsupported" });
   } else {
     caller.addEventListener("abort", cancel, { once: true });
-    if (dialog.folder !== undefined || (isSaving && dialog.file !== undefined)) void start();
+    if (starts || dialog.folder !== undefined || (isSaving && dialog.file !== undefined)) void start();
     else void visit("");
   }
 

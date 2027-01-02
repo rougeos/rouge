@@ -19,7 +19,7 @@ export function fileRequests(session: Session) {
   const requests = new Map<string, Pending>();
 
   async function choose(
-    dialog: Dialog & { readonly id: string }, signal: AbortSignal, check?: CheckChoice,
+    dialog: Dialog & { readonly id: string }, signal: AbortSignal, check?: CheckChoice, app?: FileRequest["app"],
   ): Promise<DialogResult> {
     const { id, ...choice } = dialog;
     if (signal.aborted) {
@@ -31,7 +31,7 @@ export function fileRequests(session: Session) {
     const pending: Pending = { signal };
     requests.set(id, pending);
     try {
-      pending.request = session.requestDialog(choice, signal, check);
+      pending.request = session.requestDialog(choice, signal, check, app);
       const result = await pending.request.result;
       // Close can arrive between a local confirmation and its delivery.
       return result.kind === "confirmed" && signal.aborted ? { kind: "cancelled" } : result;
@@ -222,7 +222,7 @@ export function fileRequestServer(session: Session) {
       };
 
       try {
-        const answer = files.choose({ id, ...fields }, turn.signal, check);
+        const answer = files.choose({ id, ...fields }, turn.signal, check, app);
         const dialog = files.dialog(id);
         if (dialog) {
           chooser = {

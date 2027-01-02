@@ -397,6 +397,16 @@ files or one or more folders under the Files folder and returns the person’s
 a hidden folder directly under it or any folder beneath such a hidden
 folder. Save accepts one file at a time. Both dialogs support filters.
 
+A dialog begins in the first of these that can be read (T3241):
+
+1. The folder or file the app named.
+2. The folder the app last confirmed an Open or a Save in (the one that holds what was chosen), kept
+   per app id in `windows.sqlite`. An app with no id has no memory, and Cancel writes nothing.
+3. By kind, from the current filter, else all filters, else the proposed name: documents to
+   Documents, source code to Projects, pictures, music and video to their folders, as
+   `user-dirs.dirs` names them. A folder picked with no filter begins in Projects.
+4. Documents for a Save, else the Files folder.
+
 From the repository root, run `node --test apps/files/test/fileDialog.test.mjs`
 to exercise the windows and their input handlers with a recording host,
 real directories and injected identity and pin results.

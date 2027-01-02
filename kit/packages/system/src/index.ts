@@ -35,7 +35,7 @@ export type { ComputerNameCheck } from "./computerName.ts";
 export type { NamedSoundDevice } from "./soundNames.ts";
 export type { RunningApp } from "./runningApps.ts";
 export { FILES_FOLDER } from "./standardFolders.ts";
-export type { FolderPath, StandardFolders } from "./standardFolders.ts";
+export type { AccountFolders, FolderPath, StandardFolders } from "./standardFolders.ts";
 export { useSystemValue } from "./useSystemValue.ts";
 export { useSystemWrite } from "./useSystemWrite.ts";
 export type { SystemRefusal, SystemWrite } from "./useSystemWrite.ts";
