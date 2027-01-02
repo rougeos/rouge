@@ -1,7 +1,7 @@
 // The entry on the stage: its fake data (its fixture's database and its time) around it, and an
 // error boundary, so an entry that throws shows its error and the canvas goes on. Its Quit and Close
 // Window commands do nothing: the window is the canvas's.
-import { Component, useEffect, useMemo, useRef, type FC, type ReactNode } from "react";
+import { Component, memo, useEffect, useMemo, useRef, type FC, type ReactNode } from "react";
 import { setDb, type LiveDb } from "@rouge-kit/live-query";
 import { WindowActionsContext } from "@rouge-kit/react";
 import { StageContext, fixtureDbSync, fixtureKey, runNow, toDate } from "@rouge-kit/canvas";
@@ -20,6 +20,8 @@ interface BoundaryProps {
 
 interface EntryBodyProps {
   readonly render: () => ReactNode;
+  /** A hot update draws the entry again. */
+  readonly version: number;
 }
 
 interface EntryHostProps {
@@ -53,10 +55,13 @@ class Boundary extends Component<BoundaryProps, { error: Error | null }> {
   }
 }
 
-const EntryBody: FC<EntryBodyProps> = props => {
+/** The entry itself, drawn again only when it or its code changes: what the canvas changes around it,
+ *  a zoom's every step among them, draws none of it anew. What the entry reads (its knobs, its
+ *  contexts, its queries) renders it as ever. */
+const EntryBody = memo<EntryBodyProps>(props => {
   const { render } = props;
   return <>{render()}</>;
-};
+});
 
 const closed = new WeakSet<LiveDb>();
 function closeOnce(d: LiveDb) {
@@ -124,7 +129,7 @@ export const EntryHost: FC<EntryHostProps> = props => {
     <StageContext.Provider value={data}>
       <WindowActionsContext.Provider value={undefined}>
         <Boundary key={item.id} version={version} onError={onError}>
-          <EntryBody render={item.entry.render} />
+          <EntryBody render={item.entry.render} version={version} />
         </Boundary>
       </WindowActionsContext.Provider>
     </StageContext.Provider>

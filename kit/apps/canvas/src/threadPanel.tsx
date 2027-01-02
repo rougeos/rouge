@@ -2,7 +2,7 @@
 // owner's field, the same thread as in the task's details in the Tasks app, so the owner answers
 // where they are looking. The newest entry is kept in view. It never takes the keyboard from the
 // entry beside it: nothing in it is focused until the owner clicks the field.
-import { useLayoutEffect, useMemo, useRef, type FC } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
@@ -92,7 +92,8 @@ const Foot = tiwi(Column)`
 // Component.
 //
 
-export const ThreadPanel: FC<ThreadPanelProps> = props => {
+// Memoized: the focused canvas renders at each step of a zoom, and nothing of the thread changes then.
+export const ThreadPanel = memo<ThreadPanelProps>(props => {
   const { folder, tid, now, offset, testID, onReply } = props;
   const { task } = useFocusTask(folder, tid);
   // The owner's field is the Tasks app's, whose Send is a command: it needs a registry around it.
@@ -132,4 +133,4 @@ export const ThreadPanel: FC<ThreadPanelProps> = props => {
       ) : null}
     </Layout>
   );
-};
+});

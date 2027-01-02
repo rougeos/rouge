@@ -1,0 +1,6 @@
+{
+  "name": "@rouge-kit/canvas-pinch-check",
+  "private": true,
+  "type": "module",
+  "kit": { "isListedInCanvas": false }
+}

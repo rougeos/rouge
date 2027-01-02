@@ -30,6 +30,11 @@ export interface Glide extends Offset {
   readonly scale: number;
 }
 
+/** A pinch's steps that are not drawn yet: the scale they come to, and where the fingers are. */
+interface Pinched extends Offset {
+  readonly scale: number;
+}
+
 const REST: Glide = { scale: 1, x: 0, y: 0 };
 
 /** One frame of a glide covers this part of what is left of it. */
@@ -64,7 +69,9 @@ function anchored(offset: number, at: number, stage: number, page: number, pad: 
  * The stage's zoom: pinches and Control with the wheel (`onZoom` on the stage), the zoom keys
  * and the Scale control. A zoom keeps the point under the pointer (or the stage's center, for
  * keys) where it is, by scrolling the stage, as far as the page's edges allow. Wheel steps and
- * keys glide to their target over a few frames; a pinch follows the fingers directly.
+ * keys glide to their target over a few frames; a pinch follows the fingers directly, at most one
+ * step a frame: what arrives while a step is on its way to the screen is added up and drawn as the
+ * next one, so a page that is slow to draw falls behind by a step and not by all of them (T3229).
  *
  * The page is laid out at the new scale and the stage scrolled once, as a zoom starts; the glide
  * is only drawn (`glide`, on the stage's content). So nothing the zoom does later moves the page
@@ -81,6 +88,8 @@ export function useStageZoom(scale: number, set: (p: Partial<Settings>) => void,
   const drawn = useRef<Glide>(REST);
   // The offset the zoom asked for, until it is drawn: up to then the stage's own is an older one.
   const asked = useRef<Offset | null>(null);
+  const pinched = useRef<Pinched | null>(null);
+  const isPinchStepShown = useRef(true);
 
   // Draw the page at `next`. Called inside `instantly`: the glide moves frame by frame itself, and
   // the entry's own transitions must not chase the magnification.
@@ -94,9 +103,10 @@ export function useStageZoom(scale: number, set: (p: Partial<Settings>) => void,
   }, [isGliding]);
 
   // Zoom to scale `s`, keeping the page's point under (px, py) in place; `smooth` glides there.
+  // Resolves once the new scale is on the screen; null when there is nothing to change.
   const apply = useCallback((s: number, px: number, py: number, smooth: boolean) => {
     const from = shown.current, was = drawn.current;
-    if (s === from) return;
+    if (s === from) return null;
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     const live = stage.current ? native.scroll(stage.current) : null;
@@ -125,16 +135,41 @@ export function useStageZoom(scale: number, set: (p: Partial<Settings>) => void,
       timer.current = drawn.current === REST ? null : setTimeout(step, 16);
     };
     if (drawn.current !== REST) timer.current = setTimeout(step, 16);
+    return presented;
   }, [set, stage, geometry, draw]);
+
+  // Draws what the pinch has come to, unless a step is still on its way to the screen.
+  const follow = useCallback(() => {
+    const p = pinched.current;
+    if (!p || !isPinchStepShown.current) return;
+    pinched.current = null;
+    const presented = apply(p.scale, p.x, p.y, false);
+    if (!presented) return;
+    isPinchStepShown.current = false;
+    void presented.then(() => {
+      isPinchStepShown.current = true;
+      follow();
+    });
+  }, [apply]);
 
   /** Zoom by `factor` about (px, py) in the stage's points; `smooth` glides there. */
   const zoomBy = useCallback((factor: number, px: number, py: number, smooth: boolean) => {
-    apply(clampZoom(shown.current * factor), px, py, smooth);
+    const from = pinched.current?.scale ?? shown.current;
+    pinched.current = null;
+    apply(clampZoom(from * factor), px, py, smooth);
   }, [apply]);
 
-  const zoomTo = useCallback((s: number, px: number, py: number) => apply(clampZoom(s), px, py, true), [apply]);
+  const zoomTo = useCallback((s: number, px: number, py: number) => {
+    pinched.current = null;
+    apply(clampZoom(s), px, py, true);
+  }, [apply]);
 
-  const onZoom = useCallback((e: ZoomEvent) => zoomBy(e.scale, e.x, e.y, e.wheel), [zoomBy]);
+  const onZoom = useCallback((e: ZoomEvent) => {
+    if (e.wheel) return zoomBy(e.scale, e.x, e.y, true);
+    // Held to the limits step by step, so that fingers that turn back at a limit are followed at once.
+    pinched.current = { scale: clampZoom((pinched.current?.scale ?? shown.current) * e.scale), x: e.x, y: e.y };
+    follow();
+  }, [zoomBy, follow]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   return { glide: glide === REST ? null : glide, onZoom, zoomBy, zoomTo };
 }

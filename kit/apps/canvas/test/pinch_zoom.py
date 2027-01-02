@@ -5,7 +5,11 @@ than can be drawn, 8 ms apart. Measured from the frames the renderer records (in
 many frames the steps took, how many were drawn after the last step, and how long after it the window
 stood still.
 
-    python3 apps/canvas/test/pinch_zoom.py [--measure]   # --measure: figures for several pages
+The check: after the last step the canvas commits at most what was on its way and what came
+meanwhile, the scale is the pinch's, and the entry was not drawn anew for any step.
+
+    python3 apps/canvas/test/pinch_zoom.py             # the check (part canvas-pinch)
+    python3 apps/canvas/test/pinch_zoom.py --measure   # figures for the Trash's page and a plain one
 
 Run from kit/; the compositor's binary as for the painter's check (painter.py)."""
 import json, math, os, sys, tempfile, time
@@ -26,6 +30,8 @@ TASKS = os.path.join(KIT, "..", "tasks")
 # What dev/focus-mac points the canvas at.
 FOLDERS = [KIT, *(os.path.join(KIT, "..", d) for d in ("apps", "desktop/apps", "tools/tasks"))]
 PLAIN = "Code examples/Select"
+# The check's own page (test/pinch), which counts how often it was drawn.
+CHECKED, CHECKED_FOLDER = "Pinch pictures", os.path.join(HERE, "pinch")
 STEPS, EVERY_S, SPREAD = 60, 0.008, 2.0
 
 
@@ -74,14 +80,19 @@ def shown(c):
     return {"zoom": label, "page": c.node("canvas-frame", ns)["bounds"]}
 
 
-def run(entry):
+def text_of(c, id):
+    n = present(c, id)
+    return n and next((m.get("label") for m in walk(n) if m.get("role") == "text"), None)
+
+
+def run(entry, folders=None):
     work = tempfile.mkdtemp(prefix="kit-canvas-pinch-")
     flick.OUTPUT, flick.SCALE = (1600, 1000), int(os.environ.get("PINCH_SCALE", "2"))
     comp, log, log_path, rt, ctl = flick.start(work, "pz", os.environ.get("PINCH_RENDERER", "pixman"))
     c = None
     try:
         focus = json.dumps({"tid": "T2884", "folder": os.path.abspath(TASKS), "entries": [entry]})
-        c = Canvas(work=work, folders=FOLDERS, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="pz", KIT_CANVAS_MODE="focus", KIT_CANVAS_FOCUS=focus)
+        c = Canvas(work=work, folders=folders or FOLDERS, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="pz", KIT_CANVAS_MODE="focus", KIT_CANVAS_FOCUS=focus)
         if not wait_for(lambda: present(c, "canvas-frame"), 120, 0.5):
             said = [n.get("label") for n in walk(c.call("tree") or []) if n.get("role") == "text"] if present(c, "focus-thread") else None
             raise RuntimeError(f"{entry} is not shown; texts: {said and said[:8]}; log: " + open(c.log, errors="replace").read()[-3000:])
@@ -93,6 +104,7 @@ def run(entry):
         ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
         time.sleep(0.5)
         before = shown(c)
+        draws = text_of(c, "pinch-draws")
         c.call("lists", record=True)
         start = time.time() * 1000
         last = pinch(ctl, STEPS, SPREAD)
@@ -101,10 +113,12 @@ def run(entry):
         after = shown(c)
         frames = rec["frames"]
         after_last = [f for f in frames if f["at"] > last]
+        commits_after_last = sum(b["submitted"] > last for b in rec["batches"])
         return {
             "before": before, "after": after,
             "frames": len(frames), "batches": len(rec["batches"]),
-            "frames_after_last": len(after_last),
+            "frames_after_last": len(after_last), "commits_after_last": commits_after_last,
+            "drawn_anew": draws and int(text_of(c, "pinch-draws")) - int(draws),
             "still_ms_after_last": round(max([f["at"] for f in frames], default=last) - last),
             "sending_ms": round(last - start),
             "update_ms": round(median([f["update"] for f in frames]), 1),
@@ -133,8 +147,23 @@ def measure():
             print(f"  {kind}: {len(v)} times, median {median(v):.1f} ms, total {sum(v):.0f} ms", flush=True)
 
 
+def verdict():
+    r = run(CHECKED, [CHECKED_FOLDER])
+    r.pop("log")
+    zoomed = r["after"]["page"][2] / r["before"]["page"][2]
+    check("canvas-pinch.final-scale", r["before"]["zoom"] == "100%" and r["after"]["zoom"] == f"{round(SPREAD * 100)}%" and abs(zoomed - SPREAD) < 0.01, r)
+    # The step on its way as the fingers stop, and the one with what came during it.
+    check("canvas-pinch.still-when-the-fingers-stop", r["commits_after_last"] <= 3, r)
+    check("canvas-pinch.page-not-drawn-anew", r["drawn_anew"] == 0, r)
+
+
 if __name__ == "__main__":
     if not os.path.exists(COMPOSITOR):
-        print("UNJUDGED pinch_zoom: no compositor", flush=True)
-        sys.exit(0)
-    measure()
+        # The workflow has the binary on arm64 (kit.yml): there a missing one is a fault.
+        is_fault = os.environ.get("GITHUB_ACTIONS") == "true" and os.uname().machine == "aarch64"
+        check("canvas-pinch", False, "no compositor") if is_fault else print("UNJUDGED canvas-pinch: no compositor", flush=True)
+    elif "--measure" in sys.argv:
+        measure()
+    else:
+        verdict()
+    sys.exit(len(failures))

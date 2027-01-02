@@ -80,7 +80,12 @@ export function useStage(current: Item | undefined, settings: Settings, set: (p:
   const size = sized ?? (isFreeZoom ? freeSize : null);
   const stageCentre = useCallback((): [number, number] => {
     const r = box.current ? native.rect(box.current) : null;
-    if (r && !sized) setFreeSize([Math.round(r[2]), Math.round(r[3])]);
+    // The same size is kept as it is: a pinch asks at each of its steps, and must not render the
+    // canvas for nothing (T3229).
+    if (r && !sized) {
+      const w = Math.round(r[2]), h = Math.round(r[3]);
+      setFreeSize((was) => (was?.[0] === w && was[1] === h ? was : [w, h]));
+    }
     return r ? [r[2] / 2, r[3] / 2] : [400, 300];
   }, [sized]);
   // A free entry shown zoomed (a kept setting) needs the stage's size once it is drawn.
