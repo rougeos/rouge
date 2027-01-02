@@ -5,7 +5,7 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T00:34Z
+updated: 2027-01-02T01:36Z
 parent: T385
 ---
 
@@ -45,3 +45,15 @@ The desktop stays on today's version until all of it is green and measured (D215
 - 2027-01-02T00:34Z Kit's library and the node host compile against the renderer's new base. Two hosted trials run: the wrap-style part beside the old pin, and on the new one also the overlay, gradient and zoom parts and kit's unit tests.
 - 2027-01-02T00:34Z The renderer with all our changes compiles on upstream's January version, with the framework on top. One slip, told by the agent itself and checked by the coordinator: a commit of its own, four minutes old, was replaced on its branch by a forced push; nothing was lost
 - 2027-01-02T00:34Z Where it stands: the renderer with our changes compiles with kit on upstream's January version; the fork branch and kit/renderer-0102 are pushed. Running now on hosted runners: wrap-style beside the old pin, the overlay, gradient and zoom parts and kit's unit tests on the new pin, and the by-hand late-frame check. Next: their results, the totals by patch and the balance comparison to the coordinator, before any whole run. Before landing: a pin- tag on the pinned fork commit, and main merged after desktop 96 lands.
+- 2027-01-02T01:33Z Trials on hosted runners; no whole run yet.
+  - Pin: fork d6252e832f (with the oversized dragged file list, patch 205); kit/renderer-0102 fd18b499cf compiles.
+  - Kit unit tests: 194 pass, 1 fails (balanced lines).
+  - Balance differs from ours: a balanced text keeps its full box width (tooltip, field reason), and a short text at 100 to 112 pt breaks elsewhere. To be decided.
+  - The wrap-style check does not find the tooltip in the accessibility tree, though it is drawn.
+  - Late surface frame: ours brought back; as many lost as on the old pin.
+  - Left: those two, the overlay, gradient and zoom parts (unjudged so far, no compositor), one gradient cost measurement, main merged after desktop 96, a pin tag.
+- 2027-01-02T01:36Z Coordinator decided: the box width of balanced text comes back as a small patch, the rest of upstream's balance is accepted. Starting on that, then the missing tooltip in the accessibility tree, the unjudged parts, patches 142, 145 and 74, then main and the licence check.
+- 2027-01-02T01:36Z Part 1 is done: of 206 rows, 181 are carried over, 22 are upstream's own now, and 3 fell away. Kit compiles on it; 194 of its 195 unit tests pass, the last one is a rule of upstream's that is accepted.
+  - Decided by the coordinator from the pictures: a balanced text's box is as wide as its lines again, by a small patch of ours; its line breaks are upstream's
+  - Before a whole run: the tooltip in the accessibility tree, the parts that had no compositor in their job, one measurement, and main with Desktop 96
+  - It lands in a build of its own, after Desktop 97

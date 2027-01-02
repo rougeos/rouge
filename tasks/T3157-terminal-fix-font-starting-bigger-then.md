@@ -2,10 +2,10 @@
 id: T3157
 title: Terminal: fix font starting bigger then shrinking when moving tabs or views
 status: in-progress
-owner: t3157-text-size
+owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T00:36Z
+updated: 2027-01-02T00:58Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ Suspected root cause to verify (kit/crates/backend-rune/src/terminal.rs:71, 352-
 - 2027-01-02T00:24Z started
 - 2027-01-02T00:26Z Cause read in the code and repaired: a new terminal view drew its first frame as if the screen were at 1. It now takes the window's scale from the view being built. A check for the first frame at 2 and at the shrunk 1440x900 scale is pushed; a hosted job is running it without and with the repair (kit/t3157-text-size).
 - 2027-01-02T00:36Z Filmed a tab change off screen at 2 with 11 points, before the repair: the film tool only takes the picture once the new view has settled, so the one big frame is not in its pictures. The proof is the check of the first frame instead. Also tightened that check: the hosted machine's font fits 11 points alike at 1 and 2, so it now picks a size that differs.
+- 2027-01-02T00:58Z Repair checked on kit/t3157-text-size (89cb93566f). On a hosted runner the check fails without the repair (first frame fitted for a screen at 1) and passes with it at 2 and at the shrunk 1440x900 scale; the terminal tests and clippy pass. No full kit run yet. Ready for the coordinator.
+- 2027-01-02T00:58Z assigned: kit-coordinator
+- 2027-01-02T00:58Z Repaired and read by the coordinator (89cb93566f); it goes in with Desktop 97. A terminal's first frame is now fitted to the window's own scale. The check of that frame fails without the repair (9.43 points, then 8.64) and passes with it. At 12 points, the size from Desktop 96 on, the app's font fits both scales alike, so the jump should already be gone there; the repair covers the other sizes. To be seen on the M1 Air
