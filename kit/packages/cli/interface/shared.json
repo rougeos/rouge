@@ -152,6 +152,7 @@
     "quit": "quit(): void",
     "isCommandLogo": "isCommandLogo?(): boolean",
     "isSocketPeer": "isSocketPeer?(fd: number, app?: string): boolean",
+    "keepCompositor": "keepCompositor?(): void",
     "accent": "accent?(): string",
     "closingDone": "closingDone?(): void",
     "writing": "writing?(begins: boolean): void",

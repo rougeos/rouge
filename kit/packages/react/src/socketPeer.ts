@@ -8,6 +8,11 @@
 // It tells a sandbox and another program from the one expected. Of an app, it does not tell a program
 // of the person's, outside a sandbox, that has put itself into that app's group. Of the desktop, it
 // does not tell the compositor's other children, which are the system's own.
+//
+// The compositor is the one that was there as this process started: the launcher has it read before any
+// of the app's code, by a connection beside the one the app then draws through, and it is not read again.
+// So what is left is a swap between those two connections at the start. A process that the launcher did
+// not start has none read, and `desktopPeer` says no there.
 import type { Socket } from "node:net";
 import { loadHost } from "./platform.ts";
 
