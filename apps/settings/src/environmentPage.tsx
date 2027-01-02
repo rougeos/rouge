@@ -1,6 +1,6 @@
 // The inventory, image choices and links come from separate reads. A missed
 // reading of one must not erase the other two or turn an unknown count into 0.
-import { useState, type FC } from "react";
+import { useLayoutEffect, useRef, useState, type FC } from "react";
 import {
   Button,
   environmentColorName,
@@ -19,7 +19,6 @@ import { EnvironmentApps } from "./environmentApps.tsx";
 import { EnvironmentColors } from "./environmentColors.tsx";
 import { EnvironmentDialog } from "./environmentDialog.tsx";
 import { EnvironmentFolders } from "./environmentFolders.tsx";
-import { SettingsPage } from "./settingsPage.tsx";
 import { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
 import { useEnvironments } from "./useEnvironments.ts";
 import { useProjectsFolder } from "./useProjectsFolder.ts";
@@ -36,18 +35,26 @@ export interface EnvironmentPageProps {
   readonly linksService: Pick<EnvironmentLinksService, "link" | "unlink">;
 }
 
+interface EnvironmentViewProps extends EnvironmentPageProps {
+  /** The environment gone into; none: the list of them. */
+  readonly selected: string | undefined;
+  readonly onSelect: (id: string) => void;
+  /** The name of the one gone into, for the window's header. */
+  readonly onName: (name: string | undefined) => void;
+}
+
 //
 // Style.
 //
 
-// Share the title and scrolling content with the other pages of Settings.
+// The window's page holds the title and the scrolling content.
 
 //
 // Component.
 //
 
-export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
-  const { environmentsService, linksService } = props;
+export const EnvironmentPage: FC<EnvironmentViewProps> = (props) => {
+  const { environmentsService, linksService, selected, onSelect, onName } = props;
   const {
     environments,
     images,
@@ -67,10 +74,11 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
   } = useEnvironments(environmentsService);
   const links = useEnvironmentLinks(linksService);
   const projects = useProjectsFolder();
-  const [{ selected, editing }, navigate] = useState<{
-    readonly selected?: string;
-    readonly editing?: { readonly before: DevelopmentEnvironment | undefined };
-  }>({});
+  const [editing, setEditing] = useState<{ readonly before: DevelopmentEnvironment | undefined }>();
+  const editingNow = useRef(editing);
+  useLayoutEffect(() => {
+    editingNow.current = editing;
+  }, [editing]);
   const item = environments.find((one) => one.id === selected);
   const environmentName = item && isolated(cleaned(item.name));
   const isBusy = isSaving || !!links.saving;
@@ -136,13 +144,18 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                         ? t`The change couldn’t be saved. Try again later.`
                         : undefined;
 
-  const open = (id?: string) => {
+  // A problem is said on the page where it happened.
+  useLayoutEffect(() => {
     clearProblem();
-    navigate({ selected: id });
-  };
+  }, [selected]);
+  useLayoutEffect(() => {
+    onName(environmentName);
+    return () => onName(undefined);
+  }, [environmentName]);
+
   const edit = () => {
     clearProblem();
-    navigate({ selected, editing: { before: item } });
+    setEditing({ before: item });
   };
   const save = async (name: string, image: string, folders: readonly string[]) => {
     if (!editing) {
@@ -151,19 +164,17 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
     const id = editing.before
       ? (await rename(editing.before, name)) && editing.before.id
       : await create(name, image, folders);
-    if (id) {
-      // Hiding an in-flight request leaves the person on the page they chose.
-      navigate((current) => (current.editing === editing ? { selected: id } : current));
+    // Hiding an in-flight request leaves the person on the page they chose.
+    if (id && editingNow.current === editing) {
+      setEditing(undefined);
+      if (id !== selected) {
+        onSelect(id);
+      }
     }
   };
 
   return (
     <>
-      <SettingsPage
-        key={selected ?? "list"}
-        title={environmentName ?? t`Environments`}
-        onBack={selected ? () => open() : undefined}
-      >
         {warning && !editing && (
           <Section>
             <SectionRow label={warning} isStatus testID={`${testID}-problem`}>
@@ -294,7 +305,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                   }
                   picture={<EnvironmentIcon color={one.color} size="medium" label={undefined} />}
                   testID={`${testID}-${one.id}`}
-                  onPress={() => open(one.id)}
+                  onPress={() => onSelect(one.id)}
                 />
               );
             })}
@@ -311,7 +322,6 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
             </SectionRow>
           </Section>
         )}
-      </SettingsPage>
       {editing && (
         <EnvironmentDialog
           environment={editing.before}
@@ -325,7 +335,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
             status === "ready" && problem !== "notKnown" && problem !== "changed" && !links.saving
           }
           onSave={save}
-          onCancel={() => navigate({ selected })}
+          onCancel={() => setEditing(undefined)}
         />
       )}
     </>

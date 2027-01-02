@@ -19,7 +19,7 @@ if (!home) {
 
 const done = async () => undefined;
 const account = fake(useAccount, () => ({
-  isAdministrator: true, hasDevMode: true, isChecking: false, onRetry: () => {},
+  isAdministrator: true, hasDevMode: true, isChecking: false, initials: "AL", onRetry: () => {},
 }));
 const environments = fake(useEnvironments, () => ({
   status: "ready", imagesStatus: "ready", isSaving: false, problem: undefined, refusedFolder: undefined,

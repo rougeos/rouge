@@ -26,6 +26,7 @@ await build({
       export { useEnvironmentFolders } from "./useEnvironmentFolders.ts";
       export { useProjectsFolder } from "./useProjectsFolder.ts";
       export { useBatteryStatus } from "./useBatteryStatus.ts";
+      export { useSettingsWindow } from "./useSettingsWindow.ts";
       export { useSleepTimes } from "./useSleepTimes.ts";
       export { fake, Fakes, realOf, render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
@@ -37,6 +38,8 @@ await build({
 });
 
 const ops = [];
+// The window's places: the sidebar's rows are the core's, so a test goes to a page as a press on one does.
+let nav;
 const labels = new Map();
 let send;
 let nextDrawing = 0;
@@ -64,7 +67,7 @@ globalThis.__kitHost = {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const {
   canStartSettings, waitForAccount, Settings, useDeveloperMode, useBatteryStatus, useSleepTimes,
-  useEnvironments, useEnvironmentLinks, useEnvironmentFolders, useProjectsFolder, fake, Fakes, realOf, render,
+  useEnvironments, useEnvironmentLinks, useEnvironmentFolders, useProjectsFolder, fake, Fakes, realOf, render, useSettingsWindow,
 } = await import(pathToFileURL(bundle).href);
 
 const id = name => {
@@ -151,6 +154,10 @@ async function open(t, fixture, extra = []) {
   const accountsService = fixture?.service ?? { turnOnDevMode: request("on"), turnOffDevMode: request("off") };
   const fakes = [
     ...extra,
+    fake(useSettingsWindow, (...args) => {
+      nav = realOf(useSettingsWindow)(...args);
+      return nav;
+    }),
     fake(useBatteryStatus, () => ({ status: "unknown" })),
     fake(useSleepTimes, () => ({ state: { status: "checking" } })),
     fake(useDeveloperMode, (...args) => {
@@ -160,9 +167,9 @@ async function open(t, fixture, extra = []) {
   ];
   await act(async () => render(createElement(Fakes, { fakes }, createElement(Settings, { accounts, accountsService }))));
   t.after(async () => act(async () => render(null)));
-  if (fixture) await until(() => ops.some(op => op[0] === "c" && op[3].id === "settings-area-account"));
-  else await act(async () => accounts.report());
-  await act(async () => press("area-account"));
+  if (!fixture) await act(async () => accounts.report());
+  await act(async () => nav.show({ page: "account" }));
+  if (fixture) await until(() => page.state?.isOn === false);
   assert.equal(page.state.isOn, false);
   return { page, accounts };
 }
@@ -191,7 +198,7 @@ test("a changed account invalidates an open confirmation even if the press arriv
       assert.equal(page.state.canChange, false);
     }
     await act(async () => accounts.report());
-    await act(async () => press("area-account"));
+    await act(async () => nav.show({ page: "account" }));
   }
 });
 
@@ -227,8 +234,8 @@ test("Hide clears the field while the window keeps one pending request across vi
   await act(async () => press("developer-enable-cancel"));
   assert.equal(page.state.isConfirming, false);
   assert.equal(page.state.password.isEmpty, true);
-  await act(async () => press("area-battery"));
-  await act(async () => press("area-account"));
+  await act(async () => nav.show({ page: "battery" }));
+  await act(async () => nav.show({ page: "account" }));
   await act(async () => press("developer-mode"));
   assert.equal(page.state.isConfirming, false);
   assert.equal(page.state.isPending, true);
@@ -368,9 +375,9 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
     !page.isSaving && links?.status === "ready" && !links.saving);
   const has = name => ops.some(op => op[0] === "c" && op[3].id === "settings-environments-" + name);
   const text = word => Array.from(labels.values()).some(label => label?.includes(word));
-  assert.ok(!ops.some(op => op[0] === "c" && op[3].id === "settings-area-environments"));
+  assert.ok(!ops.some(op => op[0] === "c" && op[3].id === "settings-tabs-environments"));
   await act(async () => accounts.report({ revision: 8, hasDevMode: true }));
-  await act(async () => press("area-environments"));
+  await act(async () => nav.show({ page: "environments" }));
   await until(() => page?.status === "ready");
   assert.ok(text("old.example/system:1"));
   assert.ok(text("1 folder"));
@@ -411,7 +418,7 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
   assert.equal(changed.name, "Site");
   assert.equal(changed.color, "purple");
   assert.deepEqual(changed.folders, [projects]);
-  await act(async () => press("back"));
+  await act(async () => nav.back());
   await hit("dev");
   assert.ok(!has("other"));
   await hit(editor);
@@ -424,6 +431,9 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
   await ready();
   assert.deepEqual(links.apps[0].linked, ["tools", "dev"]);
   assert.deepEqual(writes.map(([name]) => name), ["Create", "Rename", "SetColor", "SetFolders", "Unlink", "Link"]);
+  const before = ops.length;
   await act(async () => accounts.report({ revision: 9, hasDevMode: false }));
-  assert.ok(ops.some(op => op[0] === "d" && op[2] === id("area-environments")));
+  // With the mode off again the window is on the account, where Developer Mode is, with no tabs.
+  assert.equal(nav.place.page, "environments");
+  assert.ok(ops.slice(before).some(op => op[0] === "c" && op[3].id === "settings-developer-mode"));
 });

@@ -28,7 +28,7 @@ await build({
       export { useSettingsWindow } from "./useSettingsWindow.ts";
       export { useSleepTimes } from "./useSleepTimes.ts";
       export { CommandWindow } from "@rouge-kit/commands";
-      export { Dialog } from "@rouge-kit/components";
+      export { Dialog, Sidebar } from "@rouge-kit/components";
       export { fake, Fakes, native } from "@rouge-kit/react";
       export { setLanguage } from "@rouge-kit/intl";`,
     resolveDir: join(app, "src"),
@@ -45,14 +45,17 @@ await build({
 });
 const {
   Settings, useAccount, useBatteryStatus, useChangePassword, useDeveloperMode, useReopening, useSettingsWindow, useSleepTimes,
-  CommandWindow, Dialog, fake, Fakes, native, setLanguage,
+  CommandWindow, Dialog, Sidebar, fake, Fakes, native, setLanguage,
 } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const nothing = () => {};
-const screen = (area, isConfirming) => createElement(Fakes, {
+const screen = (page, isConfirming) => createElement(Fakes, {
   fakes: [
-    fake(useSettingsWindow, () => ({ area, size: undefined, open: nothing, keep: nothing })),
+    fake(useSettingsWindow, () => ({
+      place: { page }, size: undefined, sidebarWidth: 200, canGoBack: false, canGoForward: false, show: nothing, swap: nothing,
+      back: nothing, forward: nothing, keep: nothing, keepSidebar: nothing,
+    })),
     fake(useAccount, () => ({ isAdministrator: true, hasDevMode: false, isChecking: false, onRetry: nothing })),
     fake(useBatteryStatus, () => ({ status: "noBattery" })),
     fake(useSleepTimes, () => ({ state: { kind: "unknown" } })),
@@ -130,9 +133,9 @@ test("search finds an area's name whose accents are apart by typing it, and the 
   await act(() => { tree = create(screen("general", false)); });
   const found = async words => {
     await act(() => tree.root.find(node => node.type === "input" && node.props.testID === "settings-search").props.onChangeText(words));
-    return tree.root.findAll(node => typeof node.type === "string" && /^settings-area-/.test(node.props.testID))
-      .map(node => node.props.testID.slice("settings-area-".length));
+    // The sidebar's rows are the core's: what it is given says which are shown.
+    return tree.root.findByType(Sidebar).props.sections.flatMap(section => section.items.map(item => item.id));
   };
   assert.deepEqual(await found("R\u00e9glages"), ["sound"]);
-  assert.deepEqual(await found("\u00e9cran".normalize("NFD")), ["keyboard"]);
+  assert.deepEqual(await found("\u00e9cran".normalize("NFD")), ["input"]);
 });
