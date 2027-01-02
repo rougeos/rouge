@@ -38,7 +38,7 @@ def run(chosen, n, work):
     with app_on_desktop(chosen, str(BUNDLE), APP, "920x620", n, args=("--files", str(file))) as (app, press, _):
         said = lambda: json.dumps(app.tree(), ensure_ascii=False)
         # A fitted picture says its size alone; any other zoom says its percentage too.
-        is_fitted = lambda: f"{WIDTH} × {HEIGHT} pixels" in (tree := said()) and "pixels · " not in tree
+        is_fitted = lambda: f"{WIDTH:,} × {HEIGHT:,} pixels" in (tree := said()) and "pixels · " not in tree
         is_actual = lambda: "pixels · 100%" in said()
         seen = lambda: [n["label"] for n in walk(app.tree()) if n.get("label")]
         check(name + ".open", wait_for(is_fitted, tries=100), seen())
