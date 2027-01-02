@@ -101,8 +101,12 @@ def main(rounds, load):
                 began = time.monotonic()
                 chord()
                 if wait_for(rows, 8, 0.02):
-                    results[which].append((attempt, time.monotonic() - began))
-                    return True
+                    took = time.monotonic() - began
+                    # A menu whose grab was refused is in the tree for a moment: it has to stay.
+                    time.sleep(0.6)
+                    if rows() and not any(w.get("focused") for w in windows()):
+                        results[which].append((attempt, took))
+                        return True
                 with open(log_path, errors="replace") as f:
                     f.seek(mark)
                     said = [l for l in f.read().splitlines() if re.search("menu_key|popup_grab|overlay-|no menu", l)]

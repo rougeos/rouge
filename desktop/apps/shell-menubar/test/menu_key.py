@@ -178,7 +178,10 @@ def run(work):
 
         asked = login.came
         login.answers.clear()
-        slow = opens()
+        opens()
+        # A menu whose grab was refused is in the program's tree for a moment: it has to stay.
+        time.sleep(STILL_S)
+        slow = rows() or []
         check("menu-key.opens-while-the-login-service-is-slow", "Sleep" in slow and login.came > asked and not focused(),
               {"rows": slow, "the list was asked for": login.came > asked, "window has the keyboard": focused()})
         login.answers.set()
