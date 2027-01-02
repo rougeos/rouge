@@ -485,6 +485,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`, in the pin from `04443baa`) | behaviour `row-menu` and `row-menu-sidebar` (`*.client.show-menu.*`), red without it | T2195 |
 | A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`, in the pin from `41ee00b6`) | behaviour `accent`, red without it | T1530 |
 | A dragged file list over 1 MiB is refused whole (`drag-list-over-the-bound.patch`, `d28a03dd`, tag `pin-2027-01-01e`): the text offered beside the files is not taken in its place | behaviour `drag-out`: `drag-out.too-many.*`, and `drag-out.field.*` after it. Without the patch 8 of these fail on arm64 and on x86_64; with it all pass (hosted, 2027-01-01) | T3172 |
+| What a live value moves lands, also in the middle of a glide (a commit of the fork, `1e16e3e98c`) | yes | a general fault with any live width: it follows its value late when it is gliding already |
 
 ## Worth offering upstream
 
