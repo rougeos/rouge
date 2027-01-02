@@ -37,6 +37,8 @@ const service: Service = {
     const end = () => resolve({ kind: "detached" });
     signal.addEventListener("abort", end);
     terminal.reset();
+    // As the session says it: without it the view tells its size once more (T2918).
+    terminal.setSize(size);
     terminal.goLive();
     onLive(true);
     said(session, size);

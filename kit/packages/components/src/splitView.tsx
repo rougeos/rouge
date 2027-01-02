@@ -19,7 +19,6 @@
 // keeps what it hears and gives it back at the next start (D501). In a window too narrow the panes
 // are drawn narrower (split-widths.ts), and what is kept stays.
 //
-//
 // A double press on a divider, or Return with it focused, hides its pane if it can be hidden.
 // Between two panes by share (the one that takes the rest among them) that cannot, it gives each
 // half of what the two have together (T3163). Beside a pane with a width it does nothing more.
