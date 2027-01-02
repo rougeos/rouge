@@ -442,8 +442,8 @@ def sweeping(p):
     check("icon-grid.sweep.the-rectangle-goes-at-the-release", not p.sweep_box(), p.sweep_box())
     p.is_selected("sweep.stays-after-the-release", 3, 4, 5)
     # The keyboard goes on from the end of the sweep: upward, so from its first item. The arrow that
-    # goes back is the other one where the grid is mirrored.
-    p.key(RIGHT if items[2][0] < items[1][0] else LEFT)
+    # goes back is the other one in a language written from the right.
+    p.key(RIGHT if p.language == "ar" else LEFT)
     p.is_selected("sweep.the-keyboard-goes-on-from-its-end", 2)
 
     p.click(1)
@@ -819,6 +819,7 @@ def main():
             app.wait_sockets()
             app.inspect.idle(5)
             person = Person(app, control)
+            person.language = language
             for part in parts:
                 try:
                     part(person)
