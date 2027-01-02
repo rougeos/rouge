@@ -1,7 +1,6 @@
 //! What balanced and pretty lines promise (T1602; patches/rune/README.md), held over many texts at
 //! many widths. How they look is behaviour `wrap-style`.
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune_core::tok::TextStyle;
@@ -68,18 +67,6 @@ fn has_cut_word(l: &BrokenParagraph) -> bool {
     l.lines().any(|l| l.break_reason() == BreakReason::Emergency)
 }
 
-/// How many lines each paragraph takes.
-fn counts(l: &BrokenParagraph) -> Vec<usize> {
-    let mut out = vec![0];
-    for line in l.lines() {
-        *out.last_mut().unwrap() += 1;
-        if line.break_reason() == BreakReason::Explicit {
-            out.push(0);
-        }
-    }
-    out
-}
-
 #[test]
 fn many_texts_at_many_widths() {
     let mut numbers = Numbers(0x9e37_79b9_7f4a_7c15);
@@ -88,7 +75,6 @@ fn many_texts_at_many_widths() {
         let text = numbers.text(n % 5);
         let scale = [1.0, 1.25, 2.0][n % 3];
         let mut ts = TextSystem::default();
-        let mut stood = HashMap::new();
         for step in 0..70 {
             let width = 60.0 + step as f32 * 6.3;
             let at = format!("{text:?}, {width} pt wide at {scale}");
@@ -111,8 +97,8 @@ fn many_texts_at_many_widths() {
                 let narrower = lay(&mut ts, &text, Way::Greedy, scale, (widest(&balanced) - 0.6) / scale);
                 assert!(narrower.len() > greedy.len() || has_cut_word(&narrower), "a narrower width has room too: {at}");
             }
-            let lines = starts(&balanced);
-            assert_eq!(*stood.entry(counts(&greedy)).or_insert_with(|| lines.clone()), lines, "its lines moved with the width: {at}");
+            // Not held: the same lines at every width that needs as many. The renderer's search ends within
+            // half a pixel of the narrowest width, so a break can move as the box is resized.
         }
     }
     assert!(balanced_moved > 500 && pretty_moved > 50, "nothing was asked: {balanced_moved}, {pretty_moved}");

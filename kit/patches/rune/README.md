@@ -4135,4 +4135,5 @@ base; the new commits keep their subjects.
 - Balanced lines are upstream's (`El::text_wrap(TextWrap::Balance)`), with one patch of ours: a text
   with a `max_w` of its own is as wide as its longest line (behaviour `wrap-style.balanced.box-around`
   and `.tooltip`). Accepted as upstream has them: a text with a word cut inside is balanced too, and a
-  short text in a narrow box (100 to 112 pt) may break at another word than before.
+  text may break at another word than before, and its lines may move as its box is resized (the
+  renderer's search ends within half a pixel of the narrowest width).
