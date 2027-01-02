@@ -133,8 +133,9 @@ export function holdOthersDialog(surface: Surface): () => void {
 /** Command-comma in a window without commands of its own, in an app that has settings. Returns whether
  *  it was that. */
 export function settingsByKey(e: KeyPress, surface: Surface | undefined): boolean {
-  if (!e.cmd || e.alt || e.shift || e.repeat || e.key !== "," || (isCommandLogo() && e.ctrl) || process.env.KIT_HAS_SETTINGS !== "1" || !isQuitByKeyHere() || (surface && othersDialogs.has(surface))) return false;
-  openSettingsPage();
+  if (!e.cmd || e.alt || e.shift || e.key !== "," || (isCommandLogo() && e.ctrl) || process.env.KIT_HAS_SETTINGS !== "1" || !isQuitByKeyHere() || (surface && othersDialogs.has(surface))) return false;
+  // (Once for a key held down, which is taken all the same.)
+  if (!e.repeat) openSettingsPage();
   return true;
 }
 

@@ -19,8 +19,10 @@ export interface AppSettingsPage {
   readonly row?: string;
 }
 
-/** An app's id (crates/core: a bus name without its bounds on a part's first letter), and a row's name. */
-const APP = /^(?=.{1,255}$)[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)+$/;
+/** An app's id as one can be installed (os/services/apps/src/wire.rs, is_app_id; the desktop's portal
+ *  has the same): three parts or more, none starting with a digit, a hyphen only in the last. And a
+ *  row's name. */
+const APP = /^(?=.{1,255}$)(?:[A-Za-z_][A-Za-z0-9_]*\.){2,}[A-Za-z_-][A-Za-z0-9_-]*$/;
 const ROW = /^[a-z][a-z0-9-]{0,63}$/;
 
 /** The pages an app may name (crates/core/src/apps.rs, SETTINGS_PAGES, has the same). */

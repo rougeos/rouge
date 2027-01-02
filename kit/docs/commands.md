@@ -475,7 +475,7 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   `Rouge`), read once by the native module, which tells the renderer and JavaScript
   (`isCommandLogo`), and which is there before an app's modules load.
   An app that declares `kit.hasSettings` has its Settings command and Command-comma open its page in
-  the system's Settings where it handles neither (D578; `packages/apps/README.md`). An app written in Rust sets `WindowSpec::is_command_logo` from
+  the system's Settings where it handles neither, and none of its modal scopes is open (D578; `packages/apps/README.md`). An app written in Rust sets `WindowSpec::is_command_logo` from
   `is_command_logo`; there is none yet. Option (Alt) with a letter types nothing, as there are no
   characters of Option's own here, and AltGr types as before. Elsewhere on Linux nothing changes. On every platform a letter pressed with the
   logo key types nothing. The shell's global menu bar (D80) draws the key window's menus. The desktop

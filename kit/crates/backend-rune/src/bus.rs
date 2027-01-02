@@ -66,6 +66,7 @@
 //! checked here ([`kit_core::launch::MAX_BODY_BYTES`]).
 
 use std::ffi::{CString, OsStr, OsString};
+use std::io::Write as _;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1654,6 +1655,11 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
 }
 
 /// The error's name, as [`launch::after_call`] reads it: None when no answer came in time.
+/// A line in the log. (An app whose error output is closed goes on.)
+fn say_not_opened(why: &str) {
+    let _ = writeln!(std::io::stderr(), "kit: Settings was not opened: {}", launch::printable(why));
+}
+
 fn call_error(e: &rune_dbus::Error) -> Option<String> {
     match e {
         rune_dbus::Error::TimedOut => None,
@@ -2093,16 +2099,17 @@ impl Deliver for Apps {
         let conn = match bus.connect(SETUP_WITHIN) {
             Ok(conn) => conn,
             Err(e) => {
-                eprintln!("kit: Settings was not opened: {}", launch::printable(&e.to_string()));
+                say_not_opened(&e.to_string());
                 return Handed::NotStarted;
             }
         };
         let (name, path) = ("com.rougeos.AppSettings", "/com/rougeos/AppSettings");
         let answer: Result<(), _> = conn.call(Some(name), path, Some(name), "Open", &(row, options), OWN_SETTINGS_WITHIN);
         let Err(e) = answer else { return Handed::Taken };
+        // (A connection that ends after the call was sent says nothing of whether it arrived.)
         match call_error(&e) {
-            Some(error) if !matches!(error.as_str(), "com.rougeos.AppSettings.NoAnswer" | "org.freedesktop.DBus.Error.NoReply") => {
-                eprintln!("kit: Settings was not opened: {}", launch::printable(&error));
+            Some(error) if !matches!(error.as_str(), "com.rougeos.AppSettings.NoAnswer" | "org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.Disconnected") => {
+                say_not_opened(&error);
                 Handed::NotStarted
             }
             _ => Handed::NoAnswer,

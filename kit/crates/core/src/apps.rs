@@ -1513,8 +1513,7 @@ pub fn open_settings(link: &str, places: &Places, disks: &Disks, deliver: &dyn D
 /// Opens Settings at this app's own page, at its row `row` (empty: none), by the desktop's call
 /// `com.rougeos.AppSettings` (D578). **A sandbox is not refused**: the desktop sees who asks, and asks
 /// the compositor for the person's press itself. `app`: this app's id, which the desktop reads only
-/// where this process is in no sandbox and no unit of the app's; the token of the press is then
-/// taken here. `request` is for one. `Delivered` when Settings has it.
+/// where this process is in no sandbox; the token of the press is then taken here. `request` is for one. `Delivered` when Settings has it.
 pub fn open_own_settings(row: &str, app: Option<&str>, places: &Places, deliver: &dyn Deliver, request: &Request) -> Outcome {
     let token = if places.is_sandboxed { None } else { request.token_for(SETTINGS) };
     let settings = || App { id: SETTINGS.to_string(), name: entries::clean(SETTINGS) };

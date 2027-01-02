@@ -28,7 +28,7 @@ use rouge_bus as bus;
 use rouge_portal::{alive::alive, appearance};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
-use zbus::fdo::RequestNameFlags;
+use zbus::fdo::{RequestNameFlags, RequestNameReply};
 use zbus::object_server::SignalEmitter;
 
 use crate::app_settings::AppSettings;
@@ -163,9 +163,15 @@ async fn serve(
         let dialogs = tokio::spawn(Dialogs::new(connection.clone(), gate, events, tell, tell_disks.clone(), own("failed-dialog.json")).await?.run());
         // (Another program that has it is an error of this call's.)
         connection.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()).await?;
-        // Apps' own call for their settings. Whoever else has the name, the rest of this program goes on.
-        if let Err(error) = connection.request_name_with_flags(app_settings::NAME, RequestNameFlags::DoNotQueue.into()).await {
-            say(format_args!("apps cannot ask for their settings: {error}"));
+        // Apps' own call for their settings. Whoever else has the name, the rest of this program goes on,
+        // and waits in line for it. Nothing takes it from this program, and it takes it from none.
+        // (No flag at all: two flags have none in common. The flags' `Default` is all three, which would
+        // let another take the name.)
+        let in_line = RequestNameFlags::DoNotQueue & RequestNameFlags::AllowReplacement;
+        match connection.request_name_with_flags(app_settings::NAME, in_line).await {
+            Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => {}
+            Ok(_) => say(format_args!("apps cannot ask for their settings until another program lets go of {}", app_settings::NAME)),
+            Err(error) => say(format_args!("apps cannot ask for their settings: {error}")),
         }
         // Only now: a second start of this program must not take the first one's socket away, nor say to the
         // compositor, or for whom a drive is held, what that one says.

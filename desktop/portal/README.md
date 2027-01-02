@@ -114,14 +114,22 @@ A sandboxed app calls `org.freedesktop.portal.OpenURI`, and the front end asks `
 ## An app's own settings
 
 `com.rougeos.AppSettings` on the session bus, `/com/rougeos/AppSettings`, `Open(s row, a{sv} options)`
-(D578; `src/app_settings.rs`). Only an app that `SettingsPages()` of rouge-apps lists with a description
-is answered, and a row only where the description has it. No file of the bus's starts the name, and it is
-not given up to another that asks. It is ours and no portal's: a link is passed on as the app wrote it, so
-who asks could not be told. The caller is read from its control group: a Flatpak's scope, an app of
-ours' unit, or else the person, whose `options.app` is believed. A sandboxed app is answered only after
-the person's press in it. Settings is given `rouge-settings:apps?app=ID` (and `&row=ROW`); a link to
-that page from a sandbox is refused. Errors: `com.rougeos.AppSettings.Refused`, `.NoPress`,
-`.Unavailable`, `.NoAnswer`. Check: `test/app_settings.py`.
+(D578; `src/app_settings.rs`). It is ours and no portal's: a link is passed on as the app wrote it, so
+who asks could not be told.
+
+- **Only an app with settings:** one that `SettingsPages()` of rouge-apps lists once, with a description.
+  A row is passed on only where the description has it.
+- **Who asks:** a sandboxed app by its Flatpak's scope. A program in no sandbox is the person:
+  `options.app` is believed, and else the app of its unit. The name only chooses which page opens.
+- **A sandboxed app** is answered only after the person's press in it.
+- Settings is given `rouge-settings:apps?app=ID` (and `&row=ROW`); a link to that page from a sandbox is
+  refused.
+- **Errors**, `com.rougeos.AppSettings.`: `Refused`; `NoPress`, the compositor's "no"; `Unavailable`,
+  nothing opened; `NoAnswer`, Settings may open.
+- **The name** is not given up to another that asks, and no file of the bus's starts it. Held by another
+  first, it is waited for.
+
+Check: `test/app_settings.py`.
 
 ## Files on external disks
 

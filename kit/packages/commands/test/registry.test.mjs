@@ -818,7 +818,7 @@ test("an app that has settings: its Settings command and Command-comma open them
     assert.equal(r.key(comma), false, "nothing without settings");
     r.setWindowActions(actions(opened));
     assert.equal(r.key(comma), true);
-    r.key({ ...comma, repeat: true });
+    assert.equal(r.key({ ...comma, repeat: true }), true, "a key held down is taken too");
     assert.deepEqual(opened, ["desktop"]);
     if (menus.length) {
       assert.equal(r.stateOf(Settings, undefined, true).isEnabled, true);
@@ -848,5 +848,36 @@ test("a table that gives Command-comma to another command, or Settings another k
     r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
     assert.equal(r.key(cmd(",")), false);
     assert.deepEqual(opened, []);
+  }
+});
+
+test("Command-comma opens an app's settings where Control is the shortcut key too", () => {
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  for (const keymap of [NAMED, defineShortcuts([NewFile], { "file.new": "Mod+N" })]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, platform: "other" });
+    r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+    const comma = { ...cmd(","), ctrl: true };
+    assert.equal(r.key(comma), true);
+    assert.equal(r.key({ ...comma, repeat: true }), true);
+    assert.deepEqual(opened, ["desktop"]);
+  }
+});
+
+test("with a modal scope open, the desktop's Settings waits as an app's own would", () => {
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  for (const [keymap, menus] of [[NAMED, [{ title: "App", items: [role("settings")] }]], [defineShortcuts([NewFile], { "file.new": "Mod+N" }), []]]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, menus, platform: "mac" });
+    r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+    const dialog = r.createScope(r.root, "dialog");
+    dialog.attach?.();
+    r.updateScope(dialog, { isDisabled: false, isModal: true });
+    assert.equal(r.key(cmd(",")), false);
+    assert.equal(r.invoke(Settings, undefined, undefined, true), false);
+    assert.deepEqual(opened, []);
+    r.updateScope(dialog, { isDisabled: false, isModal: false });
+    assert.equal(r.key(cmd(",")), true);
+    assert.deepEqual(opened, ["desktop"]);
   }
 });

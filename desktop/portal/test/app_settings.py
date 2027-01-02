@@ -9,7 +9,7 @@ between them and the bus, and programs in no sandbox, in units of the person's s
 Needs a login session with the person's service manager, flatpak with the runtime
 org.freedesktop.Platform//24.08 in the installation that `FLATPAK_USER_DIR` names, xdg-dbus-proxy, GLib's
 gdbus and Python module, and a dbus-daemon that gives a descriptor of a caller's process
-(newer-bus.sh). It installs two apps of its own in that installation and removes them.
+(newer-bus.sh). It installs three apps of its own in that installation and removes them.
 """
 import argparse, json, os, platform, re, shlex, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -20,6 +20,8 @@ from links import Compositor  # noqa: E402
 
 NAME, PATH = "com.rougeos.AppSettings", "/com/rougeos/AppSettings"
 FILM, MUTE, OTHER = "org.example.Film", "org.example.Mute", "org.example.Talk"
+# An id with a hyphen, which Flatpak writes `\x2d` in the scope's name.
+TWO = "org.example.Two-Words"
 # (The version can be another for a machine that has another installed.)
 RUNTIME = f"org.freedesktop.Platform/{platform.machine()}/{os.environ.get('ROUGE_CHECK_RUNTIME', '24.08')}"
 SESSION = f"/run/user/{os.getuid()}"
@@ -30,18 +32,29 @@ class Settings:
 
     def __init__(self, bus):
         self.opened, self.loop = [], GLib.MainContext()
+        # Seconds before an answer; and whether it leaves the bus in place of answering.
+        self.delay, self.is_lost = 0, False
+        self.bus = bus
         node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.freedesktop.Application"><method name="Open">'
                                             '<arg type="as" direction="in"/><arg type="a{sv}" direction="in"/></method></interface></node>')
         def answer(*call):
             self.opened.append(call[5].unpack())
+            if self.is_lost:
+                call[0].close_sync(None)
+                return
+            time.sleep(self.delay)
             call[-1].return_value(None)
-        self.connection = bus.connect()
-        def serve():
-            self.loop.push_thread_default()
-            self.connection.register_object("/com/rougeos/Settings", node.interfaces[0], answer, None, None)
-            while True:
-                self.loop.iteration(True)
-        threading.Thread(target=serve, daemon=True).start()
+        def serve(connection, loop):
+            loop.push_thread_default()
+            connection.register_object("/com/rougeos/Settings", node.interfaces[0], answer, None, None)
+            while not connection.is_closed():
+                loop.iteration(True)
+        def begin():
+            self.connection, self.loop = bus.connect(), GLib.MainContext()
+            self.connection.set_exit_on_close(False)
+            threading.Thread(target=serve, args=(self.connection, self.loop), daemon=True).start()
+        self.begin = begin
+        begin()
 
     def name(self, is_owned):
         method, arguments = ("RequestName", GLib.Variant("(su)", ("com.rougeos.Settings", 4))) if is_owned else ("ReleaseName", GLib.Variant("(s)", ("com.rougeos.Settings",)))
@@ -50,12 +63,13 @@ class Settings:
 
 class Apps:
     """rouge-apps' socket, with `SettingsPages` alone, as os/docs/apps-service.md has it. `has`: by app,
-    the rows of its page, or a word for why its description cannot be used. `says`: an
-    answer to give in place of that."""
+    the rows of its page, or a word for why its description cannot be used, or the page's fields as
+    they are sent. `says`: an answer to give in place of that. `asked`: how often it was asked.
+    `delay`: seconds before it answers."""
 
     def __init__(self, path):
         path.parent.mkdir()
-        self.has, self.says = {}, None
+        self.has, self.says, self.asked, self.delay = {}, None, 0, 0
         self.listener = socket.socket(socket.AF_UNIX)
         self.listener.bind(str(path))
         self.listener.listen()
@@ -68,9 +82,11 @@ class Apps:
             while b"\0" not in data and (more := connection.recv(4096)):
                 data += more
             assert json.loads(data.split(b"\0")[0])["method"] == "com.rougeos.Apps.SettingsPages"
+            self.asked += 1
+            time.sleep(self.delay)
             described = lambda rows: {"version": 1, "groups": [{"id": "g", "rows": [{"id": row, "kind": "switch", "label": {"en": "A"}} for row in rows]}]}
-            pages = [{"id": id, "commit": "c", "place": "image", **({"unusable": rows} if isinstance(rows, str) else {"description": described(rows)})}
-                     for id, rows in self.has.items()]
+            fields = lambda rows: rows if isinstance(rows, dict) else {"unusable": rows} if isinstance(rows, str) else {"description": described(rows)}
+            pages = [{"id": id, "commit": "c", "place": "image", **fields(rows)} for id, rows in self.has.items()]
             connection.sendall(json.dumps(self.says or {"parameters": {"pages": pages}}).encode() + b"\0")
             connection.close()
 
@@ -106,6 +122,17 @@ def sandbox(id, row, options="@a{sv} {}", before=""):
     return ["flatpak", "run", "--no-documents-portal", "--command=sh", id, "-c", f"{before}{shlex.join(asked_by(row, options))}"]
 
 
+def twice(id):
+    """One start of the app `id` that calls, and calls again at once."""
+    return ["flatpak", "run", "--no-documents-portal", "--command=sh", id, "-c", f"{shlex.join(asked_by(''))}; {shlex.join(asked_by(''))}"]
+
+
+def named_in(process):
+    """The errors that the calls of `process` came to, each by its name."""
+    out, err = process.communicate(timeout=60)
+    return re.findall(r"com\.rougeos\.AppSettings\.\w+", err)
+
+
 def build(work, id, talks):
     """An app with nothing in it but its metadata, which runs the runtime's own shell."""
     app = work / id
@@ -137,6 +164,7 @@ def steps(work, bus, compositor, settings, apps):
     address = bus.address
     apps.has = {FILM: ["text-size", "one", "two"], MUTE: [], "com.rougeos.Files": []}
     apps.has[OTHER] = []
+    apps.has[TWO] = []
 
     def call(command, press=FILM, token="press-1", **how):
         quiet()
@@ -215,8 +243,12 @@ def steps(work, bus, compositor, settings, apps):
     check("as is a name that is no app's id", got == (f"{NAME}.Refused", []), got)
     quiet()
     settings.opened.clear()
-    got = result(in_unit("app-com.rougeos.Files@3.service", asked_by("", f"{{'app': <'{OTHER}'>}}"), address))
-    check("an app of ours is known by its unit, which wins over what it writes", got == "" and [uris for uris, _ in settings.opened] == page("com.rougeos.Files"), (got, settings.opened))
+    got = result(in_unit("app-com.rougeos.Files@3.service", asked_by(""), address))
+    check("an app of ours that names nothing is known by its unit", got == "" and [uris for uris, _ in settings.opened] == page("com.rougeos.Files"), (got, settings.opened))
+    quiet()
+    settings.opened.clear()
+    got = result(in_unit("app-com.rougeos.Files@4.service", asked_by("", f"{{'app': <'{OTHER}'>}}"), address))
+    check("a program in an app's unit that names itself is that app, not the unit's", got == "" and [uris for uris, _ in settings.opened] == page(OTHER), (got, settings.opened))
 
     # A sandbox that has no scope of an app's: the proxy by itself, in this check's own group.
     socket = work / "proxy-of-nobody"
@@ -236,6 +268,86 @@ def steps(work, bus, compositor, settings, apps):
     check("with no Settings the caller is told, and nothing opens", got == (f"{NAME}.Unavailable", []), got)
     settings.name(True)
 
+    print("\nthe ids", flush=True)
+    got = call(sandbox(TWO, ""), press=TWO)
+    check("an app with a hyphen in its id is known by its scope as Flatpak writes it", got == ("", page(TWO)), got)
+    got = call(asked_by("", "{'app': <'org.example'>}"), press=None)
+    check("an id of two parts is no app's that can be installed", got == (f"{NAME}.Refused", []), got)
+
+    print("\nlimits", flush=True)
+    rows = apps.has.pop(FILM)
+    quiet()
+    apps.asked = 0
+    got = named_in(start(twice(FILM), address))
+    check("an app with no settings that asks again at once is refused, and rouge-apps is not asked again", got == [f"{NAME}.Refused"] * 2 and apps.asked == 1, (got, apps.asked))
+    apps.has[FILM] = rows
+    # One connection, two calls at once, for two apps: the second is not taken up.
+    quiet()
+    apps.delay = 1
+    settings.opened.clear()
+    one, results = bus.connect(), {}
+    context = GLib.MainContext()
+    context.push_thread_default()
+    def done(connection, answer, which):
+        try:
+            connection.call_finish(answer)
+            results[which] = ""
+        except GLib.Error as error:
+            results[which] = Gio.DBusError.get_remote_error(error)
+    for which, app in (("first", OTHER), ("second", FILM)):
+        one.call(NAME, PATH, NAME, "Open", GLib.Variant("(sa{sv})", ("", {"app": GLib.Variant("s", app)})), None, 0, 20000, None, done, which)
+    until(lambda: (context.iteration(False), len(results) == 2)[1], 20)
+    context.pop_thread_default()
+    apps.delay = 0
+    check("one connection has one call under way", results == {"first": "", "second": f"{NAME}.NoAnswer"} and [uris for uris, _ in settings.opened] == page(OTHER), (results, settings.opened))
+
+    print("\nthe answer of rouge-apps", flush=True)
+    good = dict(apps.has)
+    for what, other in (("that cannot be read", {"description": {"version": 1, "groups": 7}}), ("of a newer shape", {"description": {"version": 2, "sections": []}})):
+        apps.has = {**good, OTHER: other}
+        got = call(sandbox(FILM, "text-size"))
+        check(f"another app's page {what} refuses nobody else", got == ("", page(FILM, "text-size")), got)
+    apps.has = good
+    described = {"version": 1, "groups": []}
+    apps.has = {**good, FILM: {"unusable": "too_large", "description": described}}
+    got = call(sandbox(FILM, ""))
+    check("a page that says it is unusable gives no settings, whatever else it holds", got == (f"{NAME}.Refused", []), got)
+    apps.has = good
+    entry = {"id": FILM, "commit": "c", "place": "image", "description": described}
+    apps.says = {"parameters": {"pages": [entry, entry]}}
+    got = call(sandbox(FILM, ""))
+    check("an id that is there twice gives no settings", got == (f"{NAME}.Refused", []), got)
+    said = lambda: bus.log.read_text().count("does not say which apps have them")
+    before = said()
+    apps.says = {"error": "org.varlink.service.MethodNotFound", "parameters": {}}
+    call(sandbox(FILM, ""))
+    check("and after a good answer the log says it again", said() == before + 1, (before, said()))
+    apps.says = None
+
+    print("\nwhat fails", flush=True)
+    compositor.is_stuck = True
+    quiet()
+    compositor.asked.clear()
+    got = named_in(start(twice(FILM), address))
+    check("a compositor that does not answer is not taken for no press, and the app is not kept out", got == [f"{NAME}.Unavailable"] * 2 and compositor.asked == [FILM, FILM], (got, compositor.asked))
+    compositor.is_stuck = False
+    settings.delay = 4
+    quiet()
+    compositor.pressed[FILM] = "press-5"
+    settings.opened.clear()
+    first = start(sandbox(FILM, "one"), address)
+    until(lambda: len(settings.opened) == 1, 20)
+    compositor.pressed[FILM] = "press-6"
+    second = result(start(sandbox(FILM, "two"), address))
+    check("a second press while Settings starts is answered as unconfirmed, not as refused", (second, result(first)) == (f"{NAME}.NoAnswer", ""), second)
+    settings.delay = 0
+    settings.is_lost = True
+    got = call(asked_by("", f"{{'app': <'{OTHER}'>}}"), press=None)
+    check("where Settings has the link and its answer is lost, the caller is not told that nothing opened", got == (f"{NAME}.NoAnswer", page(OTHER)), got)
+    settings.is_lost = False
+    settings.begin()
+    settings.name(True)
+
     print("\nthe name", flush=True)
     def dbus(method, signature, *arguments):
         return bus.connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, GLib.Variant(signature, arguments), None, 0, 5000, None).unpack()[0]
@@ -250,10 +362,9 @@ def steps(work, bus, compositor, settings, apps):
     owner = dbus("GetNameOwner", "(s)", NAME)
     check("where another holds the name first, the program runs on without it and the holder keeps it", taken == 1 and served and bus.is_running() and owner == bus.connection.get_unique_name(), (taken, owner))
     dbus("ReleaseName", "(s)", NAME)
-    bus.stop()
-    bus.read_all()
+    until(lambda: dbus("NameHasOwner", "(s)", NAME), 5)
     got = call(asked_by("", f"{{'app': <'{OTHER}'>}}"), press=None)
-    check("started anew, it has the name again and answers", got == ("", page(OTHER)), got)
+    check("when the holder lets go, the program has the name, and answers", got == ("", page(OTHER)) and bus.is_running(), got)
 
 
 def main():
@@ -262,11 +373,11 @@ def main():
     program = parser.parse_args().program.resolve()
     with tempfile.TemporaryDirectory(prefix="rouge-app-settings-") as folder:
         work = Path(folder).resolve()
-        for id, talks in ((FILM, True), (MUTE, False)):
+        for id, talks in ((FILM, True), (MUTE, False), (TWO, True)):
             build(work, id, talks)
         subprocess.run(["flatpak", "--user", "remote-add", "--no-gpg-verify", "rouge-check", str(work / "repo")], check=True)
         try:
-            subprocess.run(["flatpak", "--user", "install", "--noninteractive", "rouge-check", FILM, MUTE], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["flatpak", "--user", "install", "--noninteractive", "rouge-check", FILM, MUTE, TWO], check=True, stdout=subprocess.DEVNULL)
             (work / "home").mkdir()
             bus = Bus(work, f"env WAYLAND_DISPLAY=wayland-t {program}", None, (PORTAL_SETTINGS,))
             try:
@@ -281,7 +392,7 @@ def main():
                     print("--- the log ---\n" + bus.log.read_text()[-4000:], flush=True)
                 bus.close()
         finally:
-            subprocess.run(["flatpak", "--user", "uninstall", "--noninteractive", FILM, MUTE], check=False, stdout=subprocess.DEVNULL)
+            subprocess.run(["flatpak", "--user", "uninstall", "--noninteractive", FILM, MUTE, TWO], check=False, stdout=subprocess.DEVNULL)
             subprocess.run(["flatpak", "--user", "remote-delete", "--force", "rouge-check"], check=False)
     print(f"\n{'FAIL' if failures else 'PASS'}: {len(failures)} of the checks failed", flush=True)
     sys.exit(1 if failures else 0)

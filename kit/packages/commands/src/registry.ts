@@ -34,7 +34,8 @@
 //   ends nothing. An app's own Quit, and its own use of the key, go first: a table that binds the key
 //   to another command, or Quit to other keys or to "none", keeps it.
 // - In an app that has settings, on our desktop, the Settings command and Command-comma open them where
-//   the app handles neither, by the same rule (D578). An app without settings has no such stand-in.
+//   the app handles neither, by the same rule, and no modal scope is open (D578). An app without
+//   settings has no such stand-in.
 import type { Text } from "@rouge-kit/intl";
 import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
@@ -290,7 +291,8 @@ export class CommandRegistry {
   /** The platform's own action for a command nothing in the app handles. */
   private standIn(id: string): Handler | undefined {
     // A window with a dialog open is not closed from under it.
-    const run = id === Quit.id ? this.actions?.quit : id === Settings.id ? this.actions?.settings : id === CloseWindow.id && !this.topModal() ? this.actions?.close : undefined;
+    // (Nor are the desktop's Settings opened over one: an app's own Settings command waits there too.)
+    const run = id === Quit.id ? this.actions?.quit : this.topModal() ? undefined : id === Settings.id ? this.actions?.settings : id === CloseWindow.id ? this.actions?.close : undefined;
     if (!run || this.handlers.get(id)?.size) {
       return undefined;
     }
@@ -672,7 +674,7 @@ export class CommandRegistry {
     const settings = this.actions?.settings;
     const press = { key: ",", cmd: true, ctrl: this.platform === "other", shift: false, alt: false, repeat: false };
     const binds = (id: string) => this.keymap.strokes(id, this.platform).some((s) => matches(s, press, this.platform));
-    if (!settings || e.repeat || !SETTINGS_KEYMAP.strokes(Settings.id, this.platform).some((s) => matches(s, e, this.platform))) {
+    if (!settings || !SETTINGS_KEYMAP.strokes(Settings.id, this.platform).some((s) => matches(s, { ...e, repeat: false }, this.platform))) {
       return false;
     }
     // A table that names Settings says which keys it has.
@@ -680,14 +682,15 @@ export class CommandRegistry {
       return false;
     }
     const { handler, conflict, isClaimed } = this.resolveHandlers(Settings.id);
+    // (Once for a key held down, which is taken all the same.)
     if (handler) {
-      handler.run(undefined);
+      if (!e.repeat) handler.run(undefined);
       return true;
     }
-    if (conflict || isClaimed || this.handlers.get(Settings.id)?.size) {
+    if (conflict || isClaimed || this.handlers.get(Settings.id)?.size || this.topModal()) {
       return false;
     }
-    settings();
+    if (!e.repeat) settings();
     return true;
   }
 
