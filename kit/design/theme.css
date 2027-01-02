@@ -143,7 +143,7 @@
   --shadow-window-close: inset 0 1px 0 var(--color-window-close-line), inset 0 0.5px 0 var(--color-window-close-rim), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.3)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0));
   --shadow-window-minimize: inset 0 1px 0 var(--color-window-minimize-line), inset 0 0.5px 0 var(--color-window-minimize-rim), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.3)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0));
   --shadow-window-zoom: inset 0 1px 0 var(--color-window-zoom-line), inset 0 0.5px 0 var(--color-window-zoom-rim), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.3)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0));
-  --shadow-window-off: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0)), inset 0 0.5px 0 light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.2)), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.125), rgb(0 0 0 / 0.2)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0));
+  --shadow-window-off: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0)), inset 0 0.5px 0 light-dark(rgb(0 0 0 / 0.32), rgb(255 255 255 / 0.2)), inset 0 -0.5px 0.5px light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.2)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.128), rgb(0 0 0 / 0));
   --color-knob: #ffffff;  /* the switch thumb, on and off */
   --color-knob-pressed: light-dark(#e6e6e6, #d1d1d1);  /* the thumb while the switch is pressed (ours; the track does not change) */
 

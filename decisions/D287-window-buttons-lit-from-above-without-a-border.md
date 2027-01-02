@@ -14,7 +14,7 @@ specs:
 
 # D287: Window buttons are lit from above, without a border
 
-The three buttons at a window's top left are lit from above and have no border. Close is the accent and the other two turn toward neighboring colors of it; the gray ones are see-through with a faint outline in light; all of them sink in the same way under a press.
+The three buttons at a window's top left are lit from above and have no border. Close is the accent and the other two turn toward neighboring colors of it; the gray ones are see-through with an outline in light; all of them sink in the same way under a press.
 
 **Status:** decided on 2027-01-02 by the owner, in a design round (task T2306). It refines [D62](D062-design-language-first-choices.md) and replaces the hairline edge that the buttons were given on 2026-12-18 (task T124).
 
@@ -38,7 +38,7 @@ The owner, 2026-12-28: "I want to rework the look of the traffic lights. The bor
 - **Colors.** Five sets: the steps as they were, closer ones, wider ones, quieter ones, and neighboring colors. Chosen: neighboring colors.
 - **Gray.** Solid, or see-through at three strengths. Chosen: see-through, the faintest.
 - **Top edge in light.** The one from dark mode, a soft one or a clear one. Chosen: clear on the colored buttons, soft on the gray.
-- **Gray in light.** A top edge alone, or an outline all the way round. Chosen: the outline, then at half the strength that had matched the colored buttons' edge.
+- **Gray in light.** A top edge alone, or an outline all the way round. Chosen: the outline. At the strength that matched the colored buttons' edge, then at half, then at four fifths of the first.
 
 ## Why
 
@@ -49,7 +49,7 @@ In the owner's words, in the order they were said.
 - Light mode: "the top highlights is very visible in dark mode (good!) but not at all in light mode."
 - Strength: "On the colors, clear is needed otherwise it's almost not visible. On the grey, soft might be better otherwise it stands out too much. A is better than B."
 - Outline: "It's like it doesn't have the sort of black outlines that the others have. When they're in a row like that, they need to look consistent. Not a problem in dark mode."
-- The outline's strength: "Can we try the black outline half as strong on the grey icons?"
+- The outline's strength: "Can we try the black outline half as strong on the grey icons?" and then "Too light. Maybe 80% of iteration 6?"
 - Press: "the pressed state for the peek button isn't consistent with the pressed state for the color buttons."
 
 ## Costs and accepted consequences
