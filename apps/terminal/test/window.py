@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
@@ -91,7 +92,13 @@ class Terminal:
 
     def settle(self):
         if self.app.p.poll() is None:
-            self.app.inspect.idle(5)
+            try:
+                self.app.inspect.idle(5)
+            except (OSError, ValueError):
+                # It is closing: what was pressed closed the window.
+                time.sleep(1)
+                if self.app.p.poll() is None:
+                    raise
         time.sleep(0.3)
 
     def send(self, **request):
@@ -213,10 +220,12 @@ def steps(t):
     asked = t.wait(lambda: t.has("terminal-paste"))
     t.key(W, LOGO)
     t.key(W, LOGO, SHIFT)
-    check("terminal-keys.paste-question", bool(asked) and t.open() and t.screens() == four and t.has("terminal-paste"),
-          [bool(asked), t.screens()])
+    # While the question is up, the shells behind it are not in the tree: they are counted after it.
+    still = t.open() and t.has("terminal-paste")
     t.key(ESCAPE)
     t.wait(lambda: not t.has("terminal-paste"))
+    t.settle()
+    check("terminal-keys.paste-question", bool(asked) and still and t.screens() == four, [bool(asked), still, t.screens()])
 
     t.app.action("terminal-hosts")
     opened = t.wait(lambda: t.has("terminal-hosts-menu"))
@@ -378,6 +387,7 @@ def main():
             run(t)
         except Exception as error:
             check(f"terminal-keys.{run.__name__.replace('_', '-')}.ran-to-its-end", False, f"{type(error).__name__}: {error}")
+            traceback.print_exc()
             if t:
                 print(open(t.app.err_path, errors="replace").read()[-2500:], flush=True)
         finally:
