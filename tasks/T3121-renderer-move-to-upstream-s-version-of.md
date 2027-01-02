@@ -5,7 +5,7 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T06:48Z
+updated: 2027-01-02T07:15Z
 parent: T385
 ---
 
@@ -71,3 +71,4 @@ The desktop stays on today's version until all of it is green and measured (D215
 - 2027-01-02T06:29Z Slider: at a press during a glide the fill takes about 60 ms to reach the knob on the new base (at once on the old). Cause being narrowed. macOS view-size times out in 3 of 3 runs; activating-press passes.
 - 2027-01-02T06:48Z Hosted reruns on the repaired head: pictures pass in full with dithering off; x86_64 ring and tree parts 301 passed, 0 failed (terminal-keys included); x86_64 long menus 453 passed, 0 failed.
   - macOS view-size: passes 3 of 3 on the old pin in the same job that fails 3 of 3 on the new, so it is the move's.
+- 2027-01-02T07:15Z The password part passes again.
