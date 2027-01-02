@@ -314,7 +314,8 @@ happens. A drag of a text alone is put into the field.
 - Copy only. Escape ends the drag; let go over nothing that takes it, nothing happens. A drop on the
   window the drag came from is not taken.
 - An app in a sandbox does not yet read a file it is given.
-- A program in a sandbox reads another program's drag at the drop, not before (T3147;
+- A program in a sandbox is given nothing of another program's drag before the person lets go over
+  its window, and is told of the drop after it has read what it asked for (T3147, T3212;
   `desktop/compositor/README.md`, "Dragging into a sandboxed app"). A Wayland program that accepts
   only after it has read what is dragged (GTK 3 on Wayland) is not served.
 
