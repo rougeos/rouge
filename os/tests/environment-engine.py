@@ -3928,8 +3928,11 @@ def ee62():
     if many:
         for n in range(1000):
             os.mkdir(f"{home}/many{n}")
+            os.chown(f"{home}/many{n}", first, group)
             for m in range(many // 1000):
-                os.close(os.open(f"{home}/many{n}/{m}", os.O_CREAT | os.O_WRONLY, 0o600))
+                fd = os.open(f"{home}/many{n}/{m}", os.O_CREAT | os.O_WRONLY, 0o600)
+                os.fchown(fd, first, group)
+                os.close(fd)
     began = time.monotonic()
     rc, out = env_cmd("remove", env)
     took = time.monotonic() - began
