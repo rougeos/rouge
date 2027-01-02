@@ -3,7 +3,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { fileSvg, type FileKind } from "./file-drawing.ts";
 import { folderSvg, type FolderKind } from "./folder-drawing.ts";
-import { trashSvg } from "./trash-drawing.ts";
+import { trashSvg, type TrashGlass } from "./trash-drawing.ts";
 
 //
 // Types.
@@ -62,14 +62,14 @@ export const foldersWithBar: Readonly<Record<"folder" | FolderKind, DrawnIcon>> 
   projects: folder("projects", true),
 };
 
-const trash = (isBefore: boolean, isFull: boolean): DrawnIcon => ({
-  svg: ({ isSmall }) => trashSvg({ isBefore, isFull, isSmall }),
+const trash = (glass: TrashGlass, isFull: boolean): DrawnIcon => ({
+  svg: ({ isSmall }) => trashSvg({ glass, isFull, isSmall }),
 });
 
-const trashOf = (isBefore: boolean) => ({ empty: trash(isBefore, false), full: trash(isBefore, true) });
+const trashOf = (glass: TrashGlass) => ({ empty: trash(glass, false), full: trash(glass, true) });
 
-/** The Trash in each state, for `TrashIcon`; `before` has its paper where it lay before. */
-export const trashIcons: Readonly<Record<"now" | "before", ReturnType<typeof trashOf>>> = { now: trashOf(false), before: trashOf(true) };
+/** The Trash in each state, for `TrashIcon`, as much as its wall lets through. */
+export const trashIcons: Readonly<Record<TrashGlass, ReturnType<typeof trashOf>>> = { solid: trashOf("solid"), slight: trashOf("slight"), more: trashOf("more") };
 
 //
 // Functions.
