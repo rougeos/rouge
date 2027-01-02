@@ -1,7 +1,7 @@
 // A pinned tab with the tabs across the top: its picture alone, before the tabs. The library's Tabs
 // has no such tab, so it is drawn here, raised as Tabs raises the selected one.
 import type { FC } from "react";
-import { Icon, Pressable, Tooltip } from "@rouge-kit/components";
+import { Icon, Pressable, Spinner, Tooltip } from "@rouge-kit/components";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -15,6 +15,7 @@ interface PinnedTabProps {
   readonly title: string;
   readonly icon: IconData;
   readonly isSelected: boolean;
+  readonly isLoading: boolean;
   readonly testID: string;
   readonly onPress: () => void;
 }
@@ -53,13 +54,13 @@ const Tab = tiwi(Pressable)`
 //
 
 export const PinnedTab: FC<PinnedTabProps> = props => {
-  const { title, icon, isSelected, testID, onPress } = props;
+  const { title, icon, isSelected, isLoading, testID, onPress } = props;
   const label = t`Pinned Tab, ${title}`;
 
   return (
     <Tooltip label={label}>
       <Tab role="tab" label={label} $current={isSelected} isSelected={isSelected} testID={testID} onPress={onPress}>
-        <Icon icon={icon} size={14} />
+        {isLoading ? <Spinner size={16} isImmediate isDecorative /> : <Icon icon={icon} size={14} />}
       </Tab>
     </Tooltip>
   );

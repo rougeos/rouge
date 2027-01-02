@@ -7,7 +7,7 @@ import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { holdersOf } from "./bookmarks.ts";
 import { PinnedCard } from "./pinnedCard.tsx";
-import type { Bookmark, Profile } from "./types.ts";
+import type { Bookmark, Profile, Tab } from "./types.ts";
 
 //
 // Props.
@@ -17,6 +17,7 @@ interface ProfilePaneProps {
   readonly profile: Profile;
   readonly expanded: readonly string[];
   readonly testID: string;
+  readonly isLoading: (tab: Tab | undefined) => boolean;
   readonly onOpenPinned: (item: string) => void;
   readonly onOpenBookmark: (item: string) => void;
   readonly onSelectTab: (tab: string) => void;
@@ -46,7 +47,7 @@ const Cards = tiwi(Row)`
 //
 
 export const ProfilePane: FC<ProfilePaneProps> = props => {
-  const { profile, expanded, testID, onOpenPinned, onOpenBookmark, onSelectTab, onCloseTab, onExpandedChange } = props;
+  const { profile, expanded, testID, isLoading, onOpenPinned, onOpenBookmark, onSelectTab, onCloseTab, onExpandedChange } = props;
   const holders = holdersOf(profile, true);
   const current = profile.tabs.find(tab => tab.id === profile.current)!;
   const owner = holders.find(item => item.id === current.owner);
@@ -60,7 +61,7 @@ export const ProfilePane: FC<ProfilePaneProps> = props => {
     const tab = tabOf(item.id);
     const page = tab?.history[tab.index] ?? item.page;
     return {
-      id: item.id, label: page.title, icon: page.icon, actions: tab ? ["close"] : [],
+      id: item.id, label: page.title, icon: page.icon, isLoading: isLoading(tab), actions: tab ? ["close"] : [],
       tooltip: page === item.page ? undefined : t`Bookmarked page: ${item.name}`,
     };
   });
@@ -76,6 +77,7 @@ export const ProfilePane: FC<ProfilePaneProps> = props => {
               name={item.name}
               icon={(tab?.history[tab.index] ?? item.page).icon}
               isSelected={owner === item}
+              isLoading={isLoading(tab)}
               testID={`${testID}-pinned-${item.id}`}
               onPress={() => onOpenPinned(item.id)}
             />
@@ -90,7 +92,7 @@ export const ProfilePane: FC<ProfilePaneProps> = props => {
             id: "tabs", title: t`Tabs`,
             items: profile.tabs.filter(tab => !holders.some(item => item.id === tab.owner)).map(tab => {
               const page = tab.history[tab.index];
-              return { id: tab.id, label: page?.title ?? t`New Tab`, icon: page?.icon ?? globe };
+              return { id: tab.id, label: page?.title ?? t`New Tab`, icon: page?.icon ?? globe, isLoading: isLoading(tab) };
             }),
           },
         ]}

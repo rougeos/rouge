@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState, type FC } from "react";
 import { Column, Icon, Popover, Pressable, Row } from "@rouge-kit/components";
 import { cornerDownLeft, search, type Icon as IconData } from "@rouge-kit/icons";
-import { t, Tr } from "@rouge-kit/intl";
+import { t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -29,6 +29,8 @@ interface CommandPaletteProps {
   readonly defaultQuery: string;
   /** Every row there can be; typing narrows them. */
   readonly actions: readonly Action[];
+  /** What the text itself does: open that address, or search for those words. */
+  readonly actionFor: (query: string) => Action;
   readonly onClose: () => void;
 }
 
@@ -106,26 +108,24 @@ const Detail = tiwi.text`
   truncate
 `;
 
-const Empty = tiwi.text`
-  px-3
-  py-3
-  text-sm
-  text-secondary
-`;
-
 //
 // Component.
 //
 
 export const CommandPalette: FC<CommandPaletteProps> = props => {
-  const { defaultQuery, actions, onClose } = props;
+  const { defaultQuery, actions, actionFor, onClose } = props;
   const [query, setQuery] = useState(defaultQuery);
   const [marked, setMarked] = useState<string>();
   const field = useRef<HostNode>(null);
   const chosen = useRef<HostNode>(null);
   // The address as it opened narrows nothing.
   const needle = query === defaultQuery ? "" : query.trim().toLocaleLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "");
-  const options = actions.filter(item => [item.title, item.detail, item.keywords].some(value => value?.toLocaleLowerCase().includes(needle)));
+  const matches = actions.filter(item => [item.title, item.detail, item.keywords].some(value => value?.toLocaleLowerCase().includes(needle)));
+  // What begins with the text is what was meant; anything else comes after the text itself.
+  const isMeant = (item: Action) => item.title.toLocaleLowerCase().startsWith(needle) || !!item.keywords?.toLocaleLowerCase().split(" ").includes(needle);
+  const options = needle
+    ? [...matches.filter(isMeant), actionFor(query), ...matches.filter(item => !isMeant(item))]
+    : matches;
   const index = Math.max(0, options.findIndex(item => item.id === marked));
   const activate = (item: Action) => {
     onClose();
@@ -174,7 +174,6 @@ export const CommandPalette: FC<CommandPaletteProps> = props => {
             }}
           />
         </Query>
-        {!options.length && <Empty><Tr>No Matches</Tr></Empty>}
         <Results role="list" aria-label={t`Results`}>
           {options.map((item, i) => (
             <Choice

@@ -95,6 +95,8 @@ export interface SidebarItem {
   readonly isOpenable?: boolean;
   /** Which of the sidebar's `actions` this row offers (all of them when not given). */
   readonly actions?: string[];
+  /** What the row opens is loading: a spinner stands in its icon's place. */
+  readonly isLoading?: boolean;
   /** The one of them that is at work: a spinner stands in its button, which takes no press. */
   readonly busyAction?: string;
 }
@@ -135,6 +137,8 @@ interface Rec {
   /** The row's `tooltip`; a row without one sends no field. */
   description: string | undefined;
   glyph: IconData | null;
+  /** A spinner stands in the icon's place (`isLoading`), and `glyph` is null. */
+  isLoading: boolean;
   badge: string;
   /** A badge that is a number: it never gives way. */
   hasCount: boolean;
@@ -810,7 +814,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
         key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name,
-        description: it?.tooltip === undefined ? undefined : String(it.tooltip), glyph: it?.icon ?? null,
+        description: it?.tooltip === undefined ? undefined : String(it.tooltip), glyph: it?.isLoading ? null : it?.icon ?? null, isLoading: !!it?.isLoading,
         badge, hasCount: hasBadge && !isWord, hasWord: isWord && !hasPair, hasPair, shortBadge,
         fit: hasPair ? "pair" : isWord ? "word" : "grow",
         block: f.top?.id ?? f.key, group: f.section, isMovable: !!f.top?.isMovable && !f.top.isDisabled,
@@ -1090,7 +1094,10 @@ export const Sidebar: FC<SidebarProps> = props => {
                       {when(r.isExpandable, <OverIcon role="none">{disclosure()}</OverIcon>)}
                     </IconCell>
                   ) : (
-                    <IconCell role="none" $dim={r.isShut}><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
+                    <IconCell role="none" $stack $dim={r.isShut}>
+                      <icon glyph={r.glyph} stroke={1.75} style={ICON} />
+                      {when(r.isLoading, <OverIcon role="none"><Spinner size={16} isImmediate isDecorative /></OverIcon>)}
+                    </IconCell>
                   )}
                   <Middle role="none" $fit={r.fit.is(...FITS)}>
                     {/* The chevron is with the name, so that a word that wraps leaves it in place. */}

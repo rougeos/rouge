@@ -32,6 +32,8 @@ const TryIt: FC = () => {
 
 const ONE_PROFILE = PROFILES.slice(0, 1);
 
+const LOADS = Object.fromEntries(PROFILES[0]!.tabs.filter((tab, at) => tab.id === PROFILES[0]!.current || at === 2).map(tab => [tab.id, 0.65]));
+
 const WINDOW = { group: "Prototypes/Cosmos", size: [1128, 748] as [number, number], padding: 24, background: "sunken" } as const;
 
 export const Try = entry("Cosmos: Try it", () => <TryIt />, WINDOW);
@@ -56,6 +58,17 @@ export const Bookmarks = entry(
   () => <Preview><Browser pages={PAGES} profiles={PROFILES} isOnLeft={false} previewFolder="trip" /></Preview>,
   // (Room at the side for the folder's own menu.)
   { ...WINDOW, size: [1328, 748] },
+);
+
+export const Loading = entry(
+  "Cosmos: Loading",
+  () => (
+    <Both>
+      <Browser pages={PAGES} profiles={PROFILES} isOnLeft={false} previewLoads={LOADS} />
+      <Browser pages={PAGES} profiles={PROFILES} isOnLeft previewLoads={LOADS} />
+    </Both>
+  ),
+  { ...WINDOW, size: [1128, 1472] },
 );
 
 // In a preview the palette is not modal: a still has no keyboard to give it.

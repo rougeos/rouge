@@ -1,6 +1,6 @@
 // A pinned tab with the tabs on the left: a small card at the top of the sidebar.
 import type { FC } from "react";
-import { Icon, Pressable } from "@rouge-kit/components";
+import { Icon, Pressable, Spinner } from "@rouge-kit/components";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -13,6 +13,7 @@ interface PinnedCardProps {
   readonly name: string;
   readonly icon: IconData;
   readonly isSelected: boolean;
+  readonly isLoading: boolean;
   readonly testID: string;
   readonly onPress: () => void;
 }
@@ -61,11 +62,11 @@ const Name = tiwi.text`
 //
 
 export const PinnedCard: FC<PinnedCardProps> = props => {
-  const { name, icon, isSelected, testID, onPress } = props;
+  const { name, icon, isSelected, isLoading, testID, onPress } = props;
 
   return (
     <Card label={t`Pinned Tab, ${name}`} $current={isSelected} isSelected={isSelected} testID={testID} onPress={onPress}>
-      <Icon icon={icon} size={18} />
+      {isLoading ? <Spinner size={16} isImmediate isDecorative /> : <Icon icon={icon} size={18} />}
       <Name>{name}</Name>
     </Card>
   );

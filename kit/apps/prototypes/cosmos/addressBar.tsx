@@ -3,11 +3,12 @@
 // to this profile's tab (T2240): the owner keys the bar by both.
 import { useState, type FC, type ReactNode, type Ref } from "react";
 import { Column, CommandIconButton, NavigationButtons, TextInput, Toolbar } from "@rouge-kit/components";
-import { globe, house, pin, pinOff, rotateCw } from "@rouge-kit/icons";
+import { bookmarkCheck, bookmarkPlus, globe, house, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Reload, SavedPageAgain, TogglePin } from "./commands.ts";
+import { Reload, SavedPageAgain, StopLoading, ToggleBookmark } from "./commands.ts";
+import { LoadingLight } from "./loadingLight.tsx";
 
 //
 // Props.
@@ -17,12 +18,14 @@ interface AddressBarProps {
   readonly address: string;
   /** The pinned tab has gone on from its saved page. */
   readonly isAway: boolean;
-  readonly isPinned: boolean;
+  readonly isBookmarked: boolean;
+  /** How far the page is, while it loads. */
+  readonly load: number | undefined;
   readonly fieldRef: Ref<HostNode>;
   /** At the end: the bookmarks. */
   readonly children: ReactNode;
-  /** Goes to what was typed; false where there is no such page. */
-  readonly onGo: (value: string) => boolean;
+  /** Opens what was typed, or searches for it. */
+  readonly onGo: (value: string) => void;
 }
 
 //
@@ -36,6 +39,7 @@ const Layout = tiwi(Column)`
 `;
 
 const Field = tiwi(Column)`
+  relative
   flex-1
 `;
 
@@ -44,19 +48,17 @@ const Field = tiwi(Column)`
 //
 
 export const AddressBar: FC<AddressBarProps> = props => {
-  const { address, isAway, isPinned, fieldRef, children, onGo } = props;
+  const { address, isAway, isBookmarked, load, fieldRef, children, onGo } = props;
   const [draft, setDraft] = useState<string>();
-  const [isUnknown, setIsUnknown] = useState(false);
-  const reset = () => {
-    setDraft(undefined);
-    setIsUnknown(false);
-  };
+  const reset = () => setDraft(undefined);
 
   return (
     <Layout role="none">
       <Toolbar label={t`Page`}>
         <NavigationButtons testID="cosmos-navigation" />
-        <CommandIconButton command={Reload} icon={rotateCw} testID="cosmos-reload" />
+        {load === undefined
+          ? <CommandIconButton command={Reload} icon={rotateCw} testID="cosmos-reload" />
+          : <CommandIconButton command={StopLoading} icon={x} testID="cosmos-stop" />}
         <Field
           role="none"
           onFocusWithin={hasFocus => {
@@ -65,6 +67,7 @@ export const AddressBar: FC<AddressBarProps> = props => {
             }
           }}
         >
+          {load !== undefined && <LoadingLight share={load} />}
           <TextInput
             ref={fieldRef}
             label={t`Address`}
@@ -73,25 +76,18 @@ export const AddressBar: FC<AddressBarProps> = props => {
             variant="light"
             spelling="off"
             value={draft ?? address}
-            error={isUnknown ? t`There is no sample page at this address.` : undefined}
             initialSelection={{ start: 0, end: address.length }}
             testID="cosmos-address"
-            onChange={value => {
-              setDraft(value);
-              setIsUnknown(false);
-            }}
+            onChange={setDraft}
             onSubmit={value => {
-              if (onGo(value)) {
-                reset();
-              } else {
-                setIsUnknown(true);
-              }
+              onGo(value);
+              reset();
             }}
             onCancel={reset}
           />
         </Field>
         {isAway && <CommandIconButton command={SavedPageAgain} icon={house} testID="cosmos-saved" />}
-        <CommandIconButton command={TogglePin} icon={isPinned ? pinOff : pin} testID="cosmos-pin" />
+        <CommandIconButton command={ToggleBookmark} icon={isBookmarked ? bookmarkCheck : bookmarkPlus} testID="cosmos-bookmark" />
         {children}
       </Toolbar>
     </Layout>

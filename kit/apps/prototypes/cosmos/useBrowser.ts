@@ -1,7 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { bookmarksOf, holdersOf, withoutBookmark } from "./bookmarks.ts";
 import type { Page, Profile, SavedPage, Tab } from "./types.ts";
+
+//
+// Constants.
+//
+
+/** How far a made-up page is, and when. */
+const LOADING = [[0, 0.15], [300, 0.4], [900, 0.65], [1700, 0.85], [2600, 1]] as const;
+const LOADED_AFTER_MS = 3100;
 
 //
 // Types.
@@ -21,9 +29,15 @@ export interface BrowserController {
   /** The saved page of the pinned tab or bookmark, when its tab has gone on to another. */
   readonly savedPage?: Page;
   readonly tabOf: (item: string) => Tab | undefined;
+  /** How far the tab's page is, 0 to 1, while it loads. */
+  readonly loadOf: (tab: Tab | undefined) => number | undefined;
+  readonly reload: () => void;
+  readonly stop: () => void;
   readonly selectProfile: (profile: string) => void;
   readonly stepProfile: (by: -1 | 1) => void;
   readonly selectTab: (tab: string) => void;
+  /** The next open tab as they are listed, and around at the end. */
+  readonly stepTab: (by: -1 | 1) => void;
   readonly openPinned: (item: string) => void;
   readonly openBookmark: (item: string) => void;
   readonly newTab: (page: Page | undefined) => void;
@@ -42,10 +56,15 @@ export interface BrowserController {
 
 // Pinned tabs always hold their tab. Bookmarks do so with the tabs on the left; across the top they
 // are ordinary bookmarks. A tab keeps its bookmark either way, so that switching back joins them.
-export const useBrowser = controller(function useBrowser(initial: readonly Profile[], areBookmarksPersistent: boolean): BrowserController {
+export const useBrowser = controller(function useBrowser(
+  initial: readonly Profile[], areBookmarksPersistent: boolean, initialLoads: Readonly<Record<string, number>>,
+): BrowserController {
   const [profiles, setProfiles] = useState(initial);
   const [selected, setSelected] = useState(initial[0].id);
   const [serial, setSerial] = useState(1);
+  const [loads, setLoads] = useState<Readonly<Record<string, number | undefined>>>(initialLoads);
+  const timers = useRef(new Map<string, NodeJS.Timeout[]>());
+  useEffect(() => () => timers.current.forEach(list => list.forEach(clearTimeout)), []);
   const profile = profiles.find(item => item.id === selected)!;
   const current = profile.tabs.find(tab => tab.id === profile.current)!;
   const page = current.history[current.index];
@@ -65,10 +84,25 @@ export const useBrowser = controller(function useBrowser(initial: readonly Profi
   const update = (patch: Partial<Tab>) => {
     change({ tabs: profile.tabs.map(tab => tab === current ? { ...current, ...patch } : tab) });
   };
+  const settle = (tab: string) => {
+    timers.current.get(tab)?.forEach(clearTimeout);
+    timers.current.delete(tab);
+    setLoads(all => ({ ...all, [tab]: undefined }));
+  };
+  const load = (tab: string) => {
+    settle(tab);
+    timers.current.set(tab, [
+      ...LOADING.map(([after, share]) => setTimeout(() => setLoads(all => ({ ...all, [tab]: share })), after)),
+      setTimeout(() => settle(tab), LOADED_AFTER_MS),
+    ]);
+  };
   const add = (history: readonly Page[], item: string | undefined) => {
     const id = `new-${serial}`;
     setSerial(serial + 1);
     change({ current: id, tabs: [...profile.tabs, { id, history, index: history.length - 1, owner: item }] });
+    if (history.length) {
+      load(id);
+    }
   };
   const openSaved = (saved: SavedPage) => {
     const live = tabOf(saved.id);
@@ -81,6 +115,9 @@ export const useBrowser = controller(function useBrowser(initial: readonly Profi
 
   return {
     profiles, profile, current, page, owner, openTabs, bookmark, savedPage, tabOf,
+    loadOf: tab => tab && loads[tab.id],
+    reload: () => load(current.id),
+    stop: () => settle(current.id),
     selectProfile: setSelected,
     stepProfile: by => {
       const next = profiles[profiles.indexOf(profile) + by];
@@ -89,6 +126,10 @@ export const useBrowser = controller(function useBrowser(initial: readonly Profi
       }
     },
     selectTab: id => change({ current: id }),
+    stepTab: by => {
+      const listed = [...holders.flatMap(item => tabOf(item.id) ?? []), ...openTabs];
+      change({ current: listed[(listed.indexOf(current) + by + listed.length) % listed.length].id });
+    },
     openPinned: id => openSaved(profile.pinned.find(item => item.id === id)!),
     openBookmark: id => openSaved(bookmarks.find(item => item.id === id)!),
     newTab: target => add(target ? [target] : [], undefined),
@@ -127,17 +168,20 @@ export const useBrowser = controller(function useBrowser(initial: readonly Profi
     visit: target => {
       if (target !== page) {
         update({ history: [...current.history.slice(0, current.index + 1), target], index: current.index + 1 });
+        load(current.id);
       }
     },
     step: by => {
       const index = current.index + by;
       if (current.history[index]) {
         update({ index });
+        load(current.id);
       }
     },
     returnToSaved: () => {
       if (savedPage) {
         update({ history: [...current.history.slice(0, current.index + 1), savedPage], index: current.index + 1 });
+        load(current.id);
       }
     },
     togglePin: () => {

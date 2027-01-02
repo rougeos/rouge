@@ -2,10 +2,10 @@
 // controls are as large as those of a window's bar.
 import { useState, type FC } from "react";
 import { Column, CommandIconButton, NavigationButtons, Row, Toolbar, WindowControl } from "@rouge-kit/components";
-import { house, rotateCw } from "@rouge-kit/icons";
+import { bookmarkCheck, bookmarkPlus, house, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { Reload, SavedPageAgain } from "./commands.ts";
+import { Reload, SavedPageAgain, StopLoading, ToggleBookmark } from "./commands.ts";
 import { UrlPill } from "./urlPill.tsx";
 
 //
@@ -17,6 +17,9 @@ interface SideTopProps {
   readonly address: string | undefined;
   /** The pinned tab or bookmark has gone on from its saved page. */
   readonly isAway: boolean;
+  readonly isBookmarked: boolean;
+  /** How far the page is, while it loads. */
+  readonly load: number | undefined;
   readonly isPaletteOpen: boolean;
   readonly onPressAddress: () => void;
 }
@@ -62,7 +65,7 @@ const Address = tiwi(Column)`
 //
 
 export const SideTop: FC<SideTopProps> = props => {
-  const { address, isAway, isPaletteOpen, onPressAddress } = props;
+  const { address, isAway, isBookmarked, load, isPaletteOpen, onPressAddress } = props;
   const [isOver, setIsOver] = useState(false);
 
   return (
@@ -76,15 +79,18 @@ export const SideTop: FC<SideTopProps> = props => {
         <Space role="none" />
         <Controls role="none">
           <Toolbar label={t`Page`}>
+            {isAway && <CommandIconButton command={SavedPageAgain} icon={house} testID="cosmos-saved" />}
             <NavigationButtons testID="cosmos-navigation" />
-            <CommandIconButton command={Reload} icon={rotateCw} testID="cosmos-reload" />
+            {load === undefined
+              ? <CommandIconButton command={Reload} icon={rotateCw} testID="cosmos-reload" />
+              : <CommandIconButton command={StopLoading} icon={x} testID="cosmos-stop" />}
           </Toolbar>
         </Controls>
       </Bar>
       <Address role="none">
         <Toolbar label={t`Address`}>
-          <UrlPill address={address} isOpen={isPaletteOpen} onPress={onPressAddress} />
-          {isAway && <CommandIconButton command={SavedPageAgain} icon={house} testID="cosmos-saved" />}
+          <UrlPill address={address} load={load} isOpen={isPaletteOpen} onPress={onPressAddress} />
+          <CommandIconButton command={ToggleBookmark} icon={isBookmarked ? bookmarkCheck : bookmarkPlus} testID="cosmos-bookmark" />
         </Toolbar>
       </Address>
     </Layout>

@@ -4,6 +4,7 @@ import { Icon, Pressable } from "@rouge-kit/components";
 import { globe, search } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
+import { LoadingLight } from "./loadingLight.tsx";
 
 //
 // Props.
@@ -11,6 +12,8 @@ import { tiwi } from "@rouge-kit/style";
 
 interface UrlPillProps {
   readonly address: string | undefined;
+  /** How far the page is, while it loads. */
+  readonly load: number | undefined;
   readonly isOpen: boolean;
   readonly onPress: () => void;
 }
@@ -20,6 +23,7 @@ interface UrlPillProps {
 //
 
 const Pill = tiwi(Pressable)`
+  relative
   flex
   flex-row
   flex-1
@@ -55,11 +59,12 @@ const Site = tiwi.text`
 //
 
 export const UrlPill: FC<UrlPillProps> = props => {
-  const { address, isOpen, onPress } = props;
+  const { address, load, isOpen, onPress } = props;
   const site = address?.split("/")[0];
 
   return (
     <Pill label={site ? t`Address, ${site}` : t`Search or Enter Address`} isOpen={isOpen} popup="dialog" testID="cosmos-pill" onPress={onPress}>
+      {load !== undefined && <LoadingLight share={load} />}
       <Icon icon={site ? globe : search} size={14} />
       <Site $empty={!site}>{site ?? t`Search or Enter Address`}</Site>
     </Pill>

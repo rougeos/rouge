@@ -33,6 +33,11 @@ const Name = tiwi.text`
   text-[26px]
 `;
 
+const Note = tiwi.text`
+  text-sm
+  text-secondary
+`;
+
 const Links = tiwi(Row)`
   gap-2
 `;
@@ -44,6 +49,14 @@ const Links = tiwi(Row)`
 export const PageView: FC<PageViewProps> = props => {
   const { pages, page, onVisit } = props;
 
+  if (page?.kind) {
+    return (
+      <Start role="main">
+        <Name>{page.title}</Name>
+        <Note>{page.kind === "search" ? <Tr>Google’s results are shown here.</Tr> : <Tr>The page at this address is shown here.</Tr>}</Note>
+      </Start>
+    );
+  }
   if (page) {
     return <Journal pages={pages} page={page} onVisit={onVisit} />;
   }

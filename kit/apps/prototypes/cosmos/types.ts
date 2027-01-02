@@ -5,6 +5,8 @@ import type { Icon } from "@rouge-kit/icons";
 //
 
 export interface Page {
+  /** Not one of the sample's own: what was typed, opened or searched for. */
+  readonly kind?: "site" | "search";
   readonly title: string;
   readonly section: string;
   readonly address: string;

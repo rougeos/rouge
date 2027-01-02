@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState, type FC } from "react";
 import { Back, Forward, useCommandHandler } from "@rouge-kit/commands";
 import {
-  Button, Column, CommandIconButton, Menu, Row, SegmentedControl, Tabs, Toolbar, WindowContent, WindowFrame,
+  Button, Column, CommandIconButton, Menu, Row, SegmentedControl, Spinner, Tabs, Toolbar, WindowContent, WindowFrame,
 } from "@rouge-kit/components";
 import { bookmark, globe, house, pin, pinOff, plus, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
@@ -14,8 +14,8 @@ import { bookmarksOf } from "./bookmarks.ts";
 import { BookmarksMenu } from "./bookmarksMenu.tsx";
 import { CommandPalette, type Action } from "./commandPalette.tsx";
 import {
-  CloseTab, NewTab, NextProfile, OpenLocation, PreviousProfile, Reload, ReopenTab, SavedPageAgain, ToggleBookmark,
-  TogglePin,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CloseTab, NewTab, NextTab, OpenLocation, PreviousTab, Reload, ReopenTab,
+  SavedPageAgain, StopLoading, ToggleBookmark, TogglePin,
 } from "./commands.ts";
 import { PageView } from "./pageView.tsx";
 import { PinnedTab } from "./pinnedTab.tsx";
@@ -23,7 +23,8 @@ import { ProfilePager } from "./profilePager.tsx";
 import { ProfilePane } from "./profilePane.tsx";
 import { SideTop } from "./sideTop.tsx";
 import { SideWindow } from "./sideWindow.tsx";
-import type { Page, Profile } from "./types.ts";
+import { typedPage } from "./typedPage.ts";
+import type { Page, Profile, Tab } from "./types.ts";
 import { useBrowser } from "./useBrowser.ts";
 
 //
@@ -44,6 +45,7 @@ interface BrowserWindowProps {
   readonly isOnLeft: boolean;
   readonly isPaletteInitiallyOpen?: boolean;
   readonly previewFolder?: string;
+  readonly previewLoads?: Readonly<Record<string, number>>;
 }
 
 //
@@ -93,10 +95,11 @@ const PaletteSpot = tiwi.view`
 //
 
 export const BrowserWindow: FC<BrowserWindowProps> = props => {
-  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder } = props;
-  const browser = useBrowser(profiles, isOnLeft);
+  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder, previewLoads = {} } = props;
+  const browser = useBrowser(profiles, isOnLeft, previewLoads);
   const {
-    profile, current, page, owner, openTabs, bookmark: saved, savedPage, tabOf, selectProfile, stepProfile, selectTab,
+    profile, current, page, owner, openTabs, bookmark: saved, savedPage, tabOf, loadOf, reload, stop, selectProfile,
+    stepProfile, selectTab, stepTab,
     openPinned, openBookmark, newTab, closeTab, reopenTab, visit, step, returnToSaved, togglePin, toggleBookmark,
   } = browser;
   const [expanded, setExpanded] = useState<Readonly<Record<string, readonly string[]>>>({});
@@ -112,6 +115,8 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
   const isPaletteOpen = isOnLeft && palette?.at === here;
   const pinned = profile.pinned.find(item => item === owner);
   const index = browser.profiles.indexOf(profile);
+  const load = loadOf(current);
+  const isLoading = (tab: Tab | undefined) => loadOf(tab) !== undefined;
   const focusAddress = () => {
     if (address.current) {
       native.focus(address.current);
@@ -134,17 +139,16 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
     }
   };
   const go = (value: string) => {
-    const query = value.trim().toLocaleLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "");
-    const target = pages.find(item => item.address === query || item.title.toLocaleLowerCase() === query);
-    if (target) {
-      visit(target);
+    if (value.trim()) {
+      const target = typedPage(value);
+      visit(pages.find(item => item.address === target.address) ?? target);
     }
-    return !!target;
   };
 
   useCommandHandler(Back, () => step(-1), { isEnabled: current.index > 0 });
   useCommandHandler(Forward, () => step(1), { isEnabled: current.index + 1 < current.history.length });
-  useCommandHandler(Reload, () => {}, { isEnabled: !!page });
+  useCommandHandler(Reload, reload, { isEnabled: !!page });
+  useCommandHandler(StopLoading, stop, { isEnabled: load !== undefined });
   useCommandHandler(OpenLocation, () => {
     if (isOnLeft) {
       setPalette({ at: here, isForNewTab: false });
@@ -158,8 +162,15 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
   useCommandHandler(NewTab, startTab);
   useCommandHandler(CloseTab, () => closeTab(current.id));
   useCommandHandler(ReopenTab, reopenTab, { isEnabled: profile.closed.length > 0 });
-  useCommandHandler(PreviousProfile, () => stepProfile(-1), { isEnabled: index > 0 });
-  useCommandHandler(NextProfile, () => stepProfile(1), { isEnabled: index + 1 < browser.profiles.length });
+  useCommandHandler(PreviousTab, () => stepTab(-1));
+  useCommandHandler(NextTab, () => stepTab(1));
+  // Along the tabs to the next tab, across them to the next profile.
+  const stepAcross = isOnLeft ? stepProfile : stepTab;
+  const stepDown = isOnLeft ? stepTab : stepProfile;
+  useCommandHandler(ArrowLeft, () => stepAcross(-1));
+  useCommandHandler(ArrowRight, () => stepAcross(1));
+  useCommandHandler(ArrowUp, () => stepDown(-1));
+  useCommandHandler(ArrowDown, () => stepDown(1));
 
   const view = <PageView pages={pages} page={page} onVisit={visit} />;
 
@@ -221,6 +232,15 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
       })),
     ];
 
+    const actionFor = (query: string): Action => {
+      const typed = typedPage(query);
+      const target = pages.find(item => item.address === typed.address) ?? typed;
+      return {
+        id: "typed", icon: typed.icon, title: target.title,
+        detail: typed.kind === "search" ? t.string`Search with Google` : t.string`Open Address`, run: () => open(target),
+      };
+    };
+
     return (
       <SideWindow
         title={t`Cosmos`}
@@ -232,6 +252,8 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
             <SideTop
               address={page?.address}
               isAway={!!savedPage}
+              isBookmarked={!!saved}
+              load={load}
               isPaletteOpen={isPaletteOpen}
               onPressAddress={() => setPalette({ at: here, isForNewTab: false })}
             />
@@ -245,6 +267,7 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
                   profile={item}
                   expanded={expanded[item.id] ?? item.expanded}
                   testID={`cosmos-${item.id}`}
+                  isLoading={isLoading}
                   onOpenPinned={openPinned}
                   onOpenBookmark={openBookmark}
                   onSelectTab={selectTab}
@@ -280,6 +303,7 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
             key={`${here}/${isForNewTab}`}
             defaultQuery={isForNewTab ? "" : page?.address ?? ""}
             actions={actions}
+            actionFor={actionFor}
             onClose={() => setPalette(undefined)}
           />
         )}
@@ -289,7 +313,11 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
 
   const tabs = openTabs.map(tab => {
     const target = tab.history[tab.index];
-    return { id: tab.id, title: target?.title ?? t.string`New Tab`, icon: target?.icon ?? globe };
+    return {
+      id: tab.id, title: target?.title ?? t.string`New Tab`, icon: target?.icon ?? globe,
+      leading: isLoading(tab) ? <Spinner size={16} isImmediate isDecorative /> : undefined,
+      description: isLoading(tab) ? t`Loading` : undefined,
+    };
   });
 
   return (
@@ -320,6 +348,7 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
                   title={target.title}
                   icon={target.icon}
                   isSelected={pinned === item}
+                  isLoading={isLoading(tab)}
                   testID={`cosmos-pinned-${item.id}`}
                   onPress={() => openPinned(item.id)}
                 />
@@ -343,17 +372,15 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
           key={here}
           address={page?.address ?? ""}
           isAway={!!savedPage}
-          isPinned={!!pinned}
+          isBookmarked={!!saved}
+          load={load}
           fieldRef={address}
           onGo={go}
         >
           <BookmarksMenu
             bookmarks={profile.bookmarks}
-            isBookmarked={!!saved}
-            hasPage={!!page}
             previewFolder={previewFolder}
             onOpen={openBookmark}
-            onToggle={toggleBookmark}
           />
         </AddressBar>
         <WindowContent isAlone>{view}</WindowContent>
