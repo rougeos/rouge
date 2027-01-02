@@ -502,22 +502,27 @@ def close(got, want):
     return set(got) == set(want) and all(abs(got[k] - want[k]) < 1e-6 for k in want)
 
 
+# The window's edge before the first panel, where no sidebar stands (T3163): a window this much wider
+# than the room named gives the panes that room.
+EDGE = 8
+
+
 def shares_checks():
     folder = tempfile.mkdtemp(prefix="kit-split-")
-    with window("three") as a:
+    with window("three", 1000 + EDGE) as a:
         wrong = []
         for w, want in ((1000, [500, 300, 200]), (1200, [600, 360, 240]), (1400, [700, 420, 280]), (900, [450, 270, 180 + 20]),
                         (800, [375, 225, 200]), (560, [160, 200, 200]), (1000, [500, 300, 200])):
             # At 900 the last one would be 180, under its least: the two with shares divide the other 700.
             want = [437.5, 262.5, 200] if w == 900 else want
-            resize(a, w)
+            resize(a, w + EDGE)
             if not near(widths(a), want, 1):
                 wrong.append({"window": w, "want": want, "drawn": widths(a)})
         check("split.shares.ratios-in-every-width", not wrong and told(a) == [], wrong or told(a))
         rects = [r for _, r in frames(a, lambda: drag(a, "places", 60))]
         said = told(a)
         check("split.shares.two-of-three", near(widths(a), [560, 240, 200], 0.1) and len(said) == 1 and close(sizes_told(said[0]), {"places": 0.56, "main": 0.24})
-              and len(places_of([r[0][2] for r in rects])) > 3 and not apart(rects) and all(abs(r[2][0] - 800) < 0.6 and abs(r[2][2] - 200) < 0.6 for r in rects),
+              and len(places_of([r[0][2] for r in rects])) > 3 and not apart(rects) and all(abs(r[2][0] - EDGE - 800) < 0.6 and abs(r[2][2] - 200) < 0.6 for r in rects),
               {"widths": widths(a), "told": said, "apart": apart(rects)[:3], "third": places_of([r[2][2] for r in rects])})
         drag(a, "places", 200)
         check("split.shares.stops-at-the-neighbor-s-least", near(widths(a), [600, 200, 200], 0.1), widths(a))
@@ -541,7 +546,7 @@ def shares_checks():
         now = node(a, "s-divider-places").get("value")
         check("split.shares.keys", near(widths(a), [481, 259, 260], 0.1) and len(said) == 1 and close(said[0], {"places": 0.481, "main": 0.259}) and was != now,
               [widths(a), said, was, now])
-        resize(a, 1200)
+        resize(a, 1200 + EDGE)
         check("split.shares.the-new-ratio", near(widths(a), [577.2, 310.8, 312], 1), widths(a))
         resize(a, 1037)
         drag(a, "places", -37)
@@ -553,7 +558,7 @@ def shares_checks():
 
 
 def even_checks():
-    with window("three") as a:
+    with window("three", 1000 + EDGE) as a:
         first = [r for _, r in frames(a, lambda: drag(a, "places", 0), wait=0.1)]
         check("split.even.one-press-moves-nothing", first and all(near(r[i], first[0][i], 0.01) for r in first for i in range(3)) and told(a) == [],
               [first[:1], first[-1:], told(a)])
