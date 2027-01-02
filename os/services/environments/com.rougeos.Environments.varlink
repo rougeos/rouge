@@ -8,7 +8,7 @@
 # Watch, and nothing else: every other call is Refused "not_allowed" to it.
 #
 # Spec 43 section 5 has calls that are not built; "more" is answered once but by
-# Watch, and ended is empty.
+# Watch, and ended has only what a Rebuild ended.
 interface com.rougeos.Environments
 
 type State (stopped, running)
@@ -17,7 +17,7 @@ type State (stopped, running)
 # environment's first; left out where it has none.
 type Session (id: string, environment: string, name: string, folder: ?string, windows: int)
 
-type Cause (network_restarted, stopped_by_person, engine_failed)
+type Cause (network_restarted, stopped_by_person, engine_failed, rebuilt)
 type Ended (id: string, name: string, cause: Cause)
 
 # The environment's image. Its download starts when the environment is made, by
@@ -61,11 +61,23 @@ type SetupState (waiting, fetching, ready, failed)
 type SetupReason (metered, no_network, disk_full, not_found, broken, failed)
 type Setup (state: SetupState, reason: ?SetupReason, received: ?int, total: ?int)
 
+# A Rebuild: fetching (the newest build is downloaded), making (the new
+# container is made beside the old one), exchanging (a few seconds), or failed.
+# phase failed stays until the next Rebuild, Stop or sign-out. reason,
+# received and total: as in Setup; with fetching, reason no_network while the
+# network is awaited.
+type RebuildState (phase: (fetching, making, exchanging, failed), reason: ?SetupReason, received: ?int, total: ?int)
+
 # color is one of: red, orange, yellow, green, teal, blue, purple, pink. The
 # shades are the reader's own. A new environment gets a random one that no other
 # has, while one is left; SetColor changes it. One made before there were colors
 # has one worked out from its id, the same at every read.
 # folders: empty for an environment with no folder of the person's.
+# can_rebuild: false while its home is still in its container, or a newer build
+# of its image cannot be had. Left out by an older service: offer nothing.
+# rebuild: left out when none goes on and none failed.
+# ended: the sessions that the last Rebuild ended, until the next Rebuild, Stop
+# or sign-out.
 # restart_needed: as SetFolders answers it for the folders set now. What runs
 # in it has other folders, until it is stopped or nothing of the person's runs
 # in it any more. Worked out at each List. A client that stays connected counts;
@@ -81,7 +93,9 @@ type Environment (
   sessions: []Session,
   ended: []Ended,
   image: string,
-  setup: Setup
+  setup: Setup,
+  can_rebuild: ?bool,
+  rebuild: ?RebuildState
 )
 
 # Starts nothing, as Sessions. While one is "fetching", ask again (once a second
@@ -141,11 +155,25 @@ method SetColor(environment: string, color: string) -> ()
 # anew by itself at its next use, a download going on or not. Links to the
 # environment follow.
 method SetFolders(environment: string, folders: []string) -> (restart_needed: bool)
+# Takes the newest build of the environment's image and makes the main
+# container anew. The home, Homebrew, folders, links and name stay; all else
+# that was installed or changed in it goes. Returns at once: follow List.
+# Development mode has to be on. Nothing happens while one goes on. Sessions and
+# apps' commands run in the old one until the exchange, which ends them; new
+# ones wait from making on. SetFolders is Refused "rebuilding" meanwhile; Stop
+# and Remove cancel the download, and after it wait for the end. A failure
+# leaves the environment as it was (the newer image may stay downloaded), but
+# one in the exchange ends the sessions. Refused: not_in_dev_mode, no_environment, cannot_rebuild, failed.
+method Rebuild(environment: string) -> ()
+# Cancels in fetching; nothing to cancel is no error. Refused: no_environment,
+# too_late (the download is over).
+method CancelRebuild(environment: string) -> ()
 # Ends what runs in it, sessions and apps' commands with it, after asking them
 # to end (up to 10 s), and a download. Records, folders and images stay.
 method Stop(environment: string) -> ()
-# Stops it, deletes its store and record, and removes the links to it. The
-# folders stay. It does not come back by itself.
+# Stops it, deletes its record, store, home and Homebrew, and removes the links
+# to it. The person's folders stay. It does not come back by itself. Before the
+# answer the folder of all this is renamed; its files are deleted after it.
 method Remove(environment: string) -> ()
 # Downloads the image where it is not there, and returns at once: follow List.
 # Also the retry of a failed one. Nothing happens when it is fetching or ready.
@@ -252,7 +280,8 @@ method Attach(environment: string, session: string, rows: int, columns: int, siz
 # (32 sessions in one environment, 8 windows on one session, or 16 watches), not_started (the service's log and
 # `rouge-env list` say why), restart_needed
 # (the environment has to be stopped once before it can hold sessions), folder (field: the path that
-# is no folder of an environment), preparing (the image is being downloaded; see NewSession).
+# is no folder of an environment), preparing (the image is being downloaded; see NewSession),
+# cannot_rebuild, rebuilding (SetFolders during a Rebuild), too_late (CancelRebuild).
 # Certainly not done.
 error Refused (reason: string, field: ?string)
 # It is not known whether it was done. Read again.

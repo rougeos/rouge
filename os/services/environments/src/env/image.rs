@@ -636,6 +636,51 @@ pub enum Fetch {
     Going,
 }
 
+/// Whether a newer build of the image of this name could be had: it names a
+/// registry, and not this computer.
+pub fn has_registry(name: &str) -> bool {
+    is_image(name) && !name.starts_with("localhost/")
+}
+
+/// One pull of the newest build of the record's image, through its running
+/// engine, for a rebuild. `tell` hears the bytes so far and of all, and whether
+/// the network is awaited, once a second at least, and says whether to go on.
+pub fn newest(person: &Person, record: &Record, mut tell: impl FnMut(Option<u64>, Option<u64>, bool) -> bool) -> Res<()> {
+    const LOOK: Duration = Duration::from_secs(1);
+    may_ask(person)?;
+    let layers = std::cell::RefCell::new((Layers::default(), Instant::now(), Instant::now()));
+    let tell = std::cell::RefCell::new(&mut tell);
+    let say = |is_quiet| {
+        let (received, total) = layers.borrow().0.sum();
+        (tell.borrow_mut())(received, total, is_quiet)
+    };
+    pull(
+        &person.socket_of(&record.id),
+        &record.image,
+        LOOK,
+        |now, news| {
+            if news != News::Nothing {
+                let mut layers = layers.borrow_mut();
+                (layers.0, layers.1) = (now.clone(), Instant::now());
+                if news == News::Bytes {
+                    layers.2 = Instant::now();
+                }
+            }
+            say(false)
+        },
+        || {
+            let (is_awaiting, silent, since_byte) = {
+                let layers = layers.borrow();
+                (layers.0.is_awaiting(written(person, &record.id)), layers.1.elapsed(), layers.2.elapsed())
+            };
+            if !say(is_awaiting && silent >= QUIET) {
+                return Err("stopped".into());
+            }
+            Ok(unanswered(is_awaiting, silent, since_byte)?.min(LOOK))
+        },
+    )
+}
+
 /// The one place that decides whether the image of `id` has to be downloaded
 /// and starts it, in a thread of this process, for `Fetch` and `NewSession`
 /// alike. `_lock`: the environment's, held. A running engine's word counts
@@ -685,7 +730,7 @@ fn is_wanted(person: &Person, id: &str, token: &str) -> bool {
 }
 
 /// Text of the engine's, fit for the log: its end, and no control characters.
-fn short(said: &str) -> String {
+pub fn short(said: &str) -> String {
     let plain: Vec<char> = said.chars().filter(|c| !c.is_control()).collect();
     plain[plain.len().saturating_sub(300)..].iter().collect()
 }
@@ -864,7 +909,7 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
 }
 
 /// What the person can do something about, from the engine's words.
-fn reason(said: &str) -> &'static str {
+pub fn reason(said: &str) -> &'static str {
     let said = said.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| said.contains(w));
     if has(&["no space left on device", "disk quota exceeded"]) {
@@ -1182,7 +1227,7 @@ mod tests {
     fn someone() -> (PathBuf, Person, Record) {
         let top = std::env::temp_dir().join(format!("rouge-env-fetch-{}", new_id().unwrap()));
         let person = Person { uid: 0, home: top.join("home"), runtime: top.join("run") };
-        let record = Record { id: new_id().unwrap(), name: "n".into(), image: "a.io/b".into(), folders: Vec::new(), color: String::new() };
+        let record = Record { id: new_id().unwrap(), name: "n".into(), image: "a.io/b".into(), folders: Vec::new(), home: crate::record::root_home(), color: String::new() };
         std::fs::create_dir_all(person.folder_of(&record.id)).unwrap();
         std::fs::create_dir_all(person.run_of(&record.id).parent().unwrap()).unwrap();
         (top, person, record)
