@@ -37,7 +37,6 @@ export const CloseQuickLook = command("file.closeQuickLook", { title: t`Close Qu
 export const PreviousPage = command("go.previousPage", { title: t`Previous Page` });
 export const NextPage = command("go.nextPage", { title: t`Next Page` });
 
-
 // Commands that many apps have and not every app: an app that has one declares it from here, and
 // takes its key, one entry at a time, from SHARED_SHORTCUTS. They are in neither STANDARD_COMMANDS
 // nor STANDARD_SHORTCUTS, so an app that spreads those gets none of their keys.
