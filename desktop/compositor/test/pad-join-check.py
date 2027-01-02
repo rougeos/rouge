@@ -174,6 +174,8 @@ class Desk:
         p = hc.Probe(self.target, dict(self.cenv, PROBE_MAPS=maps) if maps else self.cenv)
         self.probes.append(p)
         p("toplevel 900 700 3355aa")
+        p("pinch")  # (The window asks for pinches, and for holds, from here.)
+        p("hold")
         time.sleep(0.5)
         self.mouse.send((idc.EV_REL, idc.REL_X, 1))
         return p
@@ -241,10 +243,19 @@ def traces(desk, tool, probe):
             desk.switch(ours, [pad])
             desk.over()
             before = desk.ask(cmd="desktops")["rows"][0]["in_sight"]
-            lines = desk.seen(probe, lambda: pad.play(frames), 1.0)
-            got[ours] = summed(lines)
-            got[ours]["desktop"] = desk.ask(cmd="desktops")["rows"][0]["in_sight"] != before
-            got[ours]["rows"] = rows()
+            mid = []
+
+            def play():
+                # (Cut at the first long wait, where a swipe's desktop is looked at.)
+                cut = next((i for i in range(1, len(frames)) if frames[i]["t"] - frames[i - 1]["t"] > 1_000_000), len(frames))
+                pad.play(frames[:cut])
+                time.sleep(1.0)
+                mid.append((rows(), desk.ask(cmd="desktops")["rows"][0]["in_sight"] != before))
+                if frames[cut:]:
+                    pad.play(frames[cut:])
+
+            got[ours] = summed(desk.seen(probe, play, 1.0))
+            got[ours]["desktops"] = (mid[0], rows(), desk.ask(cmd="desktops")["rows"][0]["in_sight"] != before)
         a, b = got[False], got[True]
         print(f"   {name}: library {json.dumps(a)[:600]}")
         print(f"   {name}: ours    {json.dumps(b)[:600]}")
@@ -261,7 +272,9 @@ def traces(desk, tool, probe):
         check((a["stops"] > 0) == (b["stops"] > 0), f"{name}: a scroll is stopped in both: {a['stops']} and {b['stops']}")
         check(aside(a["move"], b["move"], 8), f"{name}: the pointer goes the same way: {a['move']} and {b['move']}")
         check(a["pinches"] == b["pinches"], f"{name}: the same pinches begin and end: {a['pinches']} and {b['pinches']}")
-        check((a["rows"], a["desktop"]) == (b["rows"], b["desktop"]), f"{name}: the desktops as after the library's: {(a['rows'], a['desktop'])} and {(b['rows'], b['desktop'])}")
+        check(a["desktops"] == b["desktops"], f"{name}: the desktops as with the library's: {a['desktops']} and {b['desktops']}")
+        if name == "swipes":
+            check(b["desktops"] == ((2, True), 1, False), f"a swipe goes to a new desktop and another back: {b['desktops']}")
         if name == "taps":
             check([c for c, s in b["buttons"] if s == "press"] == [LEFT, RIGHT, MIDDLE], f"taps with one, two, three fingers: {b['buttons']}")
         if name == "pinches":
@@ -294,7 +307,10 @@ def settings(desk, probe):
         desk.switch(ours, [pad])
         who = "ours" if ours else "the library's"
         desk.over()
-        check(len(summed(desk.seen(probe, tap))["buttons"]) == 2, f"{who}: a tap clicks")
+        tap()  # (A new pad's first touch is the input library's to get used to.)
+        time.sleep(0.8)
+        got = summed(desk.seen(probe, tap))["buttons"]
+        check(len(got) == 2, f"{who}: a tap clicks: {got}")
         desk.ask(cmd="set_touchpad", tap_to_click=False)
         time.sleep(0.2)
         got = summed(desk.seen(probe, tap))["buttons"]
@@ -327,8 +343,8 @@ def glides(desk, tool):
     time.sleep(1)
 
     def flick(more=False):
-        pad.down((45, 55), (60, 55))
-        pad.move(0, -35, 140)
+        pad.down((45, 45), (60, 45))
+        pad.move(0, -32, 130)
         if more:
             pad.fingers.append((75, 30))
             pad.touches += 1
@@ -350,7 +366,8 @@ def glides(desk, tool):
         time.sleep(1.5)
         at = []
         lines = desk.seen(probe, lambda: at.append(flick()), 0.5)
-        check(len(after(lines, at[0])) > 5, f"{who}: a flick glides on after the lift: {len(after(lines, at[0]))} scrolls")
+        seen = [l for l in lines if l["k"] == "scroll"]
+        check(len(after(lines, at[0])) > 5, f"{who}: a flick glides on after the lift: {len(after(lines, at[0]))} scrolls of {len(seen)}, {sum(l.get('dy', 0) for l in seen)} points, toolkit {desk.ask(cmd='windows')['windows'] and [w.get('toolkit') for w in desk.ask(cmd='windows')['windows']]}")
 
         def stopped():
             flick()
