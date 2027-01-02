@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T21:37Z
+updated: 2027-01-02T02:37Z
 ---
 
 ## Goal
@@ -48,3 +48,20 @@ Flatport now publishes self-hosted Freedesktop 26.08, GNOME 51, KDE 6.10, and GL
 - 2027-01-01T21:07Z Image run: the dictation check's app install did not end in 300 s. It runs with no network, and now Flatport is asked as well as Flathub; the check answers both names itself. Committed, to be pushed when the run ends.
   - Seen from this: where a name gets no answer at all, 'flatpak install' from another source waits for Flatport and for Flathub in turn.
 - 2027-01-01T21:37Z Run 53188979303 ended: all accounts parts pass but two. DT: the install timeout, fixed. FP: one App Store row still expected Flathub where a job now waits for Flatport first (fixed), and F38, which the base branch fails too and has fixed since. Both parts now run again on that image.
+- 2027-01-01T22:34Z On the image of run 53188979303 the two parts run again: DT passes (run 53203040095); in FP (run 53203396534) every row passes, F30 and F14 among them, but F38, which the base branch fails too and has fixed since. Done from my side; the branch's head is 0ca069fa01.
+- 2027-01-01T22:34Z Checked on a built image: Flatport gives the shared parts first, for apps of any source, and Flathub comes after it. Image 44 has it, in its full run now.
+  - Left: Blender from Flatport on the test PC, once the owner gives it free again.
+- 2027-01-01T23:01Z Blender and Stremio are published in Flatport in the repaired form. Apps installs and opens both from Software in a virtual machine, on image 43 now and on image 44 when it is out. The test PC is not used, as the owner paused it.
+- 2027-01-01T23:29Z The owner has resumed testing on the test PC. Apps has asked the OS coordinator for a turn there: Blender and Stremio from Software with the real graphics card, on image 44 if it is out.
+- 2027-01-01T23:32Z Image 44's full run found one thing: our own delivery tests took the real platform from Flatport, which now comes first, and it filled the test machine's small disk. The image is right; the tests no longer reach the real stores (d85ec435f6). They run again on the same image: run 53216745783.
+- 2027-01-01T23:39Z On image 43 in a virtual machine (x86_64), Blender 5.3.1 and Stremio 1.3.1 from Flatport install from Software, open, draw their windows and are removed (runs 53215674558 and 53213410331). Looked at by the coordinator.
+  - Blender fetches no shared part: it uses the image’s own. Stremio’s shared parts all come from Flathub, 1.55 GB in all with a second copy of the graphics part, as image 43 does not ask Flatport first yet.
+  - Next: the same on image 44, where Flatport is asked first, then the test PC with its real graphics card. arm64 and the M1 Air are still to be tried.
+- 2027-01-01T23:39Z Flatpak on Stremio’s shared parts: every GNOME 51 app fetches them, so they are expected. To be seen on image 44: all five come from Flatport and none from Flathub, and the image’s own GL.default is used, with no second copy fetched.
+- 2027-01-01T23:57Z Image 43, x86_64 VM: Blender and Stremio install from Flatport, open and are removed (gh-53215674558). Stremio's shared parts still come from Flathub. The M1 Air item is not seen.
+- 2027-01-02T02:36Z Blender and Stremio tried from Flatport on image 45, on a virtual Mac with 16 KiB pages, with Flatport first and Flathub second.
+  - Blender 5.3.1: installed in about 3 minutes, opens, draws, and can be removed. It brought no shared part.
+  - Stremio: installed in under 30 seconds, opens and shows its catalog, and can be removed. All five of its shared parts came from Flatport, none from Flathub.
+  - To look at: it downloaded its own copy of the basic graphics part (140 MB), although Blender ran without one.
+- 2027-01-02T02:37Z Why Stremio downloaded its own basic graphics part, as the Flatpak coordinator explains it: an app's shared system that is installed for one person takes its add-ons from the same place, not from the image's. Blender uses the image's shared system, so it used the image's graphics part too.
+  - It is how Flatpak works and no fault. The cost is 140 MB, once for each person, when the first such app is installed.

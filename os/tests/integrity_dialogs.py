@@ -236,21 +236,34 @@ class Rows:
         self.must(self.disk(f"g53/{name}") == self.token + "\n", "the bytes on the disk are not the app's")
         self.must(self.disk("g53/suggested.txt") is None, "the suggested name is on the disk")
 
+    def asks_to_replace(self, words):
+        """The question is there and has the keyboard, and no button of it is the one that Return presses (T3097)."""
+        self.must(self.see("Replace", "there", 10), words)
+        end = time.monotonic() + 10
+        while self.see("Save As", "focused", 0):
+            self.must(time.monotonic() < end, "the name keeps the keyboard under the question")
+        self.must(not self.see("Cancel|Replace", "focused", 1), "the question begins on a button")
+
     def over(self, where):
         name = f"over-{where}.txt"
         self.ask(where, "SaveFile", current_name=name)
         self.shown()
         self.must(self.see("Save As", "focused", 10), "the name has not the keyboard")
         self.keys("ret")
-        self.must(self.see("Replace", "there", 10), "no question before a file is replaced")
-        self.must(self.see("Cancel", "focused", 10), "the question does not begin on Cancel")
+        self.asks_to_replace("no question before a file is replaced")
         self.keys("ret")
-        self.must(self.see("Replace", "gone", 10), "Cancel does not close the question")
         self.must("answered" not in self.answer(2) and self.disk(f"g53/{name}") == "old contents\n",
-                  "Cancel at the question answered the app or changed the file")
+                  "Return at the question answered the app or changed the file")
+        self.must(self.see("Replace", "there", 0), "Return closes the question")
+        self.keys("esc")
+        self.must(self.see("Replace", "gone", 10), "Escape does not close the question")
+        self.must("answered" not in self.answer(2) and self.disk(f"g53/{name}") == "old contents\n",
+                  "Escape at the question answered the app or changed the file")
         self.must(self.see("Save As", "focused", 10), "the name has not the keyboard again")
         self.keys("ret")
-        self.must(self.see("Replace", "there", 10), "no question the second time")
+        self.asks_to_replace("no question the second time")
+        self.keys("tab")
+        self.must(self.see("Cancel", "focused", 10), "Tab does not reach Cancel")
         self.keys("tab")
         self.must(self.see("Replace", "focused", 10), "Tab does not reach Replace")
         self.keys("spc")

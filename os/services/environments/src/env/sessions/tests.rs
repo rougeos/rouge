@@ -114,10 +114,10 @@ fn a_window_that_detaches_is_passed_on_and_let_go() {
 #[test]
 fn a_stream_that_stops_without_an_end_says_why_where_that_is_known() {
     use crate::frame::*;
-    let (window, holder, running) = between(Vec::new(), Some("dev mode is off"));
+    let (window, holder, running) = between(Vec::new(), Some("Developer Mode is off"));
     drop(holder);
     let said = all(&window);
-    assert_eq!(said, framed(&[(OUTPUT, b"\r\n\x1b[0m[dev mode is off]\r\n")]));
+    assert_eq!(said, framed(&[(OUTPUT, b"\r\n\x1b[0m[Developer Mode is off]\r\n")]));
     running.join().unwrap();
 }
 

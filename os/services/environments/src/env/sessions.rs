@@ -620,8 +620,8 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
             Some(app) => unlink(person, app, text(parameters, "environment")),
             None => bad(),
         },
-        Some("Images") => match image::images() {
-            Ok(images) => ok(json!({ "images": images })),
+        Some("Images") => match image::images_and_past() {
+            Ok((images, past)) => ok(json!({ "images": images, "past": past })),
             Err(e) => {
                 rouge_peer::log!("rouge-env: Images: {e}");
                 refused("failed")

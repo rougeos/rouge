@@ -48,8 +48,8 @@ const SHELLS: Duration = Duration::from_secs(4);
 pub const KEEP: &str = "trap '' TERM; exec sleep infinity";
 
 /// Why an engine may not go on, as `rouge-env list` says it.
-const OFF: &str = "dev mode is off for this account";
-const UNKNOWN: &str = "whether dev mode is on for this account is not known";
+const OFF: &str = "Developer Mode is off";
+const UNKNOWN: &str = "it is not known whether Developer Mode is on";
 const ELSEWHERE: &str = "your network was replaced, and the environment was stopped";
 
 /// The accounts' files and the holder's note of its network. An event on any

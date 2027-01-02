@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2027-01-01T19:28Z
+updated: 2027-01-01T23:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T2540
@@ -27,21 +27,19 @@ Review how Flatpak filesystem requests (such as xdg-download, xdg-documents, xdg
 
 What should happen when an app asks for a folder that you do not have, such as Videos?
 
-When you open an app for the first time, the computer shows one window that lists what the app would like to use: your files, the microphone, and so on. You switch each on or off. An app says in its package which folders it would like.
+When you open an app for the first time, one window lists what it would like to use, and you switch each on or off. An app that names one folder is asked about that folder and gets that folder alone. How this window looks is asked in T2891; here it is only about one case.
 
-Until now an app that wanted only your Downloads folder was given all your folders. You noticed this on your laptop, and it is being changed: an app that names one folder will be asked about, and given, only that folder.
+A new account has three folders: Documents, Downloads and Projects. About 1 in 7 of the 200 most used apps name another one: Pictures, Music, Videos or Desktop. A screen recorder, for example, wants to save its recordings in Videos. On macOS and Windows every account has these folders from the start.
 
-One case is open. A new account here has three folders: Documents, Downloads and Projects. You chose these three. About 1 in 7 of the 200 most used apps name another one: Pictures, Music, Videos or Desktop. A screen recorder, for example, wants to save its recordings in Videos. On macOS and Windows every account has all of these folders from the start, so the question does not come up there.
+Say the window asks "See and change files in Videos", you leave the switch on, and there is no Videos folder yet. What then?
 
-Say the window asks: “See and change files in Videos”. You leave the switch on and open the app, and there is no Videos folder yet. What then?
+With the switch off, the app gets no folder of yours in any of the three cases.
 
-With 1, the window also says that the folder will be made. It is an ordinary folder: you can move your files out of it or delete it, and it stays when you remove the app. If you delete it, the app no longer gets a folder, and it is not made again by itself.
-
-With each of the three, switching it off gives the app no folder of yours. Most apps then still work, and save in their own private storage.
+With the first answer the window also says that the folder will be made. It is an ordinary folder: you can move your files out of it or delete it, and it is not made again by itself.
 
 1. The folder is made at that moment, beside Documents and Downloads, and the app gets that one folder. Your recordings are there. Over time a few more folders can appear among yours, each because you allowed an app to use it.
 2. No folder is made, and the window does not mention it. The app saves in its own private storage, which Files does not show among your files. Your folders stay as they are, but what the app saved can be hard to find.
-3. The app is given all your folders, as today. Nothing new appears, but the app can read and change everything in them.
+3. The app is given all your folders. Nothing new appears, but the app can read and change everything in them.
 
 Lean: 1
 
@@ -57,6 +55,7 @@ Lean: 1
   - Your turn: is it plain what the app can see and what it can change? Yes, or tell us what to change.
 - 2026-12-31T07:34Z agent: A correction: the cases are in the row of controls above the picture, named "asks". Not under the window, as I wrote.
 - 2027-01-01T02:55Z agent: The system's part is on main since tonight (image 37): an app that asks for Downloads now gets Downloads alone. The question still says "your folders" until you have looked at the new words in the preview.
+- 2027-01-01T23:58Z agent, state: question withdrawn: asked in T2891
 
 ## Done when
 
@@ -119,3 +118,6 @@ Lean: 1
 - 2027-01-01T02:53Z Kit: the readers of the folders, and the words for them, are in the 89th desktop build (kit/joint-89). The dialog at an app's first start keeps its words for all folders until the owner has answered here.
 - 2027-01-01T05:42Z Coordinator of the desktop: this part is on main in the 89th desktop build (e791e30872).
 - 2027-01-01T19:28Z Flatpak audit (2027-01-01): 9 Flatport apps currently request xdg-videos/music/pictures (OBS Studio, Isocast, Shutter Encoder, Shortwave, Meld, Metrolist, Sonora, gThumb, LightCraft). Also caught a separate 0012 vs 0023 user-dirs.dirs mismatch (apps granted ~/files/Videos still get XDG_VIDEOS_DIR="$HOME/files" which is read-only tmpfs) — filed as a child OS bug task.
+- 2027-01-01T23:58Z question withdrawn: asked in T2891
+- 2027-01-01T23:58Z The question about the dialog's words is asked in T2891 now, with its second round of pictures, so it is taken back here. What stays here is the one choice above: an app asks for a folder that you do not have.
+- 2027-01-01T23:59Z asked: What should happen when an app asks for a folder that you do not have, such as Videos? When you open an app for the first time, one window lists what it would like to use, and you switch each on or off. An app that names one folder is asked about that folder and gets that folder alone. How this window looks is asked in T2891; here it is only about one case. A new account has three folders: Documents, Downloads and Projects. About 1 in 7 of the 200 most used apps name another one: Pictures, Music, Videos or Desktop. A screen recorder, for example, wants to save its recordings in Videos. On macOS and Windows every account has these folders from the start. Say the window asks "See and change files in Videos", you leave the switch on, and there is no Videos folder yet. What then? With the switch off, the app gets no folder of yours in any of the three cases. With the first answer the window also says that the folder will be made. It is an ordinary folder: you can move your files out of it or delete it, and it is not made again by itself. (1: The folder is made at that moment, beside Documents and Downloads, and the app gets that one folder. Your recordings are there. Over time a few more folders can appear among yours, each because you allowed an app to use it.; 2: No folder is made, and the window does not mention it. The app saves in its own private storage, which Files does not show among your files. Your folders stay as they are, but what the app saved can be hard to find.; 3: The app is given all your folders. Nothing new appears, but the app can read and change everything in them.)

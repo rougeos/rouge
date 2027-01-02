@@ -178,7 +178,7 @@ flatpak build-update-repo --gpg-sign="{key}" repo"#));
 }
 
 /// Serves a repository. The first part of the address says how: `ok`; `hang`
-/// takes the call and says nothing; `stall` serves the list and is silent
+/// takes the call and says nothing; `slow` answers late with its list; `stall` serves the list and is silent
 /// about everything else; `broken` (500), `gone` (404); `unsigned` has no
 /// signatures.
 fn serve(repo: PathBuf) -> String {
@@ -199,6 +199,10 @@ fn answer(mut s: TcpStream, repo: &Path) -> std::io::Result<()> {
     while lines.next().transpose()?.is_some_and(|l| !l.is_empty()) {}
     let path = request.split(' ').nth(1).unwrap_or("/");
     let (how, file) = path.trim_start_matches('/').split_once('/').unwrap_or(("", ""));
+    if how == "slow" && file.starts_with("summar") {
+        // Each request of a list, which is a few of them.
+        std::thread::sleep(Duration::from_millis(700));
+    }
     if how == "hang" {
         // Until the other end gives up.
         let _ = s.read(&mut [0; 1]);
@@ -1228,11 +1232,13 @@ fn the_sign_in_puts_a_kept_source_right() {
     };
     let changes: &[(&str, &str)] = &[
         ("gpg-verify", "false"), ("gpg-verify-summary", "false"), ("url", "http://127.0.0.1:2/"), ("url-is-set", "false"), ("xa.title", "Other"),
-        ("xa.title-is-set", "false"), ("gpgkeypath", "/etc/keys"), ("gpgkeypath", ""), ("xa.nodeps", "false"), ("xa.nodeps", "true"),
+        ("xa.title-is-set", "false"), ("gpgkeypath", "/etc/keys"), ("gpgkeypath", ""), ("xa.nodeps", "false"), ("xa.nodeps", "true"), ("xa.prio", "1"), ("xa.prio", "3"),
     ];
-    for kind in ["ours", "", " apps-only"] {
+    // `behind`: the order has it after Flathub, so it is not preferred. An
+    // account from an older image has xa.nodeps, which goes.
+    for kind in ["ours", "preferred", "behind"] {
         let apps = account(address);
-        order(&apps.folders, &format!("{SOURCE}{kind}\n").replace("ours", ""));
+        order(&apps.folders, &if kind == "behind" { format!("flathub\n{SOURCE}\n") } else { format!("{SOURCE}\nflathub\n") });
         if kind == "ours" {
             std::fs::remove_file(apps.folders.others.join(format!("{SOURCE}.flatpakrepo"))).unwrap();
             std::fs::write(apps.folders.ours.join(format!("{SOURCE}.source")), format!("url={address}\ntitle=The Shop\n")).unwrap();
@@ -1242,7 +1248,8 @@ fn the_sign_in_puts_a_kept_source_right() {
         sign_in(&apps);
         let source = sources::of_image(&apps.folders).remove(0);
         let (good, key) = (read(&apps), apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg")));
-        assert_eq!((good.0.contains("xa.nodeps=true"), good.1.is_some(), sources::check(&source, &apps.account)), (kind == " apps-only", kind != "ours", Ok(())));
+        assert_eq!((good.0.contains("xa.prio=2"), good.1.is_some(), sources::check(&source, &apps.account)), (kind == "preferred", kind != "ours", Ok(())));
+        assert!(!good.0.iter().any(|line| line.starts_with("xa.nodeps")));
         let is_put_right = |what: &str| {
             assert_ne!(read(&apps), good, "{kind}: {what}: nothing was changed");
             sign_in(&apps);
@@ -1302,7 +1309,7 @@ PATH=${PATH#*:}; exec "${0##*/}" "$@""#);
     for (had_it, fails) in [(true, false), (false, false), (true, true)] {
         for at in 1.. {
             let apps = account(&address);
-            order(&apps.folders, &format!("{SOURCE} apps-only\n"));
+            order(&apps.folders, &format!("{SOURCE}\n"));
             if had_it {
                 keep_source(&apps, &address, &["good"]);
                 sign_in(&apps);
@@ -1351,7 +1358,7 @@ fn a_sign_in_with_a_fault_in_the_order_leaves_the_others() {
     std::fs::write(apps.folders.ours.join("ours.source"), format!("url={address}\ntitle=Ours\n")).unwrap();
     let before = entry(&apps);
     let ends = || run(&apps.account, &script(&apps)).status.code();
-    for fault in ["", "nonsense\n", "rouge-sources 1\nshop apps-onl\n", "rouge-sources 1\nshop apps-only\nshop\n", "rouge-sources 1\nshop \n"] {
+    for fault in ["", "nonsense\n", "rouge-sources 1\nshop apps-onl\n", "rouge-sources 1\nshop confirmed\nshop\n", "rouge-sources 1\nshop apps-only\n", "rouge-sources 1\nshop \n"] {
         std::fs::write(&apps.folders.order, fault).unwrap();
         assert_eq!((ends(), entry(&apps) == before, sources::of_image(&apps.folders).len()), (Some(1), true, 1), "{fault:?}");
     }
@@ -1359,8 +1366,8 @@ fn a_sign_in_with_a_fault_in_the_order_leaves_the_others() {
     assert_eq!((ends(), entry(&apps) == before), (Some(1), true), "none");
     let names = run(&apps.account, "flatpak remotes --user --show-disabled --columns=name | sort | tr '\\n' ' '");
     assert_eq!(String::from_utf8_lossy(&names.stdout), format!("ours {SOURCE} "));
-    order(&apps.folders, "# x\n\nours\nshop confirmed apps-only\n");
-    assert_eq!((ends(), entry(&apps).contains("xa.nodeps=true"), sources::of_image(&apps.folders).len()), (Some(0), true, 2));
+    order(&apps.folders, "# x\n\nours\nshop confirmed\n");
+    assert_eq!((ends(), entry(&apps).contains("xa.prio=2"), sources::of_image(&apps.folders).len()), (Some(0), true, 2));
 }
 
 /// The sign-in and the service agree on what a source's name may be.
@@ -1394,292 +1401,134 @@ shared() { # ID EXTRA-METADATA
 declare -f part shared > shared.sh
 "#;
 
-/// A source that gives apps only: a runtime that it has too is not used, for its
-/// own apps neither, and nothing else comes from it than the parts of those. Each
-/// time with the same source without that word beside it.
-#[test]
-fn a_source_that_gives_apps_only_gives_nothing_shared() {
-    let (shop, other) = (copied(), copied());
-    publish(&shop.join("repo"), &format!(r#"{PARTS}
-part org.example.Own org.example.Own.Extra
-part org.example.Taker org.example.Shared.Extra
-shared org.example.Only ''"#));
-    publish(&other.join("repo"), "app org.example.Alone org.example.Only 1");
-    let (address, others) = (format!("{}/ok", serve(shop.join("repo"))), format!("{}/ok", serve(other.join("repo"))));
-    let with = |words: &str, has_other: bool| {
-        let apps = account(&address);
-        order(&apps.folders, &format!("{SOURCE}{words}\nother\n"));
-        keep_source(&apps, &address, &["good"]);
-        sign_in(&apps);
-        if has_other {
-            add_source(&apps, "other", &others);
-        }
-        apps
-    };
-
-    // It is the only one with the runtime. Flatpak's own command holds to the
-    // rule as well.
-    let (only, any) = (with(" confirmed apps-only", false), with(" confirmed", false));
-    let seen = |apps: &Apps| (apps.look(EDITOR, SOURCE).map(|l| (l.can, l.brings.len())).unwrap(), soon(apps, &asked(apps, EDITOR)).0.map(|parts| parts.len()));
-    assert_eq!(seen(&only), ((Ok(Can::NoRuntime), 0), Err(Reason::NoRuntime)));
-    assert_eq!(seen(&any), ((Ok(Can::Yes), 3), Ok(4)));
-    let command = |apps: &Apps| run(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}")).status.success();
-    assert_eq!((command(&only), command(&any)), (false, true));
-
-    // Another source has it as well.
-    let (only, any) = (with(" apps-only", true), with("", true));
-    let from = |apps: &Apps, id: &str| {
-        let parts = pull(apps, &asked(apps, id)).unwrap();
-        parts.iter().map(|p| format!("{} {}", p.piece.split('/').nth(1).unwrap(), p.source)).collect::<BTreeSet<_>>()
-    };
-    let platform = |source: &str| ["", ".Extra", ".Locale"].map(|part| format!("org.example.Platform{part} {source}"));
-    let own = ["org.example.Own", "org.example.Own.Extra"].map(|id| format!("{id} {SOURCE}"));
-    assert_eq!(from(&only, "org.example.Own"), own.iter().cloned().chain(platform("other")).collect());
-    assert_eq!(from(&any, "org.example.Own"), own.into_iter().chain(platform(SOURCE)).collect());
-
-    // An app that brings a part which is not its own: neither half takes it.
-    assert_eq!(pull(&only, &asked(&only, "org.example.Taker")), Err((Reason::Failed, None)));
-    let late = with("", true);
-    let parts = pull(&late, &asked(&late, "org.example.Taker")).unwrap();
-    assert!(parts.iter().any(|p| p.piece.contains("/org.example.Shared.Extra/")));
-    order(&late.folders, &format!("{SOURCE} apps-only\n"));
-    assert_eq!(halves::place(&late, &fresh("home"), &parts), Err((Reason::Failed, None)));
-    assert!(installed(&late).is_empty() && installed(&only).is_empty());
-
-    // An app of the other source needs what this one alone has: not even asked.
-    let alone = |apps: &Apps| {
-        let commit = apps.look("org.example.Alone", "other").unwrap().commit;
-        let (parts, asks) = soon(apps, &Ask::Install { id: "org.example.Alone".into(), source: "other".into(), commit });
-        (parts.map(|p| p.len()), asks)
-    };
-    assert_eq!(alone(&only), (Err(Reason::NoRuntime), vec!["".into()]));
-    assert_eq!(alone(&any), (Ok(2), vec![SOURCE.into(), "".into()]));
-
-    // A shared part that the person took from it by hand gets nothing newer
-    // here. The parts of its own apps do.
-    for apps in [&only, &any] {
-        change(apps, &asked(apps, "org.example.Own"));
-        sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} runtime/org.example.Only//1"));
-    }
-    publish(&shop.join("repo"), "source shared.sh; shared org.example.Only ''; shared org.example.Own.Extra \"\\n[ExtensionOf]\\nref=app/org.example.Own/$ARCH/stable\\n\"");
-    let newer = |apps: &Apps| {
-        let (apps, shared) = apps.ask_all(&|| {}).unwrap();
-        (apps.len(), shared.into_iter().collect::<BTreeSet<_>>())
-    };
-    assert_eq!(newer(&only), (0, ids(&["org.example.Own.Extra"])));
-    assert_eq!(newer(&any), (0, ids(&["org.example.Only", "org.example.Own.Extra"])));
-    let parts = pull(&only, &Ask::Shared).unwrap();
-    assert_eq!(parts.iter().map(|p| p.piece.split('/').nth(1).unwrap()).collect::<Vec<_>>(), ["org.example.Own.Extra"]);
-}
-
-/// Nor what another source's apps would use, whatever its own app is called:
-/// not beside those that are here, and not before one that comes later. An app
-/// with parts of its own, its translation among them, comes and is updated.
-#[test]
-fn a_source_that_gives_apps_only_gives_nothing_that_others_would_use() {
-    let (shop, other) = (copied(), copied());
-    let script = r#"
-source shared.sh
-part org.example.Own org.example.Own.Extra org.example.Base
-printf '\n[Extension org.example.Own.Locale]\ndirectory=share/locale\nversion=1\nlocale-subset=true\n' >> org.example.Own/metadata
-flatpak build-export repo org.example.Own stable
-shared org.example.Own.Locale "\n[ExtensionOf]\nref=app/org.example.Own/$ARCH/stable\n"
-"#;
-    // An app that is called as the other source's runtime is, with a part that
-    // this one declares and does not bring by itself.
-    publish(&shop.join("repo"), &format!("{PARTS}{script}part org.example.Platform org.example.Platform.Later org.example.Base"));
-    publish(&other.join("repo"), &format!("{PARTS}shared org.example.Base ''"));
-    let (address, others) = (format!("{}/ok", serve(shop.join("repo"))), format!("{}/ok", serve(other.join("repo"))));
-    let with = |words: &str| {
-        let apps = account(&address);
-        order(&apps.folders, &format!("{SOURCE}{words}\nother\n"));
-        keep_source(&apps, &address, &["good"]);
-        sign_in(&apps);
-        add_source(&apps, "other", &others);
-        apps
-    };
-    let odd = |apps: &Apps| pull(apps, &asked(apps, "org.example.Platform"));
-    let editor = |apps: &Apps| {
-        let commit = apps.look(EDITOR, "other").unwrap().commit;
-        pull(apps, &Ask::Install { id: EDITOR.into(), source: "other".into(), commit })
-    };
-    let put = |apps: &Apps, parts: Result<Vec<Part>, halves::Failure>| parts.and_then(|parts| halves::place(apps, &fresh("home"), &parts));
-    let refused = || Err((Reason::Failed, None));
-
-    for words in ["", " apps-only"] {
-        // The other source's app first, then the part; and the other way round.
-        let (one, two) = (with(words), with(words));
-        assert_eq!(put(&one, editor(&one)), Ok(PLACED));
-        assert_eq!(put(&two, odd(&two)), Ok(PLACED), "nothing here would use it yet");
-        let (first, then) = (put(&one, odd(&one)), put(&two, editor(&two)));
-        if words.is_empty() {
-            assert_eq!((first, then), (Ok(PLACED), Ok(PLACED)), "what the rule is for");
-            continue;
-        }
-        assert_eq!((first, then), (refused(), refused()));
-        assert!(!installed(&two).contains(EDITOR) && !installed(&two).contains("org.example.Platform.Locale"));
-        // Once the app that brought it is gone, so is the part.
-        assert_eq!(halves::remove(&two, &fresh("home"), "org.example.Platform", &read(&two, "org.example.Platform")), Ok(GONE));
-        assert_eq!(put(&two, editor(&two)), Ok(PLACED));
-        assert!(!installed(&two).contains("org.example.Platform.Later"));
-
-        // The second half asks it too, of what it is about to put in place.
-        let late = with("");
-        assert_eq!(put(&late, odd(&late)), Ok(PLACED));
-        let parts = editor(&late);
-        order(&late.folders, &format!("{SOURCE} apps-only\n"));
-        assert_eq!(put(&late, parts), refused());
-        assert!(!installed(&late).contains(EDITOR));
-
-        // Both here, by the flatpak command. The other source's app is updated,
-        // until there is a newer one of the part.
-        let both = with("");
-        assert!(put(&both, odd(&both)).and(put(&both, editor(&both))).is_ok());
-        order(&both.folders, &format!("{SOURCE} apps-only\nother\n"));
-        // An app with parts of its own beside all that.
-        for apps in [&one, &both] {
-            assert_eq!(put(apps, pull(apps, &asked(apps, "org.example.Own"))), Ok(PLACED));
-            assert!(installed(apps).is_superset(&ids(&["org.example.Own", "org.example.Own.Extra", "org.example.Own.Locale"])));
-        }
-        let update = |apps: &Apps, id: &str| put(apps, pull(apps, &Ask::Update { id: id.into(), installations: None }));
-        publish(&other.join("repo"), "app org.example.Editor org.example.Platform 2");
-        assert_eq!((update(&one, EDITOR), update(&both, EDITOR)), (Ok(PLACED), Ok(PLACED)));
-        publish(&shop.join("repo"), &format!("{script}part org.example.Platform org.example.Platform.Later org.example.Base"));
-        publish(&other.join("repo"), "app org.example.Editor org.example.Platform 3");
-        for apps in [&one, &both] {
-            let (newer, shared) = apps.ask_all(&|| {}).unwrap();
-            assert!(!shared.iter().any(|id| id == "org.example.Platform.Later") && newer.iter().any(|(id, _)| id == "org.example.Own"), "{newer:?} {shared:?}");
-            assert_eq!(update(apps, "org.example.Own"), Ok(PLACED));
-            assert!(pull(apps, &Ask::Shared).is_ok());
-        }
-        assert_eq!((update(&one, EDITOR), update(&both, EDITOR)), (Ok(PLACED), refused()));
-        sh(&both.account, "flatpak uninstall --user -y --noninteractive org.example.Platform.Later");
-        assert_eq!(update(&both, EDITOR), Ok(PLACED));
-    }
-}
-
-/// A runtime that somebody took by hand from a source that gives apps only: no
-/// app that would run on it is installed. One that is here already is updated
-/// until there is a newer one of the runtime. Removed by hand, with the part
-/// that came with it, they come from the other source.
-#[test]
-fn a_runtime_by_hand_from_a_source_that_gives_apps_only() {
-    let (shop, other) = (copied(), copied());
-    let address = format!("{}/ok", serve(shop.join("repo")));
-    let apps = account(&address);
-    order(&apps.folders, &format!("{SOURCE} apps-only\nother\n"));
-    keep_source(&apps, &address, &["good"]);
-    sign_in(&apps);
-    add_source(&apps, "other", &format!("{}/ok", serve(other.join("repo"))));
-    sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} runtime/org.example.Platform//1"));
-    let commit = apps.look(EDITOR, "other").unwrap().commit;
-    assert_eq!(pull(&apps, &Ask::Install { id: EDITOR.into(), source: "other".into(), commit }), Err((Reason::Failed, None)));
-    assert_eq!(pull(&apps, &asked(&apps, EDITOR)), Err((Reason::Failed, None)), "nor an app of its own");
-    sh(&apps.account, &format!("flatpak install --user -y --noninteractive other {EDITOR}"));
-    let update = || pull(&apps, &Ask::Update { id: EDITOR.into(), installations: None }).and_then(|parts| halves::place(&apps, &fresh("home"), &parts));
-    publish(&other.join("repo"), "app org.example.Editor org.example.Platform 2; app org.example.Second org.example.Platform 1");
-    assert_eq!(update(), Ok(PLACED));
-    let commit = apps.look("org.example.Second", "other").unwrap().commit;
-    let second = Ask::Install { id: "org.example.Second".into(), source: "other".into(), commit };
-    assert_eq!(pull(&apps, &second), Err((Reason::Failed, None)), "nor beside one that has it already");
-    publish(&shop.join("repo"), MORE_OF_PLATFORM);
-    publish(&other.join("repo"), "app org.example.Editor org.example.Platform 3");
-    assert_eq!(apps.ask_all(&|| {}).map(|(apps, shared)| (apps.len(), shared)), Ok((1, vec![])));
-    // Each that the journal names.
-    for piece in ["org.example.Platform", "org.example.Platform.Extra"] {
-        assert_eq!(update(), Err((Reason::Failed, None)), "{piece}");
-        sh(&apps.account, &format!("flatpak uninstall --user -y --noninteractive --force-remove runtime/{piece}//1"));
-    }
-    assert_eq!(update(), Ok(PLACED));
-    change(&apps, &second);
-    let shared: BTreeSet<_> = apps.in_account().unwrap().into_iter().map(|i| format!("{} {}", i.piece.id, i.source)).collect();
-    assert!(["org.example.Platform other", "org.example.Platform.Extra other"].iter().all(|i| shared.contains(*i)), "{shared:?}");
-}
-
 /// Publishes a new build of the runtime.
 const MORE_OF_PLATFORM: &str = r#"ostree --repo=repo checkout -U "runtime/org.example.Platform/$ARCH/1" new; echo more > new/files/more; flatpak build-export --runtime --files=files repo new 1"#;
 
-/// What an app runs on never comes from a source that gives apps only, by what
-/// name ever: for an app of its own neither.
+/// Publishes, as Flatport and Flathub both do, a runtime that declares the
+/// graphics part, that part, and an app as Blender is: it declares the part of
+/// its runtime's name itself.
+fn graphics(repo: &Path, app: &str) {
+    publish(repo, &format!(r#"{PARTS}
+gl='\n[Extension org.example.Platform.GL]\ndirectory=lib/GL\nsubdirectories=true\nversion=1\n'
+ostree --repo=repo checkout -U "runtime/org.example.Platform/$ARCH/1" new; printf "$gl" >> new/metadata; flatpak build-export --runtime --files=files repo new 1
+shared org.example.Platform.GL.default "\n[ExtensionOf]\nref=runtime/org.example.Platform/$ARCH/1\n"
+app {app} org.example.Platform 1; printf "$gl" >> {app}/metadata; flatpak build-export repo {app} stable
+"#));
+}
+
+const BLENDER: &str = "org.example.Blender";
+const PAINTER: &str = "org.example.Painter";
+
+/// What the first half got: each piece's name and source.
+fn got(parts: Result<Vec<Part>, (Reason, Option<TooOld>)>) -> BTreeSet<String> {
+    parts.unwrap().iter().map(|p| format!("{} {}", p.piece.split('/').nth(1).unwrap(), p.source)).collect()
+}
+
+/// An app of `app_source` with the runtime of these tests, and all that comes
+/// with that, from `source`.
+fn with_runtime(app: &str, app_source: &str, source: &str) -> BTreeSet<String> {
+    let shared = ["", ".Extra", ".GL.default", ".Locale"].map(|part| format!("org.example.Platform{part} {source}"));
+    shared.into_iter().chain([format!("{app} {app_source}")]).collect()
+}
+
+fn install_from(apps: &Apps, id: &str, source: &str) -> Ask {
+    let look = apps.look(id, source).unwrap();
+    assert_eq!(look.can, Ok(Can::Yes), "{id}");
+    Ask::Install { id: id.into(), source: source.into(), commit: look.commit }
+}
+
+/// Where an installed piece is from.
+fn origin(apps: &Apps, id: &str) -> String {
+    apps.in_account().unwrap().into_iter().find(|i| i.piece.id == id).unwrap().source
+}
+
+/// A runtime that is not here is taken from the first source in the image's
+/// order that has it, for an app of any source (T3093). The app, and a part
+/// that only it brings, are its own source's.
 #[test]
-fn a_source_that_gives_apps_only_gives_no_app_its_runtime() {
-    let (shop, other) = (copied(), copied());
-    // By its name the runtime is a part of the shop's own app. One app there
-    // runs on it, and one declares it as an extension.
-    publish(&shop.join("repo"), &format!("{PARTS}app org.example.Own org.example.Own.Base 1\npart org.example.Half org.example.Half.Base"));
-    publish(&shop.join("repo"), "source shared.sh; shared org.example.Own.Base ''");
-    publish(&other.join("repo"), &format!("{PARTS}shared org.example.Half.Base ''\napp org.example.Guest org.example.Half.Base 1"));
-    let (address, others) = (format!("{}/ok", serve(shop.join("repo"))), format!("{}/ok", serve(other.join("repo"))));
-    let with = |words: &str| {
+fn a_runtime_comes_from_the_first_source_in_the_order() {
+    let (port, hub) = (copied(), copied());
+    graphics(&port.join("repo"), BLENDER);
+    graphics(&hub.join("repo"), PAINTER);
+    // Each has a runtime that the other lacks, with an app on it in the other.
+    publish(&port.join("repo"), &format!("{PARTS}shared org.example.PortOnly ''\napp org.example.OnHub org.example.HubOnly 1"));
+    publish(&hub.join("repo"), &format!("{PARTS}shared org.example.HubOnly ''\napp org.example.OnPort org.example.PortOnly 1"));
+    let (address, others) = (format!("{}/ok", serve(port.join("repo"))), format!("{}/ok", serve(hub.join("repo"))));
+    let with = |lines: &str| {
         let apps = account(&address);
-        order(&apps.folders, &format!("{SOURCE}{words}\nother\n"));
+        order(&apps.folders, lines);
         keep_source(&apps, &address, &["good"]);
         sign_in(&apps);
         add_source(&apps, "other", &others);
         apps
     };
-    let own = |apps: &Apps| (apps.look("org.example.Own", SOURCE).unwrap().can, pull(apps, &asked(apps, "org.example.Own")).map(|p| p.len()));
-    let (only, any) = (with(" apps-only"), with(""));
-    assert_eq!(own(&only), (Ok(Can::NoRuntime), Err((Reason::NoRuntime, None))));
-    assert_eq!(own(&any), (Ok(Can::Yes), Ok(2)));
-    // The second half asks it too.
-    let parts = pull(&any, &asked(&any, "org.example.Own")).unwrap();
-    order(&any.folders, &format!("{SOURCE} apps-only\n"));
-    assert_eq!(halves::place(&any, &fresh("home"), &parts), Err((Reason::Failed, None)));
-    assert!(installed(&any).is_empty());
+    let preferred = || with(&format!("{SOURCE} confirmed\nother\n"));
 
-    // As a part of its own app it comes. Then no other app is put on it, though
-    // it is here.
-    let guest = |apps: &Apps| {
-        let commit = apps.look("org.example.Guest", "other").unwrap().commit;
-        pull(apps, &Ask::Install { id: "org.example.Guest".into(), source: "other".into(), commit }).and_then(|parts| halves::place(apps, &fresh("home"), &parts))
-    };
-    change(&only, &asked(&only, "org.example.Half"));
-    assert!(installed(&only).contains("org.example.Half.Base"));
-    assert_eq!(guest(&only), Err((Reason::Failed, None)));
-    // The other way round it stays the other source's.
-    let late = with(" apps-only");
-    assert_eq!(guest(&late), Ok(PLACED));
-    change(&late, &asked(&late, "org.example.Half"));
-    assert_eq!(late.in_account().unwrap().into_iter().find(|i| i.piece.id == "org.example.Half.Base").map(|i| i.source), Some("other".into()));
+    // The app as Blender is, from the preferred source: all from it.
+    let apps = preferred();
+    let blender = install_from(&apps, BLENDER, SOURCE);
+    assert_eq!(got(pull(&apps, &blender)), with_runtime(BLENDER, SOURCE, SOURCE));
+    change(&apps, &blender);
+    // One of the other source takes what is here, which stays where it is from.
+    change(&apps, &install_from(&apps, PAINTER, "other"));
+    assert_eq!((origin(&apps, "org.example.Platform"), origin(&apps, "org.example.Platform.GL.default")), (SOURCE.into(), SOURCE.into()));
+
+    // Its own source has the runtime too, and it is the preferred one's all the
+    // same, as the `flatpak` command has it.
+    let apps = preferred();
+    let painter = install_from(&apps, PAINTER, "other");
+    assert_eq!(got(pull(&apps, &painter)), with_runtime(PAINTER, "other", SOURCE));
+    change(&apps, &painter);
+    let apps = preferred();
+    sh(&apps.account, &format!("flatpak install --user -y --noninteractive other {PAINTER}"));
+    let from = ["org.example.Platform", "org.example.Platform.GL.default", PAINTER].map(|id| origin(&apps, id));
+    assert_eq!(from, [SOURCE, SOURCE, "other"]);
+    // The order decides, not which source the app is from.
+    let apps = with(&format!("other\n{SOURCE}\n"));
+    assert_eq!(got(pull(&apps, &install_from(&apps, BLENDER, SOURCE))), with_runtime(BLENDER, SOURCE, "other"));
+
+    // What the preferred one lacks comes from the next, and what only it has
+    // comes for an app of the other.
+    let apps = preferred();
+    let two = |one: String, another: String| BTreeSet::from([one, another]);
+    assert_eq!(got(pull(&apps, &install_from(&apps, "org.example.OnHub", SOURCE))), two("org.example.HubOnly other".into(), format!("org.example.OnHub {SOURCE}")));
+    assert_eq!(got(pull(&apps, &install_from(&apps, "org.example.OnPort", "other"))), two(format!("org.example.PortOnly {SOURCE}"), "org.example.OnPort other".into()));
+
+    // A runtime that is here from the later source stays its own, and is
+    // updated from it. The preferred one's newer build of it is not taken.
+    let apps = preferred();
+    sh(&apps.account, "flatpak install --user -y --noninteractive other runtime/org.example.Platform//1");
+    change(&apps, &install_from(&apps, BLENDER, SOURCE));
+    assert_eq!(origin(&apps, "org.example.Platform"), "other");
+    publish(&port.join("repo"), &format!("rm -rf new\n{MORE_OF_PLATFORM}"));
+    assert_eq!(apps.ask_all(&|| {}).unwrap().1, Vec::<String>::new());
+    publish(&hub.join("repo"), &format!("rm -rf new\n{MORE_OF_PLATFORM}"));
+    assert_eq!(apps.ask_all(&|| {}).unwrap().1, ["org.example.Platform"]);
+    assert_eq!(got(pull(&apps, &Ask::Shared)), BTreeSet::from(["org.example.Platform other".into()]));
 }
 
-/// What apps share is updated beside a part that somebody took by hand from a
-/// source that gives apps only: all but the runtime that would bring the newer
-/// one of it.
+/// The preferred source when it is slow, and when it says nothing: within five
+/// seconds it is not passed over, and after them the next has the say.
 #[test]
-fn what_apps_share_is_updated_beside_a_part_by_hand() {
-    for has_it_too in [true, false] {
-        let (shop, other) = (copied(), copied());
-        let without = if has_it_too { "" } else { "ostree --repo=repo refs --delete runtime/org.example.Platform.Later/$ARCH/1\n" };
-        publish(&other.join("repo"), &format!("{PARTS}{without}shared org.example.Base ''"));
-        let address = format!("{}/ok", serve(shop.join("repo")));
-        let apps = account(&address);
-        order(&apps.folders, &format!("{SOURCE} apps-only\nother\n"));
-        keep_source(&apps, &address, &["good"]);
-        sign_in(&apps);
-        add_source(&apps, "other", &format!("{}/ok", serve(other.join("repo"))));
-        sh(&apps.account, &format!("flatpak install --user -y --noninteractive other {EDITOR} runtime/org.example.Base//1; flatpak install --user -y --noninteractive {SOURCE} runtime/org.example.Platform.Later//1"));
-        let newer = || apps.ask_all(&|| {}).unwrap().1.into_iter().collect::<BTreeSet<_>>();
-        let update = || pull(&apps, &Ask::Shared).map(|parts| {
-            assert_eq!(halves::place(&apps, &fresh("home"), &parts), Ok(PLACED));
-            parts.iter().map(|p| p.piece.split('/').nth(1).unwrap().to_string()).collect::<BTreeSet<_>>()
-        });
-        let publish_both = || publish(&other.join("repo"), &format!("rm -rf new\n{MORE_OF_PLATFORM}\nsource shared.sh; shared org.example.Base ''"));
-        // Nothing newer of the part: nothing is in the way.
-        publish_both();
-        let both = ids(&["org.example.Base", "org.example.Platform"]);
-        assert_eq!((newer(), update()), (both.clone(), Ok(both.clone())));
-        publish(&shop.join("repo"), "source $BASE/app.sh; mkdir -p l/files; date +%N > l/files/x; printf '[Runtime]\\nname=org.example.Platform.Later\\n\\n[ExtensionOf]\\nref=runtime/org.example.Platform/%s/1\\n' $ARCH > l/metadata; flatpak build-export --runtime --files=files repo l 1");
-        publish_both();
-        let these = if has_it_too { ids(&["org.example.Base"]) } else { both.clone() };
-        assert_eq!((newer(), update()), (these.clone(), Ok(these)), "{has_it_too}");
-        // Removed by hand, as the journal says.
-        sh(&apps.account, "flatpak uninstall --user -y --noninteractive runtime/org.example.Platform.Later//1");
-        publish_both();
-        assert_eq!((newer(), update()), (both.clone(), Ok(both)));
+fn a_slow_preferred_source_is_waited_for_and_a_silent_one_is_not() {
+    let (port, hub) = (copied(), copied());
+    graphics(&port.join("repo"), BLENDER);
+    graphics(&hub.join("repo"), PAINTER);
+    let (server, others) = (serve(port.join("repo")), format!("{}/ok", serve(hub.join("repo"))));
+    for (how, from) in [("slow", SOURCE), ("hang", "other"), ("broken", "other")] {
+        let apps = account(&format!("{server}/{how}"));
+        order(&apps.folders, &format!("{SOURCE}\nother\n"));
+        add_source(&apps, "other", &others);
+        // The later one had it the last time it was asked.
+        apps.refresh("other", &|_| {}).unwrap();
+        let commit = apps.look(PAINTER, "other").unwrap().commit;
+        let began = Instant::now();
+        let (parts, asks) = soon(&apps, &Ask::Install { id: PAINTER.into(), source: "other".into(), commit });
+        assert_eq!((got(Ok(parts.unwrap())), asks.first().map(String::as_str)), (with_runtime(PAINTER, "other", from), Some(SOURCE)), "{how}");
+        assert_eq!(began.elapsed() >= Duration::from_secs(5), how == "hang", "{how}");
     }
 }
+
 
 /// A source that the image prefers has the same app, a newer one: what is
 /// installed stays with the source it came from.
@@ -1725,8 +1574,8 @@ fn an_installed_app_stays_with_its_source() {
     assert_eq!((app().source, app().commit), (has.source, has.commit));
 }
 
-/// The app's own source answers and has no runtime; others are asked for it,
-/// each by its name's order, `down` before `good`.
+/// No source in the image's order has the runtime but a later one: the others
+/// are asked for it, each by its name's order, `down` before `good`.
 #[test]
 fn a_runtime_from_another_source() {
     let dir = fresh("no-runtime");
@@ -1770,11 +1619,11 @@ odd Broken '[Application]\nname=x\nnonsense\n'"#,
     assert_eq!((twice.can, ids(&twice).len()), (Ok(Can::NoRuntime), 0));
     assert_eq!(apps.look("org.example.Broken", SOURCE).err(), Some(Reason::Failed));
 
-    // One that is silent is not waited for when another had the runtime the
-    // last time it was asked.
+    // One that is silent and comes first is waited for no longer than a
+    // while, and then the next is asked beside it.
     let apps = of(&[("down", "hang"), ("good", "ok")]);
     apps.refresh("good", &|_| {}).unwrap();
-    let look = || call(&service(apps.clone(), 5000, 5000), r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
+    let look = || call(&service(apps.clone(), 20000, 20000), r#"{"method":"com.rougeos.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
     let answer = look();
     assert_eq!((&answer["parameters"]["can"], answer["parameters"]["brings"].as_array().map(Vec::len)), (&json!("yes"), Some(3)), "{answer}");
     // Its old list alone is not enough: what comes with the runtime would be
@@ -2830,8 +2679,9 @@ fn a_silent_source_does_not_hold_up_what_another_has() {
     let address = serve(source.join("repo"));
     let with_silent = || {
         let apps = account(&format!("{address}/ok"));
-        // By its name it would be asked first.
+        // The order has it after the app's own: it is not asked.
         add_source(&apps, "another", &format!("{address}/hang"));
+        order(&apps.folders, &format!("{SOURCE}\nanother\n"));
         apps
     };
     let apps = with_silent();
@@ -2903,6 +2753,7 @@ fn an_update_brings_back_a_runtime_from_the_apps_own_source() {
     let apps = account(&format!("{address}/ok"));
     change(&apps, &asked(&apps, EDITOR));
     add_source(&apps, "another", &format!("{address}/hang"));
+    order(&apps.folders, &format!("{SOURCE}\nanother\n"));
     let update = Ask::Update { id: EDITOR.into(), installations: None };
     assert_eq!(soon(&apps, &update), (Ok(vec![]), vec![]));
     sh(&apps.account, "flatpak uninstall --user -y --noninteractive --force-remove org.example.Platform");
@@ -3261,7 +3112,7 @@ fn what_is_an_apps_alone_goes_with_its_last_copy() {
 
 #[test]
 fn a_first_half_is_held_to_what_it_was_asked_for() {
-    let sources = [Source { name: SOURCE.into(), title: "The Shop".into(), is_ours: false, is_confirmed: false, is_apps_only: false, kept: None }];
+    let sources = [Source { name: SOURCE.into(), title: "The Shop".into(), is_ours: false, is_confirmed: false, kept: None }];
     let commit = "0f".repeat(32);
     let one = |piece: &str| Part { source: SOURCE.into(), piece: piece.into(), commit: commit.clone(), paths: vec![], is_update: true, is_vital: true };
     let (a, beta, b, runtime) = (one("app/org.example.A/x/stable"), one("app/org.example.A/x/beta"), one("app/org.example.B/x/stable"), one("runtime/org.example.P/x/1"));

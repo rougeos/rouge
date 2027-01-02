@@ -3,7 +3,7 @@
 image's own desktop, and the ways from one to the other by the sign-in screen.
 
 Nothing is played by the test but the hands. What is real: the account service
-with its switch on (ROUGE_BETWEEN_PEOPLE=on, for this test alone), the sign-in
+with its switch on (ROUGE_BETWEEN_PEOPLE=on, as the TEST image has it), the sign-in
 screen, both desktops, the three programs that draw them, the press on the
 button, and what is typed. What each did is read from its own lines in the
 journal and from the socket that tells the lock's state (--control).
@@ -18,6 +18,7 @@ import json
 import os
 import pwd
 import re
+import signal
 import socket
 import sys
 import time
@@ -129,10 +130,8 @@ def setup(*people):
         with open(f"/usr/lib/systemd/system/{unit}") as f:
             real = [x.strip() for x in f if x.startswith("ExecStart=")]
         g.drop_in(unit, "90-g45", f"[Service]\nExecStart=\n{real[0]} --control\n")
-    # The TEST image opens its dev apps in every new session, late on a slow machine and over
-    # the window by which a desktop is known here. A product image has no such unit.
-    p.sh("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service")
-    g.drop_in("rouge-accounts.service", "g45", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
+    p.check("the image itself has changes between people switched on",
+            "ROUGE_BETWEEN_PEOPLE=on" in p.out("systemctl show -p Environment rouge-accounts"))
     # Nobody is signed in: a planned stop of the service signs everybody out.
     p.sh("systemctl restart rouge-accounts")
     p.wait(lambda: p.sh("rouge-accounts list")[0] == 0, 30)
@@ -267,6 +266,88 @@ def no_room(user):
     line = says(SCREEN, "the sign-in: Unavailable")[1]
     p.check(f"{user} is refused for the memory, and nothing of theirs is opened", line is not None and "memory" in line
             and p.sh(f"mountpoint -q /home/{user}")[0] != 0 and not p.running(user) and p.g.greeter_front(), f"{line} {p.where()}")
+
+
+def sleeps_done():
+    with open("/sys/power/suspend_stats/success") as f:
+        return int(f.read())
+
+
+def given_up(since):
+    """The changes that the service has given up from SINCE on, by its own lines."""
+    said = p.out("journalctl -b -u rouge-accounts -o short-monotonic --no-pager")
+    found = (re.match(r"\[ *([0-9.]+)\].*a change was given up: (\w+)", x) for x in said.splitlines())
+    return [(float(m[1]), m[2]) for m in found if m and float(m[1]) >= since]
+
+
+def now():
+    return time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
+def change_begins(user):
+    """USER's desktop is stopped, so that the change that is asked for next waits
+    for it; the host presses Return at the word printed here."""
+    pid = int(p.compositor(user))
+    os.kill(pid, signal.SIGSTOP)
+    print("g45 " + "waits", flush=True)
+    return pid
+
+
+def asleep(user, other):
+    """The computer is put to sleep in the middle of the change to USER, who was
+    picked at the sign-in screen over OTHER's desktop. The host wakes it."""
+    since, before = now(), sleeps_done()
+    pid = change_begins(user)
+    try:
+        came = p.wait(lambda: os.path.exists("/run/rouge/accounts/changing"), 20)
+        p.fact("the sleep was asked", p.sh("systemctl suspend 2>&1; echo rc=$?; sleep 3; journalctl -b -u systemd-logind -u systemd-suspend -o cat --no-pager | tail -8")[1])
+        woke = p.wait(lambda: sleeps_done() > before, 90)
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    p.check("the computer slept in the middle of the change, and woke", came and woke, f"{came} {woke}")
+    ended = p.wait(lambda: given_up(since), 10) and given_up(since)
+    entry = [float(m[1]) for m in re.finditer(r"^\[ *([0-9.]+)\].*PM: suspend entry", p.out("journalctl -b -k -o short-monotonic --no-pager"), re.M)
+             if float(m[1]) >= since]
+    p.check("the change was given up for the sleep, before the computer slept", ended and ended[0][1] == "sleep"
+            and entry and ended[0][0] <= entry[0], f"{ended} suspend entry {entry}")
+    here = p.wait(lambda: p.g.greeter_front() and is_seen(SCREEN), 30)
+    p.check("after the wake the sign-in screen is in front, and nobody was brought forward", here
+            and not os.path.exists("/run/rouge/accounts/changing"), f"{p.where()} {control(SCREEN, 'lock_state')}")
+    p.check(f"both desktops are behind and locked", stage(user) == "locked" and stage(other) == "locked",
+            f"{stage(user)} {stage(other)}")
+
+
+def signed_out_midway(user, other):
+    """USER is signed out after their desktop was brought forward and before its
+    first frame: the sign-in screen, which asked, comes back."""
+    since = now()
+    print("g45 " + "waits", flush=True)
+    pid, there, end = int(p.compositor(user)), tty(user), time.time() + 30
+    at = ""
+    while at != there and time.time() < end:
+        with open("/sys/class/tty/tty0/active") as f:
+            at = f.read().strip()
+    os.kill(pid, signal.SIGSTOP)
+    rc, o = p.sh(f"rouge-accounts signout {user}")
+    p.check(f"{user} is signed out right after being brought forward", at == there and rc == 0
+            and p.sh(f"mountpoint -q /home/{user}")[0] != 0, f"{at} {o[-200:] if rc else ''}")
+    ended = p.wait(lambda: given_up(since), 20) and given_up(since)
+    p.check("the change was given up, so that the sign-out came in the middle of it", bool(ended), ended)
+    # The rules, which waited for the change, have had their look.
+    p.wait(lambda: p.out("systemctl list-units --state=activating --no-legend --plain 'rouge-screen*'") == "", 30)
+    here = p.wait(lambda: p.g.greeter_front() and is_seen(SCREEN), 30)
+    p.check("the sign-in screen is in front, and takes a press", here and stage(other) == "locked",
+            f"{p.where()} {control(SCREEN, 'lock_state')}")
+
+
+def came_alone(user):
+    """Return on USER at the sign-in screen, the only one who is signed in."""
+    p.check(f"Return on {user} brings their own locked screen", p.wait(lambda: p.front() == tty(user) and is_seen(user), 20),
+            f"{p.where()} {control(user, 'lock_state')}")
+
+
+def open_again(user):
+    p.check(f"{user}'s own password opens it", p.wait(lambda: stage(user) == "open", 20), f"{lines(user)[-3:]} {stage(user)}")
 
 
 if __name__ == "__main__":

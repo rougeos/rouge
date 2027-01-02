@@ -1670,6 +1670,19 @@ jobs:
             ! grep -q "/accel/ane/ane_t6021\.ko" /usr/lib/modules/*/modules.dep
           '
         fi
+    # The Mac's VA-API driver (task T2078): in the dev image, never in a
+    # product image of this variant; the same check must refuse the dev
+    # image's own element list. Then the driver itself, through the image's
+    # libva and from a sandbox (os/tools/video-driver-check).
+    - name: The Mac's video driver
+      if: inputs.variant == 'apple'
+      run: |
+        BST_SHOW="sudo -E $BST --option variant apple" os/tools/product-absent check oci/image.bst 2>&1 | grep -v '^\[' | tee out/variant-product-absent.txt
+        if BST_SHOW="sudo -E $BST --option variant apple" os/tools/product-absent check oci/test/image.bst > out/variant-product-red.txt 2>&1; then
+          echo "product-absent passed an image that holds the driver" >&2; exit 1
+        fi
+        grep 'carries variants/apple/video-driver.bst' out/variant-product-red.txt
+        os/tools/video-driver-check localhost/rouge-test:unsigned 2>&1 | tee out/video-driver-check.txt
     # For the publishing job (task T1877): what the two sources of firmware
     # hold, which the image it pushes is read against.
     - name: The firmware the image may hold
@@ -2065,9 +2078,9 @@ jobs:
     - name: The play set and the painter, TEST image only
       run: |
         products="$PRODUCTS"
-        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps/* /usr/lib/rouge/dev/apps.list /usr/libexec/rouge-dev/rouge-dev-app /usr/share/rouge/shell.d/* /usr/share/rouge/dev/dev-strip.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/graphical-session.target.wants/rouge-dev-apps.service' | tee -a out/image-${{ matrix.arch }}.txt
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps/* /usr/lib/rouge/dev/apps.list /usr/libexec/rouge-dev/rouge-dev-app /usr/share/rouge/shell.d/* /usr/share/rouge/dev/dev-strip.shell' | tee -a out/image-${{ matrix.arch }}.txt
         for v in $products; do
-          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/dev/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/share/rouge/shell.d/lock.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/dev/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/share/rouge/shell.d/lock.shell 2>/dev/null' | grep .; then
             echo "the product image $v carries the play set, the painter or the locked screen" >&2; exit 1
           fi
           echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt

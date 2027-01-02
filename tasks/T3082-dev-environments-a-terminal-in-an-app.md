@@ -2,10 +2,10 @@
 id: T3082
 title: Dev environments: a terminal in an app that is no longer linked says so
 status: in-progress
-owner: agent-unlinked-terminal
+owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T20:56Z
+updated: 2027-01-01T23:25Z
 parent: T2356
 ---
 
@@ -35,3 +35,5 @@ Found by Apps with the editor from Flatport on image 41 (run 53169426590). Linke
   - RT-GB: one sign-in took 6.0 s where 5 s is allowed; the runner's disk took up to 1.1 s for a small write in that time.
 - 2027-01-01T20:00Z The repaired test of Terminal's sentences passes on a built image (run 53187733855, the group of app tests). The product was right; only the test was wrong.
 - 2027-01-01T20:56Z On main with image 43 (f5bb38cc0f); its image test passes. To be looked at on both machines once the image is released.
+- 2027-01-01T22:32Z Image 43 is released and has it. It is looked at on the M1 Air once that runs image 43; the test PC is the owner's for now.
+- 2027-01-01T23:25Z assigned: os-coordinator

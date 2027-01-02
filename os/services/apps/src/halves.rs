@@ -179,7 +179,8 @@ impl Pulling<'_> {
 
 impl Watcher for Pulling<'_> {
     fn choose(&mut self, sources: &[String]) -> Option<usize> {
-        sources.iter().position(|s| self.apps.source(s).is_ok_and(|(source, _)| !source.is_apps_only))
+        let preferred = crate::sources::of_image(&self.apps.folders);
+        preferred.iter().filter_map(|p| sources.iter().position(|s| *s == p.name)).find(|&at| self.apps.source(&sources[at]).is_ok())
     }
 
     fn is_ready(&mut self, plan: &[Operation]) -> bool {
@@ -204,9 +205,6 @@ impl Watcher for Pulling<'_> {
                 rouge_peer::log!("rouge-apps: {} is not installed or updated: it says more than 64 KiB about itself and what it asks for", o.piece);
                 return self.stop(only(Reason::Failed));
             }
-        }
-        if let Err(reason) = self.apps.may_come_together(plan, &self.account) {
-            return self.stop(only(reason));
         }
         let vital = match self.check_framework(plan) {
             Ok(vital) => vital,
@@ -247,20 +245,25 @@ impl Watcher for Pulling<'_> {
     }
 }
 
-/// The runtime that an app needs when it is not here, and its source. Flatpak
-/// would look for it itself, and ask every source of the account, also when the
-/// app's own has it: one that is silent would hold up what has nothing to do
-/// with it, or end it (T1309).
+/// The runtime that an app needs when it is not here, and its source: the first
+/// in the image's order that has it, whatever the app's own is. Flatpak would
+/// look for it itself, and ask every source of the account: one that is silent
+/// would hold up what has nothing to do with it, or end it (T1309).
 fn runtime_to_fetch(apps: &Apps, installation: &Installation, app: &Offered, source: &Source, offered: &[Offered], is_here: &dyn Fn(&Piece) -> bool, say: &dyn Fn(&Word)) -> Result<Option<(String, String)>, Failure> {
     let runtime = KeyFile::read(&app.metadata()).ok().and_then(|m| m.value("Application", "runtime").ok()).and_then(|r| Piece::runtime(&r));
     // One that cannot be read is Flatpak's to refuse.
     let Some(runtime) = runtime.filter(|r| !is_here(r)) else { return Ok(None) };
     let has_it = |all: &[Offered]| all.iter().any(|o| o.piece == runtime);
-    if !source.is_apps_only && has_it(offered) {
-        return Ok(Some((source.name.clone(), runtime.to_string())));
+    let is_asked = std::cell::Cell::new(false);
+    let on_ask = |other: &str| {
+        is_asked.set(true);
+        say(&Word::Asks(Some(other.into())));
+    };
+    let found = apps.find_runtime(installation, (&source.name, offered), &runtime, &on_ask, &mut |_, all| Ok(has_it(all)));
+    // No word when the app's own source had it and no other was asked.
+    if is_asked.get() || !matches!(&found, Ok(Some(from)) if *from == source.name) {
+        say(&Word::Asks(None));
     }
-    let found = apps.in_another(installation, &source.name, &runtime, &|other| say(&Word::Asks(Some(other.into()))), &mut |_, all| Ok(has_it(all)));
-    say(&Word::Asks(None));
     match found {
         Ok(Some(other)) => Ok(Some((other, runtime.to_string()))),
         Ok(None) => {
@@ -282,11 +285,29 @@ pub fn pull(apps: &Apps, ask: &Ask, say: &dyn Fn(&Word)) -> Result<Vec<Part>, Fa
     let is_here = |p: &Piece| account.iter().chain(of_image.iter().flatten()).any(|i| i.piece == *p);
     // Before the app: what is fetched already is not looked for.
     let add_runtime = |app: &Offered, source: &Source, offered: &[Offered]| match runtime_to_fetch(apps, &installation, app, source, offered, &is_here, say)? {
-        Some((from, runtime)) => match transaction.install(&from, &runtime, &[]) {
-            // Somebody else installed it in the meantime, from there or not.
-            Err(e) if e.domain == "flatpak-error-quark" && matches!(e.code, 0 | 3) => Ok(()),
-            result => result.map_err(|e| of_job(&runtime, &e)),
-        },
+        Some((from, runtime)) => {
+            let add = |from: &str, what: &str| match transaction.install(from, what, &[]) {
+                // Somebody else installed it in the meantime, from there or not.
+                Err(e) if e.domain == "flatpak-error-quark" && matches!(e.code, 0 | 3) => Ok(()),
+                result => result.map_err(|e| of_job(what, &e)),
+            };
+            add(&from, &runtime)?;
+            // What comes with the runtime and the app declares too, as Blender
+            // the graphics part: Flatpak would take it from the app's source.
+            // Named before the app it comes with the runtime, as for the
+            // `flatpak` command.
+            if let Some(runtime) = Piece::read(&runtime).filter(|_| from != source.name) {
+                let of = |from: &str, piece: &Piece| installation.related(from, piece).map_err(|e| of_job(&piece.to_string(), &e));
+                let apps_own = of(&source.name, &app.piece)?;
+                for part in of(&from, &runtime)? {
+                    let is_both = apps_own.iter().any(|a| a.is_wanted && a.piece == part.piece);
+                    if part.is_wanted && !part.is_partial && is_both && !is_here(&part.piece) {
+                        add(&from, &part.piece.to_string())?;
+                    }
+                }
+            }
+            Ok(())
+        }
         None => Ok(()),
     };
     // What went in the meantime needs no update, and stops no other.
@@ -373,8 +394,6 @@ pub fn is_of(ask: &Ask, parts: &[Part], sources: &[Source]) -> bool {
 
 /// The second half's view of the plan.
 struct Placing<'a> {
-    apps: &'a Apps,
-    account: &'a [Installed],
     parts: HashMap<&'a str, &'a Part>,
     failure: Option<Failure>,
     is_stopped: bool,
@@ -391,9 +410,6 @@ impl Watcher for Placing<'_> {
         if let Some(other) = plan.iter().find(|o| !is_known(o)) {
             rouge_peer::log!("rouge-apps: {} at {} from {} is not what the first half got", other.piece, other.commit, other.source.escape_debug());
             self.failure = Some(only(Reason::Changed));
-            self.is_stopped = true;
-        } else if let Err(reason) = self.apps.may_come_together(plan, self.account) {
-            self.failure = Some(only(reason));
             self.is_stopped = true;
         }
         !self.is_stopped
@@ -453,7 +469,7 @@ fn put_in_place(apps: &Apps, home: &Path, parts: &[Part]) -> Result<Word, Failur
     let of_parts = |all: &[Installed]| -> Vec<_> { parts.iter().map(|p| all.iter().find(|i| i.piece.to_string() == p.piece).map(|i| (i.commit.clone(), i.paths.clone()))).collect() };
     let (before, mut now) = (of_parts(&account), None);
     if added > 0 {
-        let mut watcher = Placing { apps, account: &account, parts: parts.iter().map(|p| (p.piece.as_str(), p)).collect(), failure: None, is_stopped: false, failed: 0 };
+        let mut watcher = Placing { parts: parts.iter().map(|p| (p.piece.as_str(), p)).collect(), failure: None, is_stopped: false, failed: 0 };
         let result = transaction.run(&mut watcher);
         match (result, watcher.failure) {
             (_, Some(failure)) if watcher.is_stopped || watcher.failed == added => return Err(failure),
@@ -754,7 +770,7 @@ pub fn work(uid: u32, apps: &Apps, home: &Path, half: Half) -> Result<(), String
     };
     answer(&mut s, apps, home, half)?;
     if half == Half::Pull {
-        // SAFETY: ends the process here: the clean-up at exit must not run under a source's thread that in_another left in the library.
+        // SAFETY: ends the process here: the clean-up at exit must not run under a source's thread that find_runtime left in the library.
         unsafe { libc::_exit(0) }
     }
     Ok(())
