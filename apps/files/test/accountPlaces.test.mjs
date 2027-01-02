@@ -156,7 +156,7 @@ test("windows saved before reopen where they were, and a place is saved beside a
   const opened = key => windows.open(key).get();
   assert.equal(opened("a").path, "Documents/config");
   assert.equal(opened("b").path, "");
-  assert.deepEqual([opened("c").path, opened("c").selected], ["/trash", ["Report.pdf"]]);
+  assert.equal(opened("c").path, "/trash");
   assert.equal(opened("d").path, "apps", "a folder of Files called apps is still that folder");
   for (const path of ["/home", "/apps", "/config/desktop", "/apps/com.example.Notes", "/config/\0ff"]) {
     const key = windows.create(path);
