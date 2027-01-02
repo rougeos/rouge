@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T01:02Z
-waiting: the owner
+updated: 2027-01-02T01:23Z
 parent: T508
 preview: canvas kit/t3124-app-page: Apps/Software/App page: Try it; Apps/Software/App page: an app with much; Apps/Software/App page: an app with little; Apps/Software/App page: installed, with an update; Apps/Software/App page: every state of its buttons; Apps/Software/App page: a small window; Apps/Software/App page: an app without an icon, elsewhere
 ---
@@ -42,6 +41,7 @@ Eleven rounds changed pieces of the old page. This one starts from an empty page
   - The page itself is as it was, and my question about it stands. On the page such an app (“an app with little”) has a gray tile in place of the stronger one. The tile is shared, so it changes in the dock, the launcher and the app switcher too. The last entry, “an app without an icon, elsewhere”, shows all three.
   - It looks right to me but for one case: in the dark app switcher the tile nearly disappears while that app is the selected one. I would give it a thin edge there. If you would rather keep the old tile, say so.
 - 2027-01-02T01:02Z agent: The tile for an app without an icon now has a thin edge in dark, so it no longer disappears in the app switcher. It is in the preview. Nothing else on the page has changed.
+- 2027-01-02T01:06Z agent, state: no answer needed: Set aside for the larger rethink of Software. The work is kept on its branch; nothing to answer here.
 
 ## Done when
 
@@ -81,3 +81,11 @@ Eleven rounds changed pieces of the old page. This one starts from an empty page
   - Looked at from 16 to 87 pt, at scale 1 and 2, selected and not: it reads as an edge, not a frame. The light stills are the same byte for byte.
   - dock.py reads the tile's gray from appIconStandIn.tsx.
   - Dock, switcher and launcher pass on arm64 (run 53225265734) and x86_64 (run 53225279876), nothing unjudged.
+- 2027-01-02T01:03Z Kit takes the edge (line-2). Begun: the same edge for other makers' icons that stand on the plain tile, drawn from one place; then the pictures' checks and the dock, switcher and launcher on both architectures.
+- 2027-01-02T01:05Z Set aside. The owner, as relayed by the lead, 2027-01-02T01:05Z: “The store need a big rethink anyway. But I have more important things to get to first.”
+  - The question is out of the owner’s inbox. The branch stays as it is and is read again when the rethink begins.
+- 2027-01-02T01:06Z no answer needed: Set aside for the larger rethink of Software. The work is kept on its branch; nothing to answer here.
+- 2027-01-02T01:23Z The plain tile, done at c272882bc7: another maker's icon on it has the same hairline in dark as an app with no icon, and both are drawn by one component (appIconPlainTile.tsx). An icon that fills the shape has none.
+  - Looked at, old and new: the row of apps (selected and not), the dock, the launcher, not answering, and 16 to 48 pt at scale 1 and 2. In light nothing changed, byte for byte.
+  - Passed on both architectures: the pictures' checks (arm64 53227318152, x86_64 53227333205), and the dock, switcher and launcher (arm64 53227311579, x86_64 53227325740), nothing unjudged.
+- 2027-01-02T01:23Z The gray tile is finished in the library: c272882bc7, one component for the stand-in and for other makers’ icons, with the edge in dark. Green on both architectures. Kit says whether the edge is wanted for 97 on a branch of its own; the rest waits for the rethink of Software.

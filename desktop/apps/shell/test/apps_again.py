@@ -40,9 +40,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from shell import BUNDLE as TEST_APP  # noqa: E402
-from launcher import BAR, BUNDLE, HELPER, Desktop, ask_ok  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from sway import BUNDLE as TEST_APP  # noqa: E402
+from desktop import BAR, BUNDLE, HELPER, Desktop, ask_ok  # noqa: E402
 from login_stand_in import CALL, DESTINATION, ERROR, ERROR_NAME, MEMBER, REPLY_SERIAL, SENDER, SIGNATURE, RETURN, Login, padded, text  # noqa: E402
 from kitapp import CLI, NODE  # noqa: E402
 
@@ -62,7 +62,7 @@ APP = """import fcntl, json, os, signal, socket, subprocess, sys, time
 work, id = os.path.dirname(os.path.abspath(__file__)), sys.argv[1]
 given = json.load(open(os.path.join(work, "given.json")))
 sys.path[:0] = given["path"]
-from painter import ask, wait_for
+from compositor import ask, wait_for
 
 
 def tell(**what):

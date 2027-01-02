@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T00:59Z
+updated: 2027-01-02T01:06Z
 waiting: the owner
 parent: T3153
-preview: canvas kit/t3155-environment-page: Apps/Settings/Environment: Try it; Apps/Settings/Environment: the list; Apps/Settings/Environment: an ordinary one; Apps/Settings/Environment: no folders; Apps/Settings/Environment: being downloaded; Apps/Settings/Environment: restart needed; Apps/Settings/Environment: the question of Rebuild; Apps/Settings/Environment: the question of Remove; Apps/Settings/Environment: a new one
+preview: canvas kit/t3155-environment-page: Apps/Settings/Environment: Try it; Apps/Settings/Environment: the list; Apps/Settings/Environment: an ordinary one; Apps/Settings/Environment: no folders; Apps/Settings/Environment: a new one; Apps/Settings/Environment: being downloaded; Apps/Settings/Environment: restart needed; Apps/Settings/Environment: the question of Restart; Apps/Settings/Environment: being stopped for a restart; Apps/Settings/Environment: the question of Rebuild; Apps/Settings/Environment: being rebuilt, the download; Apps/Settings/Environment: being rebuilt, no numbers; Apps/Settings/Environment: being rebuilt, the last moment; Apps/Settings/Environment: the rebuild failed; Apps/Settings/Environment: the question of Remove
 ---
 
 ## Goal
@@ -38,6 +38,11 @@ Cosmetic changes to those pieces are asked here, and no longer in their own task
   - Restart shows up only when a change of folders needs it, as the last line of the folders.
   - Remove asks first, and says that the home folder goes with it.
   - This replaces the separate previews for a download, for Restart and for Remove (T2987, T3016, T3041), so you can skip those.
+- 2027-01-02T01:06Z agent: A few details are better now, in the same preview; my question stands.
+  - A rebuild can be canceled until its last moment, and the environment is then as it was.
+  - Try Again after a failed rebuild asks first when something is running in the environment.
+  - The question of Restart says that the environment starts again the next time you use it.
+  - Remove no longer says how large the home folder is: counting a large one takes too long.
 
 ## Done when
 
@@ -85,3 +90,8 @@ Cosmetic changes to those pieces are asked here, and no longer in their own task
   - No size of the home anywhere. The question of Restart says what stops, then that the environment starts again the next time it is used.
   - Walked with a real pointer and keys on a hosted runner (gh-53226054295): 9 checks of 9, 21 pictures. An earlier run (gh-53225568207) had not reached the build when it pressed Cancel there; the walk was corrected.
   - Types clean; Settings tests 166 of 166; the library's checks that were run 43 of 43.
+- 2027-01-02T01:05Z Try Again after a failed rebuild asks as Rebuild does while something runs, and goes on at once while nothing does: e36e0995ca.
+  - While a restart only stops the environment, the row and the list say 'Stopping…'.
+  - 'Try it' has a control for it above the window: Terminals, Open or Closed.
+  - Walked on a hosted runner (gh-53226678485): 10 checks of 10, 12 pictures. Settings tests 170 of 170, four of them new; types clean.
+- 2027-01-02T01:06Z preview: canvas kit/t3155-environment-page: Apps/Settings/Environment: Try it; Apps/Settings/Environment: the list; Apps/Settings/Environment: an ordinary one; Apps/Settings/Environment: no folders; Apps/Settings/Environment: a new one; Apps/Settings/Environment: being downloaded; Apps/Settings/Environment: restart needed; Apps/Settings/Environment: the question of Restart; Apps/Settings/Environment: being stopped for a restart; Apps/Settings/Environment: the question of Rebuild; Apps/Settings/Environment: being rebuilt, the download; Apps/Settings/Environment: being rebuilt, no numbers; Apps/Settings/Environment: being rebuilt, the last moment; Apps/Settings/Environment: the rebuild failed; Apps/Settings/Environment: the question of Remove

@@ -5,8 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T21:22Z
-blocked: Apps to be told how the page gets the app's folder, before it is built
+updated: 2027-01-02T01:29Z
 parent: T3098
 ---
 
@@ -39,3 +38,15 @@ The pilot is Terminal's text size. For image 45 or later.
 - 2027-01-01T21:22Z blocked: Apps to be told how the page gets the app's folder, before it is built
 - 2027-01-01T21:22Z started
 - 2027-01-01T21:22Z The coordinator agreed the way to give the page the app's data folder. Building the reader and the starter. The Done-when row with a newer copy in the account waits in part for T2312.
+- 2027-01-01T22:19Z Image tests for the settings pages written (F40, 23 checks); run on a stand-in of the image in the build machine, 21 pass as written, the two that ask about the first start need the image. Each check but the clean-up seen failing once. Not run in an image: nothing pushed.
+- 2027-01-01T22:22Z started
+- 2027-01-01T22:24Z unblocked
+- 2027-01-01T22:57Z The apps element built with BuildStream, its tests included. Committed on the work branch, not pushed; ready for the coordinator's reading.
+- 2027-01-01T22:59Z Built and read by the coordinator: the service gives what each of our apps says of its settings, and a small starter runs an app's settings page with that app's data folder and nothing else.
+  - Its own tests pass (235 and 3), and its 23 checks on a stand-in of the image.
+  - Next: a run on a built image, and two outside readings. It joins image 45.
+- 2027-01-01T23:17Z Review points repaired, on the work branch, not pushed. Tests and source checks pass on the merged tree; not yet run in an image.
+- 2027-01-01T23:18Z Two outside readings are in and their review points are repaired (700a9c4f73). Run 53215136108 tries it on a built image, joined with image 44.
+- 2027-01-02T01:29Z The run on an image (53215136108) is read: of the 23 points of the settings pages, 22 pass.
+  - The one that does not expected no socket at all in a page's sandbox. Flatpak gives every sandbox one, to read the list of trusted certificates. It gives no way to the person's files or to the network. The test and the text say so now.
+  - It is in the branch of image 46, whose own run repeats it.

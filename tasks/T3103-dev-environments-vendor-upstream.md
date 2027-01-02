@@ -2,10 +2,10 @@
 id: T3103
 title: Dev environments: vendor upstream Dockerfiles and publish our own images on GHCR
 status: in-progress
-owner: agent-env-images
+owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T21:05Z
+updated: 2027-01-01T22:45Z
 parent: T2937
 ---
 
@@ -36,3 +36,5 @@ The owner, 2027-01-01: "Ok. Let's copy the dockerfiles for these images (with a 
   - Left out against the originals: Oh My Zsh, which would be fetched unpinned at each build. git is the distribution's own, which gets its security updates, and not the newest from source.
 - 2027-01-01T21:05Z Published (run 53198665404) and read without an account on both processors: rouge-toolbox-debian:13, -ubuntu:26.04 and -fedora:45, each with a dated tag too. The packages were public from the start, so nobody has to do anything by hand.
   - The list from which a new environment is made names them from image 44 on. An environment that exists keeps the image it was made from.
+- 2027-01-01T22:45Z assigned: os-coordinator
+- 2027-01-01T22:45Z The building agent has finished its part; the coordinator holds the task until image 44 lands. The list of our own images and their older names is in image 44, in its full run now.
