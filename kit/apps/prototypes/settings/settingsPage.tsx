@@ -1,5 +1,5 @@
 // One page of the window as it is drawn: its scroller, which starts at its top, with the area's tabs
-// fixed over it. The window draws one; with the cover navigation, the one under it too (coverPages.tsx).
+// fixed over it.
 import { useState, type FC, type ReactNode, type Ref } from "react";
 import type { HostNode, KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -31,7 +31,6 @@ interface SettingsPageProps {
   readonly keysRef: Ref<HostNode> | undefined;
   readonly testID: string;
   readonly onKeyDown: (e: KeyDownEvent) => void;
-  readonly onScrolled: (y: number) => void;
   readonly children: ReactNode;
 }
 
@@ -121,7 +120,7 @@ const Content = tiwi.view`
 //
 
 export const SettingsPage: FC<SettingsPageProps> = props => {
-  const { pageKey, tabs, initialScroll, keysRef, testID, onKeyDown, onScrolled, children } = props;
+  const { pageKey, tabs, initialScroll, keysRef, testID, onKeyDown, children } = props;
   // Nothing is under the tabs until the page is scrolled.
   const [scrolled, setScrolled] = useState(() => (initialScroll == null ? undefined : pageKey));
   // Where this page started: what is said later moves nothing.
@@ -132,7 +131,7 @@ export const SettingsPage: FC<SettingsPageProps> = props => {
 
   const scroller = (
     <PageScroll key={pageKey} role="none" $under={tabs !== undefined} testID={`${testID}-scroll`} initialScroll={start.offset == null ? undefined : { offset: start.offset }}
-      onScroll={({ y }) => { setScrolled(y > 0 ? pageKey : undefined); onScrolled(y); }}>
+      onScroll={({ y }) => { setScrolled(y > 0 ? pageKey : undefined); }}>
       {tabs !== undefined ? <TabsRoom role="none" /> : null}
       <Content role="none">{children}</Content>
     </PageScroll>

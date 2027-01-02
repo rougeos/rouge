@@ -117,7 +117,6 @@ const Note = tiwi.text`
       window: "w-[980px]",
       half: "w-[880px]",
       apart: "w-[1808px]",
-      swipes: "w-[1376px]",
       icons: "w-[900px]",
     },
   }}
@@ -400,22 +399,6 @@ export const AgentsOne = entry("Settings: Agents, one agent", () => (
 export const TabsOverLongPage = entry("Settings: tabs over a long page", () => <TabsOver />, { group: GROUP, size: [1904, 1080], padding: 24, background: "sunken" });
 
 export const PagesChanging = entry("Settings: changing pages", () => <ChangingPages />, { group: GROUP, size: [1000, 880], padding: 24, background: "sunken" });
-
-// The arrow beside the cover navigation (owner, 2027-01-02: "Side by side, let's also try the cover
-// navigation. If it doesn't look good, we'll keep the side pill navigation.").
-const SWIPED: readonly Place[] = [{ area: "sound" }, { area: "battery" }, { area: "look", thing: "wallpaper" }];
-export const TwoSwipes = entry("Settings: two ways to swipe back", () => (
-  <Page>
-    <Beside>
-      {(["arrow", "cover"] as const).map((look) => (
-        <Labelled key={look}><Caption>{look === "arrow" ? "Arrow" : "Cover"}</Caption>
-          <Settings structure="rooms" swipeLook={look} initialPlaces={SWIPED} initialAt={1} initialSidebarWidth={188} width={680} height={600} testID={`settings-swipe-${look}`} />
-        </Labelled>
-      ))}
-    </Beside>
-    <Note $width="swipes">{`Swipe with two fingers sideways over a page: right goes back, left goes forward, and it counts when you lift. Each opens on Battery, with Sound behind it and Appearance's wallpapers ahead; the wallpaper row scrolls first. In dark, the page that slides has the thin line a window has at its edge. ${FAKE}`}</Note>
-  </Page>
-), { group: GROUP, size: [1408, 720], padding: 16, background: "sunken" });
 
 export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
 export const Battery = screen("Battery", "battery", "How it stands now, the power mode, its level over the last 24 hours or 10 days with the time the screen was on, what the last sleep used, and the apps that used it at the end. Health and sleep each have a tab.");
