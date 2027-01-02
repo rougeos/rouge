@@ -33,6 +33,8 @@ export function snapped(box, scale) {
 
 /** Failures printed but not held, with why. */
 export const NOT_HELD = [
+  [/settings--settings-(sign-in-pages-missing-cannot-be-read|updating-apps-automatically) (light|dark) button "Turn Off" #[^ ]+ @.*: label -0\.3[0-9] pt off centre vertically/, "Turn Off beside Turn On (T372): the ascenders of the f reach above the capitals, which tips the ink band by a third of a point; the same button placed by the same rule with other words is centred"],
+  [/settings--settings-search dark radio "Reversed" #settings-search-opened-[^ ]+ @.*: ring uneven /, "a segment in the row that a search result opened (T372): the row's mark is the accent's tint, within the ring's color on one side, so the mark is read as part of a ring"],
   [/,20: (label|text) -?[\d.]+ pt off centre vertically/, "20 pt controls (12 pt labels and field text, lowered half a point, scale.ts `lower`): the ink box depends on the letters (an ascender or a digit at the top) and is off by up to 0.6 pt for the same placement, and the placeholder's 0.3 pt renderer offset assumed for fields does not show at 12 pt; held by test/cap-centring.mjs, which measures the cap height and baseline: 0.13 pt low at scale 2 and 1"],
   [/lock-screen-(square-and-rounded-screen|one-person-a-bar-at-the-top-right)-compare (light|dark) button "(Keyboard Layout: [^"]+" #lock-layout|\d+ more people" #lock-others-more) @.*: label -0\.3[0-9] pt off centre vertically/, "the lock screen's keyboard layout button, a regular pill whose label is capitals and periods (\"U.S.\"): on macOS's lines (D98) its ink reads 0.36 pt high at scale 2, the drawing main's macOS line setting gave (pictures identical, T212); on the earlier 18 pt line it read within 0.3. The same in layout D's bar (T232), for that pill and for the \"+n\" pill beside the people (a plus and a digit, no letter below the cap height: 0.35 to 0.38 pt at scale 2, centred at scale 1). Held until the regular size's offset is measured on a pill at that place"],
   [/desktop-menus-in-the-window-and-a-taskbar-compare (light|dark) button "[^"]+" #desktop-taskbar-[a-z]+ @.*: label -?[\d.]+ pt off centre vertically/, "a taskbar button holds an app's icon beside its label, on the bar's translucent material over the wallpaper's gradient: the measure takes the colour farthest from the material for the label's ink, and the icon's blue and the label's black are about as far, so one level of change in the material (the wallpaper's gradient toward a corner took the box's proportions, T151) moves the band from the label to the icon (5 pt off). The label and the icon are centred on the button, 0.5 pt apart, measured on the picture (T168). Held again when the measure reads the label against a fixed ground: the button's fill sampled beside the label rather than the material's average, or the entry's taskbar on an opaque bar for the check"],
@@ -445,8 +447,9 @@ export function multilineFields(tree) {
 
 export function checkFolder(dir) {
   const rows = [], failures = [];
-  // Controls hidden by a declared viewport, not measured: printed in the summary line.
-  let hidden = 0;
+  // Controls hidden by a declared viewport, or below the picture's end, not measured: printed in
+  // the summary line.
+  let hidden = 0, unpictured = 0;
   // The snapshot's scale (its index.json); pictures are in device pixels at that scale.
   const scale = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).scale ?? 2;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
@@ -537,6 +540,9 @@ export function checkFolder(dir) {
       for (const n of controls) {
         if (covered.has(n)) continue;
         const box = snapped([n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]], scale);
+        // A picture is a screen's height at most: what an entry holds below that was never drawn,
+        // so it has no pixel to read (T372: a window taller than a picture).
+        if ((box[1] + box[3]) * pic.scale > pic.h) { unpictured++; continue; }
         const what = `${slug.replace(/^(components|prototypes)-/, "")} ${mode} ${n.role} "${n.label ?? ""}"${n.id ? ` #${n.id}` : ""} @${box.map(round).join(",")}`;
         const row = { what };
         // A prototype's fields and rows hold real content (file names with descenders in every
@@ -648,11 +654,11 @@ export function checkFolder(dir) {
   // Measured and printed, not held, each for the reason given (to fix, then remove from here).
   const held = [], notes = [];
   for (const f of failures) (NOT_HELD.find(([re]) => re.test(f)) ? notes : held).push(f);
-  return { rows, failures: held, notes, hidden };
+  return { rows, failures: held, notes, hidden, unpictured };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
-  const { rows, failures, notes, hidden } = checkFolder(process.argv[2]);
+  const { rows, failures, notes, hidden, unpictured } = checkFolder(process.argv[2]);
   for (const r of rows) {
     const parts = [];
     if (r.label) parts.push(`label dy ${r.label.dy} sides ${r.label.left}/${r.label.right}`);
@@ -663,7 +669,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
     if (parts.length) console.log(`${r.what}: ${parts.join("; ")}`);
   }
   if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);
-  const skipped = `${hidden} control${hidden === 1 ? "" : "s"} hidden by a declared viewport, not measured`;
+  const skipped = `${hidden} control${hidden === 1 ? "" : "s"} hidden by a declared viewport and ${unpictured} below a picture's end, not measured`;
   console.log(failures.length ? `\n${failures.length} failures (${skipped}):\n  ${failures.join("\n  ")}` : `\nall checks pass (${skipped})`);
   // One line per failure that starts with FAIL, as the other suites print, so that summaries
   // (tests/ci/summary.py, tools/ci status) show them: checks.<entry>: what failed.

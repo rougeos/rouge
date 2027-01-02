@@ -398,7 +398,7 @@ export const AgentsOne = entry("Settings: Agents, one agent", () => (
 
 export const TabsOverLongPage = entry("Settings: tabs over a long page", () => <TabsOver />, { group: GROUP, size: [1904, 1080], padding: 24, background: "sunken" });
 
-export const PagesChanging = entry("Settings: changing pages", () => <ChangingPages />, { group: GROUP, size: [1000, 880], padding: 24, background: "sunken" });
+export const PagesChanging = entry("Settings: changing pages", () => <ChangingPages />, { group: GROUP, size: [1028, 880], padding: 24, background: "sunken" });
 
 export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);
 export const Battery = screen("Battery", "battery", "How it stands now, the power mode, its level over the last 24 hours or 10 days with the time the screen was on, what the last sleep used, and the apps that used it at the end. Health and sleep each have a tab.");
@@ -628,4 +628,4 @@ export const AppUpdates = entry("Settings: updating apps automatically", () => (
     </Apart>
     <Note $width="apart">{`The line under the title says what is going on, in the description's place, so the row never changes height. A switch is there only when there is a position to show: when the setting cannot be read it is not shown as Off, and either choice sets it again. Updating apps while you are away is part of it: that switch waits unless the first is known to be on, and keeps showing its own choice. It is a proposal, since the update service has only the first so far. A press that is taken answers, and the rows are as usual. It is with the apps, where every reviewer looked for it. The system's own updates are the separate switch in Updates. ${FAKE}`}</Note>
   </Page>
-), { group: GROUP, size: [1904, 1140], padding: 24, background: "window" });
+), { group: GROUP, size: [1904, 1240], padding: 24, background: "window" });

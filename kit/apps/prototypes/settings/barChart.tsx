@@ -144,7 +144,7 @@ export const BarChart: FC<BarChartProps> = props => {
             );
           })}
         </Bars>
-        <Scale role="none">
+        <Scale role="group">
           {scale.map((s) => <ScaleText key={s}>{s}</ScaleText>)}
         </Scale>
       </Plot>

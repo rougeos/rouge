@@ -130,7 +130,7 @@ export const SettingsPage: FC<SettingsPageProps> = props => {
   }
 
   const scroller = (
-    <PageScroll key={pageKey} role="none" $under={tabs !== undefined} testID={`${testID}-scroll`} initialScroll={start.offset == null ? undefined : { offset: start.offset }}
+    <PageScroll key={pageKey} $under={tabs !== undefined} testID={`${testID}-scroll`} initialScroll={start.offset == null ? undefined : { offset: start.offset }}
       onScroll={({ y }) => { setScrolled(y > 0 ? pageKey : undefined); }}>
       {tabs !== undefined ? <TabsRoom role="none" /> : null}
       <Content role="none">{children}</Content>
