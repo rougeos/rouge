@@ -157,8 +157,8 @@ type Job (
   # service's own goes from preparing or downloading back to waiting when the
   # person asks for something, and begins again after it.
   step: (waiting, preparing, downloading, installing, removing, done, failed, cancelled),
-  # Another source that is asked for the runtime, by its name in `sources`: the
-  # app's own does not have it. There with `preparing` at the most.
+  # Another source than the app's own that is asked for the runtime, by its
+  # name in `sources`. There with `preparing` at the most.
   waits_for: ?string,
   # 0 to 100, never less than before unless the job waited again in between.
   # There with `downloading`, and only then.
@@ -244,7 +244,7 @@ type Brought (
 type Permission (
   # share: network, ipc. socket: wayland, pulseaudio, session-bus (the whole
   # bus) and the like. device: dri, all and the like. feature: bluetooth and
-  # the like. folder: ~/user, host, xdg-download/x and the like. The three
+  # the like. folder: ~/files, host, xdg-download/x and the like. The three
   # names: a name on that bus. policy: SUBSYSTEM.KEY. usb: which devices.
   # unknown: a kind this service does not know, with GROUP/KEY as the name.
   kind: (share, socket, device, feature, folder, session_name, system_name, accessibility_name, policy, usb, unknown),
@@ -272,6 +272,8 @@ type Given (
 # While the first start is still to come nobody has said yes: what belongs to a
 # word in `asks` of Look or Access (files: the person's folders, home and the
 # like) is then in here too, and is not refused for good. The person is asked.
+# A disk that an app names beside folders is refused for good: no answer to
+# `files` gives it.
 type Refused (
   # As the app asks for it.
   what: Permission,
@@ -294,6 +296,20 @@ type Permissions (
   gets: []Given,
   # Empty: nothing it asks for is refused.
   refused: []Refused
+)
+
+# A folder of the person's that an app is asked about by itself. name: `user`
+# (all of them, to read only), `xdg-documents`, `xdg-download`, `xdg-pictures`,
+# `xdg-music`, `xdg-videos` or `xdg-desktop`, alone or with a path below, or
+# `~/files/NAME` for one of the person's own. The app chose what follows the
+# first part: show it as the app's words.
+type Folder (
+  name: string,
+  level: (read, write),
+  # Access only, and not to Software. true: the person has no such folder now,
+  # or a link or a file stands there, so a yes gives nothing until there is one.
+  # Left out: it is there, or that cannot be told.
+  missing: ?bool
 )
 
 # Pictures of a source's catalogue.
@@ -440,7 +456,12 @@ method Look(id: string, source: string) -> (
   # nobody confirmed, even if this is empty.
   asks: ?[]string,
   # not-given, not-readable
-  asks_missing: ?string
+  asks_missing: ?string,
+  # Which folders of the person's `files` in `asks` is about, where it is not
+  # all of them: the list that the first start asks, in its order, never empty.
+  # Left out: all of them, or it cannot be told. Never says which of them the
+  # person has: no `missing` here.
+  folders: ?[]Folder
 )
 
 # What an installed app gets now, with what was granted to it and what the
@@ -471,7 +492,12 @@ method Access(id: string) -> (
   # there is nothing to ask. Not what it gets: that is `access`.
   asks: ?[]string,
   # not-readable
-  asks_missing: ?string
+  asks_missing: ?string,
+  # Which folders of the person's `files` in `asks` is about, where it is not
+  # all of them: the list that a first start asks and that a yes gives, in its
+  # order, never empty. Left out: all of them, or it cannot be told. A yes from
+  # before this list existed still gives all of them (`access` says so).
+  folders: ?[]Folder
 )
 
 # An installed app that declares a kind of link.
@@ -688,6 +714,50 @@ method SetUpdates(on: bool) -> (
   updates_missing: ?string
 )
 
+# What one of our apps says of its own settings (D578): an app that the system
+# carries, or one from a source of ours, of the copy that an ordinary start
+# would take. An app that says nothing is not there.
+type SettingsPage (
+  id: string,
+  # Of that copy. Its page is started with it.
+  commit: string,
+  place: Place,
+  # The app's share/rouge/settings.json, with the keys and rows that this
+  # system knows. There, or unusable.
+  description: ?object,
+  # Why it cannot be used: too_large, broken, version, failed. There when
+  # description is not.
+  unusable: ?string
+)
+
+# The settings of all our apps. No app is started. Ask again when List's answer
+# is another one.
+method SettingsPages() -> (pages: []SettingsPage)
+
+# A kind of file that an installed app brings, and that the system does not know.
+type FileKind (
+  # The app that brings it, and opens it.
+  app: string,
+  # The media type, in lower case.
+  kind: string,
+  # Without the dot, in lower case: 1 to 24 of a-z 0-9 _ - +, at most 8.
+  extensions: []string,
+  # What the kind is called, by language: `en` (the name without a language, or
+  # one that says `en` where there is none), and each language that was asked
+  # for and has a name, under the tag as asked. Plain text, at most 120
+  # characters. There when the app gives a name in one of these.
+  name: ?object
+)
+
+# The kinds of file of every installed app, of the copy that an ordinary start
+# takes: at most 32 an app, in the order of the apps' ids, then of the kinds. No
+# kind and no extension that the system knows is among them, so the system's own
+# table comes first. Two apps may bring the same kind or extension: both are
+# given. An answer holds at most 900 KiB: it leaves out the names that do not
+# fit, then the kinds. No app is started. `languages`: at most 8 language tags.
+# Ask again when List's answer is another one.
+method FileKinds(languages: []string) -> (kinds: []FileKind)
+
 # Neither the person's own program nor Software, or a call that Software may not
 # make.
 error NotAllowed ()
@@ -701,7 +771,8 @@ error Offline ()
 # There is a network, and the source does not answer as it should.
 error SourceDown ()
 
-# The source is not signed as it must be. Nothing was taken.
+# The source is not signed as it must be, or what it offers was not published
+# under the source's name. Nothing was taken.
 error BadSignature ()
 
 # Not one of List's sources.

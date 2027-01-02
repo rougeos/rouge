@@ -44,6 +44,7 @@ class FoldersTest(unittest.TestCase):
         self.git(self.main, "remote", "add", "origin", os.path.join(self.dir, "origin.git"))
         self.git(self.main, "push", "-q", "origin", "main")
         os.makedirs(os.path.join(self.main, "tasks"))
+        self.hours = 5  # since every worktree was last used
 
     def tearDown(self):
         subprocess.run(["chmod", "-R", "u+w", self.dir])
@@ -80,7 +81,7 @@ class FoldersTest(unittest.TestCase):
         """Run the tool; unless age is False, every worktree was last used long ago."""
         admin = os.path.join(self.main, ".git", "worktrees")
         if age and os.path.isdir(admin):
-            then = time.time() - 5 * 3600
+            then = time.time() - self.hours * 3600
             for name in os.listdir(admin):
                 for part in ("HEAD", "logs/HEAD", "index"):
                     if os.path.exists(os.path.join(admin, name, part)):
@@ -182,6 +183,80 @@ class FoldersTest(unittest.TestCase):
     def test_an_open_task_named_by_the_preview_branch(self):
         self.task(8, more="preview: canvas kit/look: An entry\n")
         self.expect(self.add(branch="kit/look"), "keep", "task")
+
+    def rested(self, branch="kit/t007-thing", name="build/worktrees/one"):
+        """A folder of the open task T007, with a pushed commit of its own, unused for 49 hours."""
+        self.task(7, "in-progress")
+        path = self.add(name, branch=branch)
+        self.commit(path)
+        self.git(path, "push", "-q", "origin", branch)
+        self.hours = 49
+        return path
+
+    def test_an_open_task_whose_folder_rested(self):
+        path = self.rested()
+        self.expect(path, "can go", "rested")
+        self.removed(path)
+        self.git(self.main, "rev-parse", "--verify", "refs/heads/kit/t007-thing")
+
+    def test_an_open_task_whose_folder_has_not_rested_enough(self):
+        path = self.rested()
+        self.hours = 47
+        self.expect(path, "keep", "task")
+        self.refused(path, "T007 is in-progress")
+
+    def test_a_rested_folder_with_something_to_lose(self):
+        path = self.rested()
+        for name, code in (("file", "changed"), ("new", "untracked"), ("build/notes.txt", "ignored")):
+            with self.subTest(code):
+                self.put(os.path.join(path, name), "three\n")
+                self.expect(path, "keep", code)
+                self.refused(path, "T007 is in-progress", "--yes-ask", path)
+                if name == "file":
+                    self.git(path, "checkout", "file")
+                else:
+                    os.remove(os.path.join(path, name))
+        self.expect(path, "can go")
+
+    def test_a_rested_folder_with_only_what_a_build_makes_again(self):
+        path = self.rested()
+        self.put(os.path.join(path, "node_modules/x/index.js"))
+        self.expect(path, "can go", "rested")
+
+    def test_a_rested_folder_with_a_commit_that_is_not_pushed(self):
+        path = self.rested()
+        self.commit(path, "three\n")
+        self.expect(path, "keep", "commits")
+        self.refused(path, "nowhere else")
+
+    def test_a_rested_folder_that_a_preview_shows(self):
+        for kind in ("canvas", "web"):
+            with self.subTest(kind):
+                path = self.rested(f"look/{kind}", f"build/worktrees/{kind}")
+                self.task(7, "in-progress", more=f"preview: {kind} look/{kind}: An entry\n")
+                self.expect(path, "keep", "preview")
+                self.refused(path, "preview shows its branch")
+
+    def test_a_rested_folder_that_is_listed_as_kept(self):
+        path = self.rested()
+        self.put(os.path.join(self.main, "build/folders-keep.txt"), "build/worktrees/one # mine\n")
+        self.expect(path, "keep", "kept-file")
+
+    def test_a_rested_folder_with_somebody_in_it(self):
+        path = self.rested()
+        sleeper = subprocess.Popen(["sleep", "60"], cwd=path)
+        try:
+            self.expect(path, "keep", "process")
+        finally:
+            sleeper.kill()
+            sleeper.wait()
+        self.put(self.agents, json.dumps([{"name": "x", "cwd": path, "listening": True}]))
+        self.expect(path, "keep", "agent")
+
+    def test_a_rested_folder_when_something_cannot_be_read(self):
+        path = self.rested()
+        self.put(self.agents, "not json")
+        self.expect(path, "keep", "unread")
 
     def test_a_done_task(self):
         self.task(7, "done")
@@ -396,9 +471,70 @@ class FoldersTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(aside, "file")))
 
     def test_what_is_not_a_worktree(self):
-        path = os.path.join(self.main, "build/worktrees/plain")
+        path = os.path.join(self.main, "build/elsewhere")
         os.makedirs(path)
-        self.refused(path, "not a registered worktree")
+        self.refused(path, "not a worktree", "--yes-ask", path)
+
+    # ------------------------------------------------------------ folders git does not list
+
+    def orphan(self, name="build/worktrees/apps-left", hours=5):
+        path = os.path.join(self.main, name)
+        self.put(os.path.join(path, "build/result"), "x")
+        then = time.time() - hours * 3600
+        for part in ("build/result", "build", ""):
+            os.utime(os.path.join(path, part), (then, then))
+        return path
+
+    def test_an_orphan_is_listed_and_goes_only_when_named(self):
+        for name in ("build/worktrees/apps-left", ".claude/worktrees/left"):
+            path = self.orphan(name)
+            found = self.expect(path, "ask", "orphan")
+            self.assertEqual([r["code"] for r in found["reasons"]], ["orphan"])
+            self.assertEqual(found["lost"]["changed"] + found["lost"]["untracked"], [])
+            self.refused(path, "git does not list it")
+            self.removed(path, "--yes-ask", path)
+            self.assertTrue(os.path.exists(os.path.join(self.main, "file")))
+
+    def test_a_worktree_that_git_forgot(self):
+        path = self.add()
+        shutil.rmtree(os.path.join(self.main, ".git", "worktrees", os.path.basename(path)))
+        found = self.expect(path, "ask", "orphan")
+        self.assertIn(".git of its own", found["reasons"][0]["text"])
+
+    def test_an_orphan_in_use(self):
+        path = self.orphan(hours=0)
+        self.expect(path, "ask", "recent")
+        self.put(self.agents, json.dumps([{"name": "x", "cwd": path, "listening": True}]))
+        self.expect(path, "keep", "agent")
+        self.put(self.agents, "[]")
+        self.put(os.path.join(self.main, "build/folders-keep.txt"), "build/worktrees/apps- # theirs\n")
+        self.expect(path, "keep", "kept-file")
+        self.refused(path, "keep", "--yes-ask", path)
+        os.remove(os.path.join(self.main, "build/folders-keep.txt"))
+        sleeper = subprocess.Popen(["sleep", "60"], cwd=path)
+        try:
+            self.expect(path, "keep", "process")
+            self.refused(path, "keep", "--yes-ask", path)
+        finally:
+            sleeper.kill()
+            sleeper.wait()
+
+    def test_a_plain_folder_that_holds_a_worktree(self):
+        inner = self.add("build/worktrees/group/in")
+        outer = os.path.join(self.main, "build/worktrees/group")
+        self.expect(outer, "keep", "nested")
+        self.refused(outer, "inside", "--yes-ask", outer)
+        self.expect(inner, "can go")
+
+    def test_links_and_files_beside_the_worktrees_are_not_orphans(self):
+        self.put(os.path.join(self.main, "build/worktrees/note"), "x")
+        os.symlink(self.dir, os.path.join(self.main, "build/worktrees/link"))
+        names = [f["name"] for f in json.loads(self.tool("list", "--json").stdout)["folders"]]
+        self.assertEqual(names, ["."])
+
+    def test_the_area_of_an_orphan(self):
+        for name, area in (("apps-left", "apps"), ("kit-left", "kit"), ("land-base", "unknown")):
+            self.assertEqual(self.judged(self.orphan(f"build/worktrees/{name}"))["area"], area)
 
     def test_yes_ask(self):
         path = self.add()

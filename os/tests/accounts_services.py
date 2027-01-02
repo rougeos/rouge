@@ -1,4 +1,4 @@
-"""accounts_services.py: the parts of the accounts test for services: SV, AN, RP, AD and SP. Part of
+"""accounts_services.py: the parts of the accounts test for services: SV, AN, RP, AD, DT and SP. Part of
 accounts.py, which lists its files."""
 import os
 import time
@@ -383,4 +383,82 @@ def part_sp():
         b.poweroff()
         return
     record("SP-time", "Part SP's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
+    b.poweroff()
+
+
+# --- Confined on-device dictation service (T2621) ---------------------------------
+
+DTG = os.path.join(HERE, "dictation-guest.py")
+DT_IDS = ["DT1", "DT2", "DT3", "DT4"]
+DT_TITLES = {
+    "DT1": ("Identity, hardening, and generic no-profile status",
+            "rouge-dictation user/group 863 with no home and nologin shell; rouge-accel group 846 with zero static "
+            "members in /etc/group; /run/rouge-dictation/socket mode 0666; systemd unit hardening properties and "
+            "systemd-analyze security <= 1.5; no maker dictation profile on generic TEST image; root and active "
+            "seat0 person ann receive available=false, accelerator='none', models=[]"),
+    "DT2": ("Caller refusal matrix on the booted image",
+            "active seat0 person ann succeeds as control; second signed-in person bob (background session), "
+            "non-root transient system unit (nobody), and a real offline Flatpak app running as ann even when "
+            "granted /run/rouge-dictation are all refused with com.rougeos.Dictation.NotAllowed; fails if DT1 failed"),
+    "DT3": ("Audio descriptor that never ends and worker cleanup",
+            "oversized regular file and endless-writer pipe FD are rejected promptly with audio_oversized; silent "
+            "stalled pipe FD times out cleanly with audio_timeout; client disconnect mid-job SIGKILLs and reaps the "
+            "worker subprocess promptly leaving zero leftover workers and NRestarts=0; follow-up GetStatus succeeds"),
+    "DT4": ("The models' place after a restart",
+            "/var/lib/rouge/machine/models/dictation (root, 0755) is on the machine's subvolume; a file with "
+            "fs-verity and one without, put there before a restart, are there after it with the same digest and "
+            "none; the running service sees the folder at /var/lib/rouge/models/dictation, read-only; the digest "
+            "can be asked for as rouge-dictation under the unit's call filter (no model file is read: this "
+            "computer has no accelerator)"),
+}
+
+
+def part_dt():
+    """DT1 to DT4: generic VM verification of rouge-dictation (T2621) on the
+    TEST image. Two boots (DT4 is about what a restart keeps), no outside network, two signed-in people (ann
+    active on seat0, bob in a background session) plus offline Flatpak repo."""
+    t0 = time.time()
+    b = Box("DT")
+    b.netdev = ",restrict=on"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/dt && chmod 1777 /run/dt", check=True)
+        b.push(DTG, "/run/dt/dt.py")
+        b.push(FG_REPO, "/run/dt/flatpak-repo.sh")
+        b.run("chmod 644 /run/dt/dt.py /run/dt/flatpak-repo.sh", check=True)
+        made = b.ag("setup", "ann", "bob").get("result", {})
+        if not all(isinstance(made.get(u), dict) and made[u].get("uid") for u in ("ann", "bob")):
+            raise RuntimeError(f"setup: {made}")
+        for u in ("ann", "bob"):
+            r = b.ag("prep", u, "in").get("result", {})
+            if r.get("ok") is not True:
+                raise RuntimeError(f"prep {u}: {r}")
+        rc, out = b.run("python3 -I /run/dt/dt.py run ann bob 2>/run/dt/dt.err", timeout=600)
+        if rc != 0:
+            raise RuntimeError(f"DT: the guest script ended with {rc}")
+        res, _ = sv_take(out, DT_IDS[:3], "DT")
+        for tid, passed, evidence in res:
+            record(tid, *DT_TITLES[tid], passed, evidence)
+        b.run("python3 -I /run/dt/dt.py place-write", timeout=120, check=True)
+        b.crashscan("0")
+        b.poweroff()
+        b.boot()
+        b.run("mkdir -p /run/dt && chmod 1777 /run/dt", check=True)
+        b.push(DTG, "/run/dt/dt.py")
+        b.run("chmod 644 /run/dt/dt.py", check=True)
+        rc, out = b.run("python3 -I /run/dt/dt.py place-check 2>/run/dt/dt.err", timeout=300)
+        if rc != 0:
+            raise RuntimeError(f"DT: the check after the restart ended with {rc}")
+        res, _ = sv_take(out, DT_IDS[3:], "DT")
+        for tid, passed, evidence in res:
+            record(tid, *DT_TITLES[tid], passed, evidence)
+        b.crashscan("0")
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/dt/dt.err", timeout=60)
+        record("DT", "Dictation service (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("DT-time", "Part DT's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots")
     b.poweroff()

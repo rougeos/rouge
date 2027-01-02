@@ -92,22 +92,75 @@ they type) and focus, and hands them to the producer through `SurfaceClient::inp
 drawing thread. Our scrolling physics are not applied: wheel deltas go to the page, which
 scrolls itself. Tab is the page's while it has focus; when the page gives focus up
 (`focus_next`), focus moves to our next or previous element, unless it is somewhere else by then. The page's
-cursor is shown over the element.
+cursor is shown over the element, as our own cursor of that kind: the engine says which kind, and
+its picture is never taken (`view.rs`, `fn cursor`; the names that share one of ours are in
+`desktop/compositor/docs/cursors.md`). When the pointer leaves the page with no button held, the
+page's cursor is forgotten, so that it does not show on the way back over something else. With a button held, the shape stays while the pointer is beside the page, as over our own elements.
 
-**Quit is the window's.** While the window's Quit command can run, its chord (Control+Q, or Command+Q with the
-command key at the logo key, or what the app's table gives it) goes to the window's commands and not to the page:
-it runs once, as from a field, and the page hears neither the press, the repeats nor the release of that key,
-whichever key is let go first. A letter that the page has already, and that Control joins while it is held, stays
-the page's. Where the app declares no Quit, or it is switched off, the chord is the page's. No other command has
-this: a page gets every other chord, and the app's commands do not run while a page has the keyboard. The window
-knows the strokes from the published commands (`quit`, [commands.md](commands.md#keys)).
+**A page's own picture** (`cursor: url(…)`) is shown too, from 1 to 128 points a side (256 pixels; `image-set` for a
+sharper one), but only where the whole of it lies over the web view: near an edge of the view, over anything of
+ours drawn on it, where the view is clipped, and while a menu, popover or dialog of the app is open, it is our
+arrow. So is it, until the pointer moves, after the view moves or changes size and after such a menu has closed;
+and while a press that drags nothing is held and moved, as the one that brings the window forward is. A page that
+shows another document, or stops, keeps no picture. At the view's own edges the engine refuses such a
+picture itself, as a browser does, and the next cursor of the page's list is shown there. One that cannot be loaded or is too
+large shows the next cursor of the page's own list, as in a browser. A page changes it at most once in 33 ms. A
+page's own popup (a `select`'s list) shows no picture.
+
+An app has nothing to do for this. What it may notice is a page whose pointer turns to the arrow at the edges.
+
+What lies over the view is looked at when the pointer moves, when the view moves or changes size, and when the page
+gives another picture; an open menu, popover or dialog is told as it opens. What else appears under a
+pointer that does not move is looked at when it next moves.
+
+`packages/web/test/web_cursors.py` checks every CSS value over a real page
+(`packages/web/test/web_cursors.sh`, in a hosted job).
+
+### Keys over a page
+
+While a page has the keyboard, a key is the window's or the page's by these rules (T2859).
+
+**The window's, and never the page's.** Close Window, Quit, and the commands that the app names for its window:
+
+```tsx
+const KEPT = [NewTab, NewWindow, OpenLocation] as const;
+
+<CommandWindow registry={registry} keptFromPages={KEPT}>
+```
+
+Such a chord goes to the window's commands while its command can run: it runs once, as from a field, and the page
+hears neither the press, the repeats nor the release of that key, whichever key is let go first. A letter that the
+page has already, and that Control joins while it is held, stays the page's. On our desktop an app that says
+nothing of Quit or of that key has it all the same (T3030), so Command-Q is the window's there too. Where a command
+cannot run, is given `"none"` or is not there, the chord is the page's.
+
+**Everything else: the page first.** The key goes to the page. If nothing there uses it, it comes back to the
+window, which hears it as a key that no element used, so the app's command for it runs. A page uses a key by
+calling `preventDefault`, or by doing something with it of its own: typing it, moving a field's caret, scrolling.
+A page that listens and does neither has not used it, as in a browser.
+
+- While a field of the page has the keyboard, what types, what moves the caret and the editing chords (`Mod+A`,
+  `C`, `V`, `X`, `Y`, `Z`) never come back, also where they did nothing there.
+- Tab and the menu key never come back.
+- A key comes back for two seconds, and only while the view still has the keyboard and shows the same document.
+  A page's later word changes nothing.
+
+**A page that does not answer.** A page whose scripts have not let it answer for two seconds after a press is taken
+not to answer. Until it does, or has another document, Reload (`view.reload`), Stop (`view.stop`), Back and Forward
+go to the app at once, and those pressed in the two seconds before run then. The other keys are still the page's.
+A page whose script does not end takes no new document either, so Reload, Back and Forward of such a page, by a
+key or a button, end the running script first.
+
+The window knows all this from the published commands (`kept` and `silent`, [commands.md](commands.md#keys)). The
+engine's program knows which keys a page did not use (`on_key_event`), and asks the page's process beside each
+press whether it answers (`crates/web/src/press.rs`).
 
 **Which key.** A page is told two things of a key: the place (`event.code`, from the key itself) and what the
 layout makes of it (`event.key`). On Linux the input carries the kernel's code of the key, and the engine's
 program turns it into what Chromium reads (`kit_web::physical`). On macOS the place is still worked out from the
 character, as on a US layout. A modifier pressed by itself reaches a page on Linux only.
 
-`packages/web/test/web_keys.py` checks both: in the part `web-view` over the stand-in engine, which says what
+`packages/web/test/web_keys.py` checks both, and the rules above: in the part `web-view` over the stand-in engine, which says what
 reached it, and by hand or in a job with `--real`, where a page's own script judges every key of the keyboard.
 
 **Copy, cut and paste** are the app's, not the engine's ([below](#copy-cut-and-paste)).
@@ -242,6 +295,7 @@ download's name is counted in its own bytes, as a folder does.
 | A copy or a cut | an answer of more than 1,000,000 bytes in all, or a part of more than 16 KiB; an answer that was not asked for is left | it sends none of a longer one, and says so | `more_than_the_most_goes_neither_way`, `a_page_gives_one_answer_to_one_press` |
 | A picture | 16,384 pixels a side, 48 Mi pixels in all, or 64 more a side than its view | it has the size that the app gave. Both sides ask one rule for it (`within` in `line/picture.rs`): at least a pixel to the point, and fewer only for a view that would need more than that | `what_no_engine_may_do_ends_it_and_not_the_app`, `a_size_is_one_that_a_picture_can_have` |
 | The page's own list | 4,096 pixels a side | a larger one is not shown | `a_page_lends_no_more_than_is_taken` |
+| A page's pointer picture | 128 points and 256 pixels a side, 0.5 to 4 pixels to a point; parts of 45,000 bytes, and the app takes one in 33 ms, the newest | the arrow; one that the engine sends past these ends it | `a_pointers_picture_out_of_bounds_is_refused_before_a_byte_of_it` |
 | Pictures of one layer that the app holds | a fourth | none is made until one is back; then the page as it is now | `a_picture_is_the_apps_until_it_gives_it_back` |
 
 - **After a page's address was too long, a reload in a new engine opens only whose it was.**

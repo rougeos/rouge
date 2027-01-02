@@ -1,15 +1,32 @@
 /** A page of Settings that an app may open, and what on it. */
 export interface SettingsPage {
   /** `apps.defaults`: Default Apps. `battery`: Battery. `sound`: Sound. `wifi`: Wi-Fi.
-   *  `bluetooth`: Bluetooth. `keyboard`: Keyboard. Settings does not have each of them yet. */
-  readonly page: "apps.defaults" | "battery" | "sound" | "wifi" | "bluetooth" | "keyboard";
+   *  `bluetooth`: Bluetooth. `keyboard`: Keyboard. `storage`: Storage. Settings does not have each
+   *  of them yet. */
+  readonly page: "apps.defaults" | "battery" | "sound" | "wifi" | "bluetooth" | "keyboard" | "storage";
   /** The kind whose default app it is about, a MIME type: `application/pdf`; `x-scheme-handler/https`
    *  for the browser, `x-scheme-handler/mailto` for mail. None: the page as a whole. */
   readonly kind?: string;
 }
 
+/** One app's own settings, which the desktop alone asks Settings for (D578; `openOwnSettings`): no link
+ *  of an app's names this page. */
+export interface AppSettingsPage {
+  readonly page: "apps";
+  /** The app's id. Whether it is installed and has settings is for Settings to look up. */
+  readonly app: string;
+  /** The row of the page to go to, as the app's description of its settings names it. */
+  readonly row?: string;
+}
+
+/** An app's id as one can be installed (os/services/apps/src/wire.rs, is_app_id; the desktop's portal
+ *  has the same): three parts or more, none starting with a digit, a hyphen only in the last. And a
+ *  row's name. */
+const APP = /^(?=.{1,255}$)(?:[A-Za-z_][A-Za-z0-9_]*\.){2,}[A-Za-z_-][A-Za-z0-9_-]*$/;
+const ROW = /^[a-z][a-z0-9-]{0,63}$/;
+
 /** The pages an app may name (crates/core/src/apps.rs, SETTINGS_PAGES, has the same). */
-export const PAGES: readonly string[] = ["apps.defaults", "battery", "sound", "wifi", "bluetooth", "keyboard"] satisfies readonly SettingsPage["page"][];
+export const PAGES: readonly string[] = ["apps.defaults", "battery", "sound", "wifi", "bluetooth", "keyboard", "storage"] satisfies readonly SettingsPage["page"][];
 
 /**
  * The pages that Settings has now. The desktop's menus offer a row only for one of these, so that no
@@ -44,21 +61,27 @@ export function settingsLink({ page, kind }: SettingsPage): string {
 }
 
 /**
- * For Settings: what a link asks to see. None for a page that no app may name, whatever the link says.
- * A kind that is not well formed is left out, and the page stands.
+ * For Settings: what a link asks to see. None for a page that Settings has no link to, whatever the
+ * link says. A kind or a row that is not well formed is left out, and the page stands.
  *
  * The link is text that anybody may have written: never show it. A kind of this answer is well formed
  * and no more; whether this computer has it is for Settings to look up.
  */
-export function readSettingsLink(link: string): SettingsPage | undefined {
+export function readSettingsLink(link: string): SettingsPage | AppSettingsPage | undefined {
   if (link.length > MAX_LINK_LENGTH) {
     return undefined;
   }
   const [, page, query] = /^rouge-settings:([^?#]*)(?:\?([^#]*))?/i.exec(link) ?? [];
+  const word = (name: string) => decoded(query?.split("&").find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1));
+  if (page === "apps") {
+    const app = word("app");
+    const row = word("row");
+    return app !== undefined && APP.test(app) ? { page, app, ...(row !== undefined && ROW.test(row) ? { row } : {}) } : undefined;
+  }
   if (page === undefined || !PAGES.includes(page)) {
     return undefined;
   }
-  const kind = decoded(query?.split("&").find((part) => part.startsWith("kind="))?.slice("kind=".length));
+  const kind = word("kind");
   return { page: page as SettingsPage["page"], ...(kind !== undefined && isKind(kind) ? { kind } : {}) };
 }
 

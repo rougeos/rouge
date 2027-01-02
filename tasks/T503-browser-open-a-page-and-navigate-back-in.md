@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-31T08:20Z
+updated: 2027-01-01T16:12Z
 blocked: Check Quit from the address field and from a focused page on an installed desktop 84 or later. Check first paint, an offline visit, address correction and Back on the Air.
 parent: T118
 priority: high
@@ -18,7 +18,7 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 ## Done when
 
 - [x] Open a real page and navigate back. Record what works and what remains on each target.
-- [ ] Check the running app from a clean installation on main.
+- [x] Check the running app from a clean installation on main.
 
 ## Log
 
@@ -402,3 +402,9 @@ Use Kit’s Chromium web view and plan for Linux, macOS and Windows (D69). Confi
 - 2026-12-31T08:20Z Mac verified Cosmos running on the physical M1 Air with 16 KiB pages on signed image 34. The Web revision matches the arm64 virtual machine. Mac observed page processes in nested process namespaces with no new privileges and system call filtering enabled.
   - This was a read-only check of running processes. The desktop 84 Quit change was absent from that image.
 - 2026-12-31T08:20Z blocked: Check Quit from the address field and from a focused page on an installed desktop 84 or later. Check first paint, an offline visit, address correction and Back on the Air.
+- 2027-01-01T03:16Z Told Branding (T1959) where Cosmos stands: it runs as a part of signed image 34 and later, on the test PC and on the M1 Air. There is no build that somebody can download by itself. D159 asks for a public build before the application to Google, so that gate stays closed.
+- 2027-01-01T15:15Z Image 40, x86_64 virtual machine, from the launcher (run 53154104640): first paint, an address without http refused and corrected, a link, Back and Forward, Command-Q from the address field, from the page and from a field in the page (the engine ends too), a public page, offline and Reload online all pass. The full run 53133603452 also opens it and checks its pages are shut in. Still to see on the Air: first paint, offline, correction and Back.
+- 2027-01-01T15:15Z checked: Check the running app from a clean installation on main.
+- 2027-01-01T15:39Z The tick on the second line is for x86_64 only.
+- 2027-01-01T16:12Z Image 40, x86_64 (53154104640): first paint, a visit offline, an address without http corrected, a link, Back, Forward and Quit from the address, the page and a field in it. The M1 Air gets the same with the next batch of T3028.
+  - Left to word: an empty page is titled “about:blank”, in its tab and its window. The owner is asked with the next questions about Cosmos.

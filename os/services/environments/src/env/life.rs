@@ -15,7 +15,7 @@
 //! with a SIGHUP too, and a shell only after what it runs.
 
 use crate::record::{Person, Res, dev_mode_of};
-use crate::view;
+use crate::{link, view};
 use std::ffi::CString;
 use std::fs::File;
 use std::io::{Error, Read};
@@ -48,19 +48,19 @@ const SHELLS: Duration = Duration::from_secs(4);
 pub const KEEP: &str = "trap '' TERM; exec sleep infinity";
 
 /// Why an engine may not go on, as `rouge-env list` says it.
-const OFF: &str = "dev mode is off for this account";
-const UNKNOWN: &str = "whether dev mode is on for this account is not known";
+const OFF: &str = "Developer Mode is off";
+const UNKNOWN: &str = "it is not known whether Developer Mode is on";
 const ELSEWHERE: &str = "your network was replaced, and the environment was stopped";
 
 /// The accounts' files and the holder's note of its network. An event on any
 /// of it says only: look again.
-struct Watch {
+pub struct Watch {
     events: File,
     folders: [(std::path::PathBuf, u32); 3],
 }
 
 impl Watch {
-    fn new(person: &Person) -> Res<Watch> {
+    pub fn new(person: &Person) -> Res<Watch> {
         // SAFETY: the new descriptor is ours alone.
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
         if fd < 0 {
@@ -94,6 +94,29 @@ impl Watch {
             }
         }
         Ok(())
+    }
+
+    /// Watches one more folder.
+    pub fn also(&self, folder: &Path, what: u32) -> Res<()> {
+        let path = CString::new(folder.as_os_str().as_bytes()).expect("a path");
+        // SAFETY: as in `add`.
+        let added = unsafe { libc::inotify_add_watch(self.events.as_raw_fd(), path.as_ptr(), what) };
+        if added < 0 {
+            return Err(format!("{}: {}", folder.display(), Error::last_os_error()));
+        }
+        Ok(())
+    }
+
+    /// Waits for a change until `end` at the latest, and takes what came.
+    pub fn until(&mut self, end: Instant) -> Res<()> {
+        poll([self.events.as_raw_fd()], Some(end))?;
+        self.heard()
+    }
+
+    /// Waits for a change, and takes it.
+    pub fn wait(&mut self) -> Res<()> {
+        poll([self.events.as_raw_fd()], None)?;
+        self.heard()
     }
 
     /// Takes what came, and watches a folder that has come since.
@@ -134,10 +157,13 @@ fn must_not_begin(person: &Person) -> Option<&'static str> {
     }
 }
 
-/// The unit's cgroups, each with its processes.
-fn groups() -> Vec<(std::path::PathBuf, Vec<libc::pid_t>)> {
+/// The top of the unit's cgroups, as its own processes see it.
+const TOP: &str = "/sys/fs/cgroup";
+
+/// The cgroups at and below `top`, each with its processes.
+fn groups(top: &Path) -> Vec<(std::path::PathBuf, Vec<libc::pid_t>)> {
     let mut found = Vec::new();
-    let mut groups = vec![std::path::PathBuf::from("/sys/fs/cgroup")];
+    let mut groups = vec![top.to_owned()];
     while let Some(group) = groups.pop() {
         let inside = std::fs::read_dir(&group).into_iter().flatten().flatten();
         groups.extend(
@@ -158,7 +184,7 @@ fn processes(name: &str) -> Vec<libc::pid_t> {
         // As bytes: a name need not be UTF-8.
         std::fs::read(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim_ascii_end() == name.as_bytes())
     };
-    let all = groups().into_iter().flat_map(|(_, pids)| pids);
+    let all = groups(Path::new(TOP)).into_iter().flat_map(|(_, pids)| pids);
     all.filter(called).collect()
 }
 
@@ -181,7 +207,12 @@ fn connected(socket: &Path) -> Option<bool> {
     // not in ours.
     // SAFETY: no conditions.
     let manager = unsafe { libc::getppid() };
-    let table = std::fs::read(format!("/proc/{manager}/net/unix")).ok()?;
+    connected_in(&format!("/proc/{manager}/net/unix"), socket)
+}
+
+/// The same, by the table of sockets of the network that the socket is in.
+pub fn connected_in(table: &str, socket: &Path) -> Option<bool> {
+    let table = std::fs::read(table).ok()?;
     let socket = socket.to_str()?;
     let mut listens = false;
     let mut taken = false;
@@ -265,9 +296,9 @@ fn asks(at_terminal: bool, catches: u64, ignores: u64) -> Option<(bool, bool)> {
 
 /// What still runs in containers, but for what only holds the main one: the
 /// processes in the main container, and those in the others.
-fn in_containers() -> (Vec<libc::pid_t>, Vec<libc::pid_t>) {
+fn in_containers(top: &Path) -> (Vec<libc::pid_t>, Vec<libc::pid_t>) {
     let (mut main, mut others) = (Vec::new(), Vec::new());
-    for (group, pids) in groups() {
+    for (group, pids) in groups(top) {
         // A container's cgroup, and what it makes below it, is named by its
         // ID; the engine's own and its monitors' are not.
         let container = group.components().any(|c| {
@@ -292,6 +323,14 @@ fn in_containers() -> (Vec<libc::pid_t>, Vec<libc::pid_t>) {
     (main, others)
 }
 
+/// Whether anything of the person's runs in a container of the engine whose
+/// unit's cgroup is `group`: what a stop would ask to end. From outside its
+/// view.
+pub fn programs_run(group: &Path) -> bool {
+    let (main, others) = in_containers(group);
+    !main.is_empty() || !others.is_empty()
+}
+
 /// A client of the engine, to ask it to stop containers. Not waited for: a
 /// Podman that was told to end itself, at a sign-out, answers nobody.
 fn podman(socket: &Path, args: &[&str]) -> Option<Child> {
@@ -314,7 +353,7 @@ fn ask_to_end(person: &Person, socket: &Path) {
     let began = Instant::now();
     let mut asked = Vec::new();
     let mut shells = Vec::new();
-    for pid in in_containers().0 {
+    for pid in in_containers(Path::new(TOP)).0 {
         let at_terminal = stat(pid).get(4).is_some_and(|tty| tty != "0");
         let (catches, ignores) = dispositions(pid);
         match asks(at_terminal, catches, ignores) {
@@ -334,7 +373,7 @@ fn ask_to_end(person: &Person, socket: &Path) {
     let mut list = None;
     let mut listed = false;
     while began.elapsed() < GRACE && dev_mode_of(person.uid) != Some(false) {
-        let (main, others) = in_containers();
+        let (main, others) = in_containers(Path::new(TOP));
         if main.is_empty() && others.is_empty() {
             break;
         }
@@ -463,8 +502,11 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
     // Watched before it is looked at: no change falls in between.
     let mut watch = Watch::new(person)?;
     let stop = listen_for_the_end()?;
+    // `List` says another state after each of these.
+    let say = || link::changed(person);
     let ended = |why: &str| {
         std::fs::write(person.why_of(id), why).map_err(|e| format!("why: {e}"))?;
+        say();
         Ok(0)
     };
     loop {
@@ -473,6 +515,7 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
         }
         let _ = std::fs::remove_file(&mark);
         let (engine, mut reaped) = view::start(person, id)?;
+        say();
         let mut patience = idle;
         let mut deadline = Some(Instant::now() + idle);
         loop {
@@ -485,8 +528,12 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                 deadline,
             )?;
             if stopped {
+                // The unit says by now that it stops.
+                say();
                 ask_to_end(person, &person.socket_of(id));
                 end(engine);
+                // The sessions have ended with it.
+                say();
                 return Ok(0);
             }
             if changed {
@@ -507,6 +554,7 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                     if code != 0 && std::fs::metadata(&why).is_ok_and(|m| m.len() == 0) {
                         let _ = std::fs::write(why, format!("the engine ended with {code}"));
                     }
+                    say();
                     return Ok(code);
                 }
                 // Something of it ended, a container's monitor perhaps.
@@ -516,6 +564,7 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                 if containers_run() {
                     deadline = None;
                 } else if end_if_unused(engine, &person.socket_of(id), &mark) {
+                    say();
                     break;
                 } else {
                     patience = (patience * 2).min(BUSY);

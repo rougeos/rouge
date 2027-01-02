@@ -18,7 +18,7 @@ if (appFolders().data !== join(root, "apps", process.env.KIT_APP_ID ?? "", "data
 }
 const note = (event: object) => appendFileSync(join(root, "events"), JSON.stringify(event) + "\n");
 
-const session = await startFiles(join(root, "user"), await openFilesDb());
+const session = await startFiles(join(root, "files"), await openFilesDb());
 onClosing(reason => note({ reason }));
 note({ ready: session.cache.get("")?.entries.length });
 
@@ -27,7 +27,7 @@ openings: for (let i = 0; ; i++) {
   while (!session.cache.get("")?.entries.some(entry => entry.name === marker)) {
     if (existsSync(join(root, "rename-" + i))) {
       // An immediate open races the watch callback in the same JS turn.
-      renameSync(join(root, "user", ".revision-" + (i - 1)), join(root, "user", marker));
+      renameSync(join(root, "files", ".revision-" + (i - 1)), join(root, "files", marker));
       break;
     }
     if (existsSync(join(root, "quit"))) {

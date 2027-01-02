@@ -7,7 +7,7 @@
 # - The global override every app gets, linked at every boot from the
 #   system installation's overrides, which our Flatpak applies to the
 #   users' installations (D108). What every app may reach of the files
-#   (decisions D24 and D26, specs/03-app-model.md section 5): ~/user,
+#   (decisions D24 and D26, specs/03-app-model.md section 5): ~/files,
 #   read-write, and its own folders in apps/<id>, which Flatpak adds
 #   itself; and, to read only, the two GTK style files of the person's
 #   settings, never their folders (T761, T1188: gtk-3.0 also holds the
@@ -25,7 +25,7 @@
 # - An override of its own for each app of ours that needs no folder
 #   (no-folders.list, T701): the same reset with nothing given back.
 #   Flatpak applies a system's overrides for one app after those for all
-#   (D108's patch keeps that order), so it takes ~/user away from that app
+#   (D108's patch keeps that order), so it takes ~/files away from that app
 #   alone. Linked at boot beside the global one.
 # - The remotes the image names, with their keys: Flatport's file, which is
 #   here, and Flathub's, as
@@ -82,14 +82,14 @@ config:
   - |
     t="$(mktemp -d)"
     HOME="$t" FLATPAK_USER_DIR="$t/user" FLATPAK_SYSTEM_DIR="$t/system" FLATPAK_CONFIG_DIR="$t/etc" \
-      flatpak override --user --nofilesystem=host:reset --filesystem='~/user' \
+      flatpak override --user --nofilesystem=host:reset --filesystem='~/files' \
         --filesystem=xdg-config/gtk-4.0/gtk.css:ro --filesystem=xdg-config/gtk-3.0/gtk.css:ro \
         --env=QT_QPA_PLATFORMTHEME=kde --env=PLASMA_INTEGRATION_USE_PORTAL=1 \
         --env=XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg
     cp "$t/user/overrides/global" global-override
     rm -rf "$t"
     cat global-override
-    # Exactly the reset, the host entry it implies, ~/user and the two style
+    # Exactly the reset, the host entry it implies, ~/files and the two style
     # files, read only, the reset first; and the three variables. Six lines.
     test "$(grep -c . global-override)" = 6
     grep -qx '\[Context\]' global-override
@@ -99,7 +99,7 @@ config:
     grep -qx 'XDG_CONFIG_DIRS=/run/host/user-share/icons/rouge-look:/app/etc/xdg:/etc/xdg' global-override
     fs="$(sed -n 's/^filesystems=//p' global-override)"
     case "$fs" in '!host:reset;'*) ;; *) echo "the reset is not first: $fs"; exit 1 ;; esac
-    test "$(printf '%s' "$fs" | tr ';' '\n' | grep . | LC_ALL=C sort | tr '\n' ' ')" = '!host !host:reset xdg-config/gtk-3.0/gtk.css:ro xdg-config/gtk-4.0/gtk.css:ro ~/user '
+    test "$(printf '%s' "$fs" | tr ';' '\n' | grep . | LC_ALL=C sort | tr '\n' ' ')" = '!host !host:reset xdg-config/gtk-3.0/gtk.css:ro xdg-config/gtk-4.0/gtk.css:ro ~/files '
   - |
     set -eu
     mkdir own-overrides
@@ -184,6 +184,11 @@ config:
     for name in flatport; do
       grep -q '^Url=https://.' "$name.flatpakrepo"
       grep -q '^Title=.' "$name.flatpakrepo"
+      # The one spelling of a collection that the account and the service read.
+      if [ "$(grep -v '^#' "$name.flatpakrepo" | grep -c 'CollectionID')" != "$(grep -cE '^CollectionID=[A-Za-z0-9._-]+$' "$name.flatpakrepo")" ] ||
+        [ "$(grep -c '^CollectionID=' "$name.flatpakrepo")" -gt 1 ]; then
+        echo "$name: name its collection once, as CollectionID=NAME and nothing after it"; exit 1
+      fi
       # Empty when all its keys are withdrawn, and never without the line.
       grep -q '^GPGKey=' "$name.flatpakrepo"
       sed -n 's/^GPGKey=//p' "$name.flatpakrepo" | base64 -d > "keys/$name.gpg"
@@ -191,17 +196,19 @@ config:
     done
   # The order, in the form that rouge-apps reads: with a fault in it no source of
   # others' would be used. No source twice, one line for each that is here, and
-  # Flatport's as it is decided (D459).
+  # Flatport's as it is decided (D459, T3093).
   - |
     set -eu
     test "$(head -n1 order)" = 'rouge-sources 1'
     sed '1d; /^#/d; /^$/d' order > order.lines
-    if grep -vEx '[a-z-]+( confirmed)?( apps-only)?' order.lines; then echo "order: not in its form"; exit 1; fi
+    if grep -vEx '[a-z-]+( confirmed)?' order.lines; then echo "order: not in its form"; exit 1; fi
     sed 's/ .*//' order.lines > order.names
     test -z "$(sort order.names | uniq -d)"
     for file in keys/*.gpg; do grep -qx "$(basename "$file" .gpg)" order.names; done
     for name in rouge flatport flathub; do grep -qx "$name" order.names; done
-    grep -qx 'flatport confirmed apps-only' order.lines
+    grep -qx 'flatport confirmed' order.lines
+    # Before Flathub: a runtime that both have is Flatport's.
+    test "$(sed '/^flathub$/q' order.names | grep -cx flatport)" = 1
 
   install-commands:
   - install -Dm644 settings "%{install-root}%{datadir}/rouge/flatpak/settings"

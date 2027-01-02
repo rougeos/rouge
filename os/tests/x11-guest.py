@@ -456,8 +456,8 @@ def refused(user):
 
 def start(user):
     """A and then B, each asked for its window."""
-    # The session's own windows would cover the two and keep the keyboard: a window that nobody
-    # asked for opens under the one in use.
+    # Windows of Tasks or of the demo, where any are up, would cover the two and keep the keyboard:
+    # a window that nobody asked for opens under the one in use.
     user.run("systemctl", "--user", "stop", "app-com.rougeos.Tasks@*.service", "app-com.rougeos.Demo@*.service")
     for which in "AB":
         start_app(user, which)

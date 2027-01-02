@@ -44,14 +44,19 @@
 //!
 //! Changes are made only where the image switches them on. Where it does not,
 //! nothing of this is said or taken: a connection to the check's socket is, to
-//! the byte, what it was before. Not yet: a change that ends for a sleep, and a
-//! sign-out that comes in between.
+//! the byte, what it was before.
 //!
-//! Known limits:
-//! - Until the screen rules ask this service: where the other is signed out in
-//!   the seconds after the switch, the sign-in screen comes and is left in front,
-//!   though `back` is said. The one who asked finds their desktop as it was,
-//!   locked, once they pick themselves there.
+//! A sleep ends a change (sleep.rs): `lock` to the other, the one who asked
+//! brought back where the switch was asked for, and `back`, `sleep`, said before
+//! the computer is let sleep. After a wake nobody is brought forward over a
+//! locked screen. A sleep does not take a sign-in back, only what `open` gave.
+//!
+//! A sign-out in between: before the switch nobody is brought forward, whichever
+//! of the two it is; after it the change goes on where it is the one who asked,
+//! and where it is the other, that one comes back. The screen rules bring no
+//! screen for an ended session while a change stands (its note), 20 s at most.
+//!
+//! Known limit:
 //! - Where this service ends in the seconds after a switch and the other's
 //!   desktop hangs before its first frame, the screen stays black: nobody brings
 //!   back the one who asked.
@@ -60,10 +65,11 @@ use crate::check::ended;
 use crate::greet;
 use crate::own;
 use crate::question;
+use crate::sleep::{self, Mark, Sleeps};
 use crate::turns::hung_up;
 use crate::util;
 use serde_json::json;
-use std::io::{self, Write};
+use std::io;
 use std::net::Shutdown;
 use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
@@ -110,6 +116,8 @@ pub struct Out {
     stream: Mutex<UnixStream>,
     watched: UnixStream,
     leader: OwnedFd,
+    /// The longest a line, all of it, waits to be taken.
+    write: Duration,
 }
 
 impl Out {
@@ -117,11 +125,10 @@ impl Out {
     /// the longest a line waits to be taken.
     pub fn new(stream: &UnixStream, leader: RawFd, write: Duration) -> io::Result<Out> {
         let stream = stream.try_clone()?;
-        stream.set_write_timeout(Some(write))?;
         // SAFETY: the caller's descriptor, open for as long as this call.
         let leader = unsafe { BorrowedFd::borrow_raw(leader) }.try_clone_to_owned()?;
         let watched = stream.try_clone()?;
-        Ok(Out { stream: Mutex::new(stream), watched, leader })
+        Ok(Out { stream: Mutex::new(stream), watched, leader, write })
     }
 
     /// The other end has closed, or the leader has ended. Waits for no writer.
@@ -133,16 +140,46 @@ impl Out {
     /// is not taken ends the connection, so that nothing follows a part of one.
     /// False: it was not said.
     pub fn say(&self, line: &str) -> bool {
-        let mut stream = self.stream.lock().unwrap_or_else(|e| e.into_inner());
+        self.say_by(line, Instant::now() + self.write)
+    }
+
+    /// The same, done by `end`. What can be taken at once is said even past it.
+    fn say_by(&self, line: &str, end: Instant) -> bool {
+        let end = end.min(Instant::now() + self.write);
+        let stream = self.stream.lock().unwrap_or_else(|e| e.into_inner());
         if ended(self.leader.as_raw_fd()) {
             return false;
         }
-        let said = stream.write_all(format!("{line}\n").as_bytes()).is_ok();
+        let said = send_by(stream.as_raw_fd(), format!("{line}\n").as_bytes(), end);
         if !said {
             let _ = stream.shutdown(Shutdown::Both);
         }
         said
     }
+}
+
+/// All of `bytes` on the socket by `end`, however little is taken at a time.
+/// (The socket stays a blocking one: its reader shares it.)
+fn send_by(socket: RawFd, mut bytes: &[u8], end: Instant) -> bool {
+    while !bytes.is_empty() {
+        // SAFETY: the bytes and their length.
+        let sent = unsafe { libc::send(socket, bytes.as_ptr().cast(), bytes.len(), libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
+        if let Ok(sent) = usize::try_from(sent) {
+            bytes = &bytes[sent..];
+        } else if !matches!(io::Error::last_os_error().kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) {
+            return false;
+        }
+        if !bytes.is_empty() {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            let mut room = libc::pollfd { fd: socket, events: libc::POLLOUT, revents: 0 };
+            // SAFETY: one pollfd.
+            unsafe { libc::poll(&mut room, 1, left.as_millis().max(1) as libc::c_int) };
+        }
+    }
+    true
 }
 
 /// The answers to a change that wait to be taken, in the order they came. A
@@ -214,6 +251,8 @@ pub trait Screens: Send + Sync {
     /// The screen rules have a look, which is waited for: a sign-in screen that is
     /// behind a person's desktop is stopped. Not beside the word of `changing`.
     fn ask_rules(&self);
+    /// The rules are asked, for `user` if one is named; not waited for.
+    fn tell_rules(&self, user: Option<&str>);
     /// Until the word is taken back, the screen rules leave a sign-in screen
     /// that is behind as it is.
     fn changing(&self, is_under_way: bool);
@@ -221,6 +260,8 @@ pub trait Screens: Send + Sync {
     fn state(&self, user: &str) -> Option<&'static str>;
     /// Whether anybody is signed in.
     fn is_anybody_in(&self) -> bool;
+    /// What is known of the computer's sleep.
+    fn sleeps(&self) -> &Arc<Sleeps>;
 }
 
 /// The login session that `who` has now.
@@ -231,8 +272,11 @@ fn session_now(screens: &dyn Screens, who: &Who, end: Instant) -> Option<String>
     }
 }
 
-/// The login service's seat.
-pub struct Seat;
+/// The login service's seat, and what it says of sleep.
+#[derive(Default)]
+pub struct Seat {
+    sleeps: Arc<Sleeps>,
+}
 
 /// Whether a sign-in screen in this state is to have its count of starts begun
 /// anew. One that is stopped after each change would reach the limit by changes
@@ -243,7 +287,8 @@ fn counts_anew(state: Option<&str>) -> bool {
 }
 
 fn ask(prog: &'static str, args: &[&str], end: Instant) -> Option<String> {
-    let left = end.saturating_duration_since(Instant::now()).min(Duration::from_secs(5));
+    // No one question outlasts what a sleep allows a change (sleep.rs).
+    let left = end.saturating_duration_since(Instant::now()).min(sleep::ENDS);
     if left.is_zero() {
         return None;
     }
@@ -278,6 +323,8 @@ impl Screens for Seat {
     fn sign_in_screen(&self, end: Instant) -> bool {
         self.start_sign_in_screen(end);
         loop {
+            // A sleep that comes meanwhile brings the end nearer.
+            let end = self.sleeps.ends(end);
             // Once it has something to show.
             if ask("systemctl", &["is-active", greet::GREETER_UNIT], end).is_some()
                 && self.greeter(end).is_some_and(|s| self.activate(&s, end))
@@ -307,6 +354,10 @@ impl Screens for Seat {
         greet::wait_for_rules();
     }
 
+    fn tell_rules(&self, user: Option<&str>) {
+        greet::tell_rules(user);
+    }
+
     fn changing(&self, is_under_way: bool) {
         greet::note_change(is_under_way);
     }
@@ -317,6 +368,10 @@ impl Screens for Seat {
 
     fn is_anybody_in(&self) -> bool {
         greet::is_anybody_in(&own::screen_list())
+    }
+
+    fn sleeps(&self) -> &Arc<Sleeps> {
+        &self.sleeps
     }
 }
 
@@ -439,7 +494,7 @@ impl State {
 
     /// The connection of `whose` that can be put a question.
     pub fn takes_questions(&self, whose: impl Fn(&Spoke) -> bool) -> Option<Arc<Out>> {
-        self.spoke.iter().find(|s| whose(s) && s.version >= question::VERSION && !s.out.gone()).map(|s| s.out.clone())
+        self.spoke.iter().rev().find(|s| whose(s) && s.version >= question::VERSION && !s.out.gone()).map(|s| s.out.clone())
     }
 }
 
@@ -508,6 +563,11 @@ impl Drop for Noted<'_> {
 struct End<'a> {
     answer: Option<String>,
     held: Option<Held<'a>>,
+    /// What a sleep waits for, until the answer is said.
+    awake: Option<sleep::Hold>,
+    /// A change was made: whom of the two is being signed out, or nobody, for
+    /// the screen rules to be told.
+    rules: Vec<Option<String>>,
 }
 
 impl End<'_> {
@@ -530,24 +590,43 @@ struct Held<'a> {
 pub struct Opening<'a> {
     making: Making<'a>,
     to: Spoke,
+    slept: Mark,
+    /// A sleep waits for it, until the desktop is shown or has its `lock`.
+    awake: std::cell::RefCell<Option<sleep::Hold>>,
 }
 
 impl Opening<'_> {
     /// Right before it is brought forward: what it said until now is not of that.
     pub fn comes(&self) {
         self.making.heard.waiting().clear();
+        self.locks_for_a_sleep();
+    }
+
+    /// What `open` gave does not last over a sleep.
+    fn locks_for_a_sleep(&self) {
+        let sleeps = self.making.sessions.changes.as_ref().map(|c| c.screens.sleeps());
+        if sleeps.is_some_and(|s| s.has_come(self.slept)) && self.awake.borrow().is_some() {
+            self.shuts_it();
+            self.awake.take();
+        }
+    }
+
+    fn shuts_it(&self) {
+        self.making.sessions.say(&self.to.session, &json!({"say": "lock", "change": self.making.change}).to_string());
     }
 
     /// It was brought forward: whether its first frame is on the screen in time.
     pub fn is_shown(&self) -> bool {
         let Some(changes) = &self.making.sessions.changes else { return false };
-        let shown = self.making.sessions.is_shown(&self.to, &self.making.heard, changes.limits.signs_in);
+        let looks = || self.locks_for_a_sleep();
+        let shown = self.making.sessions.is_shown(&self.to, &self.making.heard, changes.limits.signs_in, None, &looks);
+        looks();
         shown.map_err(|why| rouge_peer::log!("greet: the desktop of a sign-in was not shown: {why}")).is_ok()
     }
 
     /// It is not to open after all.
     pub fn shuts(self) {
-        self.making.sessions.say(&self.to.session, &json!({"say": "lock", "change": self.making.change}).to_string());
+        self.shuts_it();
     }
 }
 
@@ -569,7 +648,11 @@ impl Sessions {
     /// The image's own switch: `ROUGE_BETWEEN_PEOPLE=on` in the service's unit.
     pub fn of_the_image() -> Sessions {
         match std::env::var("ROUGE_BETWEEN_PEOPLE").is_ok_and(|v| v == "on") {
-            true => Sessions::making_changes(Seat, LIMITS, &greet::ONE_TRY),
+            true => {
+                let seat = Seat::default();
+                seat.sleeps.watch();
+                Sessions::making_changes(seat, LIMITS, &greet::ONE_TRY)
+            }
             false => Sessions::default(),
         }
     }
@@ -600,6 +683,7 @@ impl Sessions {
         state.spoke.retain(|s| s.session != session);
         state.spoke.push(Spoke { session: session.into(), who, version, out: out.clone() });
         drop(state);
+        crate::changed::ring();
         if is_greeter {
             self.tells_whether_picked();
         }
@@ -654,7 +738,8 @@ impl Sessions {
 
     /// The connection of `who` that is still there.
     fn of(&self, who: &Who) -> Option<Spoke> {
-        self.state().spoke.iter().find(|s| s.who == *who && !s.out.gone()).cloned()
+        // The last that spoke: one before it may still be ending.
+        self.state().spoke.iter().rev().find(|s| s.who == *who && !s.out.gone()).cloned()
     }
 
     /// Whether `user` has a desktop that a change can bring.
@@ -665,6 +750,7 @@ impl Sessions {
     /// The connection `out` is over.
     pub fn gone(&self, out: &Arc<Out>) {
         self.state().spoke.retain(|s| !Arc::ptr_eq(&s.out, out));
+        crate::changed::ring();
     }
 
     /// An answer from `session` for the change `change`. One that nobody waits
@@ -681,7 +767,13 @@ impl Sessions {
     /// word was not said.
     pub fn say(&self, session: &str, line: &str) -> bool {
         let out = self.state().spoke.iter().find(|s| s.session == session).map(|s| s.out.clone());
-        out.is_some_and(|o| o.say(line))
+        out.is_some_and(|o| self.said_by(&o, line))
+    }
+
+    /// `line` on `out`, by the end that a sleep near sets.
+    fn said_by(&self, out: &Out, line: &str) -> bool {
+        let end = Instant::now() + out.write;
+        out.say_by(line, self.changes.as_ref().map_or(end, |c| c.screens.sleeps().ends(end)))
     }
 
     /// A change that brings the session `to` forward begins, or with none the
@@ -725,15 +817,27 @@ impl Sessions {
             return;
         };
         let (asked, asker, user) = (Instant::now(), from.out.clone(), user.map(String::from));
+        let Some(sleeps) = self.changes.as_ref().map(|c| c.screens.sleeps().clone()) else { return };
+        let slept = sleeps.mark();
         let sessions = self.clone();
         let started = std::thread::Builder::new().name("change".into()).spawn(move || {
-            let End { answer, held } = sessions.run(&from, user.as_deref(), asked);
+            let End { answer, held, awake, rules } = sessions.run(&from, user.as_deref(), asked, slept);
             // Over before the word: a new press is not "busy".
             drop(pending);
             if let Some(answer) = answer {
-                from.out.say(&answer);
+                sessions.said_by(&from.out, &answer);
             }
-            // After the word: nobody waits for a sign-in screen to end.
+            // Only now may the computer sleep.
+            drop(awake);
+            // After the word: nobody waits for a sign-in screen to end. Every
+            // change ends here: what the rules left to it (rouge-screen NAME,
+            // while it ran) is theirs again.
+            if let Some(changes) = &sessions.changes {
+                // (With a sign-in screen to look at, they are asked below.)
+                for user in rules.into_iter().filter(|u| u.is_some() || held.is_none()) {
+                    changes.screens.tell_rules(user.as_deref());
+                }
+            }
             if let Some(held) = held {
                 held.screens.ask_rules();
             }
@@ -747,7 +851,7 @@ impl Sessions {
 
     /// A change, from the question who is in front on: what the one who asked
     /// hears of its end, if anything.
-    fn run(&self, from: &Spoke, user: Option<&str>, asked: Instant) -> End<'_> {
+    fn run(&self, from: &Spoke, user: Option<&str>, asked: Instant, slept: Mark) -> End<'_> {
         let Some(Changes { screens, limits, turn }) = &self.changes else { return End::default() };
         let screens = screens.as_ref();
         let end = asked + limits.before;
@@ -756,6 +860,10 @@ impl Sessions {
             std::thread::sleep((asked + limits.asking).saturating_duration_since(Instant::now()));
             return End::of(unavailable("error"));
         }
+        // Only for the one in front is a sleep held up, and not with one near.
+        let Some(awake) = screens.sleeps().hold().filter(|_| !screens.sleeps().has_come(slept)) else {
+            return End::of(unavailable("sleep"));
+        };
         // Whom, as it is now, after that question: a connection may have come
         // again meanwhile. None: the sign-in screen, also for one who has no
         // desktop to bring, who signs in there.
@@ -780,19 +888,19 @@ impl Sessions {
         let is_to_greeter = to.is_none();
         let (to, ready) = match to {
             Some(to) => {
-                let ready = self.gets_ready(from, &to, &making, None, None, end);
+                let ready = self.gets_ready(from, &to, &making, None, None, slept, end);
                 (Some(to), ready)
             }
-            None => match self.greeter(from, &making, end) {
+            None => match self.greeter(from, &making, slept, end) {
                 Ok((to, started)) => {
-                    let ready = self.gets_ready(from, &to, &making, user, started, end);
+                    let ready = self.gets_ready(from, &to, &making, user, started, slept, end);
                     (Some(to), ready)
                 }
                 Err(why) => (None, Err(why)),
             },
         };
         let is_asked_for = ready.is_ok();
-        let came = ready.and_then(|()| to.as_ref().map_or(Err("error"), |to| self.shows(to, &making.heard, end)));
+        let came = ready.and_then(|()| to.as_ref().map_or(Err("error"), |to| self.shows(to, &making.heard, slept, end)));
         let answer = match came {
             Ok(()) => json!({"answer": "done", "change": change}),
             Err(reason) => {
@@ -802,25 +910,41 @@ impl Sessions {
                 if let Some(to) = &to {
                     self.say(&to.session, &json!({"say": "lock", "change": change}).to_string());
                     if is_asked_for {
-                        self.bring_back(from, to);
+                        self.bring_back(from, to, slept);
                     }
                 }
+                // Whatever was seen of it first: a compositor lets go of its
+                // connection before a sleep, by itself.
+                let reason = if screens.sleeps().has_come(slept) { "sleep" } else { reason };
                 rouge_peer::log!("between people: a change was given up: {reason}");
                 json!({"answer": "back", "change": change, "reason": reason})
             }
         };
         // First: beside it the rules leave a sign-in screen as it is.
         drop(noted);
+        let mut rules: Vec<Option<String>> = [Some(from), to.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter(|s| is_leaving(screens, s))
+            .filter_map(|s| match &s.who {
+                Who::Person(user) => Some(Some(user.clone())),
+                Who::Greeter => None,
+            })
+            .collect();
+        if rules.is_empty() {
+            rules.push(None);
+        }
         let held = Held { screens, _making: making, _turn: turn };
         // A sign-in screen had a part in it, and is not what the change has brought.
         let is_left = from.who == Who::Greeter || is_to_greeter && came.is_err();
-        End { answer: Some(answer.to_string()), held: is_left.then_some(held) }
+        End { answer: Some(answer.to_string()), held: is_left.then_some(held), awake: Some(awake), rules }
     }
 
     /// The sign-in screen's connection: the one it has, or once it is started.
     /// With the second goes when it has to have drawn. Err: why the change is
     /// given up.
-    fn greeter(&self, from: &Spoke, making: &Making, end: Instant) -> Result<(Spoke, Option<Instant>), &'static str> {
+    fn greeter(&self, from: &Spoke, making: &Making, slept: Mark, end: Instant)
+               -> Result<(Spoke, Option<Instant>), &'static str> {
         let Some(Changes { screens, limits, .. }) = &self.changes else { return Err("error") };
         let mut started = None;
         loop {
@@ -828,14 +952,18 @@ impl Sessions {
                 making.brings(&to.session);
                 return Ok((to, started));
             }
+            if from.out.gone() || is_leaving(screens.as_ref(), from) {
+                return Err("error");
+            }
+            // With nothing between this and the start.
+            if screens.sleeps().has_come(slept) {
+                return Err("sleep");
+            }
             let until = *started.get_or_insert_with(|| {
                 let until = end.min(Instant::now() + limits.start);
                 screens.start_sign_in_screen(until);
                 until
             });
-            if from.out.gone() {
-                return Err("error");
-            }
             if Instant::now() >= until {
                 return Err("start");
             }
@@ -848,7 +976,8 @@ impl Sessions {
     /// cannot be told, and asks for the password once more; or whoever signed in
     /// has `gone`.
     pub fn opens(&self, user: &str, gone: &dyn Fn() -> bool) -> Option<Opening<'_>> {
-        let limits = self.changes.as_ref()?.limits;
+        let Changes { screens, limits, .. } = self.changes.as_ref()?;
+        let slept = screens.sleeps().mark();
         let until = Instant::now() + limits.speaks;
         let to = loop {
             // First: to a desktop that nobody waits for nothing is said.
@@ -864,30 +993,37 @@ impl Sessions {
             std::thread::sleep(SOON);
         };
         let making = self.begin(Some(&to.session))?;
+        // With a sleep near it would be `no`: the password is asked once more.
+        let awake = screens.sleeps().hold()?;
         if !self.say(&to.session, &json!({"say": "open", "change": making.change}).to_string()) {
             return None;
         }
         // It is brought forward whatever it says: at worst it asks once more.
         let until = Instant::now() + limits.opens;
         while !matches!(making.heard.next(until), None | Some(Word::WillOpen | Word::No)) {}
-        Some(Opening { making, to })
+        Some(Opening { making, to, slept, awake: Some(awake).into() })
     }
 
     /// `to` was asked for and is not to stay: the one who asked is brought
     /// forward, also where the switch to `to` is still on its way, and waited
     /// for. Both are known by their names: either may have crashed and have a
-    /// new session. Where the one who asked has none any more, the sign-in screen
-    /// comes. Somebody else who has come forward meanwhile is left there.
-    fn bring_back(&self, from: &Spoke, to: &Spoke) {
+    /// new session. Where the one who asked does not come back, the sign-in
+    /// screen comes. Somebody else who has come forward meanwhile is left there.
+    /// With a sleep near, all of it ends when `Sleeps::ends` says.
+    fn bring_back(&self, from: &Spoke, to: &Spoke, slept: Mark) {
         let Some(Changes { screens, limits, .. }) = &self.changes else { return };
-        let soon = || Instant::now() + limits.asking;
         let screens = screens.as_ref();
+        let sleeps = screens.sleeps();
+        let soon = || sleeps.ends(Instant::now() + limits.asking);
         let is_theirs = |s: &String, of: &Spoke| *s == of.session || session_now(screens, &of.who, soon()).as_ref() == Some(s);
         let mut end = Instant::now() + limits.late;
         let (mut asked, mut is_there): (Option<Instant>, bool) = (None, false);
-        while Instant::now() < end {
+        let mut is_unanswered = false;
+        // Of what a sleep allows, a part is kept for the sign-in screen.
+        while Instant::now() < end && Instant::now() + FOR_SCREEN < sleeps.ends(end + FOR_SCREEN) {
             let front = screens.front(soon().min(end));
             is_there = matches!(&front, Front::Session(s) if is_theirs(s, from));
+            is_unanswered = front == Front::Unknown;
             match front {
                 Front::Session(_) if is_there => {
                     if asked.is_some() {
@@ -895,10 +1031,17 @@ impl Sessions {
                     }
                 }
                 Front::Session(s) if !is_theirs(&s, to) => return,
+                // After a wake nobody is brought forward over a screen that is
+                // there, locked: a press does that.
+                Front::Session(s) if sleeps.has_slept(slept) && session_now(screens, &to.who, soon()).as_ref() == Some(&s) => return,
                 // `to`, nobody, or no answer.
                 _ => {
                     if asked.is_none_or(|a| a.elapsed() >= AGAIN)
-                        && session_now(screens, &from.who, soon()).is_some_and(|s| screens.activate(&s, soon()))
+                        // Nor anybody who is being signed out.
+                        && !is_leaving(screens, from)
+                        && session_now(screens, &from.who, soon())
+                            // Right before the switch, whoever is in front.
+                            .is_some_and(|s| !sleeps.has_slept(slept) && screens.activate(&s, soon()))
                     {
                         if asked.is_none() {
                             end = Instant::now() + limits.late;
@@ -910,8 +1053,12 @@ impl Sessions {
             std::thread::sleep(LOOK);
         }
         // The screen rules leave a person's session in front, also one that shows
-        // nothing.
-        if !is_there && session_now(screens, &from.who, soon()).is_none() && !screens.sign_in_screen(Instant::now() + limits.screen) {
+        // nothing. The sign-in screen is nobody's desktop, and may also come
+        // after a wake.
+        // No answer to who is in front, the switch back taken, and nothing
+        // that says they are gone: they are taken to be there.
+        is_there |= is_unanswered && asked.is_some() && !is_leaving(screens, from) && session_now(screens, &from.who, soon()).is_some();
+        if !is_there && !screens.sign_in_screen(sleeps.ends(Instant::now() + limits.screen)) {
             rouge_peer::log!("between people: nobody to bring back, and the sign-in screen did not come");
         }
     }
@@ -920,7 +1067,7 @@ impl Sessions {
     /// name was. `started`: it has just been started, and has until then. Err: why
     /// the change is given up.
     fn gets_ready(&self, from: &Spoke, to: &Spoke, making: &Making, picked: Option<&str>, started: Option<Instant>,
-                  end: Instant) -> Result<(), &'static str> {
+                  slept: Mark, end: Instant) -> Result<(), &'static str> {
         let Some(Changes { screens, limits, .. }) = &self.changes else { return Err("error") };
         if Instant::now() >= end {
             return Err("silent");
@@ -933,49 +1080,87 @@ impl Sessions {
             self.state().greeted = Some((to.session.clone(), making.change));
         }
         let drawn = end.min(started.unwrap_or_else(|| Instant::now() + limits.drawn));
+        let screens = screens.as_ref();
         loop {
-            match making.heard.next(drawn) {
+            if screens.sleeps().has_come(slept) {
+                return Err("sleep");
+            }
+            // Signed out: nothing more comes from the one, and the other is not
+            // to have somebody brought forward.
+            if ended(to.out.leader.as_raw_fd()) || ended(from.out.leader.as_raw_fd()) || is_leaving(screens, from) {
+                return Err("error");
+            }
+            if is_leaving(screens, to) {
+                return Err("closing");
+            }
+            match making.heard.next(drawn.min(Instant::now() + LOOK)) {
                 Some(Word::Drawn) => break,
                 Some(Word::No) => return Err("error"),
                 Some(_) => {}
+                None if Instant::now() < drawn => {}
                 None => return Err(if started.is_some() { "start" } else { "silent" }),
             }
         }
         // Still in front, and then, with no question left to wait for, still
         // there: else nobody is brought forward. Out of time comes first: the
         // question has no answer then.
-        let front = screens.front(end);
+        let front = screens.front(screens.sleeps().ends(end));
         if Instant::now() >= end {
             return Err("silent");
         }
-        if front.is(&from.session) && !from.out.gone() { Ok(()) } else { Err("error") }
+        if !front.is(&from.session) || from.out.gone() || is_leaving(screens, from) {
+            return Err("error");
+        }
+        if is_leaving(screens, to) {
+            return Err("closing");
+        }
+        // With nothing slow after it but the switch.
+        if screens.sleeps().has_come(slept) { Err("sleep") } else { Ok(()) }
     }
 
     /// The switch, and until `to` is on the screen. Err: why the change is given
     /// up; `to` was asked for, whatever came of it.
-    fn shows(&self, to: &Spoke, heard: &Answers, end: Instant) -> Result<(), &'static str> {
+    fn shows(&self, to: &Spoke, heard: &Answers, slept: Mark, end: Instant) -> Result<(), &'static str> {
         let Some(Changes { screens, limits, .. }) = &self.changes else { return Err("error") };
         // What it said before it was asked for counts for nothing.
         heard.waiting().clear();
-        if !screens.activate(&to.session, end) {
+        if screens.sleeps().has_come(slept) {
+            return Err("sleep");
+        }
+        if !screens.activate(&to.session, screens.sleeps().ends(end)) {
             return Err("error");
         }
-        self.is_shown(to, heard, limits.after)
+        self.is_shown(to, heard, limits.after, Some(slept), &|| {})
     }
 
     /// `to` was brought forward: until its first frame is on the screen, `after`
     /// at most. Err: why it is not to stay.
-    fn is_shown(&self, to: &Spoke, heard: &Answers, after: Duration) -> Result<(), &'static str> {
+    ///
+    /// `change`: it is a change, which a sleep and a sign-out end; where it was
+    /// when that one began. A sign-in is not ended for either: `looks`, run
+    /// again and again, sees to its sleep.
+    fn is_shown(&self, to: &Spoke, heard: &Answers, after: Duration, change: Option<Mark>, looks: &dyn Fn()) -> Result<(), &'static str> {
         let Some(Changes { screens, limits, .. }) = &self.changes else { return Err("error") };
         let all = Instant::now() + after;
         let mut next = Instant::now() + limits.brought;
         loop {
+            looks();
+            if change.is_some_and(|slept| screens.sleeps().has_come(slept)) {
+                return Err("sleep");
+            }
+            // Also while it says nothing.
+            if change.is_some() && is_leaving(screens.as_ref(), to) {
+                return Err("closing");
+            }
             let until = next.min(all);
             match heard.next(until.min(Instant::now() + LOOK)) {
                 // Not with somebody else in front, or nobody. A question with no
                 // answer sends no one back who is on the screen.
                 Some(Word::Shown) => {
-                    let front = screens.front(Instant::now() + limits.asking);
+                    if change.is_some() && is_leaving(screens.as_ref(), to) {
+                        return Err("closing");
+                    }
+                    let front = screens.front(screens.sleeps().ends(Instant::now() + limits.asking));
                     return if front.is(&to.session) || front == Front::Unknown { Ok(()) } else { Err("error") };
                 }
                 Some(Word::SettingUp) => next = Instant::now() + limits.step,
@@ -989,6 +1174,14 @@ impl Sessions {
             }
         }
     }
+}
+
+/// Of the time a sleep leaves a change, what the sign-in screen is left.
+const FOR_SCREEN: Duration = Duration::from_secs(1);
+
+/// The account of this compositor's person is being signed out, or has been.
+fn is_leaving(screens: &dyn Screens, of: &Spoke) -> bool {
+    matches!(&of.who, Who::Person(user) if matches!(screens.state(user), None | Some("closing" | "inactive")))
 }
 
 const BUSY: &str = r#"{"answer":"busy"}"#;
@@ -1068,7 +1261,7 @@ pub(crate) mod tests {
     // --- the change ------------------------------------------------------------
 
     use serde_json::Value;
-    use std::io::{BufRead, BufReader};
+    use std::io::{BufRead, BufReader, Write};
 
     /// A seat like the login service's: who is in front ("" nobody, "?" the
     /// question has no answer, whoever is asked for), and who was asked for. A
@@ -1086,6 +1279,17 @@ pub(crate) mod tests {
         /// Nobody is signed in.
         is_empty: bool,
         rules_take: Duration,
+        sleeps: Arc<Sleeps>,
+        /// Whose account is in another state than at the start.
+        states: Arc<Mutex<Vec<(&'static str, &'static str)>>>,
+        /// The switch to 2 is refused, as the computer is about to sleep.
+        is_refused_for_sleep: bool,
+        /// The word of a sleep comes as a change writes the rules' note.
+        is_sleeping_at_note: bool,
+        /// Whom the rules were told of, after a change.
+        told: Arc<Mutex<Vec<Option<String>>>>,
+        /// The ends of what was asked for.
+        ends: Arc<Mutex<Vec<Instant>>>,
     }
 
     /// The sign-in screen's.
@@ -1148,15 +1352,21 @@ pub(crate) mod tests {
                 _ => None,
             }).map(String::from)
         }
-        fn sign_in_screen(&self, _: Instant) -> bool {
+        fn sign_in_screen(&self, end: Instant) -> bool {
+            self.ends.lock().unwrap().push(end);
             let mut f = self.seat.lock().unwrap();
             f.1.push("the sign-in screen".into());
             f.0 = "the sign-in screen".into();
             true
         }
-        fn activate(&self, session: &str, _: Instant) -> bool {
+        fn activate(&self, session: &str, end: Instant) -> bool {
+            self.ends.lock().unwrap().push(end);
             let mut f = self.seat.lock().unwrap();
             f.1.push(session.into());
+            if session == "2" && self.is_refused_for_sleep {
+                self.sleeps.comes();
+                return false;
+            }
             if session == "1" && f.1.iter().filter(|s| *s == "1").count() <= self.refuses {
                 return false;
             }
@@ -1185,10 +1395,23 @@ pub(crate) mod tests {
             self.greeter.lock().unwrap().did.push(rules(&front));
             std::thread::sleep(self.rules_take);
         }
+        fn tell_rules(&self, user: Option<&str>) {
+            assert!(!self.is_noted(), "beside their note they leave it as it is");
+            self.told.lock().unwrap().push(user.map(String::from));
+        }
         fn changing(&self, is_under_way: bool) {
+            if is_under_way && self.is_sleeping_at_note {
+                self.sleeps.comes();
+            }
             self.greeter.lock().unwrap().is_noted = is_under_way;
         }
+        fn sleeps(&self) -> &Arc<Sleeps> {
+            &self.sleeps
+        }
         fn state(&self, user: &str) -> Option<&'static str> {
+            if let Some((_, state)) = self.states.lock().unwrap().iter().find(|(name, _)| *name == user) {
+                return Some(state);
+            }
             match user {
                 "mei" | "tom" => Some("active"),
                 "gone" => Some("closing"),
@@ -1200,6 +1423,11 @@ pub(crate) mod tests {
             std::thread::sleep(self.slow);
             !self.is_empty
         }
+    }
+
+    /// As of now, on a computer that has not slept.
+    fn seat_mark() -> Mark {
+        Sleeps::default().mark()
     }
 
     /// Longer than a busy machine needs, and than a test waits for a line
@@ -1340,7 +1568,7 @@ pub(crate) mod tests {
         let (sessions, _, mei, mut tom) = two();
         let making = sessions.begin(Some("2")).unwrap();
         making.heard.put(Word::Drawn);
-        assert_eq!(sessions.gets_ready(&mei.spoke, &tom.spoke, &making, None, None, Instant::now()), Err("silent"));
+        assert_eq!(sessions.gets_ready(&mei.spoke, &tom.spoke, &making, None, None, seat_mark(), Instant::now()), Err("silent"));
         tom.heard_nothing();
     }
 
@@ -1352,7 +1580,7 @@ pub(crate) mod tests {
         tom.lines.get_ref().shutdown(Shutdown::Both).unwrap();
         let mut now = Screen::new(&sessions, "2", "tom");
         making.heard.put(Word::Drawn);
-        assert_eq!(sessions.gets_ready(&mei.spoke, &tom.spoke, &making, None, None, Instant::now() + HEARD), Ok(()));
+        assert_eq!(sessions.gets_ready(&mei.spoke, &tom.spoke, &making, None, None, seat_mark(), Instant::now() + HEARD), Ok(()));
         assert_eq!(now.hears()["say"], "get_ready");
     }
 
@@ -1487,7 +1715,7 @@ pub(crate) mod tests {
         // Longer than the whole watch: it is given up before, and she is asked for.
         let (sessions, seat, mei, tom) = two_on(Fake { slow: AMPLE.late * 2, ..Fake::default() }, AMPLE);
         seat.set("2");
-        sessions.bring_back(&mei.spoke, &tom.spoke);
+        sessions.bring_back(&mei.spoke, &tom.spoke, seat.sleeps.mark());
         assert_eq!(seat.now(), "1");
     }
 
@@ -1498,7 +1726,7 @@ pub(crate) mod tests {
             let (sessions, seat, mei, tom) = two();
             *seat.now.lock().unwrap() = vec![("mei", Some(hers)), ("tom", Some(his))];
             seat.set(his);
-            sessions.bring_back(&mei.spoke, &tom.spoke);
+            sessions.bring_back(&mei.spoke, &tom.spoke, seat.sleeps.mark());
             assert_eq!((seat.now().as_str(), seat.asked()), (hers, vec![hers.to_string()]));
         }
     }
@@ -1510,7 +1738,7 @@ pub(crate) mod tests {
         for (front, comes) in [("2", true), ("", true), ("?", true), ("9", false)] {
             seat.set(front);
             seat.seat.lock().unwrap().1.clear();
-            sessions.bring_back(&mei.spoke, &tom.spoke);
+            sessions.bring_back(&mei.spoke, &tom.spoke, seat.sleeps.mark());
             assert_eq!(seat.asked(), if comes { vec!["the sign-in screen"] } else { vec![] }, "{front:?}");
         }
     }
@@ -1621,6 +1849,15 @@ pub(crate) mod tests {
         assert!(sessions.state().running.is_none());
     }
 
+    /// Which desktops can be brought is in the sign-in screen's list.
+    #[test]
+    fn a_desktop_that_connects_or_leaves_rings_the_list() {
+        use crate::changed::tests::rings;
+        let (sessions, _, old, _) = two();
+        assert_eq!(rings(|| sessions.spoke("1", Who::Person("mei".into()), 1, &old.spoke.out)), 1);
+        assert_eq!(rings(|| sessions.gone(&old.spoke.out)), 1);
+    }
+
     #[test]
     fn a_connection_that_is_gone_takes_no_place_of_the_one_that_came_after() {
         let (sessions, _, old, _) = two();
@@ -1706,6 +1943,403 @@ pub(crate) mod tests {
     }
 
     /// The sign-in screen has the session 7.
+    /// Where a change stands as a sleep or a sign-out comes into it.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum At {
+        BeforeSwitch,
+        Switched,
+        SettingUp,
+    }
+
+    /// Mei asks for Tom, and the change stands there: its number.
+    fn stands_at(at: At, sessions: &Arc<Sessions>, seat: &Fake, mei: &mut Screen, tom: &mut Screen) -> u64 {
+        let n = asks(sessions, mei, tom);
+        if at != At::BeforeSwitch {
+            sessions.heard("2", n, Word::Drawn);
+            seat.waits_for("2");
+        }
+        if at == At::SettingUp {
+            sessions.heard("2", n, Word::SettingUp);
+        }
+        n
+    }
+
+    #[test]
+    fn a_sleep_ends_a_change_wherever_it_stands() {
+        for at in [At::BeforeSwitch, At::Switched, At::SettingUp] {
+            // Announced, or only seen by the clock.
+            for is_announced in [true, false] {
+                let (sessions, seat, mut mei, mut tom) = two();
+                let n = stands_at(at, &sessions, &seat, &mut mei, &mut tom);
+                match is_announced {
+                    true => seat.sleeps.comes(),
+                    false => seat.sleeps.has_slept_unannounced(),
+                }
+                assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": "sleep"}), "{at:?}");
+                assert_eq!(tom.hears(), json!({"say": "lock", "change": n}));
+                // The one who asked is in front again. Where the computer has slept
+                // already, nobody is brought forward: the other's screen is locked.
+                let is_left = !is_announced && at != At::BeforeSwitch;
+                assert_eq!(seat.now(), if is_left { "2" } else { "1" }, "{at:?} {is_announced}");
+                let asked: &[&str] = match at {
+                    At::BeforeSwitch => &[],
+                    _ if is_left => &["2"],
+                    _ => &["2", "1"],
+                };
+                assert_eq!(seat.asked(), asked, "{at:?} {is_announced}");
+                is_over(&sessions);
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_that_fails_as_a_sleep_comes_is_given_up_for_the_sleep() {
+        let seat = Fake { is_refused_for_sleep: true, ..Fake::default() };
+        let (sessions, seat, mut mei, mut tom) = two_on(seat, Limits { late: SHORT, ..AMPLE });
+        let n = stands_at(At::Switched, &sessions, &seat, &mut mei, &mut tom);
+        assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": "sleep"}));
+    }
+
+    #[test]
+    fn nothing_begins_as_the_computer_is_about_to_sleep() {
+        let (sessions, seat, mut mei, mut tom) = two();
+        seat.sleeps.comes();
+        sessions.change(mei.spoke.clone(), Some("tom"));
+        assert_eq!(mei.hears(), json!({"answer": "unavailable", "reason": "sleep"}));
+        tom.heard_nothing();
+        // After the wake it does, by a new press.
+        is_over(&sessions);
+        seat.sleeps.is_over();
+        asks(&sessions, &mut mei, &mut tom);
+    }
+
+    #[test]
+    fn a_sleep_waits_until_the_one_who_asked_has_heard_that_the_change_is_over() {
+        let (sessions, seat, mut mei, mut tom) = two();
+        let n = stands_at(At::BeforeSwitch, &sessions, &seat, &mut mei, &mut tom);
+        let began = Instant::now();
+        // It waits while the change runs.
+        seat.sleeps.wait_free(SHORT);
+        assert!(began.elapsed() >= SHORT);
+        seat.sleeps.comes();
+        seat.sleeps.wait_free(HEARD);
+        assert!(began.elapsed() < HEARD);
+        // Said already: it is there to be read at once.
+        mei.lines.get_ref().set_nonblocking(true).unwrap();
+        assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": "sleep"}));
+    }
+
+    #[test]
+    fn once_a_sleep_is_near_all_of_coming_back_has_one_end() {
+        // The switch back is refused again and again, and the time to come back
+        // and the sign-in screen's are long.
+        let seat = Fake { refuses: usize::MAX, ..Fake::default() };
+        let (sessions, seat, mei, tom) = two_on(seat, Limits { late: AMPLE.before, ..AMPLE });
+        seat.set("2");
+        let slept = seat.sleeps.mark();
+        seat.sleeps.comes();
+        let began = Instant::now();
+        sessions.bring_back(&mei.spoke, &tom.spoke, slept);
+        assert!(began.elapsed() < sleep::ENDS, "{:?}", began.elapsed());
+        assert_eq!(seat.asked().last().map(String::as_str), Some("the sign-in screen"));
+        let ends = seat.ends.lock().unwrap().clone();
+        assert!(ends.iter().all(|e| *e <= began + sleep::ENDS), "{ends:?}");
+        // With time left for the sign-in screen.
+        assert!(*ends.last().unwrap() > Instant::now());
+    }
+
+    #[test]
+    fn nothing_is_started_or_switched_once_a_sleep_has_come() {
+        let (sessions, seat, mei, tom) = two();
+        let making = sessions.begin(Some("2")).unwrap();
+        let slept = seat.sleeps.mark();
+        seat.sleeps.comes();
+        let end = Instant::now() + HEARD;
+        assert_eq!(sessions.shows(&tom.spoke, &making.heard, slept, end), Err("sleep"));
+        assert!(seat.asked().is_empty());
+        assert_eq!(sessions.greeter(&mei.spoke, &making, slept, end).err(), Some("sleep"));
+        assert!(seat.unit().is_empty());
+    }
+
+    #[test]
+    fn a_change_whose_one_in_front_is_not_asked_for_holds_no_sleep_up() {
+        // Long, so that a busy machine does not end the refusal before the look.
+        let asking = Duration::from_secs(5);
+        let (sessions, seat, _mei, mut tom) = two_on(Fake::default(), Limits { asking, ..AMPLE });
+        sessions.change(tom.spoke.clone(), Some("mei"));
+        let began = Instant::now();
+        std::thread::sleep(asking / 4);
+        seat.sleeps.wait_free(HEARD);
+        assert!(began.elapsed() < asking / 2);
+        assert_eq!(tom.hears(), json!({"answer": "unavailable", "reason": "error"}));
+    }
+
+    #[test]
+    fn the_sign_in_screen_comes_where_the_one_who_asked_is_not_switched_back_to() {
+        let seat = Fake { refuses: usize::MAX, ..Fake::default() };
+        let (sessions, seat, mei, tom) = two_on(seat, Limits { late: SHORT, ..AMPLE });
+        seat.set("2");
+        sessions.bring_back(&mei.spoke, &tom.spoke, seat.sleeps.mark());
+        assert_eq!(seat.now(), "the sign-in screen");
+    }
+
+    #[test]
+    fn a_sign_out_ends_a_change_that_waits_without_a_word_of_the_other() {
+        // Waiting for `drawn`, and for the first frame: a minute each here.
+        for (at, user, reason) in [(At::BeforeSwitch, "mei", "error"), (At::BeforeSwitch, "tom", "closing"), (At::Switched, "tom", "closing")] {
+            let (sessions, seat, mut mei, mut tom) = two();
+            let n = stands_at(at, &sessions, &seat, &mut mei, &mut tom);
+            seat.states.lock().unwrap().push((user, "closing"));
+            assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": reason}), "{at:?} {user}");
+            is_over(&sessions);
+            // The rules are told of who leaves, after the change.
+            let end = Instant::now() + HEARD;
+            while seat.told.lock().unwrap().is_empty() {
+                assert!(Instant::now() < end, "the rules were not told");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(*seat.told.lock().unwrap(), [Some(user.to_string())], "{at:?}");
+        }
+    }
+
+    #[test]
+    fn one_who_is_being_signed_out_is_not_switched_back_to() {
+        let (sessions, seat, mei, tom) = two_on(Fake::default(), Limits { late: SHORT, ..AMPLE });
+        seat.set("2");
+        seat.states.lock().unwrap().push(("mei", "closing"));
+        sessions.bring_back(&mei.spoke, &tom.spoke, seat.sleeps.mark());
+        assert_eq!(seat.asked(), ["the sign-in screen"]);
+    }
+
+    #[test]
+    fn a_sign_out_ends_the_wait_for_the_sign_in_screen() {
+        let (sessions, seat, mei, _tom) = two();
+        let making = sessions.begin(None).unwrap();
+        seat.states.lock().unwrap().push(("mei", "closing"));
+        let went = sessions.greeter(&mei.spoke, &making, seat.sleeps.mark(), Instant::now() + SHORT);
+        assert_eq!(went.err(), Some("error"));
+    }
+
+    #[test]
+    fn the_end_of_every_change_is_told_to_the_screen_rules() {
+        let (sessions, seat, mut mei, mut tom) = two();
+        let n = stands_at(At::Switched, &sessions, &seat, &mut mei, &mut tom);
+        sessions.heard("2", n, Word::Shown);
+        assert_eq!(mei.hears(), json!({"answer": "done", "change": n}));
+        let end = Instant::now() + HEARD;
+        while seat.told.lock().unwrap().is_empty() {
+            assert!(Instant::now() < end, "the rules were not told");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(*seat.told.lock().unwrap(), [None]);
+    }
+
+    #[test]
+    fn a_sleep_waits_for_a_sign_ins_desktop_which_is_locked_where_one_comes_before_it_is_shown() {
+        let (sessions, seat, _mei, _tom) = two();
+        let mut sam = Screen::new(&sessions, "3", "sam");
+        let theirs = sessions.clone();
+        let told = std::thread::spawn(move || {
+            let n = sam.hears()["change"].as_u64().unwrap();
+            theirs.heard("3", n, Word::WillOpen);
+            (sam, n)
+        });
+        let opening = sessions.opens("sam", &|| false).unwrap();
+        let (mut sam, n) = told.join().unwrap();
+        opening.comes();
+        let began = Instant::now();
+        // It is held up while the desktop has no first frame.
+        seat.sleeps.wait_free(SHORT);
+        assert!(began.elapsed() >= SHORT);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(SHORT);
+                seat.sleeps.has_slept_unannounced();
+                assert_eq!(sam.hears(), json!({"say": "lock", "change": n}));
+                sessions.heard("3", n, Word::Shown);
+            });
+            seat.set("3");
+            assert!(opening.is_shown());
+        });
+        seat.sleeps.wait_free(HEARD);
+        assert!(began.elapsed() < HEARD);
+    }
+
+    #[test]
+    fn a_line_that_is_taken_a_little_at_a_time_has_one_end() {
+        let (near, far) = UnixStream::pair().unwrap();
+        let write = Duration::from_millis(400);
+        let out = Out::new(&far, pidfd(std::process::id()), write).unwrap();
+        let reads = std::thread::spawn(move || {
+            let (mut near, mut some) = (near, vec![0; 65536]);
+            while matches!(std::io::Read::read(&mut near, &mut some), Ok(n) if n > 0) {
+                std::thread::sleep(write / 4);
+            }
+        });
+        let began = Instant::now();
+        assert!(!out.say(&"x".repeat(16 << 20)));
+        assert!(began.elapsed() < write * 3, "{:?}", began.elapsed());
+        reads.join().unwrap();
+    }
+
+    #[test]
+    fn the_newest_connection_is_the_one_of_a_person() {
+        let (sessions, _, _mei, tom) = two();
+        let newer = Screen::new(&sessions, "9", "tom");
+        assert_eq!(sessions.of(&Who::Person("tom".into())).unwrap().session, "9");
+        // The same for a question, which a later version of the line can be put.
+        let who = || Who::Person("tom".into());
+        sessions.spoke("2", who(), question::VERSION, &tom.spoke.out);
+        sessions.spoke("9", who(), question::VERSION, &newer.spoke.out);
+        sessions.spoke("2", who(), question::VERSION, &tom.spoke.out);
+        let taken = sessions.state().takes_questions(|s| s.who == who()).unwrap();
+        assert!(Arc::ptr_eq(&taken, &tom.spoke.out));
+    }
+
+    #[test]
+    fn after_a_wake_the_others_locked_screen_is_left_where_it_is() {
+        let (sessions, seat, mei, tom) = two();
+        let slept = seat.sleeps.mark();
+        seat.sleeps.has_slept_unannounced();
+        seat.set("2");
+        sessions.bring_back(&mei.spoke, &tom.spoke, slept);
+        assert_eq!((seat.now().as_str(), seat.asked().len()), ("2", 0));
+        // Where nobody is there, the sign-in screen, which is nobody's desktop.
+        for front in ["", "?"] {
+            seat.seat.lock().unwrap().1.clear();
+            seat.set(front);
+            sessions.bring_back(&mei.spoke, &tom.spoke, slept);
+            assert_eq!(seat.asked(), ["the sign-in screen"], "{front:?}");
+        }
+    }
+
+    /// A process that stands for a session's leader, until it is ended.
+    fn leader() -> std::process::Child {
+        std::process::Command::new("sleep").arg("60").spawn().unwrap()
+    }
+
+    fn end(mut leader: std::process::Child) {
+        leader.kill().unwrap();
+        leader.wait().unwrap();
+    }
+
+    /// `two`, each with a leader of their own that can be ended.
+    fn two_led() -> (Arc<Sessions>, Fake, Screen, Screen, std::process::Child, std::process::Child) {
+        let (sessions, seat, _, _) = two();
+        let (hers, his) = (leader(), leader());
+        let (mei, tom) = (Screen::led(&sessions, "1", "mei", hers.id()), Screen::led(&sessions, "2", "tom", his.id()));
+        (sessions, seat, mei, tom, hers, his)
+    }
+
+    #[test]
+    fn nobody_is_brought_forward_where_either_is_signed_out_before_the_switch() {
+        // The one who asked, the other, both; their session has ended.
+        for (is_hers, is_his) in [(true, false), (false, true), (true, true)] {
+            let (sessions, seat, mut mei, mut tom, hers, his) = two_led();
+            let n = stands_at(At::BeforeSwitch, &sessions, &seat, &mut mei, &mut tom);
+            let began = Instant::now();
+            let hers = if is_hers { end(hers); None } else { Some(hers) };
+            let his = if is_his { end(his); None } else { Some(his) };
+            // At once: `drawn`'s limit is a minute here.
+            is_over(&sessions);
+            assert!(began.elapsed() < AMPLE.drawn / 2);
+            assert!(seat.asked().is_empty());
+            if !is_hers {
+                assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": "error"}));
+            }
+            if !is_his {
+                assert_eq!(tom.hears(), json!({"say": "lock", "change": n}));
+            }
+            hers.into_iter().chain(his).for_each(end);
+        }
+    }
+
+    #[test]
+    fn nobody_is_brought_forward_once_a_sign_out_of_either_has_begun() {
+        // Their programs still run, and `drawn` comes all the same.
+        for (user, reason) in [("mei", "error"), ("tom", "closing")] {
+            let (sessions, seat, mut mei, mut tom) = two();
+            let n = stands_at(At::BeforeSwitch, &sessions, &seat, &mut mei, &mut tom);
+            seat.states.lock().unwrap().push((user, "closing"));
+            sessions.heard("2", n, Word::Drawn);
+            assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": reason}), "{user}");
+            assert!(seat.asked().is_empty());
+        }
+    }
+
+    #[test]
+    fn the_one_who_asked_comes_back_where_the_others_sign_out_has_begun_at_their_first_frame() {
+        let (sessions, seat, mut mei, mut tom) = two();
+        let n = stands_at(At::Switched, &sessions, &seat, &mut mei, &mut tom);
+        seat.states.lock().unwrap().push(("tom", "closing"));
+        sessions.heard("2", n, Word::Shown);
+        assert_eq!(mei.hears(), json!({"answer": "back", "change": n, "reason": "closing"}));
+        assert_eq!(seat.now(), "1");
+    }
+
+    #[test]
+    fn a_change_goes_on_where_the_one_who_asked_is_signed_out_after_the_switch() {
+        let (sessions, seat, mut mei, mut tom, hers, his) = two_led();
+        let n = stands_at(At::Switched, &sessions, &seat, &mut mei, &mut tom);
+        end(hers);
+        sessions.heard("2", n, Word::Shown);
+        is_over(&sessions);
+        assert_eq!((seat.now().as_str(), seat.asked()), ("2", vec!["2".to_string()]));
+        tom.heard_nothing();
+        end(his);
+    }
+
+    #[test]
+    fn the_sign_in_screen_comes_where_both_are_signed_out_after_the_switch() {
+        let (sessions, seat, mut mei, mut tom, hers, his) = two_led();
+        stands_at(At::Switched, &sessions, &seat, &mut mei, &mut tom);
+        *seat.now.lock().unwrap() = vec![("mei", None), ("tom", None)];
+        end(hers);
+        seat.set("");
+        end(his);
+        seat.waits_for("the sign-in screen");
+        is_over(&sessions);
+        assert_eq!(seat.now(), "the sign-in screen");
+    }
+
+    #[test]
+    fn the_sign_in_screen_stays_where_the_one_it_asked_for_is_signed_out_after_the_switch() {
+        let (sessions, seat, _mei, mut tom, hers, his) = two_led();
+        let mut g = greeter_in_front(&sessions, &seat);
+        sessions.change(g.spoke.clone(), Some("tom"));
+        let n = g.hears()["change"].as_u64().unwrap();
+        assert_eq!(tom.hears(), json!({"say": "get_ready", "change": n, "picked": true}));
+        sessions.heard("2", n, Word::Drawn);
+        seat.waits_for("2");
+        end(his);
+        assert_eq!(g.hears(), json!({"answer": "back", "change": n, "reason": "error"}));
+        assert_eq!(seat.now(), "7");
+        end(hers);
+    }
+
+    #[test]
+    fn a_desktop_is_not_told_to_open_over_a_sleep() {
+        let (sessions, seat, _mei, _tom) = two();
+        let mut sam = Screen::new(&sessions, "3", "sam");
+        // Announced: it is not told.
+        seat.sleeps.comes();
+        assert!(sessions.opens("sam", &|| false).is_none());
+        sam.heard_nothing();
+        seat.sleeps.is_over();
+        // Told, and the computer sleeps before it comes: what that gave is taken back.
+        let theirs = sessions.clone();
+        let told = std::thread::spawn(move || {
+            let n = sam.hears()["change"].as_u64().unwrap();
+            theirs.heard("3", n, Word::WillOpen);
+            (sam, n)
+        });
+        let opening = sessions.opens("sam", &|| false).unwrap();
+        let (mut sam, n) = told.join().unwrap();
+        seat.sleeps.has_slept_unannounced();
+        opening.comes();
+        assert_eq!(sam.hears(), json!({"say": "lock", "change": n}));
+    }
+
     fn greeter(sessions: &Sessions, seat: &Fake) -> Screen {
         seat.greeter.lock().unwrap().session = Some("7");
         Screen::new(sessions, "7", "the sign-in screen")

@@ -360,8 +360,8 @@ others, the compositor watches udev itself and gives the library only the device
   considered and rejected: it is fixed when the device appears, the same for every session, and
   it cannot express "fall back to the stock library" at run time.
 
-**How a touchpad is chosen for our pipeline (lean).** A device is ours when all of these hold,
-and the stock library's otherwise:
+**How a touchpad is chosen for our pipeline (D284).** A device is ours when all of these hold,
+built in or connected by USB or Bluetooth, and the stock library's otherwise:
 
 1. udev marks it a touchpad (`ID_INPUT_TOUCHPAD=1`, set by udev's `input_id` builtin) **(P)**.
 2. It speaks the kernel's type B multitouch protocol (`ABS_MT_SLOT` and `ABS_MT_TRACKING_ID`) and
@@ -370,12 +370,11 @@ and the stock library's otherwise:
 3. Its position axes carry a resolution (units per millimeter, not zero), so that every distance
    can be in millimeters.
 4. It has a button (`BTN_LEFT`) or is a button pad (`INPUT_PROP_BUTTONPAD`).
-5. It is on the list of devices our checks cover (below), or the person turned our pipeline on for
-   it.
 
-The list starts with one device class, the one the first stages are tuned and tested on. A device
-is added to the list when its recorded traces (section 9) pass the replay suite. When enough
-devices pass, rule 5 is dropped and any device meeting 1 to 4 is ours; that is a later decision.
+This section first had a fifth rule, a list of devices that began with one class and kept every
+external touchpad on the stock library. The owner dropped it as stage 5 began: an external one
+would keep the fault that the stage ends. Until the owner has tried it, our pipeline is off for
+every device unless it is switched on for development.
 
 **The fallback, per device.** Three ways back to the stock library, in order of who decides:
 
@@ -1020,10 +1019,10 @@ reading of contacts comes when it can take a device whole.
 | 2, the toolkit experiment (T479) | A test only: real GTK, Qt, Chromium and Firefox windows under our headless compositor, fed a glide as finger deltas (7.4); each toolkit's scroll distance measured, and the ways of making them agree tried | Nothing changes | Knowing, toolkit by toolkit, whether section 7's lean holds, and which way makes the distance agree (the owner's choice), before anything is built on it | Everything |
 | 3, one glide for every app | The compositor's glide engine (below): the lift rule, the launch, the curve, the stop at a touch, the stop withheld from toolkits as stage 2 found right; pinch and swipe passed on | One glide in every app of every toolkit, stopped at a touch; the glide setting | Stage 4; the glide's measurement against macOS | Reading every touchpad (the engine takes its events) |
 | 4, our apps' protocol | Our scroll protocol (7.5); the framework's Linux path takes the lift, the launch and the glide's end from it | In our apps, the glide stops at the touch as on macOS, and our apps glide as the others do | — | As stage 3 |
-| 5, one touchpad read by us | The device registry and per-device choice (6.1); the library's stages 1 to 9 (6.3): contacts, palm and thumb, clicks, taps, drags, pointer and its acceleration, scroll; a first pinch and swipe, so that what stage 3 passes on for that touchpad does not regress; disable while typing, the lid; the stock library on its path backend for every other device; the in-session recorder | Our tracking, clicking, tapping and palm rejection on that touchpad; the settings of 8.1 from our code | Stage 6; measurement of pointer acceleration and taps against macOS | Every other device; on that touchpad, nothing |
+| 5, touchpads read by us | The device registry and per-device choice (6.1); the library's stages 1 to 9 (6.3): contacts, palm and thumb, clicks, taps, drags, pointer and its acceleration, scroll; a first pinch and swipe, so that what stage 3 passes on for that touchpad does not regress; disable while typing, the lid; the stock library on its path backend for every other device; the in-session recorder | Our tracking, clicking, tapping and palm rejection on every touchpad that meets 6.1's rule (D284); the settings of 8.1 from our code | Stage 6; measurement of pointer acceleration and taps against macOS | Every other device; on that touchpad, nothing |
 | 6, gestures | Pinch, rotate, swipe with three and four fingers, hold, to apps and to the desktop | Pinch to zoom in apps; the desktop's own gestures | The desktop's gesture design | Every other device |
 | 7, force | Click strength, force click, haptic feedback where the pad has them | Click strength and silent clicking on force pads | — | As above |
-| 8, parity and more devices | The measurement of 9.2 in full; tuning; more devices on the list (6.1) | The claim, if the numbers and the owner say so | Any touchpad by capability | Devices not yet covered |
+| 8, parity and more devices | The measurement of 9.2 in full; tuning on more devices | The claim, if the numbers and the owner say so | Any touchpad by capability | Devices not yet covered |
 
 ### 10.1 Stage 3: the part that survives
 
@@ -1065,14 +1064,14 @@ events with the stop where it belongs, the hold events, and our protocol's event
 The engine, its checks and the toolkit handling are unchanged when the source changes. Stage 5
 replaces only what feeds it.
 
-### 10.2 Stage 5: replacing the interim on one touchpad
+### 10.2 Stage 5: replacing the interim on a touchpad
 
 The first stage where our library reads a device is also the one where it must do everything
 for that device, since a touchpad cannot be split between two readers inside the session (6.1).
 To keep anything from regressing:
 
-- **One device.** The device list of 6.1 holds one class of touchpad; every other device,
-  external trackpads included, stays the stock library's, with the interim and stage 3's glide.
+- **By capability.** Every touchpad that meets the rule of 6.1 is ours, external ones included
+  (D284); one that does not stays the stock library's, with the interim and stage 3's glide.
 - **The switch back.** One setting per device ("Use the standard driver for this touchpad", 8.1)
   hands the descriptor back to the stock library through the registry, at once, and a fault our
   reader detects does the same by itself (6.1).
@@ -1084,8 +1083,8 @@ To keep anything from regressing:
   pipeline ends every contact first (fingers lifted, button released, glide stopped, gesture
   cancelled), then the registry closes the descriptor. On resume the registry takes the device
   again and our reader starts from an empty state (6.1).
-- **Hot-plug of an external trackpad.** It goes through the rule of 6.1; not on the list until
-  stage 8, it is the stock library's, with stage 3's glide. Two pads at once each scroll through
+- **Hot-plug of an external trackpad.** It goes through the rule of 6.1. One that is unplugged in
+  the middle of a stroke ends everything in progress first. Two pads at once each scroll through
   their own source into one glide engine: the glide is one per seat, and a touch on either pad
   stops it.
 - **Regression check without hands.** In a virtual machine on the build machines (development
@@ -1101,8 +1100,8 @@ To keep anything from regressing:
 
 - Keyboards, mice, tablets, touchscreens, switches (lid, tablet mode) and every other device:
   always, unless a later design says otherwise.
-- Touchpads: all of them until stage 5; then every touchpad not on our list until stage 8; and
-  any touchpad whose owner turned our pipeline off for it, always.
+- Touchpads: all of them until stage 5; then those that do not meet the rule of 6.1, and any
+  touchpad whose owner turned our pipeline off for it, always.
 
 ## 11. What a device must give
 

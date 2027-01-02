@@ -611,9 +611,9 @@ mod tests {
     fn the_folder_is_in_home_with_its_links_followed() {
         let root = std::env::temp_dir().join(format!("kit-show-home-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("user/in")).unwrap();
+        std::fs::create_dir_all(root.join("files/in")).unwrap();
         std::fs::create_dir_all(root.join("outside")).unwrap();
-        std::os::unix::fs::symlink(root.join("outside"), root.join("user/out")).unwrap();
+        std::os::unix::fs::symlink(root.join("outside"), root.join("files/out")).unwrap();
         let home = Within::parse("home", Some(&root)).unwrap();
         let of = |folder: &str| check_home(&home, &read(folder.into(), b"a".to_vec(), vec![1], vec![1]).unwrap(), &Stuck::default());
         assert_eq!((of(""), of("in"), of("gone")), (Ok(()), Ok(()), Ok(())));

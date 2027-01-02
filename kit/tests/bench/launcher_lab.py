@@ -24,7 +24,7 @@ gone at the end, on a signal and after LIMIT seconds, and the next run takes awa
 the launcher lists them, and no longer at the end, is seen in its own pictures, which are kept nowhere.
 
 Under a compositor with no screen that was started for tests, it presses by the control socket and needs no
-root (desktop/apps/shell-launcher/test/launcher.py, `Desktop`): how it is tried."""
+root (kit/tests/lib/desktop.py, `Desktop`): how it is tried."""
 import fcntl, glob, json, os, pwd, random, shutil, signal, socket, stat, statistics, struct, sys, time, zlib
 
 LIMIT = 240

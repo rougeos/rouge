@@ -1,0 +1,87 @@
+#!/bin/bash
+# The Mac's VA-API driver in a built image, where there is no Mac (task T2078):
+#
+#   os/tools/video-driver-check IMAGE
+#
+# IMAGE is the Mac variant's dev image, loaded into podman (aarch64). On a machine that is thrown
+# away: it loads kernel modules. The driver is asked for through the image's own libva, and through
+# the libva of the image's app runtime inside a sandbox that may use the graphics card, as an app
+# may. libva is told the driver's name (LIBVA_DRIVER_NAME=asahi), as there is no Mac's graphics here.
+#
+#   without a decoder     the library loads and refuses: libva's error, no crash
+#   with the kernel's virtual decoder (visl), which decodes nothing
+#                         it opens it and offers H.264 and HEVC, in the sandbox too
+#
+# The sandbox is made by `flatpak build`, which mounts a runtime's extensions as `flatpak run` does
+# and needs no service manager. The links in /dev/rouge/video-decoder, which a Mac's device rules
+# make, are made here by hand: Flatpak gives an app what they name (patch 0013).
+set -euo pipefail
+[ $# -eq 1 ] || { echo "video-driver-check IMAGE" >&2; exit 2; }
+image=$1
+here=$(cd "$(dirname "$0")/.." && pwd)
+out=$(mktemp -d)
+
+sudo modprobe vgem
+sudo udevadm settle
+card=$(find /dev/dri -name 'renderD*' | sort | head -1)
+[ -n "$card" ] || { echo "video-driver-check: no graphics card file, even with vgem" >&2; exit 1; }
+[ -z "$(find /dev -maxdepth 1 -name 'video*')" ] || { echo "video-driver-check: this machine has video files already" >&2; exit 1; }
+
+# In the image: $1 is where to ask, "image" or "sandbox".
+cat >"$out/inside" <<'INSIDE'
+set -euo pipefail
+export HOME=/tmp/home
+mkdir -p "$HOME"
+cd /tmp
+if [ "$1" = image ]; then
+  # What a person could try it with outside a sandbox: for the record.
+  for p in ffmpeg vainfo mpv; do echo "players: $p $(command -v $p || echo absent)"; done
+  LIBVA_DRIVER_NAME=asahi VIDEO_TRANSLATOR_LOG=1 python3 -I /check/probe.py "$CARD"
+  exit
+fi
+mkdir -p /dev/rouge/video-decoder
+for f in /dev/video[0-9]* /dev/media[0-9]*; do
+  [ -c "$f" ] && ln -s "$f" "/dev/rouge/video-decoder/${f##*/}"
+done
+branch=$(ls /usr/share/rouge/flatpak/core/runtime/org.freedesktop.Platform/aarch64)
+flatpak build-init build com.example.VideoCheck org.freedesktop.Platform org.freedesktop.Platform "$branch"
+flatpak build --runtime --device=dri --env=LIBVA_DRIVER_NAME=asahi --env=VIDEO_TRANSLATOR_LOG=1 \
+  build python3 -I - "$CARD" </check/probe.py
+INSIDE
+
+failed=0
+judge() { # WHAT PATTERN FILE
+  if grep -qE -- "$2" "$3"; then echo "  passed: $1"; else echo "  FAILED: $1 (no line matches $2)"; failed=1; fi
+}
+ask() { # NAME WHERE
+  echo "== $1"
+  sudo podman run --rm --privileged --network none -e "CARD=$card" \
+    -v "$here/tests/video-driver-probe.py:/check/probe.py:ro" -v "$out/inside:/check/inside:ro" \
+    "$image" bash /check/inside "$2" >"$out/$1" 2>&1 || { echo "  FAILED: it ended with $?"; failed=1; }
+  sed 's/^/    /' "$out/$1" | head -40
+}
+
+# Where each libva must find the file: the image's own folder, and in a sandbox the folder in which
+# Flatpak joins the runtime's graphics extensions.
+own='Trying to open /usr/lib/aarch64-linux-gnu/dri/asahi_drv_video\.so'
+joined='Trying to open /usr/lib/aarch64-linux-gnu/GL/lib/dri/asahi_drv_video\.so'
+
+for where in image sandbox; do
+  path=$own
+  [ $where = image ] || path=$joined
+  ask "$where-no-decoder" $where
+  judge "libva opens the file" "$path" "$out/$where-no-decoder"
+  judge "it loads" 'Found init function __vaDriverInit_1_0' "$out/$where-no-decoder"
+  judge "it refuses: no decoder (status 1)" '^probe: initialize=1 ' "$out/$where-no-decoder"
+done
+
+sudo modprobe visl
+sudo udevadm settle
+for where in image sandbox; do
+  ask "$where-virtual-decoder" $where
+  judge "it opens the decoder" "^probe: initialize=0 vendor='Rouge video translator' " "$out/$where-virtual-decoder"
+  judge "H.264 High is offered" 'profiles=\[([0-9]+, )*7[],]' "$out/$where-virtual-decoder"
+  judge "HEVC Main is offered" 'profiles=\[([0-9]+, )*17[],]' "$out/$where-virtual-decoder"
+done
+
+[ $failed = 0 ] && echo "video-driver-check: passed" || { echo "video-driver-check: FAILED"; exit 1; }

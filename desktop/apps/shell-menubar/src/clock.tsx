@@ -20,7 +20,7 @@
 import { useMemo, useRef, type FC } from "react";
 import { bellOff } from "@rouge-kit/icons";
 import { Column, Icon, useMenuRowStop } from "@rouge-kit/components";
-import { formatDate, formatTime, t } from "@rouge-kit/intl";
+import { formatDate, formatTime, t, useLocale } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import type { BarRow } from "@rouge-kit/shell-controls/edge";
 import { tiwi } from "@rouge-kit/style";
@@ -87,13 +87,14 @@ const Room = tiwi(Column)`
 export const Clock: FC<ClockProps> = props => {
   const { isDoNotDisturb, hasNewNotices, isOpen, onPress, onArrive, onLeave } = props;
   const { now, offset } = useClock();
+  const { language } = useLocale();
   // A date whose UTC fields read as the wall clock in the session's zone.
   const wall = new Date(now + offset * 60_000);
   const date = formatDate(wall, { weekday: "short", month: "short", day: "numeric" }, "UTC");
   const time = formatTime(wall, "UTC");
 
   const words = t`${date}  ${time}`;
-  const widest = useMemo(() => widestTimes(time), [time]);
+  const widest = useMemo(() => widestTimes(time), [time, language]);
   const room = <Room aria-hidden>{widest.map((time) => <Time key={time}>{t`${date}  ${time}`}</Time>)}</Room>;
 
   const box = useRef<HostNode>(null);

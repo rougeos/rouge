@@ -460,7 +460,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
         | Event::FocusWithin { .. }
         | Event::Adjust { .. }
         | Event::Dismiss { .. } => true,
-        Event::Track { phase, .. } | Event::Drag { phase, .. } => *phase != "move",
+        Event::Track { phase, .. } | Event::Drag { phase, .. } | Event::Swipe { phase, .. } | Event::BackSwipe { phase, .. } => *phase != "move",
         _ => false,
     }
 }

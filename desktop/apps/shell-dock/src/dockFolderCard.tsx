@@ -11,12 +11,16 @@
 // stands 8 inside the edge and its corners share their center with the card's, as a window's content
 // card does. More than three lines scroll: the pictures of the fourth show, fading, so that it is seen
 // that there is more.
+//
+// It has the keyboard while it is open, however it was opened. Return and Space press what has it: Open
+// Folder is the card's default button, and an item takes Return itself.
 import { useSyncExternalStore, type FC } from "react";
 import { Button, Column, CutTextTooltip, Popover, Pressable, Row, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { DockFileThumb } from "./dockFileThumb.tsx";
+import { EDGE } from "./dockGeometry.ts";
 import { folderNote, itemCount } from "./dockMenus.ts";
 import type { FolderContents } from "./folderContents.ts";
 
@@ -25,6 +29,12 @@ import type { FolderContents } from "./folderContents.ts";
 //
 
 const COLUMNS = 4;
+
+/** As wide as the header of that many columns, below, with the card's own hairline at each side. */
+const WIDTHS = { two: 242, three: 354, four: 466 } as const;
+
+/** What an item takes beside Space, which presses it as any control. */
+const KEYS = ["Enter"];
 
 //
 // Props.
@@ -35,6 +45,10 @@ interface DockFolderCardProps {
   readonly contents: FolderContents<DecodedImage>;
   /** The key of the element that it opens over. */
   readonly anchor: string;
+  /** Where that element's middle is on the screen, from its start edge. */
+  readonly middle: number;
+  /** The Dock's own bar: its key, and its place on the screen, which is in the middle of it. */
+  readonly bar: { readonly key: string; readonly width: number; readonly screenWidth: number };
   readonly testID: string;
   readonly onOpenItem: (name: string | Uint8Array) => void;
   readonly onOpenFolder: () => void;
@@ -123,19 +137,26 @@ const NoteText = tiwi.text`
 //
 
 export const DockFolderCard: FC<DockFolderCardProps> = props => {
-  const { name, contents, anchor, testID, onOpenItem, onOpenFolder, onClose } = props;
+  const { name, contents, anchor, middle, bar, testID, onOpenItem, onOpenFolder, onClose } = props;
   const shown = useSyncExternalStore(contents.subscribe, contents.now);
   const items = shown.kind === "read" ? shown.items : [];
   const lines = Array.from({ length: Math.ceil(items.length / COLUMNS) }, (_, i) => items.slice(i * COLUMNS, (i + 1) * COLUMNS));
   const note = folderNote(shown);
+  const columns = items.length >= COLUMNS ? "four" : items.length === 3 ? "three" : "two";
+  // Over its folder, where it keeps the Dock's margin from the screen's sides. Else it ends with the bar,
+  // on the folder's side, which keeps it; or, on a bar narrower than that takes, it is in the middle.
+  const width = WIDTHS[columns];
+  const isOver = middle - width / 2 >= EDGE && middle + width / 2 <= bar.screenWidth - EDGE;
+  const isWithinBar = (bar.screenWidth + bar.width) / 2 - width >= EDGE;
+  const align = isOver || !isWithinBar ? "center" : middle > bar.screenWidth / 2 ? "end" : "start";
 
   return (
-    <Popover label={name} anchor={anchor} side="top" isPanel testID={testID} onClose={onClose}>
-      <Header $columns={items.length >= COLUMNS ? "four" : items.length === 3 ? "three" : "two"}>
+    <Popover label={name} anchor={isOver ? anchor : bar.key} opener={anchor} side="top" align={align} isPanel testID={testID} onClose={onClose}>
+      <Header $columns={columns}>
         <Toolbar label={name}>
           <ToolbarTitle title={name} subtitle={shown.kind === "read" ? itemCount(shown.count) : undefined} testID={`${testID}-title`} />
           <ToolbarSpace />
-          <Button variant="light" testID={`${testID}-files`} onPress={onOpenFolder}><Tr>Open Folder</Tr></Button>
+          <Button variant="light" isDefault testID={`${testID}-files`} onPress={onOpenFolder}><Tr>Open Folder</Tr></Button>
         </Toolbar>
       </Header>
       {note ? <Note><NoteText testID={`${testID}-note`}>{note}</NoteText></Note> : (
@@ -145,7 +166,7 @@ export const DockFolderCard: FC<DockFolderCardProps> = props => {
               {lines.map((line, i) => (
                 <Line key={i} $centered={items.length === 1}>
                   {line.map(item => (
-                    <Item key={item.id} label={item.label} testID={`${testID}-item-${item.id}`} onPress={() => onOpenItem(item.name)}>
+                    <Item key={item.id} label={item.label} testID={`${testID}-item-${item.id}`} keys={KEYS} onKeyDown={() => onOpenItem(item.name)} onPress={() => onOpenItem(item.name)}>
                       <DockFileThumb item={item} />
                       <ItemName>{item.label}</ItemName>
                     </Item>

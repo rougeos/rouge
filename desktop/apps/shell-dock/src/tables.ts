@@ -2,7 +2,7 @@
 // It is this package's alone to write.
 import type { Store, Table } from "@rouge-kit/shell-db";
 import type { FolderPath, StandardFolders } from "@rouge-kit/system";
-import type { DockSize } from "./dockGeometry.ts";
+import { DOCK_LARGEST, DOCK_SMALLEST, DOCK_USUAL } from "@rouge-kit/system/dock-settings";
 
 //
 // Types.
@@ -15,7 +15,7 @@ export interface KeptRow extends Readonly<Record<string, unknown>> {
 }
 
 /** `dockFolders`: a folder in the dock, its place among them and how it opens. The `id` is a standard
- *  folder's word, whichever path it has, or `path:` and a path from Home, a character a byte: a name that
+ *  folder's word, whichever path it has, or `path:` and a path from Files, a character a byte: a name that
  *  is no text is kept as it is on the disk. */
 export interface FolderRow extends Readonly<Record<string, unknown>> {
   readonly id: string;
@@ -37,7 +37,7 @@ export type KeptFolder = {
 /** What came of keeping a folder, or letting it go. `full`: it was not added. */
 export type KeepOutcome = "kept" | "letGo" | "full";
 
-/** `dockSettings`: `size`, `isHiding` as `yes` for a dock that hides, `isArranged` once the person has changed which apps are kept, and
+/** `dockSettings`: `size` in points (the words `regular` and `small` of an earlier dock too), `isHiding` as `yes` for a dock that hides, `isArranged` once the person has changed which apps are kept, and
  *  `areFoldersArranged` once they have changed a folder. */
 export interface SettingRow extends Readonly<Record<string, unknown>> {
   readonly id: string;
@@ -48,10 +48,12 @@ export interface SettingRow extends Readonly<Record<string, unknown>> {
 // Constants.
 //
 
+export const DOCK_SETTINGS: Table = { name: "dockSettings", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "desktop" };
+
 export const DOCK_TABLES: readonly Table[] = [
   { name: "dockApps", columns: "id TEXT PRIMARY KEY, position INTEGER NOT NULL", file: "desktop" },
   { name: "dockFolders", columns: "id TEXT PRIMARY KEY, position INTEGER NOT NULL, view TEXT NOT NULL", file: "desktop" },
-  { name: "dockSettings", columns: "id TEXT PRIMARY KEY, value TEXT NOT NULL", file: "desktop" },
+  DOCK_SETTINGS,
 ];
 
 /** The apps kept in the dock until the person changes them, in their order. They are in no file until
@@ -80,9 +82,17 @@ export function keptOf(apps: readonly KeptRow[], settings: readonly SettingRow[]
   return isArranged(settings) ? [...apps].sort((a, b) => a.position - b.position).map(({ id }) => id) : FIRST_KEPT;
 }
 
-/** The size, or the first one for a word that this program does not know. */
-export function sizeOf(settings: readonly SettingRow[]): DockSize {
-  return settings.find(({ id }) => id === "size")?.value === "small" ? "small" : "regular";
+/** The size in whole points, or the usual one for a word that this program does not know. */
+export function sizeOf(settings: readonly SettingRow[]): number {
+  const value = settings.find(({ id }) => id === "size")?.value ?? "";
+  if (value === "small") {
+    return 40;
+  }
+  return /^\d+$/.test(value) ? Math.min(Math.max(Number(value), DOCK_SMALLEST), DOCK_LARGEST) : DOCK_USUAL;
+}
+
+export function setSize(store: Store, size: number): void {
+  store.put("dockSettings", { id: "size", value: String(size) });
 }
 
 /** Whether it is away until the pointer is at the screen's edge. */
@@ -119,7 +129,7 @@ export function foldersOf(rows: readonly FolderRow[], settings: readonly Setting
 /** The same as the store has them at this moment: what a query shows comes later. */
 export const foldersNow = (store: Store): readonly KeptFolder[] => foldersOf(store.all<FolderRow>("dockFolders"), store.all<SettingRow>("dockSettings"));
 
-/** Where a kept folder is, from Home, a character a byte: what two of them are compared by. Undefined for a
+/** Where a kept folder is, from Files, a character a byte: what two of them are compared by. Undefined for a
  *  standard folder that is not there, or not known yet. */
 export function placeOf(folder: KeptFolder, standard: StandardFolders | undefined): string | undefined {
   const at = "word" in folder ? standard?.[folder.word] : folder.path;

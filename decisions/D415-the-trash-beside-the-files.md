@@ -1,11 +1,11 @@
 ---
 id: D415
 title: The Trash stands beside a person's files, not inside them
-status: decided
+status: superseded
 date: 2026-12-24
 decided_by: orchestrator
 supersedes: []
-superseded_by: []
+superseded_by: [D577]
 refined_by: []
 refines: [D516]
 specs:
@@ -15,9 +15,11 @@ specs:
 
 # D415: The Trash stands beside a person's files, not inside them
 
+> **Superseded on 2026-12-31 by [D577](D577-home-holds-files-apps-config-and-trash.md):** the Trash still stands beside the files, but in a place that the person sees, `~/trash`, and the hidden second place goes.
+
 A person's files and their Trash are two folders side by side on one encrypted volume. `~/user`, the folder that apps can be given, shows only the first. So no rule has to hide the Trash from an app: it is not in anything the app was given.
 
-**Status:** decided on 2026-12-24 by the coordinator of the base system, to carry out the owner's [D516](D516-private-home-trash.md). It comes in two versions of the system. The first opens both the old and the new arrangement and changes no account. The second, later, makes new accounts this way and moves the others.
+**Status:** decided on 2026-12-24 by the coordinator of the base system, to carry out the owner's [D516](D516-private-home-trash.md). It comes in two versions of the system. The first opens both the old and the new arrangement and changes no account. The second (2026-12-30) makes new accounts this way and moves the others.
 
 ## Context
 
@@ -49,12 +51,16 @@ A move to the Trash should take no time, however large the item is. That is a re
 
 The system can go back to its previous version ([D185](D185-after-going-back-the-version-left-is-set-aside.md)). That version has to be able to open what the newer one made. So the version that only reads the new arrangement comes first, and accounts are moved when the version before is one that can read it.
 
+## How an old account is moved
+
+At a sign-in, before anything can see the folder, the system prepares a second copy of the volume that shares the data with the first (a snapshot), arranges that copy, and exchanges the two in one step. So a power cut leaves the account wholly old or wholly new, and the time does not grow with the number or size of files. Renaming everything in place was not taken: a cut or a full disk in the middle would leave half an account. When the move cannot be made, the person signs in as before, without a Trash, and it is tried again.
+
 ## Consequences accepted
 
 - The person's volume is mounted twice while they are signed in, and a sign-out has one more thing to take away.
 - An app that is given all of `/home` reaches the Trash, as it reaches every home. The default rules give this to no app.
 - A desktop toolkit's own "move to trash" does not find this Trash. A sandboxed app's request to discard a file still fails, as before; serving it is approved ([D451](D451-the-list-of-what-a-sandboxed-app-may-reach.md)) and not built.
-- When an account is moved, its files keep their contents, names and dates, but not the numbers by which programs recognize them. A program that remembered a file by its number may ask for it again.
+- When an account is moved, its files keep their contents, names and dates of change and access, but not the numbers by which programs recognize them. A program that remembered a file by its number may ask for it again.
 - Other volumes, such as a USB disk, have no Trash yet.
 
 ## Links

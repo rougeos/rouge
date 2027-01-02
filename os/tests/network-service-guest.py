@@ -669,6 +669,14 @@ def secrets(check):
     check("no reply ever held one", REPLIES and not holds("\n".join(REPLIES).encode()), len(REPLIES))
 
 
+def what_happened(since):
+    """What NetworkManager, the login service and ours wrote from `since` on, by
+    the computer's monotonic clock: did the sleep reach who has to hear it."""
+    units = ["NetworkManager", "systemd-logind", "rouge-network", "systemd-suspend"]
+    _, log = sh("journalctl", "-b", f"--since=@{since:.3f}", "-o", "short-monotonic", "--no-pager", *[f"--unit={u}.service" for u in units])
+    print("restarts: from just before the join:", *[line[:200] for line in log.splitlines()[:120]], sep="\n  ", flush=True)
+
+
 def restarts(check):
     home = at_home()
     drop = f"/run/systemd/system/{UNIT}.d"
@@ -734,10 +742,15 @@ def restarts(check):
     with open(f"{sleep}/99-nw.conf", "w") as f:
         f.write("[Service]\nExecStart=\nExecStart=/usr/bin/sleep 4\n")
     must("systemctl", "daemon-reload")
+    since = time.time()
     pending = POOL.submit(join, "ann", WORK, RIGHT)
     until(lambda: wifi().get("joining") and "joined" not in wifi(), 20)
-    must("systemctl", "suspend")
-    check("a join that a sleep cuts", end(pending.result()) == "NotJoined interrupted", pending.result()["said"])
+    asked, answer = time.monotonic(), sh("systemctl", "suspend")
+    got = pending.result()
+    is_cut = answer[0] == 0 and end(got) == "NotJoined interrupted"
+    if not is_cut:
+        what_happened(since)
+    check("a join that a sleep cuts", is_cut, {"reply": got["said"], "suspend asked at": round(asked, 3), "it answered": answer})
     check("and the network is back after it", until(lambda: is_in_order() and on() == HOME, 90, 0.5), [state(), saved(), tried()])
     os.unlink(f"{sleep}/99-nw.conf")
     must("systemctl", "daemon-reload")
@@ -1189,7 +1202,7 @@ def setup(check):
 
     # The setup goes on to its end as on any new computer: the stand-in makes
     # the account and signs in (os/files/test-setup-standin).
-    in_session("setup", {"start": ["/usr/bin/python3", "-I", "/usr/libexec/rouge-setup/program"]})
+    in_session("setup", {"start": ["/usr/bin/python3", "-I", "/usr/libexec/rouge-test/setup-standin"]})
     over = until(lambda: is_active("rouge-session@ann.service") and not is_active(SETUP)
                  and os.path.exists("/var/lib/rouge/area/services/rouge-setup/.done"), 180, 0.5)
     new = json.loads(must("rouge-accounts", "computer-state"))["computer"]
@@ -1278,13 +1291,15 @@ def home_again():
 def nothing_refused(check):
     """Nothing that it tried was refused, in its log since the start: what a
     missing right makes it say. A thing that failed to open is not that by
-    itself: a card that the test has just taken away says the same. The line
-    with the reason is printed, and judged by its words."""
+    itself: a card that the test has just taken away says the same, and so does
+    its switch ("Cannot get wiphy information"); that the helper holds the
+    switches open is asked for by itself. The line with the reason is printed,
+    and judged by its words."""
     log = must("journalctl", "-b", "-q", "-o", "cat", "-u", HELPER)
     lines = sorted({x for x in log.splitlines() if re.search(r"(?i)denied|not permitted|read-only|not open|can(not|'t)|fail|error|l2_packet|not supported by protocol", x)})
     print("helper: its log's lines about something that failed:", *(lines or ["none"]), sep="\n  ", flush=True)
     check("nothing that it tried was refused",
-          log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill|address family not supported", x)])
+          log and not [x for x in lines if re.search(r"(?i)denied|not permitted|read-only|rfkill(?!: cannot get wiphy information)|address family not supported", x)])
 
 
 def helper_on_the_bus(check):

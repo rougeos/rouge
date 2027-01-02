@@ -1,0 +1,78 @@
+# Confined on-device dictation service (T2621; os/services/dictation/README.md).
+# Executes only ML-DSA-65-signed AOT model bundles via /dev/accel/accel0 inside a
+# 1-shot worker subprocess per job.
+[Unit]
+Description=Rouge dictation service
+Requires=rouge-dictation.socket
+After=rouge-dictation.socket
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/rouge-dictation/rouge-dictation
+# Fixed UID/GID 863 (os/files/services/users); rouge-accel (GID 846) has zero
+# static members in /etc/group and is attached exclusively here.
+User=rouge-dictation
+Group=rouge-dictation
+SupplementaryGroups=rouge-accel
+UMask=0077
+# No capabilities and no privilege escalation.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# Strict read-only filesystem. The models are kept on the machine's subvolume
+# and bound read-only where the service reads them. tmpfiles makes the folder at
+# each boot, after the mount; where there is no such mount it is an empty one.
+ProtectSystem=strict
+ReadOnlyPaths=/run
+BindReadOnlyPaths=-/var/lib/rouge/machine/models/dictation:/var/lib/rouge/models/dictation
+ProtectHome=yes
+PrivateTmp=yes
+# PrivateDevices=no exposes /dev/accel/*; DevicePolicy=closed blocks all other
+# device classes. Using DeviceAllow=char-accel rw avoids a socket-activation
+# boot-probe race if the service starts before /dev/accel/accel0 finishes
+# probing, while 72-accel-rouge-apple.rules restricts group rouge-accel
+# exclusively to the Apple ANE device node.
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=char-accel rw
+# No network, no SysV IPC, private kernel keyring.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# Kernel hardening. Not ProtectProc=invisible: rouge-peer reads
+# /proc/PID/cgroup and /proc/PID/mountinfo to authenticate callers.
+# Not RestrictSUIDSGID=yes or DynamicUser=yes: systemd implements those with a
+# seccomp filter that breaks openat2(RESOLVE_BENEATH) with ENOSYS.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+# On aarch64, glibc implements getrlimit() (used by pthread_create / Rust
+# thread spawning) via prlimit64, which is part of @resources; re-allow only
+# prlimit64 after denying @privileged @resources @aio.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @aio
+SystemCallFilter=prlimit64
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Bounded memory and task count: 1 accept thread + 6 serve threads + 1 active
+# 1-shot worker subprocess (up to 4 NEON decoder threads) <= 12 tasks < 16.
+# 334.9 MiB peak RSS measured on the 857.6 MiB 98-subgraph 35.2s bundle (>6x headroom).
+MemoryMax=2G
+MemorySwapMax=0
+TasksMax=16
+Restart=on-failure
+RestartSec=1
+RestartSteps=3
+RestartMaxDelaySec=5

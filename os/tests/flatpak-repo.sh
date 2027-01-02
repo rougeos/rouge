@@ -12,7 +12,7 @@
 # holds the machine's python3 and its library.
 #
 # With "wayland" (the session test, integrity G3; spec 34), there is also
-# org.rouge.Test.Sound (G24) and .Listen (G39), and the runtime also
+# org.rouge.Test.Sound (G24) and .Listen (G39), .Viewer and .Editor (G12), and the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
 # libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
@@ -49,7 +49,7 @@ done
 # With "wayland" also the sound tools of org.rouge.Test.Sound (G24).
 for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/bin/genl /usr/bin/od /usr/bin/trust /usr/bin/flatpak-spawn \
     $([ "$with_wayland" = wayland ] && echo /usr/bin/pactl /usr/bin/pacat /usr/bin/head /usr/bin/wc \
-      /usr/bin/dbus-test-tool /usr/bin/sleep) \
+      /usr/bin/dbus-test-tool /usr/bin/sleep /usr/bin/mv /usr/bin/rm) \
     $([ "$with_wayland" = net ] && echo /usr/bin/python3); do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
@@ -61,6 +61,8 @@ for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match /usr/b
     done
   done
 done
+# As every runtime has one (F38: the program that is a linked app's SHELL).
+ln -s bash "$rt/usr/bin/sh"
 # For F32 (the computer's certificates in an app): p11-kit's two modules and
 # what they link, the line that loads the runtime's own store, and one
 # throwaway authority in it, which an app sees when it is given no socket.
@@ -115,7 +117,6 @@ if [ "$with_wayland" = wayland ]; then
     done
   done
 fi
-ln -s bash "$rt/usr/bin/sh"
 cat > "$rt/metadata" <<EOF
 [Runtime]
 name=org.rouge.Test.Platform
@@ -225,22 +226,24 @@ ceil() {
   rm -rf "$d"
 }
 ceil None ''
-# F26: an app for the standard folders, and one that is not given ~/user.
+# F26: an app for the standard folders, one that is not given ~/files, and one
+# that names single folders.
 ceil Dirs '[Context]\nfilesystems=home;\n'
 ceil NoDirs ''
+ceil Folders '[Context]\nfilesystems=xdg-videos;xdg-music;\n'
 # F27: an app that may use the graphics card.
 ceil Video '[Context]\ndevices=dri;\n'
 # One of every kind of permission, for what an app would get before it is
 # installed (F13), with an environment variable and a persistent folder,
 # which are none.
-ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/rouge-apps:ro;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.rouge.Test.Ceil.Every=own\norg.rouge.Test.Ceil.Every-other=own\norg.rouge.Test.Ceil.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
+ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/files:create;xdg-run/rouge-apps:ro;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.rouge.Test.Ceil.Every=own\norg.rouge.Test.Ceil.Every-other=own\norg.rouge.Test.Ceil.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
 # The examples of os/tests/flatpak-would-get (F13, F14): all it asks for is
 # given (and the app's own names, which it owns without asking), part of it,
 # none of it, and it asks only for what every app has.
 ceil GetsAll '[Context]\nshared=network;\nsockets=wayland;pulseaudio;\ndevices=dri;\n\n[Session Bus Policy]\norg.rouge.Test.Ceil.GetsAll.*=own\norg.mpris.MediaPlayer2.org.rouge.Test.Ceil.GetsAll=own\n'
 ceil GetsPart '[Context]\nshared=network;\nsockets=wayland;\ndevices=all;\n'
 ceil GetsNone '[Context]\nsockets=session-bus;\nfilesystems=host;\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
-ceil GetsEvery '[Context]\nfilesystems=~/user;\n'
+ceil GetsEvery '[Context]\nfilesystems=~/files;\n'
 ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
 # A second name (F9, D414): an app that asks to own names outside its id;
 # another app, whose id one of them is; and an app under the id of one the
@@ -355,6 +358,51 @@ if [ "$with_wayland" = wayland ]; then
     flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$lnk" stable >/dev/null
     rm -rf "$lnk"
   done
+  # Two apps that are opened with a file, alike but for one tag (integrity G12, T844): the Viewer says that
+  # it only shows files, as `kit-react package` writes it. Neither asks for a folder, neither is listed.
+  # Each notes what it could do with the file it was given (open-read-only-guest.py).
+  for app in Viewer Editor; do
+    o="$dir/open"
+    mkdir -p "$o/files/bin" "$o/export/share/applications"
+    cat > "$o/files/bin/try" <<'EOF'
+#!/usr/bin/bash
+given=$1
+stem=${given##*/}
+stem=${stem%.png}
+report=$XDG_DATA_HOME/$stem
+{
+  echo "given=$given"
+  # The tools of the tries work, on a file of its own: a try that fails then fails for the file.
+  t=$XDG_DATA_HOME/tool
+  { echo a >"$t" && : >"$t" && mv "$t" "$t.2" && rm "$t.2" && echo tools=yes; } 2>/dev/null
+  line=; { IFS= read -r line <"$given"; } 2>/dev/null; echo "read=$line"
+  line=; { IFS= read -r line <"${given%/*}/beside"; } 2>/dev/null; echo "beside_in_document=$line"
+  line=; { IFS= read -r line <"$HOME/files/g12-$stem/beside"; } 2>/dev/null; echo "beside_in_folder=$line"
+  case $stem in
+    probe-*)
+      append=no; { echo more >>"$given"; } 2>/dev/null && append=yes
+      write=no; { echo changed >"$given"; } 2>/dev/null && write=yes
+      truncate=no; { : >"$given"; } 2>/dev/null && truncate=yes
+      replace=no; { echo other >"${given%/*}/.new"; } 2>/dev/null && mv "${given%/*}/.new" "$given" 2>/dev/null && replace=yes
+      remove=no; rm "$given" 2>/dev/null && remove=yes
+      printf '%s\n' "append=$append" "write=$write" "truncate=$truncate" "replace=$replace" "remove=$remove" ;;
+    *)
+      save=no; { echo saved >"$given"; } 2>/dev/null && save=yes
+      echo "save=$save" ;;
+  esac
+} >"$report.part"
+mv "$report.part" "$report"
+EOF
+    chmod 755 "$o/files/bin/try"
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=try %%f\nNoDisplay=true\nMimeType=image/png;\n' \
+      "$app" > "$o/export/share/applications/org.rouge.Test.$app.desktop"
+    tags=
+    [ "$app" = Viewer ] && tags='tags=opens-read-only;'
+    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=try\n%s\n' \
+      "$app" "$arch" "$arch" "$tags" > "$o/metadata"
+    flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$o" stable >/dev/null
+    rm -rf "$o"
+  done
   # An app that asks for the voice (integrity G47, T2650): its folder in the runtime folder, the whole
   # host and the session bus.
   v="$dir/voice"
@@ -370,7 +418,7 @@ if [ "$with_wayland" = wayland ]; then
   for app in Sound Listen; do
     snd="$dir/sound"
     mkdir -p "$snd/files" "$snd/export"
-    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n\n[X-Rouge-Permissions]\nmicrophone=To test the microphone\n' \
+    printf '[Application]\nname=org.rouge.Test.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Context]\nsockets=pulseaudio;\n\n[X-Sandbox-Permissions]\nmicrophone=To test the microphone\n' \
       "$app" "$arch" "$arch" > "$snd/metadata"
     flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$snd" stable >/dev/null
     rm -rf "$snd"

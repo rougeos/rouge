@@ -25,6 +25,8 @@ writeFileSync(planFile, JSON.stringify({
   steady: { lines: [first("steady"), value("steady", "value", { n: 1 }), value("other", "value", { n: 9 })], then: "wait" },
   gone: { lines: [first("gone"), value("gone", "noService")], then: "wait" },
   crash: { lines: [first("crash"), value("crash", "value", { n: 2 })], then: "exit" },
+  pages: { lines: [first("pages"), value("pages", "value", { n: 1 }), { source: "pages.second", state: "value", value: { n: 1 } },
+    { source: "pages.second", state: "value", value: { n: 2 } }, { source: "pages.third", state: "noService" }], then: "wait" },
   soon: { lines: [first("soon"), value("soon", "value", { n: 1 })], then: "wait" },
   old: { lines: [first("old", 0), value("old", "value", { n: 3 })], then: "wait" },
   junk: { lines: ["not json", first("junk"), value("junk", "value", { n: 4 })], then: "wait" },
@@ -67,12 +69,30 @@ const plan = (family, does) => writeFileSync(planFile, JSON.stringify({ ...JSON.
 // the failure is to be read, not waited on.
 after(() => void setTimeout(() => process.exit(), 1000).unref());
 
+// The real wait, for the tests that mock the timers.
+const realSleep = sleep;
+const childProcess = process.getBuiltinModule("node:child_process");
+
+/** For a test that shows that no helper is started again: the timers are mocked, so that every pause
+ *  there could be is over at once. `heard` waits until the first `count` helpers' ends have been heard
+ *  here, and gives the number started; `pass` moves an hour on. */
+function startedHelpers(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const spawn = t.mock.method(childProcess, "spawn");
+  const count = () => spawn.mock.callCount();
+  return {
+    count,
+    heard: (ends) => until(() => spawn.mock.calls.slice(0, ends).every(({ result }) => result.exitCode !== null), "the ends to be heard"),
+    pass: () => t.mock.timers.tick(3_600_000),
+  };
+}
+
 /** The limit is for what never comes: starting a process alone can take seconds on a busy machine. */
 async function until(predicate, what, ms = 60_000) {
   const end = Date.now() + ms;
   while (!predicate()) {
     if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
-    await sleep(10);
+    await realSleep(10);
   }
 }
 
@@ -107,7 +127,8 @@ test("a refused sleep says what holds it", async () => {
   assert.deepEqual(await suspendComputer(), { kind: "refused", apps: [{ app: "org.example.One", summaries: [] }], hasOthers: false });
 });
 
-test("a value, the same object until it changes; the last watch's end closes the helper", async () => {
+test("a value, the same object until it changes; the last watch's end closes the helper", async (t) => {
+  const helpers = startedHelpers(t);
   const s = source("steady");
   assert.deepEqual(current(s), { kind: "unknown" });
   let changes = 0;
@@ -121,8 +142,9 @@ test("a value, the same object until it changes; the last watch's end closes the
   await until(() => ended("steady"), "the helper to end");
   assert.match(readFileSync(logFile, "utf8"), /^steady pools 2$/m, "started with two memory pools (T522)");
   assert.equal(process.env.MALLOC_ARENA_MAX, undefined, "and the app itself is not changed");
-  await sleep(1200);
-  assert.equal(starts("steady"), 1, "not started again after the last watch");
+  await helpers.heard(1);
+  helpers.pass();
+  assert.equal(helpers.count(), 1, "not started again after the last watch");
 });
 
 test("no service is its own state, not unknown", async () => {
@@ -169,7 +191,8 @@ test("a helper that ends: its values unknown, then it starts again after a pause
   stop();
 });
 
-test("a watch that comes as the last one ends: one new helper, and the old one's end is not its", async () => {
+test("a watch that comes as the last one ends: one new helper, and the old one's end is not its", async (t) => {
+  const helpers = startedHelpers(t);
   const s = source("soon");
   const stop = watch(s, () => {});
   await until(() => current(s).kind === "value", "a value");
@@ -177,20 +200,24 @@ test("a watch that comes as the last one ends: one new helper, and the old one's
   const seen = [];
   const stopAgain = watch(s, () => seen.push(current(s).kind));
   await until(() => ended("soon") && current(s).kind === "value", "the old helper's end and the new one's value");
-  // Longer than the pause after which a helper that ended by itself is started again.
-  await sleep(1500);
+  await helpers.heard(1);
+  // Past the pause after which a helper that ended by itself is started again.
+  helpers.pass();
+  assert.equal(helpers.count(), 2);
   assert.equal(starts("soon"), 2);
   assert.deepEqual(seen, ["value"]);
   stopAgain();
 });
 
-test("a helper of another protocol is refused and not started again", async () => {
+test("a helper of another protocol is refused and not started again", async (t) => {
+  const helpers = startedHelpers(t);
   const s = source("old");
   const stop = watch(s, () => {});
   await until(() => ended("old"), "the refused helper to be ended");
-  await sleep(1200);
+  await helpers.heard(1);
+  helpers.pass();
   assert.deepEqual(current(s), { kind: "unknown" });
-  assert.equal(starts("old"), 1);
+  assert.equal(helpers.count(), 1);
   stop();
 });
 
@@ -284,6 +311,47 @@ test("a position's time is stamped once, as its line comes, and kept for a watch
   stop();
 });
 
+test("a source first watched after its helper has spoken has what was said last, until the helper is gone", async () => {
+  // Stamped as the line comes, whenever it is read.
+  const later = (name) => ({ family: "pages", name: `pages.${name}`, read: (json, at) => ({ n: json?.n, at }) });
+  const [second, third] = [later("second"), later("third")];
+  const stop = watch(source("pages"), () => {});
+  await until(() => current(source("pages")).kind === "value", "the first value");
+  await sleep(100);
+  assert.deepEqual(current(second), { kind: "unknown" }, "nobody reads it yet");
+  const before = performance.now();
+  const stopSecond = watch(second, () => {});
+  watch(third, () => {})();
+  const read = current(second);
+  assert.equal(read.value?.n, 2, "the last that was said");
+  assert.ok(read.value.at < before, "with the time that it came at");
+  assert.deepEqual(current(third), { kind: "noService" });
+  watch(second, () => {});
+  assert.equal(current(second), read, "the same object for a watch after it");
+  assert.equal(starts("pages"), 1);
+
+  // The next helper has said nothing of it yet.
+  plan("pages", { lines: [first("pages"), value("pages", "value", { n: 5 })], then: "wait" });
+  stops.forEach((each) => each());
+  stop();
+  stopSecond();
+  watch(source("pages"), () => {});
+  await until(() => current(source("pages")).value?.n === 5, "the next helper");
+  watch(second, () => {});
+  watch(later("fourth"), () => {});
+  assert.deepEqual([current(second), current(later("fourth"))], [{ kind: "unknown" }, { kind: "unknown" }]);
+});
+
+test("what a helper said of a source that nobody read is not told once it has ended", async () => {
+  plan("crash", { lines: [first("crash"), value("crash", "value", { n: 2 }), { source: "crash.second", state: "value", value: { n: 3 } }], then: "exit" });
+  let saw = false;
+  watch(source("crash"), () => { saw ||= current(source("crash")).kind === "value"; });
+  await until(() => saw && current(source("crash")).kind === "unknown", "the helper's end");
+  const second = { family: "crash", name: "crash.second", read: (json) => ({ n: json?.n }) };
+  watch(second, () => {});
+  assert.deepEqual(current(second), { kind: "unknown" });
+});
+
 test("a source served on demand: the helper is told when it is watched, and when it no longer is", async () => {
   const told = () => readFileSync(logFile, "utf8").split("\n").filter((l) => l.startsWith("demand watch ")).map((l) => JSON.parse(l.slice("demand watch ".length)));
   const plain = source("demand");
@@ -317,7 +385,8 @@ test("a source served on demand: the helper is told when it is watched, and when
 
 // An app that leaves a page and comes back at once (T793): the first helper was told to end, and is
 // still running when the second has given its value. Here the first ends only when the test says.
-test("a helper that ends late says nothing: its lines and its end are not its family's any more", async () => {
+test("a helper that ends late says nothing: its lines and its end are not its family's any more", async (t) => {
+  const helpers = startedHelpers(t);
   const s = source("late");
   const mayEnd = join(dir, "late-may-end");
   const mayAnswer = join(dir, "late-may-answer");
@@ -336,8 +405,9 @@ test("a helper that ends late says nothing: its lines and its end are not its fa
   const answer = write(s, { n: 3 });
   writeFileSync(mayEnd, "");
   await until(() => ends("late") === 1, "the first helper to end");
-  // Longer than the pause after which a helper that ended is started again.
-  await sleep(1300);
+  await helpers.heard(helpers.count() - 1);
+  // Past the pause after which a helper that ended is started again.
+  helpers.pass();
   assert.equal(current(s), held, "the value the second gave, the same object");
   assert.deepEqual(seen, [{ kind: "value", value: { n: 2 } }]);
   assert.equal(starts("late"), 2, "no third helper");
@@ -348,30 +418,36 @@ test("a helper that ends late says nothing: its lines and its end are not its fa
   await until(() => ends("late") === 2, "the second helper to end");
 });
 
-test("left and come back to ten times quickly: one helper at the end, none after the last watch", async () => {
+test("left and come back to ten times quickly: one helper at the end, none after the last watch", async (t) => {
+  const helpers = startedHelpers(t);
   const s = source("quick");
   plan("quick", { lines: [first("quick"), value("quick", "value", { n: 1 })], then: "wait" });
   for (let i = 0; i < 10; i++) {
     watch(s, () => {})();
-    // Ever quicker: the first have ended before the next starts, the last few are still running
-    // when the one that stays does.
-    await sleep((9 - i) * 15);
+    // The first have ended before the next starts; the last are still running when the one that
+    // stays does.
+    if (i < 5) await until(() => ends("quick") === i + 1, "its end");
   }
   const seen = [];
   const stop = watch(s, () => seen.push(current(s).kind));
   await until(() => starts("quick") === 11 && ends("quick") === 10, "the ten to have ended");
   await until(() => current(s).kind === "value", "the value");
-  await sleep(1300);
+  await helpers.heard(10);
+  helpers.pass();
+  assert.equal(helpers.count(), 11);
   assert.equal(starts("quick") - ends("quick"), 1, "one helper");
   assert.deepEqual(seen, ["value"]);
   stop();
   await until(() => starts("quick") === ends("quick"), "the last helper to end");
-  await sleep(1300);
+  await helpers.heard(11);
+  helpers.pass();
+  assert.equal(helpers.count(), 11);
   assert.equal(starts("quick"), 11);
   assert.equal(ends("quick"), 11);
 });
 
-test("a watcher that leaves and comes back as it hears that the helper ended: one helper started, not two", async () => {
+test("a watcher that leaves and comes back as it hears that the helper ended: one helper started, not two", async (t) => {
+  const helpers = startedHelpers(t);
   const s = source("again");
   plan("again", { lines: [first("again"), value("again", "value", { n: 1 })], then: "exit" });
   let stop = () => {};
@@ -383,7 +459,9 @@ test("a watcher that leaves and comes back as it hears that the helper ended: on
   };
   stop = watch(s, comeBack);
   await until(() => current(s).value?.n === 2, "the second helper's value");
-  await sleep(1300);
+  await helpers.heard(1);
+  helpers.pass();
+  assert.equal(helpers.count(), 2);
   assert.equal(starts("again"), 2);
   stop();
   await until(() => ends("again") === 1, "the second helper to end");

@@ -3,6 +3,10 @@
 // A row is offered only where it works: Settings where the system has the app, Lock Screen where the
 // compositor takes the order, and Restart, Shut Down and Sign Out where it takes the order to close the
 // windows first. About This Computer has no window yet.
+//
+// The work under way is followed only while the menu is open: while it is watched the login service's
+// list is read every second (T3046). The menu is drawn once the first reading is there, so that no row
+// is without its "…" for a moment, and no later than the key can wait (T3191).
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useHasSettings } from "@rouge-kit/shell-controls/useHasSettings";
@@ -29,6 +33,10 @@ export interface SystemMenuController {
   /** Which ends would be asked about first: unfinished work, or someone else signed in. */
   readonly asked: readonly SessionEnd[];
   readonly choose: (row: SystemMenuRow) => void;
+  /** The rows say what they will do: the menu is drawn then. */
+  readonly isReady: boolean;
+  /** Told as the menu opens and closes. */
+  readonly follow: (isOpen: boolean) => void;
 }
 
 //
@@ -36,6 +44,10 @@ export interface SystemMenuController {
 //
 
 const SETTINGS = "com.rougeos.Settings";
+/** A list that is not read yet holds the menu back no longer than this, Menu's own limit (`isReady`). At
+ *  the key the compositor waits 250 ms for the menu (menu_key.rs, PATIENCE): one asked for later is
+ *  refused, and the key has done nothing (T3191). */
+const WORK_WAIT_MS = 100;
 
 //
 // Functions.
@@ -75,7 +87,20 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
   }, []);
   const accountList = useSystemValue(accounts.list);
   const own = accountList.kind === "value" ? accountList.value.own : undefined;
-  const work = useSystemValue(loginSession.unfinishedWork);
+  const [isOpen, setIsOpen] = useState(false);
+  const work = useSystemValue(isOpen ? loginSession.unfinishedWork : undefined);
+  // Keeps the session helper running, which reads nothing for this: one started as the menu opens
+  // answers too late for the key (T3191).
+  useSystemValue(loginSession.sleep);
+  const [isLate, setIsLate] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = setTimeout(() => setIsLate(true), WORK_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      setIsLate(false);
+    };
+  }, [isOpen]);
   const isBusy = work.kind === "value" && (work.value.apps.length > 0 || work.value.hasOthers);
   const hasSettings = useHasSettings();
   const ends: readonly SessionEnd[] = ["restart", "shutDown", "signOut"];
@@ -84,6 +109,8 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
     personName: own?.displayName ?? own?.signInName ?? process.env.USER ?? "",
     offered: [...(hasSettings ? (["settings"] as const) : []), "sleep", ...(canLock ? (["lock"] as const) : []), ...(canEnd ? ends : [])],
     asked: isBusy ? ends : [],
+    isReady: work.kind !== "unknown" || isLate,
+    follow: setIsOpen,
     choose: (row) => {
       if (row === "settings") {
         openSettings();

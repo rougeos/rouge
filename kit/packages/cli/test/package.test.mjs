@@ -73,6 +73,9 @@ command=start
 sockets=wayland;
 devices=dri;
 
+[Session Bus Policy]
+com.rougeos.Menus=see
+
 [Extension com.example.Platform.Kit]
 directory=lib/kit
 version=0123456789ab-26.08
@@ -129,10 +132,13 @@ test("a viewer's entry says that it only shows files, under its own id and a tri
       const [says, without] = await Promise.all([viewer, editor].map(async (dir) => {
         const out = fresh("out");
         await packageApp({ dir, out, framework: FRAMEWORK, arch, id });
-        return read(out, `export/share/applications/${id ?? "com.rougeos.Sample"}.desktop`);
+        return [read(out, `export/share/applications/${id ?? "com.rougeos.Sample"}.desktop`), read(out, "metadata")];
       }));
-      assert.match(says, /^Exec=start --files %F\nMimeType=image\/png;application\/pdf;\nX-Rouge-OpensReadOnly=true$/m);
-      assert.equal(says.replace("X-Rouge-OpensReadOnly=true\n", ""), without);
+      assert.match(says[0], /^Exec=start --files %F\nMimeType=image\/png;application\/pdf;\nX-Rouge-OpensReadOnly=true$/m);
+      assert.equal(says[0].replace("X-Rouge-OpensReadOnly=true\n", ""), without[0]);
+      // The tag, which an installed Flatpak's entry keeps: it drops the line.
+      assert.match(says[1], /^command=start\ntags=opens-read-only;\n\n\[Context\]$/m);
+      assert.equal(says[1].replace("tags=opens-read-only;\n", ""), without[1]);
     }
   }
 });
@@ -415,6 +421,7 @@ test("the check refuses a package that is not what the declaration gives, each b
     ["another id in the metainfo", swap(info, "<id>com.rougeos.Sample<", "<id>com.rougeos.Other<"), /metainfo\.xml names the app com\.rougeos\.Other/],
     ["another id in package.json", swap("files/lib/app/package.json", '"com.rougeos.Sample"', '"com.rougeos.Other"'), /package\.json names the app com\.rougeos\.Other/],
     ["one more permission", swap("metadata", "sockets=wayland;", "sockets=wayland;session-bus;"), /metadata is not what the declaration gives/],
+    ["a call to the desktop's reader of menus", swap("metadata", "com.rougeos.Menus=see", "com.rougeos.Menus=talk"), /metadata is not what the declaration gives/],
     ["a later interface than the bundle's", swap("metadata", `needs=${INTERFACE}`, "needs=9.9"), new RegExp(`needs the interface 9\\.9, and its bundle was built for ${INTERFACE.replace(".", "\\.")}`)],
     ["no word of the interface", swap("metadata", `needs=${INTERFACE}\n`, ""), /metadata does not say which interface the app needs/],
     ["a bundle of another interface", swap("files/lib/app/dist/app.mjs", `// kit-interface ${INTERFACE}\n`, "// kit-interface 9.9\n"), /and its bundle was built for 9\.9/],
@@ -499,6 +506,20 @@ test("kit.usesEnvironmentSessions asks Terminal's one socket, to read, and for n
   await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.TerminalTrial" });
   assert.equal(context(trial), "sockets=wayland;\ndevices=dri;");
   assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesEnvironmentSessions, undefined);
+});
+
+test("kit.hasSettings lets the sandbox call for the app's own page of Settings, and only then (D578)", async () => {
+  const policy = (out) => /\[Session Bus Policy\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  const dir = app((pkg) => { pkg.kit.hasSettings = true; });
+  const out = await packaged(dir);
+  assert.equal(policy(out), "com.rougeos.Menus=see\ncom.rougeos.AppSettings=talk");
+  assert.equal(policy(PACKAGE), "com.rougeos.Menus=see");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+
+  const trial = fresh("out");
+  await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.SampleTrial" });
+  assert.equal(policy(trial), "com.rougeos.Menus=see");
+  assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.hasSettings, undefined);
 });
 
 test("kit.playsSound asks for the sound server's socket, and only then", async () => {

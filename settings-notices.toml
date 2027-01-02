@@ -37,6 +37,7 @@ text = [
     "os/services/apps/LICENSE",
     "os/services/audio-dsp/LICENSE",
     "os/services/cable-write/LICENSE",
+    "os/services/dictation/LICENSE",
     "os/services/disks/LICENSE",
     "os/services/bluetooth/LICENSE",
     "os/services/environments/LICENSE",
@@ -70,7 +71,7 @@ text = [
 [[notice]]
 name = "The video translator, which players load into their own processes"
 license = "MIT OR Apache-2.0"
-used = "video decoding through VA-API"
+used = "video decoding through VA-API, on Macs (the dev image only so far)"
 keeper = "os"
 text = [
     "os/video-translator/LICENSE",
@@ -118,13 +119,31 @@ files = ["kit/fonts/files/InterVariable.ttf", "kit/fonts/files/InterVariable-Ita
 decision = "D97"
 
 [[notice]]
-name = "Fira Code"
+name = "Commit Mono"
 license = "OFL-1.1"
 used = "the code font, on the image and in every app"
 keeper = "kit"
-text = ["kit/fonts/files/FiraCode-LICENSE.txt"]
-files = ["kit/fonts/files/FiraCode-VF.ttf"]
-decision = "D97"
+text = ["kit/fonts/files/CommitMono-LICENSE.txt"]
+files = ["kit/fonts/files/CommitMono-VF.ttf"]
+decision = "D492"
+
+[[notice]]
+name = "Noto Sans Mono"
+license = "OFL-1.1"
+used = "behind the code font, in the repository for apps under development on macOS alone; the image has its own"
+keeper = "kit"
+text = ["kit/fonts/files/mac/NotoSansMono-LICENSE.txt"]
+files = ["kit/fonts/files/mac/NotoSansMono-Regular.ttf", "kit/fonts/files/mac/NotoSansMono-Bold.ttf"]
+decision = "D492"
+
+[[notice]]
+name = "DejaVu Sans Mono"
+license = "Bitstream-Vera"
+used = "behind the code font, in the repository for apps under development on macOS alone; the image has its own"
+keeper = "kit"
+text = ["kit/fonts/files/mac/DejaVuSansMono-LICENSE.txt"]
+files = ["kit/fonts/files/mac/DejaVuSansMono.ttf", "kit/fonts/files/mac/DejaVuSansMono-Bold.ttf"]
+decision = "D492"
 
 [[notice]]
 name = "Inter Thai, cut and named Rouge System"
@@ -249,6 +268,7 @@ keeper = "kit"
 elsewhere = "the heads of the files; Smithay's license text is with the compositor's crates"
 files = [
     "desktop/compositor/src/grabs.rs",
+    "desktop/compositor/src/menus.rs",
     "desktop/compositor/src/state.rs",
     "desktop/compositor/src/udev.rs",
 ]
@@ -338,6 +358,22 @@ used = "the base"
 keeper = "os"
 elsewhere = "/usr/share/licenses/freedesktop-sdk/<component>/ on the image (a generated list: ls); Mesa's under /usr/lib/*/GL/default/share/licenses/; some firmware beside its files; Python packages in their .dist-info"
 decision = "D018"
+
+[[notice]]
+name = "GeoNames (the list of towns)"
+license = "CC-BY-4.0"
+used = "/usr/share/rouge-cities/cities.tsv, TEST/dev image"
+keeper = "os"
+text = ["os/files/cities/NOTICE", "os/files/cities/CC-BY-4.0.txt"]
+files = ["os/files/cities/cities.tsv.xz"]
+undecided = true
+
+[[notice]]
+name = "Unihan database (simplified forms of Chinese names in the list of towns)"
+license = "Unicode-3.0"
+used = "os/files/cities/cities.tsv.xz"
+keeper = "os"
+text = ["os/files/cities/NOTICE"]
 
 [[notice]]
 name = "The Linux kernel"
@@ -526,26 +562,30 @@ used = "the Apple variant"
 keeper = "mac"
 elsewhere = "/usr/share/licenses/rouge-avd-fw-apple on the image"
 
-# The video translator (T2078), for Macs. No image and no package carries it yet; `ships` changes
-# with the package that does.
+[[notice]]
+name = "speakersafetyd's speaker data for the M1 MacBook Air"
+license = "MIT"
+used = "the Apple variant's speaker protection"
+keeper = "mac"
+text = ["os/files/variants/apple/audio-dsp/NOTICE"]
+
+# The video translator (T2078), for Macs: in the dev image for Macs only.
 
 [[notice]]
 name = "libva's interface, in the video translator"
 license = "MIT"
-used = "nothing we ship yet: video in apps, on Macs"
+used = "video in apps, on Macs (the dev image only so far)"
 keeper = "os"
 text = ["os/video-translator/NOTICE"]
 files = ["os/video-translator/src/border/va_abi.rs"]
-ships = false
 
 [[notice]]
 name = "The kernel's video interface, in the video translator"
 license = "BSD-3-Clause"
-used = "nothing we ship yet: video in apps, on Macs"
+used = "video in apps, on Macs (the dev image only so far)"
 keeper = "os"
 text = ["os/video-translator/NOTICE"]
 files = ["os/video-translator/src/border/kernel_abi.rs"]
-ships = false
 
 [[notice]]
 name = "Yarn"
@@ -668,6 +708,11 @@ ships = true
 keeper = "os"
 
 [[packages]]
+lock = "os/services/dictation/Cargo.lock"
+ships = true
+keeper = "os"
+
+[[packages]]
 lock = "os/services/disks/Cargo.lock"
 ships = true
 keeper = "os"
@@ -733,9 +778,9 @@ ships = true
 keeper = "os"
 
 [[packages]]
-# In no image and no package yet (T2078).
+# In the dev image for Macs only (T2078).
 lock = "os/video-translator/Cargo.lock"
-ships = false
+ships = true
 keeper = "os"
 
 [[packages]]
@@ -826,3 +871,29 @@ keeper = "branding"
 lock = "os/who/Cargo.lock"
 ships = true
 keeper = "os"
+
+# The definitions of the toolbox images (T3103), which we publish and no computer's image holds.
+
+[[notice]]
+name = "devcontainers' base images (Debian, Ubuntu) and common-utils"
+license = "MIT"
+used = "the Debian and Ubuntu toolbox images of dev environments"
+keeper = "os"
+text = [
+    "os/toolbox-images/debian/NOTICE",
+    "os/toolbox-images/debian/LICENSE",
+    "os/toolbox-images/ubuntu/NOTICE",
+    "os/toolbox-images/ubuntu/LICENSE",
+    "os/toolbox-images/features/NOTICE",
+    "os/toolbox-images/features/LICENSE",
+]
+ships = false
+
+[[notice]]
+name = "Fedora's image description (the toolbox package list)"
+license = "GPL-3.0-or-later"
+used = "the Fedora toolbox image of dev environments"
+keeper = "os"
+text = ["os/toolbox-images/fedora/NOTICE", "os/toolbox-images/fedora/COPYING"]
+decision = "D477"
+ships = false

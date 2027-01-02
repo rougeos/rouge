@@ -4,7 +4,8 @@
 // text, and in no log.
 import { useSyncExternalStore } from "react";
 import { controller } from "@rouge-kit/react";
-import { appReopening, apps as installedApps, current, LEAVE_COVER_MS, loginSession, prepareLeave, useSystemValue, watch, type AppIconFile, type ReopenSettings, type SystemValue } from "@rouge-kit/system";
+import { appReopening, current, LEAVE_COVER_MS, loginSession, prepareLeave, useSystemValue, watch, type AppIconFile, type ReopenSettings, type SystemValue } from "@rouge-kit/system";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
 import { orderEnd, sayLeaves, sayReopenAfterEnd, watchEndRefused, watchEnding, watchLeave, watchLocked } from "@rouge-kit/shell-feed";
 import { createSessionEnd, type SessionEnd, type SessionEndStore } from "./sessionEnd.ts";
 import { sleepComputer } from "./sleepComputer.ts";
@@ -108,7 +109,7 @@ export const useSessionEnd = controller(function useSessionEnd(): SessionEndCont
   const { subscribe, state, confirm, cancel, endAnyway, setReopening } = sessionEnd();
   const { question, waiting, begun, isUnticked } = useSyncExternalStore(subscribe, state);
   const reopenSetting = useSystemValue(appReopening.settings);
-  const installed = useSystemValue(installedApps.names);
+  const installed = useInstalledNames();
   const nameOf = (app: string) => (installed.kind === "value" ? installed.value.names.get(app) : undefined) ?? app;
 
   let shown: SessionQuestion | undefined;

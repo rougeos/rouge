@@ -6,10 +6,22 @@
 // whenever the registry changes (its children do not), and looks for conflicts then: after the commit
 // that changed the registry, never in the middle of one (D220: a conflict throws in a development
 // build).
+import { useLocale } from "@rouge-kit/intl";
 import { addFieldListener, addKeyListener, addMenuItemListener, addNavigateListener, native, SurfaceContext, WindowActionsContext } from "@rouge-kit/react";
-import { useContext, useEffect, useLayoutEffect, useMemo, type FC, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, type FC, type ReactNode } from "react";
+import type { Command } from "./command.ts";
 import { CommandPlaceContext, useRegistryVersion } from "./hooks.ts";
 import type { CommandRegistry } from "./registry.ts";
+
+//
+// Constants.
+//
+
+/** False over a window that is not the front one, where a canvas entry draws a desktop with several
+ *  apps' windows in one: no window in it has the keys or publishes commands. */
+export const FrontWindowContext = createContext(true);
+
+const NONE: readonly Command[] = [];
 
 //
 // Props.
@@ -21,6 +33,10 @@ export interface CommandWindowProps {
   /** Whether this window has the keys and publishes its commands. Default true; false for a
    *  window that is not the front one where several are drawn in one (the desktop prototype). */
   readonly isActive?: boolean;
+  /** The commands of the app's own that a web page never takes (a browser's New Tab and its address),
+   *  beside Close Window and Quit. Every other shortcut goes to a page first, and comes to the window
+   *  if the page has no use for it. */
+  readonly keptFromPages?: readonly Command[];
   readonly children: ReactNode;
 }
 
@@ -29,14 +45,18 @@ export interface CommandWindowProps {
 //
 
 export const CommandWindow: FC<CommandWindowProps> = props => {
-  const { registry, isActive = true, children } = props;
+  const { registry, isActive: isAsked = true, keptFromPages = NONE, children } = props;
+  const isActive = useContext(FrontWindowContext) && isAsked;
   useRegistryVersion(registry);
   registry.verify();
+  // The publication holds the titles as text: published again in another language.
+  const { language } = useLocale();
   const actions = useContext(WindowActionsContext);
   useLayoutEffect(() => registry.setWindowActions(actions), [registry, actions]);
+  useLayoutEffect(() => registry.setKeptFromPages(keptFromPages), [registry, keptFromPages]);
   const place = useMemo(() => ({ registry, scope: registry.root }), [registry]);
   const surface = useContext(SurfaceContext);
-  useEffect(() => (isActive ? addKeyListener((e) => registry.key(e), surface) : undefined), [registry, isActive, surface]);
+  useEffect(() => (isActive ? addKeyListener((e) => registry.key(e), surface, true) : undefined), [registry, isActive, surface]);
   useEffect(() => (isActive ? addNavigateListener((to) => { registry.navigate(to); }, surface) : undefined), [registry, isActive, surface]);
   useEffect(() => (isActive ? addMenuItemListener((number) => { registry.runMenuItem(number); }, surface) : undefined), [registry, isActive, surface]);
   useEffect(() => {
@@ -62,7 +82,7 @@ export const CommandWindow: FC<CommandWindowProps> = props => {
       stop();
       native.publishCommands(() => null, surface);
     };
-  }, [registry, isActive, surface]);
+  }, [registry, isActive, surface, language]);
 
   return <CommandPlaceContext.Provider value={place}>{children}</CommandPlaceContext.Provider>;
 };

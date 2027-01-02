@@ -5,7 +5,7 @@ import { command, input } from "../src/command.ts";
 import { defineShortcuts } from "../src/shortcuts.ts";
 import { CommandRegistry } from "../src/registry.ts";
 import { item, role, separator, submenu } from "../src/menu.ts";
-import { Back, CloseWindow, Copy, Forward, Quit, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
+import { Back, CloseWindow, Copy, Forward, Hide, Minimize, Quit, Reload, SelectAll, Settings, Zoom, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
 
 const NewFile = command("file.new", { title: "New" });
 const OpenTab = command("view.openTab", { title: "Open Tab", input: input() });
@@ -139,6 +139,111 @@ test("a modal scope: while it is active, only handlers inside it are reachable",
   r.updateScope(two, { isDisabled: false, isModal: true });
   r.invoke(Back);
   assert.deepEqual(ran.at(-1), "two");
+});
+
+/** A registry with a dialog's modal scope over its window, whose menu has the roles and which can close and quit. */
+function behindDialog(platform = "mac") {
+  const errors = [];
+  const ran = [];
+  const menus = [{ title: "File", items: [item(NewFile), role("close"), role("quit")] }];
+  const r = new CommandRegistry({ keymap: KEYMAP, menus, platform, onError: (e) => errors.push(e) });
+  r.setWindowActions({ quit: () => ran.push("quit"), close: () => ran.push("close"), isQuitByClose: false, isQuitByKey: true });
+  const dialog = r.createScope(r.root, "dialog");
+  const open = () => r.updateScope(dialog, { isDisabled: false, isModal: true });
+  return { r, ran, dialog, open };
+}
+
+test("behind a modal scope the window is not closed, by its key or its menu", () => {
+  const { r, ran, dialog, open } = behindDialog();
+  open();
+  assert.equal(r.key(cmd("w")), false);
+  assert.equal(r.stateOf(CloseWindow, undefined, true).isEnabled, false, "its item is off");
+  assert.equal(r.stateOf(CloseWindow, dialog, true).isEnabled, false);
+  assert.deepEqual(ran, []);
+  r.detach(dialog);
+  assert.equal(r.key(cmd("w")), true);
+  assert.deepEqual(ran, ["close"]);
+});
+
+test("quitting, hiding, minimizing and zooming are not the window's: a modal scope leaves them", () => {
+  for (const c of [Quit, Hide, Minimize, Zoom]) {
+    const { r, ran, dialog, open } = behindDialog();
+    r.register(r.root, c, () => ran.push(c.id), on);
+    open();
+    assert.equal(r.stateOf(c).isEnabled, true, c.id);
+    assert.equal(r.invoke(c), true, c.id);
+    assert.equal(r.invoke(c, undefined, dialog), true, `${c.id} from a control in the dialog`);
+    assert.deepEqual(ran, [c.id, c.id]);
+  }
+  // Command-Q: by the app's own Quit, by the menu's role, and with neither.
+  const own = behindDialog();
+  own.r.register(own.r.root, Quit, () => own.ran.push("own"), on);
+  own.open();
+  assert.equal(own.r.key(cmd("q")), true);
+  assert.deepEqual(own.ran, ["own"]);
+  const menu = behindDialog();
+  menu.open();
+  assert.equal(menu.r.key(cmd("q")), true);
+  assert.deepEqual(menu.ran, ["quit"]);
+  const bare = make();
+  let quits = 0;
+  bare.r.setWindowActions({ quit: () => quits++, close: () => {}, isQuitByClose: false, isQuitByKey: true });
+  const over = bare.r.createScope(bare.r.root, "dialog");
+  bare.r.updateScope(over, { isDisabled: false, isModal: true });
+  assert.equal(bare.r.key(cmd("q")), true);
+  assert.equal(quits, 1);
+});
+
+test("an app's own Quit runs behind a modal scope by its key and its menu item, and its own Close Window by neither", () => {
+  const { r, ran, open } = behindDialog();
+  r.register(r.root, Quit, () => ran.push("own quit"), on);
+  r.register(r.root, CloseWindow, () => ran.push("own close"), on);
+  open();
+  // The menu bar's numbers, as the desktop's bar sends them back.
+  const number = (id) => r.snapshot().menus[0].items.find((i) => i.id === id).number;
+  assert.equal(r.key(cmd("q")), true);
+  assert.equal(r.runMenuItem(number("app.quit")), true);
+  assert.equal(r.key(cmd("w")), false);
+  assert.equal(r.runMenuItem(number("window.close")), false);
+  assert.deepEqual(ran, ["own quit", "own quit"], "the platform's quit and close never ran");
+});
+
+test("from a control inside a modal scope the walk up stops at it", () => {
+  const { r, ran, dialog, open } = behindDialog();
+  r.register(r.root, NewFile, () => ran.push("window"), on);
+  open();
+  const part = r.createScope(dialog, "part");
+  assert.equal(r.stateOf(NewFile, part).isEnabled, false);
+  assert.equal(r.invoke(NewFile, undefined, part), false);
+  assert.equal(r.invoke(NewFile, undefined, dialog, true), false, "from a menu too");
+  assert.deepEqual(ran, []);
+  r.register(dialog, NewFile, () => ran.push("dialog"), on);
+  assert.equal(r.invoke(NewFile, undefined, part), true);
+  assert.deepEqual(ran, ["dialog"]);
+});
+
+test("the field with the focus in a modal scope does its edits, from the menu bar and a menu in it", () => {
+  const { r, ran, dialog, open } = behindDialog();
+  r.register(r.root, SelectAll, () => ran.push("list"), on);
+  open();
+  r.setField({ can: ["selectAll"], edit: (e) => ran.push(e) });
+  assert.equal(r.invoke(SelectAll), true);
+  assert.equal(r.invoke(SelectAll, undefined, dialog, true), true);
+  assert.deepEqual(ran, ["selectAll", "selectAll"]);
+  r.setField(undefined);
+  assert.equal(r.invoke(SelectAll), false, "with no field the window's own is out of reach");
+});
+
+test("a modal scope in a panel that is not the current one is in play all the same", () => {
+  const { r } = make();
+  const { left, right } = panels(r);
+  r.focusWithin(left, true);
+  const dialog = r.createScope(right, "dialog");
+  r.updateScope(dialog, { isDisabled: false, isModal: true });
+  const ran = [];
+  r.register(dialog, Back, () => ran.push("dialog"), on);
+  assert.equal(r.key(cmd("[")), true);
+  assert.deepEqual(ran, ["dialog"]);
 });
 
 test("a key: the matching strokes whose command can run here are collected; one runs and the key is consumed", () => {
@@ -560,6 +665,41 @@ test("Command-Q in an app that runs without a window: its Quit, though the table
   assert.deepEqual(ran, ["quit", "queue"]);
 });
 
+test("in an ordinary window on our desktop Command-Q quits though no menu has the role (T3030)", () => {
+  const ran = [];
+  const press = { key: "q", cmd: true, shift: false, alt: false, ctrl: false };
+  const actions = { quit: () => ran.push("quit"), close: () => {}, isQuitByClose: false, isQuitByKey: true };
+  const make = (commands, keys, platform = "mac") => {
+    const r = new CommandRegistry({ keymap: defineShortcuts(commands, keys), platform, onError: (e) => assert.fail(e.message) });
+    r.setWindowActions(actions);
+    return r;
+  };
+  const without = make([NewFile], { "file.new": "Mod+N" });
+  assert.equal(without.key(press), true, "no Quit anywhere");
+  assert.deepEqual(without.snapshot().kept, [{ keys: ["q"], modifiers: ["mod"] }], "an element that takes every key leaves it");
+  assert.equal(without.key({ ...press, repeat: true }), false, "a key held down does not go on to quit the next app");
+  assert.equal(make([Quit], { "app.quit": "Mod+Q" }).key(press), true, "the table names it, no menu has the role");
+  assert.equal(ran.length, 2);
+  // Not where the app has said something else about the key, or about Quit.
+  assert.equal(make([Quit], { "app.quit": "none" }).key(press), false);
+  const elsewhere = make([Quit], { "app.quit": { default: "Mod+Shift+Q", mac: "Mod+Q" } }, "other");
+  assert.equal(elsewhere.key({ ...press, ctrl: true }), false, "Terminal's Control-Q is the shell's");
+  assert.equal(elsewhere.snapshot().kept, undefined);
+  const Queue = command("file.queue", { title: "Queue" });
+  assert.equal(make([Queue], { "file.queue": "Mod+Q" }).key(press), false, "bound to a command that cannot run now");
+  // The app's own Quit runs; one that cannot run now keeps the key.
+  const own = make([Quit], { "app.quit": "Mod+Q" });
+  const handler = own.register(own.root, Quit, () => ran.push("own"), on);
+  assert.equal(own.key(press), true);
+  handler.update(() => ran.push("own"), { isEnabled: false });
+  assert.equal(own.key(press), false);
+  assert.deepEqual(ran, ["quit", "quit", "own"]);
+  // Nowhere else: a piece of the desktop, or another system.
+  without.setWindowActions({ ...actions, isQuitByKey: false });
+  assert.equal(without.key(press), false);
+  assert.equal(without.snapshot().kept, undefined);
+});
+
 /** The text field with the focus, as the window tells it: what is done in it goes to `ran`. */
 const fieldWith = (ran, ...can) => ({ can, edit: (edit) => ran.push(`field ${edit}`) });
 
@@ -659,10 +799,130 @@ test("a destructive item says so in the drawn menu and in the publication, and n
 
 test("the publication names the strokes of Quit only while Quit can run", () => {
   const { r } = make("other");
-  assert.equal(r.snapshot().quit, undefined);
+  assert.equal(r.snapshot().kept, undefined);
   const off_ = r.register(r.root, Quit, () => {}, off);
-  assert.equal(r.snapshot().quit, undefined);
+  assert.equal(r.snapshot().kept, undefined);
   off_.remove();
   r.register(r.root, Quit, () => {}, on);
-  assert.deepEqual(r.snapshot().quit, [{ keys: ["q"], modifiers: ["mod"] }]);
+  assert.deepEqual(r.snapshot().kept, [{ keys: ["q"], modifiers: ["mod"] }]);
+});
+
+test("a handler names its command and leaves its rows out of menus, keys and numbers kept", () => {
+  const errors = [];
+  const r = new CommandRegistry({ keymap: KEYMAP, platform: "mac", onError: (e) => errors.push(e), menus: [{ title: "File", items: [item(NewFile), role("close")] }] });
+  const rows = () => r.snapshot().menus[0].items.map((row) => [row.number, row.title, row.isEnabled]);
+  const [first, second] = rows();
+  let ran = 0;
+  let closed = 0;
+  const named = r.register(r.root, NewFile, () => ran++, { isEnabled: true, title: "New Tab" });
+  r.register(r.root, CloseWindow, () => closed++, on);
+  assert.deepEqual(rows(), [[first[0], "New Tab", true], [second[0], "Close Window", true]]);
+  assert.equal(r.stateOf(NewFile).title, "New Tab");
+  const version = r.version;
+  named.update(() => ran++, { isEnabled: true, title: "New Tab" });
+  assert.equal(r.version, version);
+  // A message made anew at each draw says the same: nothing has changed.
+  named.update(() => ran++, { isEnabled: true, title: { toString: () => "New Tab" } });
+  assert.equal(r.version, version);
+  named.update(() => ran++, { isEnabled: true, isHidden: true });
+  assert.deepEqual(rows(), [[second[0], "Close Window", true]]);
+  assert.equal(r.key(cmd("n")), true);
+  assert.equal(ran, 1);
+  assert.deepEqual(r.resolveMenu(r.menus[0].items).map((row) => !!row.isHidden), [true, false]);
+  // Under a dialog nothing of it can run, and no row comes back for that.
+  r.updateScope(r.createScope(r.root, "dialog"), { isDisabled: false, isModal: true });
+  assert.deepEqual(rows(), [[second[0], "Close Window", false]]);
+  assert.deepEqual(errors, []);
+});
+
+test("an app that has settings: its Settings command and Command-comma open them where it handles neither (D578)", () => {
+  const comma = cmd(",");
+  const actions = (opened) => ({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  const NONE = defineShortcuts([NewFile], { "file.new": "Mod+N" });
+  for (const [keymap, menus] of [[NAMED, [{ title: "App", items: [role("settings")] }]], [NAMED, []], [NONE, []]]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, menus, platform: "mac" });
+    assert.equal(r.key(comma), false, "nothing without settings");
+    r.setWindowActions(actions(opened));
+    assert.equal(r.key(comma), true);
+    assert.equal(r.key({ ...comma, repeat: true }), true, "a key held down is taken too");
+    assert.deepEqual(opened, ["desktop"]);
+    if (menus.length) {
+      assert.equal(r.stateOf(Settings, undefined, true).isEnabled, true);
+      r.invoke(Settings);
+      assert.deepEqual(opened, ["desktop", "desktop"]);
+    }
+  }
+  // The app's own handler goes first, a disabled one included.
+  const opened = [];
+  const r = new CommandRegistry({ keymap: NAMED, platform: "mac" });
+  r.setWindowActions(actions(opened));
+  const own = r.register(r.root, Settings, () => opened.push("own"), on);
+  assert.equal(r.key(comma), true);
+  own.update(() => {}, off);
+  assert.equal(r.key(comma), false);
+  assert.deepEqual(opened, ["own"]);
+});
+
+test("a table that gives Command-comma to another command, or Settings another key, keeps it", () => {
+  for (const keymap of [
+    defineShortcuts([NewFile], { "file.new": "Mod+," }),
+    defineShortcuts([Settings], { "app.settings": "none" }),
+    defineShortcuts([Settings], { "app.settings": "Mod+." }),
+  ]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, platform: "mac" });
+    r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+    assert.equal(r.key(cmd(",")), false);
+    assert.deepEqual(opened, []);
+  }
+});
+
+test("where Control is the shortcut key, no key opens an app's settings, and the menu's command does", () => {
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  const opened = [];
+  const r = new CommandRegistry({ keymap: NAMED, menus: [{ title: "App", items: [role("settings")] }], platform: "other" });
+  r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+  assert.equal(r.shortcutOf(Settings), undefined);
+  assert.equal(r.key({ ...cmd(","), ctrl: true }), false);
+  assert.deepEqual(opened, []);
+  assert.equal(r.invoke(Settings, undefined, undefined, true), true);
+  assert.deepEqual(opened, ["desktop"]);
+});
+
+test("with a modal scope open, the desktop's Settings waits as an app's own would", () => {
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  for (const [keymap, menus] of [[NAMED, [{ title: "App", items: [role("settings")] }]], [defineShortcuts([NewFile], { "file.new": "Mod+N" }), []]]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, menus, platform: "mac" });
+    r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+    const dialog = r.createScope(r.root, "dialog");
+    dialog.attach?.();
+    r.updateScope(dialog, { isDisabled: false, isModal: true });
+    assert.equal(r.key(cmd(",")), false);
+    assert.equal(r.invoke(Settings, undefined, undefined, true), false);
+    assert.deepEqual(opened, []);
+    r.updateScope(dialog, { isDisabled: false, isModal: false });
+    assert.equal(r.key(cmd(",")), true);
+    assert.deepEqual(opened, ["desktop"]);
+  }
+});
+
+test("the strokes a web page leaves to the window: the kept commands', and more while it does not answer, each while it can run", () => {
+  const Own = command("app.openLocation", { title: "Open Location" });
+  const Stop = command("view.stop", { title: "Stop" });
+  const keymap = defineShortcuts([Own, Stop, CloseWindow, Quit, Back, Reload], {
+    "app.openLocation": "Mod+L", "view.stop": "Mod+.", "window.close": "Mod+W", "app.quit": "Mod+Q", "go.back": "Mod+[", "view.reload": "Mod+R",
+  });
+  const r = new CommandRegistry({ keymap, platform: "other", onError: (e) => assert.fail(e.message) });
+  const keys = (list) => (list ?? []).map((s) => s.keys[0]).sort().join("");
+  assert.equal(r.snapshot().kept, undefined, "nothing can run");
+  for (const c of [Own, Stop, CloseWindow, Quit, Back, Reload]) {
+    r.register(r.root, c, () => {}, { isEnabled: true });
+  }
+  assert.equal(keys(r.snapshot().kept), "qw");
+  assert.equal(keys(r.snapshot().silent), ".[r");
+  r.setKeptFromPages([Own]);
+  assert.equal(keys(r.snapshot().kept), "lqw");
 });

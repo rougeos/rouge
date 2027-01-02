@@ -35,6 +35,12 @@
 //!                       `mode`, what was counted, and the screen's formats
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
+//!   {"cmd":"watch","rect":[x,y,w,h]}  headless: from now on, for each frame
+//!                       drawn, how many pixels of the rectangle differ from
+//!                       what it shows now. Without "rect" it stops, and says
+//!                       them: "differing", a number a frame
+//!   {"cmd":"late_popups","ms":25}  each new popup is told its size that long
+//!                       after it asks; null: at once. Only with test input on
 //!   {"cmd":"display_properties"}  each connector of the screen's device:
 //!                       its properties, its CRTC's and primary plane's,
 //!                       and its EDID's colour (display_props.rs); read
@@ -130,7 +136,13 @@
 //!                       `made_ms`); of a chosen picture (chosen.rs) the sizes
 //!                       held (`pictures`), how many came (`loads`, the last in
 //!                       `load_ms`) or did not (`failures`), and the `parts`
-//!                       the renderer was given, the longest in `part_ms`
+//!                       the renderer was given, the longest in `part_ms`; of a
+//!                       fade, the new picture's share (`fading`, null with
+//!                       none), how many there were (`fades`), and the pictures
+//!                       it comes from (`old`) and those that wait (`next`)
+//!   {"cmd":"hold_wallpaper","ms":53}  every fade held as it is that long
+//!                       after its start; null: let run from its start. Only
+//!                       with test input on
 //!   {"cmd":"feed"}      the focused window's feed (feed.rs): `built`, the
 //!                       state lines built so far, and the `pieces` that
 //!                       have one
@@ -138,6 +150,8 @@
 //!   {"cmd":"unlock"}    opened again: refused where a password would, which is
 //!                       everywhere but in a compositor started open (`--start`)
 //!                       or for the check
+//!   {"cmd":"personal_setup"}  Personal setup before the desktop (personal_setup.rs): `at` ("off", "up" or
+//!                       "leaving"), whether its program `runs` and `drew`, and its `ends`
 //!   {"cmd":"voice_say","text":"…","lang":"de"}  for the check: the sentence said by the voice (voice.rs);
 //!                       answers `said`
 //!   {"cmd":"lock_state"}  `reader` (the screen reader on or off; null: no keys for it); its `stage` (open, locking, locked, opening), whether
@@ -255,10 +269,13 @@ enum Request {
     Shares,
     /// Every one drawn as it is `ms` after it went, and held there; null: let run. The check's alone.
     HoldLeaving { ms: Option<u64> },
+    /// Each new popup is told its size `ms` after it asks for it; null: at once. The check's alone.
+    LatePopups { ms: Option<u64> },
     /// The windows on their way in (entering.rs).
     Entering,
     /// `HoldLeaving` for those.
     HoldEntering { ms: Option<u64> },
+    HoldWallpaper { ms: Option<u64> },
     /// The windows on their way to the dock or back (to_dock.rs).
     Ways,
     /// `HoldLeaving` for those.
@@ -271,6 +288,8 @@ enum Request {
     /// takes pictures of the screen may have it, drawn again.
     Picture { rect: Option<[i32; 4]>, output: Option<String>, #[serde(default)] captured: bool },
     Frames { output: Option<String> },
+    /// What each frame shows of one rectangle (headless).
+    Watch { rect: Option<[i32; 4]>, output: Option<String> },
     /// What a frame is made of (cost.rs): `mode` "off", "times" or "pixels" switches the
     /// looking; without it, what was counted. Nothing drawn changes.
     FrameCost { mode: Option<String>, age: Option<usize>, output: Option<String> },
@@ -347,6 +366,7 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    PersonalSetup,
     /// For the check: a sentence for the voice (voice.rs), as the screens' own will come. Answers `said`: whether
     /// the screen and the reader were such that it is.
     VoiceSay { text: String, #[serde(default)] lang: String },
@@ -473,8 +493,9 @@ enum Request {
     TestFront { shift: bool },
     /// Where apps are looked up from now on (awake.rs, `Places`), and the
     /// control group each program that connects is taken to be in.
-    TestUnits { entries: std::path::PathBuf, group: Option<String>, starts: Option<std::path::PathBuf> },
-    Close { id: u64 },
+    TestUnits { entries: std::path::PathBuf, declarations: Option<std::path::PathBuf>, group: Option<String>, starts: Option<std::path::PathBuf> },
+    /// As the person's close of the window; with `quit`, as the close that a quit of its app sends it.
+    Close { id: u64, #[serde(default)] quit: bool },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
     /// each frame (blur.rs), as when all behind them moves; `watched`: each
@@ -887,6 +908,46 @@ fn close(conn: &Shared, state: &mut Comp) {
     state.control_conns = state.control_conns.saturating_sub(1);
 }
 
+/// The part `rect` of an RGBA picture; all of it without one.
+fn cut((w, h, data): (u32, u32, Vec<u8>), rect: Option<[i32; 4]>) -> (u32, u32, Vec<u8>) {
+    let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
+    let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
+    let (x1, y1) = (x.saturating_add(cw).clamp(0, w as i32) as usize, y.saturating_add(ch).clamp(0, h as i32) as usize);
+    let (cw, ch) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
+    let mut out = Vec::with_capacity(cw * ch * 4);
+    for row in y0..y0 + ch {
+        let at = (row * w as usize + x0) * 4;
+        out.extend_from_slice(&data[at..at + cw * 4]);
+    }
+    (cw as u32, ch as u32, out)
+}
+
+/// A rectangle of one screen, whose frames are counted for the check (`watch`).
+pub(crate) struct Watched {
+    screen: ScreenId,
+    rect: [i32; 4],
+    /// What it showed as the count began.
+    before: Vec<u8>,
+    /// For each frame since, how many of its pixels are other than those.
+    differing: Vec<u32>,
+}
+
+fn watched_part(state: &mut Comp, screen: ScreenId, rect: [i32; 4]) -> Result<Vec<u8>, String> {
+    state.picture(screen, false).map(|p| cut(p, Some(rect)).2)
+}
+
+/// A frame of `screen` was drawn.
+pub(crate) fn frame_watched(state: &mut Comp, screen: ScreenId) {
+    let Some(rect) = state.watched.as_ref().filter(|w| w.screen == screen).map(|w| w.rect) else { return };
+    let Ok(now) = watched_part(state, screen, rect) else { return };
+    let Some(w) = state.watched.as_mut() else { return };
+    // (A picture holds some thousands of frames' worth of numbers at most.)
+    if w.differing.len() < 4096 {
+        let differing = now.as_chunks::<4>().0.iter().zip(w.before.as_chunks::<4>().0).filter(|(a, b)| a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 2)).count();
+        w.differing.push(differing as u32);
+    }
+}
+
 fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
     // The requests that stand in for a device are the person's input, as
     // that device's events are (udev.rs, `of_the_person`).
@@ -943,7 +1004,9 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 json!({"output": output.name(), "in_sight": row.in_sight().number(), "desktops": row.desktops().iter().map(|d| d.number()).collect::<Vec<_>>()})
             };
             let moving: Vec<String> = state.screens.ids().filter(|s| state.screens[*s].row.goes()).map(|s| state.screens[s].output.name()).collect();
-            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>(), "moving": moving})
+            // Where each row is, in desktops from the first: under the fingers too.
+            let at: Vec<f64> = state.screens.ids().map(|s| state.screens[s].row.place()).collect();
+            json!({"ok": true, "rows": state.screens.ids().map(row).collect::<Vec<_>>(), "moving": moving, "at": at})
         }
         Request::Scale => json!({"ok": true, "outputs": state.screens.ids().map(|s| scale_report(state, s)).collect::<Vec<_>>()}),
         Request::DisplayProperties => {
@@ -1126,6 +1189,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 "pictures": w.pictures.iter().map(|p| [p.size.0, p.size.1]).collect::<Vec<_>>(),
                 "loads": w.chosen.loads, "load_ms": w.chosen.load_ms, "failures": w.chosen.failures,
                 "parts": w.parts, "part_ms": w.part_ms,
+                "fading": w.fade.as_ref().map(|f| f.share), "fades": w.fades, "old": w.old.len(), "next": w.next.len(),
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
@@ -1148,6 +1212,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::Unlock => json!({"ok": false, "error": "not here: only a password opens it"}),
         Request::VoiceSay { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::VoiceSay { text, lang } => json!({"ok": true, "said": state.voice_say(&text, &lang)}),
+        Request::PersonalSetup => {
+            let mut said = state.personal_setup_report();
+            said["ok"] = true.into();
+            said
+        }
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),
             "reader": state.reader_switch.is_enabled().then(|| state.reader_switch.is_on()),
@@ -1183,6 +1252,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.hold_entering(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
         }
+        Request::HoldWallpaper { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::HoldWallpaper { ms } => {
+            state.hold_wallpaper(ms.map(std::time::Duration::from_millis));
+            json!({"ok": true})
+        }
         Request::Ways => json!({"ok": true, "ways": state.ways.report()}),
         Request::HoldWays { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
         Request::HoldWays { ms } => {
@@ -1190,6 +1264,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::HoldLeaving { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::LatePopups { .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::LatePopups { ms } => {
+            state.replaced.late = ms.map(std::time::Duration::from_millis);
+            json!({"ok": true})
+        }
         Request::HoldLeaving { ms } => {
             state.hold_leaving(ms.map(std::time::Duration::from_millis));
             json!({"ok": true})
@@ -1285,6 +1364,20 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             // `due`: something changed that no frame shows yet (`picture` reads the last one).
             Ok(screen) => json!({"ok": true, "frames": state.screens[screen].frames, "due": state.screens[screen].dirty, "uptime_ms": state.ms_since_start(), "held": state.held.report()}),
             Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::Watch { rect: Some(rect), output } => match named_screen(state, output.as_deref()) {
+            Ok(screen) => match watched_part(state, screen, rect) {
+                Ok(before) => {
+                    state.watched = Some(Watched { screen, rect, before, differing: Vec::new() });
+                    json!({"ok": true})
+                }
+                Err(e) => json!({"ok": false, "error": e}),
+            },
+            Err(e) => json!({"ok": false, "error": e}),
+        },
+        Request::Watch { rect: None, .. } => match state.watched.take() {
+            Some(w) => json!({"ok": true, "differing": w.differing}),
+            None => json!({"ok": false, "error": "nothing is watched"}),
         },
         Request::FrameCost { mode, age, output } => match named_screen(state, output.as_deref()) {
             Ok(screen) => state.frame_cost(screen, mode.as_deref(), age),
@@ -1386,9 +1479,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.restore_in_front();
             json!({"ok": true})
         }
-        Request::TestUnits { entries, group, starts } => {
+        Request::TestUnits { entries, declarations, group, starts } => {
             let starts = starts.unwrap_or_else(|| state.awake.places.starts.clone());
-            state.awake.places = crate::awake::Places { entries, group, starts };
+            let declarations = declarations.unwrap_or_else(|| state.awake.places.declarations.clone());
+            state.awake.places = crate::awake::Places { entries, declarations, declared: Default::default(), group, starts };
             json!({"ok": true})
         }
         Request::TestLookup { step } => {
@@ -1789,12 +1883,16 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such window"}),
             }
         }
-        Request::Close { id } => {
+        Request::Close { id, quit } => {
             let w = state.windows().find(|w| crate::state::win_id(w) == id).cloned();
             match w {
                 Some(w) => {
                     state.ping_window(&w);
-                    state.send_close(&w);
+                    if quit {
+                        state.send_quit_close(&w);
+                    } else {
+                        state.send_close(&w);
+                    }
                     json!({"ok": true})
                 }
                 None => json!({"ok": false, "error": "no such window"}),
@@ -1806,19 +1904,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 Ok(screen) => screen,
                 Err(e) => return (json!({"ok": false, "error": e}), None),
             };
-            let cut = |(w, h, data): (u32, u32, Vec<u8>)| -> (u32, u32, Vec<u8>) {
-                let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
-                let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
-                let (x1, y1) = (x.saturating_add(cw).clamp(0, w as i32) as usize, y.saturating_add(ch).clamp(0, h as i32) as usize);
-                let (cw, ch) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
-                let mut out = Vec::with_capacity(cw * ch * 4);
-                for row in y0..y0 + ch {
-                    let at = (row * w as usize + x0) * 4;
-                    out.extend_from_slice(&data[at..at + cw * 4]);
-                }
-                (cw as u32, ch as u32, out)
-            };
-            match state.picture(screen, captured).map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            match state.picture(screen, captured).map(|p| cut(p, rect)).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len(), "launcher_frames": state.launcher.frames()}), Some(png));
@@ -1956,7 +2042,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 // Who its sandbox says it is (sandbox.rs); null: not in one.
                 "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
                     .map(crate::sandbox::App::told),
-                "toolkit": crate::toolkit::of(tl.wl_surface()).name(),
+                "toolkit": crate::toolkit::learned(tl.wl_surface()).name(),
                 "title": title,
                 "mapped": mapped,
                 // Its number (desktops.rs); null: it is not shown on any.

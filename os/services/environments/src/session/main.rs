@@ -3,8 +3,11 @@
 //!
 //!     rouge-session --socket PATH --rows N --columns N [--name NAME] [-- COMMAND...]
 //!     rouge-session --run PROGRAM [WORD...]
+//!     rouge-session --account NAME
 //!
 //! `--run` is how a linked app's command starts (spec 43 section 3): see `run`.
+//! `--account` names the person in the environment's main container: see
+//! `account.rs`.
 //!
 //! It runs a shell, or the command, at a terminal of its own and listens on the
 //! socket for windows (`frame`). It reads what the program writes whether a
@@ -19,6 +22,7 @@
 //! Anything in the environment can connect to the socket. It can do as much by
 //! changing the shell's start files.
 
+mod account;
 #[path = "../frame.rs"]
 #[allow(dead_code)]
 mod frame;
@@ -249,8 +253,10 @@ fn heed(c: &mut Connection, id: u64, keeper: &mut Keeper, name: &str, input: &mu
             Err(()) => return Did::Gone,
         };
         match (kind, frame::read_size(&payload)) {
-            (frame::ATTACH, Some((rows, columns))) if !c.window && c.owed.is_empty() && keeper.windows() < WINDOWS => {
-                keeper.attach(id, rows, columns);
+            (frame::ATTACH | frame::ATTACH_SIZED, Some((rows, columns)))
+                if !c.window && c.owed.is_empty() && keeper.windows() < WINDOWS =>
+            {
+                keeper.attach(id, rows, columns, kind == frame::ATTACH_SIZED);
                 c.window = true;
                 did = Did::Attached;
             }
@@ -379,7 +385,7 @@ fn hold(a: Asked) -> Result<(), String> {
     })?;
     let pid = child.id() as libc::pid_t;
 
-    let mut keeper = Keeper::new(a.rows, a.columns, screen::Screen::new(screen::HISTORY, screen::FULL));
+    let mut keeper = Keeper::new(a.rows, a.columns, screen::Screen::new(screen::HISTORY, screen::FULL, (a.rows, a.columns)));
     let mut connections: BTreeMap<u64, Connection> = BTreeMap::new();
     let mut next = 0;
     let mut input = Vec::new();
@@ -651,7 +657,18 @@ fn run(program: &OsStr, words: impl Iterator<Item = OsString>) -> u8 {
 
 fn main() -> ExitCode {
     let mut words = std::env::args_os().skip(1);
-    if words.next().is_some_and(|w| w == "--run") {
+    let first = words.next();
+    if first.as_ref().is_some_and(|w| w == "--account") {
+        let Some(name) = words.next().and_then(|n| n.into_string().ok()) else { return ExitCode::from(2) };
+        return match account::add(Path::new("/etc/passwd"), &name) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                let _ = writeln!(std::io::stderr(), "rouge-session: /etc/passwd: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if first.is_some_and(|w| w == "--run") {
         let Some(program) = words.next() else { return ExitCode::from(2) };
         return ExitCode::from(run(&program, words));
     }

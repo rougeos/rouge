@@ -30,9 +30,30 @@ import time
 OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 
-# root's own login on a console. Either half will do: a kernel message can fall
-# in the middle of the line.
-LOGIN = r"\(automatic login\)|login: root"
+def split(words):
+    """A regex for `words` on a console, where messages of the kernel's can fall
+    between any two letters, each to the end of its line."""
+    return r"(?:\[ *\d+\.\d+\][^\n]*\n)*".join(map(re.escape, words))
+
+
+# root's own login on a console. Either half will do, and either may be split.
+LOGIN = split("(automatic login)") + "|" + split("login: root")
+
+
+# What VM.failed_units() asks the guest: nothing when no unit failed. %d is the
+# most bytes of it that come back.
+FAILED_UNITS = r"""{ u=$(systemctl list-units --state=failed --plain --no-legend | cut -d' ' -f1)
+if [ -n "$u" ]; then
+  echo failed: $u
+  journalctl -b -q -o cat _PID=1 | grep -F 'Dependency failed' | head -n 10
+  for x in $u; do echo "--- $x"; journalctl -b -q --no-pager -o short-monotonic -n 25 -u "$x"; done
+fi; } 2>&1 | head -c %d | base64 | tr -d '\n'; echo"""
+
+
+# The drop-in that a test's machine is given for its person's desktops.
+STARTS_OPEN = "systemd.unit-dropin.rouge-session@.service~41-rouge-test-open=" + base64.b64encode(
+    b"[Service]\nExecStart=\nExecStart=/usr/libexec/rouge-compositor --control --start open"
+    b" --cursor-theme /usr/share/icons/rouge\n").decode()
 
 
 class Timeout(Exception):
@@ -161,6 +182,11 @@ class VM:
         if self.usb:
             args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8"]
         args += self.extra_args
+        # A test's desktops start open: nothing is typed in most of them. The
+        # image's own start locked (40-rouge-test-control.conf), and a test
+        # that wants that names the command in a drop-in of its own, which
+        # sorts after this one.
+        args += ["-smbios", "type=11,value=io.systemd.credential.binary:" + STARTS_OPEN]
         # The TEST image shows the sign-in screen or, on a new computer, the
         # setup. A test that wants them says so with the credential
         # rouge.test.greeter, which images from before T2326 want for it; for
@@ -175,6 +201,12 @@ class VM:
             time.sleep(0.1)
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.connect(sockpath)
+        # QEMU waits for that connection before it makes its control socket,
+        # which a test may want at once.
+        for _ in range(100):
+            if os.path.exists(self.monitor):
+                break
+            time.sleep(0.1)
         self.start_time = time.time()
         threading.Thread(target=self._reader, daemon=True).start()
         return self
@@ -386,8 +418,30 @@ class VM:
             self.send("\nstty -echo; dmesg -n 1; sysctl -qw kernel.sysrq=26; unset PROMPT_COMMAND PS0; export TERM=dumb PS1='$ ' SYSTEMD_COLORS=0 SYSTEMD_PAGER= PAGER=cat; echo READY$((40+2))\n")
             p, _ = self.wait(r"READY42", 5, since=m)
             if p:
+                self.failed_units()
                 return self.boot_seconds
         raise Timeout("shell did not answer")
+
+    def failed_units(self, limit=12000):
+        """At a login, say why a unit failed at this start (task T3000): the
+        journal of each failed one and what gave up because of it, at most
+        LIMIT bytes, printed and added to the console's log. It judges nothing: a test that wants a failed unit goes
+        on, and so does one whose guest cannot answer. The guest sends it as
+        base64, so that no wait() on the console takes a line of the journal
+        for the event itself."""
+        try:
+            rc, out = self.run(FAILED_UNITS % limit, timeout=60)
+            text = "".join(l.strip() for l in out.splitlines() if re.fullmatch(r"[A-Za-z0-9+/=]+", l.strip()))
+            if not text:
+                return
+            text = base64.b64decode(text + "=" * (-len(text) % 4)).decode("utf-8", "replace")
+            text = f"[vmtest] units that failed at this start, as the guest's journal tells it:\n{text.rstrip()}\n[vmtest] end\n"
+            print(text, end="", flush=True)
+            if hasattr(self, "logf"):
+                self.logf.write(text.encode())
+                self.logf.flush()
+        except Exception as e:  # noqa: BLE001
+            print(f"[vmtest] the failed units were not read: {e!r}", flush=True)
 
     def run(self, cmd, timeout=120, check=False):
         """Run a shell command as root in the guest. Returns (rc, output).

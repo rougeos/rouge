@@ -21,7 +21,7 @@ file as `kit-react shell-piece` writes it. How the compositor moves the edge is 
 - with UPower, a screen reader is told of the battery in one text, which no named group under the column's
   dialog holds: a reader says a named group's texts again as it goes in (T2644);
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), the power and sound
+The desktop is the one of kit/tests/lib/desktop.py, the power and sound
 stand-ins the menu bar's (../desktop/apps/shell-menubar/test/menubar.py). The compositor's binary as for the
 painter's (painter.py); without one all of it is UNJUDGED, except on arm64 in the workflow, where a
 missing one is a FAIL. Linux:
@@ -39,9 +39,10 @@ from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
 from upower import UPower  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
-from shell import window  # noqa: E402
-from launcher import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
+from sway import window  # noqa: E402
+from desktop import BUNDLE, HELPER, HELPERS, Desktop, ask_ok  # noqa: E402
 from menubar import STANDIN, FakePower, sound_state, writes  # noqa: E402
 
 WIDTH, SCREEN_WIDTH, BAR_HEIGHT = 392, 1200, 28
@@ -205,6 +206,27 @@ class Column:
         for amount in (dx,) * 5 + (0,):
             ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", "dx": amount, "edge_mm": edge_mm, "device": 0})
 
+    def point(self, id):
+        x, y, w, h = self.d.node(id)["bounds"]
+        px, py = SCREEN_WIDTH - WIDTH + x + w / 2, BAR_HEIGHT + y + h / 2
+        for dy in (1, 0):
+            ask_ok(self.d.ctl, {"cmd": "test_motion", "x": px, "y": py + dy})
+        time.sleep(0.2)
+
+    def swipe(self, id, dx=0, dy=0, n=5):
+        """Two fingers over the element: `n` movements, a rest, the lift. The content goes the
+        fingers' way, so a finger moving right is a negative amount."""
+        self.point(id)
+        for _ in range(n):
+            ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", **({"dx": dx} if dx else {}), **({"dy": dy} if dy else {})})
+            time.sleep(0.03)
+        time.sleep(0.35)
+        ask_ok(self.d.ctl, {"cmd": "test_scroll", "source": "finger", "dx": 0, "dy": 0})
+        time.sleep(0.4)
+
+    def percent(self, id):
+        return float((self.d.node(id) or {}).get("value", "-1").rstrip("%"))
+
     def stop(self, name):
         for w in self.opened:
             w.stop()
@@ -259,6 +281,7 @@ def with_services():
         c.press("control-center-volume")
         told = wait_for(lambda: [l for l in writes(c.sound) if l.startswith("set-volume")], 5)
         check("column.the-volume-bar-sets-the-output", bool(told), {"writes": writes(c.sound)})
+        two_fingers_over_the_bars(c)
 
         c.press("control-center-dark")
         dark = wait_for(lambda: c.appearance() == {"colorScheme": "dark"}, 5)
@@ -362,6 +385,32 @@ def with_services():
         if failures:
             print(c.d.text()[-3000:], flush=True)
         c.stop("column")
+
+
+def two_fingers_over_the_bars(c):
+    """Each bar takes a sideways swipe by the fingers' travel along its line, and nothing up, down
+    or from a mouse's wheel (T2900). What was set is read at the service: the stand-in power service,
+    unlike the sound one, does not say a level back to the bar."""
+    r = ask(c.d.ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+    if not r.get("ok"):
+        check("column.swipe.set-scrolling", False, r)
+        return
+    bars = (("brightness", "control-center-brightness", lambda: c.power.level["display"] / 100),
+            ("volume", "control-center-volume", lambda: c.percent("control-center-volume")))
+    for name, id, level in bars:
+        time.sleep(0.5)
+        # The line is the bar less the icon's side and the end (levelBar.tsx).
+        line = c.d.node(id)["bounds"][2] - 60
+        start = level()
+        way = 1 if start < 50 else -1
+        c.swipe(id, dx=-way * 12)
+        swiped = level()
+        want = start + way * 100 * 60 / line
+        check(f"column.two-fingers-move-the-{name}", abs(swiped - want) <= 2, {"from": start, "to": swiped, "want": round(want, 1), "line": line})
+        c.swipe(id, dy=12)
+        ask_ok(c.d.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        time.sleep(0.5)
+        check(f"column.up-and-down-leave-the-{name}", level() == swiped, {"was": swiped, "is": level()})
 
 
 def without_services():

@@ -10,15 +10,22 @@
 //! | `s WORDS` | the style from now on: `bold italic dim inverse struck hidden`, `fg=N bg=N ul=N` (an index, or `#rrggbb`), `under=single\|double\|curly\|dotted\|dashed`. `s` alone takes all away |
 //! | `cursor block\|bar\|underline\|hidden` | the cursor |
 //! | `mode paste on\|off` | bracketed paste |
+//! | `mode mouse on\|off` | the mouse is the program's: a press and a release say `mouse press right COLUMN ROW\n` |
 //! | `q` | asks a question: the reply is `answer\n` |
 //! | `y TEXT` | puts TEXT on the clipboard |
 //! | `t TEXT` | the title |
 //! | `b` | the bell |
 //! | `clear` | an empty screen, the cursor at the top |
+//!
+//! A key says `key ctrl+w\n`: the modifiers held (`ctrl`, `alt`, `shift`, in that order), then the key,
+//! so that a check sees which keys reach the program.
+//!
+//! A paste says `paste TEXT\n`. It draws no selection. It says that something is selected after Select
+//! All and after a drag, and what is copied of it is the word `selected`.
 
 use std::collections::VecDeque;
 
-use super::engine::{CellStyle, CursorShape, CursorState, Effects, Engine, Ink, Modes, Row, Size, Source, Underline};
+use super::engine::{Button, CellStyle, CursorShape, CursorState, Effects, Engine, Ink, KeyName, KeyPress, Modes, MouseEvent, Pointer, Row, Select, Size, Source, Underline};
 
 #[derive(Clone)]
 struct Cell {
@@ -48,6 +55,7 @@ pub struct StandIn {
     cursor: CursorState,
     style: CellStyle,
     modes: Modes,
+    is_selected: bool,
     unread: Vec<u8>,
     damaged: Vec<bool>,
     is_all_damaged: bool,
@@ -94,6 +102,7 @@ impl StandIn {
             },
             style: CellStyle::default(),
             modes: Modes::default(),
+            is_selected: false,
             unread: Vec::new(),
             damaged: vec![false; usize::from(size.rows)],
             is_all_damaged: true,
@@ -257,7 +266,11 @@ impl StandIn {
                     _ => CursorShape::Block,
                 };
             }
-            "mode" => self.modes.is_bracketed_paste = rest == "paste on",
+            "mode" => match rest.split_once(' ') {
+                Some(("paste", on)) => self.modes.is_bracketed_paste = on == "on",
+                Some(("mouse", on)) => self.modes.is_mouse_reporting = on == "on",
+                _ => {}
+            },
             "q" => effects.replies.extend_from_slice(b"answer\n"),
             "y" => effects.copy = Some(rest.to_owned()),
             "t" => effects.title = Some(rest.to_owned()),
@@ -403,6 +416,51 @@ impl Engine for StandIn {
         let row = usize::from(self.cursor.row) + self.scrolled;
         let is_visible = self.cursor.is_visible && row < usize::from(self.size.rows);
         CursorState { column: self.cursor.column.min(self.size.columns - 1), row: row as u16, is_visible, ..self.cursor }
+    }
+
+    fn key(&mut self, press: KeyPress) -> Vec<u8> {
+        let name = match press.key {
+            KeyName::Char(c) => c.to_ascii_lowercase().to_string(),
+            other => format!("{other:?}").to_ascii_lowercase(),
+        };
+        let mods = [(press.mods.ctrl, "ctrl+"), (press.mods.alt, "alt+"), (press.mods.shift, "shift+")];
+        let held: String = mods.into_iter().filter_map(|(is_held, word)| is_held.then_some(word)).collect();
+        format!("key {held}{name}\n").into_bytes()
+    }
+
+    fn paste(&mut self, text: &str) -> Vec<u8> {
+        format!("paste {text}\n").into_bytes()
+    }
+
+    fn selected_text(&mut self) -> Option<String> {
+        self.is_selected.then(|| "selected".to_owned())
+    }
+
+    fn mouse(&mut self, event: MouseEvent) -> Vec<u8> {
+        let action = match event.action {
+            Pointer::Press => "press",
+            Pointer::Release => "release",
+            Pointer::Motion => return Vec::new(),
+        };
+        let button = match event.button {
+            Some(Button::Left) => "left",
+            Some(Button::Right) => "right",
+            Some(Button::Middle) => "middle",
+            _ => return Vec::new(),
+        };
+        format!("mouse {action} {button} {} {}\n", event.column, event.row).into_bytes()
+    }
+
+    fn select(&mut self, select: Select) {
+        self.is_selected = match select {
+            Select::All => true,
+            Select::Extend { .. } => true,
+            Select::Start { .. } | Select::Clear => false,
+        };
+    }
+
+    fn has_selection(&self) -> bool {
+        self.is_selected
     }
 
     fn modes(&self) -> Modes {

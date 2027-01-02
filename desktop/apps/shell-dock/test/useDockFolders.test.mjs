@@ -11,7 +11,7 @@ process.env.XDG_RUNTIME_DIR = "/none";
 
 const STAND_INS = {
   "@rouge-kit/react": "export const controller = hook => hook; export const log = () => {};",
-  "@rouge-kit/system": "export const folders = { standard: {} }; export const useSystemValue = () => globalThis.dock.standard;",
+  "@rouge-kit/system": "export const FILES_FOLDER = 'files'; export const folders = { standard: {} }; export const useSystemValue = () => globalThis.dock.standard;",
   "@rouge-kit/shell-db": "export const rowsAtStart = () => []; export const giveTables = () => Promise.resolve(globalThis.dock.store);",
   // A query shows what the store has at the next drawing.
   "@rouge-kit/live-query": "export const useLiveQuery = (sql, values, [table]) => globalThis.dock.rows(table);",
@@ -60,7 +60,7 @@ const named = list => list.map(folder => folder.word ?? Buffer.from(folder.path)
 
 test("there is a service only while it is known where the standard folders are, and it tells what the store has", async () => {
   const { useDockFolders } = await import("../src/useDockFolders.ts");
-  const Dock = () => void useDockFolders() ?? null;
+  const Dock = ({ isFull = false }) => void useDockFolders(isFull) ?? null;
   const element = React.createElement(Dock);
   let drawn;
   const draw = async standard => {
@@ -86,6 +86,16 @@ test("there is a service only while it is known where the standard folders are, 
   const { told } = service;
   await draw(STANDARD);
   assert.equal(service.told, told + 1, "it is told that there may be others now");
+
+  // The settings (T3183): from the store, and whether the dock is full from the dock.
+  assert.deepEqual(service.settings(), { size: 48, isHiding: false, isFull: false });
+  await act(() => service.onSet({ size: 60, isHiding: true }));
+  assert.deepEqual(service.settings(), { size: 60, isHiding: true, isFull: false });
+  assert.deepEqual([...tables.dockSettings.values()].filter(({ id }) => id === "size" || id === "isHiding"), [{ id: "size", value: "60" }, { id: "isHiding", value: "yes" }]);
+  const before = service.told;
+  await act(async () => drawn.update(React.createElement(Dock, { isFull: true })));
+  assert.equal(service.settings().isFull, true);
+  assert.equal(service.told, before + 1);
 
   await draw({ kind: "noService" });
   assert.equal(service.isOver, true);

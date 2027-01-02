@@ -13,7 +13,7 @@ import { native, useViewSize, type HostNode, type KeyDownEvent } from "@rouge-ki
 import { tiwi } from "@rouge-kit/style";
 import { DockAppItem } from "./dockAppItem.tsx";
 import { DockFolderItem } from "./dockFolderItem.tsx";
-import { EDGE, END_SEPARATOR, isSeparator, layoutDock, metricsFor, SEPARATOR, surfaceHeight, type DockSize } from "./dockGeometry.ts";
+import { EDGE, END_SEPARATOR, isSeparator, layoutDock, metricsFor, SEPARATOR, surfaceHeight } from "./dockGeometry.ts";
 import { DockItem, DockWalkContext, type DockStop } from "./dockItem.tsx";
 import { dockMenu } from "./dockMenus.ts";
 import { DockWindowItem } from "./dockWindowItem.tsx";
@@ -39,12 +39,15 @@ const folded = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu
 //
 
 interface DockBarProps {
-  readonly size: DockSize;
+  /** The icon's size that the person chose. */
+  readonly size: number;
   readonly isHiding: boolean;
   /** Previews only: the folders' cards open. */
   readonly areFoldersOpen?: boolean;
   readonly testID: string;
   readonly onHide: (isHiding: boolean) => void;
+  /** The icon's size as it is drawn, once it is known and at each change. */
+  readonly onTile: (tile: number) => void;
 }
 
 //
@@ -102,9 +105,10 @@ const Separator = tiwi.view`
 //
 
 export const DockBar: FC<DockBarProps> = props => {
-  const { size, isHiding, areFoldersOpen, testID, onHide } = props;
+  const { size, isHiding, areFoldersOpen, testID, onHide, onTile } = props;
   const { apps, minimized, movingApp, onLauncher, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onQuit, onForceQuit } = useDockApps(isHiding);
-  const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders();
+  const [isFull, setIsFull] = useState(false);
+  const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders(isFull);
   const room = useRef<HostNode>(null);
   const width = useViewSize(room)?.width;
 
@@ -116,10 +120,19 @@ export const DockBar: FC<DockBarProps> = props => {
   const keys = [LAUNCHER, SEPARATOR, ...appKeys, ...(appKeys.length > 0 && endKeys.length > 0 ? [END_SEPARATOR] : []), ...endKeys];
   const metrics = metricsFor(size, keys, width ?? 0);
   const { tile, inset, radius } = metrics;
+  const isShrunk = width !== undefined && tile < size;
+  useLayoutEffect(() => setIsFull(isShrunk), [isShrunk]);
+  // Only of a dock that shows what is in it: until then the row is short.
+  const drawn = apps && folders && width !== undefined ? tile : undefined;
+  useLayoutEffect(() => {
+    if (drawn !== undefined) {
+      onTile(drawn);
+    }
+  }, [drawn]);
   const layout = layoutDock(keys, metrics);
   // On whole points: its width is odd, for the line in it, and on a half one the icons would be soft.
   const start = Math.floor(((width ?? 0) - layout.width) / 2);
-  const top = surfaceHeight(size) - EDGE - layout.height;
+  const top = surfaceHeight() - EDGE - layout.height;
 
   const { times } = useDockKeys();
   const stops = useRef(new Set<DockStop>());
@@ -209,6 +222,8 @@ export const DockBar: FC<DockBarProps> = props => {
                 folder={folder}
                 start={layout.starts.get(folderKeys[i]!)!}
                 metrics={metrics}
+                middle={start + layout.starts.get(folderKeys[i]!)! + tile / 2}
+                bar={{ key: testID, width: layout.width, screenWidth: width }}
                 isInitiallyOpen={areFoldersOpen}
                 testID={`${testID}-${folderKeys[i]}`}
                 onOpenItem={name => onOpenItem(folder, name)}

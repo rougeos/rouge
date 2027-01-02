@@ -74,6 +74,7 @@ def step(hc, renderer, target, work):
         # one that named its window to the compositor and so is not asked.
         plain, asking, deaf, named = window(), window(), window(280), hc.Probe(target, cenv)
         probes.append(named)
+        plain("shape ear")
         r = asking("d open dlg 120 80 cc2222 over=main")
         named("s get s1 - 1")
         r2 = named("s open w 200 150 228844 name=a in=s1")
@@ -93,6 +94,7 @@ def step(hc, renderer, target, work):
         say((at_once, width_in_front()) == (120, 280), f"a window that still stands a moment after it was asked comes forward, not at once: {at_once}, {width_in_front()}")
         left = ending()
         say(closes(plain) == 1 and ends(), f"with a press, a window is asked to close and the end is under way: {closes(plain)} closes")
+        say(plain("words") == "words 1 before 1", f"it is told just before that the close is not the person's own of this window: {plain('words')} (T3032)")
         say(closes(asking) == 0, f"a dialog and the window it holds are not asked: {closes(asking)} closes")
         say(closes(named) == 0, f"an app that named its window is not asked: {closes(named)} closes")
         say(left is not None and len(left) == 3 and sorted(a["answers"] for a in left) == [False, True, True],
@@ -358,6 +360,7 @@ def copies(hc, renderer, target, work):
         # One that is paused as it is asked has not read the word to close: it comes forward once it runs
         # again and still stands a moment later.
         held_up = program(f"app-{PAINT}@7.service", 7, "887722", f" app={PAINT}")
+        held_up("shape ear")
         guard.tell((7, f"app-{PAINT}@7.service", PAINT, 100 << 20))
         time.sleep(0.6)
         press_on(500)
@@ -371,6 +374,7 @@ def copies(hc, renderer, target, work):
         guard.tell()
         time.sleep(1.8)
         say((was, front()) == ([False], [True]), f"a paused program's window is not brought forward until it runs again: {was}, {front()}")
+        say(held_up("words") == "words 1 before 1", f"and it hears with its close, not before, that a quit asks: {held_up('words')} (T3032)")
         desk("feed-write " + (json.dumps({"apps": "quit", "by": "dock", "ids": []}) + "\n").encode().hex())
         held_up.close()
         time.sleep(0.5)
@@ -526,6 +530,13 @@ def quitting(hc, renderer, target, work):
     FILM, DRAW, TERM = ("org.example." + n for n in ("Film", "Draw", "Term"))
     for app in (FILM, DRAW, TERM):
         open(os.path.join(entries, app + ".desktop"), "w").close()
+    # Two that the image declares and has no desktop entry for (T3083): an app, and a piece of the desktop.
+    BARE, PIECE = "org.example.Bare", "org.example.Piece"
+    declarations = os.path.join(rt, "declared")
+    for app, has_window in ((BARE, True), (PIECE, False)):
+        os.makedirs(os.path.join(declarations, app))
+        with open(os.path.join(declarations, app, "package.json"), "w") as f:
+            json.dump({"kit": {"id": app, "hasWindow": has_window}}, f)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     path = os.path.join(rt, "desk.sock")
     listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -564,7 +575,7 @@ def quitting(hc, renderer, target, work):
 
     def window(app):
         group = f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{app}.service"
-        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "group": group})
+        hc.ask(ctl, {"cmd": "test_units", "entries": entries, "declarations": declarations, "group": group})
         p = hc.Probe(target, cenv)
         probes.append(p)
         p(f"toplevel 300 200 3355aa app={app}")
@@ -580,6 +591,8 @@ def quitting(hc, renderer, target, work):
         desk(f"layer {BAR} top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
         dock(f"layer {DOCK} top 400 50 222222 anchor=b exclusive=50 keyboard=none")
         film, draw, term = window(FILM), window(DRAW), window(TERM)
+        for p in (film, draw, term):
+            p("shape ear")
         asked_about(draw)
         time.sleep(0.3)
         say(len(hc.ask(ctl, {"cmd": "windows"})["windows"]) == 4, "three apps have a window open, one a dialog too")
@@ -588,18 +601,28 @@ def quitting(hc, renderer, target, work):
         say(closes(film, draw, term) == [0, 0, 0], f"an order to quit with no press on the piece does nothing: {closes(film, draw, term)}")
         say(len(told("refused")) == 1, f"and is answered as refused: {told('refused')}")
 
+        # The person's own close of one window has no word with it.
+        def words(*windows):
+            return [p("words") for p in windows]
+
+        hc.told_to(ctl, {"cmd": "close", "id": next(w["id"] for w in hc.ask(ctl, {"cmd": "windows"})["windows"] if w["app_id"] == TERM)})
+        time.sleep(0.3)
+        say((closes(term), words(term)) == ([1], ["words 0 before 0"]), f"the person's close of a window comes with no word of a quit: {closes(term)}, {words(term)} (T3032)")
+
         press()
         quit_apps(FILM, DRAW)
         asked_at = time.monotonic()
-        say(closes(film, draw, term) == [1, 0, 0],
+        say(closes(film, draw, term) == [1, 0, 1],
             f"with a press, the named apps' windows are asked, but not one that a dialog holds, and no other app: {closes(film, draw, term)}")
 
         quit_apps(TERM)
-        say(closes(term) == [0], f"a press is good for one order: {closes(term)}")
+        say(closes(term) == [1], f"a press is good for one order: {closes(term)}")
 
         draw("d close dlg")
         time.sleep(0.5)
-        say(closes(film, draw, term) == [1, 1, 0], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
+        say(closes(film, draw, term) == [1, 1, 1], f"the dialog gone, its window is asked, once: {closes(film, draw, term)}")
+        say(words(film, draw, term) == ["words 1 before 1", "words 1 before 1", "words 0 before 0"],
+            f"each that a quit asks is told just before its close, and no other: {words(film, draw, term)} (T3032)")
 
         # The app asks about unsaved work, and the person says no.
         asked_about(draw)
@@ -816,6 +839,18 @@ def quitting(hc, renderer, target, work):
         quit_apps()
         got = was_away, in_front, minimized()
         say(got == (True, of_film, False), f"one that was minimized comes forward too, and stays when the order is taken back: {got}, {of_film}")
+
+        # An app that the image only declares is quit by its id; a declared piece of the desktop is a program
+        # with none, which no order names (T3083).
+        bare, piece = window(BARE), window(PIECE)
+        time.sleep(0.3)
+        row = [v for v in map(json.loads, json.loads(desk("feed"))["lines"]) if "apps" in v][-1]
+        ids, programs = [a["id"] for a in row["apps"]], [p["app_id"] for p in row["programs"]]
+        say(BARE in ids and PIECE not in ids and programs == [PIECE], f"a declared app is an app and a declared piece a program: {ids}, {programs}")
+        press()
+        quit_apps(BARE, PIECE)
+        say(closes(bare, piece) == [1, 0], f"an order to quit asks the declared app and not the piece: {closes(bare, piece)}")
+        quit_apps()
 
         asked_about(term)
         before = closes(term)

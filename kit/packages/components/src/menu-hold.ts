@@ -46,9 +46,17 @@ export function useAnchorKey(testID?: string) {
  * Its moves come as the trigger's travel from the press, made window points from the trigger's
  * drawn rect (`ref`, with `measure`).
  */
-export function useHold(ref: { current: any }, opts: { open: () => void; close: () => void; isOnTrigger?: (p: Pt) => boolean; moveExtra?: (p: Pt) => void }) {
-  const drive = useRef<MenuDrive | null>(null);
-  const [isHeld, setIsHeld] = useState(false);
+export function useHold(
+  ref: { current: any },
+  opts: { open: () => void; close: () => void; isOnTrigger?: (p: Pt) => boolean; moveExtra?: (p: Pt) => void },
+  /** Of a group of menus (menu-group.ts), whose menus the one held pointer goes between: the group's own. */
+  shared?: { readonly drive: { current: MenuDrive | null }; readonly isHeld: boolean; readonly setIsHeld: (isHeld: boolean) => void },
+) {
+  const ownDrive = useRef<MenuDrive | null>(null);
+  const [isOwnHeld, setIsOwnHeld] = useState(false);
+  const drive = shared?.drive ?? ownDrive;
+  const isHeld = shared?.isHeld ?? isOwnHeld;
+  const setIsHeld = shared?.setIsHeld ?? setIsOwnHeld;
   const g = useRef<{ start: Pt; hasMoved: boolean } | null>(null);
   const quiet = useRef(0);
   const onTrack = (e: TrackEvent) => {

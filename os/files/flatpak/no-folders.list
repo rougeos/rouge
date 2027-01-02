@@ -1,5 +1,5 @@
 # Our own apps that need none of the person's folders (T701), one app id a
-# line. Every sandboxed app gets ~/user from the override for all apps; each
+# line. Every sandboxed app gets ~/files from the override for all apps; each
 # of these gets an override of its own that takes that one folder away again.
 # It keeps its own six in ~/apps/<id> (T756, os/docs/apps.md), and sees the
 # documents the person gives it. The user's own overrides still come after it.
@@ -9,3 +9,7 @@
 com.rougeos.TestSample
 # com.rougeos.Cosmos, the browser (delivery/cosmos.bst, T2731).
 com.rougeos.Cosmos
+# com.rougeos.Notes (delivery/notes.bst, T2853): its library is in its own data folder.
+com.rougeos.Notes
+# com.rougeos.Preview (delivery/preview.bst, T2995): it sees the documents the person opens with it, and no folder.
+com.rougeos.Preview

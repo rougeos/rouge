@@ -1,7 +1,10 @@
 """A file dialog for a request that names no window (rouge_parent_v1, T2844): the portal service asks
 which window of the app it goes over, and the handle it is given makes the dialog that window's. So
 it takes the keyboard from that window, and from no other; where the app is not in front it opens
-behind with the mark, and comes with its window."""
+behind with the mark, and comes with its window.
+
+A program outside a sandbox has no id of the compositor's: the service says which process asked, and
+its own windows count (T3005). One with no window, or not in front, takes the keyboard from nobody."""
 import json
 import os
 import socket
@@ -86,8 +89,8 @@ def step(hc, renderer, target, work):
         x, y = point(i)
         do("test_click", x=x, y=y)
 
-    def ask(app=APP):
-        r = service(f"parent-ask {app}")
+    def ask(app=APP, process=None):
+        r = service(f"parent-ask {app}" + ("" if process is None else f" {process}"))
         return r.split()[1] if r.startswith("parent ") else r
 
     def dialog(handle):
@@ -233,6 +236,50 @@ def step(hc, renderer, target, work):
         gone(second)
         hc.wait_for(lambda: counts() == 0, 3)
         say((r[:6], had, counts()) == ("parent", 1, 0), f"gone with the service's connection: {r[:6]}, {had}, {counts()}")
+
+        # A program outside a sandbox (T3005): by the process that asked, and that one alone.
+        host = client(plain)
+        h = new_window(host, "toplevel 450 300 7755aa")
+        pid = host.p.pid
+        click(h)
+        r = ask("-", pid)
+        files, d = dialog(r)
+        is_in_front(f"a program outside a sandbox that is in front ({r[:4]}...)", d, h)
+        closed(files, d)
+        say(focused() == [h], f"its keyboard goes back as the dialog closes: {focused()}, want {[h]}")
+        service("parent-drop")
+
+        # The same program, not in front: over its own window, behind, and it comes with that window.
+        click(f)
+        files, d = dialog(ask("-", pid))
+        is_behind("the program is not in front", d, h, f)
+        click(h)
+        is_in_front("then a press on its window", d, h)
+        closed(files, d)
+        service("parent-drop")
+
+        # A program with no window: the one in front keeps the keyboard, and the dialog is under it, marked.
+        quiet = client(plain)
+        quiet("globals")
+        for who, front in (("the program in front is outside a sandbox", h), ("the app in front is sandboxed", f)):
+            click(front)
+            r = ask("-", quiet.p.pid)
+            files, d = dialog(r)
+            ok = r == "none" and focused() == [front] and order()[-1] == front and win(d)["attention"] and win(d)["dialog"]["parent"] is None
+            say(ok, f"a program with no window, {who}: nothing to go over, behind with the mark, the keyboard stays: {r[:8]}, "
+                    f"keyboard {focused()}, order {order()[-3:]}, parent {win(d)['dialog']['parent']}, marked {win(d)['attention']}")
+            closed(files, d)
+        # A sandboxed client is never taken by a number, nor is no number a process.
+        click(f)
+        r = ask("org.example.Nobody", film.p.pid)
+        say(r == "none", f"a sandboxed app's windows are not found by its process: {r[:8]}")
+        r = ask("-", 0)
+        say(r == "none", f"no number is no process: {r[:8]}")
+        r = ask("org.example.Nobody", pid)
+        say(len(r) == 32, f"a program outside a sandbox that the front end gave an id is found by its process: {r[:8]}")
+        service("parent-drop")
+        gone(host)
+        hc.wait_for(lambda: h not in order(), 3)
 
         # Minimized: there is no window to go over, and going to the app does not bring the dialog.
         click(a)

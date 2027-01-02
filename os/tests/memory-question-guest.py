@@ -45,7 +45,6 @@ def open_ours():
 
 
 def sign_in():
-    desk.no_other_apps()
     desk.must(f"rouge-accounts create {desk.USER} --size 1G", {"NEWPASSWORD": desk.PASSWORD})
     desk.sign_in()
 

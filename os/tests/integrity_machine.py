@@ -426,6 +426,26 @@ def t_idle_wakes():
     record_auth_actions(names, asked.replace("\r", ""))
 
 
+def t_idle_wakes_person():
+    """IW2: our own services with a person signed in and nobody doing anything
+    (os/tests/idle-wakes-person-guest.py, task T2279)."""
+    crit = ("A person is signed in, and a program of theirs holds rouge-permissions as the desktop and the microphone rule "
+            "do. 105 s later, over 60 s, the threads of each of our services' main process wake at most as often as "
+            "os/tests/idle-wakes-person-guest.py says for it, with the reason beside each limit; rouge-accounts, "
+            "rouge-memory, rouge-idle-guard, rouge-network, rouge-permissions and rouge-person-net run")
+    d = overlay("IW2")
+    with vm(d, "IW2") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "idle-wakes-person-guest.py"), "/run/iw2.py")
+        v.run("chmod 644 /run/iw2.py", check=True)
+        _, out = v.run("python3 -I /run/iw2.py count 2>&1", timeout=600)
+        v.poweroff()
+    got = re.findall(r"^result (\S+) (yes|no)", out.replace("\r", ""), re.M)
+    want = {"desktop", "rouge-accounts", "rouge-memory", "rouge-idle-guard", "rouge-network", "rouge-permissions", "rouge-person-net"}
+    ok = want <= {name for name, _ in got} and all(said == "yes" for _, said in got)
+    record("IW2", "With a person signed in, our services wake no more often than each has a reason to", crit, ok, out)
+
+
 AUTH_LINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "auth-actions-lint")
 AUTH_LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "auth-actions", "auth-actions.list")
 

@@ -5,6 +5,9 @@ part, whose signed repository and helpers it uses (/run/fg/repo-dir;
 flatpak-guest.py as fg.py beside this file). What changes an app is in
 apps-jobs-guest.py, beside it as jobs.py. F31, what Software gets from inside
 its sandbox (T516), is in apps-software-guest.py, beside it as software.py.
+F40, the settings of our own apps (D578), is in apps-pages-guest.py, beside it
+as pages.py. F41, the kinds of file that apps bring, is in apps-kinds-guest.py,
+beside it as kinds.py.
 
     apps-service-guest.py USER
 
@@ -28,6 +31,7 @@ reader of the service (kit/packages/system/src).
 
 Its last line is JSON: {"checks": {name: bool, or null: not judged}, "evidence": text}.
 """
+import glob
 import json
 import os
 import re
@@ -39,6 +43,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fg  # noqa: E402
 import guest_lib  # noqa: E402
 import jobs  # noqa: E402
+import kinds  # noqa: E402
+import pages  # noqa: E402
 import software  # noqa: E402
 
 WORK = "/run/as"
@@ -74,7 +80,7 @@ RULES = r"""
 import json, os, socket, subprocess, sys
 ours, its = socket.socketpair()
 p = subprocess.Popen(["/usr/libexec/rouge-apps/rouge-apps", "--rules"], stdin=its, stderr=subprocess.PIPE, text=True); its.close()
-ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n", "allowed": []}).encode() + b"\0")
+ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n", "allowed": [], "is_looked": False}).encode() + b"\0")
 rest = b""
 while piece := ours.recv(65536):
     rest += piece
@@ -158,7 +164,7 @@ def gone(unit):
     until = time.time() + 10
     while pid != "0" and os.path.exists(f"/proc/{pid}") and time.time() < until:
         time.sleep(0.01)
-call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":"","allowed":[]}'
+call, question = b'{"method":"com.rougeos.Apps.List"}', b'{"id":"org.example.X","metadata":"","allowed":[],"is_looked":false}'
 said, start = {"apps": [], "rules": []}, time.time()
 for _ in range(6):
     gone("rouge-apps.service"); said["apps"].append(ask(apps, call)[:12].decode())
@@ -219,7 +225,7 @@ put $r "[Runtime]\nname=$r\nruntime=$r/$arch/1\nsdk=$r/$arch/1\n\n[Extension $r.
 put $r.Locale "[Runtime]\nname=$r.Locale\n\n[ExtensionOf]\nref=runtime/$r/$arch/1\n" 1 --runtime --files=files
 put org.rouge.Test.Words "[Application]\nname=org.rouge.Test.Words\nruntime=$r/$arch/1\nsdk=$r/$arch/1\ncommand=x\n" stable
 p=org.rouge.Test.Platform/$arch/1 many="" big=$(printf '%070000d' 0)
-for ((i = 0; i < 501; i++)); do many+="~/user/$i;"; done
+for ((i = 0; i < 501; i++)); do many+="~/files/$i;"; done
 put $3 "[Application]\nname=$3\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=$many\n" stable
 put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\nBIG=$big\n" stable
 put $5 "[Application]\nname=$5\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=home;\nsockets=session-bus;\n" stable
@@ -406,11 +412,18 @@ def reader_folder():
     fg.sh(f"install -Dm644 -t {folder} {here}/*.ts {here}/store-sources.mjs")
     # The reader's files import the package of localized text, for names that are
     # shown. Nothing here shows one, so a stand-in takes its place: the package
-    # is TypeScript, which node does not read under node_modules.
+    # is TypeScript, which node does not read under node_modules. It has every
+    # name that the files import, so that a new one does not stop them.
+    names = set()
+    for path in glob.glob(f"{folder}/*.ts"):
+        with open(path) as f:
+            for group in re.findall(r'import \{([^}]*)\} from "@rouge-kit/intl"', f.read()):
+                names |= {n.split(" as ")[0].strip() for n in group.split(",") if n.strip() and not n.strip().startswith("type ")}
+    stands = "".join(f'export const {n} = () => {{ throw new Error("{n} is asked of the stand-in"); }};\n' for n in sorted(names))
     package = f"{folder}/node_modules/@rouge-kit/intl"
     fg.sh(f"install -d -m755 {package}")
     for name, text in (("package.json", '{"name": "@rouge-kit/intl", "type": "module", "exports": "./index.js"}'),
-                       ("index.js", 'export const t = () => { throw new Error("a text is asked of the stand-in"); };')):
+                       ("index.js", stands)):
         with open(f"{package}/{name}", "w") as f:
             f.write(text + "\n")
         os.chmod(f"{package}/{name}", 0o644)
@@ -539,12 +552,12 @@ def permissions(s, test):
                                       f"{options} python3 -I {WORK}/rules.py {apps['all']}")
     got = {how: s.read(out) for how, out in asked.items()}
     note("shut in like the service, the same program cannot read the rules", "Ok" in (got["open"].get("said") or {}).get("gets", {}) and got["open"].get("root") == 0
-         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"declares": [], "gets": {"Err": "rules-not-readable"}}, asked)
+         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"declares": [], "folders": [], "gets": {"Err": "rules-not-readable"}}, asked)
 
     # A file of the person's that is not one of the rules is closed to it: the
     # app's override, a link out of its folder, is followed by Flatpak's own
     # program and not by the service. And while it waits for a question:
-    out_of = f"/home/{user}/user/as-override"
+    out_of = f"/home/{user}/files/as-override"
     link = f"/home/{user}/config/flatpak/overrides/{apps['all']}"
     fg.as_user(user, f"mkdir -p $(dirname {link}) && printf '[Context]\\nshared=!network;\\n' > {out_of} && ln -s {out_of} {link}")
     followed = fg.as_user(user, f"flatpak info --user --show-permissions {apps['all']}")
@@ -566,7 +579,7 @@ def permissions(s, test):
     # once more with nothing but its filter taken away.
     with open(f"{WORK}/changes.py", "w") as f:
         f.write(CHANGES)
-    drop, target = f"/run/user/{s.uid}/systemd/user/rouge-apps-rules@.service.d", f"/home/{user}/user/to-change"
+    drop, target = f"/run/user/{s.uid}/systemd/user/rouge-apps-rules@.service.d", f"/home/{user}/files/to-change"
     fg.as_user(user, f"mkdir -p {drop}; echo mine > {target}")
     changes, modes = {}, {}
     for how, line in (("its filter", ""), ("no filter", "SystemCallFilter=\\n")):
@@ -641,13 +654,11 @@ def run(user):
     pid = s.show("MainPID")
     with open(f"/proc/{pid}/status") as f:
         status = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
-    with open(f"/proc/{pid}/mountinfo") as f:
-        mounts = {x.split()[4]: x.split()[5].split(",") for x in f}
 
     def writable(path):
-        while path not in mounts:
-            path = os.path.dirname(path)
-        return "rw" in mounts[path]
+        """Asked of the path as the service reaches it: its table of mounts also
+        names the ones that lie hidden under its empty /home."""
+        return not os.statvfs(f"/proc/{pid}/root{path}").f_flag & os.ST_RDONLY
     own = [f"{home}/config/flatpak", f"{home}/config/xdg/state/rouge-apps"]
     # Of Flatpak's folder, not the apps, what the session starts of them, or the
     # person's own rules.
@@ -981,6 +992,8 @@ def run(user):
     killed, sockets = s.read(out), fg.as_user(user, f"systemctl --user show -P ActiveState {UNIT.replace('.service', '.socket')} rouge-apps-rules.socket")[1].split()
     note("killed six times in a row, each is there for the next call", killed.get("apps") == ['{"parameters'] * 6 and killed.get("rules") == ["Ok"] * 6
          and killed.get("after 300") == "Ok" and sockets == ["active"] * 2, (out, sockets))
+    pages.run(user, note, s.one, s.restart)
+    kinds.run(user, note, s.one, s.restart)
     evidence.append("--- left as it was\n" + str([
         fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
                          f"flatpak remote-delete --user --force {SOURCE}; systemctl --user stop {UNIT}"),

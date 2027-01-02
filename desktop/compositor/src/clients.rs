@@ -267,6 +267,26 @@ pub fn key_of(client: &ClientState) -> Option<Key> {
     Some(client.peer.as_ref()?.key.clone())
 }
 
+/// Whether two connections are one program's: one process, by the kernel's word,
+/// in one app (`Key`), never by what either says of itself. Two processes of an
+/// app are two: it may be a second copy of it, whose window asks as any other's.
+/// An app with no id, a process with no number and a piece of the shell are one
+/// with nobody by this: each connection is its own.
+pub fn is_one(a: &ClientState, b: &ClientState) -> bool {
+    let pid = |c: &ClientState| c.process.and_then(Process::pid);
+    // (The record and not the key: a process's number may be used again.)
+    matches!((&a.peer, &b.peer), (Some(x), Some(y)) if Arc::ptr_eq(x, y) && !matches!(x.key, Key::Context(_))) && pid(a).is_some() && pid(a) == pid(b)
+}
+
+/// Whether the client is a program outside any sandbox that is the process `number`, and that process
+/// still runs: a connection can outlive the process that made it, and its number then be another's. No
+/// where the kernel gave no descriptor of the process. It does not wait, and reads no file.
+pub fn is_process(client: &ClientState, number: u32) -> bool {
+    let has_number = |peer: &Peer| matches!(peer.key, Key::Process(pid) if pid > 0 && u32::try_from(pid) == Ok(number));
+    client.app.is_none()
+        && client.peer.as_ref().is_some_and(|peer| has_number(peer) && peer.process.as_ref().is_some_and(awake::still_runs))
+}
+
 /// The app a client is, if it came through a sandbox's socket (sandbox.rs):
 /// as that sandbox named it, its instance too.
 pub fn app_of(client: &Client) -> Option<&App> {
@@ -446,6 +466,9 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
         let group = pid.and_then(|pid| awake::group_as_it_comes(&stream, pid, &state.awake.places));
         let app_by_unit = group.as_deref().filter(|_| app.is_none()).and_then(|group| awake::app_by_unit(group, &state.awake.places));
         let unit = group.as_deref().and_then(crate::paused::unit_of).map(str::to_owned);
+        // Who it is, by what the kernel says of the connection and never by what it says of itself. A
+        // program outside any sandbox is the person (D183, D413): one that takes the unit's place is
+        // not guarded against.
         let is_portal = app.is_none() && group.as_deref().is_some_and(awake::is_portal_unit);
         let copy_unit = awake::copy_unit(app.map(Arc::as_ref), unit.as_deref());
         let start = copy_unit.as_deref().and_then(|unit| awake::start_of(unit, &state.awake.places));
@@ -769,6 +792,48 @@ mod tests {
         let second = peers.one_more(Key::Process(7), || None).unwrap();
         assert_ne!(second.number, first.number);
         assert_eq!(peers.one_more(Key::Process(7), || None).unwrap().number, second.number);
+    }
+
+    #[test]
+    fn a_process_that_has_ended_is_nobodys_by_its_number() {
+        use std::os::fd::FromRawFd;
+        let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+        // SAFETY: the number of a child not waited for yet; a new descriptor, given to us.
+        let process = unsafe { OwnedFd::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, child.id(), 0) as libc::c_int) };
+        let (mut peers, number) = (Peers::new(1024), child.id());
+        let key = Key::Process(libc::pid_t::try_from(number).unwrap());
+        let of = |peer| ClientState { peer, ..ClientState::default() };
+        let running = of(peers.one_more(key.clone(), || Some(process)));
+        assert!(is_process(&running, number) && !is_process(&running, number + 1));
+        // No descriptor of it: not known.
+        assert!(!is_process(&of(Peers::new(1024).one_more(key, || None)), number));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!is_process(&running, number), "its connection is still there");
+    }
+
+    #[test]
+    fn two_connections_are_one_only_where_it_is_known_to_be_one_process_of_one_app() {
+        let mut peers = Peers::new(1024);
+        let mut of = |key: Key, pid: libc::pid_t| ClientState { peer: peers.one_more(key, || None), process: Some(Process::connected_now(pid)), ..ClientState::default() };
+        let app = |id: Option<&str>| Key::of_app(&App { engine: Some("s".into()), id: id.map(str::to_string), instance: None, context: 1 });
+        let pairs = [
+            ((Key::Process(7), 7), (Key::Process(7), 7)),
+            ((Key::Process(7), 7), (Key::Process(8), 8)),
+            ((app(Some("a")), 7), (app(Some("a")), 7)),
+            ((app(Some("a")), 7), (app(Some("a")), 8)),
+            ((app(Some("a")), 7), (app(Some("b")), 7)),
+            ((app(Some("a")), 0), (app(Some("a")), 0)),
+            ((app(None), 7), (app(None), 7)),
+            // Two with no number, as `Peers::process` keys them.
+            ((Key::Process(-1), 0), (Key::Process(-2), 0)),
+        ];
+        let told = pairs.map(|((a, m), (b, n))| {
+            let (a, b) = (of(a, m), of(b, n));
+            is_one(&a, &b)
+        });
+        assert_eq!(told, [true, false, true, false, false, false, false, false]);
+        assert!(!is_one(&ClientState::default(), &ClientState::default()));
     }
 
     #[test]

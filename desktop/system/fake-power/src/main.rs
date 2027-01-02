@@ -7,12 +7,16 @@
 //! Its standard input takes one line of JSON a change, the properties by their D-Bus names:
 //! `{"display":{"Percentage":58},"battery":{"ChargeCycles":-1}}`, or `{"battery":null}` to take the
 //! battery away; `{"display":{"IsPresent":null}}` makes the service not say whether there is one.
+//! A change says only the properties that differ, as the real service does. `{"voltage":12.1}` changes
+//! the battery's voltage alone, which is not read. `{"reads":true}` is answered `fake-power: reads N`, how
+//! often `EnumerateDevices` was called.
 //! `{"others":N}`: before each answer to `EnumerateDevices` another connection sends whoever asked N
 //! signals of the same form; `{"unanswered":N}`: so many of its calls get their answer only after 5 s.
 //! `quit`, or the end of the input, ends it: the service goes from the bus.
 //! It prints `fake-power: ready` once it holds the name, and `fake-power: set` after each change.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use zbus::interface;
@@ -125,11 +129,12 @@ impl Device {
 }
 
 /// `has_battery`, `others` and `unanswered`, and the connection of the others.
-struct Root(Arc<Mutex<bool>>, Arc<Mutex<(u64, u64)>>, zbus::Connection);
+struct Root(Arc<Mutex<bool>>, Arc<Mutex<(u64, u64)>>, zbus::Connection, Arc<AtomicU64>);
 
 #[interface(name = "org.freedesktop.UPower")]
 impl Root {
     async fn enumerate_devices(&self, #[zbus(header)] header: zbus::message::Header<'_>) -> Vec<OwnedObjectPath> {
+        self.3.fetch_add(1, Ordering::SeqCst);
         let (others, is_unanswered) = {
             let mut its = self.1.lock().unwrap();
             let is_unanswered = its.1 > 0;
@@ -163,6 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }));
     let has_battery = Arc::new(Mutex::new(true));
     let how = Arc::new(Mutex::new((0, 0)));
+    let reads = Arc::new(AtomicU64::new(0));
 
     // Lines from the input, on a thread that sleeps in its read.
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
@@ -181,7 +187,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let other = zbus::Connection::session().await?;
         let conn = zbus::connection::Builder::session()?
             .name(SERVICE)?
-            .serve_at(ROOT, Root(has_battery.clone(), how.clone(), other))?
+            .serve_at(ROOT, Root(has_battery.clone(), how.clone(), other, reads.clone()))?
             .serve_at(DISPLAY, Device(display.clone()))?
             .serve_at(BATTERY, Device(battery.clone()))?
             .build()
@@ -201,6 +207,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     *(if is_first { &mut how.0 } else { &mut how.1 }) = n;
                 }
             }
+            if change.get("reads").is_some() {
+                say(&format!("fake-power: reads {}", reads.load(Ordering::SeqCst)));
+                continue;
+            }
+            if let Some(voltage) = change.get("voltage").and_then(serde_json::Value::as_f64) {
+                let changed = HashMap::from([("Voltage", Value::F64(voltage)), ("EnergyRate", Value::F64(voltage / 2.0))]);
+                for path in [DISPLAY, BATTERY] {
+                    conn.emit_signal(None::<BusName>, path, "org.freedesktop.DBus.Properties", "PropertiesChanged", &(DEVICE, &changed, Vec::<&str>::new())).await?;
+                }
+            }
             for (key, path, state) in [("display", DISPLAY, &display), ("battery", BATTERY, &battery)] {
                 match change.get(key) {
                     Some(serde_json::Value::Null) if key == "battery" => {
@@ -209,22 +225,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         conn.emit_signal(None::<BusName>, ROOT, SERVICE, "DeviceRemoved", &(gone,)).await?;
                     }
                     Some(serde_json::Value::Object(props)) => {
-                        if key == "battery" {
-                            *has_battery.lock().unwrap() = true;
+                        if key == "battery" && !std::mem::replace(&mut *has_battery.lock().unwrap(), true) {
+                            let came = OwnedObjectPath::try_from(BATTERY)?;
+                            conn.emit_signal(None::<BusName>, ROOT, SERVICE, "DeviceAdded", &(came,)).await?;
                         }
-                        let changed = {
+                        let (changed, invalidated) = {
                             let mut s = state.lock().unwrap();
+                            let mut before = s.changed();
                             for (k, v) in props {
                                 s.set(k, v);
                             }
-                            s.changed()
+                            let mut changed = s.changed();
+                            changed.retain(|key, value| before.remove(key).as_ref() != Some(value));
+                            let after = s.changed();
+                            let invalidated: Vec<&str> = before.keys().copied().filter(|key| !after.contains_key(key)).collect();
+                            (changed, invalidated)
                         };
                         conn.emit_signal(
                             None::<BusName>,
                             path,
                             "org.freedesktop.DBus.Properties",
                             "PropertiesChanged",
-                            &(DEVICE, changed, Vec::<&str>::new()),
+                            &(DEVICE, changed, invalidated),
                         )
                         .await?;
                     }

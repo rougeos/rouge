@@ -23,7 +23,9 @@
 //! the end, and `application/*` is not every file ([`counts_for_type`]). Kinds are compared without case, after the
 //! database's `aliases`.
 //!
-//! The database is always the image's, `/usr/share/mime`, whatever the environment says, read once, before
+//! The database of this check is always the image's, `/usr/share/mime`, whatever the environment says: the
+//! kinds that installed apps define (crate::app_kinds), which the opener and the file dialogs read
+//! too, are not read here. It is read once, before
 //! the first path of the first open is judged, and only for an app that declares a kind outside
 //! `inode/`: one that opens only folders (or other `inode/` kinds, taken as written) never reads
 //! it. So a request gets one decision whatever the order of its paths. A line of its files that
@@ -215,6 +217,15 @@ impl MimeDb {
         self.kinds.iter().map(|kind| self.canonical(kind))
     }
 
+    /// Whether the database has `kind` (lowercased) at all: by a glob, an alias or a subclass.
+    pub fn knows(&self, kind: &str) -> bool {
+        self.aliases.contains_key(kind)
+            || self.aliases.values().any(|k| &**k == kind)
+            || self.parents.contains_key(kind)
+            || self.parents.values().any(|all| all.iter().any(|k| &**k == kind))
+            || self.kinds.iter().any(|k| &**k == kind)
+    }
+
     /// The file that describes `kind` (canonical, lowercased), in the database's folder.
     pub fn file_of(&self, kind: &str) -> String {
         format!("{}.xml", self.capitals.get(kind).map_or(kind, |written| &**written))
@@ -390,8 +401,11 @@ pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
     Ok(PathKind::Other("inode/x-unknown"))
 }
 
-/// The folder of the account that holds the person's own files, which they see as Home.
-pub(crate) const HOME_FOLDER: &str = "user";
+/// The folder of the account that holds the person's own files, which they see as Files (`~/files`). Its
+/// name is here and nowhere else in Rust; the desktop's portal reads it too.
+pub const FILES_FOLDER: &str = "files";
+/// The account's Trash, beside it (`~/trash`).
+const TRASH_FOLDER: &str = "trash";
 
 /// The one place an app opens files and folders in (`kit.opensWithin`), as the environment names
 /// it: absolute, its links not followed.
@@ -406,18 +420,21 @@ pub(crate) const HOME_FOLDER: &str = "user";
 ///    there included.
 ///
 /// Where the place itself cannot be found, every path is refused.
+///
+/// The account's Trash, `~/trash` beside the place, is opened too: the folder itself, by its own
+/// name and no other, so that the Trash can be shown as any folder is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Within(Option<PathBuf>);
 
 impl Within {
     /// The place `word` names (`KIT_OPENS_WITHIN`), for the account's folder `home` (`HOME`);
-    /// Err for a word that names none. "home" is the folder `user` in the account's folder. An
+    /// Err for a word that names none. "home" is the folder `files` in the account's folder. An
     /// account's folder that is missing, not absolute, or written with `..` names no place: every
     /// path is refused.
     pub fn parse(word: &str, home: Option<&Path>) -> Result<Within, String> {
         let is_plain = |h: &&Path| h.is_absolute() && !h.components().any(|part| part == Component::ParentDir);
         match word {
-            "home" => Ok(Within(home.filter(is_plain).map(|h| h.join(HOME_FOLDER)))),
+            "home" => Ok(Within(home.filter(is_plain).map(|h| h.join(FILES_FOLDER)))),
             other => Err(format!("{} names no place (home is the one there is)", launch::printable(other))),
         }
     }
@@ -449,12 +466,22 @@ impl Within {
         let place = self.0.as_deref().ok_or(Refusal::NotInHome)?;
         let real_place = std::fs::canonicalize(place).map_err(|_| Refusal::NotInHome)?;
         let written = without_dots(path);
+        if is_the_trash(place, &real_place, &written, path) {
+            return Ok(());
+        }
         if !written.starts_with(place) && !written.starts_with(&real_place) {
             return Err(Refusal::NotInHome);
         }
         let real = std::fs::canonicalize(path).map_err(|_| Refusal::Unreadable { path: launch::shown(path) })?;
         if real.starts_with(&real_place) { Ok(()) } else { Err(Refusal::NotInHome) }
     }
+}
+
+/// Whether `path`, written as `written`, is the Trash beside the place, and leads where that does.
+fn is_the_trash(place: &Path, real_place: &Path, written: &Path, path: &Path) -> bool {
+    let beside = |place: &Path| place.parent().map(|account| account.join(TRASH_FOLDER));
+    let (Some(named), Some(real)) = (beside(place), beside(real_place)) else { return false };
+    (written == named || written == real) && std::fs::canonicalize(path).is_ok_and(|found| found == real)
 }
 
 /// An absolute path with its `.` and `..` parts worked out by its text alone.
@@ -1313,7 +1340,7 @@ mod tests {
     #[test]
     fn a_place_is_named_by_its_word_and_nothing_else() {
         let at = |home: &str| Within::parse("home", Some(Path::new(home))).unwrap();
-        assert_eq!(at("/home/a"), Within(Some("/home/a/user".into())));
+        assert_eq!(at("/home/a"), Within(Some("/home/a/files".into())));
         for word in ["", "Home", "home ", "/home/a", "documents"] {
             assert!(Within::parse(word, Some(Path::new("/home/a"))).is_err(), "{word:?}");
         }
@@ -1332,11 +1359,11 @@ mod tests {
         std::fs::create_dir_all(dir.join("other")).unwrap();
         let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
         let within = Within::parse("home", Some(&dir)).unwrap();
-        for p in ["", "other", "user"] {
+        for p in ["", "other", "files"] {
             assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{p:?}");
         }
-        std::fs::create_dir_all(dir.join("user")).unwrap();
-        assert_eq!(within.judge(s("user").as_ref()), Ok(()));
+        std::fs::create_dir_all(dir.join("files")).unwrap();
+        assert_eq!(within.judge(s("files").as_ref()), Ok(()));
         assert_eq!(within.judge(s("other").as_ref()), Err(Refusal::NotInHome));
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1344,7 +1371,7 @@ mod tests {
     #[test]
     fn the_launchers_variables_name_the_place_and_one_that_names_none_opens_nothing() {
         let dir = std::fs::canonicalize(temp("within-vars")).unwrap();
-        std::fs::create_dir_all(dir.join("user")).unwrap();
+        std::fs::create_dir_all(dir.join("files")).unwrap();
         let of = |word: Option<&str>, home: Option<&str>| {
             Opens::from_vars(|name| match name {
                 "KIT_OPENS" => Some("inode/directory".into()),
@@ -1353,7 +1380,7 @@ mod tests {
                 _ => None,
             })
         };
-        let (account, inside) = (dir.to_string_lossy().into_owned(), [dir.join("user").into()]);
+        let (account, inside) = (dir.to_string_lossy().into_owned(), [dir.join("files").into()]);
         let outside = [account.clone().into()];
         assert_eq!(of(None, None).check(&outside), Ok(()));
         assert_eq!(of(Some("home"), Some(&account)).check(&inside), Ok(()));
@@ -1404,22 +1431,22 @@ mod tests {
         }
     }
 
-    /// An account's folder on the disk: `account/user` is Home, with `Work` in it and links out of
-    /// it and back in; beside it `user2`, whose name begins as Home's does; `outside`, with a file
-    /// and a link into Home; and `linked`, a link to the account's folder.
+    /// An account's folder on the disk: `account/files` is Files, with `Work` in it and links out of
+    /// it and back in; beside it `files2`, whose name begins as Files' does; `outside`, with a file
+    /// and a link into Files; and `linked`, a link to the account's folder.
     #[cfg(unix)]
     fn account(name: &str) -> PathBuf {
         use std::os::unix::fs::symlink;
         // Its own links followed: a temporary folder is itself behind one on some systems.
         let dir = std::fs::canonicalize(temp(name)).unwrap();
-        for d in ["account/user/Work", "account/user2", "outside/sub"] {
+        for d in ["account/files/Work", "account/files2", "outside/sub"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
-        std::fs::write(dir.join("account/user/note.txt"), "x").unwrap();
+        std::fs::write(dir.join("account/files/note.txt"), "x").unwrap();
         std::fs::write(dir.join("outside/note.txt"), "x").unwrap();
-        symlink(dir.join("outside"), dir.join("account/user/out")).unwrap();
-        symlink(dir.join("account/user/Work"), dir.join("account/user/in")).unwrap();
-        symlink(dir.join("account/user/Work"), dir.join("outside/back")).unwrap();
+        symlink(dir.join("outside"), dir.join("account/files/out")).unwrap();
+        symlink(dir.join("account/files/Work"), dir.join("account/files/in")).unwrap();
+        symlink(dir.join("account/files/Work"), dir.join("outside/back")).unwrap();
         symlink(dir.join("account"), dir.join("linked")).unwrap();
         dir
     }
@@ -1430,27 +1457,27 @@ mod tests {
         let dir = account("within");
         let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
         let within = Within::parse("home", Some(&dir.join("account"))).unwrap();
-        for p in ["account/user", "account/user/", "account/user/Work", "account/user/note.txt", "account/user/in", "account/user/Work/../../user", "account/user2/../user/Work"] {
+        for p in ["account/files", "account/files/", "account/files/Work", "account/files/note.txt", "account/files/in", "account/files/Work/../../files", "account/files2/../files/Work"] {
             assert_eq!(within.judge(s(p).as_ref()), Ok(()), "{p}");
         }
         for p in [
             // Outside, there or not: the same answer.
-            "outside", "outside/none", "account", "account/user2", "account/user/..", "account/user/../user2",
-            // A link that leads out of Home, and what is past it.
-            "account/user/out", "account/user/out/sub",
-            // A link outside that leads into Home: not written in Home.
+            "outside", "outside/none", "account", "account/files2", "account/files/..", "account/files/../files2",
+            // A link that leads out of Files, and what is past it.
+            "account/files/out", "account/files/out/sub",
+            // A link outside that leads into Files: not written in Files.
             "outside/back",
         ] {
             assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{p}");
         }
         assert_eq!(within.judge("/".as_ref()), Err(Refusal::NotInHome));
         // `..` past a link is the file system's: `out/..` is the folder that holds `outside`,
-        // though by its text it is Home; and what is reached from there may be in Home again.
-        assert_eq!(within.judge(s("account/user/in/..").as_ref()), Ok(()));
-        assert_eq!(within.judge(s("account/user/out/..").as_ref()), Err(Refusal::NotInHome));
-        assert_eq!(within.judge(s("account/user/out/../account/user/Work").as_ref()), Ok(()));
-        // Written in Home and not there, itself or past a link that leads out: it cannot be read.
-        for p in ["account/user/none", "account/user/out/none"] {
+        // though by its text it is Files; and what is reached from there may be in Files again.
+        assert_eq!(within.judge(s("account/files/in/..").as_ref()), Ok(()));
+        assert_eq!(within.judge(s("account/files/out/..").as_ref()), Err(Refusal::NotInHome));
+        assert_eq!(within.judge(s("account/files/out/../account/files/Work").as_ref()), Ok(()));
+        // Written in Files and not there, itself or past a link that leads out: it cannot be read.
+        for p in ["account/files/none", "account/files/out/none"] {
             assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::Unreadable { path: s(p) }), "{p}");
         }
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1462,11 +1489,33 @@ mod tests {
         let dir = account("within-linked");
         let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
         let within = Within::parse("home", Some(&dir.join("linked"))).unwrap();
-        for p in ["linked/user/Work", "account/user/Work", "linked/user", "account/user"] {
+        for p in ["linked/files/Work", "account/files/Work", "linked/files", "account/files"] {
             assert_eq!(within.judge(s(p).as_ref()), Ok(()), "{p}");
         }
-        for p in ["linked", "linked/user2", "linked/user/out", "account/user2", "outside"] {
+        for p in ["linked", "linked/files2", "linked/files/out", "account/files2", "outside"] {
             assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{p}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// `~/trash` is opened as a folder, by its own name: nothing in it, and by no other way.
+    #[cfg(unix)]
+    #[test]
+    fn the_trash_beside_files_is_opened_as_itself_alone() {
+        let dir = account("within-trash");
+        for d in ["account/trash/files/Old", "account/trash/info", "account/config"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink(dir.join("account/trash"), dir.join("account/files/bin")).unwrap();
+        std::os::unix::fs::symlink(dir.join("account/trash"), dir.join("outside/bin")).unwrap();
+        let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
+        for home in ["account", "linked"] {
+            let within = Within::parse("home", Some(&dir.join(home))).unwrap();
+            assert_eq!(within.judge(s(&format!("{home}/trash")).as_ref()), Ok(()), "{home}");
+            assert_eq!(within.judge(s("account/trash").as_ref()), Ok(()), "{home}");
+            for p in ["account/trash/files", "account/trash/files/Old", "account/trash/info", "account/config", "account/files/bin", "outside/bin"] {
+                assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{home}: {p}");
+            }
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1477,7 +1526,7 @@ mod tests {
         let dir = account("within-opens");
         let uri = |p: &str| format!("file://{}", dir.join(p).to_string_lossy());
         let o = opens(&["inode/directory"]).within(Within::parse("home", Some(&dir.join("account"))).unwrap());
-        assert!(o.check_uris(&[uri("account/user"), uri("account/user/Work")]).is_ok());
+        assert!(o.check_uris(&[uri("account/files"), uri("account/files/Work")]).is_ok());
         // Outside, a folder, a file (of a kind the app does not open) and a path that is not there
         // are all only outside, and so is a file past a link that leads out: the kind of none is
         // read.
@@ -1486,14 +1535,14 @@ mod tests {
             read.set(read.get() + 1);
             kind_at(p)
         };
-        for p in ["outside", "outside/note.txt", "outside/none", "account/user/out/note.txt"] {
+        for p in ["outside", "outside/note.txt", "outside/none", "account/files/out/note.txt"] {
             assert_eq!(o.check_uris_with(&[uri(p)], kind_of, |_| {}).unwrap_err(), Refusal::NotInHome, "{p}");
         }
         assert_eq!(read.get(), 0);
-        assert!(o.check_uris_with(&[uri("account/user")], kind_of, |_| {}).is_ok());
+        assert!(o.check_uris_with(&[uri("account/files")], kind_of, |_| {}).is_ok());
         assert_eq!(read.get(), 1);
-        assert_eq!(o.check_uris(&[uri("account/user"), uri("outside")]).unwrap_err(), Refusal::NotInHome);
-        assert!(matches!(o.check_uris(&[uri("account/user/note.txt")]), Err(Refusal::KindNotOpened { .. })));
+        assert_eq!(o.check_uris(&[uri("account/files"), uri("outside")]).unwrap_err(), Refusal::NotInHome);
+        assert!(matches!(o.check_uris(&[uri("account/files/note.txt")]), Err(Refusal::KindNotOpened { .. })));
         // A start's own open is judged by the same rule.
         assert_eq!(o.check_own(&[dir.join("outside").into()]).unwrap_err(), Refusal::NotInHome);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1503,7 +1552,7 @@ mod tests {
     fn refusals_are_named_and_say_what_the_app_opens() {
         // The place's refusal names the rule and no path.
         assert_eq!(Refusal::NotInHome.name(), "com.rougeos.Launch.NotInHome");
-        assert_eq!(Refusal::NotInHome.message(), "this app opens only what is in Home");
+        assert_eq!(Refusal::NotInHome.message(), "this app opens only what is in Files");
         assert_eq!(Refusal::NotInHome.logged(), Refusal::NotInHome.message());
         assert!(!Refusal::Stalled { path: Some("/home/a/secret".into()) }.logged().contains("secret"));
         let r = Refusal::KindNotOpened { path: "/a/x.txt".into(), kind: Some("text/plain".into()), opens: vec!["inode/directory".into(), "image/*".into()] };

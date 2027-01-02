@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T08:20Z
+updated: 2027-01-02T07:43Z
 parent: T086
 ---
 
@@ -93,3 +93,33 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - Among them: memory and disk full together, disk errors, a power cut, every step of switching on and off made to fail once, and files added and removed under load. No data was lost and nothing readable was found in swap on the disk.
   - The point on standing still stays open until the real service passes the same trials.
   - Next: the answer on the share of the disk (T2865), then both outside readings of the service.
+- 2027-01-01T21:27Z The owner answered T2865 (D583): at most twice the memory and a quarter of the disk, a small part kept ready, nothing more below 10 GB free. Next is the account service's part: it keeps that room and takes it back from open folders.
+- 2027-01-01T21:32Z Room for swap files, account service: started on base/swap-room. The kept-ready part, the figure for the swap service and the report lines are written; tests next.
+- 2027-01-01T23:27Z Account service's half of the room for swap files is committed on base/swap-room (not pushed): the kept-ready part, the figure for the swap service and the report lines. Unit tests, a trial on a real btrfs with encrypted folders and the existing space tests pass in the build machine. With swap unencrypted, as on every image today, the plans are the same as before. Leftover files of a later image are not built yet.
+- 2027-01-02T00:18Z Room for swap files: the kept-ready part now gives way to a folder that runs out, and does not go to and fro. Committed on base/swap-room, not pushed. Trials on a real btrfs pass; in the full run two timing tests failed under load and passed three times each alone.
+- 2027-01-02T00:31Z Two outside readings of the account service's part are in. They agree that it has too many moving parts: the plan that shares the disk among people got a new rule, and most points come from that. Before anything is repaired, a simpler form is weighed: one swap file always prepared, its room taken as an update takes its own. So this is not in image 46.
+- 2027-01-02T00:32Z Both outside readings of the account service's half are in. A simpler form, without a new rule in the planner, is written up for the coordinator; no code changed.
+- 2027-01-02T00:33Z The simpler form is chosen: the swap service makes one file of 1 GB at a time, only when the account service says so, and takes unused files away when the person with the least room comes to 10 GB. The plan that shares the disk among people stays as it is today. About a fifth of the code of before. D583 stands as the owner chose it.
+- 2027-01-02T00:50Z The account service's figure for swap files is built on a local branch. In a trial on real btrfs the reserve stays slightly short after one file, so no second file would be allowed; the choice of remedy is with the coordinator.
+- 2027-01-02T01:00Z The simpler form is built, and its first measurement found a fault in the rule itself: after one file the reserve stayed a few MB short, and no second file was allowed.
+  - Repaired in the rule: what is short is taken back from the folders' free room, only while everybody has more than 10 GB left, and never for less than 64 MB.
+  - The trials on a real disk follow after that.
+- 2027-01-02T01:41Z The account service's half of room for swap files passes its new trials on real btrfs; the whole root test set is waiting in the build queue.
+- 2027-01-02T02:36Z The account service's half of room for swap files is ready to be read: its trials and the root tests pass on real btrfs, but for one known timing test that passes alone.
+- 2027-01-02T02:39Z The part that finds room on the disk is built anew in a simpler form, and read by the coordinator. It goes to the two outside readers now.
+  - Swap may borrow one file of 1 GiB from the room that is kept free, and it is taken back from people's folders only while the one with the least still has more than 10 GB.
+  - Tried on a real disk layout with one, two and three people: nothing moves at rest, and the room came back after each file.
+- 2027-01-02T02:47Z Read from outside by two readers. Both found one real fault: with little room to spare, a swap file could be made and removed by turns. The rule is changed so that this cannot happen, and it becomes simpler: the swap service looks at the free room itself just before it makes a file. Nothing of this is in an image yet.
+- 2027-01-02T02:48Z Both outside readings checked against the code. The simpler rule leaves one gap, put to the coordinator before the repairs are built.
+- 2027-01-02T03:36Z Review points repaired: the account service's side of room for swap files is simpler, and no swap file is made and removed by turns near the line. Ready for the coordinator to read the difference.
+- 2027-01-02T03:36Z The part that finds room on the disk is done: repaired after the outside readings and read again by the coordinator.
+  - Next, the three pieces come together: the encryption, the service that makes the files, and the room on the disk. Then the whole is tried in a virtual machine, with memory and disk both full.
+- 2027-01-02T03:37Z Joining the three pieces (encryption, swap service, room on the disk) on one branch, then trying them together.
+- 2027-01-02T04:01Z Swap service now follows the account service's figure and no longer judges room itself; its 25 tests pass on a real file system. Building the trial's virtual machine next.
+- 2027-01-02T04:16Z Whole chain runs in a virtual machine with the real services. An update's request gets the room, also while a file is being made. Now the long trials with pages of 4 and 16 KiB.
+- 2027-01-02T04:31Z Trials: both services ended at each step and at random moments leave no swap file over and no folder lost (pages of 4 KiB). The long trials continue, one virtual machine at a time.
+- 2027-01-02T05:01Z Trials: an update's request, ending both services at each step and power cuts all held (4 KiB); two people with memory full held (16 KiB). The 30 minutes with memory and disk full are running.
+- 2027-01-02T05:36Z The 30-minute run ended early twice because of a fault in my test harness, now repaired; it is running again.
+- 2027-01-02T06:01Z 30 minutes with memory and disk full (4 KiB): no wrong page or file; a small write into a person's folder took up to 7 s once and otherwise about 3 s at most. The same with 16 KiB pages is running.
+- 2027-01-02T06:32Z The same 30 minutes with 16 KiB pages: passed, no wrong data, longest small write about 3 s. The other trials are rerunning on the final image.
+- 2027-01-02T07:43Z All trials of the joined swap files passed, with pages of 4 and of 16 KiB; the marker check was shown able to fail. The change that lets files go one after the other after ten calm minutes is tried by unit tests only. Nothing is switched on, and it is not tried on a real computer.

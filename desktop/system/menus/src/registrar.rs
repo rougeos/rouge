@@ -35,6 +35,7 @@ use zbus::zvariant::{ObjectPath, Value};
 use zbus::{Connection, DBusError, MatchRule, MessageStream, fdo::Error};
 
 use crate::whose::{GroupOf, Who};
+use crate::wire;
 use crate::{ANSWER, BUS, BUS_PATH, Heard, PAUSES, take};
 
 const NAME: &str = "com.canonical.AppMenu.Registrar";
@@ -232,9 +233,10 @@ impl Registrar {
 
 /// The registrar's connection, which has no name yet, and all that comes to it from here on.
 async fn connect() -> zbus::Result<(Connection, MessageStream)> {
-    // (One at a time: a message can be as long as the bus allows, and bring open files with it.)
-    let conn = zbus::connection::Builder::session()?.max_queued(1).build().await?;
-    let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?.build();
+    // (One at a time: a message can be long, and bring open files with it.)
+    let conn = wire::session()?.max_queued(1).build().await?;
+    // (Of the names that go alone.)
+    let rule = MatchRule::builder().msg_type(Type::Signal).sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?.arg(2, "")?.build();
     conn.call_method(Some(BUS), BUS_PATH, Some(BUS), "AddMatch", &(rule.to_string(),)).await?;
     let messages = MessageStream::from(&conn);
     Ok((conn, messages))

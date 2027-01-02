@@ -9,10 +9,12 @@
 // (16 ms) are no change.
 //
 // The volume is the default sound output's (@rouge-kit/system, `sound.output`), and the pill shows
-// it as read back, never as asked: a change shows whoever made it (a key, another app), and a
-// refused one shows nothing new. A change is one of the volume or the mute on the same output; the
-// first value read, a value read again after the helper's restart, and a change of output (the
-// output's overlay comes later) are where the bar starts, not changes.
+// it as read back, never as asked, so a refused change shows nothing new. Only a volume key brings
+// the pill down (T3149): a change made on screen (the slider of Control Center or of the Sound menu,
+// Settings) or by an app shows nothing. What is read back shows for as long as a level stays after
+// the last key. A change is one of the volume or the mute on the same output; the first value read,
+// a value read again after the helper's restart, and a change of output (the output's overlay comes
+// later) are where the bar starts, not changes.
 //
 // The volume keys (the feed's `volumeUp`, `volumeDown`, `mute`; keys = system) set it, as the
 // prototype does and, where it does not say, as the classic overlay did (D63):
@@ -47,13 +49,13 @@
 // to the compositor too, for the locked screen, which passes on what a key made alone.
 //
 // Without a feed (the canvas, a bar the compositor did not start) no key comes and Caps Lock does
-// not change; the volume still shows when changed elsewhere.
+// not change, so nothing shows.
 import { useEffect, useMemo, useRef } from "react";
 import { controller } from "@rouge-kit/react";
 import { log } from "@rouge-kit/react/platform";
 import { useSoundOutput } from "@rouge-kit/shell-db/soundOutput";
 import { brightnessStep, callService, lights, sound, useSystemWrite, type Light } from "@rouge-kit/system";
-import { LIGHT_STEP_BPS, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
+import { LIGHT_STEP_BPS, OVERLAY_STAY_LEVEL_MS, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
 import { sayLevel, watchCapsLock, watchSystemKeys, type SystemKey } from "@rouge-kit/shell-feed";
 import { useCenterRules, type CenterRules } from "./useCenterRules.ts";
 
@@ -112,6 +114,8 @@ export const useBarCenter = controller(function useBarCenter(hasNowPlaying: bool
   );
   const known = useRef<Heard | undefined>(undefined);
   const aim = useRef<Aim | undefined>(undefined);
+  // When a volume key was pressed last.
+  const keyAt = useRef<number | undefined>(undefined);
   // What a key acts on: the output read back and the write, as of the last render.
   const latest = useRef({ present, set: write.set });
   latest.current = { present, set: write.set };
@@ -137,7 +141,7 @@ export const useBarCenter = controller(function useBarCenter(hasNowPlaying: bool
     return () => caps.stop();
   }, []);
 
-  // The volume and the mute as read back: a change on the same output shows.
+  // The volume and the mute as read back: a change on the same output shows, after a key alone.
   useEffect(() => {
     const before = known.current;
     known.current = present;
@@ -148,7 +152,8 @@ export const useBarCenter = controller(function useBarCenter(hasNowPlaying: bool
     if (present === undefined || before === undefined || before.name !== present.name) {
       return;
     }
-    if (before.volume !== present.volume || before.isMuted !== present.isMuted) {
+    const isOfKey = keyAt.current !== undefined && Date.now() - keyAt.current < OVERLAY_STAY_LEVEL_MS;
+    if (isOfKey && (before.volume !== present.volume || before.isMuted !== present.isMuted)) {
       show({ kind: "volume", level: present.volume, isMuted: present.isMuted });
     }
   }, [present]);
@@ -219,6 +224,7 @@ export const useBarCenter = controller(function useBarCenter(hasNowPlaying: bool
           return;
         }
         const now = Date.now();
+        keyAt.current = now;
         const a = aim.current !== undefined && now - aim.current.at < AIM_MS ? aim.current : undefined;
         const volume = a?.volume ?? o.volume;
         const isMuted = a?.isMuted ?? o.isMuted;

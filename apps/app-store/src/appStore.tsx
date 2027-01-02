@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
+import { CommandWindow, Find, useCommandRegistry } from "@rouge-kit/commands";
 import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
@@ -6,10 +7,13 @@ import { plural, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Discover } from "./discover.tsx";
 import { AppTile } from "./appTile.tsx";
+import { SettledButton } from "./settledButton.tsx";
 import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { Product } from "./product.tsx";
 import { categories, selections } from "./categories.ts";
+import { STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
+import { StoreCommands } from "./storeCommands.tsx";
 import { useMarket, type Action, type Listing, type Selection, type LiveMarket } from "./useMarket.ts";
 
 //
@@ -191,6 +195,7 @@ export const AppStore: FC<AppStoreProps> = props => {
   const { query, section, item, publisher, limit, top } = current;
   const { apps, sample, state, recent, jobs, group, change, live } = useMarket(current);
   const body = useRef<HostNode>(null);
+  const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
   const measured = useViewSize(body, { when: "settled" });
   function stateOf(app: Listing) {
     return live ? live.stateOf(app.id, app.source) : state[app.id];
@@ -202,6 +207,7 @@ export const AppStore: FC<AppStoreProps> = props => {
   const scroll = useRef<HostNode>(null);
   const offset = useRef(0);
   const page = JSON.stringify([section, query, item, publisher]);
+  const [pressed, setPressed] = useState<{ id: string; page: string }>();
   useLayoutEffect(() => {
     if (isBrowsing) return;
     // Back can disable its own button. Give the keyboard to the restored page,
@@ -237,7 +243,9 @@ export const AppStore: FC<AppStoreProps> = props => {
   }
   function select(app: Listing) {
     const selection = live?.selectionFor(app);
-    if (live && !selection) return;
+    // While the list is read again there is no offer to open. The press waits for the answer.
+    if (live && !selection) return setPressed({ id: app.id, page });
+    setPressed(undefined);
     visit({ ...current, item: app.id, selection, top: 0 });
   }
   function request(app: Listing, action: Action) {
@@ -253,6 +261,26 @@ export const AppStore: FC<AppStoreProps> = props => {
     }
   }
   const selected = live ? live.selected : apps?.find(app => app.id === item);
+  // A page with no chosen source is one of an app that was installed and is not now. It takes
+  // the source that a press on the app's tile would take.
+  const offering = live?.store.page;
+  const unchosen = offering?.choices?.status === "choose" && !offering.selection.offer ? offering.choices : undefined;
+  useLayoutEffect(() => {
+    const row = unchosen?.available[0];
+    const selection = row && unchosen.choose(row);
+    if (selection && selection.id === item) setTrail(old => [...old.slice(0, -1), { ...old.at(-1)!, selection }]);
+  }, [unchosen, item]);
+  // The apps are listed again when a job ends. The page that is drawn stays meanwhile, and a
+  // failure shows on it at once. Its buttons come from the reading that is current, so it has
+  // none until the next one is there (T3094).
+  const drawn = useRef<{ item: string; app: Listing; store: LiveMarket["store"] }>(undefined);
+  const kept = live && !live.store.failure && live.store.isStale && drawn.current?.item === item
+    ? drawn.current : undefined;
+  useLayoutEffect(() => {
+    if (live && item && selected && !live.store.isStale && live.store.page) {
+      drawn.current = { item, app: selected, store: live.store };
+    }
+  });
   const selectedJob = jobs.find(job => job.id === selected?.id && job.source === selected?.source);
   const [category, view] = section.split("/");
   const subject = categories.findIndex(c => c.id === category);
@@ -324,17 +352,26 @@ export const AppStore: FC<AppStoreProps> = props => {
   const isReading = live && !item && isCatalog && !count && (live.isReading ||
     live.store.refreshState?.status.kind === "following");
   const isUnavailable = !!live?.store.failure;
-  const isEmpty = live ? !apps && !isUnavailable : !apps?.length;
+  const isEmpty = live ? !apps && !isUnavailable && !kept : !apps?.length;
   const isMissing = live && isCatalog && !item && !count && (live.hasMissing || live.actions.catalogs.isStale);
+  const missingHint = live?.missingReason && {
+    offline: t`You’re offline. Connect to a network to get all apps.`,
+    metered: t`This network is metered. Connect to another network to get all apps.`,
+    failed: t`Software couldn’t get every list of apps. Try again in a few minutes.`,
+    fetching: t`More apps are still loading.`,
+  }[live.missingReason];
+  const isFetching = !isUnavailable && isMissing && live?.missingReason === "fetching";
   const isBlank = live && !item && !count && isCatalog && section !== "search";
   const hasNoMatches = !selected && section === "search" && !count;
   const emptyTitle = isUnavailable ? t`Software Unavailable`
     : isReading ? t`Reading the Catalog`
+    : isFetching ? t`Loading the Catalog`
     : isMissing ? t`Catalog Unavailable`
     : !apps ? t`Loading the Catalog` : hasNoMatches ? t`No Matching Apps` : t`No Apps Available`;
   const emptyHint = isUnavailable ? t`Couldn’t read the list of installed apps. Try again.`
     : isReading ? t`Checking your app sources.`
-    : isMissing ? t`Software couldn’t read every source. Try again to check the catalog.`
+    : isFetching && section !== "search" ? t`Getting the list of apps for the first time. This may take a moment.`
+    : isMissing ? missingHint ?? t`Software couldn’t read every source. Try again to check the catalog.`
     : !apps ? t`Getting the list of apps for the first time. This may take a moment.`
     : hasNoMatches && live ? t`Try another app name or ID.`
     : hasNoMatches ? t`Try another name, activity or publisher.`
@@ -344,11 +381,25 @@ export const AppStore: FC<AppStoreProps> = props => {
     : selected === sample.items[0] ? [sample.art.CHART, sample.art.ECLIPSE] : sample.art.SCREENS[selected.category];
   // Opening a confirmation causes a render, so the action itself is
   // renewed. Dismiss the sheet if the original installed copy went away.
+  // What was pressed during a reread opens with the answer's offer. An app that the answer no
+  // longer has opens nothing, and neither does a row of a page that the person has left.
+  const isRereading = !!live && !live.store.failure &&
+    (live.store.isStale || live.actions.catalogs.isStale || live.isReading);
+  useLayoutEffect(() => {
+    if (!pressed) return;
+    const app = pressed.page === page ? matches.find(app => app.id === pressed.id) : undefined;
+    const selection = app && live?.selectionFor(app);
+    if (selection) visit({ ...current, item: pressed.id, selection, top: 0 });
+    if (selection || pressed.page !== page || !isRereading) setPressed(undefined);
+  }, [pressed, page, matches, live, isRereading]);
   useLayoutEffect(() => {
     if (live && confirmation && (confirmation.copy !== live.store.page?.installed || !live.actions.remove)) {
       setConfirmation(undefined);
     }
   }, [live, confirmation]);
+  const canGoBack = trail.length > 1 || isBrowsing;
+  // A dialog over the window takes it: nothing behind it is searched or left.
+  const isCovered = !!confirmation || shot !== undefined;
   const name = confirmation?.app.name;
   const isRemoving = confirmation?.action === "remove";
   const sidebar = (
@@ -368,209 +419,224 @@ export const AppStore: FC<AppStoreProps> = props => {
       topInset={12}
       className="flex-1"
       onSelect={browse}
+      onPressSelected={browse}
     />
   );
   return (
-    <WindowFrame
-      title={t`Software`}
-      isAppWindow={isAppWindow}
-      layout="unified"
-      width={width}
-      height={height}
-      testID={testID}
-      toolbar={
-        <Toolbar label={t`Software`}>
-          {isCompact && !isEmpty && (
-            <IconButton label={isBrowsing ? t`Hide Sidebar` : t`Show Sidebar`} icon={panelLeft}
-              isChecked={isBrowsing} onPress={toggleBrowse} />
-          )}
-          <IconButton label={t`Back`} icon={chevronLeft} isDisabled={trail.length === 1 && !isBrowsing} onPress={back} />
-          <ToolbarTitle title={t`Software`} />
-          <ToolbarSpace />
-          {live && <IconButton label={t`Reload`} icon={refreshCw}
-            isDisabled={live.store.isLoading} onPress={live.store.reload} />}
-          <SearchBox>
-            <SearchField isDisabled={isEmpty} value={query} label={t`Search apps`} variant="light"
-              testID={`${testID}-search`} onChange={search} />
-          </SearchBox>
-        </Toolbar>
-      }
-    >
-      <Body ref={body}>
-        {!isCompact && !isEmpty && <Rail>{sidebar}</Rail>}
-        <WindowContent isAlone={isCompact || isEmpty}>
-          {isCompact && isBrowsing ? sidebar : isEmpty || hasNoMatches || isBlank || isReading || isMissing || isUnavailable ? (
-            <Empty ref={scroll} focusable role="status" aria-label={emptyTitle} aria-description={emptyHint}>
-              {(isReading || (!apps && !isUnavailable)) ? <Spinner label={emptyTitle} size={32} /> : <Icon icon={hasNoMatches ? searchX : packageOpen} size={40} className="text-secondary" />}
-              <Status>{emptyTitle}</Status>
-              <Hint>{emptyHint}</Hint>
-              {(isUnavailable || isMissing) && live && !isReading &&
-                <Button onPress={live.store.reload}><Tr>Try Again</Tr></Button>}
-              {hasNoMatches && <Button onPress={() => search("")}><Tr>Clear Search</Tr></Button>}
-            </Empty>
-          ) : (
-            <Scroll key={page} ref={scroll} focusable role="main" aria-label={selected?.name ?? title} onScroll={position => { offset.current = position.y; }}>
-              <Page $compact={isCompact ? "yes" : "no"}>
-                {selected ? (
-                  <Product
-                    app={selected}
-                    live={live}
-                    state={stateOf(selected)}
-                    isCompact={isCompact}
-                    isSample={!!sample}
-                    stage={selectedJob?.stage}
-                    isGroupUpdate={!!selectedJob?.group}
-                    screenshots={pictures}
-                    onChooseSource={selection => {
-                      if (selection.id === item) setTrail([...trail.slice(0, -1), { ...current, selection }]);
-                    }}
-                    onPublisher={publisher => visit({ ...first, section: "publisher", publisher })}
-                    onEnlarge={setShot}
-                    onChange={action => request(selected, action)}
-                  />
-                ) : section === "discover" && sample ? (
-                  <>
-                    {!isCompact && <Heading role="heading"><Tr>Discover</Tr></Heading>}
-                    <Discover art={sample.art} featured={sample.items[0]} picks={sample.picks} chart={sample.chart}
-                      isCompact={isCompact} onSelect={select} onBrowse={browse} />
-                  </>
-                ) : (
-                  <>
-                    <Header>
-                      <Title>
-                        <Heading role="heading">{title}</Heading>
-                        {!showsChart && <Subhead>{intro}</Subhead>}
-                      </Title>
-                      {section === "updates" && group?.updateNow && (
-                        <Button variant="primary" onPress={group.updateNow}><Tr>Update All</Tr></Button>
+    <CommandWindow registry={registry}>
+      <WindowFrame
+        title={t`Software`}
+        isAppWindow={isAppWindow}
+        layout="unified"
+        width={width}
+        height={height}
+        testID={testID}
+        toolbar={
+          <Toolbar label={t`Software`}>
+            {isCompact && !isEmpty && (
+              <IconButton label={isBrowsing ? t`Hide Sidebar` : t`Show Sidebar`} icon={panelLeft}
+                isChecked={isBrowsing} onPress={toggleBrowse} />
+            )}
+            <IconButton label={t`Back`} icon={chevronLeft} isDisabled={!canGoBack} onPress={back} />
+            <ToolbarTitle title={t`Software`} />
+            <ToolbarSpace />
+            {live && <IconButton label={t`Reload`} icon={refreshCw}
+              isDisabled={live.store.isLoading} onPress={live.store.reload} />}
+            <SearchBox>
+              <SearchField findCommand={isCovered ? undefined : Find} isDisabled={isEmpty} value={query}
+                label={t`Search apps`} variant="light" testID={`${testID}-search`} onChange={search} />
+            </SearchBox>
+          </Toolbar>
+        }
+      >
+        <Body ref={body}>
+          {!isCompact && !isEmpty && <Rail>{sidebar}</Rail>}
+          <WindowContent isAlone={isCompact || isEmpty}>
+            {isCompact && isBrowsing ? sidebar : isEmpty || hasNoMatches || isBlank || isReading || isMissing || isUnavailable ? (
+              <Empty ref={scroll} focusable role="status" aria-label={emptyTitle} aria-description={emptyHint}>
+                {(isReading || isFetching || (!apps && !isUnavailable)) ? <Spinner label={emptyTitle} size={32} /> : <Icon icon={hasNoMatches ? searchX : packageOpen} size={40} className="text-secondary" />}
+                <Status>{emptyTitle}</Status>
+                <Hint>{emptyHint}</Hint>
+                {(isUnavailable || isMissing) && live && !isReading && !isFetching &&
+                  <Button onPress={live.store.reload}><Tr>Try Again</Tr></Button>}
+                {hasNoMatches && <Button onPress={() => search("")}><Tr>Clear Search</Tr></Button>}
+              </Empty>
+            ) : (
+              <Scroll key={page} ref={scroll} focusable role="main" aria-label={selected?.name ?? title} onScroll={position => { offset.current = position.y; }}>
+                <Page $compact={isCompact ? "yes" : "no"}>
+                  {selected ? (
+                    <Product
+                      app={kept?.app ?? selected}
+                      live={live && kept ? { ...live, store: kept.store } : live}
+                      state={stateOf(selected)}
+                      isCompact={isCompact}
+                      isSample={!!sample}
+                      stage={selectedJob?.stage}
+                      isGroupUpdate={!!selectedJob?.group}
+                      screenshots={pictures}
+                      onChooseSource={selection => {
+                        if (selection.id === item) setTrail([...trail.slice(0, -1), { ...current, selection }]);
+                      }}
+                      onPublisher={publisher => visit({ ...first, section: "publisher", publisher })}
+                      onEnlarge={setShot}
+                      onChange={action => request(selected, action)}
+                    />
+                  ) : section === "discover" && sample ? (
+                    <>
+                      {!isCompact && <Heading role="heading"><Tr>Discover</Tr></Heading>}
+                      <Discover art={sample.art} featured={sample.items[0]} picks={sample.picks} chart={sample.chart}
+                        isCompact={isCompact} onSelect={select} onBrowse={browse} />
+                    </>
+                  ) : (
+                    <>
+                      <Header>
+                        <Title>
+                          <Heading role="heading">{title}</Heading>
+                          {!showsChart && <Subhead>{intro}</Subhead>}
+                        </Title>
+                        {section === "updates" && group?.updateNow && (
+                          <Button variant="primary" onPress={group.updateNow}><Tr>Update All</Tr></Button>
+                        )}
+                        {section === "updates" && group?.cancel && (
+                          <SettledButton isInPlaceOfAnother onPress={group.cancel}><Tr>Cancel</Tr></SettledButton>
+                        )}
+                        {live && !group && available && live.updates.updateAll && (
+                          <SettledButton variant="primary" isInPlaceOfAnother={!!live.updates.request?.cancelReply}
+                            onPress={live.updates.updateAll}><Tr>Update All</Tr></SettledButton>
+                        )}
+                        {!live && !group && available && !isUpdating && (
+                          <Button variant="primary" onPress={() => request(available, "start")}><Tr>Update All</Tr></Button>
+                        )}
+                      </Header>
+                      {live && section === "updates" && (
+                        <JobNotice controller={live.updates} isStillOpen={false}
+                          isUpToDate={live.canCheckUpdates && !available && !live.hasActiveUpdate && !group} />
                       )}
-                      {section === "updates" && group?.cancel && (
-                        <Button onPress={group.cancel}><Tr>Cancel</Tr></Button>
+                      {live && isCatalog && live.hasMissing && <Subhead role="status">{missingHint ?? t`Some app sources are unavailable.`}</Subhead>}
+                      {live && section === "library" && live.store.inventory?.imageApps !== "known" &&
+                        <Subhead role="status"><Tr>Some system apps may be missing.</Tr></Subhead>}
+                      {showsChart && (
+                        <>
+                          <Selection label={selection.title} description={selection.summary}
+                            onPress={() => browse(`${category}/selection`)}>
+                            <Title>
+                              <CollectionName>{selection.title}</CollectionName>
+                              <Subhead>{selection.summary}</Subhead>
+                            </Title>
+                            {shelf.picks.slice(0, 3).map(app => (
+                              <AppIcon key={app.id} icon={app.icon} size={56} />
+                            ))}
+                            <Icon icon={chevronRight} size={18} className="text-secondary" />
+                          </Selection>
+                          <Header>
+                            <ShelfTitle role="heading"><Tr>Top Apps</Tr></ShelfTitle>
+                            <Subhead><Tr>Most downloaded this week</Tr></Subhead>
+                          </Header>
+                        </>
                       )}
-                      {live && !group && available && live.updates.updateAll && (
-                        <Button variant="primary" onPress={live.updates.updateAll}><Tr>Update All</Tr></Button>
-                      )}
-                      {!live && !group && available && !isUpdating && (
-                        <Button variant="primary" onPress={() => request(available, "start")}><Tr>Update All</Tr></Button>
-                      )}
-                    </Header>
-                    {live && section === "updates" && <JobNotice controller={live.updates} />}
-                    {live && isCatalog && live.hasMissing && <Subhead role="status"><Tr>Some app sources are unavailable.</Tr></Subhead>}
-                    {live && section === "library" && live.store.inventory?.imageApps !== "known" &&
-                      <Subhead role="status"><Tr>Some system apps may be missing.</Tr></Subhead>}
-                    {showsChart && (
-                      <>
-                        <Selection label={selection.title} description={selection.summary}
-                          onPress={() => browse(`${category}/selection`)}>
-                          <Title>
-                            <CollectionName>{selection.title}</CollectionName>
-                            <Subhead>{selection.summary}</Subhead>
-                          </Title>
-                          {shelf.picks.slice(0, 3).map(app => (
-                            <AppIcon key={app.id} icon={app.icon} size={56} />
-                          ))}
-                          <Icon icon={chevronRight} size={18} className="text-secondary" />
-                        </Selection>
-                        <Header>
-                          <ShelfTitle role="heading"><Tr>Top Apps</Tr></ShelfTitle>
-                          <Subhead><Tr>Most downloaded this week</Tr></Subhead>
-                        </Header>
-                      </>
-                    )}
-                    {count > 0 && <Grid>
-                      {matches.slice(0, limit).map((firstApp, i) => i % columns === 0 && (
-                        <Pair key={firstApp.row?.indexKey ?? firstApp.id}>
-                          {matches.slice(i, i + columns).map((app, j) => {
-                            const job = jobs.find(job => job.id === app.id && job.source === app.source);
-                            const currentState = stateOf(app);
-                            const stage = job?.stage;
-                            const status = app.isSystem ? t`System App`
-                              : stage === "removing" ? t`Removing…`
-                              : stage === "installing" ? t`Installing…`
-                              : stage === "downloading" ? t`Downloading…`
-                              : stage === "preparing" ? t`Preparing…`
-                              : stage === "waiting" ? t`Waiting…`
-                              : currentState === "new" ? t`Update available`
-                              : currentState === "ready" ? t`Ready on next launch`
-                              : currentState === "installed" ? t`Installed` : undefined;
-                            return (
-                              <AppTile
-                                key={app.row?.indexKey ?? app.id}
-                                app={app}
-                                rank={section === "chart" || showsChart ? i + j + 1 : undefined}
-                                isBusy={!!job}
-                                percent={stage === "downloading" ? job?.downloadPercent : undefined}
-                                status={status}
-                                showsPublisher={!publisher && !showsChart}
-                                onPress={() => select(app)}
-                              />
-                            );
-                          })}
-                          {columns === 2 && i + 1 === count && <Spacer />}
-                        </Pair>
-                      ))}
-                    </Grid>}
-                    {section === "updates" && recent.length > 0 && (
-                      <>
-                        <ShelfTitle role="heading"><Tr>Recently Updated</Tr></ShelfTitle>
-                        <Grid>
-                          {recent.map(({ app, daysAgo }) => {
-                            const updated = daysAgo === undefined ? t`Updated recently` : t`${plural(daysAgo, { _0: "Updated today", _1: "Updated yesterday", other: "Updated # days ago" })}`;
-                            return (
-                              <Pair key={app.id}>
+                      {count > 0 && <Grid>
+                        {matches.slice(0, limit).map((firstApp, i) => i % columns === 0 && (
+                          <Pair key={firstApp.id}>
+                            {matches.slice(i, i + columns).map((app, j) => {
+                              const job = jobs.find(job => job.id === app.id && job.source === app.source);
+                              const currentState = stateOf(app);
+                              const stage = job?.stage;
+                              const status = app.isSystem ? t`System App`
+                                : stage === "removing" ? t`Removing…`
+                                : stage === "installing" ? t`Installing…`
+                                : stage === "downloading" ? t`Downloading…`
+                                : stage === "preparing" ? t`Preparing…`
+                                : stage === "waiting" ? t`Waiting…`
+                                : currentState === "new" ? t`Update available`
+                                : currentState === "ready" ? t`Ready on next launch`
+                                : currentState === "installed" ? t`Installed` : undefined;
+                              return (
                                 <AppTile
+                                  key={app.id}
                                   app={app}
-                                  status={stateOf(app) === "ready" ? t`${updated} · Ready on next launch` : updated}
-                                  showsPublisher
+                                  rank={section === "chart" || showsChart ? i + j + 1 : undefined}
+                                  isBusy={!!job}
+                                  percent={stage === "downloading" ? job?.downloadPercent : undefined}
+                                  status={status}
+                                  showsPublisher={!publisher && !showsChart}
                                   onPress={() => select(app)}
                                 />
-                              </Pair>
-                            );
-                          })}
-                        </Grid>
-                      </>
-                    )}
-                    {limit < count && (
-                      <Footer>
-                        <Subhead>{t`${limit} of ${count}`}</Subhead>
-                        <Button onPress={() => setTrail([...trail.slice(0, -1), { ...current, limit: limit + 24 }])}>
-                          <Tr>Show More</Tr>
-                        </Button>
-                      </Footer>
-                    )}
-                  </>
-                )}
-              </Page>
-            </Scroll>
-          )}
-        </WindowContent>
-      </Body>
-      {selected && shot !== undefined && pictures[shot] && (
-        <ScreenshotDialog
-          name={selected.name}
-          images={pictures}
-          index={shot}
-          width={width}
-          height={height}
-          onSelect={setShot}
-          onClose={() => setShot(undefined)}
+                              );
+                            })}
+                            {columns === 2 && i + 1 === count && <Spacer />}
+                          </Pair>
+                        ))}
+                      </Grid>}
+                      {section === "updates" && recent.length > 0 && (
+                        <>
+                          <ShelfTitle role="heading"><Tr>Recently Updated</Tr></ShelfTitle>
+                          <Grid>
+                            {recent.map(({ app, daysAgo }) => {
+                              const updated = daysAgo === undefined ? t`Updated recently` : t`${plural(daysAgo, { _0: "Updated today", _1: "Updated yesterday", other: "Updated # days ago" })}`;
+                              return (
+                                <Pair key={app.id}>
+                                  <AppTile
+                                    app={app}
+                                    status={stateOf(app) === "ready" ? t`${updated} · Ready on next launch` : updated}
+                                    showsPublisher
+                                    onPress={() => select(app)}
+                                  />
+                                </Pair>
+                              );
+                            })}
+                          </Grid>
+                        </>
+                      )}
+                      {limit < count && (
+                        <Footer>
+                          <Subhead>{t`${limit} of ${count}`}</Subhead>
+                          <Button onPress={() => setTrail([...trail.slice(0, -1), { ...current, limit: limit + 24 }])}>
+                            <Tr>Show More</Tr>
+                          </Button>
+                        </Footer>
+                      )}
+                    </>
+                  )}
+                </Page>
+              </Scroll>
+            )}
+          </WindowContent>
+        </Body>
+        {selected && shot !== undefined && pictures[shot] && (
+          <ScreenshotDialog
+            name={selected.name}
+            images={pictures}
+            index={shot}
+            width={width}
+            height={height}
+            onSelect={setShot}
+            onClose={() => setShot(undefined)}
+          />
+        )}
+        {confirmation && (!live || (confirmation.copy && confirmation.copy === live.store.page?.installed && live.actions.remove)) && (
+          <Dialog
+            title={isRemoving ? t`Remove App?` : t`Close App to Update?`}
+            description={isRemoving
+              ? t`“${name}” will be removed. Its data and settings will stay on this device.`
+              : t`“${name}” needs to close to install the update. Save your work before continuing.`}
+            confirmLabel={isRemoving ? t`Remove` : t`Close and Update`}
+            loss={isRemoving ? "chosen" : "warned"}
+            onConfirm={() => {
+              change(confirmation.app.id, confirmation.action);
+              setConfirmation(undefined);
+            }}
+            onCancel={() => setConfirmation(undefined)}
+          />
+        )}
+        <StoreCommands
+          canGoBack={canGoBack && !isCovered}
+          // A wide window always shows the sidebar: there is nothing to hide or show.
+          canToggleSidebar={isCompact && !isEmpty && !isCovered}
+          isSidebarShown={isCompact ? isBrowsing && !isEmpty : !isEmpty}
+          onBack={back}
+          onToggleSidebar={toggleBrowse}
         />
-      )}
-      {confirmation && (!live || (confirmation.copy && confirmation.copy === live.store.page?.installed && live.actions.remove)) && (
-        <Dialog
-          title={isRemoving ? t`Remove App?` : t`Close App to Update?`}
-          description={isRemoving
-            ? t`“${name}” will be removed. Its data and settings will stay on this device.`
-            : t`“${name}” needs to close to install the update. Save your work before continuing.`}
-          confirmLabel={isRemoving ? t`Remove` : t`Close and Update`}
-          isDestructive
-          onConfirm={() => {
-            change(confirmation.app.id, confirmation.action);
-            setConfirmation(undefined);
-          }}
-          onCancel={() => setConfirmation(undefined)}
-        />
-      )}
-    </WindowFrame>
+      </WindowFrame>
+    </CommandWindow>
   );
 };

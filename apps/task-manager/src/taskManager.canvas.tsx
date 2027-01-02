@@ -35,7 +35,7 @@ const APPS = [
   group("journal", "Journal", "Notes", launch("j1", 7, 54, 0, 56)),
 ];
 
-const RUNNING: readonly Fake[] = [
+export const RUNNING: readonly Fake[] = [
   ...approvedIconFakes(),
   fake(useTaskManager, function useSample(): TaskManagerData {
     const [groups, setGroups] = useState(APPS);

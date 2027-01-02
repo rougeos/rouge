@@ -62,7 +62,7 @@ const useOpened = (menu: string): BarKeysController => {
   return { keys: { stop: menu, request: { stop: menu, number }, menuKeys, room: SCREEN, onOpenChange: noop }, menu, highlight: undefined };
 };
 
-const ADA = { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false };
+const ADA = { user: "ada", name: "Ada Brennan", color: "#3b82c4", isNameShared: false, isSignedIn: true, isSigningOut: false, hasUnsaved: false, isFromEarlierVersion: false };
 
 const fakes = [
   fake(usePerson, () => ({ person: ADA, hasOtherAccount: true })),

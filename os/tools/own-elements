@@ -184,7 +184,7 @@ if [ "${1:-}" = check ]; then
   # delivery/repo.bst are in it (framework.bst's own, poppler.bst, too).
   neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
     -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$'
-    -e '^delivery/app-store\.bst$' -e '^delivery/cosmos\.bst$'
+    -e '^delivery/app-store\.bst$' -e '^delivery/notes\.bst$' -e '^delivery/terminal\.bst$' -e '^delivery/preview\.bst$' -e '^delivery/cosmos\.bst$'
     -e '^delivery/files-trial\.bst$' -e '^delivery/poppler\.bst$'
     # The web engine (T1662): built from sources it downloads, and too large
     # to keep. Not our build of Chromium, so it is not compared either; what
@@ -307,6 +307,8 @@ END
     rouge/noto-semibold.bst
     rouge/locales-left-out.bst
     rouge/desktop-fonts.bst
+    # The list of towns, with Settings (task T2948).
+    rouge/cities.bst
     rouge/emoji-font.bst
     rouge/not-opened.bst
     rouge/esp-pieces.bst
@@ -334,11 +336,16 @@ END
     # the cache.
     test/btvirt.bst
 
+    # The Mac's VA-API driver, in the dev image for Macs alone (T2078).
+    variants/apple/video-driver.bst
+
     # The service skeleton with its tests, and two test elements of the TEST
     # image's stack: missing from this list until the review of 2026-12-21
     # (T411), so built again in every run (`check` below now says so).
     services/example/example.bst
     services/audio-dsp/audio-dsp.bst
+    services/dictation/dictation.bst
+    rouge/dictation-rights.bst
     test/flatpak-ceiling.bst
     test/machine-secret-none.bst
 
@@ -489,6 +496,7 @@ END
     apps/system-apps.bst
     apps/settings.bst
     apps/task-manager.bst
+    apps/onboarding.bst
 
     # The framework's Flatpak extension and a TEST app in one repository (task
     # T245), in no image. Only the repository: the elements it is made of

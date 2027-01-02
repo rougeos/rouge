@@ -7,8 +7,8 @@ import type { InputBegan } from "@rouge-kit/react/platform";
 import { sayOfQuestion, watchLocked, watchQuestionFeed } from "@rouge-kit/shell-feed";
 import { apps, useSystemValue } from "@rouge-kit/system";
 import { webLinkQuestions } from "@rouge-kit/system/web-link-questions";
-import type { OpenWithLink } from "./openWith.ts";
-import { asker } from "./plainText.ts";
+import type { OpenWithLink } from "@rouge-kit/open-with/asked";
+import { asker } from "@rouge-kit/open-with/plain-text";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { questionStands, watchQuestion } from "./useQuestion.ts";
 import { webLinkFlow, type WebLinkFlow } from "./webLinkFlow.ts";
@@ -19,7 +19,7 @@ import { webLinkFlow, type WebLinkFlow } from "./webLinkFlow.ts";
 
 export interface WebLinkDialog {
   readonly number: string;
-  /** What the dialog shows (openWithDialog.tsx). */
+  /** What the dialog shows (@rouge-kit/open-with). */
   readonly asked: OpenWithLink;
   readonly isAsked: boolean;
   readonly isSaid: boolean;
@@ -58,7 +58,6 @@ function theFlow(): WebLinkFlow {
       return () => clearTimeout(timer);
     },
     now: Date.now,
-    firstPress: 0x40000000 + Math.floor(Math.random() * 0x40000000),
     log,
   }));
 }

@@ -7,6 +7,7 @@
 // default button). A proposal for the owner to judge in the canvas.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
+import { useIsMotionReduced } from "@rouge-kit/react";
 import { useOnMaterial } from "./material-context.ts";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useMetrics, useControlSize, segmentStyle, type ControlSize } from "./scale.ts";
@@ -15,7 +16,7 @@ import { useControlled } from "./useControlled.ts";
 import { SegmentedPill } from "./segmentedPill.tsx";
 import { SegmentContent, type SegmentInk } from "./segmentContent.tsx";
 import { CrossFade } from "./crossFade.tsx";
-import { sourceOf, type Text } from "@rouge-kit/intl";
+import { sourceOf, useLocale, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -43,7 +44,8 @@ export interface SegmentedControlProps<V extends string> {
   /** Segments share the control's width equally; the control fills its container's width. */
   readonly hasEqualSegments?: boolean;
   /** Other options given to the control cross-fade in place (CrossFade), and the track takes
-   *  their width on a spring. Not with `hasEqualSegments`. */
+   *  their width on a spring; with Reduce Motion, words and width change at once. Not with
+   *  `hasEqualSegments`. */
   readonly isCrossFading?: boolean;
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
@@ -155,10 +157,14 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   const m = useMetrics(size);
   const isOnMaterial = useOnMaterial();
   const index = options.findIndex((o) => o.value === selected);
-  // Other options or another size draw the pill and the letters anew, at rest: nothing travels.
-  const shape = [size, !!hasEqualSegments, ...options.map((o) => `${o.value}:${sourceOf(o.label)}:${!!o.isIconOnly}`)].join(" ");
+  const { language } = useLocale();
+  // Other options, another size or another language draw the pill and the letters anew, at rest: nothing travels.
+  const shape = [language, size, !!hasEqualSegments, ...options.map((o) => `${o.value}:${sourceOf(o.label)}:${!!o.isIconOnly}`)].join(" ");
 
-  const doesCrossFade = !!isCrossFading && !hasEqualSegments;
+  // With Reduce Motion the track takes its new width at once, so the words do too: old ones left to
+  // fade would be cut by the new width.
+  const isMotionReduced = useIsMotionReduced();
+  const doesCrossFade = !!isCrossFading && !hasEqualSegments && !isMotionReduced;
   const segments = (
     <>
       {index >= 0 ? <SegmentedPill key={shape} options={options} index={index} hasEqualSegments={hasEqualSegments} size={size} testID={testID} /> : undefined}

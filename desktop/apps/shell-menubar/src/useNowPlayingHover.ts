@@ -9,9 +9,12 @@
 // keeps it out wherever the pointer goes. The panel blocked (a system change's pill holds the space
 // under the bar): the pointer is still followed, but nothing grows or fades.
 //
+// A press that opened the player's app sends it back at once (T2913), wherever the pointer rests; it
+// comes again once the pointer has left and come back, or at a press on the item.
+//
 // The component's own state (what the pointer does to it), not the app's: no controller.
-import { useEffect, useRef, useState } from "react";
-import { NOW_PLAYING_GROW, NOW_PLAYING_LEAVE_MS, NOW_PLAYING_START_MS } from "./nowPlaying.ts";
+import { useContext, useEffect, useRef, useState } from "react";
+import { NOW_PLAYING_GROW, NOW_PLAYING_LEAVE_MS, NOW_PLAYING_START_MS, NowPlayingOpeningsContext } from "./nowPlaying.ts";
 
 //
 // Hook.
@@ -26,6 +29,20 @@ export const useNowPlayingHover = (isBlocked: boolean, isHeld: boolean) => {
   const [isGrown, setGrown] = useState(false);
   const [isMoving, setMoving] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [isSentBack, setSentBack] = useState(false);
+  const { count: openings } = useContext(NowPlayingOpeningsContext);
+  const heard = useRef(openings);
+  useEffect(() => {
+    if (heard.current === openings) {
+      return;
+    }
+    heard.current = openings;
+    setSentBack(true);
+    setHovered(false);
+    // Their places go with the panel, and may not say that the pointer has left them.
+    setOverGap(false);
+    setOverPanel(false);
+  }, [openings]);
   // Out of the bar, into the panel: wanted, and not blocked.
   const isOut = isHovered && !isBlocked;
 
@@ -66,13 +83,20 @@ export const useNowPlayingHover = (isBlocked: boolean, isHeld: boolean) => {
   const isOver = isOverItem || isOverGap || isOverPanel || isHeld;
   useEffect(() => {
     clearTimeout(timer.current);
+    if (isSentBack) {
+      // What passes under the pointer on the way back is not the pointer coming again.
+      if (!isOver) {
+        timer.current = setTimeout(() => setSentBack(false), NOW_PLAYING_GROW.duration * 1.5);
+      }
+      return () => clearTimeout(timer.current);
+    }
     if (isOver) {
       setHovered(true);
       return undefined;
     }
     timer.current = setTimeout(() => setHovered(false), NOW_PLAYING_LEAVE_MS);
     return () => clearTimeout(timer.current);
-  }, [isOver]);
+  }, [isOver, isSentBack]);
 
   return {
     isHovered,
@@ -83,6 +107,16 @@ export const useNowPlayingHover = (isBlocked: boolean, isHeld: boolean) => {
     onItemHover: setOverItem,
     onGapHover: setOverGap,
     onPanelHover: setOverPanel,
-    onPress: () => setHovered(true),
+    // What played has gone: the pointer's places and what a press asked for go with it.
+    onGone: () => {
+      setOverItem(false);
+      setOverGap(false);
+      setOverPanel(false);
+      setHovered(false);
+    },
+    onPress: () => {
+      setSentBack(false);
+      setHovered(true);
+    },
   };
 };

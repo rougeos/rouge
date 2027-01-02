@@ -288,10 +288,10 @@ class Asking:
 
 
 def real_desktop(p, a, agent, uid, asks, journal, need):
-    """The image's own desktop, with no stand-in. First as the image ships, where no desktop is asked anything;
-    then with ROUGE_BETWEEN_PEOPLE=on, where it draws an app's question (T2641) and an administrator's (T2380).
-    An image whose compositor has no such prompt fails here. The words are read as a screen reader finds them,
-    in the program that draws the locked screen."""
+    """The image's own desktop, with no stand-in. First with the switch off, as the product image has it, where no
+    desktop is asked anything; then with ROUGE_BETWEEN_PEOPLE=on, where it draws an app's question (T2641) and an
+    administrator's (T2380). An image whose compositor has no such prompt fails here. The words are read as a screen
+    reader finds them, in the program that draws the locked screen."""
     g, sh, out, check, wait, front, where = p.g, p.sh, p.out, p.check, p.wait, p.front, p.where
     keys = load("system_menu", "system-menu-guest.py")
     leave = (f"[Service]\nType=oneshot\nRestart=no\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/reauth-guest.py admin-asks {uid}\n")
@@ -303,18 +303,18 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
         sh(f"rouge-accounts signout {p.A}")
         if not switched_on:
             # (The first of the two.) The compositor as the image's own unit starts it, locked but for the sign-in's
-            # permission: the TEST image starts it open, and one started open is asked no question.
+            # permission: a test's machine starts it open, and one started open is asked no question.
             with open("/usr/lib/systemd/system/rouge-session@.service") as f:
                 real = next(x.strip() for x in f if x.startswith("ExecStart="))
             g.drop_in("rouge-session@.service", "g49", f"[Service]\nExecStart=\n{real} --control\n")
-            g.undo("rouge-accounts.service", "g49")
-        else:
-            g.drop_in("rouge-accounts.service", "g49", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
+        # Both words are said here: the development and TEST images have it on, the product image off.
+        word = "on" if switched_on else "off"
+        g.drop_in("rouge-accounts.service", "g49", f"[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE={word}\n")
         sh("systemctl restart rouge-accounts")
         wait(lambda: sh("rouge-accounts list")[0] == 0, 30)
         sh("systemctl restart rouge-greeter")
         sh(f"systemctl reset-failed rouge-session@{p.A}.service")
-        need(f"reauth: signed in with the image's own desktop (the switch {'on' if switched_on else 'as shipped'})",
+        need(f"reauth: signed in with the image's own desktop (the switch {'on' if switched_on else 'off'})",
              p.sign_in(p.A) and wait(lambda: g.active(agent), 20) and wait(lambda: p.session(p.A).get("Active") == "yes", 10), where())
         time.sleep(10)
 
@@ -337,12 +337,12 @@ def real_desktop(p, a, agent, uid, asks, journal, need):
         return next((x.removeprefix("admin-asks: ") for x in lines if x.startswith("admin-asks: ")), "")
 
     signed_in(False)
-    since = app_asks_and_is_refused("as the image ships")
-    check("reauth: as the image ships: nothing of it reaches the desktop",
+    since = app_asks_and_is_refused("with the switch off")
+    check("reauth: with the switch off: nothing of it reaches the desktop",
           "the account service: ask" not in said("-t rouge-compositor", since), said("-t rouge-compositor", since)[-600:])
     admin_asks_now()
     wait(lambda: reply(since), 30)
-    p.fact("reauth: as the image ships: an administrator's question right after is answered", reply(since))
+    p.fact("reauth: with the switch off: an administrator's question right after is answered", reply(since))
     g.undo("rouge-leave.service", "g49")
 
     put_away = keys.prepare()  # (A screen reader reads, said before the programs start.)

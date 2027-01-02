@@ -217,7 +217,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
 | [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
 | [D554](D554-window-state-reserve.md) | Reserve space for app window state | decided | 2026-12-27 |
-| [D555](D555-cosmos-window.md) | Choose tab placement and the address control independently in Cosmos | decided | 2026-12-27 |
+| [D555](D555-cosmos-window.md) | Choose tab placement and the address control independently in Cosmos | superseded | 2026-12-27 |
 | [D556](D556-files-new-window-folder.md) | Open a new Files window in the current folder | decided | 2026-12-27 |
 | [D557](D557-software-streaming-reader.md) | Read Software catalogs with our own streaming parser | decided | 2026-12-27 |
 | [D558](D558-files-thumbnail-budget.md) | Share up to 100 MB of Files thumbnails per account | decided | 2026-12-27 |
@@ -235,6 +235,16 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D573](D573-an-administrator-may-add-a-certificate.md) | An administrator may add a company's or school's certificate to a computer, with their password each time | decided | 2026-12-31 |
 | [D574](D574-a-neutral-name-for-the-permission-section.md) | The section in which a package says that its app records has a name that is not ours | decided | 2026-12-31 |
 | [D575](D575-command-escape-or-a-swipe-up-returns-to-the-desktop.md) | Command-Escape, or a swipe up on the touchpad, always returns to the desktop | decided | 2026-12-31 |
+| [D576](D576-first-setup-privacy.md) | Start all three privacy switches on during first setup | decided | 2026-12-31 |
+| [D577](D577-home-holds-files-apps-config-and-trash.md) | A person's Home holds four folders, files, apps, config and trash, and cannot be changed itself | decided | 2026-12-31 |
+| [D578](D578-settings-of-our-apps-inside-settings.md) | The settings of our own apps stand inside Settings, under Apps and the app's name | decided | 2027-01-01 |
+| [D579](D579-shared-parts-come-from-flatport-first.md) | The parts that apps share come from Flatport first, and from Flathub when Flatport has not got them | decided | 2027-01-01 |
+| [D580](D580-one-small-machine-for-x86-programs-on-apple-silicon.md) | Programs for Intel and AMD processors run on Apple Silicon Macs in one small hidden machine of the system's | decided | 2027-01-01 |
+| [D581](D581-two-layouts-for-cosmos.md) | Cosmos has two layouts, tabs on top with an address bar or tabs on the left with a palette | decided | 2027-01-01 |
+| [D582](D582-pinned-tabs-and-bookmarks-in-cosmos.md) | In Cosmos a pinned tab is one lasting item, and a bookmark is too when the tabs are on the left | decided | 2027-01-01 |
+| [D583](D583-how-much-disk-swap-may-take.md) | How much of the disk swap may take | decided | 2027-01-01 |
+| [D584](D584-dev-environments-do-not-reach-the-computers-programs.md) | A dev environment does not reach the programs of the computer, nor another environment | decided | 2027-01-02 |
+| [D585](D585-apps-that-need-to-run-commands-on-the-computer.md) | An app that is useless without running commands on the computer needs Developer Mode, and opens only when it is linked | decided | 2027-01-02 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps
@@ -281,7 +291,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D412](D412-vpn-apps-in-the-sandbox.md) | VPN apps such as Tailscale run as sandboxed apps, through an interface of the system | decided | 2026-12-23 |
 | [D413](D413-nothing-runs-outside-the-sandbox-but-our-own.md) | No program runs outside the sandbox except the system's own | decided | 2026-12-23 |
 | [D414](D414-a-second-name-for-an-app.md) | An app may use names that begin with its own id, and any other only from a list in the OS | decided | 2026-12-27 |
-| [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | decided | 2026-12-24 |
+| [D415](D415-the-trash-beside-the-files.md) | The Trash stands beside a person's files, not inside them | superseded | 2026-12-24 |
 | [D416](D416-a-version-that-does-not-start-is-left.md) | A new version that does not start is left by the computer itself | decided | 2026-12-26 |
 | [D417](D417-some-versions-may-not-be-skipped.md) | Some versions may not be skipped, and the update command takes them by itself | decided | 2026-12-26 |
 | [D418](D418-an-apps-own-secret.md) | A sandboxed app gets one secret of its own, kept beside its data | decided | 2026-12-26 |
@@ -419,6 +429,9 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D47](D047-lighter-javascript-runtime.md) | A lighter JavaScript runtime is acceptable if Node.js is too heavy | decided | 2026-12-10 |
 | [D48](D048-native-ui-state-of-the-art-performance.md) | The UI system is native, with state-of-the-art performance | decided | 2026-12-10 |
 | [D489](D489-every-app-shows-its-menus-without-asking.md) | Every app shows its menus in the bar and the launcher, with no question | decided | 2026-12-30 |
+| [D491](D491-links-into-apps-schemes-ask-once-verified-domains-never.md) | Links into apps: a scheme asks the first time, a verified domain never asks | decided | 2026-12-31 |
+| [D492](D492-commit-mono-is-the-monospace-font.md) | Commit Mono is the monospace font | decided | 2026-12-31 |
+| [D493](D493-volume-follows-the-macos-curve.md) | The volume follows macOS's curve on every output | decided | 2026-12-31 |
 | [D49](D049-we-are-the-platform-vendor.md) | We are the platform vendor, with our own UI style | decided | 2026-12-14 |
 | [D50](D050-an-app-framework-ideally-cross-platform.md) | We ship a framework for building apps, ideally cross-platform | decided | 2026-12-14 |
 | [D51](D051-state-of-the-art-platform.md) | The platform is state of the art for app developers | decided | 2026-12-14 |
@@ -554,3 +567,5 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D280](D280-declared-menus-have-a-neutral-place.md) | A package declares its app's menus in a file under a neutral name | decided | 2026-12-29 |
 | [D281](D281-the-computers-services-keep-small-files.md) | Each of the computer's own services keeps small files, and no database | decided | 2026-12-29 |
 | [D282](D282-an-app-keeps-its-last-database-before-a-change.md) | An app keeps its last database before it changes its shape | decided | 2026-12-29 |
+| [D283](D283-no-effect-in-the-framework-and-the-apps.md) | The framework and our apps do not use Effect | decided | 2027-01-01 |
+| [D284](D284-every-capable-touchpad-is-read-by-our-library.md) | Every touchpad that gives what our library needs is read by it, external ones too | decided | 2027-01-01 |

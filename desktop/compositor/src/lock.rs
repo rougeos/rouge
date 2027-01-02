@@ -83,7 +83,8 @@ use crate::{
     login::Say,
     password::{Did, For},
     screens::{SCREENS_MAX, ScreenId},
-    state::{Comp, KeyFate},
+    keys::KeyFate,
+    state::Comp,
 };
 
 /// The cover's color.
@@ -304,6 +305,10 @@ pub struct Lock {
     permit: Option<Permit>,
     /// The account service has said that it opens as it comes to the front, once.
     pub is_told_open: bool,
+    /// The person is signing in to this session, as restore.rs asks for Shift: by the permission of its
+    /// start, or because it may open, by either, the first time that it comes to the front. It opens
+    /// nothing.
+    pub is_sign_in: bool,
     /// It comes to the front next: the program that draws the screen draws a new
     /// picture for that, still behind another session (between.rs).
     pub gets_ready: bool,
@@ -512,6 +517,7 @@ impl Lock {
             start,
             permit,
             is_told_open: false,
+            is_sign_in: false,
             gets_ready: false,
             is_arriving: false,
             was_in_front: false,
@@ -687,6 +693,8 @@ impl Lock {
             Event::Front => {
                 let is_permitted = !self.was_in_front && self.permit.take().is_some_and(|p| p.is_good(boot));
                 may_open = std::mem::take(&mut self.is_told_open) || is_permitted;
+                // (Before it counts as having been there.)
+                self.is_sign_in |= !self.was_in_front && may_open;
                 (self.was_in_front, self.is_in_front) = (true, true);
             }
             Event::Away => self.is_in_front = false,
@@ -916,9 +924,9 @@ impl Comp {
     /// A sign-in screen where nobody could sign in shows the padlock alone: a field
     /// that nothing checks would read as a fault. And so does a screen that came to the
     /// front without being picked, one that waits for another person's (between.rs), and
-    /// the sign-in screen for somebody who is signed in.
+    /// the sign-in screen for somebody who is signed in, or whose account cannot be opened.
     pub fn has_no_field(&self) -> bool {
-        let is_nobodys = self.lock.is_greeter && (!self.check.greet.has_field() || self.greet_signed_in().is_some());
+        let is_nobodys = self.lock.is_greeter && (!self.check.greet.has_field() || self.check.greet.is_old() || self.greet_signed_in().is_some());
         is_nobodys || self.between.changes() || !self.between.takes_keys()
     }
 
@@ -944,7 +952,7 @@ impl Comp {
     }
 
     /// Something happens to the lock. Never from inside a grab, or while a key is
-    /// looked at (state.rs, `key_input`).
+    /// looked at (keys.rs, `key_input`).
     pub fn lock_on(&mut self, event: Event, by: &str) {
         // A session that started open locks at a sleep where it could be opened again.
         if event == Event::Sleep && self.lock.start == Start::Open && !self.lock.is_shut() && !self.can_lock() {
@@ -1215,7 +1223,7 @@ impl Comp {
         }
     }
 
-    /// What a key pressed at the lock is, for the password (state.rs,
+    /// What a key pressed at the lock is, for the password (keys.rs,
     /// `key_input`; `lock_typed` follows): `syms`, as a rule one. While a check
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
@@ -1986,6 +1994,31 @@ mod tests {
         l.permit_ends();
         l.on(Front, Instant::now(), SEC, false);
         assert_eq!(l.stage, Locked);
+    }
+
+    #[test]
+    fn it_is_a_sign_in_where_it_may_open_as_it_first_comes_to_the_front() {
+        use Event::*;
+        let comes = |is_told_open, permit: Option<Duration>, events: &[Event]| {
+            let mut l = Lock { is_in_front: false, is_told_open, ..Lock::new(Start::Locked, permit.map(Permit)) };
+            for e in events {
+                l.on(*e, Instant::now(), SEC, false);
+            }
+            l.is_sign_in
+        };
+        // By the word or the permission, and it stays one.
+        assert!(comes(true, None, &[Front]) && comes(false, Some(2 * SEC), &[Front]));
+        assert!(comes(true, None, &[Front, Away, Front, Sleep]));
+        // Not before it is there, nor where neither lets it open.
+        assert!(!comes(true, None, &[]) && !comes(false, None, &[Front]) && !comes(false, Some(SEC), &[Front]));
+        assert!(!comes(true, None, &[Sleep, Front]) && !comes(true, None, &[Order, Front]));
+        // Nor by a word for one that has been in front.
+        let mut l = Lock::new(Start::Locked, None);
+        l.on(Front, Instant::now(), SEC, false);
+        l.on(Away, Instant::now(), SEC, false);
+        l.is_told_open = true;
+        l.on(Front, Instant::now(), SEC, false);
+        assert!((l.stage, l.is_sign_in) == (Stage::Open, false));
     }
 
     #[test]

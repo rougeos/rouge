@@ -81,6 +81,9 @@ def t_greeter():
     for unit in ("rouge-screen.service", "rouge-screen@.service", "rouge-screen-late.service",
                  "rouge-screen-ended.service"):
         qmp += smbios_cred(f"systemd.unit-dropin.{unit}~90-g20", "[Service]\nEnvironment=ROUGE_SETUP_UNLESS=/usr\n")
+    # The sign-in as images for people make it: the TEST image has changes between
+    # people switched on (T1940), where a desktop is told to open and no file says so.
+    qmp += smbios_cred("systemd.unit-dropin.rouge-accounts.service~90-g20", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=off\n")
     # The plain cover alone, as an image without the program that draws the look (os/files/product-absent) has it: an
     # empty file in the machine's folder takes that piece out. The look over it is G44's.
     plain = smbios_cred("tmpfiles.extra", "d /etc/rouge 0755 root root -\nd /etc/rouge/shell.d 0755 root root -\n"
@@ -106,11 +109,12 @@ def t_greeter():
             time.sleep(1)
 
     def phase(v, name):
-        _, out = v.run(f"python3 /run/g20/greeter-guest.py {name}", timeout=600)
+        rc, out = v.run(f"python3 /run/g20/greeter-guest.py {name}", timeout=600)
         got = re.findall(r"^check (.+?): (True|False) ?(.*)$", out.replace("\r", ""), re.M)
         for n, ok, _ in got:
             checks[n] = ok == "True"
-        checks[f"{name}: its checks ran"] = bool(got)
+        # The guest's program leaves by its end alone, with 0, or by a fault.
+        checks[f"{name}: its checks ran to their end"] = rc == 0 and bool(got)
         ev.append(f"--- {name}\n{out[-5000:]}")
 
     d = overlay("G20")
@@ -329,7 +333,7 @@ echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 
 # G8's opens (apps T557, T576): Files' saved windows, read from its own
 # database (apps/files/src/windowState.ts at the pin: the table open_windows,
-# one row a window, its folder `path` relative to Files' Home, $HOME/user)
+# one row a window, its folder `path` relative to Files' Home, $HOME/files)
 # with Node's SQLite, as the user. A running app keeps the file for itself
 # (T1694), so a copy is read: the log first, so that what goes from it into
 # the database meanwhile is in one of the two. One JSON line: {"ok": true,
@@ -414,8 +418,25 @@ echo "gdbus=$?"
 """
 
 
+def g12_opens(v, mgr, rcrun, checks, ev):
+    """G12's rows for a file opened as Files opens it (open-read-only-guest.py): a viewer and an editor."""
+    t0 = time.time()
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "open-read-only-guest.py"), "/run/g7/open-read-only-guest.py")
+    rc, o = rcrun(f"chmod 644 /run/g7/open-read-only-guest.py; {mgr} systemd-run --user --wait --pipe --quiet --collect "
+                  f"--slice=app.slice --unit=app-org.example.opener@2.service python3 -I /run/g7/open-read-only-guest.py "
+                  f"> /run/g7/open-read-only.json", timeout=900)
+    _, said = v.run("tail -n 1 /run/g7/open-read-only.json", timeout=60)
+    try:
+        got = json.loads(said.strip().splitlines()[-1])
+        checks.update(got["checks"])
+        ev.append(f"--- a viewer and an editor (rc {rc}), in {round(time.time() - t0, 1)} s\n{json.dumps(got['seen'])}")
+    except (ValueError, IndexError, KeyError):
+        checks["a viewer and an editor were opened"] = False
+        ev.append(f"--- a viewer and an editor (rc {rc}): no answer\n{o}\n{said[-1500:]}")
+
+
 def g12_starts(v, uid, mgr, rcrun, checks, ev):
-    """G12's one step: G12_OPENER, and what it said."""
+    """G12's first step: G12_OPENER, and what it said."""
     t0 = time.time()
     with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
         t.write(G12_OPENER)
@@ -1263,8 +1284,8 @@ def g7_scale_and_back(windows, scale, checks, ev):
 def t_play():
     """G7 (task T299): the dev/TEST image's play set (kit/play.bst) and the
     desktop's painter (kit/painter.bst) in a user's session with ours. The
-    session opens one window of Tasks and one of the demo by itself
-    (rouge-dev-apps.service); the development strip and the painter are
+    session opens no window of Tasks or of the demo by itself (T3105), and
+    the opener opens one of each; the development strip and the painter are
     pieces of the shell, started by ours; the opener the strip uses opens
     the Messages prototype and GTK's dialog, each as
     app-<id>@<random>.service in app.slice, and Files, the image's app,
@@ -1292,13 +1313,12 @@ def t_play():
     shows the desktop again, not the console (T443; sleep is not covered).
     G9, from the same session (T571): the framework's helper for system
     values, kit-system, beside the native module with no privilege, linking
-    glibc only, and answering for power and sound as the user. Then the
-    opener made to fail:
-    the session starts all the same and the unit is failed. Moving,
+    glibc only, and answering for power and sound as the user. Then a second
+    session of the account, for G8 and what follows. Moving,
     resizing, maximizing and fullscreen are looked at by hand (T299's log),
     not here."""
     import random
-    title = "The play set of the dev/TEST image: its windows open by themselves and from the strip's opener, framed by the painter"
+    title = "The play set of the dev/TEST image: no window of it opens by itself, and its windows open from the strip's opener, framed by the painter"
     crit = ("Software, typed in the launcher, opens from the image's own installation, shows an app of a fetched catalogue with "
             "its icon read from the screen, and has no right of its own to install (task T2397). "
             "Cosmos, typed in the launcher, opens from the image and loads a page that the test serves: its title on the tab and its "
@@ -1309,9 +1329,10 @@ def t_play():
             "are up, a change of scale to 1.5 moves or resizes what no longer fits, and back at the screen's own scale every "
             "window is where and as large as it was (T361). The development strip, which the image does not start (T2744), is brought "
             "back by a copy of /usr/share/rouge/dev/dev-strip.shell in /etc/rouge/shell.d, made before the session. "
-            "`rouge-session start USER` succeeds; within 120 s our control socket lists a window of com.rougeos.Tasks and "
-            "one of com.rougeos.Demo, each with its picture and run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
-            "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
+            "`rouge-session start USER` succeeds; for 30 s after it our control socket, answering, lists no window of com.rougeos.Tasks or "
+            "com.rougeos.Demo, and the user's manager has no unit app-<either id>@* (T3105); then, each opened as the user by "
+            "/usr/libexec/rouge-dev/rouge-dev-app (tasks, demo), which exits 0, within 120 s the socket lists a window of com.rougeos.Tasks and "
+            "one of com.rougeos.Demo, each with its picture and run by an app-<its id>@<hex>.service of the user's manager in app.slice; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
             "(a part of the desktop's one program, kit-react start --app /usr/lib/rouge/apps/shell, T430, T809) runs as the user, ours' child; in G7-play.png the "
@@ -1358,8 +1379,8 @@ def t_play():
             "strip's row: mean difference of RGB at most 4, at most 2% of the pixels differing by more than 24 in a channel); "
             "QEMU's screendump of the scanout (G7-return.png) matches G7-opened.png in the same areas by the same measure, "
             "with under half of their pixels near black (the console's text screen is); and ours' journal has 'session "
-            "taken back' and 'the first frame after the session's return is on the screen', and no 'page flip lost'. With the opener replaced by one that fails, `rouge-session start` "
-            "still succeeds, ours and graphical-session.target are active and rouge-dev-apps.service is failed. In that session "
+            "taken back' and 'the first frame after the session's return is on the screen', and no 'page flip lost'. A second session of the account then starts: `rouge-session start` "
+            "succeeds, and ours and graphical-session.target are active. In that session "
             "the launcher (T972): its panel is kept off the screen with a picture; Command-Space on the VM's keyboard puts it on the "
             "screen (ours counts its first frame) with the keyboard in no window, and Escape takes it away; 'files' typed there "
             "and Return opens a window of Files, which has the keyboard; Command-Space twice opens and closes it, with the same windows "
@@ -1370,9 +1391,12 @@ def t_play():
             "with no variable naming Flatpak's folders (XDG_DATA_DIRS, FLATPAK_*) in any of the shell's programs (T1284); "
             "the shell's piece file has a `questions = ` line, for the system's questions (T1734); stop "
             "and sign-out exit 0. Before that sign-out Files is closed, the tests' Flatpak app started and in sight, then Files opened and pressed; after it the person "
-            "signs in again and the session is started (rouge-dev-apps.service masked): within 90 s, with nothing pressed, that app "
+            "signs in again and the session is started: within 90 s, with nothing pressed, that app "
             "has one window again and Files one, in front of it and with the keyboard (T1806); then Control with W closes "
             "Files' window (T1796). A sandboxed app is given our emoji font for emoji, at its version; Files on a folder and a GTK window each stand with a line with an emoji and one without, pictured in G7-emoji.png (Files) and, once Files' window is closed, in G7-emoji-gtk.png (the tests' app ended too), to be looked at (T131). "
+            "Preview (T2995) is the default for JPEG, PNG and PDF; a picture and a PDF made for the test, opened as Files opens "
+            "them, are drawn, and from Preview's sandbox neither can be changed (G7-preview-*.png); pressed, each comes to the front, and the "
+            "desktop's menu bar has Preview's name, File and View, each as something that opens, and after its end no longer its name. "
             "Then Settings (T2387), typed in the launcher and later called by its name on the session bus, opens one window "
             "each time, its unit app-com.rougeos.Settings.service active in app.slice and its main process "
             "owning its name: from the launcher with the keyboard, by its name without it, as no press of a person's came with "
@@ -1412,16 +1436,16 @@ def t_play():
              "glib's gio-tool-mime.c does, 'Default application for “inode/directory”: com.rougeos.Files.desktop', then "
              "'Registered applications:' with com.rougeos.Files.desktop among its tab-indented lines, then the "
              "recommended applications' heading (any other text fails); and `gio open /usr`, a folder outside Files' "
-             "Home ($HOME/user), is refused by the framework (kit.opensWithin, T630): gio prints that "
-             "this app opens only what is in Home and exits 2; read every 2 s for 10 s, "
+             "Home ($HOME/files), is refused by the framework (kit.opensWithin, T630): gio prints that "
+             "this app opens only what is in Files and exits 2; read every 2 s for 10 s, "
              "no window of com.rougeos.Files is listed (each a checked reading that lists another window) while the "
              "same single process keeps the unit and the name. "
              "$HOME/apps/com.rougeos.Files/data is then the user's, mode 700. Its window is pressed, so that it has the "
              "keyboard. After `rouge-session stop`, within 15 s no Files process runs and its unit is neither active nor failed. In the next session "
-             "(started again for G7's failing opener), once Files' unit is active, running and its main process owns the "
+             "(the account's second), once Files' unit is active, running and its main process owns the "
              "name (within 60 s): the window that was open at the first session's end is back within 60 s (T426), the only one of "
              "com.rougeos.Files, with the same row in Files' database and the keyboard; a press on its close button "
-             "closes it, its row goes, and the same process goes on. Then a new folder $HOME/user/g8-open-<hex> made as the user; a checked reading lists no "
+             "closes it, its row goes, and the same process goes on. Then a new folder $HOME/files/g8-open-<hex> made as the user; a checked reading lists no "
              "window of com.rougeos.Files; `gio open` of that folder exits 0, and within 30 s one window of "
              "com.rougeos.Files is listed, "
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
@@ -1461,8 +1485,8 @@ def t_play():
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
              "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. "
-             "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
-             "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
+             "And (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted "
+             "for this step: the compositor killed four times within a minute, Files stops and is back each time, "
              "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
              "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same; that "
              "kill is made with a window open, and Files, which nothing then stops, ends by itself with status 1 and its "
@@ -1540,14 +1564,19 @@ def t_play():
               "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
               "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
     # G12, recorded from the same machine, in G8's second session (T657).
-    title12 = "What an app of the image starts: a Flatpak app with its permissions, a file handed to it, Podman"
+    title12 = "What an app of the image starts: a Flatpak app with its permissions, a file handed to it, a viewer and an editor, Podman"
     crit12 = ("In the second session, from a unit with an app's name (app-org.example.opener@1.service in app.slice, so with "
               "the image's drop-in for apps): `flatpak run` starts the tests' app in a scope of its own, holding the Wayland "
               "socket its manifest asks for, with no word of the permission ceiling granting nothing; a file in the "
               "unit's TMPDIR handed to it (--file-forwarding) arrives as a path of the document portal and is read; the "
               "example service answers the unit as the user's own (class user); `podman unshare` shows two lines in "
               "uid_map, the person's id and their range, from the unit, which is the first in the session to call "
-              "Podman, and then from an ordinary unit")
+              "Podman, and then from an ordinary unit. Then, from a second such unit (os/tests/open-read-only-guest.py), the "
+              "framework's opener, as Files calls it, gives a fresh file each to two tests' apps that ask for no folder and "
+              "differ only in the tag opens-read-only (D239): the one with the tag reads its file and cannot write, shorten, "
+              "replace or remove it, the one without saves it, and neither reads the file beside it. The same holds when "
+              "`gio launch` runs the desktop entry that Flatpak exports, as `gio open` does, and for a file that the "
+              "tagged app was let write before; judged from the apps' words and from the files in the person's folder")
     checks11, ev11 = {}, []
     # G13, recorded from the same machine and session (task T896).
     title13 = "The keyboard's light has one writer: UPower's own setter is refused, and the login service's works"
@@ -1560,24 +1589,36 @@ def t_play():
     checks12, ev12 = {}, []
     # G14, recorded from the same machine, in G8's second session (task T882,
     # os/services/now-playing): os/tests/now-playing-guest.py holds the checks.
-    title14 = "The picture of the song that plays: from a sandboxed app's own files, never the person's, and no run past its limits"
+    title14 = "The picture of the song that plays: from a sandboxed app's own files or its web address, never the person's, and no run past its limits"
     crit14 = ("os/tests/now-playing-guest.py, as root in the signed-in user's second session, with two made-up players on the session bus: one in a "
               "unit with an app's name, outside a sandbox, and one inside the tests' Flatpak app (this machine's Python, lent to it read-only by a grant "
               "for this run). Installed: the program root's, 0755, no capability, linked to glibc and libgcc_s only; the socket listening since the "
               "manager's start, the user's, 0600 in a folder of 0700. A program of the user's reaches it; the sandboxed app, "
               "also when it asks for its folder, reaches it at no path, while it reaches the bus. Pictures (128 by 128, the colors of the four quarters "
               "within 8 of 255): both players' inside their message; a song with artists, an album and an address; the sandboxed one's file in its /tmp, its data folder, its cache, its TMPDIR and its runtime folder. "
-              "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside; the sandboxed app's naming a file in the person's /tmp and in another app's; and http: and https: addresses of "
-              "this machine, whose port nobody but the test then reached. `changed`: a request for a song that is over. The framework's helper, "
+              "`none`: a file of the user's named by either player, a link to it in the app's data folder and in its runtime folder, a file in /tmp of the player outside; the sandboxed app's naming a file in the person's /tmp and in another app's. "
+              "A web address, with a server and a name server of the test's in a network namespace, on addresses that read as public, "
+              "behind a default route of the test's, and an authority added to the machine's trust for the time: `none` while the "
+              "authority is unknown, the server seeing a connection and no request; then a sandboxed app with the network gets the "
+              "picture, its name asked by way of systemd-resolved, its request naming the path and the host and nothing else but "
+              "Accept. `none`, with nobody come to the server, which the test then reaches: a name that only /etc/hosts has (which "
+              "resolved answers to others), a program outside every sandbox and an app without the network (no lookup either), "
+              "http, http: and https: addresses of this machine by number and by name, an address of this machine, a private one "
+              "and one of the local network that read as public or not (looked up, then refused). The web client, held while its "
+              "server is slow: its own system-call filter beside the unit's, one thread, no new privileges, no capability, no "
+              "core, no environment, / for its folder; a run that fetched has no line in the journal; a SIGABRT of the client "
+              "gives `none` and no line, one of the run closes the connection; after both no core is kept and the crash handler, "
+              "which wrote an entry for a program of the test's aborted then, has none of them. No line of the journal names a "
+              "web address a player said. `changed`: a request for a song that is over. The framework's helper, "
               "watching player.artwork, gives the sandboxed app's picture. Limits: pictures of 4,096 by 4,096 are shown, with a fifth of the "
-              "unit's memory and half of its tasks to spare; a loader that takes all the memory is ended by the kernel and the answer is `none`; a player's very "
+              "unit's memory and half of its tasks to spare; a loader that takes all the memory is slowed down until its time is over, the answer is `none` and the kernel has no line of it; a player's very "
               "large answer is refused (`none`, nothing ended by the kernel) or ends the run with no answer, and either way the bus stays the same process; an answer over the bus's 16 MiB gives `none`, closes only its player's connection and leaves the first player its picture; a JPEG decoder "
               "that never ends gives `none` in under 5 s; a run stopped by a signal is ended by the manager after 6 s; after each no process and no unit "
-              "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, the base's handler has it and kept nothing, and says no word of the song. "
+              "is left. A crash of the program, with no process of the run allowed a core file: the connection closes, no file is kept, and the base's handler, which hears a control, has no entry of the run. "
               "60 songs one after the other, as fast as they go and every second one left early: none is refused, and the 30 that were waited for all have their picture. The program itself has the unit's system-call filter, the manager's own namespaces, and no way to new privileges. A third connection at "
               "once is closed, and one that asks nothing after a second. 300 connections at once leave the socket listening and a picture is given "
-              "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for a run "
-              "that went well")
+              "within 30 s, where a socket with systemd's own limits is broken by them. The journal has no title, address or path of all this, and no line for any run, "
+              "one that failed, ran out of time or was killed included, nor for a refused connection")
     checks14, ev14 = {}, []
     # G15, recorded from the same machine, at the end of G8's second session
     # (tasks T899, T1620, os/docs/power-modes.md): os/tests/power-modes-guest.py holds
@@ -1921,10 +1962,29 @@ def t_play():
         checks["session starts"] = rc == 0
         ev.append(f"--- rouge-session start (rc {rc})\n{out}")
 
-        # The two windows the session opens by itself. Where each stood, in
-        # the order seen: read every half second from the start until both
-        # are in, then while the strip's zone is waited for, so that a window
-        # placed again when the zone comes (T351) shows its two places.
+        # No window is there by itself (T3105): for 30 s after the session is
+        # ready, which is far longer than an image that opened them at READY
+        # took to start their units, no window of Tasks or of the demo is
+        # listed and no unit of theirs is there. A reading that failed proves
+        # nothing, so each of the two has to have answered.
+        end, alone, answered = time.time() + 30, [], [False, False]
+        while time.time() < end and not alone:
+            ok, cur, _ = windows_checked()
+            rc_l, units = v.run(f"{mgr} systemctl --user list-units --all --plain --no-legend "
+                                "'app-com.rougeos.Tasks@*' 'app-com.rougeos.Demo@*' 2>&1", timeout=60)
+            answered = [answered[0] or ok, answered[1] or rc_l == 0]
+            alone = ([w.get("app_id") for w in cur if w.get("app_id") in ("com.rougeos.Tasks", "com.rougeos.Demo")]
+                     + [line.split()[0] for line in units.splitlines() if line.startswith("app-com.rougeos.")])
+            time.sleep(2)
+        checks["no window of Tasks or the demo opens by itself at the session's start"] = all(answered) and not alone
+        ev.append(f"--- Tasks and the demo, 30 s from the session's start: there by itself {alone}; "
+                  f"the windows and the units were read {answered}")
+
+        # The session's two first windows, opened as the person would from a
+        # terminal. Where each stood, in the order seen: read every half
+        # second from their start until both are in, then while the strip's
+        # zone is waited for, so that a window placed again when the zone
+        # comes (T351) shows its two places.
         places = {}
 
         def note_places(ws):
@@ -1935,6 +1995,10 @@ def t_play():
                     seen_p = places.setdefault(w["app_id"], [])
                     if not seen_p or seen_p[-1] != p:
                         seen_p.append(p)
+        first_rcs = {}
+        for name in ("tasks", "demo"):
+            first_rcs[name], o = rcrun(f"{mgr} {opener} {name}", timeout=60, lines=3)
+            ev.append(f"--- {opener} {name} (rc {first_rcs[name]})\n{o}")
         # A window is in once it has its picture: it is listed before that,
         # with no place yet, and one whose app ends there never gets one.
         opened = {"tasks": lambda w: w.get("app_id") == "com.rougeos.Tasks" and w.get("mapped"),
@@ -1947,11 +2011,10 @@ def t_play():
                 break
             time.sleep(0.5)
         found, ws = wait_windows(opened)
-        _, ds = v.run(f"{mgr} systemctl --user show -P ActiveState -P Result rouge-dev-apps.service | tr '\\n' ' '")
-        checks["Tasks and the demo open by themselves"] = (
-            found["tasks"] and found["demo"] and unit_ok("com.rougeos.Tasks") and unit_ok("com.rougeos.Demo")
-            and ds.split()[:2] == ["inactive", "success"])
-        ev.append(f"--- windows at the start: {ws}\n--- rouge-dev-apps.service: {ds}\n"
+        checks["Tasks and the demo open from the opener"] = (
+            all(r == 0 for r in first_rcs.values()) and found["tasks"] and found["demo"]
+            and unit_ok("com.rougeos.Tasks") and unit_ok("com.rougeos.Demo"))
+        ev.append(f"--- the first windows: {ws}\n"
                   f"--- units: {unit_of('com.rougeos.Tasks')} {unit_of('com.rougeos.Demo')}")
         # One that is missing, now or once the desktop is still: why (T863).
         told = set()
@@ -1974,6 +2037,18 @@ def t_play():
             and re.search(r"^/dev/dri/card\d+=0$", o_k, re.M) is not None
             and re.search(r"^uinput$", o_k, re.M) is None)
         ev.append(f"--- devices of the signed-in person\n{o_k}")
+        # A controller is the person's to read; a keyboard is not, nor one that is both.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "input-rights-guest.py"), "/run/g7/input-rights.py")
+        _, o_i = v.run(f"python3 -I /run/g7/input-rights.py {uid} 2>&1 | tail -1", timeout=90)
+        try:
+            devices = json.loads(o_i.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            devices = {}
+        checks["the signed-in person may read a game controller, and no keyboard, also one that is both"] = devices == {
+            "rouge-test-controller": {"kinds": ["JOYSTICK"], "given": True},
+            "rouge-test-keyboard": {"kinds": ["KEYBOARD"], "given": False},
+            "rouge-test-both": {"kinds": ["JOYSTICK", "KEYBOARD"], "given": False}}
+        ev.append(f"--- input devices made for the test\n{o_i}")
 
         # G8: Files started at sign-in by graphical-session.target, with no
         # window, owning its name on the session bus (D225, point 1; T518).
@@ -2053,7 +2128,10 @@ def t_play():
         checks13["UPower refuses the person at the screen, by name and by number"] = (
             "Access denied" in f13.get("upower", "") and "Access denied" in f13.get("upower-by-number", ""))
         checks13["UPower refuses another account"] = "Access denied" in f13.get("upower-other", "")
-        checks13["reading through UPower still answers"] = re.fullmatch(r"i \d+", f13.get("read", "")) is not None
+        # With no such light, as in this machine, UPower has no object for one
+        # since 1.91.6, and says so itself: the bus let the question through.
+        checks13["reading through UPower still answers"] = re.fullmatch(
+            r"i \d+|Call failed: Object does not exist at path .*", f13.get("read", "")) is not None
         checks13["the login service sets a light for the person in front"] = (
             f13.get("session", "").endswith(" yes") and f13.get("login", "x") == "" and f13.get("after") == "1")
         checks13["the login service refuses another account"] = bool(f13.get("login-other")) and f13.get("after-other") == "0"
@@ -2750,8 +2828,8 @@ def t_play():
         checks8["gio names Files the default for folders, and among the registered"] = (
             rc_m == 0 and m_default == "com.rougeos.Files.desktop" and "com.rougeos.Files.desktop" in (m_registered or []))
         ev8.append(f"--- gio mime inode/directory (rc {rc_m}): default {m_default}, registered {m_registered}\n{o_m}")
-        # A folder outside Files' Home ($HOME/user), with no window open:
-        # Files declares that it opens only what is in Home (kit.opensWithin,
+        # A folder outside Files' Home ($HOME/files), with no window open:
+        # Files declares that it opens only what is in Files (kit.opensWithin,
         # T630), so the framework refuses the call before any of the app's
         # code runs and says why (com.rougeos.Launch.NotInHome), and gio
         # prints that and ends with 2 (T631). No window in 10 s, the same
@@ -2763,7 +2841,7 @@ def t_play():
             seen_o1.append(files_no_window(f_o1))
             time.sleep(2)
         checks8["gio open /usr, outside Files' Home: refused with the reason, no window, the same process"] = (
-            rc_o1 == 2 and "this app opens only what is in Home" in o_o1 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
+            rc_o1 == 2 and "this app opens only what is in Files" in o_o1 and len(seen_o1) >= 3 and all(seen_o1) and files_one_process(f_o1, files_pid))
         ev8.append(f"--- gio open /usr (rc {rc_o1})\n{o_o1}\n--- then, every 2 s for 10 s, no Files window: {seen_o1}; "
                    f"last: {f_o1}")
         activate = (f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "
@@ -2948,9 +3026,7 @@ def t_play():
             rc == 0 and not f_end.get("procs", "").strip() and f_end.get("state") not in ("active", "deactivating", "failed"))
         ev8.append(f"--- after rouge-session stop (rc {rc}): {f_end}")
 
-        # The opener failing neither ends nor holds the session.
-        v.run(f"printf '#!/bin/sh\\necho g7: the opener fails >&2\\nexit 1\\n' > /run/g7/fail && chmod 755 /run/g7/fail && "
-              f"mount --bind /run/g7/fail {opener}", check=True)
+        # A second session of the account, for G8 and what follows.
         # G18's piece of the shell, before any other that asks (T1119).
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "awake-guest.py"), "/run/g7/awake-guest.py")
         v.run("printf 'command = /usr/bin/python3 -I /run/g7/awake-guest.py piece\\norder = 1\\nfeed = yes\\nawake = yes\\n' "
@@ -2958,23 +3034,21 @@ def t_play():
         rc, out = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
         end = time.time() + 30
         while time.time() < end:
-            _, st = v.run(f"echo dev=$({mgr} systemctl --user show -P ActiveState rouge-dev-apps.service); "
-                          f"echo comp=$({comp_show(mgr, u, '-P ActiveState')}); "
+            _, st = v.run(f"echo comp=$({comp_show(mgr, u, '-P ActiveState')}); "
                           f"echo target=$({mgr} systemctl --user is-active graphical-session.target)")
             f = dict(re.findall(r"^(\w+)=(.*)$", st, re.M))
-            if f.get("dev") == "failed":
+            if f.get("comp") == "active" and f.get("target") == "active":
                 break
             time.sleep(2)
-        v.run(f"umount {opener}")
         f_again = files_state()
         ev8.append(f"--- the next session (recorded): {f_again}")
-        checks["the opener failing neither ends nor holds the session"] = (
-            rc == 0 and f.get("dev") == "failed" and f.get("comp") == "active" and f.get("target") == "active")
-        ev.append(f"--- start with the opener failing (rc {rc})\n{out}\n{f}")
+        checks["a second session of the account starts"] = (
+            rc == 0 and f.get("comp") == "active" and f.get("target") == "active")
+        ev.append(f"--- the second session's start (rc {rc})\n{out}\n{f}")
 
         # G8, an open that reaches Files (apps T557, T576), in this second
         # session, once the window that came back is closed. A
-        # folder made for it under Files' Home ($HOME/user), so that the path
+        # folder made for it under Files' Home ($HOME/files), so that the path
         # shows it reached Files: a plain Activate opens Home itself. The
         # window's folder is read from Files' own database, the row the open
         # made; the compositor's listing gives a window's id, app id and
@@ -3096,6 +3170,7 @@ def t_play():
             and str(f10a.get("NRestarts", "")).isdigit())
 
         g12_starts(v, uid, mgr, rcrun, checks12, ev12)
+        g12_opens(v, mgr, rcrun, checks12, ev12)
         g14_picture(v, u, checks14, ev14, asked_to_crash)
         g18_awake(v, u, checks18, ev18)
         g46_links(v, qsock, u, checks46, ev46)
@@ -3103,7 +3178,7 @@ def t_play():
         g21_offered(v, u, checks21, ev21)
 
         child = f"g8-open-{os.urandom(4).hex()}"
-        rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
+        rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/files/{child}", timeout=60, lines=3)
         # The name can be owned before Files has made its table: a reading
         # that fails is tried again for 20 s, and its error kept if it stays.
         rows_before, end_rb = rows(), time.time() + 20
@@ -3112,7 +3187,7 @@ def t_play():
             rows_before = rows()
         f_2b = files_state()
         no_window_2 = f_2b.get("windows_ok") is True and f_2b["windows"] == []
-        rc_o2, o_o2 = rcrun(f"{mgr} gio open /home/{u}/user/{child}", timeout=60, lines=4)
+        rc_o2, o_o2 = rcrun(f"{mgr} gio open /home/{u}/files/{child}", timeout=60, lines=4)
         end, f_o2 = time.time() + 30, {}
         while time.time() < end:
             f_o2 = files_state()
@@ -3136,7 +3211,7 @@ def t_play():
             and new_rows is not None and [r.get("path") for r in new_rows] == [child])
         titles = [w.get("title") for w in windows() if w.get("app_id") == "com.rougeos.Files"]
         ev8.append(f"--- the next session: Files at sign-in {f_2}\n--- mkdir {child} (rc {rc_d})\n{o_d}\n"
-                   f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/user/{child} "
+                   f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/files/{child} "
                    f"(rc {rc_o2})\n{o_o2}\n--- then: {f_o2}; saved windows {rows_after}; new {new_rows}; "
                    f"the window's title (recorded) {titles}")
 
@@ -3144,7 +3219,7 @@ def t_play():
         # window is there, is refused as a whole; then a valid folder alone is
         # taken, by the same window. gdbus waits, and names the error.
         child2 = f"g8-open-{os.urandom(4).hex()}"
-        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/user/{child2}", timeout=60, lines=3)
+        rc_d2, o_d2 = rcrun(f"{mgr} mkdir /home/{u}/files/{child2}", timeout=60, lines=3)
 
         def open_call(*paths):
             uris = ",".join(f"'file://{p}'" for p in paths)
@@ -3152,14 +3227,14 @@ def t_play():
                          f"--object-path /com/rougeos/Files --method org.freedesktop.Application.Open "
                          f"\"[{uris}]\" '@a{{sv}} {{}}'", timeout=60, lines=4)
         was, f_was = rows(), files_state()
-        rc_o3, o_o3 = open_call(f"/home/{u}/user/{child2}", "/usr")
+        rc_o3, o_o3 = open_call(f"/home/{u}/files/{child2}", "/usr")
         time.sleep(10)
         still, f_still = rows(), files_state()
         checks8["one Open of a folder in Home and one outside: NotInHome, the same window, folder and selection"] = (
             rc_d2 == 0 and rc_o3 != 0 and "com.rougeos.Launch.NotInHome" in o_o3
             and was.get("ok") is True and still == was and f_was["windows_ok"] and f_still["windows_ok"]
             and len(f_was["windows"]) == 1 and f_still["windows"] == f_was["windows"] and same_2(f_still))
-        rc_o4, o_o4 = open_call(f"/home/{u}/user/{child2}")
+        rc_o4, o_o4 = open_call(f"/home/{u}/files/{child2}")
         end, now, f_now = time.time() + 30, {}, {}
         while time.time() < end:
             now, f_now = rows(), files_state()
@@ -3367,17 +3442,14 @@ def t_play():
 
         # G8, the session's compositor killed four times (T1032, kit T574). Its
         # unit's own limit, three starts in 180 s, would end the session at the
-        # fourth (G5), and each return would open the play set's windows
-        # again: both are kept out for this step. It stands by itself: it waits
+        # fourth (G5): it is lifted for this step. It stands by itself: it waits
         # for the session to be in front with its compositor up, and leaves it
         # so, whatever comes before it or after it.
         t_fo = time.time()
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "follows-session-guest.py"),
                   "/run/g7/follows-session-guest.py")
         v.run("d=/run/systemd/system/rouge-session@.service.d; mkdir -p $d && "
-              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/90-g8-no-limit.conf && systemctl daemon-reload && "
-              f"mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
-              f"{mgr} systemctl --user daemon-reload", check=True)
+              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/90-g8-no-limit.conf && systemctl daemon-reload", check=True)
         _, o = v.run(f"{mgr} python3 -I /run/g7/follows-session-guest.py /run/g7/windows.py 2>&1 | tail -1", timeout=400)
         try:
             fo = json.loads(o.strip().splitlines()[-1])
@@ -3405,8 +3477,7 @@ def t_play():
         ev8.append(f"--- how Files ended with a window open (pid {gone}):\n{ended}\n--- its core dumps: {dumps.strip() or 'none'}")
         if dumps.strip():
             ev8.append(f"--- the crash:\n{last_words(v, files_unit)}")
-        v.run("rm -rf /run/systemd/system/rouge-session@.service.d /run/systemd/user/rouge-dev-apps.service; "
-              f"systemctl daemon-reload; {mgr} systemctl --user daemon-reload")
+        v.run("rm -rf /run/systemd/system/rouge-session@.service.d; systemctl daemon-reload")
         ev8.append(f"--- the compositor killed four times, then once without the two lines ({round(time.time() - t_fo)} s): "
                    f"{json.dumps(fo)}")
 
@@ -3509,8 +3580,6 @@ def t_play():
         checks["sign-out"] = rc2 == 0
         ev.append(f"--- sign-out with the session running (rc {rc2})\n{so}")
 
-        # No dev apps at this sign-in: Tasks and the demo would take the keyboard first.
-        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service", check=True)
         t_again = time.time()
         rc_in, o_in = rcrun(f"PASSWORD='{password}' rouge-accounts signin {u}", timeout=300, lines=3)
         rc_s, o_s = rcrun(f"rouge-session start {u}", timeout=150, lines=3)
@@ -3554,7 +3623,7 @@ def t_play():
         checks["a sandboxed app is given our emoji font for emoji"] = (
             rc_e == 0 and f"emoji=/run/host/fonts/noto-emoji/NotoColorEmoji.ttf|{EMOJI_VERSION}" in o_e)
         ev.append(f"--- the sandbox's emoji font (rc {rc_e})\n{o_e}")
-        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/user/Emoji", timeout=120, lines=3)
+        rc_l, o_l = rcrun(f"{mgr} bash /run/g7/emoji-lines.sh /home/{u}/files/Emoji", timeout=120, lines=3)
 
         def is_gtk(w):
             return "zenity" in str(w.get("app_id", "")).lower() and w.get("mapped")
@@ -3606,8 +3675,11 @@ def t_play():
                           "python3 -I /run/g7/software-guest.py named", timeout=120, lines=3)
         said = re.search(r"^\{.*\}", o_m, re.M)
         names = json.loads(said.group(0)) if said else {}
-        checks34["the apps service names Cosmos \"Cosmos\" and the store \"Software\""] = (
-            rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software")
+        checks34["the apps service names Cosmos \"Cosmos\", the store \"Software\", Notes \"Notes\", Terminal \"Terminal\" "
+                 "and Preview \"Preview\""] = (
+            rc_m == 0 and names.get("com.rougeos.Cosmos") == "Cosmos" and names.get("com.rougeos.Store") == "Software"
+            and names.get("com.rougeos.Notes") == "Notes" and names.get("com.rougeos.Terminal") == "Terminal"
+            and names.get("com.rougeos.Preview") == "Preview")
         ev34.append(f"--- the image's apps by name (rc {rc_m})\n{o_m}")
         # Word for word what the save dialog asks (desktop/portal/src/dialogs/entry.rs, T2410),
         # the architecture and branch from the entry's line. The sample's rights open no folder
@@ -3616,9 +3688,9 @@ def t_play():
         words = o_e.split()
         arch = [w for w in words if w.startswith("--arch=")][:1]
         branch = [w.removeprefix("--branch=") for w in words if w.startswith("--branch=")][:1]
-        rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/user/Ordinary", timeout=60, lines=3)
+        rc_d, o_d = rcrun(f"{mgr} mkdir -p /home/{u}/files/Ordinary", timeout=60, lines=3)
         rows_asked = []
-        for folder in (f"/home/{u}/user", f"/home/{u}/user/Ordinary"):
+        for folder in (f"/home/{u}/files", f"/home/{u}/files/Ordinary"):
             question = " ".join(["flatpak info", f"--file-access={folder}", *arch, "--", sample, *branch])
             rc_q, o_q = rcrun(f"{mgr} {question}", timeout=60, lines=3)
             rows_asked.append((question, rc_q, o_q))
@@ -4034,6 +4106,107 @@ def t_play():
                   f"--- with it again (rc {rc_a}) {o_a}: typed {typed_again!r}, tab {again_tab!r}, asked {again}; "
                   f"cleanup (rc {rc_c}) {o_c}\n--- Cosmos took {round(time.time() - t_cosmos)} s")
 
+        # T2853: Notes, a Flatpak of the image's own installation, opened from the
+        # launcher. A window alone proves nothing: one opens too with a library error
+        # when the app's own data folder is missing. So a new note is made, words are
+        # typed into it on the machine's keyboard, Notes is closed and opened again,
+        # and the note holds the words.
+        t_notes = time.time()
+        notes, words = "com.rougeos.Notes", "seven green apples"
+        notes_sock = f"/run/user/{uid}/app/{notes}/inspect.sock"
+
+        def is_notes(w):
+            return (w.get("sandbox") or {}).get("app") == notes and w.get("mapped")
+
+        def notes_node(node):
+            _, t = v.run(f"{mgr} python3 /run/g7/spelling.py {notes_sock} states {node} 2>&1 | tail -1", timeout=60)
+            try:
+                return json.loads(t.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"error": t.strip()[-200:]}
+
+        def notes_text():
+            return str((notes_node("notes-editor") or {}).get("value") or "").lower()
+
+        def wait_for(ok, seconds=60):
+            end = time.time() + seconds
+            while True:
+                got = ok()
+                if got or time.time() >= end:
+                    return bool(got)
+                time.sleep(2)
+
+        def notes_has(node):
+            return "value" in (notes_node(node) or {})
+
+        def app_open(app, typed, sock):
+            """By its name in the launcher; true once its window has the keyboard."""
+            def is_it(w):
+                return (w.get("sandbox") or {}).get("app") == app and w.get("mapped")
+            v.run(f"{mgr} systemctl --user set-environment KIT_INSPECT={sock}")
+            set_keys(("meta_l", True), ("spc", True), ("spc", False), ("meta_l", False))
+            time.sleep(1)
+            set_keys(*[(k, down) for k in typed for down in (True, False)])
+            time.sleep(1)
+            set_keys(("ret", True), ("ret", False))
+            seen, _ = wait_windows({"it": is_it}, seconds=90)
+            v.run(f"{mgr} systemctl --user unset-environment KIT_INSPECT")
+            if not seen["it"]:
+                # A panel that found nothing is still up.
+                set_keys(("esc", True), ("esc", False))
+                return False
+            return wait_for(lambda: any(is_it(w) and w.get("focused") for w in windows()), 15)
+
+        def app_gone(app):
+            """No window of it, and no process: the next start is a new one."""
+            read, ws, _ = windows_checked()
+            rc, o = rcrun(f"{mgr} flatpak ps --columns=application", timeout=60, lines=20)
+            return read and rc == 0 and not any((w.get("sandbox") or {}).get("app") == app and w.get("mapped") for w in ws) and app not in o
+
+        def notes_seen():
+            """What there is, for a failure to say."""
+            # Every node's id and label: a library error is a line of text in the window.
+            _, tree = v.run(f"{mgr} python3 /run/g7/spelling.py {notes_sock} rows '' 2>&1 | tail -1 | cut -c1-1500", timeout=60)
+            return (f"editor {notes_node('notes-editor')}, empty page {notes_node('notes-empty')}; "
+                    f"windows: {json.dumps(windows())[:1000]}\n{tree}")
+
+        fresh = app_gone(notes)
+        opened = app_open(notes, "notes", notes_sock)
+        ready = opened and wait_for(lambda: notes_has("notes-empty") or notes_has("notes-editor"))
+        checks["Notes, typed in the launcher, opens its window from the image, with an empty library"] = (
+            fresh and ready and notes_has("notes-empty") and not notes_has("notes-editor"))
+        ev.append(f"--- Notes, first start: {notes_seen()}")
+        made = False
+        if ready:
+            set_keys(("ctrl", True), ("n", True), ("n", False), ("ctrl", False))
+            made = wait_for(lambda: notes_has("notes-editor"), 30)
+        if made:
+            set_keys(*[("spc" if k == " " else k, down) for k in words for down in (True, False)])
+        typed = made and wait_for(lambda: words in notes_text(), 30)
+        checks["words typed into a new note stand in it"] = typed
+        ev.append(f"--- Notes, typed: {notes_seen()}")
+        screendump(qsock, "G7-notes")
+        set_keys(("ctrl", True), ("w", True), ("w", False), ("ctrl", False))
+        closed = wait_for(lambda: app_gone(notes), 30)
+        checks["Notes ends when its window is closed"] = opened and closed
+        ev.append(f"--- Notes after Control and W: windows {json.dumps(windows())[:1000]}")
+        again = closed and app_open(notes, "notes", notes_sock)
+        kept = again and wait_for(lambda: words in notes_text())
+        checks["opened again, Notes shows the note with its words (G7-notes-again.png)"] = typed and kept
+        ev.append(f"--- Notes, opened again: {notes_seen()}")
+        screendump(qsock, "G7-notes-again")
+        set_keys(("ctrl", True), ("w", True), ("w", False), ("ctrl", False))
+        if not wait_for(lambda: app_gone(notes), 30):
+            rcrun(f"{mgr} flatpak kill {notes}", timeout=60, lines=3)
+        # The library that the test itself made.
+        rc_x, o_x = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'ls -l "$HOME/apps/{notes}/data"; rm -rf "$HOME/apps/{notes}" "$HOME/.var/app/{notes}"'""", timeout=60, lines=10)
+        ev.append(f"--- Notes's data folder, then removed (rc {rc_x})\n{o_x}\n--- Notes took {round(time.time() - t_notes)} s")
+
+        g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks, ev)
+
+        g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, app_open, app_gone, wait_for,
+                    rcrun, checks, ev)
+
         # T853: Task Manager, an app of the image as Settings is, opened by its
         # entry's name in the launcher ("task" alone would find Tasks too) and gone
         # with its window. The state is read as Settings' is, under its own names.
@@ -4220,7 +4393,7 @@ def t_play():
             screendump(qsock, "G7-password-done")
         set_close()
 
-        kept, text = f"/home/{u}/user/before-the-new-password", f"kept-{random.getrandbits(32):08x}"
+        kept, text = f"/home/{u}/files/before-the-new-password", f"kept-{random.getrandbits(32):08x}"
         rc_m, _ = rcrun(f"{mgr} sh -c 'echo {text} > {kept}'", timeout=60, lines=3)
 
         def pass_signin(secret):
@@ -4336,6 +4509,278 @@ def t_play():
     record("G22", title22, crit22, all(checks22.values()) and bool(checks22), f"checks: {checks22}\n" + "\n".join(ev22))
     record("G34", title34, crit34, all(checks34.values()) and bool(checks34), f"checks: {checks34}\n" + "\n".join(ev34))
     record("G16", title16, crit16, all(checks16.values()) and bool(checks16), f"checks: {checks16}\n" + "\n".join(ev16))
+
+
+# US keyboard: the keys of what G7 types into a shell that are not their own name.
+G7_SHELL_KEYS = {" ": ("spc",), "'": ("apostrophe",), '"': ("shift", "apostrophe"), "$": ("shift", "4"),
+                 "\\": ("backslash",), "[": ("bracket_left",), ";": ("semicolon",), ":": ("shift", "semicolon"),
+                 "=": ("equal",), ">": ("shift", "dot")}
+# The shell's two answers, as colours that the typed lines do not have (Apps' trial of T507).
+G7_ANSWERED, G7_RESUMED = (183, 55, 155), (46, 167, 109)
+
+
+def g7_preview(v, qsock, mgr, u, uid, windows, app_gone, wait_for, rcrun, checks, ev):
+    """T2995: Preview, a Flatpak of the image's own installation, the default for pictures and PDFs.
+    A picture and a PDF made here are opened as Files opens them, seen on the screen by their
+    colour, and tried from Preview's own sandbox (os/tests/preview-guest.py). Its menus are looked
+    for in the desktop's bar, where a sandboxed app's are since T2981."""
+    t0 = time.time()
+    app = "com.rougeos.Preview"
+    folder = f"/home/{u}/files/g7-preview"
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "preview-guest.py"), "/run/g7/preview-guest.py")
+    v.run("chmod 644 /run/g7/preview-guest.py")
+    units = []
+
+    def guest(*what):
+        # The opener is an app's code: it runs in a unit with an app's name, as in G12.
+        units.append(what)
+        _, o = v.run(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no --slice=app.slice "
+                     f"--unit=app-org.example.opener@preview{len(units)}.service "
+                     f"python3 -I /run/g7/preview-guest.py {' '.join(what)} 2>&1 | tail -1 | cut -c1-4000", timeout=180)
+        try:
+            return json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"error": o.strip()[-600:]}
+
+    def shown():
+        return [w for w in windows() if (w.get("sandbox") or {}).get("app") == app and w.get("mapped")]
+
+    def cells(name, rgb):
+        _, _, data = screendump(qsock, name)
+        return data.count(bytes(rgb) * 4)
+
+    made, reader = guest("make", folder), {"was": True}
+    try:
+        said = guest("defaults")
+        _, tags = v.run(f"grep ^X-Flatpak-Tags= /usr/share/rouge/flatpak/core/exports/share/applications/{app}.desktop", timeout=60)
+        checks["Preview is the default for JPEG, PNG and PDF, and its installed entry says that it only shows files"] = (
+            said == {k: f"{app}.desktop" for k in ("image/jpeg", "image/png", "application/pdf")}
+            and "X-Flatpak-Tags=opens-read-only;" in tags)
+        reader = guest("reads", "yes")
+        ev.append(f"--- Preview: made {made}; defaults {said}; {tags.strip()!r}; a screen reader is said to be there {reader}")
+        for kind, name, rgb in (("PNG picture", "picture.png", (0, 255, 255)), ("PDF document", "page.pdf", (255, 0, 255))):
+            path, shot = f"{folder}/{name}", f"G7-preview-{name.split('.')[0]}"
+            clear = app_gone(app) and cells(f"{shot}-before", rgb) < 25
+            answer = guest("open", path)
+            drawn = (clear and '"delivered"' in str(answer.get("answer"))
+                     and wait_for(lambda: shown() and cells(shot, rgb) >= 100, 90))
+            checks[f"a {kind} opened as Files opens it is drawn in a window of Preview's ({shot}.png)"] = drawn
+            # The bar has the menus of the window in front. This one was opened with no press of a
+            # person's, so it stands behind the window in use: pressed near its foot, it comes forward.
+            for w in shown()[:1]:
+                press(qsock, w["x"] + w["width"] // 2, w["y"] + w["height"] - 40)
+            in_front = wait_for(lambda: any(w.get("focused") for w in shown()), 15)
+            there = guest("bar", "Preview", "File", "View").get("titles") or []
+            checks[f"with the {kind} in front, the desktop's menu bar has Preview's name and then its menus File and View"] = (
+                in_front and "Preview" in there and there[there.index("Preview"):][:3] == ["Preview", "File", "View"])
+            tried = guest("probe", path)
+            can = tried.get("said", {})
+            checks[f"Preview is given the {kind} for reading only: its sandbox cannot write, shorten, replace or remove it, "
+                   "nor read the file beside it, and the file is as it was"] = (
+                tried.get("permissions") == "read" and tried.get("same") is True
+                and can == {"tools": "yes", "read": "yes", "write": "no", "truncate": "no", "replace": "no",
+                            "remove": "no", "beside": "no"})
+            ev.append(f"--- Preview, {name}: opened {answer}; windows {json.dumps(shown())[:600]}; in its sandbox {tried}")
+            rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
+            wait_for(lambda: app_gone(app), 30)
+            after = guest("bar")
+            checks[f"and not Preview's name once the {kind}'s window is gone"] = (
+                isinstance(after.get("titles"), list) and "Preview" not in after["titles"])
+            ev.append(f"--- Preview, {name}: the bar had {there}, and after the end {after}")
+    finally:
+        # Only what this made: the word of a screen reader, the window, the three files and the app's folders.
+        if not reader.get("was"):
+            guest("reads", "no")
+        if not app_gone(app):
+            rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
+        rc, _ = rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'rm -rf "{folder}" "$HOME/apps/{app}" "$HOME/.var/app/{app}"'""", timeout=60, lines=3)
+        ev.append(f"--- Preview's files removed (rc {rc})\n--- Preview took {round(time.time() - t0)} s")
+
+
+def g7_terminal(v, qsock, mgr, u, password, uid, windows, set_keys, qmp_input, app_open, app_gone, wait_for,
+                rcrun, checks, ev):
+    """T2866: Terminal, a Flatpak of the image's own installation, first with no dev environment
+    and then with one made for this. The grid gives no text, so a shell's answer is read from the
+    screen as a colour and from the files it writes into the environment's folder."""
+    t0 = time.time()
+    app = "com.rougeos.Terminal"
+    sock = f"/run/user/{uid}/app/{app}/inspect.sock"
+    push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "terminal-guest.py"), "/run/g7/terminal-guest.py")
+    v.run("chmod 644 /run/g7/terminal-guest.py")
+
+    def guest(what, variables="", timeout=300):
+        _, o = v.run(f"{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no {variables} "
+                     f"python3 -I /run/g7/terminal-guest.py {what} 2>&1 | tail -1 | cut -c1-6000", timeout=timeout)
+        try:
+            return json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"error": o.strip()[-600:]}
+
+    def nodes():
+        """Terminal's nodes with a test ID: id to label."""
+        _, o = v.run(f"{mgr} python3 /run/g7/spelling.py {sock} rows terminal 2>&1 | tail -1 | cut -c1-3000", timeout=60)
+        try:
+            return dict(json.loads(o.strip().splitlines()[-1]))
+        except (ValueError, IndexError, TypeError):
+            return {}
+
+    def screens():
+        # A session's id alone: the parts inside a screen have longer names.
+        return [m[1] for k in nodes() if (m := re.fullmatch(r"terminal-screen-([0-9a-f]+)", k))]
+
+    def seen_now():
+        """What there is, for a failure to say."""
+        return f"nodes {json.dumps(nodes())[:1500]}; windows {json.dumps(windows())[:800]}"
+
+    def open_terminal():
+        return app_open(app, "terminal", sock)
+
+    def close_terminal():
+        set_keys(("ctrl", True), ("shift", True), ("w", True), ("w", False), ("shift", False), ("ctrl", False))
+        return wait_for(lambda: app_gone(app), 30)
+
+    def line(text):
+        """Control and U, the line, Return."""
+        keys = [("ctrl", True), ("u", True), ("u", False), ("ctrl", False)]
+        for ch in text + "\n":
+            names = ("ret",) if ch == "\n" else G7_SHELL_KEYS.get(ch, (ch,))
+            keys += [(k, True) for k in names] + [(k, False) for k in reversed(names)]
+        set_keys(*keys)
+
+    def read(folder, name):
+        _, o = v.run(f"{mgr} cat {folder}/{name} 2>/dev/null; echo", timeout=60)
+        return o.strip()
+
+    def shell_listens(folder, mark):
+        """What is typed before a window is attached is lost: a line that leaves a file is
+        typed until the file is there."""
+        def typed():
+            line(f":>{mark}")
+            time.sleep(1)
+            return v.run(f"{mgr} test -e {folder}/{mark}", timeout=60)[0] == 0
+        return wait_for(typed, 60)
+
+    def cells(name, rgb):
+        _, _, data = screendump(qsock, name)
+        return data.count(bytes(rgb) * 4)
+
+    fresh = app_gone(app)
+    opened = open_terminal()
+    said = opened and wait_for(lambda: {"terminal-empty-label", "terminal-error"} & nodes().keys())
+    there = nodes()
+    checks["Terminal, typed in the launcher, opens its window from the image and says that there is no environment"] = (
+        fresh and bool(said) and "terminal-empty-label" in there and "terminal-error" not in there
+        and not any(k.startswith("terminal-environment-") for k in there))
+    ev.append(f"--- Terminal with no environment: {seen_now()}")
+    screendump(qsock, "G7-terminal-empty")
+    checks["Terminal ends when its window is closed"] = opened and close_terminal()
+
+    row = guest("row")
+    was_admin = row.get("administrator") is True
+    if not was_admin:
+        rcrun(f"rouge-accounts admin {u} on", lines=3)
+    env, folder, session, its = "", "", "", []
+    try:
+        _, o_i = v.run("python3 -I /run/g7/terminal-guest.py image /run/g7/term.tar 2>&1 | tail -3", timeout=300)
+        dev = guest("dev-on", f"--setenv=PW='{password}'")
+        first = dev.get("first") or {}
+        its = first.get("made") or []
+        checks["the switch of development mode makes the first environment, with the folder Projects"] = (
+            first.get("mark") is True and first.get("folder") is True and [e.get("name") for e in its] == ["Development"])
+        made = guest("env", timeout=600)
+        env, folder = made.get("id", ""), made.get("folder", "")
+        ready = dev.get("dev_mode") is True and bool(folder) and "error" not in made
+        checks["an environment is made with rouge-env create as the person, its image from this machine's programs"] = ready
+        checks["and its image is asked for with nothing else done (T2986)"] = first.get("downloading") is True
+        ev.append(f"--- the environment's image {o_i}; dev mode {dev}; made {made}")
+
+        press = f"terminal-new-{env}"
+        opened = ready and open_terminal()
+        offered = opened and wait_for(lambda: press in nodes())
+        if offered:
+            v.run(f"{mgr} python3 /run/g7/spelling.py {sock} act {press} press", timeout=60)
+        started = offered and wait_for(lambda: len(screens()) == 1, 180)
+        session = screens()[0] if started else ""
+        listed = [s["id"] for e in guest("list").get("parameters", {}).get("environments", []) if e["id"] == env
+                  for s in e["sessions"]]
+        checks["a press on New Shell starts a session of the environment and shows it"] = bool(session) and listed == [session]
+        ev.append(f"--- Terminal with an environment: {seen_now()}; sessions {listed}")
+        listens = bool(session) and shell_listens(folder, "ready1")
+        unmarked = listens and cells("G7-terminal-before", G7_ANSWERED) < 25
+        if unmarked:
+            # The second colour is kept in a variable of this shell, not exported.
+            line(r"p507='\033[48;2;46;167;109m   resumed   \033[0m\n';printf '\033[48;2;183;55;155m   answered   \033[0m\n'")
+        answered = unmarked and wait_for(lambda: cells("G7-terminal-answer", G7_ANSWERED) >= 25, 30)
+        checks["a command typed into the shell is answered on the screen (G7-terminal-answer.png)"] = answered
+
+        sizes = ["", ""]
+        if answered:
+            line("stty size>size1")
+            wait_for(lambda: re.fullmatch(r"\d+ \d+", read(folder, "size1")), 30)
+            sizes[0] = read(folder, "size1")
+        mine = [w.get("frame") or w for w in windows() if (w.get("sandbox") or {}).get("app") == app and w.get("mapped")]
+        if re.fullmatch(r"\d+ \d+", sizes[0]) and mine:
+            f = mine[0]
+            # Its lower right corner, dragged inward: taken in the notch between the rounded
+            # corner and the rectangle's, past which there is nothing to take (T448).
+            start, end = (f["x"] + f["width"] - 3, f["y"] + f["height"] - 3), (f["x"] + f["width"] - 160, f["y"] + f["height"] - 120)
+
+            def at(x, y):
+                return [{"type": "abs", "data": {"axis": a, "value": round(c * 32767 / (n - 1))}}
+                        for a, c, n in (("x", x, 1280), ("y", y, 800))]
+
+            def button(down):
+                return [{"type": "btn", "data": {"down": down, "button": "left"}}]
+            qmp_input([at(*start), button(True),
+                       *[at(*(s + (e - s) * i / 8 for s, e in zip(start, end))) for i in range(1, 9)], button(False)])
+
+            def smaller():
+                line("stty size>size2")
+                time.sleep(1)
+                sizes[1] = read(folder, "size2")
+                return (re.fullmatch(r"\d+ \d+", sizes[1])
+                        and all(int(b) < int(a) for a, b in zip(sizes[0].split(), sizes[1].split())))
+            checks["the window, made smaller by its corner, reaches the program: stty size gives fewer rows and columns"] = (
+                wait_for(smaller, 30))
+        else:
+            checks["the window, made smaller by its corner, reaches the program: stty size gives fewer rows and columns"] = False
+        ev.append(f"--- stty size before {sizes[0]!r}, after {sizes[1]!r}; frame before {mine[:1]}; "
+                  f"after {[w.get('frame') for w in windows() if (w.get('sandbox') or {}).get('app') == app]}")
+        screendump(qsock, "G7-terminal")
+
+        closed = answered and close_terminal()
+        listed = [s["id"] for e in guest("list").get("parameters", {}).get("environments", []) if e["id"] == env
+                  for s in e["sessions"]]
+        checks["with the window closed the session goes on"] = closed and listed == [session]
+        again = closed and open_terminal() and wait_for(lambda: screens() == [session])
+        listens = again and shell_listens(folder, "ready2")
+        unmarked = listens and cells("G7-terminal-reopened-before", G7_RESUMED) < 25
+        if unmarked:
+            line('printf "$p507"')
+        resumed = unmarked and wait_for(lambda: cells("G7-terminal-reopened", G7_RESUMED) >= 25, 30)
+        checks["opened again it is the same shell, its variable still there, and it answers anew (G7-terminal-reopened.png)"] = resumed
+        ev.append(f"--- Terminal opened again: {seen_now()}; sessions {listed}")
+
+        # T2722, with the real Terminal: another app that asks for its socket.
+        found = guest("beside", timeout=900)
+        heard = found.get("terminal", [1, ""])
+        checks["Terminal's own sandbox has the socket, and the service answers it"] = (
+            heard[0] == 0 and env in heard[1] and bool(env))
+        checks["another app that asks for the socket does not get it, by its package or on the command line"] = (
+            found.get("installed") is True
+            and all(found.get(k, [1, ""])[0] == 0 and found[k][1].endswith("no socket")
+                    for k in ("asked by its package", "asked on the command line too")))
+        ev.append(f"--- beside another app: {json.dumps(found)[:2500]}")
+    finally:
+        # Only what this made: the window, the environment, dev mode and the mark of an administrator.
+        if not app_gone(app):
+            rcrun(f"{mgr} flatpak kill {app}", timeout=60, lines=3)
+        removed = guest(" ".join(["remove", *([env] if env else []), *(e["id"] for e in its if e.get("id"))]))
+        off = guest("dev-off")
+        if not was_admin:
+            rcrun(f"rouge-accounts admin {u} off", lines=3)
+        rcrun(f"""{mgr} systemd-run --user --quiet --collect --pipe --wait --expand-environment=no sh -c 'rm -rf "$HOME/apps/{app}" "$HOME/.var/app/{app}"'""", timeout=60, lines=3)
+        ev.append(f"--- environment removed {removed}; dev mode off {off}\n--- Terminal took {round(time.time() - t0)} s")
 
 
 def x11_apps(v, qsock, user, checks, ev):

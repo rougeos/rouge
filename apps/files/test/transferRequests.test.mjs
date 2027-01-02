@@ -231,6 +231,31 @@ for (const cause of ["absent", "refused", "uncertain", "rolled back"]) {
   });
 }
 
+test("a rolled back Keep Both leaves both offers intact until the new name commits", async t => {
+  const { db, store, queue, calls } = await session(t);
+  queue.enqueue(request, binding);
+  queue.enqueue({ ...request, source: "Other", operation: "move" }, binding);
+  for (const call of calls) call.finish({ kind: "exists" });
+  await turn();
+  const rows = () => queue.snapshot().transfers;
+  for (const row of rows()) queue.suggest(row.conflict);
+  const [a, b] = rows();
+  assert.equal(b.conflict.proposal.key, "note 2");
+  assert.throws(() => db.transaction(() => {
+    queue.keepBoth(a.conflict);
+    throw new Error("rollback");
+  }), /rollback/);
+  assert.equal(rows()[0].conflict, a.conflict);
+  assert.equal(rows()[1].conflict, b.conflict);
+  queue.keepBoth(a.conflict);
+  assert.equal(rows()[1].conflict.proposal.key, "note 3");
+  assert.deepEqual(store.read().find(entry => entry.request.id === b.id).request,
+    { ...request, source: "Other", operation: "move", attempt: 1, targetName: "note", id: b.id });
+  assert.equal(calls.length, 3);
+  calls[2].finish({ kind: "copied", completedBytes: 1, isShared: false });
+  await turn();
+});
+
 test("two readers see one exact conflict, fresh Keep Both, late success after Stop and dismissal", async t => {
   const { db, store, queue, calls } = await session(t);
   const follow = () => {

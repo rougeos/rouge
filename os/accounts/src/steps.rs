@@ -13,7 +13,7 @@
 use crate::area_key;
 use crate::events::{Event, What};
 use crate::pair::{self, Pair};
-use crate::record::{Key, Record, KIND_ADMINISTRATOR, KIND_PASSWORD, KIND_RECOVERY};
+use crate::record::{Key, Record, KIND_ADMINISTRATOR, KIND_PASSWORD, KIND_RECOVERY, Privacy};
 use crate::store::{random, Area, Intent};
 use rouge_peer::SecretMemory;
 
@@ -830,6 +830,11 @@ pub struct NewAccount<'a> {
     pub language: Option<&'a str>,
     pub layout: Option<&'a str>,
     pub variant: Option<&'a str>,
+    /// Their privacy answers, as the setup asked them.
+    pub privacy: Privacy,
+    /// Their personal setup is due (T2946): the first account and one that an
+    /// administrator adds.
+    pub is_setup_due: bool,
     pub size: u64,
     pub password: &'a [u8],
 }
@@ -880,6 +885,7 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             uid: a.uid,
             gid: a.uid,
             real_name: a.real_name.to_string(),
+            folder_layout: crate::record::FOLDER_LAYOUT,
             admin: a.admin,
             app_data_changes: false,
             dev_mode: false,
@@ -893,6 +899,8 @@ pub fn make(ctx: &Ctx, a: &NewAccount) -> Res<Created> {
             formats: None,
             layout: a.layout.map(String::from),
             variant: a.variant.map(String::from),
+            privacy: a.privacy.clone(),
+            is_setup_due: a.is_setup_due,
             luks_uuid: keys.uuid(),
             vk_check: vk_check(&keys.uuid(), vk.bytes()),
             keys: slots,
@@ -1845,7 +1853,7 @@ pub mod tests {
         pub fn account(&self, user: &str, pw: &str) -> String {
             let imgs = Imgs(self.disk.clone());
             let c = self.ctx(&imgs, &NoHook);
-            let made = create(&c, &NewAccount { user, uid: 1000, real_name: user, admin: true, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30,
+            let made = create(&c, &NewAccount { user, uid: 1000, real_name: user, admin: true, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false, size: 1 << 30,
                                                   password: pw.as_bytes() }).unwrap();
             made.recovery_key.take()
         }
@@ -2107,26 +2115,32 @@ pub mod tests {
         }
     }
 
+    fn answered() -> Privacy {
+        Privacy { usage: Some(true), errors: Some(false), ..Privacy::default() }
+    }
+
     #[test]
     fn create_cut_after_every_step_is_undone_or_complete() {
         for cut in 1..=7u32 {
             let b = Bed::new(&format!("cr{cut}"));
             let imgs = Imgs(b.disk.clone());
             let r = create(&b.ctx(&imgs, &At { op: "create", step: cut, check: None }),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30,
-                                         password: b"pw" });
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None,
+                                         privacy: answered(), is_setup_due: true, size: 1 << 30, password: b"pw" });
             assert_eq!(r.is_ok(), cut == 7);
             recover(&b.ctx(&imgs, &NoHook), "u2").unwrap();
             if cut >= 6 {
                 // The record was written: the account is complete.
                 consistent(&b, "u2", "pw");
                 assert!(imgs.exists("u2").unwrap());
+                let rec = b.area.read_record("u2").unwrap().unwrap();
+                assert_eq!((rec.privacy, rec.is_setup_due), (answered(), true), "cut {cut}");
             } else {
                 assert!(b.area.read_record("u2").unwrap().is_none(), "cut {cut}");
                 assert!(b.disk.imgs.borrow().get("u2").is_none(), "cut {cut}: image left");
                 assert_eq!(b.area.read_intent("u2").unwrap(), None);
                 // And it can be made again.
-                create(&b.ctx(&imgs, &NoHook), &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None,
+                create(&b.ctx(&imgs, &NoHook), &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false,
                                                              size: 1 << 30, password: b"pw" }).unwrap();
                 consistent(&b, "u2", "pw");
             }
@@ -2134,7 +2148,7 @@ pub mod tests {
     }
 
     pub fn one(user: &str, uid: u32) -> NewAccount<'_> {
-        NewAccount { user, uid, real_name: "One", admin: true, by_another: false, pair: None, language: Some("fr_CH.UTF-8"), layout: Some("ch"), variant: Some("fr"),
+        NewAccount { user, uid, real_name: "One", admin: true, by_another: false, pair: None, language: Some("fr_CH.UTF-8"), layout: Some("ch"), variant: Some("fr"), privacy: Default::default(), is_setup_due: false,
                      size: 1 << 30, password: b"pw" }
     }
 
@@ -2428,6 +2442,11 @@ pub mod tests {
         let rec = take_back(&c, "u1", &[]).unwrap();
         assert_eq!((rec.uid, rec.admin, rec.keys.clone(), rec.generation), (before.uid, before.admin, before.keys.clone(), before.generation));
         assert!(rec.provisional);
+        assert_eq!((rec.privacy.clone(), rec.is_setup_due), (Privacy::default(), false));
+        let with = Record { privacy: answered(), is_setup_due: true, ..before.clone() };
+        let again = settle_provisional(&c, "u1", &with).unwrap();
+        assert_eq!((again.privacy, again.is_setup_due), (Privacy::default(), false));
+        b.area.write_record(&rec).unwrap();
         // A switch in the folder counts for nothing; one that an administrator
         // set since stays.
         assert!(!rec.app_data_changes);
@@ -2548,7 +2567,7 @@ pub mod tests {
         let b = Bed::new("du-create");
         let imgs = Imgs(b.disk.clone());
         let _ = create(&b.ctx(&imgs, &At { op: "create", step: 6, check: None }),
-                       &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
+                       &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false, size: 1 << 30, password: b"pw" });
         crate::store::LOG.with(|l| l.borrow_mut().clear());
         recover(&b.ctx(&imgs, &NoHook), "u1").unwrap();
         check("create cut 6", &["fsync users"]);
@@ -2584,7 +2603,7 @@ pub mod tests {
             let imgs = Imgs(b.disk.clone());
             b.disk.fail_at.set(Some(fail));
             let r = create(&b.ctx(&imgs, &NoHook),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false, size: 1 << 30, password: b"pw" });
             b.disk.fail_at.set(None);
             hit += b.disk.open_devs.borrow().contains("u2") as u32;
             reconcile(&b.ctx(&imgs, &NoHook), &no_lock, &no_kernel).unwrap();
@@ -2620,7 +2639,7 @@ pub mod tests {
         let b = Bed::new("rk");
         let imgs = Imgs(b.disk.clone());
         let made = create(&b.ctx(&imgs, &NoHook),
-                          &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" }).unwrap();
+                          &NewAccount { user: "u1", uid: 1001, real_name: "One", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false, size: 1 << 30, password: b"pw" }).unwrap();
         assert!(b.disk.opens("u1", made.recovery_key.as_bytes()));
         assert_eq!(b.area.read_record("u1").unwrap().unwrap().slot(KIND_RECOVERY), Some(1));
     }
@@ -2680,7 +2699,7 @@ pub mod tests {
             let imgs = Imgs(b.disk.clone());
             LAST_RK.with(|l| l.borrow_mut().clear());
             let _ = create(&b.ctx(&imgs, &At { op: "create", step: cut, check: None }),
-                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
+                           &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false, size: 1 << 30, password: b"pw" });
             // The key the creation made, whatever it returned.
             let rk = LAST_RK.with(|l| l.borrow().clone());
             recover(&b.ctx(&imgs, &NoHook), "u2").unwrap();
@@ -3285,12 +3304,15 @@ pub mod tests {
         let op = |c: &Ctx| {
             // The first account is an administrator's.
             let admin = way != Way::Whole;
-            by(way, &b, c, &NewAccount { real_name: "Two", admin, ..one("u2", 1001) });
+            by(way, &b, c, &NewAccount { real_name: "Two", admin, privacy: answered(), is_setup_due: true, ..one("u2", 1001) });
         };
         reaches_its_end(&b, way, "u2", &op);
         let instant = |b: &Bed| -> Res<()> {
             waited_for(b, way, "u2")?;
-            if b.area.read_record("u2")?.is_some() {
+            if let Some(rec) = b.area.read_record("u2")? {
+                if (rec.privacy, rec.is_setup_due) != (answered(), true) {
+                    return Err("an account without what was asked with it".into());
+                }
                 if pass(b, "u2", "pw")? != Some(true) || pass(b, "u2", &rk)? != Some(true) {
                     return Err("an account whose password or recovery key does not pass".into());
                 }
@@ -3388,7 +3410,7 @@ pub mod tests {
     fn account_as(b: &Bed, user: &str, uid: u32, pw: &str) -> String {
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
-        create(&c, &NewAccount { user, uid, real_name: user, admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30, password: pw.as_bytes() })
+        create(&c, &NewAccount { user, uid, real_name: user, admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false, size: 1 << 30, password: pw.as_bytes() })
             .unwrap()
             .recovery_key
             .take()
@@ -3450,7 +3472,7 @@ pub mod tests {
     fn a_creation_intent_brought_back_after_use_never_removes_the_image() {
         let b = Bed::new("f4");
         let imgs = Imgs(b.disk.clone());
-        let new = || NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" };
+        let new = || NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false, size: 1 << 30, password: b"pw" };
         let probe = Bed::new("f4-probe");
         let pimgs = Imgs(probe.disk.clone());
         let n = points(|| {
@@ -4603,7 +4625,7 @@ pub mod tests {
         let imgs = Imgs(b.disk.clone());
         let c = b.ctx(&imgs, &NoHook);
         b.disk.no_turn.set(Some(crate::turns::BUSY));
-        let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, size: 1 << 30, password: b"pw" });
+        let r = create(&c, &NewAccount { user: "u2", uid: 1001, real_name: "Two", admin: false, by_another: false, pair: None, language: None, layout: None, variant: None, privacy: Default::default(), is_setup_due: false, size: 1 << 30, password: b"pw" });
         assert_eq!(r.map(|_| ()), Err(crate::turns::BUSY.to_string()));
         recover(&c, "u2").unwrap();
         assert!(b.disk.imgs.borrow().get("u2").is_none() && b.disk.open_devs.borrow().is_empty());

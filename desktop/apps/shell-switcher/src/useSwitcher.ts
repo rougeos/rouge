@@ -1,10 +1,10 @@
 // The choice as the compositor tells it, with each app's name and icon, and what is said back: the
 // controller of the row of apps (kit/docs/app-structure.md).
 import { useEffect, useMemo, useState } from "react";
-import { t } from "@rouge-kit/intl";
+import { t, useLocale } from "@rouge-kit/intl";
 import { controller, surfacesHanded } from "@rouge-kit/react";
+import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
 import { chooseSwitched, saySwitcherDrawn, watchSwitcher, type SwitcherState } from "@rouge-kit/shell-feed";
-import { apps as installedApps, useSystemValue } from "@rouge-kit/system";
 import { switchItems, type SwitchItem } from "./switchItems.ts";
 
 //
@@ -24,7 +24,7 @@ export interface SwitcherController {
 
 export const useSwitcher = controller(function useSwitcher(): SwitcherController {
   const [state, setState] = useState<SwitcherState | undefined>(undefined);
-  const installed = useSystemValue(installedApps.names);
+  const installed = useInstalledNames();
 
   useEffect(() => {
     const { now, stop } = watchSwitcher(setState);
@@ -32,9 +32,11 @@ export const useSwitcher = controller(function useSwitcher(): SwitcherController
     return stop;
   }, []);
 
+  // (A name for an app that has none is plain text, made again when the person changes the language.)
+  const { language } = useLocale();
   const items = useMemo(
     () => state && switchItems(state.apps, installed.kind === "value" ? installed.value : undefined, t`Unnamed App`),
-    [state, installed],
+    [state, installed, language],
   );
 
   return {

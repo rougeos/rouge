@@ -1,9 +1,10 @@
 //! What the platform's ordinary calls cannot do safely with the person's files
-//! (packages/fs/README.md; D505). Eight today: opening an entry only if it is a regular file
+//! (packages/fs/README.md; D505). Nine today: opening an entry only if it is a regular file
 //! (`open.rs`), moving an entry to another open directory without replacing anything (`moving.rs`),
 //! copying one in the same way (`copy.rs`), making a folder and having it open (`folder.rs`), the
 //! lasting identity of an entry (`identity.rs`), which links lead to a folder inside another one
-//! (`links.rs`), moving an entry to the Trash and back (`trash.rs`), and, here, renaming an entry of
+//! (`links.rs`), moving an entry to the Trash and back (`trash.rs`), removing one from the Trash for good
+//! (`remove.rs`), and, here, renaming an entry of
 //! an open directory only if its new name is free, which never replaces another item, even one
 //! created a moment before by another program. The check and the rename are one call of the system's,
 //! so nothing can come between them.
@@ -50,6 +51,7 @@ use std::os::unix::ffi::OsStrExt;
 #[cfg(target_os = "linux")]
 use std::os::unix::ffi::OsStringExt;
 
+mod attributes;
 mod below;
 mod copy;
 mod folder;
@@ -58,8 +60,10 @@ mod identity;
 mod links;
 mod moving;
 mod open;
+mod remove;
 mod trash;
 
+pub use attributes::{NotKept, copy_attributes};
 pub use below::{OpenFolderError, open_folder_below};
 pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_open_without_replacing, copy_without_replacing};
 pub use folder::{CreateFolderError, Unproven, create_folder};
@@ -73,7 +77,8 @@ pub(crate) use held::mount_of;
 pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries, identify_open};
 pub use links::{LinkTarget, linked_folders};
 pub use moving::{MoveError, move_without_replacing};
-pub use open::{OpenError, open_regular_file};
+pub use open::{OpenError, node_number, open_regular_file};
+pub use remove::{MOST_ENTRIES, Removal, RemoveControl, RemoveError, Reason, remove_from_trash};
 pub use trash::{RecordError, TrashError, TrashRecord, move_to_trash, put_back, read_trash_record};
 
 /// Which of the two names of a rename or a move.

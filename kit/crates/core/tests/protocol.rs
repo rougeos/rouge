@@ -199,7 +199,7 @@ fn rejects_bad_batches() {
 fn encodes_events_as_the_interface_reads_them() {
     let v = |e: Event| serde_json::from_str::<Value>(&e.encode()).unwrap();
     assert_eq!(v(Event::Press { id: 4, mods: Default::default() }), json!({"t": "press", "id": 4}));
-    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None };
+    let held = Event::Key { key: " ".into(), shift: false, cmd: false, alt: false, ctrl: false, repeat: true, root: None, early: None, popup: None };
     assert_eq!(v(held), json!({"t": "key", "key": " ", "shift": false, "cmd": false, "alt": false, "ctrl": false, "repeat": true}));
     assert_eq!(v(Event::Navigate { to: "back", root: None }), json!({"t": "navigate", "to": "back"}));
     assert_eq!(v(Event::MenuItem { number: 12, root: None }), json!({"t": "menuitem", "number": 12}));
@@ -244,9 +244,10 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
-    assert_eq!(v(Event::WindowClosed { root: None, hold: None }), json!({"t": "windowclosed"}));
-    assert_eq!(v(Event::WindowClosed { root: Some(7), hold: Some(kit_core::protocol::Hold::Asked) }), json!({"t": "windowclosed", "root": 7, "hold": "asked"}));
-    assert_eq!(v(Event::WindowClosed { root: None, hold: Some(kit_core::protocol::Hold::Over) }), json!({"t": "windowclosed", "hold": "over"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: None, is_quit: false }), json!({"t": "windowclosed"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: None, is_quit: true }), json!({"t": "windowclosed", "isQuit": true}));
+    assert_eq!(v(Event::WindowClosed { root: Some(7), hold: Some(kit_core::protocol::Hold::Asked), is_quit: false }), json!({"t": "windowclosed", "root": 7, "hold": "asked"}));
+    assert_eq!(v(Event::WindowClosed { root: None, hold: Some(kit_core::protocol::Hold::Over), is_quit: false }), json!({"t": "windowclosed", "hold": "over"}));
     assert_eq!(v(Event::QuitRequest), json!({"t": "quitrequest"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: None }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
     assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None, early: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
@@ -324,7 +325,15 @@ fn decodes_requests() {
     );
     assert!(Request::decode(r#"{"op":"cutText","req":5,"id":7}"#).is_err());
     assert!(Request::decode(r#"{"op":"cutText","id":7,"at":[1,2]}"#).is_err());
-    assert_eq!(Request::decode(r#"{"op":"copy","req":2,"text":"84"}"#).unwrap(), Request::Copy { req: 2, text: "84".into() });
+    assert_eq!(Request::decode(r#"{"op":"copy","req":2,"text":"84"}"#).unwrap(), Request::Copy { req: 2, text: "84".into(), files: vec![] });
+    assert_eq!(
+        Request::decode(r#"{"op":"copy","req":3,"files":["/a/b","/c"]}"#).unwrap(),
+        Request::Copy { req: 3, text: "b\nc".into(), files: vec!["/a/b".into(), "/c".into()] }
+    );
+    assert!(Request::decode(r#"{"op":"copy","req":3,"files":["b"]}"#).is_err());
+    assert!(Request::decode(r#"{"op":"copy","req":3,"files":[]}"#).is_err());
+    assert_eq!(Request::decode(r#"{"op":"readClipboard","req":4}"#).unwrap(), Request::ReadClipboard { req: 4 });
+    assert_eq!(Request::decode(r#"{"op":"watchClipboard","on":true}"#).unwrap(), Request::WatchClipboard { on: true });
     assert!(Request::decode(r#"{"op":"copy","text":"84"}"#).is_err());
     assert!(Request::decode(r#"{"op":"copy","req":2}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());

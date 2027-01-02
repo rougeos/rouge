@@ -89,6 +89,9 @@ pub struct Entry {
     pub is_on_bus: bool,
     /// A Flatpak's (`X-Flatpak`, which Flatpak writes as it exports an entry).
     pub is_flatpak: bool,
+    /// A Flatpak's that only shows files ([`opens_read_only`]): the Flatpak app that is given a file
+    /// with the right to read alone. None for every other app, which gets a file as its line says.
+    pub read_only_app: Option<String>,
     /// Says it is a web browser (`Categories` holds `WebBrowser`), and is not only one that takes links.
     pub is_web_browser: bool,
     /// Runs in a terminal (`Terminal`).
@@ -139,6 +142,11 @@ impl Locale {
     pub fn from_env() -> Locale {
         let set = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         Locale::new(&set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG")).unwrap_or_default())
+    }
+
+    /// The languages looked for, the best first.
+    pub(crate) fn tags(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(String::as_str)
     }
 
     /// How good a language is, 0 the best; None for one not looked for.
@@ -218,6 +226,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
         return Parsed::NotAnApp;
     }
     let mut kind = "";
+    let mut flatpak = "";
     let mut is_removed = false;
     // The name, and how good its language is: None for the one without a language.
     let mut name: Option<(Option<usize>, &str)> = None;
@@ -231,6 +240,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
         is_unlisted: false,
         is_on_bus: false,
         is_flatpak: false,
+        read_only_app: None,
         is_web_browser: false,
         needs_terminal: false,
         exec: None,
@@ -255,7 +265,7 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
             }
             "NoDisplay" => e.is_unlisted = is_true(value),
             "DBusActivatable" | "X-Rouge-OnBus" => e.is_on_bus |= is_true(value),
-            "X-Flatpak" => e.is_flatpak = !value.is_empty(),
+            "X-Flatpak" => flatpak = value,
             "Categories" => e.is_web_browser = value.split(';').any(|category| category == "WebBrowser"),
             "Terminal" => e.needs_terminal = is_true(value),
             "Exec" => e.exec = text(value),
@@ -272,6 +282,8 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
             }
         }
     }
+    e.is_flatpak = !flatpak.is_empty();
+    e.read_only_app = (e.is_flatpak && holds_to_reading(bytes)).then(|| flatpak.to_string());
     if is_removed {
         return Parsed::Removed;
     }
@@ -280,6 +292,51 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
     }
     e.name = name.map(|(_, v)| clean(&unescape(v))).filter(|n| !n.is_empty()).unwrap_or_else(|| clean(id));
     Parsed::App(Box::new(e))
+}
+
+/// The line of an app that only shows files (D239).
+const READ_ONLY_WORD: &str = "X-Rouge-OpensReadOnly";
+/// The same, among an app's tags (`X-Flatpak-Tags`): Flatpak drops the keys that it does not know from
+/// each entry that it installs, ours among them, and writes the tags that the app's package names.
+const READ_ONLY_TAG: &str = "opens-read-only";
+/// The entry of an app that is read whole. An entry with every language's texts is some 30 KB.
+pub const MAX_WHOLE_BYTES: u64 = 256 * 1024;
+
+/// Whether an entry says that its app only shows files. The one reading of the word, for the opener
+/// and for the file dialogs' backend (desktop/portal, `dialogs/entry.rs`), in the first
+/// `[Desktop Entry]` group, not in an action's: the line `X-Rouge-OpensReadOnly=true` with no other
+/// spelling of its value, or, in an entry that Flatpak installed (`X-Flatpak`), the tag
+/// `opens-read-only` as one whole item of `X-Flatpak-Tags`.
+pub fn opens_read_only(text: &str) -> bool {
+    let own = text.lines().skip_while(|line| line.trim_end() != "[Desktop Entry]").skip(1).take_while(|line| !line.starts_with('['));
+    let (mut is_flatpak, mut is_tagged) = (false, false);
+    for (key, value) in own.filter_map(|line| line.split_once('=')) {
+        match (key.trim_end(), value.trim()) {
+            (READ_ONLY_WORD, "true") => return true,
+            ("X-Flatpak", id) => is_flatpak |= !id.is_empty(),
+            ("X-Flatpak-Tags", tags) => is_tagged |= has_item(tags, READ_ONLY_TAG),
+            _ => {}
+        }
+    }
+    is_flatpak && is_tagged
+}
+
+/// Whether a list of strings (`;` after each, `\;` for one that is part of an item) holds the item. A
+/// word without escapes is what is sought, so an item with one is another.
+fn has_item(list: &str, item: &str) -> bool {
+    let mut is_escaped = false;
+    let ends_an_item = |c: char| {
+        let ends = c == ';' && !is_escaped;
+        is_escaped = c == '\\' && !is_escaped;
+        ends
+    };
+    list.split(ends_an_item).any(|found| found == item)
+}
+
+/// Whether an app of Flatpak's with this entry is given files for reading alone. An entry that the
+/// file dialogs' backend cannot read whole, which then gives reading only, says so too.
+fn holds_to_reading(bytes: &[u8]) -> bool {
+    bytes.len() as u64 > MAX_WHOLE_BYTES || std::str::from_utf8(bytes).map_or(true, opens_read_only)
 }
 
 /// Whether a shell would run argument `at`, the file's name: a shell is named before it, and it is what
@@ -622,7 +679,7 @@ fn comment(xml: &str, locale: &Locale) -> Option<Text> {
 /// The BCP 47 tag of a language as a file writes it: `pt_BR` or `pt-BR`, `sr@latin`, `zh_TW`. Put together
 /// from checked parts only, so that what reads tags (JavaScript's `Intl`) takes every one of them. None for
 /// `C`, `POSIX` and anything that is not a language, a script and a region.
-fn language_tag(written: &str) -> Option<String> {
+pub(crate) fn language_tag(written: &str) -> Option<String> {
     let (rest, modifier) = written.split_once('@').map_or((written, None), |(r, m)| (r, Some(m)));
     let mut parts = rest.split('.').next()?.split(['_', '-']).peekable();
     let is_letters = |part: &str| part.bytes().all(|b| b.is_ascii_alphabetic());
@@ -893,6 +950,70 @@ mod tests {
         assert_eq!(of("zh_TW"), Some(("\u{5716}".into(), Some("zh-TW".into()))));
         assert_eq!(of("klingon"), Some(("x".into(), None)));
         assert_eq!(of("tr_TR"), Some(("Image".into(), None)));
+    }
+
+    /// The table that both readers of the word are held to: this function is theirs.
+    #[test]
+    fn the_word_is_read_in_its_own_part() {
+        for yes in [
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=true\n",
+            "# a\n[Desktop Entry]\nName=a\nX-Rouge-OpensReadOnly = true \n[Desktop Action a]",
+            "[Desktop Entry]\r\nX-Rouge-OpensReadOnly=true\r\n",
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=false\nX-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\nX-Flatpak=org.example.Viewer\nX-Flatpak-Tags=opens-read-only;\n",
+            "[Desktop Entry]\nX-Flatpak-Tags = proprietary;opens-read-only;\nX-Flatpak=org.example.Viewer\n",
+            "[Desktop Entry]\nX-Flatpak=org.example.Viewer\nX-Flatpak-Tags=opens-read-only",
+            "[Desktop Entry]\nX-Flatpak=org.example.Viewer\nX-Flatpak-Tags=a\\\\;opens-read-only;",
+        ] {
+            assert!(opens_read_only(yes), "{yes}");
+        }
+        for no in [
+            "",
+            "X-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=false",
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=1",
+            "[Desktop Entry]\nX-Rouge-OpensReadOnly=True",
+            "[Desktop Entry]\n X-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\n#X-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\nName=a\n[Desktop Action a]\nX-Rouge-OpensReadOnly=true",
+            "[Desktop Action a]\nX-Rouge-OpensReadOnly=true",
+            "[Desktop Entry]\nX-Flatpak-Tags=opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=\nX-Flatpak-Tags=opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Flatpak-Tags=opens-read-only-not;not-opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Flatpak-Tags=a\\;opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Flatpak-Tags=opens-read-only\\;a;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Flatpak-Tags=a; opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\nX-Other-Tags=opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak=a\n[Desktop Action a]\nX-Flatpak-Tags=opens-read-only;",
+            "[Desktop Entry]\nX-Flatpak-Tags=opens-read-only;\n[Desktop Action a]\nX-Flatpak=a",
+        ] {
+            assert!(!opens_read_only(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn only_a_flatpaks_word_holds_it_to_reading() {
+        let held = |lines: &str| entry(&format!("[Desktop Entry]\nType=Application\nName=a\n{lines}\n")).read_only_app;
+        assert_eq!(held("X-Flatpak=org.example.Viewer\nX-Rouge-OpensReadOnly=true").as_deref(), Some("org.example.Viewer"));
+        assert_eq!(held("X-Flatpak=org.example.Viewer\nX-Flatpak-Tags=opens-read-only;").as_deref(), Some("org.example.Viewer"));
+        for none in ["X-Flatpak=org.example.Editor", "X-Rouge-OpensReadOnly=true", "X-Flatpak=\nX-Rouge-OpensReadOnly=true", "X-Flatpak=org.example.Viewer\n[Desktop Action a]\nX-Rouge-OpensReadOnly=true"] {
+            assert_eq!(held(none), None, "{none}");
+        }
+    }
+
+    /// The file dialogs' backend says `Unreadable` of each of these, and gives reading only.
+    #[test]
+    fn a_flatpak_whose_entry_is_not_read_whole_is_held_to_reading() {
+        let held = |more: &[u8]| {
+            let text = [b"[Desktop Entry]\nType=Application\nName=a\nX-Flatpak=org.example.Editor\n".as_slice(), more].concat();
+            match parse_entry("org.example.Editor", Path::new("/a.desktop"), false, &text, &Locale::new("C")) {
+                Parsed::App(e) => e.read_only_app.is_some(),
+                _ => panic!("an app"),
+            }
+        };
+        assert!(!held(b"Comment=a\n"));
+        assert!(held(b"Comment=\xff\n"));
+        assert!(held(&vec![b'\n'; 300_000]));
     }
 
     #[test]

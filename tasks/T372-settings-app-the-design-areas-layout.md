@@ -2,13 +2,12 @@
 id: T372
 title: Settings app: the design (areas, layout, first screens)
 status: in-progress
-owner: Kit design agent (Settings, round 13)
+owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T06:51Z
-blocked: waiting for the owner's answer
+updated: 2026-12-31T14:03Z
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: Agents, spending; Settings: Maintenance; Settings: Backup; Settings: Agents; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Keyboard and Language & Time; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Battery; Settings: Power, on a computer with no battery; Settings: search; Settings: at its smallest
+preview: canvas kit/t372-settings-design: Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -55,6 +54,10 @@ Anything else you see goes in the thread, as before.
 2. Not all of it: I say which in the thread
 
 Lean: 1
+
+## Answer
+
+- 2026-12-31T10:35Z option 2: Not all of it: I say which in the thread
 
 ## Thread
 
@@ -254,6 +257,65 @@ Lean: 1
   - Back and Forward are joined at the start, the page's name is centered on the window, and search is at the end.
   - Back now goes through every page you visited, also from one area to another. Before, it only left a page inside an area.
   - Nothing else changed: the questions of iteration 14 stay.
+- 2026-12-31T10:33Z owner: - As a general guideline, try to make it so that post-section text and 2nd line text doesn't take more than one line unless there's a very strong reason for it (example: File history).
+  - Now that we have the correct nav up top, we can work on other standard details: we should use the standard sidebar with scrollfade and adjusted sidebar.
+  - We should also have a better solution to keep the tabs on top when scrolling a long page. Let's try maybe a progressive blur with the tabs fixed?
+  - I'm not sure the spending tab for agents makes sense. We could have a simple aggregate on the main agents page (including shared limit), and then more details on each agent when clicking on one. I'm trying to avoid duplicating the agents list in different tabs.
+- 2026-12-31T10:34Z owner: For your other questions:
+  - Power page is good.
+  - Yes cache thumbnails. Also, in the same way that we animate the wallpaper blur preview, we should animate a wallpaper change (on the real wallpaper + the previews of the wallpaper page).
+- 2026-12-31T10:36Z agent, state: Your remarks are read; starting on them now
+- 2026-12-31T11:09Z agent, iteration 15: All your remarks are in. Open "Settings: tabs over a long page" first; it has a switch for two ways to keep the tabs on top.
+  - A, progressive blur: what scrolls under the tabs blurs away, with no line. It looks lighter. With a graph right behind them, the tabs' words are harder to read, as in Battery there.
+  - B, a plain translucent bar with a thin line, as in a window's title bar. Always easy to read, and cheaper to draw.
+  - Texts under rows and sections are one line now. Only File History takes two.
+  - The sidebar is the standard one, with the scroll fade. The colored icons and the gaps between groups went with it, since the standard one has neither.
+  - Agents: no spending tab. The main page has the month's total and the shared limit; what each agent spent, and its own limit, is on its own page.
+  - Wallpaper: a new one fades in, in both previews. The real wallpaper is being built (T2930). There is a plan for keeping the thumbnails.
+  - Not seen in movement yet: A beside B while scrolling. That is best judged by your hand.
+  - Your turn: A or B? I lean to A if the words stay readable enough for you. And may the colored icons go, or do you want them back?
+- 2026-12-31T11:17Z owner: Yes that's better!
+  - Let's go for progressive blur.
+  - Why did all the icons change? I still want the color icons like before, and the separations.
+  - Find a way to shorten the file history line. Maybe "on the system drive"?
+  - For agents, call the section: "Usage" rather than This month. I also don't think we need the first "Your agents" row.
+  - When I open settings pages they scroll the content to the bottom.
+  - Content should also scroll fade at the bottom. Content should also support back gestures, using the overlay mode.
+- 2026-12-31T11:18Z agent, state: seen
+- 2026-12-31T11:18Z agent: Progressive blur it is. The colored icons and the separations come back.
+  - Why they changed: I took "the standard sidebar" to the letter, and the library's has neither. They go into the library's sidebar now, so you get both.
+  - Pages that open at the bottom are a fault; that is looked at first.
+  - Back gestures: I take "overlay" to be the round arrow drawn over the page, which stays still, and not the page that slides away. Say so if you meant the other.
+- 2026-12-31T11:18Z agent, state: Working on all of it: pages opening at the bottom first, then the icons, the fade, the texts and the back gesture
+- 2026-12-31T13:04Z agent, iteration 16: All your remarks are in. If the preview is still open, close it and open it again.
+  - Pages open at the top now. The preview gave one page's scroll position to every page.
+  - The colored icons and the gaps between groups are back.
+  - Content fades at the bottom as well, and progressive blur is the one way now.
+  - Swipe sideways to go back or forward: an arrow comes in and the page stays still. A row that scrolls sideways, like the wallpapers, scrolls first.
+  - File History is one line: "Copies every 15 minutes for 14 days, on the system drive: not a backup."
+  - Agents says "Usage", and "Your agents" is gone.
+  - Not tried yet: the swipe with a real touchpad. Yours is the first.
+  - Your turn: does the swipe feel right, and is there anything else to change in Settings?
+- 2026-12-31T13:04Z agent, state: Waiting for you: try the swipe, and say what else to change
+- 2026-12-31T13:16Z owner: - In the sidebar (and maybe it's a general fix) clicking an overflowing item should bring it into view (and scrollfade aware, so it's fully in view).
+  - I like the the tabs width animate, but could we also blurfadecross the content?
+  - Keep the content bouncy even when not overflowing.
+  - Agetnt accounts could just be Accounts.
+  - Swipe feels good!
+- 2026-12-31T13:17Z agent, state: seen
+- 2026-12-31T13:17Z agent, state: Working on all four: the sidebar row into clear view, the tabs' crossfade, the bounce, and "Accounts"
+- 2026-12-31T13:17Z agent, state: seen, all four: working on them
+- 2026-12-31T13:31Z agent, state: all four in place, running them in real windows before the next look
+- 2026-12-31T14:02Z agent, state: all four are built; being looked over before you see them
+- 2026-12-31T14:03Z agent, iteration 17: Your four remarks are in. If the preview is still open, close it and open it again.
+  - A sidebar item you click now comes fully into view, clear of the fade. It jumps there at once, as you asked for clicks on December 31 (T102). Lists do the same.
+  - The words in the tabs blur and crossfade while the bar changes its width.
+  - Pages bounce even when everything fits. The sidebar already did.
+  - "Agent Accounts" is now "Accounts", and its first row says "Add an Account".
+  - One thing to compare: open "Settings: changing pages", and go from Battery to Storage. A switch there chooses what fades: only the tabs' words, or the page as well.
+  - Not tried yet on a Mac window or a real touchpad: the bounce and the crossfade.
+  - Your turn: tabs only, or the page too? And is the rest of Settings right?
+- 2026-12-31T14:03Z agent, state: Waiting for you: tabs only or the page too, and is the rest right
 
 ## Done when
 
@@ -577,3 +639,43 @@ Lean: 1
 - 2026-12-31T01:35Z The preview uses the library's WindowHeader and NavigationButtons (T545), kit/t372-settings-design at 2f8ce5c652, with main merged in. Looked at by the coordinator in light and dark.
   - Seen, not changed: at 600 pt width the pictures under Size on the Screen page are squeezed.
 - 2026-12-31T06:51Z reworded: Three things in the Settings app wait for your word. Open Preview shows the first and the third. (1) The Power page on a computer with no battery. I added three settings there that you had not asked for: - what the power button does - whether the network can wake the computer - whether it starts by itself after a power cut Do they stay? I would keep them. (2) Small pictures of the wallpapers. The Wallpaper page shows 35 photos, and today each is made small again whenever you open the page, which takes about a second. We could make the small ones once and keep them, in one place that Files uses too. In a trial on the Mac the page then took about 50 ms. May I build it? You suggested keeping such pictures; this is the plan for it. (3) Agents, the Spending tab. It shows what your agents spent this month, and you can set a limit for each account they use. - A: you set an account's limit right on that page - B: the page is a shorter list, and you open an account to set its limit I would take A. Anything else you see goes in the thread, as before. (1: Yes to all, and A for Spending: the three settings stay, and the small pictures are built; 2: Not all of it: I say which in the thread)
+- 2026-12-31T10:35Z answered: option 2 (Not all of it: I say which in the thread)
+- 2026-12-31T10:36Z assigned: Kit design agent (Settings, round 15)
+- 2026-12-31T10:43Z Round 15 started. main (build 85) merged into the branch. The owner, 2026-12-31T10:33Z and 10:34Z:
+  - "As a general guideline, try to make it so that post-section text and 2nd line text doesn't take more than one line unless there's a very strong reason for it (example: File history)."
+  - "Now that we have the correct nav up top, we can work on other standard details: we should use the standard sidebar with scrollfade and adjusted sidebar."
+  - "We should also have a better solution to keep the tabs on top when scrolling a long page. Let's try maybe a progressive blur with the tabs fixed?"
+  - "I'm not sure the spending tab for agents makes sense. We could have a simple aggregate on the main agents page (including shared limit), and then more details on each agent when clicking on one. I'm trying to avoid duplicating the agents list in different tabs."
+  - "Power page is good."
+  - "Yes cache thumbnails. Also, in the same way that we animate the wallpaper blur preview, we should animate a wallpaper change (on the real wallpaper + the previews of the wallpaper page)."
+- 2026-12-31T10:51Z preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Network; Settings: one subject an area; Settings: Account; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Backup; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2026-12-31T11:07Z Settings, round 15 is ready to post (branch kit/t372-settings-design, cd1ec49d07).
+  - Texts under a row or a section are one line now; only the File History note takes two. Same with trial German lines.
+  - The library's standard sidebar; its coloured tiles and gaps between groups are gone.
+  - Tabs stay over a long page, A blur or B material, switchable in the entry.
+  - Agents has no Spending tab; a short monthly summary, and each agent's own page.
+  - A new wallpaper fades in on both previews.
+  - Stills of all entries, light and dark, no failure; sidebar press, scrolling, the agent page and the fade tried on a hosted Linux runner.
+- 2026-12-31T11:18Z The owner, 2026-12-31 11:17Z, on round 15, word for word:
+  - "Yes that's better! Let's go for progressive blur."
+  - "Why did all the icons change? I still want the color icons like before, and the separations."
+  - "Find a way to shorten the file history line. Maybe \"on the system drive\"?"
+  - "For agents, call the section: \"Usage\" rather than This month. I also don't think we need the first \"Your agents\" row."
+  - "When I open settings pages they scroll the content to the bottom."
+  - "Content should also scroll fade at the bottom. Content should also support back gestures, using the overlay mode."
+- 2026-12-31T11:31Z Round 16: why pages opened at the bottom: the entry "tabs over a long page" asks its windows to start scrolled, and that was given to every page opened after, too. Repaired; a check in a real window was red before. Also done: the library sidebar has coloured tiles, initials and gaps between groups (a sidebar without them keeps its pixels), the page fades at its bottom, File History is one line (German too), Agents says Usage, the Your Agents row is gone, and the material choice for the tabs is out. Next: the back gesture.
+- 2026-12-31T11:47Z preview: canvas kit/t372-settings-design: Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2026-12-31T12:27Z Stopping for a fresh session at e98f2653bb. All six points are on the branch; one open fault: after the wallpaper row is swiped back to its start, one more swipe does not go back a page. Note in build/handoff-kit/T372.md.
+- 2026-12-31T12:35Z Taking over round 16 from the stopped agent (head e98f2653bb): finding why a back swipe over the wallpaper row, once back at its start, sometimes does not go back.
+- 2026-12-31T12:53Z Cause of the back swipe over the wallpaper row: a glide can leave the row a fraction of a point short of its start, unseen, and the row then keeps the next stroke. Red on a hosted Linux run at 0.7 and 1.5 pt short; fixed by counting within 2 pt of an end as at it; running it again with the fix.
+- 2026-12-31T13:03Z Round 16 ready for the coordinator at e5154b3214. Back swipe over the wallpaper row fixed (hosted Linux: red before, green after; page-opening check green too). Preview's module built and in place, stills redone off screen. Not tried on a Mac. Not posted.
+- 2026-12-31T13:17Z Owner on iteration 16, in the thread, 2026-12-31 13:16Z:
+  - "In the sidebar (and maybe it's a general fix) clicking an overflowing item should bring it into view (and scrollfade aware, so it's fully in view)."
+  - "I like the the tabs width animate, but could we also blurfadecross the content?"
+  - "Keep the content bouncy even when not overflowing."
+  - "Agetnt accounts could just be Accounts."
+  - "Swipe feels good!" The swipe back and forward is settled with this.
+- 2026-12-31T13:25Z Round 17, the pressed row: red on a hosted Linux run (a sidebar never brought a pressed row in; a sidebar's List left a row under the fade), fix pushed, running.
+- 2026-12-31T14:02Z preview: canvas kit/t372-settings-design: Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2026-12-31T14:02Z Round 17 built at 4bf4a13008, not posted: a pressed sidebar row comes wholly into view (red then green on hosted Linux); the tabs' labels cross-fade, with an entry to compare the page cross-fading too; pages bounce when they fit (the sidebar already did); Agent Accounts is now Accounts. With the coordinator to look at.
+- 2026-12-31T14:03Z Settled by the owner's earlier words: a clicked row comes into view at once, not in a glide (T102, 2026-12-31: "When after a click, it should remain instant").

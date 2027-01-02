@@ -5,7 +5,7 @@ status: done
 owner: t-local-models
 area: os
 created: 2026-12-27
-updated: 2026-12-31T00:55Z
+updated: 2027-01-01T02:41Z
 ---
 
 ## Goal
@@ -91,6 +91,7 @@ Lean: 1
 - 2026-12-28T11:16Z reworded: Some AI models can run on the computer itself, without sending anything to a company's servers. May help from such models become part of our vision? You asked on 27 December whether there is something in this for us. Research says yes. A yes builds nothing now and promises no date. It means that we plan for it, and that our website may name it as a goal. What a computer can do by itself today: - An ordinary laptop with 8 GB of memory: write down what you say, find a file by what it is about, shorten or translate a short text. The quality is modest. - A computer with a 16 GB graphics card: also an agent that does a job of many steps, such as sorting a folder of invoices. It then takes most of the computer. The text for the vision: "Help that stays on your computer. Speak instead of typing, find a file by what it is about, have a text shortened or translated: these work without sending anything away, and without a connection once set up. The computer keeps one copy of each model, and every app asks to use it, as it asks for the camera. When you need the memory or the battery for something else, the model gets out of the way. What runs depends on your computer, and we say so plainly." Three rules go with it: a) The system runs the model, and apps ask the system. Example: a mail app and a notes app both shorten texts. They use the same model, which was downloaded once. - Recommended: yes. An app may still bring its own. - The other way: every app brings its own. Less work for us, but each one takes several GB on the disk and in memory. b) Everybody who uses the computer shares that one copy. - Recommended: yes. A model contains nothing about you. What is made from your files, such as the list that finds them by content, stays in your own encrypted folder. - The other way: one copy for each person. It only costs disk space. c) If the computer is too weak for something, your text does not go to an online service by itself. - Recommended: that is right. You are told that it does not run here. You can add an online service yourself, and its name is then shown each time it is used. - The other way: it goes online by itself. That works on every computer, but your text leaves it without your having decided so. (1: Yes, with the three rules as recommended; 2: Yes, but I answer a, b and c myself; 3: Not in the vision for now)
 - 2026-12-31T00:54Z answered: option 1 (Yes, with the three rules as recommended); We will also let you seamless interact with downloaded local models in Agents.
 - 2026-12-31T00:55Z done
+- 2027-01-01T02:41Z A figure to compare with, from a blog of 31 December and not checked by us: a small model for coding runs at 70 to 80 tokens a second on an M4 with 24 GB, under macOS. We have none of our own on Linux yet.
 
 ## Result
 

@@ -18,7 +18,7 @@ trap '[ -z "$hang" ] || { sudo umount -l "$dir/hangs"; sudo kill "$hang"; } || t
   [ -z "$puller" ] || kill "$puller" 2>/dev/null || true
   unmount pull || true; [ ! -e /dev/mapper/kit-pull ] || sudo dmsetup remove --force kit-pull || true
   [ -z "${loop:-}" ] || sudo losetup -d "$loop" || true
-  for v in btrfs ext4 exfat vfat ntfs small disk; do unmount $v || true; done; rm -rf "$dir"' EXIT
+  for v in btrfs ext4 exfat vfat ntfs small disk plain; do unmount $v || true; done; rm -rf "$dir"' EXIT
 
 check() { # check NAME yes|no SEEN
   if [ "$2" = yes ]; then echo "PASS fs-volumes.$1: $3"; else echo "FAIL fs-volumes.$1: $3"; failed=$((failed + 1)); fi
@@ -27,7 +27,7 @@ identified() { grep -cE ': [0-9a-f]{36,}$' <<<"$1" || true; } # of ANSWER: how m
 same() { if [ "$1" = "$2" ]; then echo yes; else echo no; fi; }
 differ() { if [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ]; then echo yes; else echo no; fi; }
 # A container for each look: one started earlier does not see a volume mounted since.
-inside() { docker run --rm --network none -u "$(id -u):$(id -g)" -v "$repo:/src" -v "$dir:/v" -w /v "$image" "$@"; }
+inside() { docker run --rm --network none -u "$(id -u):$(id -g)" --group-add 4242 -v "$repo:/src" -v "$dir:/v" -w /v "$image" "$@"; }
 identify() { inside /src/kit/target/debug/examples/identify "$@"; }
 of() { sed -n "s/^$2: \([0-9a-f]\{36,\}\)$/\1/p" <<<"$1"; } # of ANSWER NAME: its identity, if it has one
 mount_() { sudo mount -o loop "$dir/$1.img" "$dir/$1" ${2:+-o "$2"}; }
@@ -84,6 +84,9 @@ else
   echo "UNJUDGED fs-volumes.ntfs.unavailable: this runner does not mount it: $why"
 fi
 
+# One that keeps modes and no attributes, so no access lists: what a copy does there.
+mkdir "$dir/plain"; sudo mount -t ramfs plain "$dir/plain"; sudo chown "$(id -u):$(id -g)" "$dir/plain"
+
 # A volume that a copy fills.
 mkdir "$dir/small"; truncate -s 16M "$dir/small.img"; mkfs.ext4 -q "$dir/small.img"; mount_ small
 sudo chown "$(id -u):$(id -g)" "$dir/small"
@@ -117,10 +120,10 @@ done; echo "no test program of kit-core"; exit 1'
 # Every file operation's own checks, and that of a new name chosen in a dialog, with btrfs (a person's
 # home) and then ext4 as the temporary folder they work in.
 for fs in btrfs ext4; do
-  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_HANGS=/v/hangs KIT_FS_STICKS="$sticks" \
+  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" KIT_FS_PLAIN=/v/plain KIT_FS_GROUP=4242 KIT_FS_SMALL=/v/small KIT_FS_DISK=/v/disk KIT_FS_HANGS=/v/hangs KIT_FS_STICKS="$sticks" \
     KIT_FS_SUBVOLUME=/v/btrfs:snapshot \
     bash -c "$program" test fs:: file_requests::choice::tests::on_any_disk --nocapture 2>&1) && ok=yes || ok=no
-  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount|subvolume)|^held [0-9]|^a new name in|skipped" <<<"$out" || true
+  grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount|subvolume)|: a value of |^held [0-9]|^a new name in|skipped" <<<"$out" || true
   [ $ok = yes ] || { grep -A3 'panicked at' <<<"$out" || true; tail -60 <<<"$out"; }
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done
@@ -166,6 +169,25 @@ out=$(docker run --rm --privileged --network none -u 0 -v /dev:/dev -v "$repo:/s
 grep -E "^below " <<<"$out" || true
 [ $ok = yes ] || tail -40 <<<"$out"
 check below.replaced-volume "$([ $ok = yes ] && [ "$(grep -c '^below ' <<<"$out")" = 4 ] && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+
+# Removing from a Trash with a folder and a file mounted inside the item: root in a container that
+# may mount.
+for fs in btrfs ext4; do
+  out=$(docker run --rm --privileged --network none -u 0 -v "$repo:/src" -v "$dir:/v" -w /v "$image" \
+    env KIT_TRASH_MOUNTS_IN="/v/$fs" bash -c "$program" test fs::remove::tests::what_is_mounted_inside_is_left_alone --exact --nocapture 2>&1) && ok=yes || ok=no
+  grep -E "^mounts inside" <<<"$out" || true
+  [ $ok = yes ] || tail -40 <<<"$out"
+  check "$fs.remove.mounts-inside" "$([ $ok = yes ] && grep -q '^mounts inside' <<<"$out" && echo yes || echo no)" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+done
+
+# A Trash on a volume with no room left: a folder still goes (T2889).
+for fs in ext4 btrfs; do
+  mkdir "$dir/full-$fs"; truncate -s 200M "$dir/full-$fs.img"; "mkfs.$fs" -q "$dir/full-$fs.img"
+  sudo mount -o loop "$dir/full-$fs.img" "$dir/full-$fs"; sudo chown "$(id -u):$(id -g)" "$dir/full-$fs"
+  out=$(inside env KIT_TRASH_FULL="/v/full-$fs" bash -c "$program" test fs::remove::tests::on_a_full_volume_a_folder_still_goes --exact --nocapture 2>&1) && ok=yes || ok=no
+  check "$fs.remove.full-volume" "$([ $ok = yes ] && grep -q '^full volume' <<<"$out" && echo yes || echo no)" "$(grep -E '^full volume|^test result|panicked' <<<"$out" | tr '\n' ' ' || echo 'no result')"
+  sudo umount "$dir/full-$fs"
+done
 
 # A disk pulled out while a copy writes to it: a device in front of the image that from then on
 # answers every read and write with an error.

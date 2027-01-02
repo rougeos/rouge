@@ -1,15 +1,14 @@
 ---
 id: T2064
 title: Cosmos — Choose how Favorites and tabs work together
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2026-12-31T07:05Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-01T20:57Z
 parent: T503
 preview: canvas kit/t2189-favorites: Apps/Cosmos/Shortcut to a live tab; Apps/Cosmos/One persistent item; Apps/Cosmos/Ordinary bookmark
+priority: high
 ---
 
 ## Goal
@@ -36,6 +35,10 @@ Closing the article never removes the Favorite. In the first two examples, the h
 
 Lean: 1
 
+## Answer
+
+- 2027-01-01T20:55Z wrote: Wrote feedback.
+
 ## Thread
 
 - 2026-12-31T00:26Z agent: Consolidated the 3-way preview from T2189 onto this card (Open Preview above):
@@ -43,11 +46,15 @@ Lean: 1
   - Compare: Shortcut brings its tab forward; One persistent item shows the article inside Journal; Ordinary bookmark opens The outer islands in a fresh tab.
   - Try closing the article with × and choosing Journal again, and switching to Top tabs.
 - 2026-12-31T07:05Z agent: How should a Favorite work with open tabs? Use Open Preview on this task to compare all three options. Choose Journal with the article open, then close the article and choose Journal again.
+- 2027-01-01T20:55Z owner: - The wording needs to be different: the pinned tabs are the little cards at the top of left mode.
+  - Bookmarks are the full bookmark tree.
+  - We might expose this as a setting, but by default: in left mode, I want bookmarks and pinned tabs to behave as persistent items. Whereas in top mode the pinned tabs behave as persistent items and the bookarmks behave as ordinary bookmarks.
+- 2027-01-01T20:56Z agent, state: Seen. Pinned tabs and bookmarks go into the next version of the Cosmos design (T2058), with your words and your defaults for each layout.
 
 ## Done when
 
 - [x] Offer a short comparison of what happens to a Favorite after browsing, closing and reopening it. Keep the choice independent of tab placement.
-- [ ] Record the owner’s choice or a requested comparison and update the browser plan.
+- [x] Record the owner’s choice or a requested comparison and update the browser plan.
 
 ## Log
 
@@ -75,3 +82,16 @@ Lean: 1
   - The check used generated answers. The choice of layout, Favorites and features remains open.
 - 2026-12-31T00:26Z preview: canvas kit/t2189-favorites: Apps/Cosmos/Shortcut to a live tab; Apps/Cosmos/One persistent item; Apps/Cosmos/Ordinary bookmark
 - 2026-12-31T07:05Z reworded: How should a Favorite work with open tabs in the Cosmos browser? You suggested that Favorites and tabs could work more closely together. Use this task’s Open Preview button to compare three options. Imagine you saved the Journal front page, followed a link to “A winter crossing” and switched tabs. Click Journal in each example. Then close the article and click Journal again. Closing the article never removes the Favorite. In the first two examples, the house button beside the address takes you to the front page while the article is open. (1: Keep Journal and the article’s tab separate. Click Journal to bring that tab forward. After you close the tab, Journal opens the front page.; 2: One persistent item shows the article title under Journal, with no separate tab. Click Journal to resume the article. After you close it, Journal stays and opens the front page next time.; 3: Ordinary bookmark opens the front page in a new tab every time. The article keeps its own tab, but repeated clicks add tabs.)
+- 2026-12-31T22:31Z priority: high
+- 2027-01-01T20:55Z answered: Wrote feedback.
+- 2027-01-01T20:56Z Settled by the owner in the thread, 2027-01-01, in the owner's words:
+  - “The wording needs to be different: the pinned tabs are the little cards at the top of left mode.”
+  - “Bookmarks are the full bookmark tree.”
+  - “We might expose this as a setting, but by default: in left mode, I want bookmarks and pinned tabs to behave as persistent items. Whereas in top mode the pinned tabs behave as persistent items and the bookmarks behave as ordinary bookmarks.”
+  - It is recorded as D582 and built into the second design of T2058, where the owner can try it.
+- 2027-01-01T20:57Z checked: Record the owner’s choice or a requested comparison and update the browser plan.
+- 2027-01-01T20:57Z done
+
+## Result
+
+The owner chose by layout: pinned tabs are always one lasting item; bookmarks are too with tabs on the left, and ordinary with tabs on top (D582). It is built into the second design of Cosmos, T2058.

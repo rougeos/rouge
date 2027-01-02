@@ -711,10 +711,16 @@ the picture helper's place whose pictures say in each pixel where in the origina
   there is, then its own, which goes with the screen, also while a picture for another size is made. A
   size whose picture fails keeps the one it had. A material's blur is of the picture, also after a
   change.
-- A change is seen whole: with the parts 60 ms apart, no look at the screen finds two pictures.
-  With no pause made, no frame of a window that draws waits for it.
-- Nine answers and copies that are not to be shown give the gradient and its tint, one line in the
-  log each, and are asked for once. A file that names no copy changes nothing. A helper that hangs
+- A change is a fade (T2930): with the parts 60 ms apart, the old picture is untouched until the new
+  one is all there, then each look has one blue all the way down, from the old to the new. With no
+  pause made, no frame of a window that draws waits for it.
+- Held in its middle, each screen is a mix of both pictures, and so are the tint and a material's
+  blur; two more chosen then move nothing, and the last alone fades in after. Its last step is what is
+  there after it, the blur too, within one level. From the gradient and back to it the same.
+- With reduced motion, locked, under a window over the whole screen and for the session's first
+  choice there is no fade. After one nothing is drawn, and no picture but the renderer's is held.
+- Nine answers and copies that are not to be shown change nothing, one line in the log each, and are
+  asked for once. A file that names no copy changes nothing. A helper that hangs
   is ended by the next choice. A choice that fails while the file names another, of which nobody hears,
   is made when the file is back at it.
 - Locked, the picture is made and changes no pixel, and it is there in the opening's first frame. The opening
@@ -757,7 +763,7 @@ kept, never released, then tapped once the bar's feed is closed: the seat still 
 absorbs the press, its release stays kept (the window never had the press), and the next tap
 reaches the window, press and release (the second reading: a release goes where its press went). The releases sent when the
 session pauses and a keyboard unplugged are the screen backend's and not in the headless check;
-the record they share with the ordinary release is unit-tested (`state.rs`, `release_decision`).
+the record they share with the ordinary release is unit-tested (`keys.rs`, `release_decision`).
 
 Then the launcher's panel (T972, `launcher`), with a test client as the piece that has it. The key
 before there is a panel is remembered, and a process that has drawn nothing is not ended. The panel

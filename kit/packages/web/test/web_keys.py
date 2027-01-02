@@ -7,13 +7,18 @@ kernel's numbers. With the command key at Control and at the logo key:
 - `quit`: the Quit chord runs the app's Quit once, and the page hears neither the press nor the release of
   the letter, whichever key is let go first, and held until it repeats; from a field as well;
 - `held`: a letter that the page has, and that Control joins while it is held, stays the page's;
-- `disabled`, `undeclared`: the chord is the page's;
-- `ends`: with no handler of the app's own, the chord ends the app;
-- `place`: every key of the keyboard is told by its place, and `french` that the letter is the layout's.
+- `disabled`: the chord is the page's;
+- `ends`, `undeclared`: with no handler of the app's own, and with no Quit in its table at all (T3030), the chord
+  ends the app;
+- `place`: every key of the keyboard is told by its place, and `french` that the letter is the layout's;
+- `uses`, `leaves`, `field`, `stalls` (T2859): a browser's commands over a page that uses every key, over one
+  that uses none, over one with a field that has the keyboard, and over one that stops answering. No command
+  runs twice, and a page's late word changes nothing.
 
 The engine is the stand-in (crates/web/src/bin/kit-web-stand-in.rs), which says what reached it. With
 `--real` it is the engine that KIT_WEB_ENGINE names (crates/web-cef), and what is judged is what a page's
-own script hears, `event.code` for each key; no run of the workflow has that engine.
+own script hears, `event.code` for each key; no run of the workflow has that engine. Where the
+system lets it make no namespaces (a job's container) it shows pages only with `KIT_WEB_FLAGS=--no-sandbox`.
 
     python3 packages/web/test/web_keys.py [--real]   # Linux, after building test/app/webKeys.tsx
 
@@ -47,6 +52,7 @@ PLACES = dict(zip(
      "ControlRight", "NumpadDivide", "AltRight", "Home", "ArrowUp", "PageUp", "ArrowLeft", "ArrowRight", "End",
      "ArrowDown", "PageDown", "Insert", "Delete", "MetaLeft", "MetaRight", "ContextMenu", "Tab"]))
 Q = 16
+H, J, R, T, W, F, Z, BRACKET, PERIOD = 35, 36, 19, 20, 17, 33, 44, 26, 52
 # A page that keeps every key, and says each one before it goes on.
 HTML = b"""<!doctype html><meta charset="utf-8"><title>keys</title><body style="margin:0;height:100vh;background:#246">
 <script>
@@ -60,13 +66,39 @@ for (const type of ["keydown", "keyup", "focus"]) addEventListener(type, e => {
 </script>"""
 
 
+# The pages of the browser's cases: the one above uses every key; this one uses none, has a field that fills it
+# when its address is /field, and at /stalls never comes back from the press of H.
+LEAVES = b"""<!doctype html><meta charset="utf-8"><title>keys</title><body style="margin:0;height:100vh;background:#246">
+<script>
+function say(what) {
+  const x = new XMLHttpRequest();
+  x.open("POST", "/", false);
+  x.send(JSON.stringify(what));
+}
+for (const type of ["keydown", "keyup", "focus"]) addEventListener(type, e => {
+  say({ type, code: e.code, key: e.key, repeat: e.repeat });
+  if (location.pathname == "/stalls" && type == "keydown" && e.code == "KeyH") for (;;) {}
+}, true);
+if (location.pathname == "/field") {
+  const field = document.body.appendChild(document.createElement("textarea"));
+  field.style = "width:100%;height:100%;border:0";
+  field.addEventListener("input", () => say({ type: "value", value: field.value }));
+  field.focus();
+}
+</script>"""
+
+
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        body = HTML if self.path in ("/", "/uses") else LEAVES
+        if self.path != "/favicon.ico":
+            self.server.loads.append(self.path)
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
-        self.send_header("Content-Length", str(len(HTML)))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(HTML)
+        self.wfile.write(body)
 
     def do_POST(self):
         self.server.heard.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -80,7 +112,7 @@ class Page(http.server.BaseHTTPRequestHandler):
 class Run:
     """The app under a compositor of its own."""
 
-    def __init__(self, quit, shortcut="control", layout=None):
+    def __init__(self, quit, shortcut="control", layout=None, page="uses", words=""):
         self.place = tempfile.mkdtemp(prefix="wk-")
         env = dict(os.environ, XDG_RUNTIME_DIR=self.place, ROUGE_COMPOSITOR_TEST_INPUT="1")
         for name in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "XKB_DEFAULT_LAYOUT"):
@@ -90,12 +122,12 @@ class Run:
         self.server = None
         # What the stand-in has said so far: its title keeps only the newest, each with its number.
         self.said, self.newest = [], 0
-        start = "stand-in:keys"
+        start = "stand-in:keys" + words
         if IS_REAL:
             self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
-            self.server.heard = []
+            self.server.heard, self.server.loads = [], []
             threading.Thread(target=self.server.serve_forever, daemon=True).start()
-            start = f"http://127.0.0.1:{self.server.server_port}/"
+            start = f"http://127.0.0.1:{self.server.server_port}/{page}"
         with open(os.path.join(self.place, "compositor.log"), "w") as log:
             self.compositor = subprocess.Popen(
                 [COMPOSITOR, "--headless", "--size", "900x800", "--renderer", "pixman", "--socket", "web-keys", "--control",
@@ -124,7 +156,7 @@ class Run:
         """What reached the page: (d, r or u, the place, the key's name)."""
         if IS_REAL:
             return [("u" if e["type"] == "keyup" else "r" if e["repeat"] else "d", e["code"], e["key"])
-                    for e in list(self.server.heard) if e["type"] != "focus"]
+                    for e in list(self.server.heard) if e["type"] in ("keydown", "keyup")]
         for word in (out(self.app, "title") or "").partition(" |")[2].split(";"):
             number, _, said = word.partition(".")
             if ":" in said and int(number) > self.newest:
@@ -135,6 +167,23 @@ class Run:
 
     def quits(self):
         return int(out(self.app, "quits"))
+
+    def ran(self):
+        """The commands that have run, in their order."""
+        return (out(self.app, "ran") or "").split()
+
+    def chord(self, code):
+        """The command key with `code`, or `code` alone."""
+        self.person.key(code, self.mod) if code not in (J, H) else self.person.key(code)
+
+    def does(self, code, want, seconds=8):
+        """Presses, and says what ran because of it, and what the page heard of it."""
+        before, heard = len(self.ran()), len(self.heard())
+        self.chord(code)
+        wait_for(lambda: len(self.ran()) >= before + len(want), seconds, 0.05)
+        time.sleep(0.6)
+        self.app.inspect.idle(5)
+        return self.ran()[before:], self.heard()[heard:]
 
     def press(self, code):
         self.person.ask(cmd="test_key", code=code, state="press")
@@ -230,8 +279,8 @@ def pages_own(shortcut, mode, label):
         run.stop()
 
 
-def ends(shortcut):
-    run = Run("standard", shortcut)
+def ends(shortcut, mode="standard", label="ends"):
+    run = Run(mode, shortcut)
     try:
         before = len(run.heard())
         run.press(run.mod)
@@ -244,7 +293,68 @@ def ends(shortcut):
         run.release(run.mod)
         # (The app is gone: what the stand-in heard went with its window.)
         got = run.heard()[before:] if IS_REAL else []
-        check(f"web-keys.{shortcut}.ends", status == 0 and not of(got, "KeyQ"), (status, got))
+        check(f"web-keys.{shortcut}.{label}", status == 0 and not of(got, "KeyQ"), (status, got))
+    finally:
+        run.stop()
+
+
+def browser(shortcut, kind):
+    """A browser's commands over a page of one kind (T2859)."""
+    words = {"uses": "", "leaves": ",leaves", "field": ",leaves,field", "stalls": ",stalls"}[kind]
+    run = Run("browser", shortcut, page=kind, words=words)
+    name = f"web-keys.{shortcut}.{kind}"
+
+    def expect(label, code, want, place, is_pages=None):
+        ran, heard = run.does(code, want)
+        # A press and a release at most: the page is never given a key that was the window's from the start.
+        kinds = of(heard, place)
+        check(f"{name}.{label}", ran == want and (is_pages is None or (kinds == (["d", "u"] if is_pages else []))),
+              (ran, kinds))
+
+    try:
+        expect("new-tab-is-the-windows", T, ["app.newTab"], "KeyT", False)
+        expect("close-is-the-windows", W, ["window.close"], "KeyW", False)
+        if kind == "uses":
+            expect("reload-is-the-pages", R, [], "KeyR", True)
+            expect("find-is-the-pages", F, [], "KeyF", True)
+            expect("a-letter-is-the-pages", J, [], "KeyJ", True)
+        elif kind == "leaves":
+            expect("reload-comes-back-once", R, ["view.reload"], "KeyR", None if IS_REAL else True)
+            if IS_REAL:
+                wait_for(lambda: len(run.server.loads) > 1, 10)
+                time.sleep(1)
+            expect("find-comes-back-once", F, ["edit.find"], "KeyF", True)
+            expect("a-letter-comes-back-once", J, ["app.jump"], "KeyJ", True)
+        elif kind == "field":
+            expect("a-letter-is-typed", J, [], "KeyJ", True)
+            if IS_REAL:
+                values = [e["value"] for e in run.server.heard if e["type"] == "value"]
+                check(f"{name}.typed", values == ["j"], values)
+                # Taken back, so that the field has nothing to undo: the chord is still the field's.
+                run.does(Z, [], 1)
+            # (With the command key at the logo key the app does the field's Undo itself, and the page hears no press.)
+            expect("undo-is-the-fields", Z, [], "KeyZ", True if shortcut == "control" else None)
+            expect("find-comes-back-once", F, ["edit.find"], "KeyF", True)
+            expect("back-comes-back-once", BRACKET, ["go.back"], "BracketLeft", True)
+        else:
+            if IS_REAL:
+                run.person.key(H)
+                wait_for(lambda: "KeyH" in [code for _, code, _ in run.heard()], 8)
+            loads = len(run.server.loads) if IS_REAL else 0
+            # Pressed before the page is known not to answer: it runs once it is known, and the page's late word
+            # (the stand-in's), or whatever a real page does with the key later, changes nothing.
+            expect("reload-runs-once", R, ["view.reload"], "KeyR")
+            if IS_REAL:
+                wait_for(lambda: len(run.server.loads) > loads, 10)
+                check(f"{name}.the-page-is-loaded-again", len(run.server.loads) == loads + 1, run.server.loads)
+                time.sleep(2)
+                expect("and-answers-again", F, ["edit.find"], "KeyF", True)
+            else:
+                expect("back-goes-at-once", BRACKET, ["go.back"], "BracketLeft", False)
+                expect("stop-goes-at-once", PERIOD, ["view.stop"], "Period", False)
+                expect("reload-goes-at-once", R, ["view.reload"], "KeyR", False)
+                expect("find-stays-the-pages", F, [], "KeyF", True)
+        check(f"{name}.quit-not", run.quits() == 0, run.quits())
     finally:
         run.stop()
 
@@ -278,8 +388,10 @@ def main():
         return
     for shortcut in ("control", "command"):
         for case in (lambda: counted(shortcut), lambda: pages_own(shortcut, "disabled", "disabled"),
-                     lambda: pages_own(shortcut, "none", "undeclared"), lambda: ends(shortcut)):
+                     lambda: ends(shortcut, "none", "undeclared"), lambda: ends(shortcut)):
             judged(case)
+        for kind in ("uses", "leaves", "field", "stalls"):
+            judged(lambda: browser(shortcut, kind))
     judged(places)
     judged(french)
 

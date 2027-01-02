@@ -1,10 +1,12 @@
 // A button that opens a menu of actions below it (menuList.tsx has how every menu behaves).
 import { tiwi } from "@rouge-kit/style";
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { isMenuItem, MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
+import { MenuGroupContext } from "./menu-group.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { useMenuRowStop } from "./menu-row.ts";
 import { MenuList } from "./menuList.tsx";
+import { MenuLiveTitles } from "./menuLiveTitles.tsx";
 import { PressableContext } from "./usePressable.ts";
 import type { KeyDownEvent } from "@rouge-kit/react";
 import type { Text } from "@rouge-kit/intl";
@@ -96,12 +98,24 @@ export const Menu: FC<MenuProps> = props => {
     return () => tell.current?.(false);
   }, [isOpen]);
   const row = useMenuRowStop(box, { open: () => openByKey(), close: () => setIsOpen(false) });
+  const grouped = useContext(MenuGroupContext);
+  const group = grouped?.walk;
   const open = (first: string | undefined) => {
+    group?.measure();
     setInitial(first);
     setPlace(row?.place());
     setIsOpen(true);
   };
-  const hold = useHold(box, { open: () => open(undefined), close: () => setIsOpen(false) });
+  const openNow = useRef(open);
+  openNow.current = open;
+  const owner = useRef({});
+  useEffect(() => group?.add({ key, owner: owner.current, node: () => box.current, open: () => openNow.current(undefined), close: () => setIsOpen(false) }), [group, key]);
+  const hold = useHold(box, {
+    open: () => { if (group) group.shown.current = key; open(undefined); },
+    close: () => (group ? group.closeAll() : setIsOpen(false)),
+    isOnTrigger: group?.isOnMember,
+    moveExtra: group?.follow,
+  }, grouped && { drive: grouped.walk.drive, isHeld: grouped.isHeld, setIsHeld: grouped.setIsHeld });
   const openByKey = () => {
     const first = entries.filter(isMenuItem).find((i) => !i.isDisabled);
     // Not a slider in a row of menus, which the arrows go along (menuRow.tsx).
@@ -120,7 +134,7 @@ export const Menu: FC<MenuProps> = props => {
   }, [openRequest]);
   return (
     <>
-      <TriggerBox ref={box} measure role="none">
+      <TriggerBox ref={box} measure role="none" testID={`${key}-at`}>
         <PressableContext.Provider value={{ isOpen, popup: "menu", testID: key, hasKeys, onPress, onTrack: hold.onTrack }}>
           {trigger}
         </PressableContext.Provider>
@@ -143,6 +157,7 @@ export const Menu: FC<MenuProps> = props => {
           hasKeys={!!keysTo}
           drive={hold.drive}
           testID={`${key}-menu`}
+          extra={group ? <MenuLiveTitles group={group} openKey={key} onClose={() => setIsOpen(false)} /> : undefined}
           onPick={(v) => { setIsOpen(false); onAction(v); }}
           onSwitch={onAction}
           onHighlight={onHighlight}

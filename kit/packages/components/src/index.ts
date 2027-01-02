@@ -18,6 +18,8 @@ export { FolderIcon, type FolderIconProps } from "./folderIcon.tsx";
 export type { FolderKind } from "./folder-drawing.ts";
 export { FileIcon, type FileIconProps } from "./fileIcon.tsx";
 export type { FileKind } from "./file-drawing.ts";
+export { EnvironmentIcon, type EnvironmentIconProps } from "./environmentIcon.tsx";
+export { environmentColorName } from "./environmentColorName.ts";
 export { drawnIcons, type DrawnIcon } from "./drawn-icons.ts";
 export { Video, type VideoProps } from "./video.tsx";
 export { useVideo, type VideoController, type VideoState } from "./useVideo.ts";
@@ -35,11 +37,12 @@ export { Switch, type SwitchProps } from "./switch.tsx";
 export { Checkbox, type CheckboxProps } from "./checkbox.tsx";
 export { RadioGroup, type RadioGroupProps, type RadioOption } from "./radioGroup.tsx";
 export { SegmentedControl, type SegmentedControlProps, type SegmentOption } from "./segmentedControl.tsx";
+export { Tabs, type TabsProps, type TabItem, type TabChoice } from "./tabs.tsx";
 export { TextInput, type TextInputProps } from "./textInput.tsx";
 export { PasswordInput, type PasswordInputProps } from "./passwordInput.tsx";
 export { RecoveryKeyText, type RecoveryKeyTextProps } from "./recoveryKeyText.tsx";
 export { TextArea, type TextAreaProps } from "./textArea.tsx";
-export { DocumentEditor, type DocumentEditorProps } from "./documentEditor.tsx";
+export { DocumentEditor, type DocumentEditorProps, type DocumentPlace } from "./documentEditor.tsx";
 export { plainDocument, readDocument, type DocumentContent, type DocumentLine } from "./readDocument.ts";
 export { WindowFrame, type WindowFrameProps } from "./windowFrame.tsx";
 export { WindowControl, type WindowControlProps } from "./windowControl.tsx";
@@ -59,6 +62,7 @@ export { SCALE, CONTROL_SIZES, DEFAULT_SIZE, useMetrics, type ControlSize, type 
 export { Menu, type MenuProps } from "./menu.tsx";
 export { MenuBar, type MenuBarProps, type MenuBarMenu } from "./menuBar.tsx";
 export { MenuRow, type MenuRowProps } from "./menuRow.tsx";
+export { MenuGroup, type MenuGroupProps } from "./menuGroup.tsx";
 export { useMenuRowStop, type MenuRowSide } from "./menu-row.ts";
 export { ContextMenu, type ContextMenuProps } from "./contextMenu.tsx";
 export { Select, type SelectProps, type SelectOption } from "./select.tsx";
@@ -77,6 +81,7 @@ export { QuickLook, type QuickLookProps, type QuickLookItem } from "./quickLook.
 export { useQuickLookPicture, type PictureSize, type QuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { ProgressBar, type ProgressBarProps } from "./progressBar.tsx";
+export { PlaybackBar, type PlaybackBarProps } from "./playbackBar.tsx";
 export { SplitView, type SplitViewPane, type SplitViewProps } from "./splitView.tsx";
 export { AnimatedNumber, type AnimatedNumberProps } from "./animatedNumber.tsx";
 export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";
@@ -87,6 +92,7 @@ export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarHue, type SidebarProps, type S
 export { Table, type TableProps, type TableColumn, type TableEdit, type TableSort, type SortDirection } from "./table.tsx";
 export { IconGrid, type IconGridProps, type IconGridSize } from "./iconGrid.tsx";
 export type { ItemEdit } from "./cellField.tsx";
+export type { SweepBox } from "./useSweep.ts";
 export { List, type ListProps, type PlainListProps, type FramedListProps, type ListSection, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.
@@ -100,5 +106,6 @@ export { ZoomView, type ZoomViewHandle, type ZoomViewPlace, type ZoomViewProps, 
 export { CodeView, COPIED_MS, type CodeViewProps } from "./codeView.tsx";
 export { TerminalView, type TerminalViewProps } from "./terminalView.tsx";
 export { useTerminal } from "./useTerminal.ts";
+export { useHasTerminalSelection } from "./useHasTerminalSelection.ts";
 export type { TerminalHandle, TerminalInputHandler, TerminalListeners, TerminalPaste, TerminalSize, Took } from "./terminal-session.ts";
 export { drawnRuns, tokenize, type SyntaxLanguage, type TokenKind, type Token, type TokenLines } from "./syntax.ts";

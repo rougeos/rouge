@@ -11,6 +11,8 @@ publish.workspace = true
 kit-artwork = { path = "../artwork" }
 # The lines in and out, and a text of another program's made safe to show.
 kit-system = { path = "../helper" }
+# What the bus library asks of a socket that is given to it (wire.rs).
+async-trait.workspace = true
 futures-lite.workspace = true
 # The limit of its own memory.
 rustix.workspace = true

@@ -16,7 +16,7 @@ portal's socket (the portal's own part is desktop/portal/test/links.py):
 - one question at a time: the one about an environment (link_question.py) waits while this one stands;
 - a screen reader is told the question, each app, its id and its source.
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py).
+The desktop is the one of kit/tests/lib/desktop.py.
 
     python3 ../desktop/apps/shell-questions/test/web_link_question.py
 
@@ -29,11 +29,9 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "des
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-import launcher  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from desktop import BUNDLE, Desktop, ask_ok, Window  # noqa: E402
 from link_question import Environments  # noqa: E402
-from switcher import Window  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
 ESC, TAB, ENTER, SPACE = 1, 15, 28, 57

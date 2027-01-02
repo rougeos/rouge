@@ -5,7 +5,8 @@ status: in-progress
 owner: home-devices-question
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T09:49Z
+updated: 2026-12-31T11:29Z
+blocked: Waits for the owner's answer in T2909 on what other devices at home may do. The drawing and the held branch are ready to go on from there.
 parent: T2334
 preview: canvas kit/home-devices-question: Devices on your network
 ---
@@ -33,3 +34,4 @@ This is the desktop's half of T2334: a small question like the one for the micro
   - The flow does not draw it yet: what is asked, and when, is being settled first.
   - A proposed contract is in desktop/apps/shell-questions/README.md: nothing tells the system today which words a desktop can draw.
 - 2026-12-31T09:49Z A first sketch of the question is drawn (kit/home-devices-question, ab15db4a8e). It is held until the owner has said what it should cover (T2909); it is not shown to them before that.
+- 2026-12-31T11:29Z blocked: Waits for the owner's answer in T2909 on what other devices at home may do. The drawing and the held branch are ready to go on from there.

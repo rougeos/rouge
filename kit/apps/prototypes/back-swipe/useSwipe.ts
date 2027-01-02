@@ -1,7 +1,7 @@
 // What a sideways stroke means while the fingers are down, and at the lift
 // (docs/proposals/back-swipe.md, "When it counts"). The values are the entry's sliders.
 import { useEffect, useRef, useState } from "react";
-import { addKeyListener, instantly, type SwipeEvent } from "@rouge-kit/react";
+import { addKeyListener, instantly, type BackSwipeEvent } from "@rouge-kit/react";
 
 //
 // Types.
@@ -39,7 +39,7 @@ export interface SwipeResult {
 export interface SwipeController {
   readonly swipe: Swipe;
   readonly result: SwipeResult | undefined;
-  readonly onSwipe: (e: SwipeEvent) => void;
+  readonly onSwipe: (e: BackSwipeEvent) => void;
 }
 
 //
@@ -58,7 +58,7 @@ const NONE = { way: -1 as SwipeWay, travel: 0 };
 // Hook.
 //
 
-/** Follows the strokes of an element's `onSwipe`, and tells how each one ended: `onEnd` comes in the
+/** Follows the strokes of an element's `onBackSwipe`, and tells how each one ended: `onEnd` comes in the
     same change that takes `travel` back to 0. */
 export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted: boolean) => void): SwipeController {
   const [moved, setMoved] = useState(NONE);
@@ -89,7 +89,7 @@ export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted:
     }
   }), []);
 
-  const onSwipe = (e: SwipeEvent) => {
+  const onSwipe = (e: BackSwipeEvent) => {
     if (e.phase === "begin") {
       stroke.current = { isFar: false, isArmed: false };
       return;

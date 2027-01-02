@@ -1,10 +1,14 @@
 //! The volume keys where nobody is signed in and the reader is on (T2675): at the sign-in screen, in the setup
 //! of a new computer and on the installer's stick, where no piece of the shell has the keys. Each press sets the
 //! default output with the session manager's tool and has the new figure said (voice.rs). In a person's session,
-//! at its lock and with the reader off the keys go where they went before (state.rs).
+//! at its lock and with the reader off the keys go where they went before (keys.rs).
 //!
 //! - **With the screen reader there** (a setup) the figure waits for nothing and cuts nothing off: it
 //!   has the voice's lowest priority, so it is heard only where nothing else is being said.
+//! - **A figure is a position** of a slider, as everywhere (the helper's loudness.rs, included by its
+//!   path): macOS's curve, so the tool's own figure (the cube root of the gain) is not it (T2922). What
+//!   the output is, is asked of the tool (`inspect`): Bluetooth keeps the tool's figure (the headset's
+//!   step), a sound card gives its range, and anything else the range of a Mac.
 //! - **Never silent:** not below `FLOOR`, and the mute key does not mute. A muted output is unmuted by any of
 //!   the three keys.
 //! - **Nothing waits for it.** The tool runs on a thread of its own, one at a time. Of the keys that come while
@@ -30,6 +34,7 @@ use smithay::reexports::calloop::channel::{Event, Sender, channel};
 
 use crate::{
     feed::SystemKey,
+    loudness::{self, Curve},
     state::Comp,
     test_hooks::{self, Hook},
 };
@@ -42,8 +47,13 @@ const MOST: u32 = 100;
 const STEP: u32 = 5;
 /// How long one run of the tool may take. It takes milliseconds against a server that answers.
 const LIMIT: Duration = Duration::from_secs(1);
-/// The longest answer that is read.
+/// The longest answer that is read, of a figure and of all that is known of the output.
 const ANSWER_MOST: usize = 128;
+const INSPECT_MOST: usize = 32 * 1024;
+
+/// What the keys set last on a curve that is not the tool's, as (the tool's figure, the position), both in percent: the
+/// tool's two decimals do not say which position it was.
+type Last = Option<(u32, u32)>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Wish {
@@ -134,10 +144,11 @@ impl Comp {
 
 fn serve(mail: &Mail, tool: &Path, environment: &[(&str, OsString)], tell: &Sender<u32>) {
     let mut is_told = false;
+    let mut last = None;
     loop {
         // (The lock is given back before the tool runs: the compositor's loop takes it at every key.)
         let wish = mail.next();
-        match turn(wish, |args| run(tool, args, environment)) {
+        match turn(wish, &mut last, curve_of_sink, |args| run(tool, args, environment)) {
             Ok(figure) => {
                 is_told = false;
                 if tell.send(figure).is_err() {
@@ -153,20 +164,63 @@ fn serve(mail: &Mail, tool: &Path, environment: &[(&str, OsString)], tell: &Send
     }
 }
 
-/// One wish done with the tool: the figure that it is now.
-fn turn(wish: Wish, mut run: impl FnMut(&[&str]) -> Result<Vec<u8>, String>) -> Result<u32, String> {
+/// One wish done with the tool: the position that it is now, in percent.
+fn turn<R: FnMut(&[&str]) -> Result<Vec<u8>, String>>(
+    wish: Wish,
+    last: &mut Last,
+    curve: impl FnOnce(&mut R) -> Curve,
+    mut run: R,
+) -> Result<u32, String> {
     let (now, is_muted) = reading(&run(&["get-volume", SINK])?).ok_or("the tool's answer is no volume")?;
-    let figure = match wish.target(now) {
+    let curve = curve(&mut run);
+    let position = match curve {
+        Curve::Cube => now,
+        Curve::Mac(_) => last.filter(|&(figure, _)| figure == now).map_or_else(
+            || (curve.position((f64::from(now) / 100.0).powi(3)) * 100.0).round() as u32,
+            |(_, position)| position,
+        ),
+    };
+    let figure = match wish.target(position) {
         Some(target) => {
-            run(&["set-volume", SINK, &format!("{target}%")])?;
+            let asked = match curve {
+                Curve::Cube => format!("{target}%"),
+                Curve::Mac(_) => {
+                    let root = curve.gain(f64::from(target) / 100.0).cbrt();
+                    *last = Some(((root * 100.0).round() as u32, target));
+                    format!("{root:.6}")
+                }
+            };
+            run(&["set-volume", SINK, &asked])?;
             target
         }
-        None => now,
+        None => position,
     };
     if is_muted {
         run(&["set-mute", SINK, "0"])?;
     }
     Ok(figure)
+}
+
+/// The default output's curve.
+fn curve_of_sink<R: FnMut(&[&str]) -> Result<Vec<u8>, String>>(run: &mut R) -> Curve {
+    run(&["inspect", SINK]).map_or_else(|_| Curve::default(), |answer| curve_of(&answer))
+}
+
+/// The curve of what `inspect` says of a node: lines like `alsa.card = "1"`, with `* ` before some.
+/// The tool does not say a route, so Bluetooth is taken to have the headset's own volume.
+fn curve_of(answer: &[u8]) -> Curve {
+    let answer = String::from_utf8_lossy(answer);
+    let value = |name: &str| {
+        answer.lines().find_map(|line| {
+            let line = line.trim_start().trim_start_matches("* ");
+            Some(line.strip_prefix(name)?.strip_prefix(" = ")?.trim().trim_matches('"'))
+        })
+    };
+    if value("device.api") == Some("bluez5") {
+        return Curve::Cube;
+    }
+    let card = value("alsa.card").or_else(|| value("api.alsa.pcm.card")).and_then(|v| v.parse().ok());
+    card.map_or_else(Curve::default, loudness::curve_of_card)
 }
 
 /// `Volume: 0.30` or `Volume: 0.30 [MUTED]`: the figure in percent, and whether it is muted.
@@ -201,7 +255,8 @@ fn run(tool: &Path, args: &[&str], environment: &[(&str, OsString)]) -> Result<V
     }
     let mut child = cmd.spawn().map_err(|e| format!("the tool does not start: {}", e.kind()))?;
     let until = Instant::now() + LIMIT;
-    let answer = child.stdout.take().ok_or_else(|| "the tool has no output".to_owned()).and_then(|from| read(from, until));
+    let most = if args.first() == Some(&"inspect") { INSPECT_MOST } else { ANSWER_MOST };
+    let answer = child.stdout.take().ok_or_else(|| "the tool has no output".to_owned()).and_then(|from| read(from, until, most));
     let status = loop {
         match child.try_wait() {
             Ok(None) if answer.is_ok() && Instant::now() < until => thread::sleep(Duration::from_millis(2)),
@@ -221,7 +276,7 @@ fn run(tool: &Path, args: &[&str], environment: &[(&str, OsString)]) -> Result<V
     }
 }
 
-fn read(mut from: std::process::ChildStdout, until: Instant) -> Result<Vec<u8>, String> {
+fn read(mut from: std::process::ChildStdout, until: Instant, most: usize) -> Result<Vec<u8>, String> {
     let mut answer = Vec::new();
     loop {
         let left = until.saturating_duration_since(Instant::now());
@@ -237,7 +292,7 @@ fn read(mut from: std::process::ChildStdout, until: Instant) -> Result<Vec<u8>, 
         let mut part = [0; 64];
         match from.read(&mut part) {
             Ok(0) => return Ok(answer),
-            Ok(n) if answer.len() + n <= ANSWER_MOST => answer.extend_from_slice(&part[..n]),
+            Ok(n) if answer.len() + n <= most => answer.extend_from_slice(&part[..n]),
             Ok(_) => return Err("the tool says too much".into()),
             Err(e) => return Err(format!("the tool is not read: {}", e.kind())),
         }
@@ -284,11 +339,44 @@ mod tests {
             (Wish::Down, "Volume: 0.60 [MUTED]\n", 55, vec!["get-volume", "set-volume 55%", "set-mute 0"]),
         ] {
             let mut said = Vec::new();
-            let done = turn(wish, |args| {
+            let done = turn(wish, &mut None, |_| Curve::Cube, |args| {
                 said.push([&args[..1], &args[2..]].concat().join(" "));
                 Ok(answer.into())
             });
             assert_eq!((done, said), (Ok(figure), asked.iter().map(|a| a.to_string()).collect()), "{wish:?}, {answer:?}");
         }
+    }
+
+    #[test]
+    fn a_step_is_a_step_of_the_position_on_a_short_range() {
+        let curve = Curve::Mac(45.0);
+        let mut figure = "Volume: 0.42\n".to_owned();
+        let mut last = None;
+        // 25 % on this curve is 0.42 of the tool's (dB = -22.5).
+        for (wish, want) in [(Wish::Up, 30), (Wish::Up, 35), (Wish::Up, 40), (Wish::Down, 35), (Wish::Down, 30), (Wish::Down, 30)] {
+            let mut set = None;
+            let done = turn(wish, &mut last, |_| curve, |args| {
+                if args[0] == "set-volume" {
+                    set = Some(args[2].parse::<f64>().unwrap());
+                }
+                Ok(figure.clone().into_bytes())
+            });
+            let asked = set.unwrap();
+            assert_eq!(done, Ok(want), "{wish:?}");
+            assert!((curve.position(asked.powi(3)) - f64::from(want) / 100.0).abs() < 0.0005, "{wish:?}: {asked}");
+            figure = format!("Volume: {asked:.2}\n");
+        }
+        // Set by another program: what the figure means on the curve is said.
+        let done = turn(Wish::Heard, &mut last, |_| curve, |_| Ok(b"Volume: 0.60\n".to_vec()));
+        assert_eq!(done, Ok((curve.position(0.6f64.powi(3)) * 100.0).round() as u32));
+    }
+
+    #[test]
+    fn the_curve_is_read_of_all_that_is_known() {
+        // (A card that is not there has the range that is not known.)
+        let card = b"id 53, type PipeWire:Interface:Node\n    alsa.card = \"99\"\n  * node.name = \"out\"\n";
+        assert_eq!(curve_of(card), Curve::default());
+        assert_eq!(curve_of(b"  * device.api = \"bluez5\"\n"), Curve::Cube);
+        assert_eq!(curve_of(b""), Curve::default());
     }
 }

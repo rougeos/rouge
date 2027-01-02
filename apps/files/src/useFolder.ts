@@ -3,6 +3,9 @@ import { controller } from "@rouge-kit/react";
 import type { keepInDock } from "@rouge-kit/system/dock-folders";
 import { byteLabel, nameBytes } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot, VolumeFolders } from "./folderCache.ts";
+import type { ClipboardWriter } from "./useFileClipboard.ts";
+import type { TrashReader } from "./useTrash.ts";
+import type { TrashWriter } from "./useTrashSelection.ts";
 
 export interface FolderController {
   readonly byteTitle?: string;
@@ -14,8 +17,13 @@ export interface FolderController {
 export type FolderPictures = Pick<FolderCache, "readThumbnail"> | Pick<VolumeFolders, "volumeOpening">;
 type FolderSource = FolderPictures & Pick<FolderCache,
   "get" | "subscribe" | "preload" | "observeDetails" | "sortReading" | "subscribeSort"> & {
+  /** The Files folder, where what is listed has a path that an app can be given. A disk that was put in has none. */
+  readonly home?: string;
   readonly keepInDock?: typeof keepInDock;
   readonly edits?: Pick<FolderCache, "prepareCreateFolder" | "prepareRename">;
+  readonly trash?: TrashWriter;
+  readonly clipboard?: ClipboardWriter;
+  readonly trashReader?: TrashReader;
 };
 export const FolderCacheContext = createContext<FolderSource | undefined>(undefined);
 
@@ -54,32 +62,40 @@ export const useFolder = controller(function useFolder(path: string, favorites?:
   };
 
   // A new account mapping gets one round of hints. Redrawing or refreshing
-  // Home alone must not restart a scan of folders the cache evicted.
-  const hinted = useRef<readonly string[] | undefined>(undefined);
+  // the Files folder alone must not restart a scan of folders the cache evicted.
+  // A round that a change in the Files folder stops partway is taken up by the next
+  // listing. A place counts once it has been asked for, not when the round starts.
+  const hinted = useRef<{ readonly favorites: readonly string[]; readonly asked: Set<string>; isDone: boolean }>(undefined);
   useEffect(() => {
     if ("volumeOpening" in cache || path !== "" || !favorites || !snapshot || snapshot.error) {
       return;
     }
     const previous = hinted.current;
-    if (previous?.length === favorites.length && previous.every((name, index) => name === favorites[index])) {
+    const isSameRound = previous?.favorites.length === favorites.length
+      && previous.favorites.every((name, index) => name === favorites[index]);
+    const round = isSameRound ? previous : { favorites, asked: new Set<string>(), isDone: false };
+    hinted.current = round;
+    if (round.isDone) {
       return;
     }
-    hinted.current = favorites;
     // Keep two reader slots free for navigation and refresh. Closing the
-    // cache also resolves pending reads, so check Home again before each hint.
+    // cache also resolves pending reads, so check the Files folder again before each hint.
     let active = true;
     const warm = async () => {
       for (const name of favorites) {
-        if (!active || cache.get("") !== snapshot) {
+        // The listing this window has stays current while it is only being read again.
+        if (!active || cache.get("", true) !== snapshot) {
           return;
         }
         // Kit has resolved the destination. Only its first component is
-        // listed in Home. The cache opens the full path without following links.
+        // listed in the Files folder. The cache opens the full path without following links.
         const root = name.split("/", 1)[0];
-        if (snapshot.entries.some(entry => entry.kind === "directory" && entry.name === root)) {
+        if (!round.asked.has(name) && snapshot.entries.some(entry => entry.kind === "directory" && entry.name === root)) {
+          round.asked.add(name);
           await cache.preload(name);
         }
       }
+      round.isDone = true;
     };
     void warm();
     return () => { active = false; };

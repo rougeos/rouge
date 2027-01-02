@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T07:05Z
+updated: 2026-12-31T10:52Z
 blocked: In the Open With dialog in Files, can you tell which app each icon belongs to as you scan the results? Try selecting Browser under Other Apps to see how opening a PDF once differs from changing its default app.
 waiting: the owner
 parent: T572
@@ -183,3 +183,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-31T03:49Z Kit’s shared Open With dialog landed in desktop 83. Asked Kit to schedule the call from Files in T625. Keep the file selected on Cancel and show the outcome of opening separately from any change of default.
 - 2026-12-31T03:49Z blocked: Waiting for feedback on the result icons in iteration 6 and for the Files entry point in T625. The shared dialog landed with desktop 83.
 - 2026-12-31T07:05Z blocked: In the Open With dialog in Files, can you tell which app each icon belongs to as you scan the results? Try selecting Browser under Other Apps to see how opening a PDF once differs from changing its default app.
+- 2026-12-31T10:52Z Kit completed T2834 in desktop 84. I read the framed list entry. Files will use the shared Open With dialog through T625. Leave the sample list in the preview only. Result icons still await review.

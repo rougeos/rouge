@@ -348,7 +348,7 @@ test("truncate is one clipped line with an ellipsis", () => {
   assert.deepEqual(resolve("truncate").style, { clip: true, truncate: true });
 });
 
-test("the design theme: Inter and Fira Code without ligatures, tokens resolve", () => {
+test("the design theme: Inter and Commit Mono without ligatures, tokens resolve", () => {
   const { style, issues } = design.resolveClasses(["font-mono", "bg-surface-1", "text-primary", "shadow-floating", "rounded-lg"]);
   assert.deepEqual(issues, []);
   assert.equal(style.mono, true);
@@ -362,7 +362,7 @@ test("the design theme: Inter and Fira Code without ligatures, tokens resolve", 
   assert.equal(style.radius, 10);
   assert.equal(design.resolveClasses(["font-sans"]).style.liga, true);
   assert.match(design.themeVar("--font-sans"), /^"Inter"/);
-  assert.match(design.themeVar("--font-mono"), /^"Fira Code"/);
+  assert.match(design.themeVar("--font-mono"), /^"Commit Mono"/);
 });
 
 test("unknown and undrawable classes are errors that say why", () => {

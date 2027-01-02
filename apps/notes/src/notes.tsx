@@ -4,13 +4,13 @@ import {
   Button, Column, DocumentEditor, Icon, List, readDocument, Row, WindowContent, WindowFrame,
 } from "@rouge-kit/components";
 import { circleAlert, notebookPen } from "@rouge-kit/icons";
-import { t, Tr } from "@rouge-kit/intl";
+import { searchKey, t, Tr, useLocale } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { NOTES_KEYMAP, NOTES_MENUS } from "./commands.ts";
 import { LOCAL_LIBRARY } from "./library.ts";
 import { NotesToolbar } from "./notesToolbar.tsx";
-import { EXCERPT_LENGTH, useNotes, type trackDrafts } from "./useNotes.ts";
+import { EXCERPT_LENGTH, excerptOf, useNotes, type trackDrafts } from "./useNotes.ts";
 
 //
 // Props.
@@ -107,14 +107,20 @@ export const Notes: FC<NotesProps> = props => {
   const registry = useCommandRegistry(NOTES_KEYMAP, isAppWindow ? NOTES_MENUS : undefined);
   const [isListHidden, setListHidden] = useState(false);
   const [search, setSearch] = useState("");
-  const query = search.trim().toLocaleLowerCase();
-  const { notes, note, failure, create, select, change, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
+  const { language } = useLocale();
+  const query = searchKey(search.trim());
+  const { notes, note, place, failure, create, select, change, keepPlace, flush, retry } = useNotes(LOCAL_LIBRARY, !!query, report);
   const hasDraft = failure === "save" || failure === "conflict";
   const showsList = !isListHidden;
+  // The open note's row follows the text as typed. Without a search it reads no
+  // more of it than the other rows do, so that a key past the excerpt leaves
+  // the list as it was.
+  const openId = note?.noteId;
+  const openText = note && (query ? note.document : excerptOf(note.document));
   const items = useMemo(() => notes.flatMap(row => {
-    const isOpen = row.noteId === note?.noteId;
-    let value = isOpen && note ? note.document : row.document;
-    if (!query && !isOpen) {
+    const isOpen = row.noteId === openId;
+    let value = isOpen && openText !== undefined ? openText : row.document;
+    if (!query) {
       // Don't show a fragment of a list marker from the next line.
       // SQLite's substr counts code points, including one past the excerpt.
       const first = value.indexOf("\n");
@@ -125,7 +131,7 @@ export const Notes: FC<NotesProps> = props => {
     }
     const { title, text } = readDocument(value);
     const preview = text.trim().replace(/\s+/g, " ");
-    if (query && !title.toLocaleLowerCase().includes(query) && !preview.toLocaleLowerCase().includes(query)) {
+    if (query && !searchKey(title).includes(query) && !searchKey(preview).includes(query)) {
       return [];
     }
     return [{
@@ -134,16 +140,43 @@ export const Notes: FC<NotesProps> = props => {
       subtitle: preview || t`No additional text`,
       isDisabled: hasDraft && !isOpen,
     }];
-  }), [notes, note, query, hasDraft]);
-  const editor = useRef<HostNode>(null);
-  const [createdId, setCreatedId] = useState<string>();
-
-  // Selecting with arrows keeps focus in the list. Only a new note asks for it.
+  }), [notes, openId, openText, query, hasDraft, language]);
+  const selectRef = useRef(select);
   useLayoutEffect(() => {
-    if (createdId && editor.current) {
+    selectRef.current = select;
+  });
+  // The same element while the list shows the same, so that typing does not draw it again.
+  const library = useMemo(() => (
+    <Library role="none">
+      <List
+        label={t`Notes on this device`}
+        items={items}
+        selected={openId ? [openId] : []}
+        reveal={openId}
+        contentKey={query}
+        look="accent"
+        emptyText={query ? t`No matching notes` : t`No notes`}
+        shouldBounce
+        isInSidebar
+        testID={`${testID}-list`}
+        onSelectionChange={ids => {
+          if (ids.length) {
+            selectRef.current(ids[0]);
+          }
+        }}
+      />
+    </Library>
+  ), [items, openId, query, testID, language]);
+  const editor = useRef<HostNode>(null);
+  // The app's window starts in the note it resumes, then in each new one.
+  const [focusId, setFocusId] = useState(isAppWindow ? note?.noteId : undefined);
+
+  // Selecting with arrows keeps focus in the list, so selection is not a reason to focus.
+  useLayoutEffect(() => {
+    if (focusId && editor.current) {
       native.focus(editor.current);
     }
-  }, [createdId]);
+  }, [focusId]);
 
   return (
     <CommandWindow registry={registry}>
@@ -158,48 +191,33 @@ export const Notes: FC<NotesProps> = props => {
           <NotesToolbar
             count={notes.length}
             canCreate={!hasDraft}
+            hasNote={!!note}
             showsList={showsList}
             search={{
               value: search,
               onChange: value => {
+                flush();
                 setSearch(value);
                 setListHidden(false);
               },
             }}
             testID={`${testID}-toolbar`}
             onToggleList={() => setListHidden(hidden => !hidden)}
+            onChecklist={() => {
+              if (editor.current) native.edit(editor.current, "taskList");
+            }}
             onCreate={() => {
               const id = create();
               if (id) {
                 setSearch("");
-                setCreatedId(id);
+                setFocusId(id);
               }
             }}
           />
         }
       >
         <Layout role="none">
-          {showsList ? (
-            <Library role="none">
-              <List
-                label={t`Notes on this device`}
-                items={items}
-                selected={note ? [note.noteId] : []}
-                reveal={note?.noteId}
-                contentKey={query}
-                look="accent"
-                emptyText={query ? t`No matching notes` : t`No notes`}
-                shouldBounce
-                isInSidebar
-                testID={`${testID}-list`}
-                onSelectionChange={ids => {
-                  if (ids.length) {
-                    select(ids[0]);
-                  }
-                }}
-              />
-            </Library>
-          ) : undefined}
+          {showsList ? library : undefined}
           <Pane role="none">
             <WindowContent isAlone={!showsList} testID={`${testID}-content`}>
               <Pane key={note ? `${note.libraryId}:${note.noteId}` : "empty"} role="none">
@@ -209,9 +227,11 @@ export const Notes: FC<NotesProps> = props => {
                     value={note.document}
                     placeholder={t`Title`}
                     shouldBounce
+                    place={place}
                     testID={`${testID}-editor`}
                     ref={editor}
                     onChange={change}
+                    onPlaceChange={keepPlace}
                   />
                 ) : (
                   <Empty

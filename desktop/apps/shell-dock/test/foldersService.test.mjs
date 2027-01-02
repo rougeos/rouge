@@ -1,4 +1,4 @@
-// The dock's service for its folders (T780, T2417): what it tells and takes, and that it holds to its
+// The dock's service for its folders and its settings (T780, T2417, T3183): what it tells and takes, and that it holds to its
 // bounds whatever a caller sends. Node alone: the dock's own thread is this test's own here.
 import assert from "node:assert/strict";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -11,6 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { BOUNDS, serveFolders } from "../src/foldersService.ts";
 import { threadsMade } from "./threadsMade.mjs";
 import { dockFolders, isInDock, keepInDock } from "../../../../kit/packages/system/src/dockFolders.ts";
+import { dockSettings, setDockHiding, setDockSize } from "../../../../kit/packages/system/src/dockSettings.ts";
 
 const until = async (is, what) => {
   for (const end = Date.now() + 5000; Date.now() < end; await sleep(10)) {
@@ -32,19 +33,27 @@ const isThere = path => {
   }
 };
 
+const NO_SETTINGS = { settings: () => ({ size: 48, isHiding: false, isFull: false }), onSet: async () => {} };
+
 /** A service of its own with a Home beside it. `asked` is what came to the dock's own thread, and `list.now` what
  *  is in the dock. */
 async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), bounds = {}, prepare = () => {}, folders = [] } = {}) {
   const root = newFolder();
-  const home = join(root, "user"), socket = join(root, "com.rougeos.Dock");
+  const home = join(root, "files"), socket = join(root, "com.rougeos.Dock");
   mkdirSync(join(home, "Projects", "Rouge site"), { recursive: true });
   writeFileSync(join(home, "notes.txt"), "");
   symlinkSync(join(home, "Projects"), join(home, "link"));
   await prepare(socket);
   const asked = [], ended = [], list = { now: folders };
+  const chosen = { now: { size: 48, isHiding: false, isFull: false } }, set = [];
   const service = serveFolders({
     socket, home,
     folders: () => list.now,
+    settings: () => chosen.now,
+    onSet: async change => {
+      set.push({ ...change, at: performance.now() });
+      chosen.now = { ...chosen.now, ...change };
+    },
     onKeep: (path, isKept) => {
       asked.push({ path: Buffer.from(path).toString(), isKept, at: performance.now() });
       return onKeep(path, isKept, list);
@@ -58,7 +67,7 @@ async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), 
   });
   process.env.XDG_RUNTIME_DIR = root;
   await until(() => ended.length > 0 || (isThere(socket) && readdirSync(root).length === 2), "the socket");
-  return { root, home, socket, service, asked, ended, list };
+  return { root, home, socket, service, asked, ended, list, chosen, set };
 }
 
 /** A connection as it is: what it sends is up to the test. */
@@ -185,7 +194,7 @@ test("what is no folder of Home's own is refused, and never reaches the dock", a
   assert.equal(await keepInDock("notes.txt/x", true), "notThere", "under a file");
   assert.equal(await keepInDock("link", true), "notThere", "a link");
   assert.equal(await keepInDock("link/Rouge site", true), "notThere", "through a link");
-  for (const path of ["", "/", "/etc", "Projects/", "Projects//Rouge site", "..", "../user/Projects", "Projects/../Projects", ".", "Projects\0"]) {
+  for (const path of ["", "/", "/etc", "Projects/", "Projects//Rouge site", "..", "../files/Projects", "Projects/../Projects", ".", "Projects\0"]) {
     assert.equal(await keepInDock(path, true), "notAllowed", JSON.stringify(path));
     assert.equal(await keepInDock(path, false), "notAllowed", JSON.stringify(path));
   }
@@ -220,7 +229,7 @@ test("what is mounted inside Home is refused without a look at it", { skip: proc
   const root = newFolder();
   const socket = join(root, "com.rougeos.Dock");
   // (Every Linux has something mounted there, and a plain folder beside it.)
-  const service = serveFolders({ socket, home: "/dev", folders: () => [], onKeep: path => (asked.push(Buffer.from(path).toString()), "kept"), onEnded: assert.fail });
+  const service = serveFolders({ ...NO_SETTINGS, socket, home: "/dev", folders: () => [], onKeep: path => (asked.push(Buffer.from(path).toString()), "kept"), onEnded: assert.fail });
   t.after(() => {
     service.end();
     rmSync(root, { recursive: true, force: true });
@@ -332,14 +341,14 @@ test("the socket is the person's alone, takes the place of an old one, and answe
   await until(async () => (await keepInDock("Projects", true)) === "kept", "the new one's answer");
   assert.equal(lstatSync(socket).mode & 0o777, 0o600);
   const ended = [];
-  const second = serveFolders({ socket, home: root, folders: () => [], onKeep: () => "full", onEnded: why => ended.push(why) });
+  const second = serveFolders({ ...NO_SETTINGS, socket, home: root, folders: () => [], onKeep: () => "full", onEnded: why => ended.push(why) });
   await until(() => readdirSync(root).length === 2 && isThere(socket), "the second in its place");
   await sleep(100);
   service.end();
   await sleep(200);
-  assert.equal(await keepInDock("user", true), "full", "the second is there as the first ends");
+  assert.equal(await keepInDock("files", true), "full", "the second is there as the first ends");
   second.end();
-  await until(async () => (await keepInDock("user", true)) === "noDock", "the end of the second");
+  await until(async () => (await keepInDock("files", true)) === "noDock", "the end of the second");
   // None is taken away: another may put its own there in that moment.
   assert.deepEqual([isThere(socket), readdirSync(root).length], [true, 2]);
   assert.deepEqual(ended, []);
@@ -347,11 +356,11 @@ test("the socket is the person's alone, takes the place of an old one, and answe
 
 test("several that start at once are not in each other's way", async t => {
   const { socket, root } = await served(t), ended = [];
-  const more = Array.from({ length: 6 }, () => serveFolders({ socket, home: root, folders: () => [], onKeep: () => "full", onEnded: why => ended.push(why) }));
-  await until(async () => (await keepInDock("user", true)) === "full", "one of them");
+  const more = Array.from({ length: 6 }, () => serveFolders({ ...NO_SETTINGS, socket, home: root, folders: () => [], onKeep: () => "full", onEnded: why => ended.push(why) }));
+  await until(async () => (await keepInDock("files", true)) === "full", "one of them");
   await sleep(300);
   assert.deepEqual(ended, []);
-  assert.equal(await keepInDock("user", true), "full");
+  assert.equal(await keepInDock("files", true), "full");
   more.forEach(service => service.end());
   await until(() => readdirSync(root).length === 2, "their other names to be gone");
 });
@@ -360,7 +369,7 @@ test("one that ends as it starts leaves no name but the socket's", async t => {
   const root = newFolder(), socket = join(root, "com.rougeos.Dock"), made = threadsMade(t);
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (let i = 0; i < 5; i++) {
-    const service = serveFolders({ socket, home: root, folders: () => [], onKeep: assert.fail, onEnded: assert.fail });
+    const service = serveFolders({ ...NO_SETTINGS, socket, home: root, folders: () => [], onKeep: assert.fail, onEnded: assert.fail });
     const isOver = new Promise(resolve => made[i].on("exit", resolve));
     service.end();
     await isOver;
@@ -372,7 +381,7 @@ test("where no socket can be made it says why", async t => {
   const said = [];
   const root = newFolder();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  serveFolders({ socket: join(root, "none", "com.rougeos.Dock"), home: root, folders: () => [], onKeep: assert.fail, onEnded: why => said.push(why) });
+  serveFolders({ ...NO_SETTINGS, socket: join(root, "none", "com.rougeos.Dock"), home: root, folders: () => [], onKeep: assert.fail, onEnded: why => said.push(why) });
   await until(() => said.length > 0, "why");
   await sleep(50);
   assert.equal(said.length, 1);
@@ -430,4 +439,52 @@ test("a flood does not hold the dock's own thread", async t => {
   assert.ok(sent[0] > 0 && sent[1] > 500 && sent[2] > 500, `each floods: ${sent}`);
   assert.ok(busy < 0.2, `busy ${busy}`);
   assert.ok(changes >= 1 && changes <= 9, `${changes} changes in 2 s`);
+});
+
+test("the settings are told as they are and at each change, and set by another program", async t => {
+  const { service, chosen, set } = await served(t);
+  const told = [];
+  t.after(dockSettings.observe(value => told.push(value), () => told.push("no service"), () => told.push("unknown")));
+  await until(() => told.length === 1, "the first");
+  assert.deepEqual(told, [{ size: 48, isHiding: false, isFull: false }]);
+  assert.equal(await setDockSize(56), "set");
+  assert.equal(await setDockHiding(true), "set");
+  await until(() => told.at(-1)?.isHiding === true, "both");
+  assert.deepEqual(told.at(-1), { size: 56, isHiding: true, isFull: false });
+  // What the dock itself changes: it draws the icons smaller than chosen.
+  chosen.now = { ...chosen.now, isFull: true };
+  service.tell();
+  await until(() => told.at(-1).isFull, "that it is full");
+  assert.deepEqual(set.map(({ at, ...change }) => change), [{ size: 56 }, { isHiding: true }]);
+});
+
+test("the steps of a slider go one at a time, apart, and the last one is what stays", async t => {
+  const { set, chosen } = await served(t);
+  const answers = [];
+  for (let size = 32; size <= 72; size++) {
+    answers.push(setDockSize(size));
+    await sleep(2);
+  }
+  assert.deepEqual([...new Set(await Promise.all(answers))], ["set"]);
+  assert.equal(chosen.now.size, 72);
+  assert.ok(set.length > 1 && set.length < 41, `${set.length} writes`);
+  set.slice(1).forEach((change, i) => assert.ok(change.at - set[i].at >= 25, `${change.at - set[i].at} ms apart`));
+});
+
+test("a size outside the range or no whole number is refused; ours is held to the range before it is sent", async t => {
+  const { socket, set, chosen } = await served(t);
+  for (const parameters of [{ size: 31 }, { size: 73 }, { size: 48.5 }, { size: "48" }, { size: null }, { isHiding: "yes" }]) {
+    const [answer] = await once(socket, call("SetSettings", parameters));
+    assert.equal(answer.error, "org.varlink.service.InvalidParameter", JSON.stringify(parameters));
+  }
+  assert.deepEqual(set, []);
+  assert.equal(await setDockSize(500), "set");
+  assert.equal(chosen.now.size, 72);
+  assert.equal(await setDockSize(1.2), "set");
+  assert.equal(chosen.now.size, 32);
+});
+
+test("with no dock there is nothing to set", async () => {
+  process.env.XDG_RUNTIME_DIR = newFolder();
+  assert.equal(await setDockSize(40), "noDock");
 });

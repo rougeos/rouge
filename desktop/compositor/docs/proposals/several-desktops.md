@@ -147,9 +147,10 @@ began it resists, as it does past either end.
   so this does not say how many millimeters that is on our touchpads.
 - 60 mm for one desktop, whatever the screen's size, is therefore still a starting value (E), to be tried
   by hand.
-- The stock library gives a swipe's travel twice: with the pointer's acceleration, and without it, as a
-  mouse of 1000 dots an inch would (D, its header `libinput.h`). The second is what we take: 39.4 units
-  are a millimeter, on every touchpad.
+- The stock library gives a swipe's travel twice: with the pointer's acceleration, and without it. The
+  second is what we take: 10.5 units are a millimeter, on every touchpad. Its header says "as a mouse of
+  1000 dots an inch", which would be 39.4, but its touchpad filter then slows it by 0.9 times 0.2968 (R,
+  `filter-touchpad.c`, 1.32.0; T2925). The first build took 39.4, so half a desktop was 11 cm of travel.
 - The first 2 mm say whether it goes sideways. The row begins to move after them, so it does not jump.
 
 **At the lift,** what the speed would add in the next 0.25 s is added to the way the fingers have gone.
@@ -345,7 +346,7 @@ The lines are estimates, without the checks.
 
 - **T1639** (the bar over full screen) has nothing in the compositor yet. I expect it to change the one
   branch for a full screen window in the scene (`render.rs`), the same branch in `surface_under`
-  (`state.rs`), and the feed. Piece 2 has divided that branch.
+  (`pointer.rs`), and the feed. Piece 2 has divided that branch.
 - **T985** has nothing under way; it waits for a trial with two real screens. Its step 4 (a window over
   two scales) will be in `scale.rs`, `app_scale.rs`, `render.rs` and `screens.rs`, where only piece 1's
   single lines meet it. Its step 5 (windows return with their screen) will be in `backend.rs` and

@@ -17,10 +17,10 @@ use std::time::Instant;
 
 use kit_core::document::text_offset;
 use kit_core::props::{ScrollOffset, WindowProps};
-use kit_core::protocol::{Batch, Event, Kind, Op};
+use kit_core::protocol::{Batch, Event, Kind, Op, TextTop};
 use kit_core::style::Env;
 use kit_core::{NOWHERE, NodeId, ROOT};
-use kit_core::tree::{Effect, Place, Tree};
+use kit_core::tree::{Effect, Gone, Place, Tree};
 use rune::{Spring, TextEdit, Tx};
 
 use crate::drawers::{self, Drawer};
@@ -75,8 +75,8 @@ pub(crate) struct Share {
     pub root: Option<NodeId>,
     /// In order.
     pub effects: Vec<Effect>,
-    /// The keys of what the batches deleted, wherever it was ([`Tree::take_lost_keys`]).
-    pub lost: Vec<Rc<HashSet<String>>>,
+    /// What the batches deleted and made, wherever it was ([`Tree::take_gone`]).
+    pub gone: Vec<Rc<Gone>>,
     /// What it draws may have changed.
     pub is_changed: bool,
     /// The change moves as each element's motion asks (`Batch::animate`).
@@ -99,7 +99,7 @@ impl Share {
     pub(crate) fn add(&mut self, later: Share) {
         self.root = later.root.or(self.root);
         self.effects.extend(later.effects);
-        self.lost.extend(later.lost);
+        self.gone.extend(later.gone);
         self.is_changed |= later.is_changed;
         self.is_animated |= later.is_animated;
         self.landing.extend(later.landing);
@@ -190,7 +190,7 @@ pub(crate) struct Left {
     pub effects: Vec<(Place, Effect)>,
     /// The roots whose content changed.
     pub touched: Vec<NodeId>,
-    pub lost: Rc<HashSet<String>>,
+    pub gone: Rc<Gone>,
     pub is_animated: bool,
     pub landing: Rc<Landing>,
     pub presenting: Option<Rc<Presenting>>,
@@ -235,7 +235,11 @@ impl Program {
         }
         drop(overlays);
         let warnings = tree.take_warnings();
+        let lost = crate::own_drag::lost(&tree);
         drop(tree);
+        if let Some(event) = lost {
+            emit(event);
+        }
         for message in problems {
             emit(Event::Error { message });
         }
@@ -296,6 +300,10 @@ pub struct Host {
     pub initial_selections: HashSet<NodeId>,
     /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
+    /// The place in its text that each new multi-line input is to open at, until it has (place.rs).
+    pub(crate) text_places: HashMap<NodeId, (usize, f32)>,
+    /// What was last at the top of each input that tells of it (place.rs).
+    pub(crate) tops: RefCell<HashMap<NodeId, Option<TextTop>>>,
     /// What each document's lines were when the app was last told its text (document.rs).
     pub(crate) told_blocks: RefCell<HashMap<NodeId, Vec<rune::Block>>>,
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
@@ -314,6 +322,9 @@ pub struct Host {
     /// The display server's own word on whether the window is the active one, once it has given
     /// it (Wayland windows); None where it never does, and the look follows the keyboard.
     pub window_activated: Option<bool>,
+    /// Whether the window has the keyboard now, as the renderer said it last: at once, ahead of
+    /// what it queues for the window's next frame (activation.rs). None before it has said.
+    pub has_keyboard: Option<bool>,
     /// The window was active or had the keyboard since it was last left: only then does leaving
     /// it close the open overlays (`overlay::window_left`), never in a window that starts behind.
     pub window_in_use: bool,
@@ -328,6 +339,8 @@ pub struct Host {
     pub(crate) awaits_parent: Cell<bool>,
     /// The environment of the last view run, for the review requests.
     pub env: Cell<Option<Env>>,
+    /// The pixels a point of the view being built, or built last.
+    pub(crate) scale: Cell<f32>,
 }
 
 /// What a state keeps of its text inputs.
@@ -462,7 +475,7 @@ impl Host {
         // Drawn even if nothing in it changed: it is waited for.
         let is_awaited = share.effects.iter().any(|e| matches!(e, Effect::PresentedIn(..)));
         let comes_to_rest = share.effects.contains(&Effect::Rest);
-        self.carry_out(share.effects, &share.lost, tx);
+        self.carry_out(share.effects, &share.gone, tx);
         match share.closes {
             Some(Drawer::Surface(o)) => {
                 #[cfg(feature = "overlay-surfaces")]
@@ -499,6 +512,10 @@ impl Host {
                     presenting.is_shown();
                 }
             });
+        }
+        // A surface has no more to heed than what judges its inputs (signals.rs).
+        if crate::shell::active() && self.tree().has_content(self.root) {
+            crate::signals::has_content(self, tx);
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
         share.is_changed || is_drawn_again || is_awaited || comes_to_rest
@@ -601,6 +618,7 @@ impl Host {
         crate::template::forget_deleted(gone);
         crate::rows::forget_deleted(gone);
         crate::draggable::forget_deleted(gone);
+        crate::swipe::forget_deleted(gone);
         crate::reorder::forget_deleted(gone);
         crate::zoom_view::forget_deleted(gone);
         crate::display_scale::forget_deleted(gone);
@@ -652,6 +670,10 @@ impl Host {
                 tree.note_standing();
             }
         }
+        // Before the frame that first draws code, which the handler's end sees to.
+        if let Some((sans, mono)) = crate::code_font::first_in(&b.ops) {
+            tx.set_font_families(sans, mono);
+        }
         self.program.apply(b.ops);
         // Which window draws what from here on, before what is asked of each: those that close at once
         // are deleted from the tree by it.
@@ -668,11 +690,11 @@ impl Host {
                 effect => self.effect(effect, tx),
             }
         }
-        let (touched, lost) = {
+        let (touched, gone) = {
             let mut tree = self.program.tree.borrow_mut();
-            (tree.take_touched(), Rc::new(tree.take_lost_keys()))
+            (tree.take_touched(), Rc::new(tree.take_gone()))
         };
-        let left = Left { effects, touched, lost, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let left = Left { effects, touched, gone, is_animated, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if let Some(moves) = moves {
             crate::windows::after_batch(self, left, moves);
             #[cfg(target_os = "linux")]
@@ -700,8 +722,8 @@ impl Host {
     }
 
     /// Does what the batches asked of the backend, in the root that holds the elements: the focus, the
-    /// scrolling and the editors are each root's own. `lost`: the keys of what they deleted.
-    fn carry_out(&mut self, effects: Vec<Effect>, lost: &[Rc<HashSet<String>>], tx: &mut Tx) {
+    /// scrolling and the editors are each root's own. `gone`: what they deleted and made.
+    fn carry_out(&mut self, effects: Vec<Effect>, gone: &[Rc<Gone>], tx: &mut Tx) {
         // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
         // does, when nothing in the window has the focus and the app moves none in these batches
         // (the first such field that is still there), unless it is inside an element that ignores
@@ -711,9 +733,16 @@ impl Host {
         // rule (T094).
         let mut asks_focus: Option<NodeId> = None;
         let mut moves_focus = false;
+        // The focus on a control that these batches removed is on nothing.
+        let said = tx.focused();
+        let focused = said.filter(|key| !self.is_removed(key, gone));
+        if let (Some(key), None) = (said, focused) {
+            self.lost_keyboard(key);
+        }
         // What has the keyboard keeps it when this batch switched it off (field_edits.rs). A move of
         // the focus that the batch asks for comes after, and takes it away as any move does.
-        self.keeps_keyboard(tx.focused());
+        self.keeps_keyboard(focused);
+        let is_free = focused.is_none();
         for fx in effects {
             // What is for a node in a popup of its own is done there (popups.rs).
             #[cfg(feature = "overlay-surfaces")]
@@ -730,13 +759,19 @@ impl Host {
             }
             self.effect(fx, tx);
         }
-        // The focus on an element that these batches removed is on nothing: what takes its place may ask.
-        let is_free = tx.focused().is_none_or(|key| lost.iter().any(|keys| keys.contains(key)) && self.tree().find_key(key).is_none());
         if !moves_focus && is_free && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
             // Once the field is shown: a window that is not drawing yet, or a field that comes
             // in with its motion, takes it when it does.
             tx.focus_when_shown(key, false);
         }
+    }
+
+    /// Whether the control keyed `key` before these batches is one that they removed. A control is
+    /// its node and not its key: a new one under the same key (the next page's button, with the
+    /// same `testID`) is another control.
+    fn is_removed(&self, key: &str, gone: &[Rc<Gone>]) -> bool {
+        gone.iter().any(|g| g.keys.contains(key))
+            && !self.tree().nodes.iter().any(|(id, n)| n.key == key && !gone.iter().any(|g| g.made.contains(id)))
     }
 
     /// The keys of the scroll areas and lists around the element keyed `key`.
@@ -837,6 +872,8 @@ impl Host {
         self.initial_selections.remove(&id);
         self.waiting_inserts.retain(|(i, _)| *i != id);
         self.carets.get_mut().remove(&id);
+        self.text_places.remove(&id);
+        self.tops.get_mut().remove(&id);
         self.told_blocks.get_mut().remove(&id);
         if let Some(e) = self.editors.remove(&id) {
             crate::autocorrect::set_correcting(e.model_id(), false);
@@ -946,6 +983,12 @@ impl Host {
                         }
                     }
                     // The smallest move.
+                    // A place in a new input's text is found once it is laid out (place.rs). Until
+                    // then it is at its start, not where one of the same key was left.
+                    kit_core::props::ScrollPlace::Line { at, into } => {
+                        self.text_places.insert(id, (at, into));
+                        tx.scroll_to_y(self.scroller(key, id), 0.0);
+                    }
                     kit_core::props::ScrollPlace::Visible(k) => {
                         let row = crate::template::record_key(self, id, &k);
                         if moves {
@@ -1049,6 +1092,10 @@ impl Host {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use rune::{Key, KeyEvent, Mods, Runtime};
+
     use super::*;
 
     fn ops(json: &str) -> Vec<Op> {
@@ -1134,5 +1181,88 @@ mod tests {
         assert_eq!(said.content_size.map(|c| (c.width, c.height)), Some((640.0, 480.0)));
         hear(r#"{"ops":[],"min_size":null}"#);
         assert_eq!(host.program.said.borrow().as_ref().unwrap().min_size, None);
+    }
+
+    const SIZE: (f32, f32) = (300.0, 200.0);
+
+    /// A batch as the app's own window carries it out, without the table of windows, which needs a
+    /// running app.
+    fn arrive(rt: &mut Runtime<Host>, batch: &str) {
+        let batch = ops(batch);
+        rt.update(move |h, tx| {
+            h.program.apply(batch);
+            let effects = h.program.take_effects().1.into_iter().map(|(_, effect)| effect).collect();
+            let gone = Rc::new(h.program.tree.borrow_mut().take_gone());
+            h.carry_out(effects, &[gone], tx);
+        });
+    }
+
+    /// A frame, and what the app does once one is drawn.
+    fn draw(rt: &mut Runtime<Host>, at: f64) {
+        rt.frame(at);
+        crate::field_edits::frame_drawn(&rt.state);
+    }
+
+    fn tab(rt: &mut Runtime<Host>, at: f64) {
+        rt.key(KeyEvent { key: Key::Tab, mods: Mods::default() });
+        draw(rt, at);
+    }
+
+    fn focused(rt: &mut Runtime<Host>) -> String {
+        let seen = Arc::new(Mutex::new(String::new()));
+        let told = seen.clone();
+        rt.update(move |_, tx| *told.lock().unwrap() = tx.focused().unwrap_or("").to_owned());
+        let seen = seen.lock().unwrap();
+        seen.clone()
+    }
+
+    /// A page with one button, which has the keyboard.
+    fn first_page() -> Runtime<Host> {
+        let spec = rune::AppSpec::<Host>::new("kept", SIZE, Host::default, crate::view::view);
+        let mut rt = rune::App::new(spec).presence_opt_in(true).headless_runtime(SIZE, rune::Env::new(false, 1.0));
+        arrive(&mut rt, r#"[["c",1,"view",{}],["c",2,"view",{"id":"first"}],["c",3,"view",{"id":"next","focusable":true,"tw":{"w":100,"h":20}}],["a",2,3,0],["a",1,2,0],["a",0,1,0]]"#);
+        draw(&mut rt, 0.0);
+        // A window that never had the keyboard gives it to nothing.
+        rt.window_focus(true);
+        arrive(&mut rt, r#"[["f",3]]"#);
+        draw(&mut rt, 0.1);
+        assert_eq!(focused(&mut rt), "next");
+        rt
+    }
+
+    /// T3113: the next page's button has the testID of the one that had the keyboard and is
+    /// switched off from the start. A second batch comes before a frame is drawn, while the
+    /// renderer still says that testID: the button has not had the keyboard and is no Tab stop.
+    #[test]
+    fn the_next_pages_switched_off_button_is_not_the_one_that_had_the_keyboard() {
+        rune::credentials::scoped_headless(|| {
+            let mut rt = first_page();
+            arrive(&mut rt, r#"[["d",1,2],["c",4,"view",{"id":"second"}],["c",5,"view",{"id":"back","focusable":true,"tw":{"w":100,"h":20}}],["c",6,"view",{"id":"next","focusable":false,"disabled":true,"tw":{"w":100,"h":20}}],["c",7,"view",{"id":"last","focusable":true,"tw":{"w":100,"h":20}}],["a",4,5,0],["a",4,6,0],["a",4,7,0],["a",1,4,0]]"#);
+            arrive(&mut rt, r#"[["f",5]]"#);
+            draw(&mut rt, 0.2);
+            assert_eq!(focused(&mut rt), "back");
+            tab(&mut rt, 0.3);
+            assert_eq!(focused(&mut rt), "last");
+        });
+    }
+
+    /// A button switched off under the keyboard keeps it (T1886), through a batch that follows
+    /// before a frame, until the app moves it: then it is switched off like any other.
+    #[test]
+    fn a_button_switched_off_under_the_keyboard_keeps_it_until_it_is_moved() {
+        rune::credentials::scoped_headless(|| {
+            let mut rt = first_page();
+            arrive(&mut rt, r#"[["c",5,"view",{"id":"back","focusable":true,"tw":{"w":100,"h":20}}],["a",2,5,0]]"#);
+            draw(&mut rt, 0.2);
+            arrive(&mut rt, r#"[["u",3,{"focusable":false,"disabled":true,"tw":{"w":100,"h":20}}]]"#);
+            arrive(&mut rt, r#"[["c",8,"text",{"text":"more"}],["a",2,8,0]]"#);
+            draw(&mut rt, 0.3);
+            assert_eq!(focused(&mut rt), "next");
+            arrive(&mut rt, r#"[["f",5]]"#);
+            draw(&mut rt, 0.4);
+            assert_eq!(focused(&mut rt), "back");
+            tab(&mut rt, 0.5);
+            assert_eq!(focused(&mut rt), "back", "the switched-off button is no stop: back is the only one");
+        });
     }
 }

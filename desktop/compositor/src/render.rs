@@ -264,6 +264,8 @@ pub struct SceneInput<'a> {
     /// The surface of the program that draws the locked screen, over the cover
     /// (lock_program.rs).
     pub lock: Option<&'a LayerSurface>,
+    /// Personal setup's surfaces on this screen (personal_setup.rs).
+    pub setup: crate::personal_setup::Drawn,
     /// The question for an administrator, over all of the desktop (administrator.rs).
     pub question: Option<crate::administrator::Drawn<'a>>,
     /// How the desktop is seen behind it, on the lock's move (lock_move.rs).
@@ -377,6 +379,7 @@ macro_rules! scene_input {
             cover: $c.lock.cover($c.screens[screen].output.current_scale().fractional_scale()),
             lock: $c.lock_program.shown(&$c.screens[screen].output, $c.lock.stage()),
             question: $c.asking.drawn(&$c.lock_program, &$c.screens[screen].output),
+            setup: $c.personal_setup_drawn(screen),
             moved: $c.lock.moved(),
             dim: $c.unused.dim().cloned(),
             early: $c.early.as_ref(),
@@ -950,7 +953,7 @@ impl<T: Texture> FullElement<T> {
     }
 
     /// The same at another place, or with what is behind it seen through it.
-    fn seen(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>, alpha: f32) -> Self {
+    pub(crate) fn seen(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, at: Rectangle<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>, alpha: f32) -> Self {
         let inner = TextureRenderElement::from_texture_with_damage(
             id,
             context,
@@ -1993,9 +1996,9 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
             let cards = cards_gles(r, s, cache, s.scale, pass_px(s));
             let mut elems = scene(r, s, cards.elems);
             if let Some(px) = pass_px(s) {
-                let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
-                tag(s, wall.as_slice(), "wallpaper");
-                elems.extend(wall);
+                let from = elems.len();
+                elems.extend(cache.wall_gles.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
+                tag(s, &elems[from..], "wallpaper");
                 let t = Instant::now();
                 crate::blur::prepass_gles(r, &mut elems, s.scale, px, &mut cache.blur_gles);
                 crate::cost::step(s.cost, "blur passes (in compose)", t);
@@ -2014,9 +2017,9 @@ fn desktop_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCach
         let px = (inner_size.w, inner_size.h).into();
         let cards = cards_gles(r, s, cache, s.scale, Some(px));
         let mut inner = content(r, s, s.scale, cards.elems);
-        let wall = cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full);
-        tag(s, wall.as_slice(), "wallpaper");
-        inner.extend(wall);
+        let from = inner.len();
+        inner.extend(cache.wall_gles.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
+        tag(s, &inner[from..], "wallpaper");
         let t = Instant::now();
         crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         crate::cost::step(s.cost, "blur passes (in compose)", t);
@@ -2137,7 +2140,7 @@ fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCac
     let cards = cards_gles(r, s, cache, outer, pass_px(s));
     let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
-        c.elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        c.elems.extend(cache.wall_gles.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
         // The prepass sets its own filters: the pass's again.
         outer_filter(r, s, cache, outer, true, false);
@@ -2158,7 +2161,7 @@ unsafe fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mu
     let cards = unsafe { cards_pixman(r, s, cache, outer, pass_px(s)) };
     let mut c = fallback(r, s, cache, why, screen, cards);
     if let Some(px) = pass_px(s) {
-        c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        c.elems.extend(cache.wall_pixman.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
         crate::leaving::prepass_pixman(r, &mut c.elems);
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
         outer_filter(r, s, cache, outer, true, false);
@@ -2187,9 +2190,9 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
             let cards = unsafe { cards_pixman(r, s, cache, s.scale, pass_px(s)) };
             let mut elems = scene(r, s, cards.elems);
             if let Some(px) = pass_px(s) {
-                let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
-                tag(s, wall.as_slice(), "wallpaper");
-                elems.extend(wall);
+                let from = elems.len();
+                elems.extend(cache.wall_pixman.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
+                tag(s, &elems[from..], "wallpaper");
                 crate::leaving::prepass_pixman(r, &mut elems);
                 let t = Instant::now();
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
@@ -2210,9 +2213,9 @@ unsafe fn desktop_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut
         // SAFETY: the caller's, passed on.
         let cards = unsafe { cards_pixman(r, s, cache, s.scale, Some(px)) };
         let mut inner = content(r, s, s.scale, cards.elems);
-        let wall = cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full);
-        tag(s, wall.as_slice(), "wallpaper");
-        inner.extend(wall);
+        let from = inner.len();
+        inner.extend(cache.wall_pixman.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
+        tag(s, &inner[from..], "wallpaper");
         crate::leaving::prepass_pixman(r, &mut inner);
         let t = Instant::now();
         crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
@@ -2376,13 +2379,30 @@ where
     let mut out = Vec::new();
     // (The desktops that move were walked before: nothing of theirs is an element of this pass.)
     s.entering.begin();
+    // **While personal setup covers the desktop, its surfaces over black, the dot for a microphone in use and
+    // what is dragged are all there is:** no window, piece or wallpaper (which lies under the black) is looked at.
+    if s.setup.is_cover {
+        over_everything(r, &mut out, &SceneInput { pieces: &[], ..s.clone() }, scale);
+        let map = layer_map_for_output(s.output);
+        layers(r, &mut out, s, &map, &s.setup.surfaces.iter().collect::<Vec<_>>(), scale);
+        if let (Some(id), Some(px)) = (&s.setup.black, pass_size(s.output, scale, s.max_side)) {
+            let black = SolidColorRenderElement::new(id.clone(), Rectangle::from_size(px), CommitCounter::default(), [0.0, 0.0, 0.0, 1.0], Kind::Unspecified);
+            out.push(OutElems::Solid(black));
+        }
+        return out;
+    }
     over_everything(r, &mut out, s, scale);
     // As Smithay's space draws it (space_render_elements), with frames:
     // the layers above windows, the windows from the top, the layers below.
     let Some(out_geo) = s.space.output_geometry(s.output) else { return out };
     let map = layer_map_for_output(s.output);
-    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) =
-        map.layers().rev().partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
+    // (Personal setup as it fades out over the desktop: over all of it.)
+    layers(r, &mut out, s, &map, &s.setup.surfaces.iter().collect::<Vec<_>>(), scale);
+    let (lower, upper): (Vec<&LayerSurface>, Vec<&LayerSurface>) = map
+        .layers()
+        .rev()
+        .filter(|l| !crate::personal_setup::is_of_setup(l.wl_surface()) && !s.setup.surfaces.contains(*l))
+        .partition(|l| matches!(l.layer(), Layer::Background | Layer::Bottom));
     // The overlay above everything; the top layer above the windows, unless
     // the front window is fullscreen (mode.rs): then below it. What lies
     // beside the desktop's edge has its own place, whichever it asks for.
@@ -2522,7 +2542,7 @@ fn cards_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache,
         let own = SceneInput { away: at.away, ..s.clone() };
         let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
         let mut elems = desktop_half(r, &own, scale);
-        elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        elems.extend(cache.wall_gles.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut elems, scale, px, &mut card.blur_gles);
         picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
         match card.picture.draw_gles(r, &elems, (px.w, px.h).into(), scale, crate::card_times::Step::Card) {
@@ -2555,7 +2575,7 @@ unsafe fn cards_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut S
         // (One more in the list moves the others, but not their pixels.)
         let card = crate::row::card(&mut cache.cards, at.desktop, &cache.blur_gles, &cache.blur_pixman);
         let mut elems = desktop_half(r, &own, scale);
-        elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        elems.extend(cache.wall_pixman.elements(r, s.wallpaper, px).into_iter().flatten().map(OutElems::Full));
         crate::blur::prepass_pixman(r, &mut elems, scale, px, &mut card.blur_pixman);
         picture_filter(r, &own, scale, &mut card.picture, &mut card.sharp);
         // SAFETY: each picture is drawn once here, and its texture goes into what is returned, whose
@@ -2625,7 +2645,7 @@ where
 /// The name of the shell's surface that is its dot for a microphone in use: the
 /// last part of its namespace, which the app's id stands before (README.md, "The
 /// recording dot").
-const RECORDING_DOT: &str = "recording-dot";
+pub(crate) const RECORDING_DOT: &str = "recording-dot";
 
 /// Layer surfaces of the output, front to back, each with its material.
 fn layers<R>(r: &mut R, out: &mut Vec<OutElem<R>>, s: &SceneInput<'_>, map: &LayerMap, which: &[&LayerSurface], scale: f64)
@@ -3445,6 +3465,7 @@ impl Comp {
             return self.unseen_asked();
         }
         self.wallpaper_look();
+        self.wallpaper_step();
         if self.lock.is_quiet() || self.unused.is_off() {
             return self.answer_asleep(screen);
         }
@@ -3495,7 +3516,7 @@ impl Comp {
         // (None while it is locked, which draws no material: the desktop's return draws, and comes
         // here again.)
         if !self.screens[screen].material_timer
-            && !self.lock.is_shut()
+            && !self.desktop_is_covered()
             && let Some(wait) = self.backend.material_wakes_in(screen)
         {
             self.screens[screen].material_timer = self
@@ -3608,6 +3629,10 @@ impl Comp {
     /// A pass is asked for: whether it draws now. Else it is asked for again when it is to
     /// (pace.rs). A pass that draws tells the clients that they may, once in a refresh.
     pub fn pass_draws(&mut self, screen: ScreenId) -> bool {
+        // Between two menus there is no frame (replaced.rs).
+        if self.waits_for_menu(screen) {
+            return false;
+        }
         // Before all else: what asks for another frame meanwhile (a glide's step, the painter's
         // new set, taken up as the pieces shown change) is not undone (T867).
         self.screens[screen].dirty = false;
@@ -3801,10 +3826,11 @@ impl Comp {
             self.screens[screen].was_empty_for_damage = self.screens[screen].was_damaged;
         }
         // The desktop's edge on its way (edge.rs), a dock that hides (hiding.rs), a row of
-        // desktops (row.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
+        // desktops (row.rs), a wallpaper's fade (chosen.rs), what leaves and what enters (leaving.rs, entering.rs), the cover that
         // comes or goes (lock.rs): the next frame, at the next refresh (on the screen, once this
         // one's page flip is done).
-        if self.edge.moves() && screen == self.main_screen() || self.hiding_is_moving(screen) || self.bar_is_moving(screen) || self.screens[screen].row.goes() {
+        // (A fade of the wallpaper too: chosen.rs.)
+        if self.edge.moves() && screen == self.main_screen() || self.hiding_is_moving(screen) || self.bar_is_moving(screen) || self.screens[screen].row.goes() || self.wallpaper_fades() {
             self.schedule_redraw_on(screen.bit());
         }
         if self.lock.moves() || self.unused.moves() {

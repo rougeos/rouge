@@ -18,16 +18,23 @@
 //   to its own readers (`current`, and so `useLiveQuery`); the write and the other readers are
 //   not affected (T394). The same for a reader that throws when it is told: it is reported on
 //   standard error (T514).
+// - With `steps`, `open` changes the database itself (`Step`), for a version before to live with
+//   (kit/docs/proposals/databases-going-back.md): in one transaction, each step noted in `kit_steps`
+//   and looking at what is there, `user_version` raised by the locking ones alone, and the kept copy
+//   replaced only after the commit.
 // - `openState` is the database of an app's small state, which has to take a write on a full disk:
 //   in the folder that is not copied on write (`appFolders().reserved`), with its log kept when it
 //   closes and with room in the file and in the log that was written once, so that it stays taken.
+// - A database that two processes write (`isSmallShared`) keeps SQLite's rollback journal, which maps
+//   no file. Its commits are seen in the database's own file. A reading and a commit shut each other
+//   out for a moment: what cannot be read now is read later, and never fails a write already saved.
 // - A database in the app's `data` has 1 MiB kept for it outside history (`spare`): where a write is
 //   told the disk is full, the file is removed and the write made once more (T2781).
 // - A query run inside a write transaction reads what the transaction wrote so far. When that is
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { emptyIfDamaged, keepBeforeChange, keptPath, openSqlite, readUserVersion, watchFile, writeBegins, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
+import { copyBeforeChange, emptyIfDamaged, keepBeforeChange, keptPath, openSqlite, peekSqlite, readUserVersion, SHARED_WAIT_MS, watchFile, writeBegins, type KeptCopy, type OpenOptions, type Param, type SyncDb } from "@rouge-kit/react/platform";
 import { appFolders } from "@rouge-kit/system/app-folders";
 
 /** The answer for a database whose `user_version` is above the newest the app knows: it was left as
@@ -38,8 +45,9 @@ export interface NewerDatabase {
   readonly found: number;
   readonly newest: number;
   /** The database as it was before the last change of its shape, where `open` found one of a version
-   *  the app knows. What was written since the change is not in it, and the two are not merged. */
-  readonly kept?: { readonly path: string; readonly version: number };
+   *  the app knows. What was written since the change is not in it, and the two are not merged.
+   *  `savedAt` is when it was made (ISO 8601), as noted in it. */
+  readonly kept?: { readonly path: string; readonly version: number; readonly savedAt?: string };
 }
 
 /** The answer where the database's shape was to change and there is no room to keep it first: it was
@@ -60,6 +68,117 @@ export interface Versions {
   readonly shapeVersion?: number;
 }
 
+/** A small database that two processes of an app write, such as its settings (docs/app-structure.md,
+ *  "A small database that two processes share"). Its steps only add. */
+export interface SmallShared {
+  readonly isSmallShared: true;
+  readonly steps: readonly Step[];
+}
+
+/** The answer where the disk is full and the database's tables could not be made: the app goes on
+ *  with its defaults, and the next start tries again. */
+export interface NoRoomToMake {
+  readonly db?: undefined;
+  readonly reason: "noRoom";
+}
+
+/** What a step may do to the database. */
+export interface Schema {
+  readonly exec: (sql: string) => void;
+  /** Whether the database has the table, or that column of it. */
+  readonly has: (table: string, column?: string) => boolean;
+  /** Adds the column, unless the table has it. */
+  readonly addColumn: (table: string, column: string, definition: string) => void;
+}
+
+/** One change of a database, numbered by its place among the steps given to `open`, the first 1. A step
+ *  is never removed, moved or reused. It looks at what is there and adds only what is missing: a file may
+ *  have it already, though nothing noted it. */
+export interface Step {
+  /** A version that does not know this step cannot use the database after it. */
+  readonly isLocking?: boolean;
+  /** Without it this version only understands the step's shape: it reads and writes a database that
+   *  has had it, and makes no database into it. A later version adds it. */
+  readonly change?: (schema: Schema) => void;
+}
+
+/** The highest locking step that `steps` carries out. */
+function lockingOf(steps: readonly Step[]): number {
+  return steps.reduce((last, step, i) => (step.isLocking && step.change ? i + 1 : last), 0);
+}
+
+function schemaOf(raw: SyncDb): Schema {
+  const has = (table: string, column?: string) =>
+    raw.get(
+      column === undefined
+        ? "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND lower(name) = lower(?)"
+        : "SELECT 1 FROM pragma_table_info(?) WHERE lower(name) = lower(?)",
+      column === undefined ? [table] : [table, column],
+    ) !== undefined;
+  return {
+    exec: (sql) => raw.exec(sql),
+    has,
+    addColumn: (table, column, definition) => {
+      if (!has(table, column)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    },
+  };
+}
+
+/** Carries out the steps that the database has not had, all of them or none. The version it found, where
+ *  another start of the app has meanwhile made it newer than `steps` knows. */
+function takeSteps(raw: SyncDb, steps: readonly Step[]): number | undefined {
+  const version = () => Number(raw.get<{ user_version: number }>("PRAGMA user_version")!.user_version);
+  const schema = schemaOf(raw);
+  const pending = () => {
+    const found = version();
+    // Without the notes, a database has had the steps up to its number.
+    const done = new Set(
+      schema.has("kit_steps")
+        ? raw.all<{ step: number }>("SELECT step FROM kit_steps").map(({ step }) => Number(step))
+        : Array.from({ length: found }, (_, i) => i + 1),
+    );
+    return { found, done, todo: steps.flatMap((step, i) => (step.change && !done.has(i + 1) ? [{ ...step, number: i + 1 }] : [])) };
+  };
+  const first = pending();
+  if (first.found > steps.length) return first.found;
+  if (first.todo.length === 0) return undefined;
+  // A table that is made anew would otherwise take the rows that refer to it away with it.
+  raw.exec("PRAGMA foreign_keys = OFF");
+  try {
+    raw.exec("BEGIN IMMEDIATE");
+    try {
+      // Asked again under the lock: another start of the app may have been at it.
+      const { found, done, todo } = pending();
+      if (found > steps.length) {
+        raw.exec("ROLLBACK");
+        return found;
+      }
+      let locked = found;
+      for (const { change, isLocking, number } of todo) {
+        change!(schema);
+        done.add(number);
+        if (isLocking) locked = Math.max(locked, number);
+      }
+      if (raw.all("PRAGMA foreign_key_check").length > 0) {
+        throw new Error("A step left rows that refer to none");
+      }
+      raw.exec("CREATE TABLE IF NOT EXISTS kit_steps (step INTEGER PRIMARY KEY)");
+      for (const number of done) raw.run("INSERT OR IGNORE INTO kit_steps (step) VALUES (?)", [number]);
+      raw.exec(`PRAGMA user_version = ${locked}; COMMIT`);
+    } catch (error) {
+      try {
+        raw.exec("ROLLBACK");
+      } catch {
+        // SQLite has ended the transaction itself.
+      }
+      throw error;
+    }
+  } finally {
+    raw.exec("PRAGMA foreign_keys = ON");
+  }
+  return undefined;
+}
+
 async function newerThan(path: string, newest: number, options?: OpenOptions): Promise<NewerDatabase | undefined> {
   const found = await readUserVersion(path, options);
   return found !== undefined && found > newest ? { reason: "newer", found, newest } : undefined;
@@ -70,7 +189,14 @@ async function keptFor(path: string, newest: number, options?: OpenOptions): Pro
   const kept = keptPath(path);
   try {
     const version = await readUserVersion(kept, options);
-    return version !== undefined && version <= newest ? { path: kept, version } : undefined;
+    if (version === undefined || version > newest) return undefined;
+    // A copy made before the time was noted in it has no such table.
+    const savedAt = peekSqlite(
+      kept,
+      (all) => (all("SELECT 1 FROM sqlite_schema WHERE name = 'kit_kept'").length ? (all("SELECT saved FROM kit_kept")[0] as { saved?: string })?.saved : undefined),
+      options,
+    );
+    return { path: kept, version, ...(savedAt && { savedAt }) };
   } catch (error) {
     console.error(`[live-query] the kept copy ${kept} cannot be read:`, error);
     return undefined;
@@ -173,6 +299,8 @@ export class LiveDb {
   private beginWithinRoom: (() => void) | undefined;
   /** The room kept for a write of this database on a full disk (`spareRoom`). */
   private spare: Spare | undefined;
+  /** Another process writes the database too, under a rollback journal (`SmallShared`). */
+  private isSmallShared = false;
   /** Starts following the commits of other connections (`watchExternal`), and what stops it. */
   private follow: (() => () => void) | undefined;
   private stopFollowing: (() => void) | undefined;
@@ -188,10 +316,22 @@ export class LiveDb {
    *  `newestVersion`, the highest `user_version` the app knows, a newer database is answered with
    *  `NewerDatabase` and not opened, and one below `shapeVersion` is first kept beside it, for the app
    *  to migrate after (`NoRoomToKeep` where it cannot be). Such an open comes before any other that
-   *  this process makes of the file. */
+   *  this process makes of the file.
+   *
+   *  With `steps` in place of the two versions, the app migrates nothing itself: `open` carries out the
+   *  steps the database has not had, keeps the database as it was only once a locking one has gone
+   *  through, and rejects, with the database and the kept copy as they were, where one fails. */
+  static open(path: string, options: SmallShared): Promise<LiveDb | NoRoomToMake>;
+  static open(path: string, options: OpenOptions & { readonly steps: readonly Step[] }): Promise<LiveDb | NewerDatabase | NoRoomToKeep>;
   static open(path: string, options: OpenOptions & Versions): Promise<LiveDb | NewerDatabase | NoRoomToKeep>;
   static open(path: string, options?: OpenOptions): Promise<LiveDb>;
-  static async open(path: string, options?: OpenOptions & Partial<Versions>) {
+  static async open(path: string, options?: OpenOptions & Partial<Versions> & { readonly steps?: readonly Step[]; readonly isSmallShared?: boolean }): Promise<LiveDb | NewerDatabase | NoRoomToKeep | NoRoomToMake> {
+    if (options?.isSmallShared) {
+      return LiveDb.openSmallShared(path, options.steps!);
+    }
+    if (options?.steps) {
+      return LiveDb.openWithSteps(path, options.steps, options);
+    }
     const newest = options?.newestVersion;
     if (newest !== undefined) {
       const found = await readUserVersion(path, options);
@@ -210,6 +350,86 @@ export class LiveDb {
     // snapshot holds of it is written again in new room, and 1 MiB goes a few times round a short one.
     if (db.spare) db.raw.exec(`PRAGMA wal_autocheckpoint = ${LOG_PAGES}`);
     return db;
+  }
+
+  private static async openWithSteps(path: string, steps: readonly Step[], { steps: _, ...options }: OpenOptions & { readonly steps?: readonly Step[] }): Promise<LiveDb | NewerDatabase | NoRoomToKeep> {
+    const newest = steps.length;
+    const found = await readUserVersion(path, options);
+    const newer = async (version: number): Promise<NewerDatabase> => {
+      const kept = await keptFor(path, newest, options);
+      return { reason: "newer", found: version, newest, ...(kept && { kept }) };
+    };
+    if (found !== undefined && found > newest) return newer(found);
+    const locking = lockingOf(steps);
+    let copy: KeptCopy | undefined;
+    if (found !== undefined && found < locking) {
+      const made = await copyBeforeChange(path, locking, options);
+      if (made === "noRoom") return { reason: "noRoom", found, newest };
+      copy = made;
+    }
+    try {
+      const db = await LiveDb.open(path, options);
+      let meanwhile: number | undefined;
+      try {
+        meanwhile = takeSteps(db.raw, steps);
+      } catch (error) {
+        db.raw.close();
+        throw error;
+      }
+      if (meanwhile !== undefined) {
+        db.raw.close();
+        return newer(meanwhile);
+      }
+      try {
+        copy?.keep();
+      } catch (error) {
+        // The change is made: the app goes on, with the copy of the change before.
+        console.error(`[live-query] ${path} was changed, and the copy from before could not be kept:`, error);
+      }
+      return db;
+    } finally {
+      copy?.drop();
+    }
+  }
+
+  /** No version is asked and none is kept: with steps that only add, an older and a newer version of
+   *  the app use one file. A damaged one is emptied, in the file it is in. */
+  private static async openSmallShared(path: string, steps: readonly Step[]): Promise<LiveDb | NoRoomToMake> {
+    if (steps.some((step) => step.isLocking)) {
+      throw new Error("A small shared database only ever gains: no step of it is locking");
+    }
+    const spare = spareRoom(path);
+    let isEmptied = false;
+    for (;;) {
+      let raw: SyncDb | undefined;
+      try {
+        raw = await openSqlite(path, { isSmallShared: true });
+        const check = raw.get<{ quick_check: string }>("PRAGMA quick_check(1)")!.quick_check;
+        if (check !== "ok") {
+          throw Object.assign(new Error(`${path} is damaged: ${check}`), { code: "ERR_SQLITE_ERROR", errcode: 11 });
+        }
+        takeSteps(raw, steps);
+        const db = new LiveDb(raw);
+        db.spare = spare;
+        db.isSmallShared = true;
+        return db;
+      } catch (error) {
+        raw?.close();
+        const code = sqliteCode(error);
+        if ((code === 11 || code === 26) && !isEmptied) {
+          isEmptied = true;
+          console.error(`[live-query] ${path} is damaged and is emptied:`, error);
+          await emptyIfDamaged(path, SHARED_WAIT_MS);
+          continue;
+        }
+        // SQLite says of a file it cannot make only that it "cannot open" it, on a full disk too.
+        if (code === 13 || (code === 14 && isFullOfFiles(path.slice(0, path.lastIndexOf("/") + 1) || "."))) {
+          if (spare?.release()) continue;
+          return { reason: "noRoom" };
+        }
+        throw error;
+      }
+    }
   }
 
   /** Opens `name`, a database of the app's small state (its windows, open folders, panel sizes), whose
@@ -626,7 +846,7 @@ export class LiveDb {
 
   /** Re-runs the queries that read what was written, then tells their readers, and those of
    *  `also`. */
-  private publish(isEverything = false, also: Set<Entry> = new Set()) {
+  private publish(isEverything = false, also: Set<Entry> = new Set()): void {
     if (!isEverything && this.pending.size === 0) {
       this.tell(also);
       return;
@@ -639,15 +859,30 @@ export class LiveDb {
       this.written.set(t, this.revision);
     }
     const notify = new Set<Entry>();
-    // One read transaction: a commit by another process cannot land between two queries. It is not
-    // guarded, so if it could not begin or end, a saved write would throw: with a rollback journal
-    // another connection's lock does that, but every database the framework opens is in WAL.
+    // One read transaction: a commit by another process cannot land between two queries.
     this.raw.exec("BEGIN");
     try {
       // Read first: a commit by another process after it moves it again, and is published then. One
       // that came before this write and was not checked for yet is published with it: only commits by
       // other connections move the version (T1699).
-      const version = this.version();
+      let version: number;
+      try {
+        version = this.version();
+      } catch (error) {
+        // Under a rollback journal another process's commit shuts readers out. The write is saved, so
+        // nothing is thrown: the queries run when the other has let go. Once this first read has gone
+        // through, no commit can come until the end.
+        if (!this.isSmallShared || sqliteCode(error) !== 5) throw error;
+        for (const t of changed) this.pending.add(t);
+        setTimeout(() => {
+          try {
+            this.publish(isEverything, also);
+          } catch (late) {
+            console.error("[live-query] after another process's commit:", late);
+          }
+        }, PUBLISH_AGAIN_MS);
+        return;
+      }
       const isAll = isEverything || version !== this.dataVersion;
       this.dataVersion = version;
       if (isAll) {
@@ -673,7 +908,8 @@ export class LiveDb {
   watchExternal(path: string) {
     this.stopFollowing?.();
     this.stopFollowing = undefined;
-    const follow = () => followCommits(`${path}-wal`, () => this.checkExternal());
+    // The file a commit writes to: the log, or under a rollback journal the database itself.
+    const follow = () => followCommits(this.isSmallShared ? path : `${path}-wal`, () => this.checkExternal());
     this.follow = follow;
     if ([...this.entries.values()].some((e) => e.listeners.size > 0)) {
       this.startFollowing();
@@ -699,15 +935,26 @@ export class LiveDb {
     }
   }
 
-  /** One `PRAGMA data_version`, which moves only when another connection has committed. */
-  private checkExternal() {
-    const v = this.version();
-    if (process.env.KIT_DEBUG_DB) {
-      console.error("[live-query] check", v, this.dataVersion);
-    }
-    if (v !== this.dataVersion) {
-      this.stats.external++;
-      this.publish(true);
+  /** One `PRAGMA data_version`, which moves only when another connection has committed. False where
+   *  it cannot be known now. It does not wait for another process's commit: nothing of the app's stands
+   *  still for a look. */
+  private checkExternal(): boolean {
+    if (this.isSmallShared) this.raw.exec("PRAGMA busy_timeout = 0");
+    try {
+      const v = this.version();
+      if (process.env.KIT_DEBUG_DB) {
+        console.error("[live-query] check", v, this.dataVersion);
+      }
+      if (v !== this.dataVersion) {
+        this.stats.external++;
+        this.publish(true);
+      }
+      return true;
+    } catch (error) {
+      if (!this.isSmallShared || sqliteCode(error) !== 5) throw error;
+      return false;
+    } finally {
+      if (this.isSmallShared) this.raw.exec(`PRAGMA busy_timeout = ${SHARED_WAIT_MS}`);
     }
   }
 }
@@ -813,8 +1060,9 @@ function isFullOfFiles(folder: string) {
   try {
     writeFileSync(probe, "", { flag: "wx" });
   } catch (error) {
-    const { code } = error as { code?: string };
-    return code === "ENOSPC" || code === "EDQUOT";
+    const { code, errno } = error as { code?: string; errno?: number };
+    // Node has no name for a quota's refusal: only its number.
+    return code === "ENOSPC" || errno === -process.getBuiltinModule("node:os").constants.errno.EDQUOT;
   }
   rmSync(probe, { force: true });
   return false;
@@ -891,11 +1139,14 @@ const CHECKS_AFTER = [5, 45, 200, 750, 3000];
 const LAST_SOON = 2;
 /** How often to check where the log cannot be watched (the system's limit of watches, say). */
 const CHECK_EVERY = 1000;
+/** How long after a read that another process's commit shut out the queries are run again. */
+const PUBLISH_AGAIN_MS = 50;
 
-/** Calls `check` after each write to the log of a database, the file `wal`: the commits of any
- *  connection, seen while it stays open. Nothing runs while nothing is written. The log is there while
- *  a connection to the database is open, ours: the last one to close deletes it. */
-function followCommits(wal: string, check: () => void): () => void {
+/** Calls `check` after each write to `file`, which a commit writes to: a database's log, or the database
+ *  itself under a rollback journal. So the commits of any connection are seen while it stays open.
+ *  Nothing runs while nothing is written. A log is there while a connection to the database is open,
+ *  ours: the last one to close deletes it. A check that answers false is made again. */
+function followCommits(file: string, check: () => boolean): () => void {
   let step = 0;
   let hasNewWrite = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -910,7 +1161,8 @@ function followCommits(wal: string, check: () => void): () => void {
         checkAt(step + 1);
       }
       hasNewWrite = false;
-      check();
+      // Not known while another process commits: asked again, after the last of the checks as long after.
+      if (!check() && timer === undefined) checkAt(step);
     }, CHECKS_AFTER[next]);
   };
   const onWrite = () => {
@@ -921,14 +1173,14 @@ function followCommits(wal: string, check: () => void): () => void {
     }
   };
   const poll = (error: unknown) => {
-    console.error(`[live-query] ${wal} cannot be watched: checked every ${CHECK_EVERY / 1000} s instead:`, error);
+    console.error(`[live-query] ${file} cannot be watched: checked every ${CHECK_EVERY / 1000} s instead:`, error);
     clearTimeout(timer);
     stopWatch?.();
     const every = setInterval(check, CHECK_EVERY);
     stopWatch = () => clearInterval(every);
   };
   try {
-    stopWatch = watchFile(wal, onWrite, poll);
+    stopWatch = watchFile(file, onWrite, poll);
     // A write before the watch has begun.
     onWrite();
   } catch (error) {

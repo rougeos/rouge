@@ -12,8 +12,8 @@
 // row's room after the label, at the row's height, so a click there puts the caret in it. The caret,
 // the hint and, on the first focus by Tab, the whole value selected show where typing goes. A value
 // that cannot be used is in the danger color.
-import { useState, type FC, type ReactNode } from "react";
-import type { Password } from "@rouge-kit/react";
+import { useState, type FC, type ReactNode, type Ref } from "react";
+import type { HostNode, Password } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
@@ -101,11 +101,21 @@ export interface TextInputProps {
   /** Show the field focused: previews, and the locked screen's, which has no keyboard (T2218). */
   readonly forceState?: ("focus")[];
   readonly testID?: string;
+  /** The input itself, for `native` calls. */
+  readonly ref?: Ref<HostNode>;
   readonly onChange?: (text: string) => void;
   /** Return in the field. */
   readonly onSubmit?: (text: string) => void;
   /** Escape in the field; it then stops there. Without it, Escape goes on (a dialog's Cancel). */
   readonly onCancel?: () => void;
+  /** The person has left the field: the keyboard went from it to something else in its window
+   *  (Tab, a press elsewhere, the app moving the focus), or to nothing (a press on the bare
+   *  window, Escape in a field with no `onCancel`). For what is judged once they are done, such as a short confirmation
+   *  of a password. It is given nothing. The field's own handling of leaving runs first. Return
+   *  alone does not call it, nor does typing. Nor do a window that comes in front of this one, the
+   *  field's own menu, disabling the field while it has the keyboard (it keeps it), removing it or
+   *  closing the window. */
+  readonly onLeave?: () => void;
   /** Left or Right while the field is empty, for a field that also moves between items around it
    *  (the lock screen's people, T205); with text, the keys move the caret as usual. Needs a
    *  controlled `value` or `isClearable`, so that the field knows it is empty. */
@@ -286,7 +296,7 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, error, isInvalid = error !== undefined, isDisabled, isSecure, password, isRevealed, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, testID, ref, onChange, onSubmit, onCancel, onLeave, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isRow = variant === "row";
   const isInToolbar = useInToolbar();
@@ -313,6 +323,7 @@ export const TextInput: FC<TextInputProps> = props => {
   return (
     <Layout $fill={isRow ? "row" : "line"}>
       <Input
+        ref={ref}
         $variant={isRow ? undefined : variant}
         $dim={!isInToolbar ? undefined : hasMaterial ? "material" : "chrome"}
         $material={hasMaterial}
@@ -335,7 +346,10 @@ export const TextInput: FC<TextInputProps> = props => {
           setHasBeenFocused(true);
           refusal.onFocus();
         }}
-        onBlur={refusal.onBlur}
+        onBlur={() => {
+          refusal.onBlur();
+          onLeave?.();
+        }}
         keys={keysOf(!!onCancel || !!shouldClearOnCancel, !!onEmptyArrow && text === "")}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {

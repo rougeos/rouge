@@ -4,8 +4,8 @@
 //!
 //! - **Only right after the person's press in that app** (D234, D255): the compositor is asked
 //!   (`links/press.rs`). An app that asked without one is not asked about again for a moment.
-//! - **The address is not read**, but for one thing: whether its kind is the one that is named
-//!   (`is_of_kind`). The front end has it and hands it on; nothing here logs or keeps it.
+//! - **The address is not read**, but for two things: whether its kind is the one that is named
+//!   (`is_of_kind`), and of a link to Settings which page it names. The front end has it and hands it on; nothing here logs or keeps it.
 //! - **Everything else is answered "cancelled"**: files, folders, no press.
 //!
 //! **The question of an app's own link** is drawn by the desktop's program, which takes it from a socket
@@ -15,8 +15,8 @@
 //! compositor is a task of each request's own.
 mod app;
 mod card;
-mod installed;
-mod press;
+pub mod installed;
+pub mod press;
 mod requests;
 mod store;
 
@@ -27,7 +27,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kit_core::apps::{DefaultFrom, Disks, Places, Reason, kinds};
+use kit_core::apps::{DefaultFrom, Disks, Places, Reason, is_public_settings_link, kinds};
 use kit_core::entries::{self, Defaults};
 use rouge_bus::send;
 use rouge_portal::app::is_app_id;
@@ -38,7 +38,7 @@ use zbus::{Connection, Message};
 
 use self::app::{Computer, Installed, NO_PRESS};
 use self::requests::{Asked, Open, Requests, Task};
-use crate::dialogs::REQUEST;
+use crate::dialogs::{REQUEST, entry};
 use crate::{PATH, say};
 
 pub use self::card::{Desk, listen_in};
@@ -49,6 +49,9 @@ const CHOOSER: &str = "org.freedesktop.impl.portal.AppChooser";
 const WEB_LINKS: [&str; 2] = ["x-scheme-handler/http", "x-scheme-handler/https"];
 /// What the browser is the default for: an app that opens one of the two opens both.
 const BROWSER_KIND: &str = "x-scheme-handler/https";
+
+/// The scheme of the links to Settings' pages.
+const SETTINGS_KIND: &str = "rouge-settings";
 
 /// The portal's numbers for how a request ended.
 const DONE: u32 = 0;
@@ -68,6 +71,8 @@ const MAX_LOOKS: usize = 2;
 /// compositor's answer. The person's press counts for some seconds, and the browser's window has to come within them.
 const BROWSER_WITHIN: Duration = Duration::from_secs(3);
 const PRESS_WITHIN: Duration = Duration::from_secs(2);
+/// How long the compositor gets to take where a link goes, before it is answered all the same.
+const GOES_TO_WITHIN: Duration = Duration::from_secs(1);
 /// An app that asked without a press is refused at once for this long, with no question to the
 /// compositor: a `Close` and a new request cost it nothing otherwise.
 const UNPRESSED_FOR: Duration = Duration::from_millis(500);
@@ -226,12 +231,16 @@ impl Links {
         let is_web = WEB_LINKS.contains(&content_type);
         let is_fitting = matches!(options.get("uri"), Some(Value::Str(link)) if is_of_kind(link, content_type));
         let own_kind = app::scheme(content_type);
+        // A link of Settings' from a sandbox leads to a public page, never to an app's own settings: an
+        // app asks for its own by a call (`app_settings.rs`), where the system says who it is (D578).
+        let is_shut = own_kind == Some(SETTINGS_KIND) && !matches!(options.get("uri"), Some(Value::Str(link)) if is_public_settings_link(link));
         let is_own_kind = !is_web;
         let waiting = self.requests.count(is_own_kind);
         let reply = Message::method_return(&call.header())?;
         // (The front end gives no id for a program in no sandbox that it cannot name.)
         let is_taken = (is_web || own_kind.is_some())
             && is_fitting
+            && !is_shut
             && is_app_id(app)
             && !self.requests.contains(&path)
             && waiting < if is_own_kind { MAX_OWN_REQUESTS } else { MAX_REQUESTS }
@@ -241,6 +250,7 @@ impl Links {
             return self.answer(reply, CANCELED, HashMap::new());
         }
         let real = Real { bus: self.bus.clone(), disks: self.disks.clone(), turn: if is_web { self.turn.clone() } else { self.own_turn.clone() }, apps: self.apps.clone() };
+        let (bus, turn) = (self.bus.clone(), real.turn.clone());
         let (tell, done, asks) = (self.tell.clone(), path.clone(), app.to_owned());
         let work: Pin<Box<dyn Future<Output = Answer> + Send>> = match own_kind {
             // (An app's own link goes by rouge-apps alone: what the front end offers is not looked at.)
@@ -251,7 +261,11 @@ impl Links {
             None => Box::pin(answer(real, asks, choices.into_iter().map(String::from).collect())),
         };
         let task = tokio::spawn(async move {
-            let _ = tell.send(Event::Done(done, serial, work.await)).await;
+            let answer = work.await;
+            if let Ok((choice, token)) = &answer.result {
+                brings_forward(&bus, turn, choice, token).await;
+            }
+            let _ = tell.send(Event::Done(done, serial, answer)).await;
         });
         // Until it is known that the person pressed: a `Close` may come first.
         self.keep_out(app);
@@ -278,6 +292,25 @@ impl Links {
             say(format_args!("opening {what} link: {why}"));
         }
     }
+}
+
+/// Before the answer, so before the app is started: the compositor is told which app the link goes to
+/// (`press::goes_to`). `name` is that of the app's entry, without `.desktop`. Only of a Flatpak's: the
+/// compositor knows no other by name, and another shows the token itself. A compositor that does not
+/// take it, or an entry that is not read in time, changes nothing else.
+async fn brings_forward(bus: &Connection, turn: Arc<Semaphore>, name: &str, token: &str) {
+    if token.is_empty() {
+        return;
+    }
+    let name = name.to_owned();
+    let Some(until) = Instant::now().checked_add(GOES_TO_WITHIN) else { return };
+    let _ = tokio::time::timeout(GOES_TO_WITHIN, async {
+        match on_a_thread(turn, move || entry::app_of(&name, until)).await.flatten() {
+            Some(app) => press::goes_to(bus, token, &app).await,
+            None => Ok(()),
+        }
+    })
+    .await;
 }
 
 /// Whether the link is of the kind that `content_type` names: what stands before its first colon,

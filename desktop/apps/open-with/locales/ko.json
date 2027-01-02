@@ -1,0 +1,240 @@
+{
+  "language": "ko",
+  "messages": {
+    "38_UVd9-": {
+      "source": "Your default",
+      "where": [
+        "src/openWithDialog.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "내 기본 앱"
+    },
+    "aTKNGUGa": {
+      "source": "Used now",
+      "where": [
+        "src/openWithDialog.tsx:96"
+      ],
+      "state": "draft",
+      "translation": "현재 사용 중"
+    },
+    "EdYkfkUc": {
+      "source": "From {$source}",
+      "where": [
+        "src/openWithDialog.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "출처: {$source}"
+    },
+    "QIif0z7M": {
+      "source": "Its ID is {$appId}.",
+      "where": [
+        "src/openWithDialog.tsx:117"
+      ],
+      "state": "draft",
+      "translation": "앱 ID: {$appId}."
+    },
+    "fRykXTwz": {
+      "source": "Can’t be opened from a link.",
+      "where": [
+        "src/openWithDialog.tsx:118"
+      ],
+      "state": "draft",
+      "translation": "링크에서 열 수 없습니다."
+    },
+    "nyQWMb8o": {
+      "source": "Suggested",
+      "where": [
+        "src/openWithDialog.tsx:124"
+      ],
+      "state": "draft",
+      "translation": "추천"
+    },
+    "E4m8eDd7": {
+      "source": "Other Apps",
+      "where": [
+        "src/openWithDialog.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "기타 앱"
+    },
+    "LQ_fP_5l": {
+      "source": "File type not listed",
+      "where": [
+        "src/openWithDialog.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "목록에 없는 파일 유형"
+    },
+    "-Mrk1Fk3": {
+      "source": {
+        "match": [
+          "fileCount"
+        ],
+        "one": "Choose an app for {$fileCount} file.",
+        "other": "Choose an app for {$fileCount} files."
+      },
+      "where": [
+        "src/openWithDialog.tsx:133"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "fileCount"
+        ],
+        "other": "파일 {$fileCount}개를 열 앱을 선택하십시오."
+      }
+    },
+    "l0O2F_U9": {
+      "source": "Your default app is unavailable. Choose another app for “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:135"
+      ],
+      "state": "draft",
+      "translation": "기본 앱을 사용할 수 없습니다. “{$fileName}”을(를) 열 다른 앱을 선택하십시오."
+    },
+    "5M9VlQmu": {
+      "source": "Choose an app for “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:135"
+      ],
+      "state": "draft",
+      "translation": "“{$fileName}”을(를) 열 앱을 선택하십시오."
+    },
+    "Ggnv1xR6": {
+      "source": "Your default app for “{$fileName}” is unavailable. No other app lists this file type.",
+      "where": [
+        "src/openWithDialog.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "“{$fileName}”의 기본 앱을 사용할 수 없습니다. 이 파일 유형을 지원한다고 알린 다른 앱이 없습니다."
+    },
+    "8mYrNLb8": {
+      "source": "No installed app lists this file type. One may still open “{$fileName}”.",
+      "where": [
+        "src/openWithDialog.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "설치된 앱 중 이 파일 유형을 지원한다고 알린 앱이 없습니다. 그래도 “{$fileName}”을(를) 열 수 있는 앱이 있을 수 있습니다."
+    },
+    "-VZmmw7K": {
+      "source": "Can’t read your default app settings, so Always Open is off.",
+      "where": [
+        "src/openWithDialog.tsx:138"
+      ],
+      "state": "draft",
+      "translation": "기본 앱 설정을 읽을 수 없어 ‘항상 열기’를 사용할 수 없습니다."
+    },
+    "skdJl5hw": {
+      "source": "This is already your default app for this file type.",
+      "where": [
+        "src/openWithDialog.tsx:140"
+      ],
+      "state": "draft",
+      "translation": "이미 이 파일 유형의 기본 앱입니다."
+    },
+    "ygSwffEj": {
+      "source": "This app may not open this file type.",
+      "where": [
+        "src/openWithDialog.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "이 앱은 이 파일 유형을 열지 못할 수 있습니다."
+    },
+    "jPQACEUg": {
+      "source": "Always Open sets the default app for this file type.",
+      "where": [
+        "src/openWithDialog.tsx:142"
+      ],
+      "state": "draft",
+      "translation": "‘항상 열기’를 누르면 이 파일 유형의 기본 앱으로 설정됩니다."
+    },
+    "N-YfO6ol": {
+      "source": "{$browser} wants to open this app.",
+      "where": [
+        "src/openWithDialog.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "{$browser}에서 이 앱을 열려고 합니다."
+    },
+    "z9CiH_in": {
+      "source": "{$browser} wants to open an app. Choose which one.",
+      "where": [
+        "src/openWithDialog.tsx:145"
+      ],
+      "state": "draft",
+      "translation": "{$browser}에서 앱을 열려고 합니다. 앱을 선택하십시오."
+    },
+    "wvVhkwOq": {
+      "source": "From now on, this type of link opens in the chosen app without asking.",
+      "where": [
+        "src/openWithDialog.tsx:147"
+      ],
+      "state": "draft",
+      "translation": "이제부터 이 유형의 링크는 묻지 않고 선택한 앱에서 열립니다."
+    },
+    "6-d-oOyz": {
+      "source": "Always Open uses the chosen app for this type of link from now on, without asking.",
+      "where": [
+        "src/openWithDialog.tsx:148"
+      ],
+      "state": "draft",
+      "translation": "‘항상 열기’를 누르면 이제부터 이 유형의 링크는 묻지 않고 선택한 앱을 사용합니다."
+    },
+    "j9TOKbjA": {
+      "source": "Open With",
+      "where": [
+        "src/openWithDialog.tsx:153"
+      ],
+      "state": "draft",
+      "translation": "다음으로 열기"
+    },
+    "1TNIigcr": {
+      "source": "Open",
+      "where": [
+        "src/openWithDialog.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "열기"
+    },
+    "woZnDjJ7": {
+      "source": "Open Once",
+      "where": [
+        "src/openWithDialog.tsx:155"
+      ],
+      "state": "draft",
+      "translation": "한 번 열기"
+    },
+    "8cZ2tZgX": {
+      "source": "Always Open",
+      "where": [
+        "src/openWithDialog.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "항상 열기"
+    },
+    "t58FcjlD": {
+      "source": "File type",
+      "where": [
+        "src/openWithDialog.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "파일 유형"
+    },
+    "Yu2q-Kpp": {
+      "source": "Link type",
+      "where": [
+        "src/openWithDialog.tsx:168"
+      ],
+      "state": "draft",
+      "translation": "링크 유형"
+    },
+    "VDvaN2bU": {
+      "source": "Apps",
+      "where": [
+        "src/openWithDialog.tsx:173"
+      ],
+      "state": "draft",
+      "translation": "앱"
+    }
+  }
+}

@@ -45,6 +45,13 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
 | | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
+A controller that asks again after a failure takes its pauses from
+[`@rouge-kit/system/retry`](../packages/system/src/retry.ts) (`retries`, `pause`), and one that runs
+at most so many things at once takes places from
+[`@rouge-kit/system/at-most`](../packages/system/src/atMost.ts) (`atMost`): no timer that doubles and
+no count of its own. Both end by an `AbortSignal`, and `testClock` of `@rouge-kit/system/testing`
+moves the pauses in a test.
+
 A file is opened in another app through [`@rouge-kit/apps`](../packages/apps/README.md), in a
 controller: never by starting a program or by a call on the bus of the app's own.
 
@@ -395,7 +402,7 @@ effect, so that a component that goes away takes its handler with it:
   the process; it is ended 300 ms after the bound instead.)
 - **The reason is one of three:** `"closed"` (the person closed the app's last window: its close
   button, the window menu, a shortcut), `"quit"` (the app was asked to quit with its window open:
-  its Quit command, the Dock, the app's own call) and `"ended"` (the system ended it: a
+  its Quit command, the Dock, the menu bar, the app's own call) and `"ended"` (the system ended it: a
   termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
   a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
   retires the window from the open set, a quit or a restart keeps it.
@@ -428,7 +435,7 @@ Which exits give the event:
 | The process ends because | The event |
 | --- | --- |
 | the person closed the last window | `"closed"` |
-| the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"`; with work under way, only its own call ends it (below) |
+| the app was asked to quit with its window open (Quit, the Dock, the menu bar, its own call) | `"quit"`; with work under way, only its own call ends it (below) |
 | SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`. The first signal of the three once the closing has begun is that closing, already under way (under the app's unit the manager's stop follows the release of its name, T579); one after it ends the process at once. |
 | SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
 | a crash, SIGKILL, a power cut | none |
@@ -493,6 +500,23 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+### Text that is held as it is typed
+
+The template above is for a short draft in one composer. Where the text is long, or shown in more than
+one place, hold it as Notes does (`apps/notes/src/heldEdits.ts`; why: specs/10, "Typed text is held for
+a moment before it is saved"):
+
+- **Write after a pause of 400 ms, and at the latest 2 s after the first key that waits,** by a clock
+  that the computer's time does not move (`performance.now`).
+- **Write at once before anything leaves the text or reads the saved row:** another item, a new one, a
+  search, Retry, Save a Copy, the window losing the keyboard, the editor going, Close, Quit, the
+  session's end. Quit asks the person only if that write fails.
+- **One held edit for a row,** shared by every editor of it and drawn by every view that shows it.
+- **A write that is refused stays on screen until it is drawn as a draft.** It never outlives that draft
+  being saved, nor its editor: a held edit that stays too long hides what is saved and swallows the
+  keys after it. In Notes that lost 555 of 1,501 keys in one window before it was repaired.
+- **Test two things:** a key that comes before a refusal is drawn, and a process that is killed.
+
 ## After a crash
 
 An app whose run crashed with windows open can offer them at the next start that a person asks for.
@@ -549,12 +573,48 @@ write throws "database or disk is full", which the app shows as it shows any wri
 
 - **Another process is refused** with "database is locked". A new start of the app waits up to five
   seconds for the last one, which may still be ending. A database that another process has to open says so:
-  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be.
+  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be. For
+  a few values that two processes write, use the small shared database below, which has not.
 - **Nothing else in the app may open the file**, not even to read or copy it. As such a reader closes the
   file, the system takes away the lock that keeps other processes out, without a word, and two writers can
   then lose each other's rows. `VACUUM INTO 'path'` writes a copy through the connection that is open.
 - A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
   the copy, as `apps/files/test/reopen.py` does.
+
+### A small database that two processes share
+
+For a few values that a second process of the app writes while the app is open: the app's settings,
+which the process of its page in Settings changes (specs/18-settings.md). Both open it the same way, and
+follow it:
+
+```ts
+const path = `${appFolders().data}/settings.sqlite`;
+const opened = await LiveDb.open(path, {
+  isSmallShared: true,
+  steps: [{ change: schema => schema.exec("CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value)") }],
+});
+if (opened instanceof LiveDb) {
+  opened.watchExternal(path);
+} // else the disk is full and there is no file yet: the defaults, and the next start tries again.
+```
+
+It keeps SQLite's rollback journal, which maps no file, so a full disk is an error of the one write and
+the old value stays. Do not ask `isDiskFull` alone: where a quota is what is full, SQLite says "unable to
+open database file". The price is that a reading and a commit shut each other out:
+
+- **Only for something tiny that is written seldom.** Never the app's main database, and never window
+  places or drafts: those are written often, by one process (`open`, `openState`). A database that keeps
+  a write-ahead log is refused.
+- **Every process opens it this way**, each time.
+- **A write waits up to a second** for the other's, with the thread that writes standing still (the app
+  goes on scrolling, and draws nothing new from its JavaScript). Past that it throws "database is
+  locked": show it as any write that failed. Keep transactions short.
+- **The steps only add** (a locking one is refused): an older and a newer version of the app may both
+  have it open. A value that a version does not know is left alone, and one that is missing is the
+  default.
+- A change of the other's is seen within a few milliseconds; one that follows another within a quarter
+  of a second may take as long.
+- A power cut loses the last change at most. A damaged file is emptied.
 
 ## A database that a newer version made
 
@@ -579,26 +639,40 @@ if ("reason" in db) return showNewer(db); // { reason: "newer", found: 8, newest
 
 ## The database kept before a change of shape
 
-`open` with `newestVersion` also keeps the database as it was, beside it, before the app gets one to
-migrate (D282). So the app migrates after `open` and does nothing else for it:
+A person can go back to the version before, which then meets the database this one wrote
+([databases-going-back.md](proposals/databases-going-back.md)). So the app gives `open` its changes
+as `steps` and migrates nothing itself:
 
 ```ts
-const db = await LiveDb.open(path, { newestVersion: 7, shapeVersion: 6 });
+const db = await LiveDb.open(path, {
+  steps: [
+    { isLocking: true, change: ({ exec }) => exec("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT)") },
+    { change: ({ addColumn }) => addColumn("notes", "place", "TEXT") },
+  ],
+});
 if (db.reason === "noRoom") return showNoRoom(db); // not opened, nothing changed
-if (db.reason === "newer") return showNewer(db); // db.kept: { path, version }, where there is one
+if (db.reason === "newer") return showNewer(db); // db.kept: { path, version, savedAt }, where there is one
 ```
 
-- **`shapeVersion`** is the highest version whose migration changed the shape. Without it, it is
-  `newestVersion`: every migration keeps. Name it when the last ones changed data alone. A migration
-  that changes no shape then makes no copy, and the earlier copy stays.
-- **One copy**, `<path>.before-change`, which the next change of shape replaces. It is whole, the log
-  included, and gets that name only once it is on the disk. It shares its blocks where the file system
-  can (btrfs); elsewhere it takes as much room as the database.
-- **No room** for it: the answer is `noRoom`, and the database is not opened, so it is not migrated.
-- **Migrate in one transaction.** A start that finds a half-migrated database below `shapeVersion`
-  keeps that, over the copy from before.
-- **`kept`** is named to a newer database's answer only if this version can read it. What was written
-  since the change is not in it. Say so before going on with it.
+- **A step's number is its place**, the first 1. None is removed, moved or reused. The ones a database
+  has had are noted in its table `kit_steps`; without it, it has had those up to its `user_version`.
+- **`isLocking`**: the version before cannot use the database after this step. Only such a step raises
+  `user_version`. Whether a change locks is the question of the page's "What only adds means". The
+  steps an app had before it moved to `steps` are all locking: their numbers are in files already.
+- **A step looks at what is there** (`has`, `addColumn`, `IF NOT EXISTS`): a file may have the table
+  or column already.
+- **A locking step without `change`** is only understood: this version reads and writes a database that
+  has had it, and makes none into it. A later version adds the `change`.
+- **All pending steps or none**, in one transaction, with foreign keys checked at its end. `open`
+  rejects where one fails.
+- **One copy**, `<path>.before-change`, made where a locking step is pending, and put in the old one's
+  place once the steps have committed. A step that fails, or an addition, leaves the old one. It
+  shares its blocks where the file system can (btrfs).
+- **No room** for it: the answer is `noRoom`, and the database is not opened.
+- **`kept`** is named to a newer database's answer only if this version can read it, with the time
+  noted in it (`savedAt`). What was written since is not in it. It is for reading.
+- **The older form**, `{ newestVersion, shapeVersion }`, leaves the migration to the app. It keeps the
+  copy before the app gets the database, so a migration that fails has already replaced it.
 - `openState` keeps none.
 
 ## The app's small state
@@ -705,8 +779,8 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
 - **`summary` can be read by any program** of any account on the computer. It says what and how many,
   never the name of a file, a folder, a disk or a person.
 - **In an app that runs without a window, Quit is no end** (T2754): the Quit command closes every
-  window that the person could close, each as at its own close, so `onQuitRequest` is not called and
-  the process stays. A window with `isClosable={false}` stays, and so does a dialog of another
+  window that the person could close, each as at its own close but told as a quit's (`onClose`'s
+  `"quit"`, below), so `onQuitRequest` is not called and the process stays. A window with `isClosable={false}` stays, and so does a dialog of another
   program's window.
 - **The last window's close, in an app that runs without a window,** is no quit: `onClose` is called.
   The window stays on screen until the app has answered, at most half a second, so an app that must
@@ -796,14 +870,32 @@ const save = () => {
 - **A press counts from the button's going down**, and a double press from its first. A Return that was
   pressed early and is held confirms nothing.
 - **Ask before anything is awaited.** Outside of a press or a key there is nothing to judge, and the answer
-  is false. So it is in no `<Window>`, a shell surface included.
+  is false. So it is for what is in neither a `<Window>` nor a shell surface.
 - **In development the log says why**: `mayConfirm() is false: of an input in the window "save": it began less
   than 500 ms after the window got the keyboard`.
 - **A test that presses a dialog as it opens** waits half a second first, as a person does.
 - **On the canvas nothing is in a `<Window>`**, so the answer is false there. Asked in the controller that
   saves, it is out of the way with the controller's fake.
 
-It is for a window. A `<Dialog>` that opens inside a window the person is using is not covered.
+**A shell surface is judged as a window is**, by the same line, when it takes the keyboard
+(`keyboard="whileShown"` or `"onPress"`): read "surface" for "window" above. It is held from its first frame
+on the screen, again when another element of its name takes it over, and again when it is shown anew after
+its display went. In a surface that never takes the keyboard (`never`, the default) the answer is always
+false.
+One difference: the first click on an `onPress` surface that does not have the keyboard gives it that and
+does not confirm, the next one does. Our compositor gives a surface the keyboard before it sends the click,
+and a window after it (D213). A surface that asks something that counts is `whileShown`.
+
+**A question that opens inside a window or a surface already in use** is a `<Dialog isUnasked>`. The rules
+above say nothing of it, as the window has been there and has had the keyboard: a key that was on its way
+would answer it. With `isUnasked` its buttons, Return and Escape (Cancel too) take a press only once it has
+been in sight for half a second, assistive technology's as any other; the function they run still asks
+`mayConfirm()`. It holds nothing of the app's own between the title and the buttons back: a field there whose
+Return confirms is not covered.
+
+```tsx
+<Dialog title={t`Join this network?`} confirmLabel={t`Join`} isUnasked onConfirm={join} onCancel={close} />
+```
 
 **What it does not see.** On Linux a press is timed when the window reads it, and not when the person made it. A
 window that is stuck as the dialog opens reads the press late, and one made too early can then count as made in
@@ -819,11 +911,12 @@ The click that brings a window forward acts as any other (D213), with three exce
 makes by itself:
 
 - on text (a field, or text that can be selected) it moves no caret, drops no selection and moves no focus;
-- on a control marked `isDestructive` it does nothing;
+- on a control marked `isDestructive`, and on the main button of a `Dialog` that says `loss`, it does
+  nothing;
 - in a web view it does nothing at all: what a press does in a page is not the app's to say.
 
 So an app marks each button that destroys something (`Button`, `IconButton`, `Pressable`, `CommandButton`;
-`Dialog`'s `isDestructive` marks its confirm button). It writes no rule of its own. A right click opens its
+a `Dialog`'s `loss` marks its main button). It writes no rule of its own. A right click opens its
 menu at once, on these too.
 
 How the framework knows which press it was: macOS says it of each press; on our Wayland desktop the
@@ -1123,10 +1216,11 @@ What changes for an app that declares it:
   from `@rouge-kit/react`. Rendered, the window opens; removed, it closes. It may render several
   ("Several windows").
 - **The person's close leaves the process.** The window goes, its content is taken down, and the
-  `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
-  it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
+  `<Window>`'s `onClose` is called. The app removes the `<Window>` there. Until the `<Window>` is removed
   and rendered again, it draws nothing. With work under way the window waits for the app's answer
   first ("Work under way").
+- **A quit closes the windows too.** Quit in such an app is no end of it, so its windows close and
+  `onClose` is called for each, with `"quit"` ("A window is told why it closes", below).
 - **A close before the app has drawn.** The window a start opens may be closed before the app has
   rendered its `<Window>` (a slow first render, a database read first). The close is held until
   the app's first render, and the first `<Window>` the app then mounts is that window: its
@@ -1203,8 +1297,43 @@ export const App: FC = () => {
 ```
 
 The state of an app with windows to restore lives in the database, not in `useState` (D501): the
-controller that holds the open windows retires one in `onClose`. The check is `lifetime` in the
-behaviour suite (`packages/components/test/lifetime.py`).
+controller that holds the open windows retires one in `onClose`, when it is `"closed"`. The check is
+`lifetime` in the behaviour suite (`packages/components/test/lifetime.py`).
+
+## A window is told why it closes
+
+`onClose` is given the reason, in the words `onClosing` uses (T3032):
+
+| `onClose(reason)` | What happened |
+| --- | --- |
+| `"closed"` | The person closed **this** window: its close control, the window menu, a shortcut, Close Window. |
+| `"quit"` | The person quit the app: its Quit command, Command-Q, its menu, the menu under its name, the dock, Task Manager, or the desktop's question before a disk is taken out or a link opens it anew. Or the session is ending and the desktop asked the window to close (an app that has named no window to the desktop). |
+
+- **An app that keeps its windows** removes the `<Window>` either way, and forgets the window only when
+  it is `"closed"`. One that is `"quit"` keeps its row, and is opened again at the next start:
+
+  ```tsx
+  <Window id={id} onClose={reason => close(id, reason === "quit")}>
+  ```
+
+  ```ts
+  // In the controller that holds the open windows.
+  function close(id: string, isKept: boolean) {
+    setShown(shown => shown.filter(other => other !== id)); // taken away for now
+    if (!isKept) forget(id); // the row, in the database
+  }
+  ```
+
+- **An app that stays without a window** hears `"quit"` for each of its windows, and its process stays.
+- **An app that ends with its windows** hears `"quit"` for each but the last one that the desktop closes;
+  that one ends the app: `onClosing` with `"quit"`, and no `onClose`. Its own Quit command ends it at
+  once: `onClosing` with `"quit"`, and no `onClose` at all.
+- **A window that stays** (it may not be closed, or it asks about work first) is done with that quit:
+  a later close of it by the person is `"closed"`.
+- **At the session's end** an app that has named its windows (`<Window id>`) is not asked to close
+  them: `onClose` is not called, and `onClosing` says `"ended"`.
+- **Our desktop says so, just before it asks** (`rouge_window_shape_v1`, version 5). On another
+  desktop, and on ours before that version, a close the desktop asks for is `"closed"`.
 
 ## Several windows
 
@@ -1256,7 +1385,8 @@ export const App: FC = () => {
 - **Work that is one window's.** With `windowId` in `setUnfinishedWork`, the close of that window waits for
   the app's answer, and so does the last one's; the others close at once. Without it every one waits.
 - **The app's end.** An app that ends with its last window ends when the person closes the last one:
-  `onClosing` with `closed`, and no `onClose` for that one. One that runs without a window goes on.
+  `onClosing` with `closed`, and no `onClose` for that one (with `quit` where the desktop's Quit closed
+  it). One that runs without a window goes on.
 - **What is in no `<Window>`** is drawn in the first one of the tree. In development a line says so once
   there are two.
 - **One tree.** The windows are parts of one tree in one process. State, contexts and controllers above them
@@ -1308,6 +1438,9 @@ const showFolder = (path: string) => {
 
 Call it for what the person just did. While they are in your app it works whether they pressed something or
 not. While they are in another app it takes nothing from it: the window asks for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
+
+Several windows asked for one after the other end in that order, the last one in front: the way to put a
+whole stack back.
 
 **Knowing that one has shown a change.** `presentedIn(id)` tells whether the person can see it (T1713):
 
@@ -1367,6 +1500,9 @@ type Launch =
   the front to the back. Show them in one commit, and no others: the app's other rows may still be on offer to the
   person. Pass over an `id` that is not kept any more. No window it names comes forward. Which rows can go is another
   question ([Windows that are forgotten](#windows-that-are-forgotten)).
+  - **Answer `false` when the app cannot use what it keeps of them** (its database is of a newer version),
+    also where all it does is say so. The framework then asks for the same windows again at a later start,
+    for 30 days (T2919). Not for windows that are gone: pass over those.
   - **The start's `activate` is taken in** by `restore` when nobody pressed for the start. With a press, the
     `activate` comes after `restore`, and finds the windows there.
   - **The launches after it wait** until the handler has answered (return the promise of what is still to be
@@ -1476,6 +1612,9 @@ type Launch =
   `kit-react start --open` alike, whole when one of its paths is refused, and a refused open
   brings no window forward; an app that declares none refuses every open. A file's kind is read
   from its name by the MIME database's globs, never from its content; a folder's by `stat`. The
+  database here is the image's alone: a kind that an installed app defines for itself is read by the
+  opener and the file dialogs (T3138), not by this check, so an app of ours that has a kind of its own
+  cannot open it yet (T3141). The
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.
@@ -1493,14 +1632,14 @@ type Launch =
     (`kit-react start --uris URI-OR-PATH...`; T1315).
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
-  is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is
+  is in the person's Files (`$HOME/files`; `~/trash` itself is opened too). A path outside, or one that a link leads out of it, is
   refused before any of the app's code runs, and brings no window forward. The caller gets
-  `com.rougeos.Launch.NotInHome`, "this app opens only what is in Home", which names no path. The app
+  `com.rougeos.Launch.NotInHome`, "this app opens only what is in Files", which names no path. The app
   keeps its own checks: what a path leads to may change after this one.
 - **An app that only shows files** says so (D239, T920): `"opensReadOnly": true`, for the whole app and
   every file a person gives it, from Files or in an Open dialog. It needs no `opens`. `kit-react package`
-  and `kit-react service-files` write it into the app's desktop entry as `X-Rouge-OpensReadOnly=true`,
-  where those who give an app a file are to read it, so that an app in a sandbox gets the file for
+  and `kit-react service-files` write it where those who give an app a file read it (its desktop entry,
+  and for a Flatpak a tag, `proposals/open-file.md`), so that an app in a sandbox gets the file for
   reading alone. Without it an app may read and save what it is given. Take it out when the app learns
   to save. Both commands refuse a misspelt field. The word says nothing of a Save dialog, and an app outside a sandbox is not held to it.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,

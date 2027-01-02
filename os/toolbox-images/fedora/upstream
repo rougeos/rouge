@@ -1,0 +1,30 @@
+Upstream of rouge-toolbox-fedora
+
+Fedora's toolbox image (registry.fedoraproject.org/fedora-toolbox:45) is not built from a
+Dockerfile. It is built with KIWI from Fedora's image descriptions. The Containerfile in
+containers/toolbox (images/fedora) ends at Fedora 39.
+
+URL      https://forge.fedoraproject.org/releng/kiwi-descriptions, branch f45
+Path     teams/cloud/container.xml (profiles ContainerCore and Container-Toolbox), config.sh
+Commit   daf359394913068f4fc18a8b7aafc404caeb8257 (2026-09-18)
+Licence  GPL-3.0-or-later (COPYING, NOTICE)
+
+What ours is
+- A Dockerfile of our own on the official image fedora:45 (Docker Hub, which keeps old digests),
+  with the package list of that description in `packages`.
+- The layers are made into one (`podman build --squash-all`), or the download would hold the files
+  that the upgrade and the second install wrote again.
+- At the end of `packages`: names that upstream's image gets as recommendations and ours would not,
+  and the toolbox identity in place of the container one.
+- It differs in this: the base is Fedora's container base image, not one image made in one step, so
+  zstd is there too. File capabilities (newuidmap, arping) are as the packages set them; the
+  published image has them without. Updates come from `dnf upgrade` at each build.
+
+How to pull changes
+    git clone -b f45 https://forge.fedoraproject.org/releng/kiwi-descriptions.git /tmp/kiwi
+    git -C /tmp/kiwi diff daf359394913068f4fc18a8b7aafc404caeb8257 HEAD -- teams/cloud/container.xml config.sh
+Carry package changes of the two profiles into `packages`, and what config.sh does for
+"Container" and "Toolbox" into the Dockerfile. Then write the new commit and date here.
+
+A newer base image:
+    skopeo inspect --format '{{.Digest}}' docker://docker.io/library/fedora:45

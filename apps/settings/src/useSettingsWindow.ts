@@ -1,10 +1,11 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { useEffect, useRef, useState } from "react";
 import { BUILT_SETTINGS_PAGES, readSettingsLink } from "@rouge-kit/apps";
 import { LiveDb } from "@rouge-kit/live-query";
 import { controller, log, onLaunch, type WindowSize } from "@rouge-kit/react";
 
-// General, Password and App Permissions are available only inside Settings.
-export const AREAS = ["general", ...BUILT_SETTINGS_PAGES, "password", "permissions"] as const;
+// General, Account, Password, Environments and App Permissions are available only inside Settings.
+export const AREAS = ["general", ...BUILT_SETTINGS_PAGES, "account", "password", "environments", "permissions"] as const;
 export type Area = (typeof AREAS)[number];
 
 export interface SettingsWindowController {
@@ -19,8 +20,15 @@ export interface SettingsWindowController {
 export async function openWindowState() {
   let db: LiveDb | undefined;
   try {
-    const state = await LiveDb.openState("windows.sqlite", { newestVersion: 1 });
+    // The app's last start may still be ending: ask again for a while, as the guide says.
+    const open = () => LiveDb.openState("windows.sqlite", { newestVersion: 1 });
+    let state = await open();
+    for (let i = 0; state.reason === "inUse" && i < 20; i++) {
+      await sleep(250);
+      state = await open();
+    }
     if (state.reason !== undefined) {
+      log("Settings could not open its window state.");
       return undefined;
     }
     db = state.db;
@@ -61,7 +69,8 @@ export const useSettingsWindow = controller(function useSettingsWindow(
   function save() {
     try {
       saved?.db.run(
-        "INSERT OR REPLACE INTO windows (id, area, width, height) VALUES (1, ?, ?, ?)",
+        `INSERT INTO windows (id, area, width, height) VALUES (1, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET area = excluded.area, width = excluded.width, height = excluded.height`,
         [page.current, size.current?.width ?? null, size.current?.height ?? null],
         ["windows"],
       );
@@ -88,6 +97,11 @@ export const useSettingsWindow = controller(function useSettingsWindow(
       return;
     }
     const requested = readSettingsLink(launch.uri)?.page;
+    // One app's own settings (D578). Until there is a page for each app (T3109), App Permissions.
+    if (requested === "apps") {
+      open("permissions");
+      return;
+    }
     const to = BUILT_SETTINGS_PAGES.find(id => id === requested);
     if (to === undefined) {
       return false;

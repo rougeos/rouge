@@ -10,15 +10,18 @@
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
     "./app-folders": "./src/appFolders.ts",
+    "./at-most": "./src/atMost.ts",
     "./bluetooth": "./src/bluetooth.ts",
     "./bluetooth/testing": "./src/bluetoothTesting.ts",
     "./disk-holders": "./src/diskHolders.ts",
     "./disks": "./src/disks.ts",
     "./dock-folders": "./src/dockFolders.ts",
+    "./dock-settings": "./src/dockSettings.ts",
     "./environments": "./src/environments.ts",
     "./first-account": "./src/firstAccount.ts",
     "./first-account/testing": "./src/firstAccountTesting.ts",
     "./installer": "./src/installer.ts",
+    "./retry": "./src/retry.ts",
     "./web-link-questions": "./src/webLinkQuestions.ts"
   },
   "dependencies": {
@@ -29,6 +32,8 @@
     "test": "tsc -p tsconfig.json && node --test test/*.test.mjs"
   },
   "devDependencies": {
+    "react": "19.3.1",
+    "react-test-renderer": "19.3.1",
     "typescript": "7.1.2"
   }
 }

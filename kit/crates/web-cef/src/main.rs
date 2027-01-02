@@ -39,14 +39,14 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use cef::*;
-use kit_core::surface::{Caret, Cursor, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
-use kit_web::line::message::{Ended, Life, Profile, ToApp, ToEngine};
+use kit_core::surface::{Caret, Cursor, CursorPicture, Frame as Picture, FrameHandle, Layer, SurfaceSize, UiTask};
+use kit_web::line::message::{Ended, Life, Profile, ToApp, ToEngine, cursor_parts};
 #[cfg(target_os = "macos")]
 use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
-use kit_web::serve::{Lender, MOMENTUM_ENDS, OPEN, OPEN_PAGES, Served, serve, shorten};
+use kit_web::serve::{Lender, MOMENTUM_ENDS, OPEN, OPEN_PAGES, PRESSES, Served, serve, shorten};
 use kit_web::ViewOptions;
 
 use crate::view::{CefView, Event, Events};
@@ -132,7 +132,7 @@ fn main() {
         std::process::exit(1);
     }
     if let Some(served) = SERVED.get() {
-        let mut can = vec![MOMENTUM_ENDS.into()];
+        let mut can = vec![MOMENTUM_ENDS.into(), PRESSES.into()];
         if is_open {
             can.push(OPEN_PAGES.into());
         }
@@ -199,6 +199,11 @@ fn on_ui(task: UiTask) -> bool {
     post_task(ThreadId::UI, Some(&mut Run::new(Arc::new(Mutex::new(Some(task)))))) == 1
 }
 
+/// On Chromium's thread, no sooner than `wait` from now. Only there.
+fn on_ui_later(wait: std::time::Duration, task: UiTask) {
+    post_delayed_task(ThreadId::UI, Some(&mut Run::new(Arc::new(Mutex::new(Some(task))))), wait.as_millis().max(1) as i64);
+}
+
 /// Something came over the line. Any thread.
 fn wake() {
     if !IS_POSTED.swap(true, Ordering::AcqRel) && !on_ui(Box::new(hear)) {
@@ -226,7 +231,6 @@ fn hear() {
 }
 
 fn take(message: ToEngine) {
-    let on = |page: u32| PAGES.with(|p| p.borrow().get(&page).cloned());
     match message {
         ToEngine::NewPage { page, address, transparent, rate, size, profile } => open(page, size, ViewOptions { url: address, profile, transparent, frame_rate: rate }),
         ToEngine::StillThere { mark } => say(ToApp::Here { mark }),
@@ -245,9 +249,15 @@ fn take(message: ToEngine) {
         ToEngine::Adopt { page, size } => _ = on(page).map(|v| v.adopt(size)),
         ToEngine::Watch { page } => _ = on(page).map(|v| v.watch()),
         ToEngine::Stroke { page, stroke, input } => _ = on(page).map(|v| v.stroke(stroke, input)),
+        ToEngine::Press { page, press, input } => _ = on(page).map(|v| v.press(press, input)),
         // It asks no questions yet.
         ToEngine::Hello { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }
+}
+
+/// The view of this page, while there is one. On Chromium's thread only.
+fn on(page: u32) -> Option<Arc<CefView>> {
+    PAGES.with(|p| p.borrow().get(&page).cloned())
 }
 
 fn view(page: u32, size: SurfaceSize, options: ViewOptions) -> CefView {
@@ -459,6 +469,12 @@ impl Sent {
     fn cursor(&self, cursor: Cursor) {
         if !self.is_held() {
             say(ToApp::Cursor { page: self.page, cursor });
+        }
+    }
+
+    fn cursor_picture(&self, picture: &CursorPicture) {
+        if !self.is_held() {
+            cursor_parts(self.page, picture).for_each(say);
         }
     }
 

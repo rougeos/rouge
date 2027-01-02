@@ -31,6 +31,7 @@
 //! undoing) is done under the account's lock, after a look at what it acts on.
 
 use crate::between::{Opening, Sessions};
+use crate::changed;
 use crate::check;
 use crate::own;
 use crate::room;
@@ -411,11 +412,28 @@ fn is_desktop(state: Option<&str>) -> Option<bool> {
 
 /// A change between people is under way, or is over (`CHANGING`).
 pub(crate) fn note_change(is_under_way: bool) {
+    static LOCKED: Mutex<Option<std::fs::File>> = Mutex::new(None);
+    let mut locked = LOCKED.lock().unwrap_or_else(|e| e.into_inner());
     if !is_under_way {
         remove(CHANGING);
-    } else if let Err(e) = std::fs::write(CHANGING, "") {
-        rouge_peer::log!("greet: {CHANGING}: {e}");
+        *locked = None;
+    } else {
+        *locked = note_locked(CHANGING).map_err(|e| rouge_peer::log!("greet: {CHANGING}: {e}")).ok();
     }
+}
+
+/// The file `path`, locked for as long as what this returns lives: the screen
+/// rules wait on that lock, which ends with this service however it ends. It
+/// is locked before it has its name, so that nobody finds it free.
+fn note_locked(path: &str) -> io::Result<std::fs::File> {
+    let new = format!("{path}.new");
+    let file = std::fs::File::create(&new)?;
+    // SAFETY: a system call on a descriptor that is open.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    std::fs::rename(&new, path)?;
+    Ok(file)
 }
 
 impl World for System<'_> {
@@ -466,6 +484,10 @@ impl World for System<'_> {
     fn signin(&mut self, user: &str, mut password: Password) -> Value {
         // The account's count of wrong tries (tries.rs), with the lock
         // screen's.
+        // Said before the password is looked at: it counts as no try.
+        if own::is_old_layout(user) {
+            return json!({"answer": "unavailable", "reason": "old_layout"});
+        }
         let gone = || self.caller.is_some_and(|c| hung_up(c.as_raw_fd()));
         let ticket = match tries::shared().enter(user, password.bytes(), Instant::now() + tries::WAIT, &gone) {
             Ok(t) => t,
@@ -621,18 +643,21 @@ fn remove(path: &str) -> bool {
 /// Take back the tries that the service's last run left under way. Before the
 /// service answers anything, so that no request acts on their folders first.
 pub fn recover() {
+    // A change that the last run did not end.
+    let was_changing = std::path::Path::new(CHANGING).exists();
     note_change(false);
     undo_left(&mut System { caller: None, screen: GREETER_UNIT, by_key: false, sessions: Sessions::shared(), opening: None });
-    ask_where_the_screen_is(|| property(GREETER_UNIT, "ActiveState"), ask_rules);
+    ask_where_the_screen_is(was_changing, || property(GREETER_UNIT, "ActiveState"), ask_rules);
 }
 
 /// A try that had already shown its session leaves the sign-in screen behind
 /// it, which the screen rules stop: they are asked where that screen's unit
 /// runs or starts, and only there. At the start of the computer it does not,
 /// and rules run before a graphics card is there would not run again when it
-/// comes (rouge-screen.service stays active).
-fn ask_where_the_screen_is(state: impl Fn() -> String, ask: impl FnOnce()) {
-    if runs_or_starts(&state()) {
+/// comes (rouge-screen.service stays active). Where a change was cut short,
+/// the computer has long started, and nobody else asks them for its end.
+fn ask_where_the_screen_is(was_changing: bool, state: impl Fn() -> String, ask: impl FnOnce()) {
+    if was_changing || runs_or_starts(&state()) {
         ask();
     }
 }
@@ -661,7 +686,8 @@ fn listed(reply: &Value, brings: impl Fn(&str) -> bool) -> Value {
     let last = users.iter().filter(|u| u["last_signin"].is_u64()).max_by_key(|u| u["last_signin"].as_u64());
     json!({
         "accounts": users.iter().map(|u| json!({"user": u["user"], "name": u["real_name"], "state": state(u),
-                                                "unsaved": u["unsaved"] == true})).collect::<Vec<_>>(),
+                                                "unsaved": u["unsaved"] == true,
+                                                "old_layout": u["old_layout"] == true})).collect::<Vec<_>>(),
         "last": last.map_or(Value::Null, |u| u["user"].clone()),
     })
 }
@@ -673,17 +699,41 @@ pub(crate) fn send(s: &mut impl Write, v: &Value) -> bool {
 /// The list, and each change of it, until the other end closes or its session
 /// ends.
 fn list(s: &mut UnixStream, leader: &OwnedFd, sessions: &Sessions) {
+    tell_list(s, leader, &changed::LIST, || {
+        let reply = own::screen_list();
+        reply["users"].is_array().then(|| listed(&reply, |user| !sessions.makes_changes() || sessions.can_bring(user)))
+    })
+}
+
+/// How long the list goes without a look of its own: for what nothing tells of
+/// (changed.rs), which is no folder's opening or closing by this service.
+const SLOW: Duration = Duration::from_secs(30);
+/// The same where a look failed, or an account's folder could not be asked.
+const AGAIN: Duration = Duration::from_secs(1);
+/// The least time from one look to the next, however fast changes come.
+const GATHER: Duration = Duration::from_millis(250);
+
+/// `list` with what it looks at. It looks when `bell` rings or a mount comes
+/// or goes.
+fn tell_list(s: &mut UnixStream, leader: &OwnedFd, bell: &changed::Bell, mut look: impl FnMut() -> Option<Value>) {
+    // Without one it looks each second, as it always can.
+    let mut ear = bell.listen().map_err(|e| rouge_peer::log!("greet: the list is looked at each second: {e}")).ok();
     let mut said = Value::Null;
     loop {
-        let reply = own::screen_list();
-        if reply["users"].is_array() {
-            let now = listed(&reply, |user| !sessions.makes_changes() || sessions.can_bring(user));
+        let began = Instant::now();
+        let now = look();
+        let is_whole = now.as_ref().is_some_and(|now| now["accounts"].as_array().is_some_and(|all| all.iter().all(|a| a["state"] != "unknown")));
+        if let Some(now) = now {
             if now != said && (check::ended(leader.as_raw_fd()) || !send(s, &now)) {
                 return;
             }
             said = now;
         }
-        std::thread::sleep(Duration::from_secs(1));
+        match &mut ear {
+            Some(ear) => ear.wait(s.as_raw_fd(), leader.as_raw_fd(), began + if is_whole { SLOW } else { AGAIN }),
+            None => changed::wait_for_leaving(s.as_raw_fd(), leader.as_raw_fd(), began + AGAIN),
+        }
+        changed::wait_for_leaving(s.as_raw_fd(), leader.as_raw_fd(), began + GATHER);
         if hung_up(s.as_raw_fd()) || check::ended(leader.as_raw_fd()) {
             return;
         }
@@ -794,6 +844,16 @@ pub(crate) fn close_screen(screen: &str, user: &str) {
 /// The screen rules say again what comes.
 pub(crate) fn ask_rules() {
     systemctl(&["restart", "--no-block", "rouge-screen.service"]);
+}
+
+/// The same for `user`, or for nobody by name; not waited for.
+pub(crate) fn tell_rules(user: Option<&str>) {
+    match user {
+        Some(user) => {
+            systemctl(&["restart", "--no-block", &format!("rouge-screen@{user}.service")]);
+        }
+        None => ask_rules(),
+    }
 }
 
 /// The same, and they are waited for, 10 s at most. It may end before they do,
@@ -1151,9 +1211,34 @@ mod tests {
     fn a_start_of_the_service_asks_the_screen_rules_only_where_the_sign_in_screen_is() {
         for (state, asks) in [("active", true), ("activating", true), ("inactive", false), ("failed", false), ("", false)] {
             let mut asked = false;
-            ask_where_the_screen_is(|| state.to_string(), || asked = true);
+            ask_where_the_screen_is(false, || state.to_string(), || asked = true);
             assert_eq!(asked, asks, "{state}");
         }
+    }
+
+    #[test]
+    fn a_change_that_was_cut_short_has_the_screen_rules_asked() {
+        let mut asked = false;
+        ask_where_the_screen_is(true, || "inactive".to_string(), || asked = true);
+        assert!(asked);
+    }
+
+    #[test]
+    fn the_note_of_a_change_is_locked_for_as_long_as_it_is_held() {
+        let folder = std::env::temp_dir().join(format!("changing-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("changing");
+        let path = path.to_str().unwrap();
+        let is_free = || {
+            let file = std::fs::File::open(path).unwrap();
+            // SAFETY: a system call on a descriptor that is open.
+            unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) == 0 }
+        };
+        let held = note_locked(path).unwrap();
+        assert!(!is_free());
+        drop(held);
+        assert!(is_free());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
@@ -1310,11 +1395,11 @@ mod tests {
     fn the_list_names_the_last_sign_in() {
         let reply = json!({"ok": true, "users": [
             {"user": "a", "real_name": "A", "state": "inactive", "last_signin": 2, "unsaved": false},
-            {"user": "b", "real_name": "B", "state": "closing", "last_signin": 5, "unsaved": true},
+            {"user": "b", "real_name": "B", "state": "closing", "last_signin": 5, "unsaved": true, "old_layout": true},
             {"user": "c", "real_name": "C", "state": "inactive", "last_signin": null, "unsaved": false}]});
         let l = listed(&reply, |_| true);
         assert_eq!(l["last"], "b");
-        assert_eq!(l["accounts"][1], json!({"user": "b", "name": "B", "state": "closing", "unsaved": true}));
+        assert_eq!(l["accounts"][1], json!({"user": "b", "name": "B", "state": "closing", "unsaved": true, "old_layout": true}));
         assert_eq!(listed(&json!({"users": []}), |_| true)["last"], Value::Null);
     }
 
@@ -1430,6 +1515,127 @@ mod tests {
             }
             t.join().unwrap();
         }
+    }
+
+    /// A list that is being told: its screen, the leader of its session, what
+    /// the looks give, and the thread that tells.
+    struct Told {
+        screen: std::io::BufReader<UnixStream>,
+        bell: &'static changed::Bell,
+        leader: std::process::Child,
+        says: Arc<Mutex<&'static str>>,
+        looked: Arc<std::sync::atomic::AtomicU32>,
+        tid: i32,
+        thread: std::thread::JoinHandle<()>,
+    }
+
+    impl Told {
+        fn new() -> Told {
+            let (near, mut far) = UnixStream::pair().unwrap();
+            near.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+            let leader = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+            // SAFETY: a system call with two integers; a new descriptor.
+            let pidfd = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, leader.id() as libc::pid_t, 0) as i32) };
+            let bell: &'static changed::Bell = Box::leak(Box::default());
+            let says = Arc::new(Mutex::new("closed"));
+            let looked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+            let (looks, count, (say_tid, tid)) = (says.clone(), looked.clone(), std::sync::mpsc::channel());
+            let thread = std::thread::spawn(move || {
+                // SAFETY: no arguments, and it cannot fail.
+                say_tid.send(unsafe { libc::gettid() }).unwrap();
+                tell_list(&mut far, &pidfd, bell, || {
+                    count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Some(json!({"accounts": [{"state": *looks.lock().unwrap()}]}))
+                });
+            });
+            let mut told = Told { screen: std::io::BufReader::new(near), bell, leader, says, looked, tid: tid.recv().unwrap(), thread };
+            assert_eq!(told.hears(), "closed");
+            told
+        }
+
+        fn hears(&mut self) -> String {
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut self.screen, &mut line).unwrap();
+            serde_json::from_str::<Value>(&line).unwrap()["accounts"][0]["state"].as_str().unwrap().into()
+        }
+
+        /// How often the thread went to sleep.
+        fn sleeps(&self) -> u64 {
+            let status = std::fs::read_to_string(format!("/proc/self/task/{}/status", self.tid)).unwrap();
+            status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:")).unwrap().trim().parse().unwrap()
+        }
+
+        /// The thread ends, at once.
+        fn over(self) {
+            let began = Instant::now();
+            self.thread.join().unwrap();
+            assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
+            let mut leader = self.leader;
+            let _ = leader.kill();
+            let _ = leader.wait();
+        }
+    }
+
+    #[test]
+    fn a_list_that_stands_still_wakes_nobody_and_a_change_is_told_at_once() {
+        let mut told = Told::new();
+        std::thread::sleep(Duration::from_millis(500));
+        let before = told.sleeps();
+        std::thread::sleep(Duration::from_secs(10));
+        assert_eq!(told.sleeps(), before, "woken with nothing to hear");
+        *told.says.lock().unwrap() = "active";
+        let began = Instant::now();
+        told.bell.ring();
+        assert_eq!(told.hears(), "active");
+        assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
+        told.screen.get_ref().shutdown(std::net::Shutdown::Both).unwrap();
+        told.over();
+    }
+
+    #[test]
+    fn a_list_ends_at_once_with_its_sessions_leader() {
+        let mut told = Told::new();
+        std::thread::sleep(Duration::from_millis(300));
+        told.leader.kill().unwrap();
+        told.over();
+    }
+
+    #[test]
+    fn one_that_leaves_between_two_looks_costs_no_further_one() {
+        let told = Told::new();
+        // A ring right after the first look: the next is put off a little.
+        told.bell.ring();
+        std::thread::sleep(Duration::from_millis(50));
+        told.screen.get_ref().shutdown(std::net::Shutdown::Both).unwrap();
+        let looked = told.looked.clone();
+        told.over();
+        assert_eq!(looked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// Needs the right to mount, in a namespace of mounts of its own.
+    #[test]
+    #[ignore = "needs root"]
+    fn a_mount_wakes_the_list() {
+        let at = std::env::temp_dir().join(format!("rouge-list-mount-{}", std::process::id()));
+        std::fs::create_dir_all(&at).unwrap();
+        let path = std::ffi::CString::new(at.to_str().unwrap()).unwrap();
+        let mut told = Told::new();
+        std::thread::sleep(Duration::from_millis(300));
+        for (state, is_mounting) in [("active", true), ("closed", false)] {
+            *told.says.lock().unwrap() = state;
+            let began = Instant::now();
+            // SAFETY: strings with their ends, and no data.
+            let r = match is_mounting {
+                true => unsafe { libc::mount(c"tmpfs".as_ptr(), path.as_ptr(), c"tmpfs".as_ptr(), 0, std::ptr::null()) },
+                false => unsafe { libc::umount(path.as_ptr()) },
+            };
+            assert_eq!(r, 0, "{}", std::io::Error::last_os_error());
+            assert_eq!(told.hears(), state);
+            assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
+        }
+        let _ = std::fs::remove_dir(&at);
+        told.screen.get_ref().shutdown(std::net::Shutdown::Both).unwrap();
+        told.over();
     }
 
     #[test]

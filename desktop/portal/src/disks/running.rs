@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rouge_portal::{
-    app::is_app_id,
+    app::{self, is_app_id},
     files::{counted, text},
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -120,20 +120,13 @@ fn scopes(folder: &Path, depth: u8, apps: &mut BTreeMap<String, Signs>) {
         let Some(name) = name.to_str() else { continue };
         if name.ends_with(".slice") {
             scopes(&entry.path(), depth, apps);
-        } else if let Some(app) = app_of(name) {
+        } else if let Some(app) = app::of_scope(name) {
             let events = entry.path().join("cgroup.events");
             if is_populated(&events) {
                 apps.entry(app).or_default().events.push(events);
             }
         }
     }
-}
-
-/// The app of `app-flatpak-ID-N.scope`. A `-` in an id is written `\x2d`.
-fn app_of(unit: &str) -> Option<String> {
-    let (id, _) = unit.strip_prefix("app-flatpak-")?.strip_suffix(".scope")?.rsplit_once('-')?;
-    let id = id.replace("\\x2d", "-");
-    is_app_id(&id).then_some(id)
 }
 
 /// The app and the process of one instance. None for a runtime's, which is no app. `read`: the bytes that were
@@ -244,10 +237,10 @@ mod tests {
 
     #[test]
     fn the_app_of_a_scope() {
-        assert_eq!(app_of("app-flatpak-org.example.App-5678.scope").as_deref(), Some("org.example.App"));
-        assert_eq!(app_of(r"app-flatpak-org.example.A\x2dpp-1.scope").as_deref(), Some("org.example.A-pp"));
+        assert_eq!(app::of_scope("app-flatpak-org.example.App-5678.scope").as_deref(), Some("org.example.App"));
+        assert_eq!(app::of_scope(r"app-flatpak-org.example.A\x2dpp-1.scope").as_deref(), Some("org.example.A-pp"));
         for unit in ["app-org.example.App-1.scope", "app-flatpak-org.example.App.service", "app-flatpak-1.scope", "session.slice"] {
-            assert_eq!(app_of(unit), None, "{unit}");
+            assert_eq!(app::of_scope(unit), None, "{unit}");
         }
     }
 

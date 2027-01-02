@@ -5,6 +5,7 @@ under our compositor (T2357), over a stand-in for com.rougeos.Environments:
 - with no service there is nothing, and a request brings the dialog by itself: in the middle, with the
   sentence of D457, and the keyboard stays where it was;
 - a press that comes at once does nothing, and one half a second on is the answer;
+- one press on Link is enough after a press of the system's other question, whether an app may open (T3023);
 - "Don't Link" is a no; Escape and the close button are no answer, and the service is told that the
   dialog was closed;
 - with several environments the first is chosen, and what is chosen is named and linked;
@@ -16,7 +17,7 @@ under our compositor (T2357), over a stand-in for com.rougeos.Environments:
 - after a link it says what to do, and an app that is open is offered a new start: its window is asked to
   close, and it is started once it is gone.
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py).
+The desktop is the one of kit/tests/lib/desktop.py.
 
     python3 ../desktop/apps/shell-questions/test/link_question.py
 
@@ -28,10 +29,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-import launcher  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
-from switcher import Window  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from desktop import BUNDLE, Desktop, ask_ok, Window  # noqa: E402
+from questions import Service as Permissions, question  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
 ESC = 1
@@ -138,16 +138,22 @@ class Environments:
 class Links:
     def __init__(self):
         self.windows = []
+        env = {}
 
         def prepare(desktop):
             command, self.told = desktop.marks(EDITOR)
             desktop.install(EDITOR, "Editor", command)
             desktop.install(IDE, "Workbench")
             desktop.install(UNSEEN, "\u200b\u2060")
+            # The question whether an app may open, for the one check that answers it first.
+            with open(desktop.at("ceiling"), "w") as f:
+                f.write("rouge-flatpak-ceiling 1\nask files\n")
+            env["ROUGE_PERMISSIONS_CEILING"] = desktop.at("ceiling")
+            self.permissions = Permissions(desktop.at("rouge-permissions", "questions"))
             self.service = None
             self.folder = desktop.at("rouge-environments")
 
-        self.d = Desktop(BUNDLE, {}, prepare=prepare)
+        self.d = Desktop(BUNDLE, env, prepare=prepare)
         self.up = bool(wait_for(lambda: self.d.node("menu-bar-clock"), 30)) and bool(self.d.is_ready())
 
     def serve(self):
@@ -159,6 +165,16 @@ class Links:
         opened = Window(self.d, app)
         self.windows.append(opened)
         return opened
+
+    def another_question(self):
+        """The question whether an app may open (T1734), answered: a press that the compositor is asked about,
+        by a question that is not the link's. Whether the service was answered."""
+        self.permissions.ask(question("1"))
+        came = bool(wait_for(lambda: self.d.node("question-answer"), 10, 0.05)) and bool(wait_for(lambda: self.permissions.of("Shown", "1"), 5, 0.05))
+        time.sleep(0.8)
+        if came:
+            self.press("question-answer")
+        return came and bool(wait_for(lambda: self.permissions.of("Answer", "1"), 5, 0.05)) and self.goes()
 
     def surface(self):
         return self.d.node("question-surface")
@@ -212,7 +228,21 @@ def the_dialog():
         service.changed()
         time.sleep(1.5)
         check("link.a-change-with-nothing-asking-shows-nothing", q.surface() is None and service.asked > 0 and not service.calls, {"asked": service.asked, "calls": service.calls})
+        # The first press on Link of the whole run, after another question's: one is enough.
+        answered = q.another_question()
         service.ask(EDITOR)
+        came = q.settled()
+        q.press("link-confirm")
+        linked = q.says("Run the command again.")
+        check("link.one-press-after-another-question", answered and came and linked and service.calls == [("Answer", {"app": EDITOR, "environment": WORK["id"]})],
+              {"the other was answered": answered, "came": came, "calls": service.calls, "card": q.card()})
+        time.sleep(0.8)
+        q.press("link-later" if q.d.node("link-later") else "link-done")
+        q.goes()
+        service.calls.clear()
+        wait_for(lambda: q.focused() == mine, 5)
+
+        service.anew(EDITOR)
         came = q.settled()
         sentence = SENTENCE.format(app="Editor", environment="work")
         card = q.d.node("link-card") or {"bounds": [0, 0, 0, 0]}

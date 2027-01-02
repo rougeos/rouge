@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (lock screen look)
 area: kit
 created: 2026-12-30
-updated: 2026-12-31T00:03Z
+updated: 2027-01-01T19:30Z
 waiting: the owner
 preview: canvas kit/t2743-look: Lock screen: the texts over bright pictures; Lock screen: live; Lock screen: one look for every picture; Lock screen: one look, the states close up; Lock screen: one look, the states close up, clear
 ---
@@ -132,3 +132,5 @@ If it is none of them, write what you remember: its color, its icons, or where y
 - 2026-12-31T00:03Z Iteration 4 posted at af717fe107 (kit/t2743-look), looked at by the coordinator: the live entry in Dense over white and over the moving drawing, and in Clear over white.
   - Driven with real input on hosted Linux: typing, a refused and a right password, leaving the field, Tab, both menus.
   - Not seen: a real Mac window. Before it lands: the trial variants in the shared text field are decided.
+- 2026-12-31T22:31Z priority: high
+- 2027-01-01T19:30Z priority: cleared

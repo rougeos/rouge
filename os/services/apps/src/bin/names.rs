@@ -10,6 +10,11 @@
 //! Only that bundle says which app an entry is of. Its own id does not: a
 //! source could lend one app's name to another with it.
 //!
+//! With `MIME` in the environment it reads instead one MIME package of an app
+//! (`mime-type`, its `glob` patterns and its `comment`s), and writes
+//! `[{"kind": …, "globs": […], "comments": [[language, text]]}]`, or `null`
+//! when it is not one.
+//!
 //! Strangers wrote the catalogue, and rouge-apps runs outside any sandbox
 //! as the person (D203): so it is read here, in a process that can only read
 //! its input, write its output and take a bounded amount of memory. The
@@ -194,6 +199,115 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Erro
     }
 }
 
+/// The most of an app's MIME package that is read (rouge-apps asks for no
+/// larger one), its depth, and what is taken of it.
+const PACKAGE_MAX: u64 = 64 << 10;
+const DEPTH_MAX: usize = 16;
+const TYPES_MAX: usize = 512;
+const GLOBS_MAX: usize = 64;
+const COMMENTS_MAX: usize = 128;
+const COMMENT_MAX: usize = 512;
+
+/// A `mime-type`, as written.
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+struct MimeType {
+    kind: String,
+    globs: Vec<String>,
+    /// By `xml:lang`, which is empty where there is none.
+    comments: Vec<(String, String)>,
+}
+
+/// None: it is not a whole, well-formed description. A DOCTYPE is passed over,
+/// and no entity is known but XML's own five.
+fn package(xml: &[u8]) -> Option<Vec<MimeType>> {
+    let mut reader = Reader::from_reader(xml);
+    let (mut buffer, mut path) = (Vec::new(), Vec::<String>::new());
+    let (mut types, mut kind, mut comment) = (Vec::new(), None::<MimeType>, None::<(String, String)>);
+    let mut has_root = false;
+    let value = |element: &BytesStart, key: &str| {
+        for attribute in element.attributes() {
+            let attribute = attribute.ok()?;
+            if attribute.key.as_ref() == key {
+                return Some(Some(attribute.normalized_value(XmlVersion::Implicit1_0).ok()?.into_owned()));
+            }
+        }
+        Some(None)
+    };
+    loop {
+        buffer.clear();
+        let event = reader.read_event_into(&mut buffer).ok()?;
+        let is_empty = matches!(event, Event::Empty(_));
+        match event {
+            Event::Start(e) | Event::Empty(e) => {
+                // Any attribute that is broken, or there twice.
+                if e.attributes().any(|a| a.is_err()) {
+                    return None;
+                }
+                let name = e.name().as_ref().to_owned();
+                match path.len() {
+                    0 if has_root || name != "mime-info" => return None,
+                    0 => has_root = true,
+                    1 if name == "mime-type" && !is_empty && types.len() < TYPES_MAX => {
+                        kind = value(&e, "type")?.map(|kind| MimeType { kind, ..MimeType::default() });
+                    }
+                    2 => match (kind.as_mut(), name.as_str()) {
+                        (Some(kind), "glob") if kind.globs.len() < GLOBS_MAX => kind.globs.extend(value(&e, "pattern")?),
+                        (Some(_), "comment") if !is_empty => comment = Some((value(&e, "xml:lang")?.unwrap_or_default(), String::new())),
+                        _ => {}
+                    },
+                    _ => {}
+                }
+                if !is_empty {
+                    if path.len() == DEPTH_MAX {
+                        return None;
+                    }
+                    path.push(name);
+                }
+            }
+            Event::End(_) => {
+                path.pop()?;
+                if path.len() == 2 {
+                    if let (Some(kind), Some(comment)) = (kind.as_mut(), comment.take()) {
+                        if kind.comments.len() < COMMENTS_MAX {
+                            kind.comments.push(comment);
+                        }
+                    }
+                } else if path.len() == 1 {
+                    types.extend(kind.take());
+                }
+            }
+            Event::Text(e) => add(&mut comment, &e),
+            Event::CData(e) => add(&mut comment, &e),
+            Event::GeneralRef(e) => match e.resolve_char_ref().ok()? {
+                Some(c) => add(&mut comment, c.encode_utf8(&mut [0; 4])),
+                None => add(&mut comment, quick_xml::escape::resolve_predefined_entity(&e)?),
+            },
+            // Cut off, or no description at all.
+            Event::Eof => return (has_root && path.is_empty()).then_some(types),
+            _ => {}
+        }
+    }
+}
+
+fn add(comment: &mut Option<(String, String)>, text: &str) {
+    if let Some((_, said)) = comment {
+        said.extend(text.chars().take(COMMENT_MAX.saturating_sub(said.chars().count())));
+    }
+}
+
+fn read_package() -> std::process::ExitCode {
+    let mut xml = Vec::new();
+    if std::io::stdin().lock().take(PACKAGE_MAX + 1).read_to_end(&mut xml).is_err() {
+        return 4.into();
+    }
+    let types = (xml.len() as u64 <= PACKAGE_MAX).then(|| package(&xml)).flatten();
+    let Ok(line) = serde_json::to_string(&types) else { return 4.into() };
+    match std::io::stdout().write_all(line.as_bytes()) {
+        Ok(()) => 0.into(),
+        Err(_) => 5.into(),
+    }
+}
+
 /// From here on: read and write what is open, take memory, end. Anything
 /// else ends the process.
 fn lock_in() -> std::io::Result<()> {
@@ -245,11 +359,19 @@ fn lock_in() -> std::io::Result<()> {
 }
 
 fn main() -> std::process::ExitCode {
-    let Ok(id) = std::env::var("ID") else { return 2.into() };
+    let is_package = std::env::var_os("MIME").is_some();
+    let id = std::env::var("ID");
+    if !is_package && id.is_err() {
+        return 2.into();
+    }
     // Without its limits it reads nothing.
     if lock_in().is_err() {
         return 3.into();
     }
+    if is_package {
+        return read_package();
+    }
+    let Ok(id) = id else { return 2.into() };
     let unpacked = flate2::read::MultiGzDecoder::new(std::io::stdin().lock()).take(UNPACKED_MAX);
     let Ok(listed) = find(BufReader::with_capacity(64 << 10, unpacked), &id) else { return 4.into() };
     let confirmed = |c: &Confirmed| serde_json::json!({ "website": c.website, "provider": c.provider, "login": c.login });
@@ -343,6 +465,24 @@ mod tests {
         // One app's says nothing of the next.
         let two = format!(r#"<c><component><custom>{yes}</custom><bundle type="flatpak">app/org.example.Y/a/b</bundle></component><component><bundle type="flatpak">app/org.example.X/a/b</bundle></component></c>"#);
         assert_eq!(find(two.as_bytes(), "org.example.X").unwrap()[0].confirmed, None);
+    }
+
+    #[test]
+    fn a_comment_is_cut_by_its_characters() {
+        let mut comment = Some((String::new(), String::new()));
+        add(&mut comment, &"é".repeat(300));
+        add(&mut comment, &"é".repeat(300));
+        assert_eq!(comment.unwrap().1.chars().count(), COMMENT_MAX);
+    }
+
+    #[test]
+    fn an_attribute_that_is_broken_or_twice_makes_no_description() {
+        let of = |element: &str| package(format!("<mime-info><mime-type type=\"a/b\">{element}</mime-type></mime-info>").as_bytes());
+        assert!(of(r#"<glob pattern="*.a"/>"#).is_some());
+        for bad in [r#"<glob pattern="*.a" pattern="*.b"/>"#, r#"<glob pattern="*.a" broken/>"#, r#"<comment xml:lang="fr" x=1>n</comment>"#, r#"<other a="1" a="2"/>"#] {
+            assert_eq!(of(bad), None, "{bad}");
+        }
+        assert_eq!(package(br#"<mime-info><mime-type type="a/b" type="a/c"/></mime-info>"#), None);
     }
 
     #[test]

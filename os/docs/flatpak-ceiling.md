@@ -116,9 +116,9 @@ and only there (T2356, [spec 43](../../specs/43-dev-environments.md)):
   it. The person's `rouge-environments` answers that name and runs nothing for
   an app that is not linked;
 - an app that the person linked is given the folders of its environments,
-  read and write: folders at or under `~/user`, listed in `rouge-link` in the
+  read and write: folders at or under `~/files`, listed in `rouge-link` in the
   app's data directory, for the install of the app that the file names. Each
-  is opened through no link, beneath `~/user`, and mounted by that
+  is opened through no link, beneath `~/files`, and mounted by that
   descriptor; one inside another listed one is left out. A folder is also left
   out, and the log says so, where the person's overrides or the command line say
   something of it, say no to a folder above it, or say no or read only for one
@@ -129,7 +129,7 @@ and only there (T2356, [spec 43](../../specs/43-dev-environments.md)):
 Dev mode is read from the account service's list
 (`/run/rouge/accounts-list/<uid>.json`, root's). The link file is the
 person's own: any program of theirs outside a sandbox can write it, and the
-same program can answer "yes" to the question about `~/user`, which holds
+same program can answer "yes" to the question about `~/files`, which holds
 every folder that the file can give. No app is shown the file.
 
 ## Kinds
@@ -140,7 +140,7 @@ every folder that the file can give. No app is shown the file.
 | `socket` | a Flatpak socket name (`wayland`, `pulseaudio`, `session-bus`, ...) | `--socket` |
 | `device` | a Flatpak device name (`dri`, `all`, `input`, `usb`, `kvm`, `shm`) | `--device` |
 | `feature` | `devel`, `multiarch`, `bluetooth`, `canbus`, `per-app-dev-shm` | `--allow` |
-| `filesystem` | a Flatpak filesystem entry with its mode (`~/user`, `~/Downloads:ro`) | `--filesystem` |
+| `filesystem` | a Flatpak filesystem entry with its mode (`~/files`, `~/Downloads:ro`) | `--filesystem` |
 | `see`, `talk`, `own` | a D-Bus name | the session bus's names |
 | `system-see`, `system-talk`, `system-own` | a D-Bus name | the system bus's names |
 | `own-for` | an app's id and a D-Bus name (or `name.*`), in the image's ceiling only | the one app that may own that name on the session bus |
@@ -158,8 +158,8 @@ How each is applied:
   in the ceiling is turned off, conditions and all.
 - `filesystem`: an entry not in the ceiling is removed; an entry in it is
   capped to its mode (`:ro` stays read-only). Negated entries pass, since
-  they only take away. The match is exact: a ceiling's `~/user` does not
-  cover an app's `~/user/Music`, which is removed, and an app's `:create`
+  they only take away. The match is exact: a ceiling's `~/files` does not
+  cover an app's `~/files/Music`, which is removed, and an app's `:create`
   on a `:rw` line becomes `:rw`. The user-dirs names (`xdg-desktop`,
   `xdg-documents`, `xdg-download`, `xdg-music`, `xdg-pictures`,
   `xdg-public-share`, `xdg-templates`, `xdg-videos`) are refused in a
@@ -336,7 +336,7 @@ and no `#yes` block since it asks.
 **A product image must ask.** Its ceiling has the lines `ask files`,
 `ask notifications` and `ask reauthentication`, or the lint refuses it: without them our Flatpak asks
 nobody, and an app that needs files starts without them. On any image the
-lint refuses `ask files` beside a line that gives `~/user`, a part of it,
+lint refuses `ask files` beside a line that gives `~/files`, a part of it,
 the home or `host`: that would be given before the answer.
 
 The lint also refuses, on a product image, `socket session-bus` and
@@ -401,12 +401,20 @@ socket is never given.
   person's service manager (`50-rouge-session`); started without it, an app
   gets neither.
 - **The standard folders** (D407, patch `0012`): an app that is given
-  `~/user`, after the overrides and the ceiling, is also given the
+  `~/files`, after the overrides and the ceiling, is also given the
   person's `user-dirs.dirs`, read only, at its own `XDG_CONFIG_HOME`, so
   that its Downloads, Documents and the others are the person's. Flatpak
-  does this for apps with the whole home only. An app without `~/user`,
-  or with only a folder below it, is told nothing, and what it saves to
-  its own idea of Downloads is lost when it ends. F26.
+  does this for apps with the whole home only. An app without `~/files`
+  and without a folder given one by one is told nothing: what it saves to
+  its own idea of Downloads is not in the person's folders. F26.
+- **With single folders** (patches `0023` and `0026`) the app is given, at
+  the same place, a `user-dirs.dirs` of ours in place of the person's. It
+  says `$HOME/files/Videos` for Videos, and the same way for Documents,
+  Downloads, Pictures, Music, Desktop and Projects. Templates and Public
+  are off. A folder that the app was given is there. For one that it was
+  not given, saving fails, as `~/files` around the given ones cannot be
+  written. The text is the same for every such app, and nothing is read
+  from the person's file. F26.
 - **Product image**: no ceiling file yet, so no app is granted anything,
   and every start prints the "Nothing is granted" line. Its list is
   written (below) and goes in when what it needs is there.
@@ -418,7 +426,7 @@ asked about does not start. This one line, run by an administrator as root,
 takes the question out on the running computer:
 
 ```
-sed -e 's|^ask files$|filesystem ~/user|' -e '/^ask /d' /usr/share/rouge/flatpak/ceiling > /run/rouge-ceiling && mount --bind /run/rouge-ceiling /usr/share/rouge/flatpak/ceiling
+sed -e 's|^ask files$|filesystem ~/files|' -e '/^ask /d' /usr/share/rouge/flatpak/ceiling > /run/rouge-ceiling && mount --bind /run/rouge-ceiling /usr/share/rouge/flatpak/ceiling
 ```
 
 - It counts from the next start of an app, with no new sign-in. Every app gets
@@ -521,6 +529,13 @@ product's):
   `com.canonical.AppMenu.Registrar`, `org.kde.StatusNotifierWatcher` and
   `org.freedesktop.FileManager1`. Every app may call whatever answers one, so
   no menu belongs on that connection.
+- **Allows** `see` for one name, `com.rougeos.Menus`, the desktop's reader of
+  menus (T2981): an app that declares it learns that the reader is there, and
+  cannot call it. The reader asks the app for its menus.
+- **Allows** `talk` for one name of our own, `com.rougeos.AppSettings` (T3107),
+  which opens an app's own page in Settings. The desktop's service takes the app
+  from the connection and never from its words, so an app opens its own page and
+  no other.
 - **Refuses** `talk` for every other name. It is dropped from what an app asks
   for, by its package, an override or the command line. So is the whole bus
   (`socket session-bus`).
@@ -568,7 +583,8 @@ does not open an app by accident.
 
 | Word | The app's package has | A yes gives |
 | --- | --- | --- |
-| `files` | `host`, `home`, a folder of the person's that is not hidden, one of the `xdg-` user folders, `/home`, `/media`, `/run/media` or `/mnt` | `filesystem ~/user`, to read and write |
+| `files` | `host`, `host-root`, `home`, `/home` or `~/files`, to write | `filesystem ~/files`, to read and write |
+| `folder:rw:NAME`, `folder:ro:NAME` | a folder of the person's ([below](#folders-one-by-one)) | that folder alone |
 | `notifications` | `talk` or `own` for `org.freedesktop.Notifications` | nothing here: whoever shows notices reads the answer at each one |
 | `reauthentication` | `talk` or `own` for `org.freedesktop.PolicyKit1` on the system bus | the right to ask polkit, and no more ([below](#whether-it-is-you)) |
 
@@ -578,6 +594,48 @@ something that the app does not declare gives nothing.
 Another word, `microphone`, is kept with them and is no part of a start yet:
 Flatpak does not send it. The person is asked about it alone, once the app
 wants to record.
+
+### Folders one by one
+
+An app that names Downloads is asked about Downloads, and given Downloads
+(T2882, patch `0023`).
+
+- **What has a word:** `xdg-documents`, `xdg-download`, `xdg-pictures`,
+  `xdg-music`, `xdg-videos`, `xdg-desktop` and folders below them, and the
+  person's own, `~/files/NAME`. A standard folder written as a path is the
+  same word. All of the person's folders to read is `folder:ro:user`.
+  To write them all there is one word only, `files`.
+- **Not asked and not given:** disks and other places outside the person's
+  folders, `xdg-templates`, `xdg-public-share`, hidden folders, a name of more
+  than 64 characters, with control or direction characters, or ending in
+  `:ro`, `:rw` or `:create`.
+- **One list of a build's folders** is asked and given: a folder inside
+  another of the same or a higher level is left out; the order is Documents,
+  Downloads, Projects, Pictures, Music, Videos, Desktop, then by name; the
+  first eight count.
+- **A yes to `files`** gives all of `~/files`, to read and write, to a build
+  whose first start asks about folders: all of them, or a list. A build that
+  names only disks or other places with no word gets nothing from it; the yes
+  stays kept, and counts again for a later build that names a folder. A
+  folder's yes gives what both it and the build name, at the lower level.
+  A no to `files` takes away no folder.
+- **The folder is opened** beneath `~/files` through no link, held, and mounted
+  by that. One that is not there, or is a link, is not given and not made.
+  Which folder a name means is the patch's table, never `user-dirs.dirs`.
+- **The person's overrides** still take away: `--nofilesystem` for the folder,
+  one above or one below it leaves it out; `:ro` there makes it read only.
+  They count by their words; so it is for linked folders too (patch `0021`).
+  One of a directory above the home counts by any name of that directory.
+  They count for an app that is not installed yet too.
+- **Around them** `~/files` is empty and cannot be written, but for what else
+  the app has there.
+- **`--persist` under `files`** is not mounted for an app that has a folder.
+- **A linked folder** inside a folder that is given to be written is not
+  mounted again, and neither is a folder inside a linked one.
+- **Only where `~/files` was on offer** (the image's override for every app),
+  and never in a sub-sandbox.
+
+`os/tests/flatpak-folders.py` checks this against a built Flatpak.
 
 ### Whether it is you
 
@@ -646,7 +704,7 @@ session comes back: somebody asked for it.
 Flatpak's portal, is never asked about: it always starts, with what the app has.
 
 - The portal says so with an option of `flatpak run` of its own,
-  `--running-copy=INSTALL`. Nothing else in the image passes it.
+  `--running-copy=INSTALL`. Besides it only `settings-page` passes it ([apps-service.md](apps-service.md), "Settings of our own apps"), with no install of that name, so that its sandbox is asked about nothing and given nothing that the person allowed.
 - `INSTALL` is the install that the running app is from. Flatpak writes it at
   the app's start into the file that says who the app is (`/.flatpak-info`,
   `rouge-app-install`), which the portal reads and the app cannot write. A copy
@@ -763,7 +821,9 @@ And, inside Flatpak, what it leaves as Flatpak has it:
 - the Documents portal's FUSE mount under `/run/flatpak/doc` and the
   forwarding of files (`--file-forwarding`, the `@@` arguments) are
   given whatever the `portal-service` lines say: the ceiling only decides
-  whether the app may call the Documents portal on the bus;
+  whether the app may call the Documents portal on the bus. A forwarded
+  file is given to read and write, and to read alone to an app whose package
+  says it only shows files (patch 0025, D239);
 - the accessibility bus's proxy keeps its built-in rules (the
   `org.a11y.atspi` calls every app makes); only `a11y-own` is capped;
 - `run devel` allows `--devel`, and `--devel` relaxes the seccomp filter

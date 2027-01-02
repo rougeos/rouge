@@ -64,21 +64,29 @@ def told(words, since):
     return next(((t, m) for t, m in lines() if t >= since and words in m), None)
 
 
-def stage():
-    """The lock's, from the compositor."""
+def lock_state():
+    """What the compositor says of the lock."""
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(5)
             s.connect(glob.glob(f"/run/user/{uid()}/wayland-*.control")[0])
             s.sendall(b'{"cmd": "lock_state"}\n')
-            return json.loads(s.makefile().readline())["lock"]["stage"]
+            return json.loads(s.makefile().readline())["lock"]
     except (OSError, IndexError, ValueError, KeyError) as e:
-        return f"no answer ({type(e).__name__})"
+        return {"stage": f"no answer ({type(e).__name__})"}
+
+
+def stage():
+    return lock_state()["stage"]
 
 
 def is_locked(since):
-    """Locked, and the account service has said that it checks the password."""
-    return wait(lambda: stage() == "locked" and told("the password can be checked", since), 30)
+    """Locked and in front, and the account service has said that it checks the password."""
+    def is_there():
+        lock = lock_state()
+        return lock["stage"] == "locked" and lock["in_front"] and told("the password can be checked", since)
+
+    return wait(is_there, 30)
 
 
 def setup():
@@ -93,7 +101,7 @@ def setup():
 
 
 def opened(when):
-    check(f"{when}: the password opens it", wait(lambda: stage() == "open", 15), stage())
+    check(f"{when}: the password opens it", wait(lambda: stage() == "open", 15), lock_state())
 
 
 def hang(n):
@@ -115,6 +123,8 @@ def hang(n):
           f"Result {now['Result']}; WatchdogUSec {was['WatchdogUSec']} at the stop")
     if not by_watch:
         return None
+    # The process is gone a moment before its manager writes that down.
+    wait(lambda: told("Main process exited", start), 10)
     asked, end = told("Watchdog timeout", start), told("Main process exited", start)
     fact(f"hang {n}: from the signal to the end of the process", f"{end[0] - asked[0]:.3f} s" if asked and end else "not said")
     dump = out(f"coredumpctl --no-pager list {pid} 2>&1")

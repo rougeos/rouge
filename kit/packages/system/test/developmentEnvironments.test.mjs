@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import { current, watch } from "../src/family.ts";
 import { environmentsAt } from "../src/environments.ts";
 import { startFakeEnvironments } from "../src/testing.ts";
+import { testClock } from "../src/testClock.ts";
 
 const ID = "0123456789ab";
-const ONE = { id: ID, name: "Development", folders: ["/home/ada/user/Projects"] };
+const ONE = { id: ID, name: "Development", folders: ["/home/ada/files/Projects"] };
 const SIZE = { rows: 24, columns: 80 };
 const FAILURES = ["noNetwork", "diskFull", "notFound", "broken", "failed"];
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -47,7 +48,7 @@ const listed = (fake) => fake.calls.filter((method) => method === "List").length
 
 test("the list says the setup of each state, and a failure's reason", async (t) => {
   const { fake, service } = await started(t);
-  assert.deepEqual(await only(service), { ...ONE, state: "stopped", sessions: [], ended: [], setup: { kind: "ready" } });
+  assert.deepEqual(await only(service), { ...ONE, color: "red", image: "registry.example/development:1", state: "stopped", isRestartNeeded: false, sessions: [], ended: [], setup: { kind: "ready" } });
   const states = [{ kind: "waiting" }, { kind: "fetching" }, { kind: "fetching", received: 5, total: 9 }, ...FAILURES.map((reason) => ({ kind: "failed", reason }))];
   for (const setup of states) {
     fake.setSetup(ID, setup);
@@ -55,10 +56,31 @@ test("the list says the setup of each state, and a failure's reason", async (t) 
   }
 });
 
+test("an empty list says whether Developer Mode is on, and says nothing where it is not known (T3047)", async (t) => {
+  const { fake, state, service } = await started(t, []);
+  const EMPTY = { kind: "read", environments: [] };
+  assert.deepEqual(await service.read(), EMPTY);
+  state.end = (call) => call.answer({ environments: [], dev_mode: null });
+  assert.deepEqual(await service.read(), EMPTY);
+  state.end = undefined;
+  // One that follows the list is told of the change, though no environment came or went.
+  const { now } = followed(t, fake.developmentEnvironments.list);
+  for (const isDeveloperModeOn of [true, false]) {
+    fake.set({ isDeveloperModeOn });
+    assert.deepEqual(await service.read(), { ...EMPTY, isDeveloperModeOn });
+    await until(() => now().value?.isDeveloperModeOn === isDeveloperModeOn, `Developer Mode ${isDeveloperModeOn}`);
+  }
+  // No word that is neither.
+  state.end = (call) => call.answer({ environments: [], dev_mode: "on" });
+  assert.equal((await service.read()).kind, "notRead");
+});
+
 test("a service from before the download says no setup, and that reads as ready", async (t) => {
   const { state, service } = await started(t);
   state.end = (call) => call.answer({ environments: [{ id: ID, name: "work", folders: [], state: "stopped", apps: [], sessions: [], ended: [] }] });
-  assert.deepEqual((await only(service)).setup, { kind: "ready" });
+  const read = await only(service);
+  assert.deepEqual(read.setup, { kind: "ready" });
+  assert.ok(!("isRestartNeeded" in read), "nor whether a restart is needed: that is left out, not said to be false");
 });
 
 test("a reason or a cause not known yet is read, and a state not known is not", async (t) => {
@@ -72,39 +94,82 @@ test("a reason or a cause not known yet is read, and a state not known is not", 
   assert.deepEqual(await service.read(), { kind: "notRead", reason: "unreadable" });
 });
 
+test("a download that waits for a connection that is not metered is told, and no other reason is", async (t) => {
+  const { fake, state, service } = await started(t);
+  fake.setSetup(ID, { kind: "waiting", isMetered: true });
+  assert.deepEqual((await only(service)).setup, { kind: "waiting", isMetered: true });
+  const answer = (setup) => (call) => call.answer({ environments: [{ ...ONE, state: "stopped", sessions: [], ended: [], setup }] });
+  for (const setup of [{ state: "waiting" }, { state: "waiting", reason: "a_word_to_come" }]) {
+    state.end = answer(setup);
+    assert.deepEqual((await only(service)).setup, { kind: "waiting" });
+  }
+  state.end = answer({ state: "ready", reason: "metered" });
+  assert.deepEqual((await only(service)).setup, { kind: "ready" });
+});
+
+test("a download without a network is told as one that goes on, and no other reason is", async (t) => {
+  const { fake, state, service } = await started(t);
+  const told = [];
+  fake.setSetup(ID, { kind: "fetching", received: 5, total: 9, isWaitingForNetwork: true });
+  const wait = service.waitForSetup(ID, { onSetup: (setup) => told.push(setup) });
+  await until(() => told.length === 1, "no network");
+  fake.setSetup(ID, { kind: "fetching", received: 5, total: 9 });
+  await until(() => told.length === 2, "the network is back");
+  fake.setSetup(ID, { kind: "ready" });
+  assert.deepEqual(await wait, { kind: "ready" });
+  assert.deepEqual(told, [
+    { kind: "fetching", received: 5, total: 9, isWaitingForNetwork: true },
+    { kind: "fetching", received: 5, total: 9 },
+    { kind: "ready" },
+  ]);
+  const answer = (setup) => (call) => call.answer({ environments: [{ ...ONE, state: "stopped", sessions: [], ended: [], setup }] });
+  for (const reason of [undefined, null, "a_word_to_come", "metered"]) {
+    state.end = answer({ state: "fetching", received: 5, total: 9, reason });
+    assert.deepEqual((await only(service)).setup, { kind: "fetching", received: 5, total: 9 });
+  }
+});
+
+/** The look that waits, made now: about a second after the one before. */
+async function nextLook(clock) {
+  await until(() => clock.waiting().length > 0, "a look that waits");
+  assert.deepEqual(clock.waiting(), [1000]);
+  clock.advance(1000);
+}
+
 // As in the Terminal's sandbox too, which does not see the service's file.
 for (const [where, isFileThere] of [["beside the file", true], ["without the file", false]]) {
   test(`while an image is fetched the followed list keeps its bytes, and stops asking after (${where})`, async (t) => {
     const { fake } = await started(t, [{ ...ONE, setup: { kind: "fetching", received: 1, total: 9 } }]);
-    const at = isFileThere ? fake : environmentsAt({ file: "/nonexistent/requests", socket: { path: fake.path } });
+    const clock = testClock();
+    const at = environmentsAt({ file: isFileThere ? fake.file : "/nonexistent/requests", socket: { path: fake.path }, clock });
     const list = followed(t, at.developmentEnvironments.list);
     await until(() => list.setup()?.received === 1, "the first reading");
     // Neither replaces the file: only asking again shows it.
-    fake.setSetup(ID, { kind: "fetching", received: 2, total: 9 });
-    await until(() => list.setup()?.received === 2, "the next bytes");
-    fake.setSetup(ID, { kind: "fetching", received: 3, total: 9 });
-    const before = performance.now();
-    await until(() => list.setup()?.received === 3, "the bytes after");
-    assert.ok(performance.now() - before < 2000, "about once a second");
+    for (const received of [2, 3]) {
+      fake.setSetup(ID, { kind: "fetching", received, total: 9 });
+      await nextLook(clock);
+      await until(() => list.setup()?.received === received, "the next bytes");
+    }
     if (isFileThere) fake.setSetup(ID, { kind: "ready" });
     else fake.setSetup(ID, { kind: "failed", reason: "broken" });
-    await until(() => list.setup()?.kind !== "fetching", "the end");
-    await pause(200);
-    const asked = listed(fake);
-    await pause(2500);
-    assert.equal(listed(fake), asked);
+    // The end replaces the file, so it may be read for that before the look comes due.
+    await until(() => {
+      clock.advance(1000);
+      return list.setup()?.kind !== "fetching";
+    }, "the end");
+    assert.deepEqual(clock.waiting(), [], "no look waits");
   });
 }
 
 test("the list asks only while somebody follows it", async (t) => {
   const { fake } = await started(t, [{ ...ONE, setup: { kind: "fetching" } }]);
-  const list = followed(t, fake.developmentEnvironments.list);
+  const clock = testClock();
+  const list = followed(t, environmentsAt({ file: fake.file, socket: { path: fake.path }, clock }).developmentEnvironments.list);
+  await nextLook(clock);
   await until(() => listed(fake) >= 2, "asked again");
+  await until(() => clock.waiting().length > 0, "the next look");
   list.end();
-  await pause(200);
-  const asked = listed(fake);
-  await pause(2500);
-  assert.equal(listed(fake), asked);
+  assert.deepEqual(clock.waiting(), [], "no look waits");
 });
 
 test("a reading lost during a download is made again", async (t) => {
@@ -115,6 +180,36 @@ test("a reading lost during a download is made again", async (t) => {
   await until(() => list.now().kind === "unknown", "lost");
   state.end = undefined;
   await until(() => list.setup()?.kind === "fetching", "read again");
+});
+
+test("a reading lost during a download is tried after 1, 2 and 4 s, and after 1 s again once one is read", async (t) => {
+  const { fake, state } = await started(t, [{ ...ONE, setup: { kind: "fetching" } }]);
+  const clock = testClock();
+  const at = environmentsAt({ file: "/nonexistent/requests", socket: { path: fake.path }, clock });
+  // A service without `Watch`, so that nothing but the clock has the list read.
+  const noWatch = (end) => (call, serve) => (call.method === "Watch" ? call.fail("MethodNotFound") : end(call, serve));
+  const served = noWatch((call, serve) => serve());
+  const unreadably = noWatch((call) => call.answer({ environments: "no list" }));
+  state.end = served;
+  const list = followed(t, at.developmentEnvironments.list);
+  /** The pause before the next look is `ms`; it is taken. */
+  const next = async (ms) => {
+    await until(() => clock.waiting().length > 0, "a look that waits");
+    assert.deepEqual(clock.waiting(), [ms]);
+    clock.advance(ms);
+  };
+  await until(() => list.setup()?.kind === "fetching", "the first reading");
+  state.end = unreadably;
+  await next(1000);
+  await next(1000);
+  await next(2000);
+  await until(() => clock.waiting()[0] === 4000, "the third");
+  state.end = served;
+  await next(4000);
+  await until(() => list.setup()?.kind === "fetching", "read again");
+  state.end = unreadably;
+  await next(1000);
+  await next(1000);
 });
 
 test("the links' list has the setup and keeps its bytes too", async (t) => {
@@ -191,16 +286,18 @@ test("a reading that fails does not end the wait", async (t) => {
   assert.deepEqual(await wait, { kind: "ready" });
 });
 
-/** A clock that each pause moves at once, so that no test waits. `onPause` hears the time after it. */
+/** A clock on which each wait is over at once, so that no test waits. `onPause` hears the time after it. */
 function movedClock(onPause = () => {}) {
   let now = 0;
   return {
     now: () => now,
-    pause: async (ms) => {
+    after: (ms, run) => {
       now += ms;
       onPause(now);
       // A wait that never ends is not left to run for ever.
       assert.ok(now < 600_000, "the wait does not end");
+      queueMicrotask(run);
+      return () => {};
     },
   };
 }
@@ -275,7 +372,7 @@ test("an environment is made, renamed, given folders, fetched, stopped and remov
   const list = followed(t, fake.developmentEnvironments.list);
   await until(() => list.now().kind === "value", "a value");
   const now = () => list.now().value.environments;
-  const made = await service.create("Web", ["/home/ada/user/Web"]);
+  const made = await service.create("Web", ["/home/ada/files/Web"]);
   assert.equal(made.kind, "done");
   const id = made.environment;
   assert.deepEqual(now().map(({ name, setup }) => [name, setup.kind]), [["Web", "waiting"]]);
@@ -284,12 +381,12 @@ test("an environment is made, renamed, given folders, fetched, stopped and remov
   assert.deepEqual(await service.fetch(id), { kind: "done" });
   assert.equal(now()[0].setup.kind, "fetching");
   fake.setSetup(id, { kind: "ready" });
-  assert.deepEqual(await service.setFolders(id, ["/home/ada/user/A"]), { kind: "done", isRestartNeeded: false });
+  assert.deepEqual(await service.setFolders(id, ["/home/ada/files/A"]), { kind: "done", isRestartNeeded: false });
   await service.newSession(id, SIZE);
-  assert.deepEqual(await service.setFolders(id, ["/home/ada/user/B"]), { kind: "done", isRestartNeeded: true });
-  assert.deepEqual(now()[0].folders, ["/home/ada/user/B"]);
+  assert.deepEqual(await service.setFolders(id, ["/home/ada/files/B"]), { kind: "done", isRestartNeeded: true });
+  assert.deepEqual([now()[0].folders, now()[0].isRestartNeeded], [["/home/ada/files/B"], true]);
   assert.deepEqual(await service.stop(id), { kind: "done" });
-  assert.deepEqual([now()[0].state, now()[0].sessions], ["stopped", []]);
+  assert.deepEqual([now()[0].state, now()[0].sessions, now()[0].isRestartNeeded], ["stopped", [], false]);
   assert.deepEqual(await service.remove(id), { kind: "done" });
   assert.deepEqual(now(), []);
 });
@@ -297,7 +394,7 @@ test("an environment is made, renamed, given folders, fetched, stopped and remov
 test("each change's refusals are typed, and a refused folder is named", async (t) => {
   const { state, service } = await started(t, [ONE], { refusedFolders: ["/etc"] });
   const folder = { kind: "refused", reason: "folder", folder: "/etc" };
-  assert.deepEqual(await service.create("Web", ["/home/ada/user/Web", "/etc"]), folder);
+  assert.deepEqual(await service.create("Web", ["/home/ada/files/Web", "/etc"]), folder);
   assert.deepEqual(await service.setFolders(ID, ["/etc"]), folder);
   assert.deepEqual(await service.setFolders(ID, []), { kind: "refused", reason: "folder" });
   assert.deepEqual(await service.create("", ["/a"]), { kind: "refused", reason: "name" });

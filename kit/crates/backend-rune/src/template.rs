@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use kit_core::NodeId;
+use kit_core::props::Offer;
 use kit_core::protocol::{Event, PressMods};
 use kit_core::style::{Env, Inherited};
 use kit_core::record::Record;
@@ -124,6 +125,53 @@ pub(crate) fn counts() -> serde_json::Value {
             "actions": actions,
         })
     })
+}
+
+/// What a drag takes that begins on the selected row `id`: the offers of every selected row of its
+/// list, in the order the records stand, which is the order on the screen. It is read from the
+/// records as the drag starts, so rows that are not built are in it, and no record holds another's
+/// offer (docs/drags.md, "Out of the window").
+pub(crate) fn selected_offer(h: &Host, id: NodeId) -> Option<Offer> {
+    let list = ACTIONS.lock().unwrap().as_ref()?.get(&id)?.list;
+    let tree = h.tree();
+    let data = tree.lists.get(&list)?;
+    let t = data.template.as_ref().and_then(offering)?;
+    let now = now_ms();
+    let mut all = Offer::default();
+    let mut texts = Vec::new();
+    for rec in &data.records {
+        let Some(p) = data.props_for(t, rec, now).filter(|p| p.selected && !p.disabled) else { continue };
+        if let Some(offer) = p.rare.as_ref().and_then(|r| r.offer.as_ref()) {
+            all.files.extend_from_slice(&offer.files);
+            texts.extend(offer.text.clone());
+        }
+    }
+    all.text = (!texts.is_empty()).then(|| texts.join("\n"));
+    Some(all)
+}
+
+/// Whether the row that the element `id` is of is selected, as the template's node that offers (the
+/// row itself) says.
+pub(crate) fn is_selected_row(h: &Host, id: NodeId) -> bool {
+    let Some((list, key)) = row_of(id) else { return false };
+    let tree = h.tree();
+    let Some(data) = tree.lists.get(&list) else { return false };
+    let Some(t) = data.template.as_ref().and_then(offering) else { return false };
+    let Some(i) = (0..data.records.len()).find(|&i| data.key(i) == key) else { return false };
+    data.props_for(t, &data.records[i], now_ms()).is_some_and(|p| p.selected && !p.disabled)
+}
+
+/// The list and the key of the row that the element `id` is of; `None` for a node of the tree.
+pub(crate) fn row_of(id: NodeId) -> Option<(NodeId, String)> {
+    ACTIONS.lock().unwrap().as_ref()?.get(&id).map(|a| (a.list, a.key.clone()))
+}
+
+/// The template's node that offers something to a drag.
+fn offering(t: &TNode) -> Option<&TNode> {
+    if t.bind_offer.is_some() || t.props.rare.as_ref().is_some_and(|r| r.offer.is_some()) {
+        return Some(t);
+    }
+    t.children.iter().find_map(offering)
 }
 
 /// A press, a held press, a secondary press or a named action the backend emits for a node of a
@@ -395,7 +443,9 @@ fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &T
         return None;
     };
     let id = *sc.ids.entry((key.to_string(), here)).or_insert_with(|| NEXT.fetch_add(1, Ordering::Relaxed));
-    if t.on_press.is_some() || t.on_long_press.is_some() || t.on_context.is_some() || !t.on_actions.is_empty() {
+    // (A node that offers is here too, for its list to be found as a drag starts.)
+    let offers = props.rare.as_ref().is_some_and(|r| r.offer.is_some());
+    if offers || t.on_press.is_some() || t.on_long_press.is_some() || t.on_context.is_some() || !t.on_actions.is_empty() {
         let actions = Actions { list, key: key.to_string(), press: t.on_press, long_press: t.on_long_press, context: t.on_context, named: t.on_actions.clone() };
         ACTIONS.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, actions);
     }

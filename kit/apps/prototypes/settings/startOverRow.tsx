@@ -41,7 +41,7 @@ export const StartOverRow: FC<StartOverRowProps> = props => {
     <SectionRow label={setting.title} detail={setting.description} picture={<AreaTile icon={way.icon} hue={way.hue} size="medium" />} isMarked={isMarked} testID={testID}>
       <DangerButton label={way.button} testID={`${testID}-button`} onPress={() => setIsAsking(true)} />
       {isAsking ? (
-        <Dialog title={way.title} description={way.body} confirmLabel={way.confirm} cancelLabel={strings.cancel} isDestructive testID={`${testID}-dialog`}
+        <Dialog title={way.title} description={way.body} confirmLabel={way.confirm} cancelLabel={strings.cancel} loss="chosen" testID={`${testID}-dialog`}
           onConfirm={() => setIsAsking(false)} onCancel={() => setIsAsking(false)} />
       ) : null}
     </SectionRow>

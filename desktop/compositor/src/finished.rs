@@ -36,7 +36,8 @@ use smithay::{
     },
 };
 
-use crate::state::{ClientGrab, Comp, popup_parent};
+use crate::menus::{ClientGrab, popup_parent};
+use crate::state::Comp;
 
 /// How long a finished popup stays at most.
 const KEPT: Duration = Duration::from_secs(1);

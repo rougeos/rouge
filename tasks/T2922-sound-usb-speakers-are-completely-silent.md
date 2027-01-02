@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:12Z
+updated: 2027-01-01T07:00Z
 ---
 
 ## Goal
@@ -61,3 +61,23 @@ Lean: 1
 - 2026-12-31T10:12Z answered: Told through the lead coordinator, not pressed by the owner: match the volume curve of macOS on all outputs.
 - 2026-12-31T10:12Z The owner decided (2026-12-31): every output gets macOS's volume curve, not only the USB speakers with a short range.
   - First step: read from macOS itself what each position of its slider means in decibels, only reading, on the test machine and, if that has only a virtual output, on the owner's Mac.
+- 2026-12-31T10:13Z macOS measured, only by reading. For its own speakers it spreads the slider over 63.5 dB, exactly by the curve that Apple published; for a USB output with a short range it is a straight line. No headphones or Bluetooth were connected, so these are not measured.
+  - What is built: the same rule on every output, over the range that it reports, and 63.5 dB where there is none.
+  - One difference on purpose: an output that reports a wider range is held to 63.5 dB, or its low end would be silent again.
+  - The USB speakers at 25% go from 36 to 22.5 dB below full. The laptop's own speakers hardly change above 25% and are louder below it. 100% stays as it is everywhere.
+- 2026-12-31T10:16Z Built and pushed (commit 0e4b6f8f22): macOS's curve on every output, over the range of the output's own control where it can be read, else 63.5 dB (what the Mac's speakers report). Position 0 stays silent.
+  - Now: the checks on hosted runners, both processors.
+- 2026-12-31T10:57Z Checks so far: the compositor's run is green on both processors; the helper's tests and the real sound server pass.
+  - The framework run found old test figures (positions and the tool's figures); they are corrected and the run is repeated.
+- 2026-12-31T11:37Z Every arm64 check of the framework passed, the bar's and the sound menu's included. x86_64 is running.
+- 2026-12-31T12:16Z All checks are green on both processors at 86090a0ba9: the framework's run (the bar's slider and keys included), the compositor's run, the helper's tests and the real sound server.
+  - Not tried on any real device yet: headphones, Bluetooth, HDMI, and the USB speakers themselves.
+- 2026-12-31T12:17Z Read and joined into the desktop's 86th build. Every output now follows macOS's curve over its own range; Bluetooth headsets keep their own steps. Green on both processors.
+  - How the card is asked for its range was compared with the kernel's own header: it matches.
+  - Nothing gets louder by itself. After the update the same loudness shows at another position: 50% on the laptop's speakers becomes 51%, on the USB speakers 36%.
+  - Left: the USB speakers plugged into a computer with this build. 25% must be 22.5 dB below full.
+- 2026-12-31T12:17Z assigned: kit-coordinator
+- 2026-12-31T13:20Z One check still expected the old figure: the swipe over the volume's row in the sound menu. The sound itself is as decided. Found by T2940's agent, repaired in build 86 (32e603a7f1). The early kit run of 86 was made before the curve was in, so the curve's checks are proven only by 86's next whole run.
+- 2026-12-31T16:42Z On main in build 86 (77bfc5ef59); its whole runs were green on both processors (desktop 52989870705, kit 52989867073).
+  - Left: USB speakers on real hardware at 25%.
+- 2027-01-01T07:00Z The test PC has no USB speakers, only its screen's and its line output, so the last check has to be made on the M1 Air with the owner's speakers, with an image that has this curve (37 or later).

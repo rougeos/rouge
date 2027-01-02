@@ -40,6 +40,7 @@ The two databases share on disk what is the same in them, so the copy takes litt
 - **What was done since the change is not in the copy.** It stays in the newer database, and the older app has to say so before it goes on with the copy.
 - **Two databases can then differ.** They are not merged. The person chooses which one they work in.
 - **One copy, not a history.** The next change replaces it. Backups are for what is older.
+- **The copy is for incompatible changes.** An addition that works in both directions, with the version unchanged, makes none and replaces none (clarified by the lead coordinator, 2026-12-31, [T2919](../kit/docs/proposals/databases-going-back.md)).
 
 ## Links
 

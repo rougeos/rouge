@@ -2693,7 +2693,7 @@ impl Comp {
             InputEvent::GestureSwipeBegin { event } => self.swipe_begins(event.device().sysname(), event.fingers()),
             InputEvent::GestureSwipeUpdate { event } => {
                 use smithay::reexports::input::event::gesture::GestureEventCoordinates;
-                let by = [event.dx_unaccelerated(), event.dy_unaccelerated()].map(|v| v / crate::swipe::UNITS);
+                let by = [event.dx_unaccelerated(), event.dy_unaccelerated()].map(|v| v / crate::touchpad::UNITS_PER_MM);
                 self.swipe_moves(event.device().sysname(), by, event.time());
             }
             InputEvent::GestureSwipeEnd { event } => self.swipe_lifts(event.device().sysname(), event.cancelled(), event.time()),
@@ -2712,7 +2712,7 @@ impl Comp {
             }
             InputEvent::DeviceRemoved { device } => {
                 // A key held on it never sends its release: a system key's
-                // repeat ends now (state.rs, `key_repeat_start`), and so does
+                // repeat ends now (keys.rs, `key_repeat_start`), and so does
                 // a choice of an app, with nothing switched (switcher.rs).
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();

@@ -36,7 +36,8 @@ use crate::{
     dialogs::root_of,
     row::Going,
     shortcut_key::ShortcutKey,
-    state::{Comp, REPEAT_DELAY_MS, REPEAT_RATE, WinData},
+    keys::{REPEAT_DELAY_MS, REPEAT_RATE},
+    state::{Comp, WinData},
 };
 
 /// The key above Tab, as the kernel numbers it (KEY_GRAVE).

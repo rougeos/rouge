@@ -13,6 +13,13 @@
 //! The full-screen (alternate) screen is kept apart, so that an editor that
 //! draws for hours takes nothing of the history. Where the oldest output is cut
 //! off, what it had set is set again.
+//!
+//! What a program says of itself (OSC 7501, OSC 9;4) stays at its place too, so
+//! that the window's terminal comes to the state of one that was there all
+//! along.
+//!
+//! The sizes of the terminal are kept in order with the output, as marks, for
+//! a window that reads the output again at the widths it was written for.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -26,6 +33,18 @@ const STRING: usize = 64 << 10;
 const SEQUENCE: usize = 256;
 /// A cut goes on this far to reach the start of a line.
 const LINE: usize = 4 << 10;
+/// Changes of size that are kept for the normal screen, and for the full one.
+/// Each makes a window reflow all it has (1 to 1.4 ms with 10,000 lines), and
+/// they take nothing of the output's room. Dragging a window's corner makes
+/// about four (T2916).
+pub const MARKS: usize = 512;
+/// Status records (OSC 7501) that are said again; the oldest goes.
+const RECORDS: usize = 16;
+/// Status commands at the end of the output that a newer one can replace.
+const RUN: usize = 32;
+
+/// Rows and columns.
+pub type Size = (u16, u16);
 
 /// Where a terminal is in what it reads.
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -332,6 +351,107 @@ fn control(sequence: &[u8], keep: &mut impl FnMut(&[u8])) {
     }
 }
 
+/// A report of a program's status (OSC 7501), written again from its parts as
+/// the terminal library reads them; nothing where it would take nothing.
+fn report(body: &str) -> Option<String> {
+    let is_name = |b: u8| b.is_ascii_alphanumeric() || b"_.+-".contains(&b);
+    let pairs = || body.split(':').filter_map(|p| p.split_once('=')).map(|(k, v)| (k.trim_matches(' '), v.trim_matches(' ')));
+    // One part over its limit, or an id that is none, spoils the whole report.
+    let is_id = |id: &str| {
+        let is_part = |p: &str| (1..=32).contains(&p.len()) && p.bytes().all(is_name);
+        id.len() <= 128 && id.split('/').count() <= 8 && id.split('/').all(is_part)
+    };
+    let is_within = |(key, v): (&str, &str)| {
+        key.len() <= 16
+            && match key {
+                "id" => is_id(v),
+                "app" => v.len() <= 32,
+                "title" => v.len() <= 256,
+                "msg" => v.len() <= 2732,
+                _ => true,
+            }
+    };
+    // The longest body the library reads.
+    if body.len() > 4087 || !pairs().all(is_within) {
+        return None;
+    }
+    let is_value = |v: &str| v.bytes().all(|b| is_name(b) || b",/=".contains(&b));
+    let last = |key: &str| pairs().rfind(|&(k, v)| k == key && is_value(v)).map(|p| p.1);
+    let state = last("state").filter(|s| ["idle", "working", "done", "blocked", "error", "clear"].contains(s))?;
+    for (key, most) in [("title", 192), ("msg", 2048)] {
+        if last(key).is_some_and(|v| !is_text(v, most)) {
+            return None;
+        }
+    }
+    let percent = |v: &str| v.parse::<u8>().ok().filter(|&n| n <= 100 && v.bytes().all(|b| b.is_ascii_digit()));
+    let progress = last("progress").filter(|_| matches!(state, "working" | "blocked")).and_then(percent);
+    let progress = progress.map(|n| n.to_string());
+    let parts = [
+        ("id", last("id")),
+        ("kind", last("kind").filter(|k| state == "blocked" && ["permission", "question", "auth"].contains(k))),
+        ("progress", progress.as_deref()),
+        ("app", last("app").filter(|v| !v.is_empty() && v.bytes().all(is_name))),
+        ("title", last("title").filter(|v| !v.is_empty())),
+        ("msg", last("msg").filter(|v| !v.is_empty())),
+    ];
+    let parts: String = parts.iter().filter_map(|(key, v)| v.map(|v| format!(":{key}={v}"))).collect();
+    Some(format!("\x1b]7501;state={state}{parts}\x1b\\"))
+}
+
+/// Whether this is base64 of text with no control in it, of `most` bytes at
+/// the most: what a title or a message has to be.
+fn is_text(encoded: &str, most: usize) -> bool {
+    let data = encoded.trim_end_matches('=');
+    let padding = encoded.len() - data.len();
+    if data.len() % 4 == 1 || padding > 0 && (padding > 2 || !encoded.len().is_multiple_of(4)) {
+        return false;
+    }
+    let (mut bits, mut count, mut text) = (0u32, 0, Vec::new());
+    for b in data.bytes() {
+        let six = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return false,
+        };
+        (bits, count) = (bits << 6 | u32::from(six), count + 6);
+        if count >= 8 {
+            count -= 8;
+            text.push((bits >> count) as u8);
+        }
+    }
+    let is_plain = std::str::from_utf8(&text).is_ok_and(|t| !t.chars().any(char::is_control));
+    bits & ((1 << count) - 1) == 0 && text.len() <= most && is_plain
+}
+
+/// Progress (OSC 9;4) written again; `rest` is what follows the 9.
+fn progress(rest: &str) -> Option<String> {
+    let mut parts = rest.split(';');
+    parts.next().filter(|&p| p == "4")?;
+    let state = parts.next().filter(|s| matches!(*s, "0" | "1" | "2" | "3" | "4"))?;
+    let value = parts.next().unwrap_or("");
+    if parts.next().is_some() || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let value = value.parse::<u64>().ok().filter(|_| matches!(state, "1" | "2" | "4"));
+    let value = value.map_or(String::new(), |v| format!(";{}", v.min(100)));
+    Some(format!("\x1b]9;4;{state}{value}\x1b\\"))
+}
+
+/// What a status command that was written again speaks of (a record's id, or
+/// `;` for the progress), and whether it takes that away.
+fn said(token: &[u8]) -> Option<(&[u8], bool)> {
+    if token.starts_with(b"\x1b]9;4;") {
+        return Some((b";", false));
+    }
+    let body = token.strip_prefix(b"\x1b]7501;state=")?.strip_suffix(b"\x1b\\")?;
+    let mut parts = body.split(|&b| b == b':');
+    let is_clear = parts.next() == Some(b"clear");
+    Some((parts.find_map(|p| p.strip_prefix(b"id=")).unwrap_or_default(), is_clear))
+}
+
 /// An OSC written again, if it is a known one. Its questions have `?` where a
 /// colour stands.
 fn command(string: &str) -> Option<String> {
@@ -341,6 +461,13 @@ fn command(string: &str) -> Option<String> {
     };
     if !number.bytes().all(|b| b.is_ascii_digit()) {
         return None;
+    }
+    // Only as the library reads them: no leading zero.
+    if string.starts_with("9;") {
+        return progress(rest?);
+    }
+    if let Some(body) = string.strip_prefix("7501;") {
+        return report(body);
     }
     let number: u32 = number.parse().ok()?;
     let is_colour = |c: &str| !c.is_empty() && c.bytes().all(|b| b.is_ascii_alphanumeric() || b" #:/.,_-".contains(&b));
@@ -407,6 +534,73 @@ fn is_screen(mode: u32) -> bool {
     matches!(mode, 47 | 1047 | 1049)
 }
 
+/// The status that a stretch of output came to, to be said again.
+#[derive(Default)]
+struct Status {
+    /// The records and what cleared one, oldest first: each with its id,
+    /// whether it clears, and whether it was said on the full screen.
+    records: Vec<(Vec<u8>, bool, bool, Vec<u8>)>,
+    /// All records from before are gone.
+    is_cleared: bool,
+    /// The last progress, and whether it was said on the full screen.
+    progress: Option<(Vec<u8>, bool)>,
+    /// The output is on the full screen.
+    is_full: bool,
+    /// Bracketed paste was on and then switched off, and no prompt or end came
+    /// after: a command runs.
+    is_paste_off: bool,
+    /// The mark that began a command (133;C), if no other mark came after.
+    begun: Option<Vec<u8>>,
+}
+
+impl Status {
+    fn take(&mut self, token: &[u8]) {
+        if let Some((id, is_clear)) = said(token) {
+            if id == b";" {
+                self.progress = Some((token.to_vec(), self.is_full));
+            } else if is_clear && id.is_empty() {
+                (self.records, self.is_cleared) = (Vec::new(), true);
+            } else {
+                let is_under = |old: &[u8]| old.strip_prefix(id).is_some_and(|rest| rest.starts_with(b"/"));
+                self.records.retain(|r| !(r.0 == id && (is_clear || !r.1) || is_clear && !r.1 && is_under(&r.0)));
+                self.records.push((id.to_vec(), is_clear, self.is_full, token.to_vec()));
+                if self.records.len() > RECORDS {
+                    self.records.remove(0);
+                }
+            }
+        }
+    }
+
+    /// A prompt, or a command's start or end: what was said before is over.
+    fn over(&mut self) {
+        (self.records, self.is_cleared) = (Vec::new(), true);
+        self.progress = Some((b"\x1b]9;4;0\x1b\\".to_vec(), self.is_full));
+    }
+
+    /// The full screen is entered or left. Leaving it takes away what was said
+    /// on it.
+    fn screen(&mut self, is_full: bool) {
+        self.is_full = is_full;
+        if !is_full {
+            self.records.retain(|r| !r.2);
+            self.progress.take_if(|p| p.1);
+        }
+    }
+
+    /// What says again that a command runs, where its start is gone. Only for
+    /// the head of a replay, before what was said since.
+    fn running(&self) -> impl Iterator<Item = &[u8]> {
+        let paste: &[&[u8]] = if self.is_paste_off { &[b"\x1b[?2004h", b"\x1b[?2004l"] } else { &[] };
+        paste.iter().copied().chain(self.begun.as_deref())
+    }
+
+    fn again(&self) -> impl Iterator<Item = &[u8]> {
+        let cleared: Option<&[u8]> = self.is_cleared.then_some(b"\x1b]7501;state=clear\x1b\\");
+        let records = self.records.iter().map(|r| &r.3[..]);
+        cleared.into_iter().chain(records).chain(self.progress.iter().map(|p| &p.0[..]))
+    }
+}
+
 /// What output that was cut off had set.
 #[derive(Default)]
 struct Set {
@@ -415,6 +609,7 @@ struct Set {
     colours: Vec<u8>,
     lines: Vec<u8>,
     keypad: Vec<u8>,
+    status: Status,
 }
 
 impl Set {
@@ -425,15 +620,35 @@ impl Set {
             // reverse wrapping, the keypad, the region, styles and lines are as
             // at the start.
             b"\x1b[!p" => {
-                let modes = std::mem::take(&mut self.modes);
-                *self = Set { modes, ..Set::default() };
+                let (modes, status) = (std::mem::take(&mut self.modes), std::mem::take(&mut self.status));
+                *self = Set { modes, status, ..Set::default() };
                 self.modes.retain(|mode, _| !matches!(mode, 1 | 6 | 7 | 25 | 45 | 66));
             }
             b"\x1b=" | b"\x1b>" => self.keypad = token.to_vec(),
             [0x1b, b'(', _] => self.lines = token.to_vec(),
             _ => {}
         }
+        self.status.take(token);
+        if let Some([mark, ..]) = token.strip_prefix(b"\x1b]133;") {
+            if matches!(mark, b'A' | b'N' | b'C' | b'D') {
+                self.status.over();
+            }
+            if matches!(mark, b'A' | b'N' | b'D') {
+                self.status.is_paste_off = false;
+            }
+            self.status.begun = (*mark == b'C').then(|| token.to_vec());
+        }
         if let Some((mode, on)) = private_mode(token) {
+            if is_screen(mode) {
+                self.status.screen(on);
+            }
+            // Bracketed paste switched off: a command begins.
+            if mode == 2004 && !on && self.modes.get(&mode) != Some(&false) {
+                self.status.over();
+            }
+            if mode == 2004 {
+                self.status.is_paste_off = !on && (self.status.is_paste_off || self.modes.get(&mode) == Some(&true));
+            }
             // A screen is not entered or left again where output was cut, and
             // 1048 saves or restores the cursor once: it is nothing that holds.
             if !is_screen(mode) && mode != 1048 {
@@ -476,6 +691,9 @@ impl Set {
         for part in [&self.colours, &self.lines, &self.keypad] {
             out.extend_from_slice(part);
         }
+        for status in self.status.running().chain(self.status.again()) {
+            out.extend_from_slice(status);
+        }
     }
 }
 
@@ -485,14 +703,69 @@ struct Kept {
     most: usize,
     cut: Set,
     is_cut: bool,
+    /// Bytes cut off so far: what a mark's place is counted from.
+    gone: u64,
+    /// The size at the first byte that is kept.
+    first: Size,
+    /// The changes of size after it, each with the place of the first byte
+    /// that was written at it. No two have the same place.
+    marks: VecDeque<(u64, Size)>,
+    /// The status commands that the output ends with: what each speaks of,
+    /// whether it clears, and its length.
+    run: Vec<(Vec<u8>, bool, usize)>,
+    /// This is the full screen's output.
+    is_full_screen: bool,
 }
 
 impl Kept {
-    fn new(most: usize) -> Kept {
-        Kept { bytes: VecDeque::new(), most, cut: Set::default(), is_cut: false }
+    fn new(most: usize, first: Size) -> Kept {
+        let bytes = VecDeque::new();
+        Kept { bytes, most, cut: Set::default(), is_cut: false, gone: 0, first, marks: VecDeque::new(), run: Vec::new(), is_full_screen: false }
+    }
+
+    /// The size at the last byte, and at what comes next.
+    fn size(&self) -> Size {
+        self.marks.back().map_or(self.first, |mark| mark.1)
+    }
+
+    /// From here on the output is for this size.
+    fn resize(&mut self, size: Size) {
+        self.run.clear();
+        let at = self.gone + self.bytes.len() as u64;
+        // Nothing was written at the size before: it never was.
+        if self.marks.back().is_some_and(|mark| mark.0 == at) {
+            self.marks.pop_back();
+        }
+        if self.bytes.is_empty() {
+            self.first = size;
+        } else if self.size() != size {
+            self.marks.push_back((at, size));
+            // The oldest goes, and what was written before it is read at its
+            // size: a shell draws its line anew at each size, so a size that
+            // is missing among the newest breaks the lines on the screen.
+            if self.marks.len() > MARKS
+                && let Some((_, size)) = self.marks.pop_front()
+            {
+                self.first = size;
+            }
+        }
     }
 
     fn push(&mut self, token: &[u8]) {
+        // A status that only status commands followed is replaced by a newer
+        // one: progress told without end takes no history.
+        if let Some((id, is_clear)) = said(token) {
+            if let Some(i) = self.run.iter().position(|old| old.0 == id && (is_clear || !old.1)) {
+                let from = self.bytes.len() - self.run[i..].iter().map(|old| old.2).sum::<usize>();
+                self.bytes.drain(from..from + self.run.remove(i).2);
+            }
+            if self.run.len() == RUN {
+                self.run.remove(0);
+            }
+            self.run.push((id.to_vec(), is_clear, token.len()));
+        } else {
+            self.run.clear();
+        }
         self.bytes.extend(token);
         // An eighth over, then cut back, so that a cut is not made at every
         // line.
@@ -508,11 +781,14 @@ impl Kept {
         let near = &bytes[excess..bytes.len().min(excess + LINE)];
         let goal = excess + near.iter().position(|&b| b == b'\n').map_or(0, |i| i + 1);
         let mut at = 0;
-        while at < goal {
+        // A full screen that was left is cut whole, so that what was said on it
+        // is not said again on the normal one.
+        // (On the full screen another entry is no such thing: no leave follows.)
+        while at < goal || !self.is_full_screen && self.cut.status.is_full && at < bytes.len() {
             let mut length = length(&bytes[at..]);
             // Text may be cut between any two letters, and text with no
             // control in it is one long run.
-            if bytes[at] >= 0x20 && at + length > goal {
+            if bytes[at] >= 0x20 && at < goal && at + length > goal {
                 let mut end = goal;
                 while end < at + length && bytes[end] & 0xc0 == 0x80 {
                     end += 1;
@@ -522,12 +798,30 @@ impl Kept {
             self.cut.take(&bytes[at..at + length]);
             at += length;
         }
+        self.run.clear();
         self.bytes.drain(..at);
         self.is_cut = true;
+        self.gone += at as u64;
+        while let Some(&(place, size)) = self.marks.front()
+            && place <= self.gone
+        {
+            self.first = size;
+            self.marks.pop_front();
+        }
     }
 
-    fn replay(&self, out: &mut Vec<u8>) {
+    fn replay(&self, out: &mut Vec<u8>, sizes: &mut Vec<(usize, Size)>) {
+        let mut size = |at: usize, size: Size| {
+            if sizes.last().is_none_or(|last| last.1 != size) {
+                sizes.push((at, size));
+            }
+        };
+        size(out.len(), self.first);
         self.cut.again(out);
+        let start = out.len();
+        for &(place, mark) in &self.marks {
+            size(start + (place - self.gone) as usize, mark);
+        }
         let (a, b) = self.bytes.as_slices();
         out.extend_from_slice(a);
         out.extend_from_slice(b);
@@ -548,11 +842,24 @@ pub struct Screen {
     history: Kept,
     full: usize,
     other: Option<Full>,
+    /// The size in force.
+    size: Size,
 }
 
 impl Screen {
-    pub fn new(history: usize, full: usize) -> Screen {
-        Screen { reader: Reader::default(), history: Kept::new(history), full, other: None }
+    pub fn new(history: usize, full: usize, size: Size) -> Screen {
+        Screen { reader: Reader::default(), history: Kept::new(history, size), full, other: None, size }
+    }
+
+    /// From here on the output is for this size. While the full screen is
+    /// shown that is marked there: the normal screen is resized with it, and a
+    /// window that reads both does the same.
+    pub fn resize(&mut self, size: Size) {
+        self.size = size;
+        match &mut self.other {
+            Some(other) => other.kept.resize(size),
+            None => self.history.resize(size),
+        }
     }
 
     pub fn push(&mut self, output: &[u8]) {
@@ -564,7 +871,7 @@ impl Screen {
     fn keep(&mut self, token: &[u8]) {
         match private_mode(token) {
             Some((mode, true)) if is_screen(mode) && self.other.is_none() => {
-                let kept = Kept::new(self.full);
+                let kept = Kept { is_full_screen: true, ..Kept::new(self.full, self.size) };
                 self.other = Some(Full { entered: token.to_vec(), kept, set: Set::default() });
                 return;
             }
@@ -577,14 +884,20 @@ impl Screen {
                         self.history.push(mode.as_bytes());
                     }
                     self.history.push(&other.entered);
+                    // What was said on it, before it takes that away.
+                    for status in other.set.status.again() {
+                        self.history.push(status);
+                    }
+                    // What the sizes came to while it was shown.
+                    self.history.resize(self.size);
                 }
                 self.history.push(token);
                 return;
             }
             _ => {}
         }
-        if token == b"\x1bc" {
-            self.other = None;
+        if token == b"\x1bc" && self.other.take().is_some() {
+            self.history.resize(self.size);
         }
         match &mut self.other {
             Some(other) => {
@@ -599,17 +912,23 @@ impl Screen {
     /// limits together. Of what is not all there, only the start of a letter is
     /// given: the rest of a sequence reads as text.
     pub fn replay(&self) -> Vec<u8> {
-        let mut out = Vec::new();
-        self.history.replay(&mut out);
+        self.sized_replay().0
+    }
+
+    /// The replay, and the sizes it was written at: each with where in it the
+    /// size begins, the first at 0, the last the size in force.
+    pub fn sized_replay(&self) -> (Vec<u8>, Vec<(usize, Size)>) {
+        let (mut out, mut sizes) = (Vec::new(), Vec::new());
+        self.history.replay(&mut out, &mut sizes);
         if let Some(other) = &self.other {
             out.extend_from_slice(&other.entered);
-            other.kept.replay(&mut out);
+            other.kept.replay(&mut out, &mut sizes);
         }
         // C2 may still be the start of a C1 control.
         if self.reader.state == State::Ground && self.reader.letter.first() != Some(&0xc2) {
             out.extend_from_slice(&self.reader.letter);
         }
-        out
+        (out, sizes)
     }
 
     /// The full screen's oldest drawing is gone: its program is to draw anew.

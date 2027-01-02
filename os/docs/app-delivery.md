@@ -14,11 +14,11 @@ In short:
 Apps that come with the system, sandboxed (D191, task T515). In the TEST/dev image only, as long as the framework is.
 
 - **Where:** `/usr/share/rouge/flatpak/core`, which `/etc/flatpak/installations.d/rouge.conf` names "rouge" (`flatpak list` shows it in its column "installation"). Read-only with the rest of `/usr`, verified with it, and replaced by an update of the OS. A person cannot remove an app from it.
-- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, Software (`com.rougeos.Store`, [below](#software)), Cosmos (`com.rougeos.Cosmos`, [below](#cosmos)) with the web engine's extension, and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
+- **What:** freedesktop-sdk's Platform, its translations and graphics drivers, built from our own pin, our framework's extension, Software (`com.rougeos.Store`, [below](#software)), Notes (`com.rougeos.Notes`, [below](#notes)), Terminal (`com.rougeos.Terminal`, [below](#terminal)), Preview (`com.rougeos.Preview`, [below](#preview)), Cosmos (`com.rougeos.Cosmos`, [below](#cosmos)) with the web engine's extension, and `com.rougeos.TestSample`. Its one source is switched off: nothing in it asks the network.
 - **How:** `os/elements/delivery/core.bst` installs them with the image's Flatpak, offline, from a repository it makes (`os/files/delivery/core/make-installation`). It is a script element, so that the installation can be made at its own path in the sandbox: our Flatpak puts an app under one of our ids there and nowhere else, and refuses everything without the list of those ids (`rouge/flatpak-config.bst`). The repository's second copy of the file contents is left out; apps start from the deployed files.
 - **Once on disk and once in the download:** the image step makes each of its files that is identical to one elsewhere in `/usr` a hard link to it (`os/files/oci/link-identical.py --only`), and gives its folders the time 0, as Flatpak does, so that the caches in the Platform hold.
 - **Rights:** an app is in it only when each line of its metadata is in its list under `os/files/delivery/core/rights`, under the same group. A new line, or a new app, stops the build; the element tries that itself with one line added. A new right is a change to that list, to be read as one. Our own sections are listed word by word too, also where one gives no right (`[X-Rouge] follows-shortcut-key`): an unknown word there stops the build.
-- **Tests:** G34 (the installation is there and the app starts from it), G7 (Software opens from the launcher and shows a catalogue), U1 (still there after an update). DL1 to DL5 install from their own source with a stand-in Platform, and hide this installation from Flatpak meanwhile.
+- **Tests:** G34 (the installation is there and the app starts from it), G7 (Software opens from the launcher and shows a catalogue; Notes opens from it, and words typed into a note are there when it is opened again; Terminal shows that there is no environment, then opens a shell in one that is made for the test, and another app does not get its socket; Preview draws a picture and a PDF and cannot change them), U1 (still there after an update). DL1 to DL5 install from their own source with a stand-in Platform, and hide this installation from Flatpak meanwhile.
 
 ## What a build makes
 
@@ -93,9 +93,9 @@ Of Flathub only the key is kept: [below](#the-key-of-a-source-that-the-image-doe
 A new computer knows three sources: ours, Flatport, Flathub, preferred in that order where several have the same app (D459). The order is written once, in `/usr/share/rouge/flatpak/order` ([os/files/flatpak/order](../files/flatpak/order)): one name a line, the first is the one to prefer. `rouge-apps` gives them so in `List`, and no program keeps an order of its own.
 
 - A line may say `confirmed`: every app of that source counts as confirmed (D443). It holds for the source and is never read from an app.
-- A line may say `apps-only`: such a source gives its own apps and what belongs to them. It gives no app the runtime that it runs on, and nothing that another source's apps would use. Flatport is one; the runtimes of its apps come from Flathub. `rouge-apps` holds to it at every install and update ([apps-service.md](apps-service.md#a-source-that-gives-apps-only)). The sign-in switches the source off for runtimes in Flatpak itself (`xa.nodeps`), so the `flatpak` command does not look for an app's runtime there either.
+- The order is also where a runtime is taken from that is not here, for an app of any source: from the first that has it ([apps-service.md](apps-service.md#where-the-runtime-comes-from), T3093). One of someone else's that the image keeps and that stands before `flathub`, as Flatport does, gets `xa.prio=2` in the account, above the usual 1, so that the `flatpak` command takes the same one; our own source gets 3. An account in which an older image had Flatport asked for no runtime (`xa.nodeps`) is put right at the next sign-in.
 - A source without a line comes after the others. Ours is in the list already, though it has no address yet.
-- **With a fault in the file no source of someone else's is used**: when it is not there or cannot be read, has another first line, a word that is neither of the two, or a name twice. What it says of the others is then not known. `rouge-apps` names none of them, and the sign-in adds and changes none. The build refuses such a file.
+- **With a fault in the file no source of someone else's is used**: when it is not there or cannot be read, has another first line, any other word, or a name twice. What it says of the others is then not known. `rouge-apps` names none of them, and the sign-in adds and changes none. The build refuses such a file.
 - An installed app stays with its source, at every update. The order is for an install.
 - None of them can offer an app under our own ids ([apps.md](apps.md)).
 
@@ -108,6 +108,12 @@ At each sign-in `rouge-flatpak-remotes` compares the account's entry and key fil
 1. the list and the catalogue that came under the old entry are put away, and are asked for anew;
 2. the account's key file is replaced by the image's, whole, never added to;
 3. the entry is written anew, whole; a source that the person switched off stays off.
+
+**A collection name.** When the source's `.flatpakrepo` has a `CollectionID=` line, the account's entry has that name too (`collection-id`), and an account from before gets it at the sign-in like any other field; `rouge-apps` compares it before each use. Flatpak then takes only builds that were published under the name: each app, runtime and part of one says in its signed commit which collection it was made for, and one made for none or for another is refused (`BadSignature` from the apps' service). Both signatures, the builds' and the list's, are required as before. Flatport is `org.flatport.Stable` (T3073).
+
+- An installed app keeps its source and updates as soon as the source offers a newer build, which is published under the name.
+- A build that was installed before the account had the name cannot get more of itself (a language, say) until it has been updated.
+- The image before leaves the name in the account's entry, as it does not look at it. So after a way back, builds are still held to it.
 
 A sign-in that is cut in between is made good by the next one. If the keys cannot be written, the entry stays as it was, and `rouge-apps` makes no use of the source.
 
@@ -137,10 +143,10 @@ Flathub is the person's to set: its entry is written once, when the account gets
 
 ## What our apps see of the person's folder
 
-Every sandboxed app gets `~/user`, by an override for all apps in the image (`os/elements/rouge/flatpak-config.bst`; D26). An app of ours that needs none does not: its id is a line of `os/files/flatpak/no-folders.list`, and the image then carries an override of its own for it, which takes the folder away (T701). It keeps [its own six folders](apps.md#the-folders-of-an-installed-app) in `~/apps/<id>/` (T756), and reads the documents it is given.
+Every sandboxed app gets `~/files`, by an override for all apps in the image (`os/elements/rouge/flatpak-config.bst`; D26). An app of ours that needs none does not: its id is a line of `os/files/flatpak/no-folders.list`, and the image then carries an override of its own for it, which takes the folder away (T701). It keeps [its own six folders](apps.md#the-folders-of-an-installed-app) in `~/apps/<id>/` (T756), and reads the documents it is given.
 
 - Flatpak applies the system's override for one app after the one for all, and the person's own after both. So the person can still give the app a folder.
-- A file opened through the app's menu entry comes through the document portal: the app reads that file and sees nothing beside it. It may also **write** to it: Flatpak always asks for both when an entry forwards a file.
+- A file opened through the app's menu entry comes through the document portal: the app reads that file and sees nothing beside it. It may also **write** to it: Flatpak asks for both when an entry forwards a file, except for an app whose package carries the tag `opens-read-only`, which gets reading alone (D239; our patch 0025, T3003).
 - The list holds the TEST app. `com.rougeos.Preview` joins it with its first package.
 
 ## Publishing a version
@@ -208,7 +214,7 @@ DL1 to DL5, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/
 | DL1 | sign-in adds the source, checked and with no key; its list says which steps the framework serves and that each app needs one of them; the TEST app, the framework and the platform install from it; the app's window opens in the session; from inside it, the framework's picture helper is found, reads a JPEG and a PNG, and refuses when it is started without a sandbox of its own; started to show the framework's terminal control, what the keyboard types reaches a real program in its sandbox and the program's answer fills the screen red (T2811; `os/files/delivery/terminal-check.tsx`); started to show the framework's terminal control, what the keyboard types reaches a real program in its sandbox and the program's answer fills the screen red (T2811; `os/files/delivery/terminal-check.tsx`); its command started again while it is open ends well, and its one window stays; the image's Flatpak fetches the source's catalogue and finds the app's name, description, release and both icons |
 | DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; the same build published again is the same commit; `app-publish` refuses a metainfo with another app's id, a second publication at the same time, a single signature, and a list with a key or another address in it |
 | DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
-| DL4 | the TEST app does not see `~/user` and keeps its own six folders; an ordinary app has the same six and still reads and writes `~/user`; a file opened through the TEST app's entry is readable, its neighbour is not there |
+| DL4 | the TEST app does not see `~/files` and keeps its own six folders; an ordinary app has the same six and still reads and writes `~/files`; a file opened through the TEST app's entry is readable, its neighbour is not there |
 | DL5 | Files under a trial's id installs beside the image's Files; both show the person's folder; as a window of each is opened, closed and, after both were ended, opened again, only that app's own saved windows change, in its own folder |
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs. The program that asks the portal for the picture helper, `flatpak-spawn`, is the stock platform's own, as the image does not have it.
@@ -251,6 +257,26 @@ Software (`com.rougeos.Store`, `apps/app-store`) is the first real app packaged 
 Its rights are a window, the graphics card and the apps service's socket, read only, which the image grants to its id alone (`rouge/flatpak-config.bst`). Its helper is the catalog reader, built natively for each processor.
 
 It only reads (`List`, `Watch`, `Text`, `Art`). **Nothing on a computer asks a source for its catalogue yet**, so a person's Software shows none until something calls `Refresh`; G7 stands in a source of its own and calls it (`os/tests/software-guest.py`).
+
+## Notes
+
+Notes (`com.rougeos.Notes`, `apps/notes`, T2853): `delivery/notes.bst`, built as Software is, in the TEST/dev image's own installation only. It is not in `delivery/repo.bst`: publishing it is not asked for. `delivery/core.bst` exports and installs it.
+
+Its rights are a window and the graphics card, with the framework's extension: no network, no sound, no service's socket. It is in `no-folders.list`, so its sandbox has no folder of the person's and none of the two style files that the override for all apps gives. Its library is `notes.sqlite` in its own data folder, `~/apps/com.rougeos.Notes/data`; without that folder it opens a window with an error, which is why G7 types into a note and reads it back after a new start.
+
+## Terminal
+
+Terminal (`com.rougeos.Terminal`, `apps/terminal`, T2866): `delivery/terminal.bst`, built as Notes is, in the TEST/dev image's own installation only, and not in `delivery/repo.bst`.
+
+Its rights are a window, the graphics card and the sessions' socket of the dev environments, read only, with the framework's extension. The base's side of that socket is [os/services/environments](../services/environments/README.md), "The Terminal in its sandbox": the image names the app (`os/files/flatpak/terminal`), grants it the socket (`terminal-grant`) and gives it in an override of its own, which takes the person's folders away (`rouge/flatpak-config.bst`). So it is not in `no-folders.list`. It runs no shell on the computer. G7 opens it with no environment, then with one made by `rouge-env create` from an image built from the machine's own programs, and reads a shell's answer from the screen (`os/tests/integrity_play.py`, `g7_terminal`).
+
+## Preview
+
+Preview (`com.rougeos.Preview`, `apps/preview`, T2995): `delivery/preview.bst`, built as Notes is, in the TEST/dev image's own installation only, and not in `delivery/repo.bst`. It is the system's viewer of pictures and PDFs (D168, D510).
+
+Its rights are a window and the graphics card, with the framework's extension: no network, no sound, no service's socket, and it is in `no-folders.list`. It sees the documents the person opens with it. Its package says that it only shows files (`tags=opens-read-only`), so Files and the Open dialog give it each one for reading only ([D239](../../decisions/D239-a-file-given-to-an-app.md)).
+
+The image's list of defaults names it for JPEG, PNG and PDF ([desktop-entries.md](desktop-entries.md)); the person's own choice comes first. G7 opens a picture and a PDF as Files does (`os/tests/preview-guest.py`).
 
 ## Cosmos
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-28
-updated: 2026-12-30T19:23Z
+updated: 2027-01-01T19:58Z
 ---
 
 ## Goal
@@ -106,3 +106,13 @@ Covers three layers: audited upstream kernel power fixes and hardware WKDM memor
 - 2026-12-30T19:23Z Ran live bare-metal power-bench.py (standard 60 s profile: static-idle, idle-audit, wkdm-zram) on 1.20261230.10080 (rev10, local untracked artifact in build/t2274/power-bench-rev10.json):
   - Confirmed 0.0 GPU IRQ/s at idle and verified WKDM zram throughput wins over zstd on structured and incompressible workloads.
   - Shared idle daemon wakeup audit findings with os-coordinator over agentcom for future battery-life cuts.
+- 2027-01-01T12:02Z Verified s2idle + deep (S2R) wake and ran power-bench.py on M1 Air Image 39 (1.20270101.10873, 523e09fb31, local artifact build/t2274/power-bench-image39.json):
+  - Sleep/wake via apple-pmu-rtc (/sys/class/rtc/rtc1/wakealarm): s2idle PASS (success=1, fail=0, ~1.05s) and deep S2R PASS (success=2, fail=0, ~0.93s); 0 failed units, Wi-Fi/audio/backlight/qa session all recovered cleanly with 0 IOMMU/DART/kernel errors.
+  - Power (qa active desktop, 33.3% backlight 140/420, AC): 3.503 W median (3.483 W min), 0.0 GPU IRQ/s, 16 DARTs suspended; WKDM vs zstd confirmed (696k vs 44k pages/s on heap_structs).
+  - Idle wakeup audit caught active load creep (2403 total wakes/min, 31 flagged): kit-system session (255.5/m) + 3x kit-system power polling UPower (upowerd 263.5/m, dbus-daemon 188-264/m), pasta (227.5+211.6/m), rouge-permissions (179.6/m), iio-sensor-proxy (107.8/m, PropertiesChanged ~0.8 Hz in static dark room), rouge-accounts (91.8/m), rouge-person-net (87.8/m x2), rouge-memory (59.9/m). Shared exact PIDs and D-Bus monitor receipts with kit-coordinator and os-coordinator.
+- 2027-01-01T19:58Z Image 42 (1.20270101.11325, 2a33c949aa) live M1 Air idle-wakeup, power-bench, T3056, and T2901 power measurements:
+  - Settled 60s wakes-all.py (non-admin qa, 10.5+ min idle, build/t2279/air-42-on.txt & air-42-off.txt): load dropped 0.07 -> 0.01 (BL=204); kit-system:session 251/m -> 0/m, rouge-permissions 180/m -> 0/m, rouge-accounts greet 60/m -> 0/m (84 -> 24/m), kit-system:power 78/m -> 4/m, dbus-daemon 267/m -> 97/m (ON) / 44/m (OFF), upowerd 116/m -> 34/m, systemd-logind 85/m -> 16/m (ON) / 0/m (OFF), rouge-idle-guard 31/m -> 0/m.
+  - True DPMS-Off dark locked screen: 0.774 W mean (min 0.752 W, max 0.967 W).
+  - T3056 locked-screen reduced motion at BL=200-204: static desktop 4.334 W vs locked isMotionReduced=true 4.362 W (0 frames, +0.03 W) vs locked default moving 6.974 W (+2.64 W).
+  - T2901 exact 1440x900 shrink vs 1280x800 exact at identical BL=219 (SMC Total System Power on AC): rest 4.463 W -> 4.482 W (+0.019 W, 0 frames), 60Hz window drag 5.220 W -> 5.287 W (+0.067 W, 59.4 fps, 0 late frames).
+  - Saved build/t2274/power-bench-image42.json and appended build/t2274/history.jsonl (GPU IRQ/s = 0.0).

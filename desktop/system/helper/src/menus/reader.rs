@@ -20,8 +20,13 @@ use zbus::{Connection, MatchRule, MessageStream};
 use super::{ANSWER, PAUSES, menu};
 
 const MENU: &str = "com.canonical.dbusmenu";
-/// The signals that wait to be heard.
-const WAITING: usize = 16;
+/// The signals that wait to be heard: one says as much as many, and it can be long and bring files.
+const WAITING: usize = 1;
+/// A bar's titles that change without end: after so many changes, each within `STEADY` of the one before, the
+/// rest between two readings doubles with each, up to `BETWEEN` times two to the `SLOWEST`.
+const FREE: u32 = 8;
+const STEADY: Duration = Duration::from_secs(10);
+const SLOWEST: u32 = 4;
 /// The menus that the shell can have open or have closed again before the app has answered.
 const OPEN: usize = 64;
 /// Changes that come together are read once.
@@ -125,6 +130,8 @@ impl Menu {
             top: Told { due: Some(Instant::now()), ..Told::new() },
             pauses: PAUSES.iter(),
             rest: BETWEEN,
+            changes: 0,
+            changed_at: Instant::now(),
             seen: Vec::new(),
             hash: RandomState::new(),
         };
@@ -241,7 +248,8 @@ impl App {
     async fn call<B: zbus::export::serde::Serialize + zbus::zvariant::DynamicType>(&self, method: &str, body: &B, until: Instant) -> Result<Message, Nothing> {
         let call = self.conn.call_method(Some(self.address.name.as_str()), self.address.path.as_str(), Some(MENU), method, body);
         match timeout_at(until.min(Instant::now() + ANSWER), call).await {
-            Ok(answer) => answer.map_err(|_| Nothing::None),
+            // (One that is longer than is looked at is as one that cannot be read.)
+            Ok(answer) => answer.ok().filter(|answer| answer.body().len() <= menu::REPLY).ok_or(Nothing::None),
             Err(_) => Err(Nothing::Silent),
         }
     }
@@ -303,8 +311,8 @@ impl App {
 
 /// What was told last of a menu.
 struct Told {
-    /// The line, by its hash and its length: an app can make it a MB long, and many can be open.
-    line: Option<(u64, usize)>,
+    /// The line, by its hash: an app can make it a MB long, and many can be open.
+    line: Option<u64>,
     /// The menus that are in it, each with how many menus deep it is.
     menus: Vec<(i32, usize)>,
     /// When it was read, and when it is read again.
@@ -354,6 +362,9 @@ struct Reader {
     /// that too: an app may answer each opening with one.
     pauses: std::slice::Iter<'static, Duration>,
     rest: Duration,
+    /// How often in a row a bar's titles have been others, and when they were last.
+    changes: u32,
+    changed_at: Instant,
     seen: Vec<Seen>,
     /// (Another for each menu: no app can find two lines with the same hash.)
     hash: RandomState,
@@ -416,7 +427,8 @@ impl Reader {
         for seen in self.seen.iter().rev().filter(|seen| seen.is_open) {
             self.app.event(seen.open.id, "closed").await;
         }
-        if self.is_open.load(Relaxed) {
+        // (A bar that was read is closed too: the app then says no more of what changes in it.)
+        if self.is_open.load(Relaxed) || self.begins == Begins::Closed && self.top.line.is_some() {
             self.app.event(0, "closed").await;
         }
     }
@@ -426,8 +438,12 @@ impl Reader {
     async fn read(&mut self) -> Option<()> {
         let mut until = Instant::now() + ANSWER;
         if self.top.is_due() {
-            let items = self.read_top(until).await?;
+            let mut items = self.read_top(until).await?;
+            if self.begins == Begins::Closed {
+                items = items.map(menu::bar);
+            }
             self.top.set_read();
+            let items_are_ready = items.is_ok();
             if items.is_ok() {
                 self.pauses = PAUSES.iter();
                 self.rest = BETWEEN;
@@ -441,7 +457,15 @@ impl Reader {
             }
             self.top.menus = menu::inside(items.as_deref().unwrap_or_default(), 0);
             let told = line(&self.of, json!({}), items);
-            self.top.line = self.tell_new(self.top.line, &told);
+            let last = self.top.line;
+            self.top.line = self.tell_new(last, &told);
+            if self.begins == Begins::Closed && last.is_some() && self.top.line != last {
+                self.changes = if self.changed_at.elapsed() < STEADY { self.changes.saturating_add(1) } else { 0 };
+                self.changed_at = Instant::now();
+            }
+            if self.begins == Begins::Closed && items_are_ready && self.changed_at.elapsed() < STEADY {
+                self.rest = BETWEEN * (1 << self.changes.saturating_sub(FREE).min(SLOWEST));
+            }
         }
         // (`AboutToShow` is not asked again for the same menu: an app may answer it with a change.)
         for i in 0..self.seen.len() {
@@ -567,9 +591,8 @@ impl Reader {
     }
 
     /// Tells this line if it is another than the last one, and returns which one was told last.
-    fn tell_new(&self, last: Option<(u64, usize)>, told: &Json) -> Option<(u64, usize)> {
-        let line = told.to_string();
-        let new = Some((self.hash.hash_one(&line), line.len()));
+    fn tell_new(&self, last: Option<u64>, told: &Json) -> Option<u64> {
+        let new = Some(self.hash.hash_one(told));
         if new == last || is_over(&self.wants) {
             return last;
         }
@@ -660,7 +683,11 @@ fn after(pauses: &mut std::slice::Iter<'_, Duration>) -> Duration {
 /// Until the app says too much.
 async fn hear(mut signals: MessageStream, changed: &Notify) {
     let (mut since, mut count) = (Instant::now(), 0);
-    while let Some(Ok(_)) = signals.next().await {
+    while let Some(Ok(signal)) = signals.next().await {
+        // (One that is longer than an answer may be says too much by itself.)
+        if signal.body().len() > menu::REPLY {
+            return;
+        }
         if since.elapsed() > Duration::from_secs(1) {
             (since, count) = (Instant::now(), 0);
         }

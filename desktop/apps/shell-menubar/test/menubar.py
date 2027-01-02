@@ -20,8 +20,8 @@ window, test/app/shell.tsx in the components' tests):
   94%"), up at full writes nothing and keeps the pill; mute says "Volume, muted", and down while
   muted unmutes; a held key (a press and its repeats) ends at its last step, the pill never going
   back on its way, with every write quick and with writes slower than the repeat (steps waiting
-  behind a write replaced by the last); a change from elsewhere shows, and the pill goes after
-  1.5 s; with no sound service a key shows nothing and writes nothing, and the service's return
+  behind a write replaced by the last), and the pill goes after 1.5 s; a change of the volume or
+  the mute that no key made shows nothing (T3149); with no sound service a key shows nothing and writes nothing, and the service's return
   shows nothing;
 - the brightness keys (T1262), over a stand-in of the power service (com.rougeos.Power) that keeps
   every call: each of the four keys asks for one step of a sixteenth, and the pill says the level
@@ -102,7 +102,7 @@ sys.path.insert(0, COMPONENTS_TEST)
 from kitapp import CLI, NODE, App, InspectError, centre, find, ids, pointer, results_folder  # noqa: E402
 from checks import check, failures  # noqa: E402
 from driving import typed  # noqa: E402
-from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
+from sway import colour_at, log_tail, near_on_screen as near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 from upower import FAKE_POWER, UPower  # noqa: E402
 from uses import FakeUses  # noqa: E402
 
@@ -139,6 +139,8 @@ HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "t
                        os.path.join(SYSTEM, "target", "release", "kit-system")) if h]
 HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
 STANDIN = os.path.join(SYSTEM, "tests", "standin")
+sys.path.insert(0, STANDIN)
+from curve import figure  # noqa: E402  (what a position is to the stand-in tool)
 CLOCK_SET_ON = os.path.join(HERE, "app", "clockSetOn.cjs")
 
 
@@ -584,7 +586,9 @@ def full_height(bar, ours):
             # What is lit is the shape alone (T2745): the bar between two of them, and over and under, stays black.
             # (A title and the system menu's mark have all of the bar between them and the next on that side.)
             left = [] if id.startswith(("menu-bar-system", "menu-bar-app-menu")) else [(int(x), HEIGHT // 2)]
-            points = [*left, (math.ceil(x + w) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
+            # (Rounded: words are parts of a point wide, and the clock's place and width can add up to a hair
+            # past the screen's edge, as with an hour of two figures.)
+            points = [*left, (math.ceil(round(x + w, 2)) - 1, HEIGHT // 2), (int(x + w / 2), 0), (int(x + w / 2), HEIGHT - 1)]
             colours = [colour_at(*point) for point in points]
             if not all(near(colour, (0, 0, 0), 8) for colour in colours):
                 spilled.append((id, colours))
@@ -593,7 +597,8 @@ def full_height(bar, ours):
             if not until(lambda: not is_open(id)):
                 missed.append((id, y, "stayed open"))
     check("menubar.full-height", len(found) >= 6 and not short and not holes and not missed,
-          {"items": [id for *_, id in found], "short": short, "holes": holes, "missed": missed})
+          {"items": [id for *_, id in found], "short": short, "holes": holes, "missed": missed,
+           "the last one ends at": found and found[-1][0] + found[-1][2]})
     check("menubar.pressed-shapes-apart", not spilled, {"lit past the shape": spilled})
 
 
@@ -1131,25 +1136,37 @@ def volume_checks(bar, ours, sound, lights):
 
     held, is_down_only, seen, held_writes = held_key("Volume, 50%")
     check("menubar.volume-held-key",
-          held == "Volume, 50%" and is_down_only and held_writes[-1:] == ["set-volume 29 0.500"],
+          held == "Volume, 50%" and is_down_only and held_writes[-1:] == ["set-volume 29 " + figure(8 / 16)],
           {"end": held, "words_seen_s": seen, "writes": held_writes})
     open(os.path.join(sound, "slow"), "w").close()
     held, is_down_only, seen, held_writes = held_key("Volume, 6%")
     os.remove(os.path.join(sound, "slow"))
     check("menubar.volume-held-key-slow-writes",
-          held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 0.438", "set-volume 29 0.062"],
+          held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 " + figure(7 / 16), "set-volume 29 " + figure(1 / 16)],
           {"end": held, "words_seen_s": seen, "writes": held_writes})
 
-    # From elsewhere: another app sets a quarter; the pill says it, then goes 1.5 s after.
-    gone_before = label_once(bar, "bar-overlay-change", None, 5)
-    told = sound_control(sound, "volume 0.25")
+    # The pill goes 1.5 s after the last of a key's changes.
+    key(ours, "volumeUp")
+    key(ours, "volumeUp")
+    up = label_once(bar, "bar-overlay-change", "Volume, 19%")
     changed = time.time()
-    elsewhere = label_once(bar, "bar-overlay-change", "Volume, 25%")
     gone = label_once(bar, "bar-overlay-change", None, 5)
     gone_after = round(time.time() - changed, 2)
-    check("menubar.volume-from-elsewhere",
-          gone_before is None and told and elsewhere == "Volume, 25%" and gone is None and 1.4 <= gone_after <= 4,
-          {"before": gone_before, "told": told, "shown": elsewhere, "then": gone, "gone_after_s": gone_after})
+    check("menubar.volume-goes", up == "Volume, 19%" and gone is None and 1.3 <= gone_after <= 4,
+          {"shown": up, "then": gone, "gone_after_s": gone_after})
+
+    # By no key (a slider on screen, another app): the mute on and off, then a quarter. No pill. That
+    # the bar read the quarter is seen by the next key, which steps from it (levels-behind-the-lock).
+    seen = []
+    told = []
+    for line in ("mute 1", "mute 0", "volume " + figure(0.25)):
+        told.append(bool(sound_control(sound, line)))
+        until = time.time() + 1
+        while time.time() < until:
+            seen.append(label(bar, "bar-overlay-change"))
+            time.sleep(0.03)
+    check("menubar.volume-by-no-key-shows-nothing", all(told) and seen != [] and not any(seen),
+          {"told": told, "looks": len(seen), "shown": sorted({s for s in seen if s})})
 
     light_checks(bar, ours, sound, lights)
     locked_checks(bar, ours)

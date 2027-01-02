@@ -33,3 +33,14 @@ export function truthOf(v: unknown): boolean {
 export function oneOf<T extends string>(v: unknown, known: readonly T[]): T | "not-known" {
   return known.find((k) => k === v) ?? "not-known";
 }
+
+/** A list of the folders of `files`. A level that is not known makes the whole list `not-known`: it
+ *  may be more than any that is known, and leaving its folder out would say less. */
+export function foldersOf<T>(v: unknown, read: (name: string, level: "read" | "write", item: Fields) => T): readonly T[] | "not-known" {
+  const folders = listOf(v, (item) => {
+    const o = fieldsOf(item);
+    const level = oneOf(textOf(o.level), ["read", "write"]);
+    return level === "not-known" ? level : read(textOf(o.name), level, o);
+  });
+  return folders.includes("not-known") ? "not-known" : (folders as T[]);
+}

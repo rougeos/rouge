@@ -116,7 +116,7 @@ export const SettingRow: FC<SettingRowProps> = props => {
       ) : null}
       {control.kind === "button" && !control.isDestructive ? <Button testID={`${testID}-button`}>{control.label}</Button> : null}
       {isAsking && confirm != null ? (
-        <Dialog title={confirm.title} description={confirm.body} confirmLabel={confirm.confirm} cancelLabel={strings.cancel} isDestructive testID={`${testID}-dialog`}
+        <Dialog title={confirm.title} description={confirm.body} confirmLabel={confirm.confirm} cancelLabel={strings.cancel} loss="chosen" testID={`${testID}-dialog`}
           onConfirm={() => setIsAsking(false)} onCancel={() => setIsAsking(false)} />
       ) : null}
     </SectionRow>

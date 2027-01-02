@@ -189,6 +189,68 @@ pub enum Cursor {
     Default,
 }
 
+/// A page's own pointer picture (CSS `cursor: url(…)`), checked by [`CursorPicture::new`]: a producer and the
+/// backend take no other, as a page chooses all of it.
+#[derive(Clone, PartialEq)]
+pub struct CursorPicture {
+    width: u32,
+    height: u32,
+    hot: [u32; 2],
+    scale: f32,
+    bgra: Vec<u8>,
+}
+
+impl CursorPicture {
+    /// The longest side in points, as the engine's own limit.
+    pub const POINTS: f32 = 128.0;
+    /// The longest side in pixels.
+    pub const PIXELS: u32 = 256;
+    /// The pixels to a point that a picture may have.
+    pub const SCALES: std::ops::RangeInclusive<f32> = 0.5..=4.0;
+
+    /// How many bytes a picture of these numbers has, or `None` for numbers that no picture may have. Asked before
+    /// room is made for one.
+    pub fn bytes(width: u32, height: u32, scale: f32) -> Option<usize> {
+        let side = |v: u32| (1..=Self::PIXELS).contains(&v) && (1.0..=Self::POINTS).contains(&(v as f32 / scale));
+        if !Self::SCALES.contains(&scale) || !side(width) || !side(height) {
+            return None;
+        }
+        (width as usize).checked_mul(height as usize)?.checked_mul(4)
+    }
+
+    /// `bgra`: BGRA with colour multiplied by alpha, row after row with no gap. `hot`: the pointer's pixel, moved
+    /// inside the picture where it lies outside. `None` for a picture out of bounds or not as long as it says.
+    pub fn new(width: u32, height: u32, hot: [i64; 2], scale: f32, bgra: Vec<u8>) -> Option<CursorPicture> {
+        if Self::bytes(width, height, scale)? != bgra.len() {
+            return None;
+        }
+        let inside = |at: i64, side: u32| at.clamp(0, i64::from(side) - 1) as u32;
+        Some(CursorPicture { width, height, hot: [inside(hot[0], width), inside(hot[1], height)], scale, bgra })
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The pointer's pixel.
+    pub fn hot(&self) -> [u32; 2] {
+        self.hot
+    }
+
+    /// Pixels to a point.
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    pub fn bgra(&self) -> &[u8] {
+        &self.bgra
+    }
+}
+
 /// Mouse buttons.
 #[derive(serde::Deserialize, serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -355,6 +417,10 @@ pub trait SurfaceHost: Send + Sync {
     fn leave(&self, client: &dyn SurfaceClient);
 }
 
+/// How long a producer may take over a key's press before it is taken not to answer, and for how long after
+/// the press its being unused still counts (`docs/web-view.md`, "Keys over a page").
+pub const PAGE_ANSWER: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// A producer's hold on a surface: what it shows there, and says of it. Methods may be called from any
 /// thread. Once the hold has ended, by [`SurfaceHold::stop`], by [`SurfaceHold::end`] or because the surface was
 /// given to another, none of them does anything, and a call that is under way is through or comes to nothing.
@@ -366,8 +432,20 @@ pub trait SurfaceHold: Send + Sync {
     /// Where the popup picture goes, in the surface's points, or `None` to hide it. What lies outside the
     /// surface is not drawn.
     fn popup(&self, rect: Option<[f32; 4]>);
-    /// The pointer shape over the surface.
+    /// The pointer shape over the surface. It takes the place of a picture.
     fn cursor(&self, cursor: Cursor);
+    /// A picture of the producer's own as the pointer over the surface, until [`SurfaceHold::cursor`] is said. The
+    /// backend shows it only while the whole of it lies over the surface, with nothing of the app's over it, and
+    /// the arrow otherwise.
+    fn cursor_picture(&self, _picture: CursorPicture) {}
+    /// The producer had no use for the key press that it was given under this number ([`SurfaceClient::press`]):
+    /// the window's commands get it.
+    fn unused(&self, _press: u64) {}
+    /// The producer's page does not answer any more: whether it used the presses from this number on is not
+    /// known.
+    fn silent(&self, _since: u64) {}
+    /// It answers again.
+    fn answers(&self) {}
     /// The producer gave up the keyboard (Tab past its last control, Shift-Tab past its
     /// first): move focus to the next (or previous) element of the window.
     fn focus_next(&self, forward: bool);
@@ -410,6 +488,11 @@ pub trait SurfaceClient: Send + Sync {
     /// its next frame arrives the backend keeps the last one in place (it does not stretch).
     fn resized(&self, size: SurfaceSize);
     fn input(&self, input: Input);
+    /// A key press that the app's commands would take if the producer has no use for it. The producer is given
+    /// it, as by [`Self::input`], and may say later that it had none ([`SurfaceHold::unused`], with `number`).
+    fn press(&self, _number: u64, input: Input) {
+        self.input(input);
+    }
     /// Whether the producer is to be asked which sideways strokes it has no use for ([`Self::is_free_stroke`]).
     fn takes_free_strokes(&self) -> bool {
         false

@@ -63,6 +63,8 @@ pub enum Call {
     Watch { more: bool },
     Settings,
     SetUpdates { on: bool },
+    SettingsPages,
+    FileKinds { languages: Vec<String> },
     Text(Marked),
     Art { size: u32, of: Pictures },
     /// The service's own, for `UpdateAll`: no caller can send it.
@@ -150,6 +152,12 @@ struct Nothing {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Languages {
+    languages: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OneApp {
     id: String,
 }
@@ -224,6 +232,8 @@ const SIZES: [u32; 2] = [64, 128];
 /// How many pictures one call may ask for.
 const NAMES_MAX: usize = 24;
 const INSTALLED_MAX: usize = 16;
+/// The most languages that `FileKinds` is asked names in.
+const LANGUAGES_MAX: usize = 8;
 
 /// serde's derived readers also take a struct written as an array.
 fn object<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, BadCall> {
@@ -300,6 +310,11 @@ fn call(method: &str, frame: &Frame) -> Result<Call, BadCall> {
         "Cancel" => object::<OneJob>(parameters).and_then(|p| if is_ours(&p.job) { Ok(Call::Cancel { job: p.job }) } else { Err(BadCall::Malformed) }),
         "Watch" => object::<Nothing>(parameters).map(|_| Call::Watch { more: frame.more == Some(true) }),
         "Settings" => object::<Nothing>(parameters).map(|_| Call::Settings),
+        "SettingsPages" => object::<Nothing>(parameters).map(|_| Call::SettingsPages),
+        "FileKinds" => object::<Languages>(parameters).and_then(|p| {
+            let is_right = p.languages.len() <= LANGUAGES_MAX && p.languages.iter().all(|t| crate::description::is_tag(t));
+            if is_right { Ok(Call::FileKinds { languages: p.languages }) } else { Err(BadCall::Malformed) }
+        }),
         "SetUpdates" => object::<Switch>(parameters).map(|p| Call::SetUpdates { on: p.on }),
         // Both answer in parts, and what cannot take those cannot be answered.
         "Text" | "Art" if frame.more != Some(true) => Err(BadCall::Malformed),
@@ -668,6 +683,22 @@ pub struct Permissions {
     pub refused: Vec<Refused>,
 }
 
+/// A folder of the person's that an app is asked about by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Folder {
+    pub name: String,
+    pub level: FolderLevel,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderLevel {
+    Read,
+    Write,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct LookAnswer {
     pub id: String,
@@ -684,6 +715,9 @@ pub struct LookAnswer {
     pub permissions: Or<Permissions>,
     /// The words that its first start would ask about on this image.
     pub asks: Or<Vec<String>>,
+    /// Which folders `files` is about, where it is not all of them. Never says
+    /// which of them the person has.
+    pub folders: Option<Vec<Folder>>,
 }
 
 impl Serialize for LookAnswer {
@@ -699,6 +733,9 @@ impl Serialize for LookAnswer {
         m.serialize_entry("disk", &self.disk)?;
         m.serialize_entry("brings", &self.brings)?;
         or_missing!(m, "can" => self.can, "permissions" => self.permissions, "asks" => self.asks);
+        if let Some(folders) = &self.folders {
+            m.serialize_entry("folders", folders)?;
+        }
         m.end()
     }
 }
@@ -715,6 +752,8 @@ pub struct AccessAnswer {
     pub first_start: Or<bool>,
     /// The words that the app declares.
     pub asks: Or<Vec<String>>,
+    /// Which folders `files` is about, where it is not all of them.
+    pub folders: Option<Vec<Folder>>,
 }
 
 impl Serialize for AccessAnswer {
@@ -727,6 +766,9 @@ impl Serialize for AccessAnswer {
         m.serialize_entry("branch", &self.branch)?;
         m.serialize_entry("commit", &self.commit)?;
         or_missing!(m, "access" => self.access, "first_start" => self.first_start, "asks" => self.asks);
+        if let Some(folders) = &self.folders {
+            m.serialize_entry("folders", folders)?;
+        }
         m.end()
     }
 }
@@ -968,6 +1010,38 @@ impl Serialize for WatchAnswer {
     }
 }
 
+/// What one of our apps says of its settings (description.rs).
+#[derive(Debug, Serialize)]
+pub struct SettingsPage {
+    pub id: String,
+    pub commit: String,
+    pub place: Place,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unusable: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PagesAnswer {
+    pub pages: Vec<SettingsPage>,
+}
+
+/// A kind of file that an installed app brings (kinds.rs).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FileKind {
+    pub app: String,
+    pub kind: String,
+    pub extensions: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FileKindsAnswer {
+    pub kinds: Vec<FileKind>,
+}
+
 /// An answer that says only that it is done.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Empty {}
@@ -1045,6 +1119,16 @@ mod tests {
 
     fn p(s: &str) -> Result<Call, BadCall> {
         parse(s.as_bytes()).1
+    }
+
+    #[test]
+    fn the_kinds_of_file_are_asked_in_eight_languages_at_most() {
+        let ask = |languages: &str| p(&format!(r#"{{"method":"{INTERFACE}.FileKinds","parameters":{{"languages":{languages}}}}}"#));
+        let eight = r#"["de","en-GB","es","fr","it","ja","pt-BR","zh-Hant-TW"]"#;
+        assert!(ask("[]").is_ok() && ask(eight).is_ok());
+        for bad in [eight.replace(']', r#","nl"]"#), r#"["pt_BR"]"#.into(), r#"[""]"#.into(), r#"["e"]"#.into(), r#""fr""#.into()] {
+            assert_eq!(ask(&bad), Err(BadCall::Malformed), "{bad}");
+        }
     }
 
     #[test]
@@ -1335,13 +1419,14 @@ mod tests {
             can: Ok(Can::Yes),
             permissions: Err("rules-not-readable"),
             asks: Ok(vec!["files".into()]),
+            folders: Some(vec![Folder { name: "xdg-download".into(), level: FolderLevel::Write, missing: None }]),
         };
         assert_eq!(
             text(answer(&look, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"org.example.Editor","source":"flathub","branch":"stable","name_missing":"no-catalogue","developer_missing":"no-catalogue","#,
                 r#""version_missing":"no-catalogue","commit":"c","download":1,"disk":2,"brings":[{"id":"org.example.Platform","branch":"1","download":3,"disk":4}],"#,
-                r#""can":"yes","permissions_missing":"rules-not-readable","asks":["files"]}}"#
+                r#""can":"yes","permissions_missing":"rules-not-readable","asks":["files"],"folders":[{"name":"xdg-download","level":"write"}]}}"#
             )
         );
         let what = |name: &str| Permission { kind: PermissionKind::Device, name: name.into(), level: None, only_if: vec![] };
@@ -1361,12 +1446,13 @@ mod tests {
             access: Ok(Permissions { gets, refused: vec![Refused { what: what("all"), part: vec![what("dri")] }] }),
             first_start: Err("answers-not-readable"),
             asks: Ok(vec![]),
+            folders: Some(vec![Folder { name: "~/files/Projects".into(), level: FolderLevel::Read, missing: Some(true) }]),
         };
         assert_eq!(
             text(answer(&access, false).unwrap()),
             concat!(
                 r#"{"parameters":{"id":"a","place":"image","source":"s","branch":"stable","commit":"c","access":{"gets":[{"what":{"kind":"folder","name":"~/x","level":"read","#,
-                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]},"first_start_missing":"answers-not-readable","asks":[]}}"#
+                r#""only_if":["has-wayland"]},"from":"image","asked":false}],"refused":[{"what":{"kind":"device","name":"all"},"part":[{"kind":"device","name":"dri"}]}]},"first_start_missing":"answers-not-readable","asks":[],"folders":[{"name":"~/files/Projects","level":"read","missing":true}]}}"#
             )
         );
         assert_eq!(text(answer(&Step::Asking, true).unwrap()), r#"{"parameters":{"step":"asking"},"continues":true}"#);
@@ -1526,6 +1612,7 @@ mod tests {
         let given = || Given { what: permission(true), from: From::App, asked: true };
         let refused = || Refused { what: permission(true), part: vec![] };
         let permissions = || Permissions { gets: vec![given()], refused: vec![refused()] };
+        let folder = |is_full: bool| Folder { name: "~/files/x".into(), level: FolderLevel::Read, missing: is_full.then_some(true) };
         let look = |is_given: bool| LookAnswer {
             id: "a".into(),
             source: "s".into(),
@@ -1540,6 +1627,7 @@ mod tests {
             can: if is_given { Ok(Can::Yes) } else { Err("not-known") },
             permissions: if is_given { Ok(permissions()) } else { Err("not-given") },
             asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-given") },
+            folders: is_given.then(|| vec![folder(true)]),
         };
         let access = |is_given: bool| AccessAnswer {
             id: "a".into(),
@@ -1550,6 +1638,7 @@ mod tests {
             access: if is_given { Ok(permissions()) } else { Err("not-readable") },
             first_start: if is_given { Ok(true) } else { Err("answers-not-readable") },
             asks: if is_given { Ok(vec!["files".into()]) } else { Err("not-readable") },
+            folders: is_given.then(|| vec![folder(true)]),
         };
         let why = || Why { word: "camera".into(), text: "To film".into() };
         let about = |is_given: bool| AboutAnswer {
@@ -1572,6 +1661,7 @@ mod tests {
         code.insert("Catalogue".into(), seen(&[json(&catalogue(true)), json(&catalogue(false))]));
         code.insert("Source".into(), seen(&[json(&source(true)), json(&source(false))]));
         code.insert("Brought".into(), seen(&[json(&brought(true)), json(&brought(false))]));
+        code.insert("Folder".into(), seen(&[json(&folder(true)), json(&folder(false))]));
         code.insert("Permission".into(), seen(&[json(&permission(true)), json(&permission(false))]));
         code.insert("Given".into(), seen(&[json(&given())]));
         code.insert("Refused".into(), seen(&[json(&refused())]));
@@ -1616,6 +1706,12 @@ mod tests {
             code.insert(method.into(), seen(&[json(&Started { job: "1".into() })]));
         }
         code.insert("Cancel>".into(), seen(&[json(&Empty {})]));
+        let page = |is_given: bool| SettingsPage { id: "a".into(), commit: "c".into(), place: Place::Image, description: is_given.then(|| serde_json::json!({})), unusable: (!is_given).then_some("broken") };
+        code.insert("SettingsPage".into(), seen(&[json(&page(true)), json(&page(false))]));
+        code.insert("SettingsPages>".into(), seen(&[json(&PagesAnswer { pages: vec![page(true)] })]));
+        let kind = |is_given: bool| FileKind { app: "a".into(), kind: "application/x-a".into(), extensions: vec!["a".into()], name: is_given.then(Default::default) };
+        code.insert("FileKind".into(), seen(&[json(&kind(true)), json(&kind(false))]));
+        code.insert("FileKinds>".into(), seen(&[json(&FileKindsAnswer { kinds: vec![kind(true)] })]));
         for (asked, fields) in [("CatalogueIcons", &["source", "source_mark", "catalogue_mark", "names"][..]), ("InstalledIcon", &["id", "place", "commit"])] {
             code.insert(asked.into(), fields.iter().map(|f| (f.to_string(), false)).collect());
         }
@@ -1624,7 +1720,7 @@ mod tests {
         let end = || json(&Part::End { end: End::Done });
         code.insert("Text>".into(), seen(&[json(&Part::Text { size: 1, bytes: "eA==".into() }), end()]));
         code.insert("Art>".into(), seen(&[end()].into_iter().chain(pictures().map(|picture| json(&Part::Picture { picture }))).collect::<Vec<_>>()));
-        let calls: [(&str, &[&str]); 17] = [
+        let calls: [(&str, &[&str]); 19] = [
             ("List", &[]),
             ("Read", &["id"]),
             ("Look", &["id", "source"]),
@@ -1640,6 +1736,8 @@ mod tests {
             ("Watch", &[]),
             ("Settings", &[]),
             ("SetUpdates", &["on"]),
+            ("SettingsPages", &[]),
+            ("FileKinds", &["languages"]),
             ("Text", &["source", "source_mark", "catalogue_mark"]),
             ("Art", &["size", "catalogue?", "installed?"]),
         ];
@@ -1657,6 +1755,7 @@ mod tests {
                     "installations" => r#"["1f-2"]"#.into(),
                     "job" => r#""1f-2""#.into(),
                     "on" => "true".into(),
+                    "languages" => r#"["en"]"#.into(),
                     "scheme" => r#""example""#.into(),
                     _ => r#""org.example.App""#.to_string(),
                 };
@@ -1679,6 +1778,8 @@ mod tests {
                 Call::Watch { .. } => "Watch",
                 Call::Settings => "Settings",
                 Call::SetUpdates { .. } => "SetUpdates",
+                Call::SettingsPages => "SettingsPages",
+                Call::FileKinds { .. } => "FileKinds",
                 Call::Text(_) => "Text",
                 Call::Art { .. } => "Art",
                 Call::Change(Ask::Shared) | Call::Newer | Call::Installed | Call::Speak { .. } => "not a caller's",

@@ -53,6 +53,7 @@ from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from pixels import near, pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from wayland_log import OBJECT, REQUEST, requests  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 OUTPUT = (1000, 700)  # points
@@ -123,11 +124,6 @@ def the_window(ctl):
     return ws[0] if len(ws) == 1 else None
 
 
-# A request as either of the libraries' own tracing writes it: `wl_surface#23.commit()`, `wl_surface@23.commit()`.
-REQUEST = re.compile(r"->\s+(\w+)[@#](\d+)\.(\w+)\s*\(([^\n]*)\)")
-OBJECT = re.compile(r"(\w+)[@#](\d+)")
-
-
 def outlived(log):
     """What an app told our compositor for its windows, from its own requests (WAYLAND_DEBUG=client):
     how many shape and material objects it made, those it still had (and names' objects, T1522) as their window was destroyed,
@@ -155,13 +151,6 @@ def outlived(log):
             if kind == "wl_surface":
                 gone.add((kind, id_))
     return {"made": made, "kept": kept, "late": late}
-
-
-def requests(log, since=0):
-    """An app's own requests (WAYLAND_DEBUG=client) from a place in its log, in order."""
-    with open(log, errors="replace") as f:
-        f.seek(since)
-        return [m.groups() for m in map(REQUEST.search, f) if m]
 
 
 def told_first(a, change, what, value):

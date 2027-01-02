@@ -405,7 +405,7 @@ export const Settings: FC<SettingsProps> = props => {
   );
 
   const scrolling = (
-    <Page role="none" swipe={swipeTo} onSwipe={onSwipe} testID={`${testID}-swipes`}>
+    <Page role="none" backSwipe={swipeTo} onBackSwipe={onSwipe} testID={`${testID}-swipes`}>
       <Keys ref={isHome ? keysRef : undefined} role="none" focusable keys={KEYS} onKeyDown={onKey}>
         {CROSS_FADES_PAGE ? (
           <PageFade contentKey={pageKey} resize="instant">

@@ -1,8 +1,10 @@
 // One Files queue for all views of the same operations (T814).
 import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
+import type { NotKept } from "@rouge-kit/fs";
 import type { UnfinishedWork } from "@rouge-kit/react";
-import { byteNames, isNameKey, nameBytes } from "./byteNames.ts";
+import { byteNames, isNameKey, nameBytes, nameKey } from "./byteNames.ts";
+import type { FolderCopyProgress, FolderCounts } from "./folderCopy.ts";
 import { ClaimBlocked, type TransferRequests } from "./transferRequests.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
@@ -12,6 +14,10 @@ export interface TransferRequest {
   readonly source: string;
   readonly destination: string;
   readonly name: string;
+  /** The name to give the copy, where it is not the original's. */
+  readonly targetName?: string;
+  /** Said for a row that never got as far as making the folder. */
+  readonly isFolder?: true;
 }
 
 // Kit identifyEntries tokens for the selected item and the two directories.
@@ -39,21 +45,42 @@ export interface TransferAttempt extends TransferRequest {
 
 // Keep the queue independent of the native producer. A move requests
 // only a rename. An otherVolume result never triggers a copy.
-export type TransferResult =
+// `folder` is there once a folder copy has made its folder at the destination,
+// which then stays as it is: such a result is never retried.
+export type TransferResult = { readonly folder?: FolderCounts } & (
   | {
       readonly kind: "copied";
       readonly completedBytes: number;
       readonly isShared: boolean;
       readonly isFolderUnverified?: true;
+      /** What the destination could not hold of the permissions and the like. */
+      readonly notKept?: readonly NotKept[];
     }
-  | { readonly kind: "exists"; readonly sizes?: { readonly incoming: number; readonly existing: number } }
+  | {
+      readonly kind: "exists";
+      readonly sizes?: { readonly incoming: number; readonly existing: number };
+      readonly isFolder?: true;
+    }
   // The rename committed even when a later look cannot confirm the
   // selected item at the new name. Never offer a retry for that result.
   | { readonly kind: "moved"; readonly destinationStatus: "confirmed" | "changed" | "unverified" }
-  | { readonly kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "canceled" | "unsupported" }
+  // An older canceled answer carries no evidence of a deliberate Skip.
+  | { readonly kind: "canceled"; readonly isSkipped?: true }
+  | { readonly kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "unsupported" }
   | { readonly kind: "noSpace"; readonly side: "to" }
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }
-  | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" };
+  | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" }
+);
+
+// Everything arrived where it was meant to, whatever could not be kept about it.
+function isWhole(result: TransferResult | undefined) {
+  return isConfirmed(result) || (result?.kind === "copied" && !result.isFolderUnverified);
+}
+
+export function isConfirmed(result: TransferResult | undefined) {
+  return (result?.kind === "copied" && !result.isFolderUnverified && !result.notKept?.length)
+    || (result?.kind === "moved" && result.destinationStatus === "confirmed");
+}
 
 // Stop, failure or conflict can follow whole copies. Count only the writes
 // that committed across attempts, even when no progress poll reached us.
@@ -63,11 +90,14 @@ export type TransferProducer = (request: TransferAttempt, options: {
   readonly binding: TransferBinding;
   readonly signal: AbortSignal;
   // Cumulative writes for the whole operation. Child sizes and finalization
-  // belong to the child alone.
+  // belong to the child alone. A folder also counts its items, first alone.
   readonly onProgress: (progress: {
-    readonly phase: "copying" | "finalizing";
+    readonly phase: "discovering" | "copying" | "finalizing";
     readonly completedBytes: number;
     readonly totalBytes?: number;
+    readonly items?: FolderCopyProgress["items"];
+    readonly byItems?: FolderCopyProgress["byItems"];
+    readonly item?: string;
   }) => void;
 }) => Promise<AttemptResult>;
 
@@ -94,6 +124,10 @@ function conflictFor({ id, targetName }: TransferAttempt, key?: string): Transfe
 }
 
 export interface QueuedTransfer extends TransferProgress, TransferAttempt {
+  /** Files and links of a folder copy that runs. */
+  readonly items?: FolderCopyProgress["items"];
+  /** One number for all that one paste admitted. */
+  readonly paste?: number;
   readonly isQueued: boolean;
   readonly isCanceling: boolean;
   readonly result: TransferResult | undefined;
@@ -117,6 +151,7 @@ export interface QueueSnapshot extends TransferSnapshot {
 export type TransferWindowReason = "work" | "result" | undefined;
 
 interface Job {
+  paste?: number;
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
   isClaimed?: boolean;
@@ -125,7 +160,41 @@ interface Job {
   controller?: AbortController;
   result?: TransferResult;
   conflict?: TransferConflict;
+  nextSuffix?: number;
+  items?: FolderCopyProgress["items"];
   row?: QueuedTransfer;
+}
+
+/** The longest a name may be, in bytes. */
+const NAME_MAX = 255;
+
+/** The name with a number before its ending, as Keep Both gives it: "note 2.txt".
+ *  A folder has no ending: "Photos.2024 2". */
+export function numberedName(name: string, number: number, isFolder = false) {
+  const bytes = name.startsWith("\0") ? nameBytes(name) : Buffer.from(name);
+  const dot = isFolder ? -1 : bytes.lastIndexOf(46);
+  let end = dot > 0 && dot < bytes.length - 1 ? dot : bytes.length;
+  const suffix = Buffer.from(` ${number}`);
+  // An ending too long to leave a character of the name before it is cut with the rest.
+  if (bytes.length - end + suffix.length >= NAME_MAX - 4) end = bytes.length;
+  const ending = bytes.subarray(end);
+  let cut = Math.min(end, NAME_MAX - suffix.length - ending.length);
+  // Never through a character: back to where one starts.
+  while (cut > 0 && cut < end && (bytes[cut]! & 0xc0) === 0x80) cut--;
+  return nameKey(Buffer.concat([bytes.subarray(0, cut), suffix, ending]));
+}
+
+// The suffix can advance without a new attempt when another row takes
+// the offered name. Keep the original bytes, including a non-UTF-8 stem.
+function suggestName(job: Job, taken: ReadonlySet<string>) {
+  const { name, attempt } = job.request;
+  let suffix = job.nextSuffix ?? attempt + 1;
+  let key: string;
+  do {
+    key = numberedName(name, suffix++, job.result?.kind === "exists" && job.result.isFolder);
+  } while (taken.has(key));
+  job.nextSuffix = suffix;
+  job.conflict = conflictFor(job.request, key);
 }
 
 function clearAnswerSave(job: Job) {
@@ -170,6 +239,7 @@ export class TransferQueue {
   private scheduleAgain = false;
   private running = 0;
   private nextId = 1;
+  private nextPaste = 1;
   private readonly host: TransferHost | undefined;
   private needsClear = false;
   private summary: string | undefined;
@@ -195,6 +265,35 @@ export class TransferQueue {
     };
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  }
+
+  /** The names these pastes arrived under, once all have ended; none unless all of them arrived.
+   *  A taken name has not ended: Keep Both or Skip answers it. */
+  whenCopied(ids: readonly string[]): Promise<readonly string[]> {
+    return new Promise(resolve => {
+      let stop: (() => void) | undefined;
+      // Kept as they end: a finished row is cleared while another still asks.
+      const arrived = new Map<string, string>();
+      const check = () => {
+        let isWaiting = false;
+        for (const id of ids) {
+          const job = this.jobs.get(id);
+          if (job && isWhole(job.result)) {
+            arrived.set(id, job.request.targetName);
+          }
+          isWaiting ||= !!job && isUnfinished(job);
+        }
+        if (isWaiting) {
+          return false;
+        }
+        stop?.();
+        resolve(ids.every(id => arrived.has(id)) ? ids.map(id => arrived.get(id)!) : []);
+        return true;
+      };
+      if (!check()) {
+        stop = this.subscribe(check);
+      }
+    });
   }
 
   // Publish a saved sample and its speed together. The SQLite reader is
@@ -240,12 +339,17 @@ export class TransferQueue {
       if (isUnfinished(job)) return "work";
       const { result } = job;
       if (result && (resultPhase(result) === "failed"
-        || (result.kind === "copied" && result.isFolderUnverified)
+        || (result.kind === "copied" && !isConfirmed(result))
         || (result.kind === "moved" && result.destinationStatus !== "confirmed"))) {
         reason = "result";
       }
     }
     return reason;
+  }
+
+  /** Whether any transfer has a row to show, without reading one. */
+  get hasRows() {
+    return this.jobs.size > 0;
   }
 
   // Views read on changes and on their own clock ticks while showing rates.
@@ -261,9 +365,12 @@ export class TransferQueue {
       const progress = this.meter.get(request.id, now);
       const row: QueuedTransfer = {
         ...request,
+        paste: job.paste,
         phase: progress?.phase ?? (result ? resultPhase(result) : "discovering"),
         completedBytes: progress?.completedBytes ?? job.committedBytes ?? 0,
         totalBytes: progress?.totalBytes,
+        items: job.items,
+        byItems: progress?.byItems,
         fraction: progress?.fraction,
         bytesPerSecond: progress?.bytesPerSecond,
         isQueued: !controller && !result,
@@ -451,14 +558,18 @@ export class TransferQueue {
     const waiting = new Set<Job>();
     const ids: string[] = [];
     let submitted = false;
+    const paste = this.nextPaste++;
     return {
       add: (request: TransferRequest, binding: TransferBinding | undefined) => {
         if (submitted) return;
         const id = this.requests ? randomUUID() : String(this.nextId++);
-        const { operation, source, destination, name } = request;
+        const { operation, source, destination, name, targetName = name, isFolder } = request;
         const proof = binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
           ? copyBinding(binding) : undefined;
-        const job = this.stage({ operation, source, destination, name, id, attempt: 1, targetName: name }, proof);
+        const job = this.stage({
+          operation, source, destination, name, id, attempt: 1, targetName, ...(isFolder && { isFolder }),
+        }, proof);
+        job.paste = paste;
         jobs.set(id, job);
         if (!job.result) waiting.add(job);
         ids.push(id);
@@ -511,6 +622,26 @@ export class TransferQueue {
     this.finish(job, { kind: "canceled" });
   }
 
+  // Other proposals are still choices. Only skip names already requested
+  // or observed in this folder. The producer still checks for other writers.
+  targets(destination: string) {
+    const names = new Set<string>();
+    for (const { request, result } of this.jobs.values()) {
+      if (request.destination !== destination) continue;
+      if (!result || result.kind === "exists" || result.kind === "copied" || result.kind === "moved") {
+        names.add(request.targetName);
+      }
+    }
+    return names;
+  }
+
+  suggest(shown: TransferConflict) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown || shown.proposal) return;
+    suggestName(job, this.targets(job.request.destination));
+    this.notify();
+  }
+
   // Capture the conflict before looking for a name. A delayed suggestion
   // cannot replace a newer one, even after the proposal was withdrawn.
   propose(shown: TransferConflict, key: string | undefined) {
@@ -522,6 +653,14 @@ export class TransferQueue {
     this.notify();
   }
 
+  // Like Keep Both, Skip answers one exact choice. Stop applies to the
+  // attempt even if another window has just changed the suggestion.
+  skip(shown: TransferConflict) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown) return;
+    this.finish(job, { kind: "canceled", isSkipped: true });
+  }
+
   keepBoth(shown: TransferConflict) {
     const job = this.jobs.get(shown.id);
     if (this.isStopping || !job || job.conflict !== shown || !shown.proposal) return;
@@ -531,7 +670,7 @@ export class TransferQueue {
   retry(shown: QueuedTransfer) {
     if (!this.canEnqueue) return;
     const job = this.current(shown);
-    if (job?.result && resultPhase(job.result) === "failed") {
+    if (job?.result && !job.result.folder && resultPhase(job.result) === "failed") {
       this.restart(job, job.request.targetName);
     }
   }
@@ -539,12 +678,23 @@ export class TransferQueue {
   private restart(previous: Job, targetName: string) {
     const request = { ...previous.request, attempt: previous.request.attempt + 1, targetName };
     const next = this.stage(request, previous.binding);
+    next.paste = previous.paste;
     next.committedBytes = previous.committedBytes;
+    next.nextSuffix = previous.nextSuffix;
     const accept = () => {
       if (this.isStopping || this.jobs.get(request.id) !== previous) return;
       clearAnswerSave(previous);
       this.jobs.set(request.id, next);
       if (!next.result) this.waiting.add(next);
+      // Wait for the request to commit. Replace competing choices before
+      // notifying any view, so an older Keep Both cannot accept a new name.
+      let taken: Set<string> | undefined;
+      for (const job of this.jobs.values()) {
+        if (job.request.destination === request.destination && job.conflict?.proposal?.key === targetName) {
+          taken ??= this.targets(request.destination);
+          suggestName(job, taken);
+        }
+      }
       this.schedule();
     };
     if (!this.requests) return accept();
@@ -553,6 +703,21 @@ export class TransferQueue {
     } catch {
       // A failed change of name or retry leaves the original result visible.
     }
+  }
+
+  // Clear the presentation, never the saved answer. A stale timer cannot
+  // retire another attempt or a job whose answer is still waiting to save.
+  clearFinished(rows: readonly QueuedTransfer[]) {
+    let hasChanges = false;
+    for (const row of rows) {
+      const job = this.current(row);
+      if (job && isWhole(job.result) && job.answerSave === undefined && !this.answerWrites.has(job)) {
+        this.jobs.delete(row.id);
+        this.meter.remove(row.id);
+        hasChanges = true;
+      }
+    }
+    if (hasChanges) this.notify();
   }
 
   dismiss(shown: QueuedTransfer) {
@@ -572,6 +737,15 @@ export class TransferQueue {
       } else {
         this.notify();
       }
+    }
+  }
+
+  /** Dismisses what is said of an earlier run's unfinished copy. */
+  forget(request: TransferAttempt) {
+    try {
+      this.requests?.forget(request);
+    } catch {
+      // The row stays, to be dismissed again.
     }
   }
 
@@ -680,7 +854,7 @@ export class TransferQueue {
       result = await this.produce({ ...job.request }, {
         binding: copyBinding(job.binding!),
         signal: controller.signal,
-        onProgress: ({ phase, completedBytes, totalBytes }) => {
+        onProgress: ({ phase, completedBytes, totalBytes, items, byItems, item }) => {
           if (job.controller !== controller || controller.signal.aborted || operation !== "copy") {
             return;
           }
@@ -690,7 +864,7 @@ export class TransferQueue {
           if (this.requests) {
             this.isSavingSample = true;
             try {
-              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes })) return;
+              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes, items, byItems, item })) return;
             } catch {
               // Skip a missed sample without interrupting the copy. The next
               // committed count is cumulative and will catch up the meter.
@@ -699,7 +873,8 @@ export class TransferQueue {
               this.isSavingSample = false;
             }
           }
-          this.meter.observe({ id, phase, completedBytes, totalBytes }, this.now());
+          job.items = items;
+          this.meter.observe({ id, phase, completedBytes, totalBytes, byItems }, this.now());
           this.notify();
         },
       });
@@ -714,8 +889,11 @@ export class TransferQueue {
       }
       result = outcome;
     }
-    // Cancel may lose to a commit. It must never leave a new prompt.
-    if (controller.signal.aborted && result.kind === "exists") result = { kind: "canceled" };
+    // A producer can report a cancellation, never a user's Skip. A late
+    // commit still wins over Stop, but a late conflict cannot open a prompt.
+    if (result.kind === "canceled" || (controller.signal.aborted && result.kind === "exists")) {
+      result = result.folder ? { kind: "canceled", folder: result.folder } : { kind: "canceled" };
+    }
     job.controller = undefined;
     this.running--;
     this.finish(job, result);

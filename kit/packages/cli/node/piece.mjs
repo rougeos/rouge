@@ -19,7 +19,8 @@
 // (T780). `kit.readsShellFeed` writes `feed = yes`, and the
 // compositor hands that piece its feed to the shell's pieces (the focused window; T431). The
 // command is always an argv launch (no shell), which a piece that gets the feed must be.
-// `kit.drawsLock` writes `lock = yes` (T2218).
+// `kit.drawsLock` writes `lock = yes` (T2218), `kit.drawsPersonalSetup` writes `personal_setup = yes`
+// (T2964).
 //
 // The command it writes is `<launcher> start --app <installed> --bundle <installed>/<bundle>`.
 // The compositor splits a command on blanks and runs it with no shell, so every path must be
@@ -61,6 +62,7 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     ...(reserves || decl.reservingSurfaces ? ["reserves = yes"] : []),
     ...(decl.reservingSurfaces ? [`zones = ${decl.reservingSurfaces.map((s) => `${decl.id}.${s}`).join(" ")}`] : []),
     ...(decl.drawsLock ? ["lock = yes"] : []),
+    ...(decl.drawsPersonalSetup ? ["personal_setup = yes"] : []),
     ...(decl.readsShellFeed ? ["feed = yes"] : []),
     ...(decl.readsShellFeed && decl.takesSystemKeys ? ["keys = system"] : []),
     ...(decl.readsShellFeed && decl.readsAppStates ? ["apps = yes"] : []),

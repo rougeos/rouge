@@ -160,6 +160,9 @@ const MIB = 1024 ** 2;
 const DISK_EVENTS_KEPT = 200;
 /** No second notice of a failed file dialog about one app within this. */
 export const ONE_DIALOG_IN_MS = 60_000;
+/** Little space is under this on every disk (the owner, T3118: under 10 GB, as it is written to them;
+ *  swap files stop growing there too, D583). Almost none is a part of a small disk. */
+const LOW_AT = 10e9;
 /** Space is free again only this much above where it was called little, so that a disk at the
  *  line does not tell it over and over. */
 const SPACE_BACK = 1.1;
@@ -184,6 +187,12 @@ export function groupsOf<R extends Grouped>(rows: readonly R[]): R[][] {
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   return [...groups.values()];
+}
+
+/** The page of Settings that a press on a notice of this kind opens, once Settings has it (`built`,
+ *  BUILT_SETTINGS_PAGES). Until then such a notice is no button. */
+export function settingsPageOf(kind: NoticeKind | "app" | null, built: readonly string[]): "storage" | undefined {
+  return (kind === "spaceLow" || kind === "spaceOut") && built.includes("storage") ? "storage" : undefined;
 }
 
 export function dataOf(row: NoticeRow): NoticeData {
@@ -532,12 +541,11 @@ export function createNotices(store: Store, now: () => number, answerOffer: (wor
         return;
       }
       const usable = free.bytes + shared.bytes;
-      const lowAt = Math.min(capacity.bytes / 10, 10 * GIB);
       const outAt = Math.min(capacity.bytes / 20, 2 * GIB);
       const wasOut = store.get("told", "spaceOut") !== undefined;
       const wasLow = wasOut || store.get("told", "spaceLow") !== undefined;
       const isOut = usable < outAt * (wasOut ? SPACE_BACK : 1);
-      const isLow = !isOut && usable < lowAt * (wasLow ? SPACE_BACK : 1);
+      const isLow = !isOut && usable < LOW_AT * (wasLow ? SPACE_BACK : 1);
       // As it is written: to 0.1 GB, under 1 GB to 10 MB.
       const step = usable < 1e9 ? 1e7 : 1e8;
       const data = { bytes: Math.floor(usable / step) * step };

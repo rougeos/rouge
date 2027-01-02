@@ -14,6 +14,7 @@ mod answer;
 mod area_key;
 mod ask;
 mod between;
+mod changed;
 mod check;
 mod client;
 mod mounts;
@@ -30,6 +31,7 @@ mod first;
 mod folder;
 mod form;
 mod greet;
+mod home;
 mod keyboard;
 mod room;
 mod luks;
@@ -41,6 +43,7 @@ mod record;
 mod resizer;
 mod seal;
 mod session;
+mod sleep;
 mod signin;
 mod space;
 mod spare;
@@ -52,7 +55,6 @@ mod terminal;
 mod tries;
 mod turns;
 mod userdb;
-mod volume;
 
 fn main() {
     // Root's, without the service: for the start-up screen and for tests. Its

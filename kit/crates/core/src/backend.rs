@@ -408,6 +408,20 @@ pub trait Backend: Sync {
     /// that opens. Only with `press`, asked as the window is brought forward.
     fn come_forward(&self, _window: Option<String>, _press: crate::show_requests::Press) {}
 
+    /// Asks the person for one folder with the desktop's dialog, over a window of the app's
+    /// (crate::folder_choice), and gives `answer` what came of it, on a thread of the backend's.
+    /// A backend with no way to ask says there is no dialog.
+    fn choose_folder(&self, _asked: crate::folder_choice::Asked, _request: std::sync::Arc<crate::folder_choice::Request>, answer: Box<dyn FnOnce(crate::folder_choice::Chosen) + Send>) {
+        answer(crate::folder_choice::Chosen::Unavailable)
+    }
+
+    /// Tells `on_value` whether such a dialog can be had, once and again when that changes, until
+    /// what is returned is called.
+    fn follow_folder_chooser(&self, on_value: Box<dyn Fn(bool) + Send>) -> Box<dyn FnOnce() + Send> {
+        on_value(false);
+        Box::new(|| {})
+    }
+
     /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
     /// own, none can be. Asked for on the JavaScript thread, and used on others.
     fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {

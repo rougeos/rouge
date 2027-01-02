@@ -100,7 +100,17 @@ pub(crate) fn runs_without_window() -> bool {
 ///
 /// The app's JavaScript on the interface thread (node-host's here.rs) runs through the state of the
 /// app's own window, which is there whether that window is open or not.
+///
+/// The desktop may have said that this close is for a quit ([`crate::shape::closes_for_quit`]; T3032).
 pub(crate) fn close_requested(h: &mut Host, tx: &mut Tx) -> CloseResponse {
+    // Asked first, whatever becomes of the close: the word goes with this one.
+    let is_quit = crate::shape::closes_for_quit(h.slot);
+    close_asked(h, tx, is_quit)
+}
+
+/// [`close_requested`], for a close that is known to be a quit's (`is_quit`) or the person's close of
+/// this window. The app is told which, with the window's close and with its `closing`.
+pub(crate) fn close_asked(h: &mut Host, tx: &mut Tx, is_quit: bool) -> CloseResponse {
     let slot = h.slot;
     if windows::leaves_now(h, tx) {
         return CloseResponse::Defer;
@@ -112,10 +122,10 @@ pub(crate) fn close_requested(h: &mut Host, tx: &mut Tx) -> CloseResponse {
     }
     if runs_without_window() || windows::is_another_open(slot) {
         if crate::unfinished::is_under_way_in(slot) {
-            hold_close(slot);
+            hold_close(slot, is_quit);
             return CloseResponse::Defer;
         }
-        closed_by_person(slot, None);
+        closed_by_person(slot, None, is_quit);
         if windows::is_kept(slot) {
             windows::close(slot);
             return CloseResponse::Defer;
@@ -125,20 +135,22 @@ pub(crate) fn close_requested(h: &mut Host, tx: &mut Tx) -> CloseResponse {
     if crate::unfinished::holds_quit() {
         return CloseResponse::Defer;
     }
-    CLOSE_ASKED.store(true, Ordering::Relaxed);
+    if !is_quit {
+        CLOSE_ASKED.store(true, Ordering::Relaxed);
+    }
     tx.quit();
     CloseResponse::Defer
 }
 
-/// The window goes, closed by the person, and the process stays.
-fn closed_by_person(slot: Slot, hold: Option<Hold>) {
+/// The window goes, closed by the person or by a quit (`is_quit`), and the process stays.
+fn closed_by_person(slot: Slot, hold: Option<Hold>, is_quit: bool) {
     let root = windows::closed_by_person(slot);
-    crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
+    crate::trace_window("closed-by-person", &format!(r#""connected":{},"quit":{is_quit}"#, crate::connected()));
     if !windows::is_any_open() {
         crate::busy::window_gone();
     }
     // Held until the app's thread connects, when it has not yet (launches.rs).
-    crate::launches::send_or_hold(Event::WindowClosed { root, hold });
+    crate::launches::send_or_hold(Event::WindowClosed { root, hold, is_quit });
 }
 
 /// The close of a window of an app with work under way, which goes on without it: the app is told,
@@ -147,7 +159,7 @@ fn closed_by_person(slot: Slot, hold: Option<Hold>) {
 /// shows the work, has that drawn in the window that is there, and something stays on screen the whole
 /// time. After HOLD_BOUND the window goes as it would have. Pressed again meanwhile, nothing more
 /// happens.
-fn hold_close(slot: Slot) {
+fn hold_close(slot: Slot, is_quit: bool) {
     static LAST: AtomicU64 = AtomicU64::new(0);
     let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
     if !windows::hold(slot, number) {
@@ -159,20 +171,20 @@ fn hold_close(slot: Slot) {
         let Some(h) = crate::HANDLE.get() else { return };
         h.app.update_if(move |_, _| {
             if windows::end_hold(slot, Some(number)) {
-                closed_by_person(slot, Some(Hold::Over));
+                closed_by_person(slot, Some(Hold::Over), is_quit);
                 windows::close(slot);
             }
             false
         });
     });
-    crate::emit(Event::WindowClosed { root: windows::node_of(slot), hold: Some(Hold::Asked) });
+    crate::emit(Event::WindowClosed { root: windows::node_of(slot), hold: Some(Hold::Asked), is_quit });
 }
 
 /// A window could not be made, and the renderer lets it go: to the app it is one that the person
 /// closed. An app that ends with its last window ends when that was the only one.
 pub(crate) fn could_not_open(slot: Slot) {
     if runs_without_window() || windows::is_another_open(slot) {
-        return closed_by_person(slot, None);
+        return closed_by_person(slot, None, false);
     }
     CLOSE_ASKED.store(true, Ordering::Relaxed);
     if let Some(h) = crate::HANDLE.get() {

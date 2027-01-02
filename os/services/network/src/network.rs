@@ -96,6 +96,8 @@ struct Join {
     /// Something was ended for it: another join, or what could not be saved.
     has_ended: bool,
     until: Instant,
+    /// The computer went to sleep while it was under way.
+    is_slept_on: bool,
     at: At,
 }
 
@@ -516,8 +518,15 @@ impl Network<'_> {
     fn hear(&mut self, what: Heard) {
         match what {
             Heard::Changed => self.must_read = true,
-            // Before the sleep and after it, also where a join lasts through it.
-            Heard::Slept => self.forget_check(),
+            Heard::Sleeps(is_going) => {
+                // Before the sleep and after it.
+                self.forget_check();
+                if is_going && let Some(join) = &mut self.join {
+                    join.is_slept_on = true;
+                    // It may have come to its end already.
+                    self.must_read = true;
+                }
+            }
             Heard::Near => self.must_read |= self.is_looking(),
             Heard::Strength { point, strength } => {
                 let points = self.now.iter_mut().flat_map(|n| &mut n.points);
@@ -1144,7 +1153,7 @@ impl Network<'_> {
         }
         let at = At::Seeking { is_called: false, looking: None, again: None };
         let has_password = password.is_some();
-        self.join = Some(Join { tell, is_by_name, name, security, password, has_password, saved, by, has_ended, until, at });
+        self.join = Some(Join { tell, is_by_name, name, security, password, has_password, saved, by, has_ended, until, is_slept_on: false, at });
     }
 
     /// To the network that was left, once Wi-Fi was off and on. One try: from
@@ -1185,7 +1194,7 @@ impl Network<'_> {
         let not_joined = |why| Some(Reply::End(End::NotJoined(why)));
         let now = self.now.as_ref()?;
         let (is_on, radio) = (now.is_on && !now.is_held_off, now.radio.clone());
-        let is_late = Instant::now() >= join.until;
+        let (is_late, is_slept_on) = (Instant::now() >= join.until, join.is_slept_on);
         let Some(radio) = radio.filter(|_| is_on) else {
             return Some(self.take_back(join, NotJoined::Interrupted).await);
         };
@@ -1209,6 +1218,17 @@ impl Network<'_> {
                         };
                         let network = self.profile(&profile).map(|p| p.network.clone());
                         Some(join.joined(network.filter(|_| is_saved || join.saved.is_some()), is_saved))
+                    }
+                    // Whatever NetworkManager makes of the sleep: one that hears
+                    // of it just as a join begins goes on with the join.
+                    _ if is_slept_on => {
+                        // A saved one that joins by itself is left to that:
+                        // ending it would keep NetworkManager from doing so.
+                        if profile.is_none() && join.saved.as_ref().is_some_and(|s| s.joins_by_itself) {
+                            not_joined(NotJoined::Interrupted)
+                        } else {
+                            Some(self.take_back(join, NotJoined::Interrupted).await)
+                        }
                     }
                     Some(Step::Joining) if !is_late => None,
                     Some(Step::Joining) => Some(self.take_back(join, NotJoined::TimedOut).await),
@@ -1237,6 +1257,9 @@ impl Network<'_> {
                     && on.profile == saved.path
                 {
                     return Some(join.joined(Some(saved.network.clone()), true));
+                }
+                if is_slept_on {
+                    return not_joined(NotJoined::Interrupted);
                 }
                 if is_late {
                     return not_joined(NotJoined::TimedOut);

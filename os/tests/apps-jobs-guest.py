@@ -158,7 +158,7 @@ for id; do
     cat > "$d/files/bin/apply_extra" <<'E'
 #!/usr/bin/bash
 for d in "$HOME" "$HOME"/* "$HOME"/*/* /home /run/user /run/user/*; do echo "$d:" "$d"/*; done > seen
-[ -e "$HOME/user/as-mine" ] && echo "a file of the person's" >> seen
+[ -e "$HOME/files/as-mine" ] && echo "a file of the person's" >> seen
 (exec 3<> /dev/tcp/127.0.0.1/PORT) 2> /dev/null && echo "a network" >> seen
 [ -s maker ] && echo "its file" >> seen
 # Long enough to be looked at from outside, for where it runs. The runtime has
@@ -405,12 +405,12 @@ def changes(s, note, evidence, source, repo, work, port):
         ("again", "AlreadyInstalled"), ("another build", "Changed"), ("not there", "NotInstalled"), ("ours", "Reserved"), ("no job", "UnknownJob"))}, refusals)
 
     # The maker's script runs in the second half.
-    fg.as_user(user, f"echo mine > {home}/user/as-mine; systemctl --user log-level debug")
+    fg.as_user(user, f"echo mine > {home}/files/as-mine; systemctl --user log-level debug")
     job = begin("Install", install(MAKER))
     follow(job, "installing", "done", "failed")
     second = guest_lib.wait_for(lambda: fg.sh(f"for p in $(pgrep -u {user} -f '^/usr/libexec/rouge-apps/rouge-apps --place'); do cat /proc/$p/cgroup; done")[1], bool, 15)
     maker, seen = follow(job), starts(MAKER, "echo \"$(</app/extra/seen)\"")
-    fg.as_user(user, f"rm {home}/user/as-mine; systemctl --user log-level info")
+    fg.as_user(user, f"rm {home}/files/as-mine; systemctl --user log-level info")
     costs = fg.sh(f"journalctl -q -o cat --since=-60 _UID={s.uid} | grep -a 'rouge-apps-.*Consumed'")[1]
     words = seen[1].splitlines()
     note("a maker's script runs shut in, and gets its file", is_done(maker) and "its file" in words and "a network" not in words
@@ -598,7 +598,8 @@ def changes(s, note, evidence, source, repo, work, port):
              and is_done(end) and took < 15 and {ONE, RUNTIME} <= set(here), (nowhere, silent, took, end, here))
         do("Remove", {"id": ONE, "installations": guard(apps().get(ONE, {}))})
 
-    # The runtime is in no source that answers, and the silent one may have it.
+    # The runtime is in no source that answers, and the silent ones may have it.
+    # The job names the one the order asks first, Flatport.
     made = publish(1, LOST, SPEAKS)
     lost = {"id": LOST, "source": source, "commit": built(LOST)}
     s.restart()
@@ -611,18 +612,17 @@ def changes(s, note, evidence, source, repo, work, port):
     begun = time.time()
     s.one("Cancel", {"job": job})
     end, took = follow(job), round(time.time() - begun, 1)
-    note("a job says which other source it waits for, and can be cancelled", made[0] == 0 and [(r["job"], r["step"], r.get("waits_for")) for r in rows] == [(job, "preparing", "flathub")]
+    note("a job says which other source it waits for, and can be cancelled", made[0] == 0 and [(r["job"], r["step"], r.get("waits_for")) for r in rows] == [(job, "preparing", "flatport")]
          and end["row"].get("step") == "cancelled" and "waits_for" not in end["row"] and took < 10, (made, job, rows, end, took))
 
     # Flathub still says nothing, and a source that comes after it in the
     # order has the runtime: that one is asked after a few seconds (T1987).
+    # The test's sources are not in the image's order, so they come after it.
     later = f"{source}-later"
 
     def elsewhere(runtime):
         return fg.sh(["bash", "-euo", "pipefail", f"{work}/elsewhere", repo, runtime, f"{work}/jobs/{runtime}"])
 
-    # It is added before it has the runtime: a source that the account saw to
-    # have it is asked first, and flathub would not be waited for at all.
     made_before = elsewhere("org.rouge.Test.Other")
     fg.sh(f"cp {work}/remotes/{source}.flatpakrepo {work}/remotes/{later}.flatpakrepo")
     added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={repo}/key.gpg {later} http://127.0.0.1:{port}/elsewhere")

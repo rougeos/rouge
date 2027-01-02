@@ -1,0 +1,4 @@
+@import "tailwindcss/theme" theme(inline);
+@import "tailwindcss/utilities";
+@import "@rouge-kit/style/utilities.css";
+@import "../../../kit/design/theme.css" theme(inline);

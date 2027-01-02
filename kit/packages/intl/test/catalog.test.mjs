@@ -165,3 +165,19 @@ test("the text engine is told the person's Japanese, Chinese or Korean when the 
     setLanguage("en", dir);
   }
 });
+
+test("setLanguage says which language is in use: English where the file is wrong or missing", () => {
+  const dir = folder({ de: { messages: { hello: "Hallo {$name}" } }, fr: "{", ko: { messages: {} } });
+  assert.equal(setLanguage("de", dir), "de");
+  const error = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(setLanguage("fr", dir), "en", "a file that cannot be read");
+  } finally {
+    console.error = error;
+  }
+  assert.equal(String(hello()), "Hello Ada", "nothing of the German is left");
+  assert.equal(setLanguage("sv", dir), "en", "no file");
+  assert.equal(setLanguage("ko", dir), "ko");
+  setLanguage("en", dir);
+});

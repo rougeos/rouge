@@ -27,6 +27,10 @@ A node's `node.description` is a short name, the same for every app.
 
 What a person chose is kept. Otherwise the session manager's own order stands, but a digital output of which nobody knows whether anything is connected comes after every other real output.
 
+## Volume
+
+A slider's position is macOS's curve over the output's range, not the sound server's cubic figure ([desktop/system/README.md](../../desktop/system/README.md), "What a position means"). The server keeps a gain, and `wpctl` shows its cube root. So the same loudness has one figure on the desktop's sliders and another in `wpctl`.
+
 ## The changed copy of one script
 
 The names need a place in WirePlumber's script for sound cards. The image holds a copy of it with `os/files/sound/patches/0001-names-of-outputs.patch`, in `/usr/share/rouge/wireplumber`, which is looked at first. A patch that does not fit without fuzz ends the build, so a move of WirePlumber's version is seen there.

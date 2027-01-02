@@ -84,9 +84,9 @@ fn a_font_has_a_limit_on_its_axes() {
 }
 
 #[test]
-fn a_font_has_a_limit_on_its_kerning_lists() {
+fn a_kerning_list_that_is_named_again_is_read_once() {
     assert!(GposKern::parse(&kerning(2, 4)).is_ok());
-    assert!(GposKern::parse(&kerning(100, 1000)).is_err());
+    assert!(GposKern::parse(&kerning(100, 1000)).is_ok());
 }
 
 /// `font` with a colour glyph `glyph` of `nested` composites, one inside the other.

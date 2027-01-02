@@ -42,7 +42,9 @@
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
 //!   toplevel ... either                          make the decoration object then, and name no mode
-//!   extra N W H RRGGBB [newbind] [child] [app=ID]         N more windows on this connection, mapped (newbind:
+//!   extra N W H RRGGBB [newbind] [child] [app=ID] [token=T] N more windows on this connection, mapped (token=:
+//!                                                the first shows that activation token before its buffer)
+//!                                                (newbind:
 //!                                                on a second xdg_wm_base; child: the window is their
 //!                                                parent); answers "extras N"
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
@@ -67,6 +69,23 @@
 //!   drag [SERIAL] [popup] [nosource]             wl_data_device.start_drag from the window (`popup`:
 //!                                                from the open popup) with the last press's serial;
 //!                                                `nosource`: a drag within the app; "ok"
+//!                                                `files`: it offers text/uri-list first; `move`: a copy or a move;
+//!                                                `move-only`: a move and no copy
+//!   asks N TYPE [copy]                           asks N times for TYPE of what is dragged over it (`copy`:
+//!                                                of what is copied), and keeps the pipes: "asked"
+//!   answers                                      "waiting W empty E given G": those of `asks` that are
+//!                                                not answered, closed with nothing, and answered; and
+//!                                                forgets all but those that wait
+//!   finish [left]                                wl_data_offer.finish on the drag over it (`left`: on the one
+//!                                                before): "ok"
+//!   decline                                      the offer of the drag over it destroyed, finished or not: "ok"
+//!   finished                                     "finished N": how often it was told that a drag of its is over
+//!   drag-destroy                                 the data source of the last `drag` destroyed: "ok"
+//!   forget                                       closes its end of every pipe `asks` keeps: "ok"
+//!   sent                                         "sent N": how often it was asked for what it drags or copied
+//!   actions                                      "actions N": what the source of the last drag over it
+//!                                                allows, as wl_data_offer.source_actions says it
+//!   copy-files TEXT                              as `copy`, with text/uri-list before text/plain
 //!   drag-cancelled                               "cancelled N": the drags and copies cancelled so far
 //!   drag-left                                    "left N": the drags that left a window of ours
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
@@ -242,6 +261,9 @@
 //!                                                told (2: Caps Lock), and what its key presses wrote by that
 //!                                                keymap since the last `typed` ("-": nothing)
 //!   pings                                        "pings N closes C": pings and close requests seen
+//!   words                                        "words W before C": closes_for_quit heard, and the closes
+//!                                                that one came just before (T3032)
+//!   shape ear                                    the shape object and nothing said through it
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
 //!                                                has stopped answering) / read it again
 //!   pid                                          "pid N"
@@ -275,7 +297,8 @@
 //!                                                this app asks
 //!   awake-ask-drop N                             the Nth of them there is, from 0, destroyed
 //!   press-ask ID                                 rouge_press_v1: "pressed TOKEN" or "not"
-//!   parent-ask ID | parent-drop                  rouge_parent_v1: "parent HANDLE" or "none", the answer's
+//!   press-goes-to TOKEN ID                       rouge_press_v1: goes_to
+//!   parent-ask ID [PID] | parent-drop            rouge_parent_v1: "parent HANDLE" or "none", the answer's
 //!                                                object kept; every one destroyed
 //!   toplevel ... menus=SERVICE,PATH              the address of its menus, given before it is a window
 //!   app-menus give SERVICE PATH [extra]          org_kde_kwin_appmenu: one more object that gives the
@@ -415,6 +438,8 @@
 //!                                                last first; TIMES over: "ok MS", how long it took
 //!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
+//!   activate-extra TEXT                          the same on the newest of the extra windows'
+
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   capture ON set WHOLE [X Y W H ...] | many N | commit | destroy | second
 //!                                                rouge_capture_v1 for ON: `win`, `sub` (its
@@ -668,6 +693,8 @@ use wayland_protocols::{
 
 #[derive(Default)]
 struct State {
+    /// The token that the next window shows as it appears (`extra ... token=`).
+    show_token: Option<String>,
     /// What `press-ask` was answered.
     press_answer: Option<String>,
     /// What `parent-ask` was answered.
@@ -753,6 +780,10 @@ struct State {
     log_axis: LogAxis,
     pings: u32,
     closes: u32,
+    /// `closes_for_quit` heard, the closes it came before, and whether one waits for its close.
+    words: u32,
+    worded: u32,
+    is_worded: bool,
     presented: u32,
     /// When each presented frame was, in ms of the monotonic clock.
     shown: Vec<f64>,
@@ -799,6 +830,9 @@ struct State {
     /// last press's serial at the last.
     pastings: Vec<std::io::PipeReader>,
     drag_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    /// The one of the drag that came over a window of ours before.
+    left_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    finished: u32,
     offers: (u32, u32),
     release_serial: u32,
     keys: u32,
@@ -818,6 +852,9 @@ struct State {
     typed: String,
     /// Drags this client started that were cancelled (`drag`), and copies.
     drag_cancelled: u32,
+    /// `sent` and `actions`.
+    sends: u32,
+    source_actions: u32,
     /// The surface the keyboard is on (its last enter, none after a leave).
     kb_on: Option<wayland_client::backend::ObjectId>,
     /// Where each key press came (`kb_on` then), until `keys-on` reads them.
@@ -1456,12 +1493,19 @@ impl Dialogs {
                 }
                 "ok".into()
             }
-            ["show", name] => {
+            // `w h`: at that size, not the one it had.
+            ["show", name, size @ ..] => {
+                if let [w, h] = size {
+                    let win = &mut self.windows.get_mut(*name).unwrap().win;
+                    (win.w, win.h) = (w.parse().unwrap(), h.parse().unwrap());
+                }
                 cx.map(&mut self.windows.get_mut(*name).unwrap().win, false);
                 "ok".into()
             }
             // Drawn at the size it was last told.
             ["fit", name] => {
+                // What was asked of it meanwhile is read first.
+                cx.told();
                 let wn = &mut self.windows.get_mut(*name).unwrap().win;
                 (wn.w, wn.h) = cx.state.size;
                 cx.draw(wn);
@@ -1805,7 +1849,7 @@ fn main() {
     // The focused window's feed, when started as a piece of the shell
     // (the compositor's feed.rs): read only when asked (`feed`). Or the line of
     // the piece that draws the locked screen (lock_program.rs), which has no feed.
-    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").or_else(|_| std::env::var("ROUGE_SHELL_LOCK")).ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
+    let mut feed: Option<std::fs::File> = std::env::var("ROUGE_SHELL_FEED").or_else(|_| std::env::var("ROUGE_SHELL_LOCK")).or_else(|_| std::env::var("ROUGE_SHELL_SETUP")).ok().and_then(|v| v.parse::<i32>().ok()).map(|fd| {
         // SAFETY: the descriptor the compositor handed us, ours from now on.
         let f = unsafe { std::fs::File::from_raw_fd(fd) };
         // SAFETY: fcntl on that descriptor.
@@ -1826,7 +1870,7 @@ fn main() {
             matches!(*c, "token" | "pings" | "maximize" | "unmaximize" | "toggle-maximize" | "fullscreen")
                 || matches!(*c, "decoration" | "decoration-toggle")
                 || matches!(*c, "cursor" | "cursor-shape" | "cursor-xcursor" | "cursor-hot" | "cursor-hide" | "cursor-tree")
-                || matches!(*c, "copy" | "copy-own" | "copy-none" | "copy-picture" | "keep-offers")
+                || matches!(*c, "copy" | "copy-own" | "copy-files" | "copy-none" | "copy-picture" | "keep-offers")
         });
         if !frozen && hears_first {
             let _ = cx.queue.roundtrip(&mut cx.state);
@@ -1914,6 +1958,7 @@ fn main() {
                         toplevel.set_parent(win.as_ref().map(|w| &w.toplevel));
                     }
                     let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw: Draw::One, fractional: None };
+                    cx.state.show_token = more.iter().find_map(|o| o.strip_prefix("token=")).map(str::to_string);
                     cx.map(&mut wn, false);
                     extras.push(wn);
                 }
@@ -2776,7 +2821,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=4, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=5, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -2841,6 +2886,7 @@ fn main() {
                         };
                         let _ = sh.send_request(request);
                     }
+                    ["ear"] => {}
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
@@ -4073,6 +4119,13 @@ fn main() {
                 UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);
                 "ok".into()
             }
+            ["activate-extra", text] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                act.activate(text.to_string(), &extras.last().unwrap().surface);
+                cx.roundtrip();
+                act.destroy();
+                "ok".into()
+            }
             ["activate", text] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
                 act.activate(text.to_string(), &win.as_ref().unwrap().surface);
@@ -4152,6 +4205,15 @@ fn main() {
                 }
                 Err(e) => format!("refused: {e}"),
             },
+            ["press-goes-to", token, app] => match cx.globals.bind::<RougePressManagerV1, _, _>(&cx.qh, 2..=2, ()) {
+                Ok(m) => {
+                    m.goes_to(token.to_string(), app.to_string());
+                    m.destroy();
+                    cx.roundtrip();
+                    "ok".into()
+                }
+                Err(e) => format!("refused: {e}"),
+            },
             ["press-ask", app] => match cx.globals.bind::<RougePressManagerV1, _, _>(&cx.qh, 1..=1, ()) {
                 Ok(m) => {
                     let one = m.ask(app.to_string(), &cx.qh, ());
@@ -4162,9 +4224,14 @@ fn main() {
                 }
                 Err(e) => format!("refused: {e}"),
             },
-            ["parent-ask", app] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 1..=1, ()) {
+            ["parent-ask", app, process @ ..] => match cx.globals.bind::<RougeParentManagerV1, _, _>(&cx.qh, 2..=2, ()) {
                 Ok(m) => {
-                    parents.push(m.ask(app.to_string(), &cx.qh, ()));
+                    // "-": no id. With a number, the caller's process too.
+                    let app = if *app == "-" { String::new() } else { app.to_string() };
+                    parents.push(match process {
+                        [p] => m.ask_caller(app, p.parse().unwrap(), &cx.qh, ()),
+                        _ => m.ask(app, &cx.qh, ()),
+                    });
                     cx.roundtrip();
                     m.destroy();
                     cx.state.parent_answer.take().unwrap_or_else(|| "no answer".into())
@@ -4583,10 +4650,21 @@ fn main() {
                 // press's serial (the press still held), or the one given.
                 let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
+                if with.contains(&"files") {
+                    source.offer("text/uri-list".into());
+                    (cx.state.copied, cx.state.picture) = ("file:///dragged".into(), 0);
+                }
                 source.offer("text/plain".into());
                 cx.more_types(&source);
                 if with.contains(&"copy") {
                     source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
+                }
+                if with.contains(&"move-only") {
+                    source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Move);
+                }
+                if with.contains(&"move") {
+                    use wayland_client::protocol::wl_data_device_manager::DndAction;
+                    source.set_actions(DndAction::Copy | DndAction::Move);
                 }
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
                 let last = cx.last_press();
@@ -4599,7 +4677,14 @@ fn main() {
             }
             // The clipboard (T609): what is copied is given to it at each
             // focus from now on, as to a toolkit.
-            ["clipboard"] => {
+            ["clipboard", version @ ..] => {
+                if let Some(v) = version.first() {
+                    let v = v.parse().unwrap();
+                    let mgr: WlDataDeviceManager = cx.globals.bind(&cx.qh, v..=v, ()).expect("wl_data_device_manager");
+                    let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
+                    cx.state.clipboard = Some((mgr, dev));
+                    cx.roundtrip();
+                }
                 cx.clipboard();
                 "ok".into()
             }
@@ -4613,6 +4698,83 @@ fn main() {
                 cx.state.copy_source = Some(source);
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["copy-files", words @ ..] => {
+                let (mgr, dev) = cx.clipboard();
+                let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                source.offer("text/uri-list".into());
+                source.offer("text/plain".into());
+                (cx.state.copied, cx.state.picture) = (words.join(" "), 0);
+                dev.set_selection(Some(&source), cx.state.input_serial);
+                cx.state.copy_source = Some(source);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["asks", n, mime, rest @ ..] => {
+                cx.roundtrip();
+                let offer = if rest == ["copy"] { &cx.state.selection } else { &cx.state.drag_offer };
+                match offer.clone() {
+                    None => "nothing".into(),
+                    Some(offer) => {
+                        for _ in 0..n.parse().unwrap() {
+                            let (read, write) = std::io::pipe().expect("a pipe");
+                            offer.receive(mime.to_string(), write.as_fd());
+                            drop(write);
+                            cx.roundtrip();
+                            cx.state.pastings.push(read);
+                        }
+                        "asked".into()
+                    }
+                }
+            }
+            ["answers"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let (mut waiting, mut empty, mut given) = (Vec::new(), 0, 0);
+                for pipe in std::mem::take(&mut cx.state.pastings) {
+                    let mut ask = libc::pollfd { fd: std::os::fd::AsRawFd::as_raw_fd(&pipe), events: libc::POLLIN, revents: 0 };
+                    // SAFETY: one pollfd of ours, and no wait.
+                    unsafe { libc::poll(&mut ask, 1, 0) };
+                    match ask.revents {
+                        0 => waiting.push(pipe),
+                        r if r & libc::POLLIN != 0 => given += 1,
+                        _ => empty += 1,
+                    }
+                }
+                let n = waiting.len();
+                cx.state.pastings = waiting;
+                format!("waiting {n} empty {empty} given {given}")
+            }
+            ["finish", which @ ..] => {
+                let offer = if which == ["left"] { &cx.state.left_offer } else { &cx.state.drag_offer };
+                offer.as_ref().expect("a drag over it").finish();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["decline"] => {
+                cx.state.drag_offer.as_ref().expect("a drag over it").destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["finished"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("finished {}", cx.state.finished)
+            }
+            ["drag-destroy"] => {
+                drags.last().expect("a drag").0.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["forget"] => {
+                cx.state.pastings.clear();
+                "ok".into()
+            }
+            ["sent"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("sent {}", cx.state.sends)
+            }
+            ["actions"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("actions {}", cx.state.source_actions)
             }
             ["copy-own", words @ ..] => {
                 let (mgr, dev) = cx.clipboard();
@@ -4928,6 +5090,7 @@ fn main() {
                 None => "no window".into(),
             },
             ["pings"] => format!("pings {} closes {}", cx.state.pings, cx.state.closes),
+            ["words"] => format!("words {} before {}", cx.state.words, cx.state.worded),
             ["freeze"] => {
                 frozen = true;
                 "frozen".into()
@@ -5233,6 +5396,12 @@ impl Ctx {
     /// The window about to appear is one the person asked for, if the check
     /// says so (PROBE_CONTROL): it has the token of a press.
     fn asked_for(&mut self, surface: &WlSurface) {
+        if let Some(token) = self.state.show_token.take() {
+            let act: XdgActivationV1 = self.globals.bind(&self.qh, 1..=1, ()).expect("xdg_activation_v1");
+            act.activate(token, surface);
+            act.destroy();
+            return;
+        }
         let Some(path) = std::env::var_os("PROBE_CONTROL").filter(|_| !UNASKED.load(std::sync::atomic::Ordering::Relaxed)) else { return };
         let token = || {
             let mut s = std::os::unix::net::UnixStream::connect(path).ok()?;
@@ -5443,8 +5612,10 @@ delegate_noop!(State: wayland_client::protocol::wl_data_device_manager::WlDataDe
 
 impl Dispatch<wayland_client::protocol::wl_data_offer::WlDataOffer, ()> for State {
     fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_offer::WlDataOffer, ev: wayland_client::protocol::wl_data_offer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wayland_client::protocol::wl_data_offer::Event::Offer { mime_type } = ev {
-            st.told_types.push(mime_type);
+        match ev {
+            wayland_client::protocol::wl_data_offer::Event::Offer { mime_type } => st.told_types.push(mime_type),
+            wayland_client::protocol::wl_data_offer::Event::SourceActions { source_actions } => st.source_actions = source_actions.into(),
+            _ => {}
         }
     }
 }
@@ -5460,13 +5631,15 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
                 st.older = std::mem::replace(&mut st.selection, id);
             }
             wayland_client::protocol::wl_data_device::Event::Enter { serial, x, y, id, .. } => {
-                st.drag_offer = id.clone();
+                st.left_offer = std::mem::replace(&mut st.drag_offer, id.clone());
                 st.dragged.0 += 1;
                 st.drag_at = (x, y);
                 if let Some(offer) = id.filter(|_| st.accepts) {
                     offer.accept(serial, Some("text/plain".into()));
                     let copy = wayland_client::protocol::wl_data_device_manager::DndAction::Copy;
-                    offer.set_actions(copy, copy);
+                    if wayland_client::Proxy::version(&offer) >= 3 {
+                        offer.set_actions(copy, copy);
+                    }
                 }
             }
             wayland_client::protocol::wl_data_device::Event::Motion { x, y, .. } => st.drag_at = (x, y),
@@ -5488,7 +5661,9 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
     fn event(st: &mut Self, source: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
+            wayland_client::protocol::wl_data_source::Event::DndFinished => st.finished += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
+                st.sends += 1;
                 // (No byte of the picture is text's.)
                 let picture: Vec<u8> = (0..st.picture).map(|i| 0x80 | (i % 127) as u8).collect();
                 let text = st.copied_own.get(&wayland_client::Proxy::id(source)).unwrap_or(&st.copied);
@@ -5818,7 +5993,10 @@ impl Dispatch<XdgToplevel, ()> for State {
                     st.note(if has(4) { "active" } else { "inactive" });
                 }
             }
-            xdg_toplevel::Event::Close => st.closes += 1,
+            xdg_toplevel::Event::Close => {
+                st.closes += 1;
+                st.worded += u32::from(std::mem::take(&mut st.is_worded));
+            }
             xdg_toplevel::Event::ConfigureBounds { width, height } => st.bounds = Some((width, height)),
             // xdg_toplevel.wm_capabilities: minimize 4.
             xdg_toplevel::Event::WmCapabilities { capabilities } => st.can_minimize = capabilities.as_chunks::<4>().0.iter().any(|c| u32::from_ne_bytes(*c) == 4),
@@ -5874,7 +6052,13 @@ impl Dispatch<RougeMaterialManagerV1, ()> for State {
         st.material_drawn = Some(drawn);
     }
 }
-delegate_noop!(State: RougeWindowShapeV1);
+impl Dispatch<RougeWindowShapeV1, ()> for State {
+    fn event(st: &mut Self, _: &RougeWindowShapeV1, ev: shape_proto::rouge_window_shape_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let shape_proto::rouge_window_shape_v1::Event::ClosesForQuit = ev;
+        st.words += 1;
+        st.is_worded = true;
+    }
+}
 delegate_noop!(State: wayland_client::protocol::wl_region::WlRegion);
 delegate_noop!(State: ignore wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager);
 

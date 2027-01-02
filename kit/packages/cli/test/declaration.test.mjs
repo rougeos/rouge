@@ -67,6 +67,9 @@ test("the declaration is read and checked", () => {
   assert.throws(() => withApp({ drawsLock: true }, readDeclaration), /drawsLock is only for a piece/);
   assert.throws(() => withApp({ hasWindow: false, drawsLock: "yes" }, readDeclaration), /drawsLock must/);
   assert.throws(() => withApp({ hasWindow: false, drawsLock: true, readsShellFeed: true }, readDeclaration), /is told nothing else/);
+  assert.equal(withApp({ id: "com.rougeos.Setup", hasWindow: false, drawsPersonalSetup: true }, readDeclaration).drawsPersonalSetup, true);
+  assert.throws(() => withApp({ drawsPersonalSetup: true }, readDeclaration), /drawsPersonalSetup is only for a piece/);
+  assert.throws(() => withApp({ hasWindow: false, drawsPersonalSetup: true, readsShellFeed: true }, readDeclaration), /a line of its own/);
   const locks = { hasWindow: false, readsShellFeed: true, locksScreen: true };
   assert.equal(withApp(locks, readDeclaration).locksScreen, true);
   assert.throws(() => withApp({ ...locks, readsShellFeed: false }, readDeclaration), /needs kit.readsShellFeed/);
@@ -139,6 +142,10 @@ test("the declaration is read and checked", () => {
   }
   assert.throws(() => withApp({ hasWindow: false, minSize: [100, 100] }, readDeclaration), /minSize is for an app with a window/);
   // An app that runs without a window (T486), only with a window to close.
+  assert.equal(withApp({ id: "com.rougeos.Files", hasSettings: true }, readDeclaration).hasSettings, true);
+  assert.equal(withApp({ id: "com.rougeos.Files" }, readDeclaration).hasSettings, undefined);
+  assert.throws(() => withApp({ id: "com.rougeos.Files", hasSettings: "yes" }, readDeclaration), /hasSettings must/);
+  assert.throws(() => withApp({ id: "org.example.Files", hasSettings: true }, readDeclaration), /hasSettings is for our own apps/);
   assert.equal(withApp({ id: "com.rougeos.Files", runsWithoutWindow: true }, readDeclaration).runsWithoutWindow, true);
   assert.equal(withApp({ id: "com.rougeos.Tasks" }, readDeclaration).runsWithoutWindow, false);
   assert.throws(() => withApp({ runsWithoutWindow: "yes" }, readDeclaration), /runsWithoutWindow must/);

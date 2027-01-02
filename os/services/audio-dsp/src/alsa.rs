@@ -93,6 +93,10 @@ impl SndCtlCardInfo {
     pub(crate) fn id_str(&self) -> &str {
         cstr_slice(&self.id)
     }
+
+    pub(crate) fn driver_str(&self) -> &str {
+        cstr_slice(&self.driver)
+    }
 }
 
 #[repr(C)]
@@ -317,6 +321,7 @@ pub(crate) const SNDRV_PCM_STREAM_CAPTURE: i32 = 1;
 pub(crate) const SNDRV_PCM_STATE_RUNNING: i32 = 3;
 
 pub(crate) const SNDRV_PCM_ACCESS_RW_INTERLEAVED: u32 = 3;
+pub(crate) const SNDRV_PCM_FORMAT_S16_LE: u32 = 2;
 pub(crate) const SNDRV_PCM_FORMAT_S32_LE: u32 = 10;
 pub(crate) const SNDRV_PCM_SUBFORMAT_STD: u32 = 0;
 

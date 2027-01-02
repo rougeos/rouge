@@ -71,9 +71,19 @@ Which window comes forward (ours; `a` and `b`, with another app's window in fron
 - `.bring.pressed`: after a press in `b`, `bringForward` brings `a`. `.bring.again`: and then `b`, with no
   press since. `.bring.elsewhere`: while the person is in the other app it takes nothing from it: `b` asks
   for attention.
+- `.bring.order`: asked for one after the other in one go, the windows end in that order, the last with the
+  keyboard, also where that one is in front and has not heard yet that another was asked (T3057).
+  `.bring.order.no-press`: the same with no press since. `.bring.order.three`: three of them, the one in
+  front asked for last, and `.three.back`: first. `.bring.front`: asked for alone, the window in front
+  already is left as it is, and no press is spent. `.bring.told`: after each of twelve turns about,
+  the app was last told of the window in front, not of the one behind it. `.bring.typed`: the keyboard
+  goes back and forth with nothing pressed, and each field takes what is typed.
 
 An app that ends with its last window (`plain`):
 
+- `.plain.bring-then-close` (ours): its first window is asked forward after a press and taken away in
+  the same turn: it does not come back. The desktop stands still for that, so that its answer comes
+  after the window is gone.
 - `.plain.first-closed`: its first window closes, told, while another stays: no `closing`.
 - `.plain.taken-away`: the app renders none: the window used last stays, empty, and the next one is
   drawn in it. `.plain.last`: the person's close of the last ends it, told `closed`, with 0.
@@ -119,7 +129,7 @@ from checks import check, failures  # noqa: E402
 from kitapp import App, InspectError, find, line_call, pointer, send_input  # noqa: E402
 from overlay_surfaces import assistive  # noqa: E402
 from lifetime import activate, folder  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import png_rows  # noqa: E402
 from reading import walk  # noqa: E402
 from threads import of_threads  # noqa: E402
@@ -963,7 +973,93 @@ def comes_forward(work, side):
         wait_for(lambda: is_at("b"), 3, 0.02)
         judge_front("bring.pressed", "a", s.cmd("bring", id="a").get("isOpen"), True)
         judge_front("bring.again", "b", s.cmd("bring", id="b").get("isOpen"), True)
-        s.cmd("bring", id="a")
+        def order():
+            return [w["title"].removeprefix("Window ") for w in ask(side.ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+
+        def press(id):
+            """The person's press in the window's bottom right corner, which none of the others covers."""
+            w = s.window(id)
+            side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
+
+        def judge_order(name, ids):
+            """`ids`, back to front, asked for in one go."""
+            ready = s.cmd("bring", ids=ids).get("isOpen")
+            came = wait_for(lambda: order()[-len(ids):] == ids and is_at(ids[-1]), 3, 0.01)
+            time.sleep(1)  # Nothing turns it again.
+            seen = {"ready": bool(ready), "order": order(), "state": state(), "wanted": ids}
+            judge(f"{at}.{name}", ready and came and seen["order"][-len(ids):] == ids and seen["state"]["keyboard"] == [ids[-1]], seen, s)
+
+        press("b")
+        s.rest("a", "b")
+        judge_order("bring.order", ["a", "b"])
+        judge_order("bring.order.no-press", ["a", "b"])
+
+        def tokens():
+            return sum("get_activation_token" in l for l in open(s.a.err_path, errors="replace"))
+
+        press("b")
+        time.sleep(QUIET_S)
+        before = tokens()
+        s.cmd("bring", id="b")
+        time.sleep(QUIET_S)
+        judge(f"{at}.bring.front", is_at("b") and tokens() == before, {"tokens": [before, tokens()], "state": state()}, s)
+
+        s.set("a", "b", "c")
+        s.rest("a", "b", "c")
+        judge_order("bring.order.three.back", ["c", "b", "a"])
+        press("a")
+        judge_order("bring.order.three", ["b", "c", "a"])
+        judge_order("bring.order.three.back-again", ["a", "c", "b"])
+
+        def told(ids):
+            """The window that the app was last told has the keyboard, and what each was told last."""
+            signals = [e for e in s.events("signal") if e["kind"] in ("focus", "blur")]
+            last = [e["id"] for e in signals if e["kind"] == "focus"][-1:]
+            return last, {i: ([e["kind"] for e in signals if e["id"] == i] or ["blur"])[-1] for i in ids}
+
+        # One forward and then the other, over and over: a window's word that it had the keyboard for a
+        # moment in between comes with its next frame, long after, and counts for nothing (T3057).
+        s.set("a", "b")
+        s.rest("a", "b")
+        wrong = []
+        for n in range(12):
+            front, behind = ("a", "b") if n % 4 < 2 else ("b", "a")
+            s.focus(front)
+            wait_for(lambda: is_at(front), 3, 0.01)
+            time.sleep(QUIET_S)
+            # Both in one go: the one behind has the keyboard for a moment.
+            s.cmd("bring", ids=[behind, front])
+            came = wait_for(lambda: is_at(front), 3, 0.01)
+            time.sleep(QUIET_S)
+            want = ([front], {behind: "blur", front: "focus"})
+            if not came or told([behind, front]) != want:
+                wrong.append({"round": n, "front": front, "told": told([behind, front]), "state": state()})
+        judge(f"{at}.bring.told", not wrong, {"wrong": wrong[:3]}, s)
+
+        # The keyboard goes back and forth with nothing pressed in either window: each field takes
+        # what is typed at once, and the app is told of the one that has it.
+        side.apart(s)
+        for id in ("a", "b"):
+            s.focus(id)
+            wait_for(lambda: is_at(id), 3, 0.01)
+            s.click(id, "field")
+            wait_for(lambda: "focused" in (find(s.tree(id), "field") or {}).get("states", []), 3, 0.02)
+        before = {i: s.said(i, "field") for i in "ab"}
+        heard = []
+        for id in "abab":
+            s.focus(id)
+            wait_for(lambda: is_at(id), 3, 0.01)
+            s.side.key("k")
+            time.sleep(QUIET_S)
+            heard.append(told("ab")[0] == [id])
+        typed = {i: s.said(i, "field") or "" for i in "ab"}
+        nodes = {i: {k: v for k, v in (find(s.tree(i), "field") or {}).items() if k in ("value", "label", "states", "bounds")} for i in "ab"}
+        judge(f"{at}.bring.typed", all(heard) and typed == {i: "kk" for i in "ab"}, {"before": before, "after": typed, "told": heard, "fields": nodes, "windows": s.windows()}, s)
+        # As the checks below have them.
+        s.set("a", "b", "c")
+        s.rest("a", "b", "c")
+        s.set("a", "b")
+        s.cmd("bring", ids=["b", "a"])
         wait_for(lambda: is_at("a"), 3, 0.02)
         ready = away()
         judge_front("bring.elsewhere", "other", ready and s.cmd("bring", id="b").get("isOpen") and not s.cmd("bring", id="gone").get("isOpen"), True, attention=["b"])
@@ -1228,6 +1324,25 @@ def plain(work, side):
     s = Several(work, side, "plain", kit=PLAIN, ids="a,b")
     try:
         both = s.opened("a", "b")
+        if side.name == "ours":
+            # After a press, the window asked forward is shown once the desktop has answered for the
+            # press. Taken away in between, it stays away (T3057).
+            side.apart(s)
+            w = s.window("b")
+            side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
+            wait_for(lambda: (s.window("b") or {}).get("focused"), 3, 0.02)
+            # The desktop stands still until the window is gone, so that its answer comes after.
+            side.comp.send_signal(signal.SIGSTOP)
+            try:
+                s.cmd("bring-close", id="a", ids=["b"])
+                time.sleep(1)
+            finally:
+                side.comp.send_signal(signal.SIGCONT)
+            gone = s.opened("b")
+            time.sleep(1)
+            judge(f"{at}.bring-then-close", gone and sorted(s.windows()) == ["Window b"] and s.alive(), {"windows": s.windows()}, s)
+            s.set("a", "b")
+            s.rest("a", "b")
         s.side.close(s.window("a"))
         left = s.opened("b")
         time.sleep(QUIET_S)

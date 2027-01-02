@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T08:58Z
+updated: 2027-01-01T14:03Z
 blocked: Is Task Manager’s Memory column easier to scan when every row shows one decimal place? The installed app drops the decimal for whole numbers. In the “Running apps” preview, the two Splice Room processes show 720.4 MB and 280.0 MB.
 waiting: the owner
 parent: T506
@@ -43,3 +43,4 @@ Standardize memory formatting in Task Manager so rows use a consistent, predicta
 - 2026-12-31T07:26Z blocked: Is the Memory column easier to scan with one decimal place on every row?
 - 2026-12-31T08:34Z blocked: Is Task Manager’s Memory column easier to scan when every row shows one decimal place? The installed app drops the decimal for whole numbers. In the “Running apps” preview, the two Splice Room processes show 720.4 MB and 280.0 MB.
 - 2026-12-31T08:58Z I checked the installed comparison on arm64 image 34 and x86_64 image 35 in T506. For example, the latter showed 62 MB beside 84.8 MB. After review, check the new precision with search, reopening and a click while the readings change. Confirm the chosen row stays put under the pointer.
+- 2027-01-01T14:03Z Seen on the M1 Air with image 40: Notes at 146 MB in Task Manager, the system says 100 MB shared fairly and 140 MB for its whole group.

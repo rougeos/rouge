@@ -91,11 +91,12 @@ export function dockRow(kept: readonly string[], installed: AppNames, states: re
       windows: windows.filter(({ app }) => "id" in app && app.id === id),
     };
   };
-  // One that was removed is not drawn, and keeps its place for when it is back.
-  const stays = kept.filter(id => installed.apps.has(id) || byId.has(id)).map(show);
   // What goes on with no window is there only if the launcher lists it: a helper is no app to a person. One
   // whose end is told was asked for, or had a window.
   const comes = (state: AppState) => state.windows > 0 || hasEnded(CONDITIONS[state.condition]) || installed.apps.get(state.appId!)?.isUnlisted === false;
+  // One that was removed is not drawn once its last window has closed, and keeps its place for when it is
+  // back. While it has one, `installed` still has it (useInstalledNames).
+  const stays = kept.filter(id => installed.apps.has(id) || (byId.has(id) && comes(byId.get(id)!))).map(show);
   const others = [...byId].filter(([id, state]) => !kept.includes(id) && !isUnseen(state) && comes(state)).map(([id]) => show(id));
   return [...stays, ...others];
 }

@@ -171,6 +171,13 @@ mod tests {
         assert!(Who::Person.may(&call) && !Who::Software.may(&call));
     }
 
+    // Nor is Software told which kinds of file the apps bring.
+    #[test]
+    fn the_kinds_of_file_are_asked_by_the_persons_programs_alone() {
+        let call = Call::FileKinds { languages: vec![] };
+        assert!(Who::Person.may(&call) && !Who::Software.may(&call));
+    }
+
     #[test]
     fn each_has_places_of_its_own() {
         let callers = Callers::by(PathBuf::new(), PathBuf::new(), PathBuf::new());

@@ -17,7 +17,7 @@ BUILD = KIT.parent / "build"
 LOG = BUILD / "ci-logs/task-manager"
 HELPER = KIT / "packages/system/test/fakeHelper.mjs"
 sys.path.insert(0, str(KIT / "tests/lib"))
-from checks import check, failures
+from checks import check, failures, not_judged
 from driving import click, key, wait_for
 from kitapp import App, centre, find, pointer
 from reading import node, walk
@@ -61,7 +61,11 @@ def window(home, *, shipped=False, refused=False):
     for folder in (data, reserved):
         folder.mkdir(mode=0o700, parents=True)
     names = [["org.example." + name, name, 1] for name in ("Studio", "Sketch", "Radio")]
-    units = {"lines": [{"family": "units", "protocol": 1}], "then": "wait"}
+    # The desktop's helper says the starts as soon as it is watched. Apps are not read before that,
+    # or two seconds of silence, which is longer than a check's wait (T3114).
+    units = {"lines": [{"family": "units", "protocol": 1},
+                       {"source": "apps.runs", "state": "value", "value": {"runs": [], "ends": []}}],
+             "then": "wait"}
     if refused:
         units.update(answer={"result": "refused"}, answerWhen=str(home / "reply"))
     plan = home / "plan.json"
@@ -168,8 +172,8 @@ def exercise(home):
         buttons(app, "group", True)
         capture(app, "selected")
         warning(app, "group", "Studio", "2 processes")
-        key("Return")  # Cancel is the default for a destructive action.
-        check("task-manager.cancel", wait_for(lambda: not node(app, DIALOG)), "Return")
+        key("Escape")  # Return is Force Quit's: the person asked for it by name.
+        check("task-manager.cancel", wait_for(lambda: not node(app, DIALOG)), "Escape")
         writes(home, "cancel")
         buttons(app, "cancel", True)
 
@@ -233,18 +237,32 @@ def refusal(home):
         capture(app, "force-refused")
 
 
-if __name__ == "__main__":
+def missing():
+    """What this session lacks to run the check. Nothing is started where anything is."""
     state = os.environ.get("SESS_STATE")
-    if (sys.platform != "linux" or not state or os.environ.get("KIT_NEW_INSTANCE") != "test"
-            or os.environ.get("XDG_RUNTIME_DIR") != f"{state}/xdg"
-            or os.environ.get("DBUS_SESSION_BUS_ADDRESS") != f"unix:path={state}/bus"
-            or not os.environ.get("SWAYSOCK", "").startswith(f"{state}/xdg/sway-ipc.")
-            or not os.environ.get("WAYLAND_DISPLAY", "").startswith("wayland-")
-            or not (Path(state) / "vinput").is_fifo() or not os.access(HELPER, os.X_OK)):
-        sys.exit("Task Manager check requires Kit's isolated Linux session and executable fake helper.")
     uid = os.getuid()
-    if Path(f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice").exists():
-        sys.exit("The hosted check needs a session without a real account's app.slice.")
+    session = (state and os.environ.get("KIT_NEW_INSTANCE") == "test"
+               and os.environ.get("XDG_RUNTIME_DIR") == f"{state}/xdg"
+               and os.environ.get("DBUS_SESSION_BUS_ADDRESS") == f"unix:path={state}/bus"
+               and os.environ.get("SWAYSOCK", "").startswith(f"{state}/xdg/sway-ipc.")
+               and os.environ.get("WAYLAND_DISPLAY", "").startswith("wayland-"))
+    lacks = {
+        "Linux": sys.platform != "linux",
+        "Kit's disposable headless session": not session,
+        "the input program": not (state and (Path(state) / "vinput").is_fifo()),
+        "the executable fake helper": not os.access(HELPER, os.X_OK),
+        # The shipped app would read the account's own apps there.
+        "an account with no app.slice of its own":
+            Path(f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/app.slice").exists(),
+    }
+    return [what for what, is_lacking in lacks.items() if is_lacking]
+
+
+if __name__ == "__main__":
+    lacks = missing()
+    if lacks:
+        not_judged("task-manager.unavailable", "this session cannot run the check", {"missing": lacks})
+        sys.exit(0)
     LOG.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="task-manager-") as root:
         with window(Path(root) / "shipped", shipped=True) as shipped:

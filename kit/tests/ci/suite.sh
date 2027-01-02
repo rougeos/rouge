@@ -22,7 +22,7 @@ setup() {
 # package, and the checks of our own tools, need nothing built (T1394): in the workflow they are a job
 # that starts with the run, `unit-first`. A package whose tests come to need the module is red there
 # ("kit_node_host.node not found"), and goes into this list.
-needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
+needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/live-query kit/packages/system)
 unit_first() {
   stage typecheck "../tools/yarn run typecheck" || failed=1
   # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
@@ -46,6 +46,8 @@ unit_first() {
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
   stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
+  # No test file imports another test file: what they share is in tests/lib (T3132).
+  stage test-imports "python3 tests/ci/unittest-lines.py ci.test-imports tests/ci/imports_test.py" || failed=1
   # What the judged job names (T2600).
   stage judged "python3 tests/ci/unittest-lines.py ci.judged tests/ci/judged_test.py" || failed=1
   # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
@@ -66,7 +68,7 @@ build)
   # (desktop/apps/shell-notices) and the menu bar's the player and the app with an icon (desktop/apps/shell-menubar). The build of the whole workspace makes them already. Never in the image,
   # which installs its programs by name (os/elements/kit/system.bst).
   stage system-helper "renice -n 10 \$\$ >/dev/null; mkdir -p target/addon; cd ../desktop/system && cargo build --release --locked -q \
-    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
+    && install -m 755 target/release/kit-system target/release/rouge-menus target/release/kit-system-fake-{helper,units,status-app,artwork,power,player} ../../kit/target/addon/ && ls -la ../../kit/target/addon/" >/dev/null 2>&1 &
   helper=$!
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
@@ -156,6 +158,7 @@ unit-rust)
   stage system "bash ../desktop/system/tests/run.sh" || failed=1
   # The list of notices against the repository and every lock file (kit/docs/notices.md; T1595).
   stage notices "python3 tests/ci/notices.py" || failed=1
+  stage mac-fonts "python3 tests/ci/mac_fonts.py" || failed=1
   ;;
 behaviour)
   setup
@@ -183,6 +186,10 @@ pictures)
     bash packages/components/test/snapshots.sh /src/build/ci-pictures' || failed=1
   stage restart "bash apps/canvas/test/restart.sh" || failed=1
   stage switches "bash apps/canvas/test/switches.sh" || failed=1
+  # A movement's pictures at exact times: the renderer's off-screen host, no compositor (T2924).
+  stage film "node packages/canvas/test/film.check.mjs" || failed=1
+  # A cross-fading segmented control's words stay in its track, on the way too (T372).
+  stage tabs-clip "node packages/components/test/tabs-clip.check.mjs" || failed=1
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;
@@ -190,7 +197,7 @@ pictures)
 # Files and Settings behaviour parts, and a copy of the repository installed clean with every canvas entry drawn.
 apps-screens)
   setup
-  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,app-menus" || failed=1
+  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,files-drag,software-window,task-manager,notes-window,preview-window,preview-first-size,cosmos-window,app-menus,setup-walk,terminal-panels,terminal-keys" || failed=1
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)

@@ -357,6 +357,11 @@ def setup(repo, tool, option=None):
     sh(f"systemd-run --quiet --unit=app-delivery-server -- python3 -m http.server -b 127.0.0.1 -d {SERVED} {PORT}", check=True)
     code, out = sh(f"for i in $(seq 20); do sleep 0.5; [ \"$(python3 -c 'import urllib.request as u; print(u.urlopen(\"{URL}summary.idx\").status)' 2>/dev/null)\" = 200 ] && exit 0; done; exit 1")
     checks["the repository is served"] = code == 0
+    if option is None:
+        # The stand-in Platform is taken from our source only while no other has
+        # one: Flatport comes first for a runtime (T3093), and its real one
+        # fills this machine's disk. Nothing here is of the two real sources.
+        sh("echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts", check=True)
 
 
 # 60 by 40, quarters of these colors.
@@ -581,9 +586,9 @@ def install(user):
     _, refs = u("flatpak list --user --columns=ref,origin")
     note("installed", refs)
     framework = json.load(open(f"{WORK}/framework.json"))["ref"].split("/", 1)[1]
-    # The stock Platform comes from Flathub, as it would for a person.
-    origin = "flathub" if is_stock() else NAME
-    said = ("the app and the framework are installed from it, the platform from Flathub" if is_stock()
+    # The stock Platform comes from Flatport, as it does for a person (T3093).
+    origin = "flatport" if is_stock() else NAME
+    said = ("the app and the framework are installed from it, the platform from Flatport" if is_stock()
             else "the app, the framework and the platform are installed from it")
     checks[said] = rc == 0 and all(
         re.search(rf"^{re.escape(r)}\S*\s+{o}$", refs, re.M)
@@ -760,7 +765,7 @@ def repair(user):
     u.sign_in_unit()
     checks["and the next sign-in adds it"] = is_checked(u.source())
 
-    d = f"{u.home}/user/dl-remotes"
+    d = f"{u.home}/files/dl-remotes"
     rc, out = u(f"mkdir -p {d} && printf '[Flatpak Repo]\\nUrl={URL}\\n' > {d}/nokey.flatpakrepo; {SCRIPT} {d} /nonexistent; echo rc=$?; "
                 f"flatpak remotes --user --show-disabled --columns=name; rm -rf {d}")
     note("a .flatpakrepo with no key", out)
@@ -800,7 +805,7 @@ def lets_folder(*apps):
     os.makedirs(GRANTS, exist_ok=True)
     for app in apps:
         with open(f"{GRANTS}/{app}", "w") as f:
-            f.write("rouge-flatpak-grant 1\nfilesystem ~/user\n")
+            f.write("rouge-flatpak-grant 1\nfilesystem ~/files\n")
         os.chmod(f"{GRANTS}/{app}", 0o644)
 
 
@@ -811,7 +816,7 @@ def folder(user):
     u = User(user)
     dies_at_start(user)
     u(f"flatpak kill {APP}")
-    d = f"{u.home}/user/dl-folder"
+    d = f"{u.home}/files/dl-folder"
     u(f"mkdir -p {d} && echo the-chosen-one > {d}/chosen.txt && echo the-neighbour > {d}/neighbour.txt")
     checks["the image carries an override of its own for our app"] = (
         os.path.realpath(f"/var/lib/flatpak/overrides/{APP}") == f"{OVERRIDES}/{APP}"
@@ -828,7 +833,7 @@ def folder(user):
     os.chmod(f"{WORK}/look.sh", 0o644)
     seen, own = {}, {}
     for app in (APP, ORDINARY):
-        _, seen[app] = u(f"flatpak run --user --command=sh {app} -c \"$(cat {WORK}/look.sh)\" x {u.home}/user {d} 2>&1")
+        _, seen[app] = u(f"flatpak run --user --command=sh {app} -c \"$(cat {WORK}/look.sh)\" x {u.home}/files {d} 2>&1")
         note(f"the person's folder and its own, seen from {app}", seen[app])
         top = f"{u.home}/apps/{app}"
         own[app] = [k for k in OWN if os.path.isfile(f"{top}/{k}/dl4-own")]
@@ -958,7 +963,7 @@ def beside(user, step):
     session's first windows are closed for that; then the image's is in front,
     and the trial's under it until the image's is closed."""
     u = User(user)
-    home, report = f"{u.home}/user", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
+    home, report = f"{u.home}/files", f"/run/user/{pwd.getpwnam(user).pw_uid}/dl5.json"
 
     def places(app):
         """Where its windows are; None when the windows could not be read, or

@@ -28,7 +28,7 @@ const ERROR = "com.rougeos.FileDialogs1.Error.";
 const DENIED = "org.freedesktop.DBus.Error.AccessDenied";
 const EVERYTHING = ["openFiles", "openSeveralFiles", "openFolders", "openSeveralFolders", "save", "saveSeveral", "filters", "access"];
 /** What the person sees as Home: folders are given from it. */
-const HOME = at("home/user");
+const HOME = at("home/files");
 
 mkdirSync(HOME, { recursive: true });
 mkdirSync(at("installed/applications"), { recursive: true });
@@ -319,7 +319,7 @@ test("a folder that no app is given is said while the dialog is open", options, 
   for (const path of [join(HOME, ".hidden"), join(HOME, "Photos"), at("home/config")]) mkdirSync(path, { recursive: true });
   const seen = [];
   serve(async (request, { pinChoice }) => {
-    for (const [path, names] of [[HOME, [""]], [HOME, ["Photos", ".hidden"]], [at("home"), ["user", "config"]], ["/", ["usr"]]]) {
+    for (const [path, names] of [[HOME, [""]], [HOME, ["Photos", ".hidden"]], [at("home"), ["files", "config"]], ["/", ["usr"]]]) {
       seen.push(await pinChoice(await picked(path, names)));
     }
     // The person goes on to one that can be.

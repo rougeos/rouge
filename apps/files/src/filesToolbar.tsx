@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import { Back, Forward, ShowQuickLook, useCommand, useCommandHandler } from "@rouge-kit/commands";
+import { Back, Find, Forward, ShowQuickLook, Undo, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { Button, CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { chevronLeft, chevronRight, columns3, eject, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
@@ -19,6 +19,11 @@ export interface FilesToolbarProps {
   readonly canGoForward: boolean;
   readonly hasParent: boolean;
   readonly diskAction?: { readonly label: Text; readonly onPress: () => void };
+  /** Present while the window shows Trash, in place of the folder's own actions. */
+  readonly trashActions?: {
+    readonly onPutBack: (() => void) | undefined;
+    readonly onEmpty: (() => void) | undefined;
+  };
   readonly actions?: {
     readonly view: FilesView;
     readonly isSidebarVisible: boolean;
@@ -27,10 +32,12 @@ export interface FilesToolbarProps {
     readonly onChangeView: ((view: FilesView) => void) | undefined;
     readonly onNewWindow: (() => void) | undefined;
     readonly onNewFolder: () => void;
+    readonly onUndo: (() => void) | undefined;
   };
   readonly canQuickLook?: boolean;
   readonly isQuickLookOpen?: boolean;
   readonly testID: string;
+  readonly canFind: boolean;
   readonly onQuickLook?: () => void;
   readonly onSimplify?: () => void;
   readonly onStep: (by: -1 | 1) => void;
@@ -53,7 +60,7 @@ const SearchBox = tiwi.view`
 
 export const FilesToolbar: FC<FilesToolbarProps> = props => {
   const {
-    title, subtitle, search, canGoBack, canGoForward, hasParent, diskAction, actions, canQuickLook, isQuickLookOpen, testID,
+    title, subtitle, search, canGoBack, canGoForward, hasParent, diskAction, trashActions, actions, canQuickLook, isQuickLookOpen, testID, canFind,
     onQuickLook, onSimplify, onStep, onParent, onSearch,
   } = props;
   useCommandHandler(ShowQuickLook, () => onQuickLook?.(), { isEnabled: !!canQuickLook, isChecked: isQuickLookOpen });
@@ -62,6 +69,7 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
   useCommandHandler(EnclosingFolder, onParent, { isEnabled: hasParent });
   useCommandHandler(NewWindow, () => actions?.onNewWindow?.(), { isEnabled: !!actions?.onNewWindow });
   useCommandHandler(NewFolder, () => actions?.onNewFolder(), { isEnabled: !!actions?.canCreate });
+  useCommandHandler(Undo, () => actions?.onUndo?.(), { isEnabled: !!actions?.onUndo });
   const back = useCommand(Back);
   const forward = useCommand(Forward);
 
@@ -87,7 +95,16 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
           <Tr>Eject Disk</Tr>
         </Button>
       )}
-      {actions && (
+      {trashActions ? (
+        <>
+          <Button variant="light" isDisabled={!trashActions.onPutBack} testID={`${testID}-put-back`} onPress={trashActions.onPutBack}>
+            <Tr>Put Back</Tr>
+          </Button>
+          <Button variant="light" isDisabled={!trashActions.onEmpty} testID={`${testID}-empty-trash`} onPress={trashActions.onEmpty}>
+            <Tr>Empty Trash…</Tr>
+          </Button>
+        </>
+      ) : actions && (
         <>
           <CommandIconButton command={NewFolder} icon={folderPlus} testID={`${testID}-new-folder`} />
           <SegmentedControl<FilesView>
@@ -107,7 +124,7 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
       {onQuickLook && <CommandIconButton command={ShowQuickLook} icon={eye} testID={`${testID}-quick-look`} />}
       {onSimplify && <IconButton icon={minimize2} label={t`Show Simple Dialog`} testID={`${testID}-simplify`} onPress={onSimplify} />}
       <SearchBox>
-        <SearchField variant="light" value={search} testID={`${testID}-search`} onChange={onSearch} />
+        <SearchField findCommand={canFind ? Find : undefined} variant="light" value={search} testID={`${testID}-search`} onChange={onSearch} />
       </SearchBox>
     </Toolbar>
   );

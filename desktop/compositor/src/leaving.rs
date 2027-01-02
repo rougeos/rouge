@@ -210,6 +210,12 @@ fn asked(surface: &WlSurface) -> Option<Exit> {
     }
 }
 
+/// Whether its client has said of its popup that it goes at once: a menu that another replaces says so
+/// (replaced.rs). One that never asked for anything has not said it.
+pub(crate) fn told_at_once(surface: &WlSurface) -> bool {
+    with_states(surface, |s| s.data_map.get::<Asked>().is_some_and(|a| a.0.load(Ordering::Relaxed) == 0))
+}
+
 /// A picture of what has gone, of the renderer that drew it.
 pub enum Picture {
     Gles(GlesTexture),

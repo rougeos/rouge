@@ -31,7 +31,7 @@ The second file is there for the dock (T780). The Control Center's layout and th
 | `told` | `id`, `value` | the notices' rules | notices |
 | `settings` | `id`, `value` (Do Not Disturb) | the notices' rules | notices |
 | `dockApps` | `id` (an app kept in the dock), `position` | the dock (`tables.ts`) | desktop |
-| `dockSettings` | `id`, `value` (`size`; `isArranged`: the person has changed which apps are kept, and until then `dockApps` is empty and the first ones are the program's) | the dock | desktop |
+| `dockSettings` | `id`, `value` (`size` in points; `isHiding`; `isArranged`: the person has changed which apps are kept, and until then `dockApps` is empty and the first ones are the program's) | the dock | desktop |
 | `soundOutput` | `id`, `kind` (what `useSystemValue` would say), `isPresent`, `name`, `volume`, `isMuted` | `useSoundOutput.ts` | none |
 
 The file that people have today is read as it is: nothing in it changes.
@@ -41,7 +41,8 @@ The file that people have today is read as it is: nothing in it changes.
 A file has **one version**, SQLite's `user_version`, and the package keeps the number that this program knows beside the file's path. Today each is 1.
 
 - A file of a newer version is left byte for byte, what it would hold is in memory, and the log says so once. This is so from the first day: a system rolled back must not harm what the newer one wrote.
-- **A part that changes a table of a file raises that file's version**, and writes the statement that brings an older file up to it, with the version it comes at. Also a new column: the program before could not read the rows with it.
+- **A column more needs no new version** (T2919, [going back](databases-going-back.md)). The store reads and writes by the columns it knows, so an unknown one keeps its value. A known column that the file lacks is added to it, so it has a default or may be empty; otherwise the file is left and the log says why. The same goes for an unknown column that a row cannot be added without. The desktop of images 34 to 36 does not read a column it does not know, so the first new column waits for an image with this store to be behind it.
+- **A change that an older version cannot read raises the file's version**, in two images, with the statement that brings an older file up to it.
 - A new table needs no new version: it is made where it is missing, and an older program does not look at it.
 - Where several parts share a file, each table also records how far it has been brought, so that one part's statements do not depend on another's being there.
 
