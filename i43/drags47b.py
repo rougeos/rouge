@@ -7,6 +7,8 @@ exec(compile(open(f).read().split('if WHICH == "trash":')[0], f, "exec"))
 
 def fresh():
     boxes()
+    seed()
+    p.sh("cd ~/files/Documents && echo list-three > list.txt")
     open_files()
     place("Documents")
     move(p, FILES, 5)
