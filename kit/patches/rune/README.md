@@ -4122,6 +4122,10 @@ base; the new commits keep their subjects.
 
 **New with this move:**
 
+- What a live value moves lands, also in the middle of a glide: upstream sends it on along its spring
+  (its 1c1ee6badf, for a markdown table resized under the pointer), which left a slider's fill some
+  60 ms behind its knob after a press during a glide. Kept for what is held centred
+  (`self_center_clamped`). Behaviour `follow-slider.press-mid-glide`.
 - The labels of a keyboard layout's keys are kept only when asked for (`keep_key_labels`): upstream
   keeps them for the labels of a physical key's shortcut, which kit does not show.
 - No dithering (upstream turns it on): translucent fills, soft shadows and gradients are painted
