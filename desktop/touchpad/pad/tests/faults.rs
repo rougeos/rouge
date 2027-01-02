@@ -222,7 +222,8 @@ fn for_any_frames_every_begin_has_one_end() {
                 0..5 if fingers.len() < slots as usize => {
                     let s = (0..slots).find(|s| fingers.iter().all(|f| f.s != *s)).unwrap();
                     // Ids from a handful, so that they come again.
-                    let (x, y) = (dice.up_to(4000) as i32, dice.up_to(2400) as i32);
+                    // Away from the edges and the bottom, so that every one counts.
+                    let (x, y) = (400 + dice.up_to(3200) as i32, 200 + dice.up_to(1500) as i32);
                     fingers.push(Contact { s, id: dice.up_to(4) as i32, x, y, p: None, maj: None, min: None, o: None, tool: Tool::Finger });
                 }
                 5..8 if !fingers.is_empty() => {
@@ -231,7 +232,7 @@ fn for_any_frames_every_begin_has_one_end() {
                 8..9 => fingers.clear(),
                 9..12 if !fingers.is_empty() => {
                     let i = dice.up_to(fingers.len() as u64) as usize;
-                    fingers[i].x = dice.up_to(4000) as i32;
+                    fingers[i].x = 400 + dice.up_to(3200) as i32;
                 }
                 12..14 => btn = if btn.is_empty() { vec![Button::Left] } else { vec![] },
                 14..18 => way = (dice.up_to(81) as i32 - 40, dice.up_to(81) as i32 - 40),
@@ -242,6 +243,7 @@ fn for_any_frames_every_begin_has_one_end() {
                 let own = if f.s % 2 == 0 && seed % 3 == 0 { -1 } else { 1 };
                 f.x += way.0 * own + dice.up_to(5) as i32 - 2;
                 f.y += way.1 * own + dice.up_to(5) as i32 - 2;
+                (f.x, f.y) = (f.x.clamp(400, 3600), f.y.clamp(200, 1700));
             }
             let n = (fingers.len() as u32 + u32::from(dice.up_to(50) == 0)).min(5);
             let mut call = Call { is_end: false, is_frame: false, count: fingers.len().max(n as usize) };

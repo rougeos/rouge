@@ -5,9 +5,9 @@
 //! long enough to be a hold, and then still move and be something else.
 
 use crate::{
-    Button, Description, Event, Fact, Frame, Hold, Pinch, SecondaryClick, Settings, Swipe, What,
+    Button, Description, Event, Fact, Frame, Hold, Pinch, Prop, SecondaryClick, Settings, Swipe, What,
     clock::Clock,
-    contacts::{Finger, follow},
+    contacts::{Around, Finger, SAME_WAY, Standing, counts, follow, is_low},
     pointer,
     vector::{Vector, add, cross, dot, length, mean, sub, times, turn},
 };
@@ -22,8 +22,7 @@ const POINTER_MM: f64 = 0.3;
 const SCROLL_MM: f64 = 0.6;
 /// For "both the same way": each has gone at least this,
 const EACH_MM: f64 = 0.2;
-/// and their ways are within 60 degrees of each other (this is its cosine).
-const SAME_WAY: f64 = 0.5;
+/// and their ways are within 60 degrees of each other (`SAME_WAY`).
 /// Two pinch: not going the same way, each is this much nearer to or farther
 /// from their middle, or has gone this far around it. More than a scroll's, as
 /// a finger that lags in a scroll changes the gap too.
@@ -51,10 +50,6 @@ const STARTED_OVER_US: u64 = 1_000_000;
 /// rolls a little, and a click must stay where it was aimed (our choice, to
 /// be felt).
 const CLICK_STILL_MM: f64 = 1.5;
-/// The bottom of the pad, where a thumb presses: so high, or this share of a
-/// low pad's height (geometry: a thumb's tip and a little; our choice).
-const LOW_MM: f64 = 15.0;
-const LOW_SHARE: f64 = 0.25;
 /// A bottom corner for the secondary click is the bottom, this share of the
 /// width from its side (our choice: under half, so the middle stays primary).
 const CORNER_SHARE: f64 = 0.4;
@@ -111,6 +106,8 @@ pub struct Pad {
     description: Description,
     settings: Settings,
     fingers: Vec<Finger>,
+    /// The contacts that are not: held back, and palms.
+    aside: Vec<Finger>,
     /// How many are on the pad, tracked or not.
     count: u32,
     doing: Doing,
@@ -142,6 +139,7 @@ impl Pad {
             description: description.clone(),
             settings,
             fingers,
+            aside: Vec::new(),
             count: 0,
             doing: Doing::Nothing,
             pressed,
@@ -173,10 +171,22 @@ impl Pad {
         self.t = got.max(self.t);
         self.even = time.at.max(self.even);
 
-        let (fingers, left_out) = follow(&mut self.fingers, &frame.c, &self.description, &time, gap);
-        self.fingers = fingers;
+        let mut all = std::mem::take(&mut self.fingers);
+        all.append(&mut self.aside);
+        let mut all = follow(&mut all, &frame.c, &self.description, &time, gap, got);
+        let around = Around {
+            got,
+            is_down: !frame.btn.is_empty(),
+            is_pressure_pad: self.description.header.props.contains(&Prop::Pressurepad),
+            is_built_in: self.description.is_built_in,
+            size: self.size,
+        };
+        let is_dropped = counts(&mut all, &around);
+        (self.fingers, self.aside) = all.drain(..).partition(|f| f.standing == Standing::Finger);
         let tracked = self.fingers.len() as u32;
-        let count = tracked.max(frame.n.saturating_sub(left_out));
+        let count = tracked.max(frame.n.saturating_sub(self.aside.len() as u32));
+        // A touch that turns out to hold a palm or a thumb is no tap.
+        self.touch.is_tap &= !is_dropped;
         let before = std::mem::replace(&mut self.count, count);
         // Every finger new, and none unseen: the ones before have lifted.
         let is_touch = count > 0 && (before == 0 || (count == tracked && self.fingers.iter().all(|f| f.is_new)));
@@ -189,7 +199,7 @@ impl Pad {
             self.release_tap(out);
         }
         if is_touch {
-            self.close(false, out);
+            self.close(is_dropped, out);
             if matches!(self.tap_held, Some(TapHeld::Waiting { .. })) && count == 1 && frame.btn.is_empty() {
                 self.tap_held = Some(TapHeld::Dragging);
             } else {
@@ -213,13 +223,13 @@ impl Pad {
             }
             self.drag(out);
         } else if count == 0 {
-            self.close(false, out);
+            self.close(is_dropped, out);
             if before > 0 {
                 self.lift(got, out);
             }
         } else if is_touch {
             self.open(0.0);
-        } else if count > before {
+        } else if count > before || is_dropped {
             self.close(true, out);
             self.open(0.0);
         } else if count < before {
@@ -319,20 +329,18 @@ impl Pad {
         // The finger that presses is the lowest.
         let Some(at) = self.every_finger().map(|f| f.at).max_by(|a, b| a[1].total_cmp(&b[1])) else { return Button::Left };
         let from_side = if is_right_corner { self.size[0] - at[0] } else { at[0] };
-        if self.is_low(at) && from_side <= self.size[0] * CORNER_SHARE { Button::Right } else { Button::Left }
+        if is_low(at, self.size) && from_side <= self.size[0] * CORNER_SHARE { Button::Right } else { Button::Left }
     }
 
-    fn is_low(&self, at: Vector) -> bool {
-        at[1] >= self.size[1] - LOW_MM.min(self.size[1] * LOW_SHARE)
-    }
-
+    /// Every contact that is no palm: a thumb held back may well be what
+    /// presses.
     fn every_finger(&self) -> impl Iterator<Item = &Finger> {
-        self.fingers.iter()
+        self.fingers.iter().chain(self.aside.iter().filter(|f| f.standing != Standing::Palm))
     }
 
     /// A button went down: the fingers drag from where they are.
     fn start_drag(&mut self) {
-        for f in &mut self.fingers {
+        for f in self.fingers.iter_mut().chain(&mut self.aside) {
             f.anchor = f.at;
         }
         self.doing = Doing::Drag { is_moving: false, owed: [0.0; 2] };
@@ -412,6 +420,7 @@ impl Pad {
         self.release_tap(out);
         self.touch.is_tap = false;
         self.fingers.clear();
+        self.aside.clear();
         self.count = 0;
         self.clock.forget();
     }
