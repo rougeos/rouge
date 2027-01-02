@@ -52,9 +52,14 @@ def run(work):
         def rows():
             menu = m.find(tree(), m.MENU)
             return list(m.items(menu)) if menu else None
-        for i, d in enumerate(map(float, os.environ.get("DELAYS", "0 0 0 6 11").split())):
+        for i, d in enumerate(map(float, os.environ.get("DELAYS", "0 0 0 0 0 6 6 11 11").split())):
             delay[0] = d
             mark = os.path.getsize(log_path)
+            if i % 2:
+                key(29, "press"); key(1); key(29, "release")
+                m.wait_for(lambda: rows(), 10)
+                key(1)
+                m.wait_for(lambda: rows() is None, 5)
             key(29, "press"); key(1); key(29, "release")
             ok = m.wait_for(lambda: m.SETTINGS_ROW in (rows() or []), 20)
             key(m.HOME); key(m.ENTER)
