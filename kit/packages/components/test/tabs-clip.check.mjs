@@ -1,5 +1,5 @@
-// A segmented control whose labels cross-fade cuts the leaving and arriving words at its track,
-// growing and shrinking, in light and dark; with Reduce Motion the words change
+// A segmented control whose labels cross-fade cuts the leaving and arriving words at its track, at
+// every width on the way as the track springs there, growing and shrinking, in light and dark; with Reduce Motion the words change
 // at once (T372; owner, 2027-01-02: "they should be clipped by their box"). Films tabs-clip/ with
 // `kit-canvas film`: needs the native module; no compositor, on Linux a Vulkan driver.
 //
@@ -50,6 +50,9 @@ for (const appearance of ["light", "dark"]) {
   for (const entry of ["Growing", "Shrinking"]) {
     const name = `${entry.toLowerCase()}.${appearance}`;
     const frames = film(name, entry, "--appearance", appearance);
+    // The track springs to its new width, with no spring around it (the fixture has none).
+    const widths = new Set(frames.map((f) => Math.round(f.track[2])));
+    assert.ok(widths.size >= 4, `${name}: the track did not change width on the way (${[...widths].join(" ")})`);
     // The words are on their way in most frames: otherwise nothing here was looked at.
     const end = row(frames.at(-1));
     assert.ok(frames.filter((f) => !row(f).equals(end)).length >= 4, `${name}: the words did not cross-fade`);

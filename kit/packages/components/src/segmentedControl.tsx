@@ -100,8 +100,12 @@ const SegTrack = tiwi.view`
     `,
     equal: `flex-1`,
     // While labels cross-fade, what leaves, blurs or arrives is cut at the track, which is on its
-    // way to its new width.
-    crossFading: `overflow-hidden`,
+    // way to its new width. The spring is the track's own: without it the track takes its width at
+    // once wherever nothing around it has a spring for it to take.
+    crossFading: `
+      overflow-hidden
+      motion-resize
+    `,
     // On a window's material (material-context.ts; T185): in dark the track is a button there
     // (button.tsx), its selected segment raised on it; in light today's track.
     material: `
