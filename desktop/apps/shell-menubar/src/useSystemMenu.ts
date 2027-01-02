@@ -6,7 +6,7 @@
 //
 // The work under way is followed only while the menu is open: while it is watched the login service's
 // list is read every second (T3046). The menu is drawn once the first reading is there, so that no row
-// is without its "…" for a moment.
+// is without its "…" for a moment, and no later than the key can wait (T3191).
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useHasSettings } from "@rouge-kit/shell-controls/useHasSettings";
@@ -89,7 +89,7 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
   const own = accountList.kind === "value" ? accountList.value.own : undefined;
   const [isOpen, setIsOpen] = useState(false);
   const work = useSystemValue(isOpen ? loginSession.unfinishedWork : undefined);
-  // Keeps the session helper running, which reads nothing by itself: one started as the menu opens
+  // Keeps the session helper running, which reads nothing for this: one started as the menu opens
   // answers too late for the key (T3191).
   useSystemValue(loginSession.sleep);
   const [isLate, setIsLate] = useState(false);
@@ -101,7 +101,6 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
       setIsLate(false);
     };
   }, [isOpen]);
-  log(`[t3191] render open=${isOpen} work=${work.kind} late=${isLate}`);
   const isBusy = work.kind === "value" && (work.value.apps.length > 0 || work.value.hasOthers);
   const hasSettings = useHasSettings();
   const ends: readonly SessionEnd[] = ["restart", "shutDown", "signOut"];

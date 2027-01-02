@@ -8,6 +8,8 @@ menu_key.rs), and an ordinary window with a field in front (the shell part's tes
 - the same key closes it too;
 - the same key opens it while the login service is slow to say what work is under way (T3191): the
   compositor waits a quarter second for the menu, and the menu does not wait as long for the list;
+- the helper that reads that list runs while the menu is closed, so that no opening waits for a
+  program to start (T3191);
 - over an app in full screen (the compositor's probe client) the key opens the menu under the app's name
   and not the system menu, and before that name stands the button that leaves full screen: a press on it
   leaves, and it is gone too once the app leaves by itself (T1639).
@@ -175,6 +177,29 @@ def run(work):
         key(KEY_B)
         time.sleep(0.5)
         check("menu-key.same-key-closes", bool(gone) and typed().endswith("b"), {"menu": rows(), "focused": focused(), "field": typed()})
+
+        def session_helpers():
+            """This program's helpers of the session family, by process number."""
+            found = []
+            for pid in filter(str.isdigit, os.listdir("/proc")):
+                try:
+                    with open(f"/proc/{pid}/cmdline", "rb") as f:
+                        words = f.read().split(b"\0")
+                    with open(f"/proc/{pid}/environ", "rb") as f:
+                        if words[1:2] == [b"session"] and words[0].endswith(b"kit-system") and login.address.encode() in f.read():
+                            found.append(int(pid))
+                except OSError:  # it has just gone, or is not ours
+                    pass
+            return found
+
+        time.sleep(STILL_S)
+        before = session_helpers()
+        opens()
+        key(ESC)
+        wait_for(lambda: rows() is None and focused(), 5)
+        time.sleep(STILL_S)
+        after = session_helpers()
+        check("menu-key.the-session-helper-stays", len(before) == 1 and after == before, {"closed": before, "closed again": after})
 
         asked = login.came
         login.answers.clear()
