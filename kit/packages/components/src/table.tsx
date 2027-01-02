@@ -1444,7 +1444,6 @@ export function Table<T>(props: TableProps<T>) {
                 const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
                 const orPicture = (icon: ReactElement | null) => pictureOf ? when(v.hasNoPicture, icon) : icon;
                 // Two elements and not a fragment of them: a template takes a fragment for one element.
-                // Two elements and not a fragment of them: a template takes a fragment for one element.
                 const content = [
                   i === 0 && (iconOf || c.app) ? (
                     <CellIcon key="icon" role="none" $ink={v.gi}>
