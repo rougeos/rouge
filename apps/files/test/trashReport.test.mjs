@@ -1,6 +1,7 @@
 // What Files says to the dock, over a stand-in dock on a socket of the test's own. The check of
 // the other end is a stand-in too: Kit's is the native module's.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -157,7 +158,7 @@ for (const [name, options, peer] of [
   });
 }
 
-test("a dock that comes later is found, and a pause that has grown is held to", async t => {
+test("a dock that comes later is found after the pause", async t => {
   const runtime = await mkdtemp(join(dir, "late-"));
   const before = process.env.XDG_RUNTIME_DIR;
   process.env.XDG_RUNTIME_DIR = runtime;
@@ -198,5 +199,37 @@ for (const error of ["org.varlink.service.MethodNotFound", "org.varlink.service.
     await delay(2500);
     assert.equal(connections.length, 1);
     assert.equal(trash.followers.size, 0);
+  });
+}
+
+test("after a connection that held, the pause is the first one again", async t => {
+  // Two refusals make the next pause 4 s; the third is taken and held.
+  const { connections } = await dock(t, { answer: which => (which < 3 ? "close" : { parameters: {} }) });
+  const trash = source();
+  report(t, trash);
+  await until(() => connections[2]?.said.length === 2, 6000);
+  await delay(10_200);
+  const lost = performance.now();
+  connections[2].socket.destroy();
+  await until(() => connections.length === 4, 6000);
+  assert.ok(connections[3].at - lost < 1800, String(connections[3].at - lost));
+});
+
+for (const [name, isThere] of [["a connection to the dock", true], ["the wait for a dock", false]]) {
+  test(name + " does not keep the process from ending", async t => {
+    const { connections } = isThere ? await dock(t) : { connections: [] };
+    const runtime = isThere ? process.env.XDG_RUNTIME_DIR : await mkdtemp(join(dir, "empty-"));
+    const child = spawn(process.execPath, ["--input-type=module", "-e", `
+      const { reportTrash } = await import(${JSON.stringify(pathToFileURL(bundle).href)});
+      reportTrash({ follow: tell => { tell({ state: "empty" }); return () => {}; } }, () => true);
+      setTimeout(() => {}, 500);
+    `], { env: { ...process.env, XDG_RUNTIME_DIR: runtime }, stdio: "inherit" });
+    t.after(() => child.kill());
+    const code = await Promise.race([new Promise(resolve => child.on("exit", resolve)), delay(5000, "running", { ref: false })]);
+    assert.equal(code, 0);
+    if (isThere) {
+      await until(() => connections[0]?.isClosed);
+      assert.deepEqual(connections[0].said, [call, { state: "empty" }]);
+    }
   });
 }

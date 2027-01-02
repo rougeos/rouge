@@ -34,8 +34,9 @@ for (const [name, error, title] of [
           b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
             contents: `
               const host = globalThis.__startup;
-              export class NewerFilesDatabase extends Error {}
-              export class NoRoomForFilesBackup extends Error {}
+              // Each module stubbed here is a copy of this text, and main takes the two from different ones.
+              export const NewerFilesDatabase = globalThis.__newer ??= class extends Error {};
+              export const NoRoomForFilesBackup = globalThis.__noRoom ??= class extends Error {};
               export const openFilesDb = async () => { throw new ${error}(); };
               export const t = strings => strings[0];
               export const onLaunch = fn => { host.launch = fn; return () => {}; };

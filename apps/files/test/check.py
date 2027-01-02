@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -1587,10 +1588,24 @@ def action_checks(env, bundle, trash):
                   [question(), held(), focused(app)])
             in_sight()
 
+    # Another program in the dock's place: Kit's own check of the other end turns it away unwritten.
+    place = os.path.join(env.get("XDG_RUNTIME_DIR") or os.environ["XDG_RUNTIME_DIR"], "com.rougeos.Dock")
+    dock = socket.socket(socket.AF_UNIX)
+    dock.bind(place)
+    dock.listen()
+    dock.settimeout(20)
     # As the session starts it: no window.
     app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"], env=env)
     try:
         app.wait_sockets()
+        try:
+            other, _ = dock.accept()
+            other.settimeout(10)
+            said = other.recv(4096)
+            other.close()
+        except TimeoutError:
+            said = "no connection, or one left open"
+        check("files-actions.stranger-told-nothing", said == b"", said)
         bus("wait", "--session", "--timeout", "15", MANIFEST["kit"]["id"])
         check("files-actions.quiet", window_rect(app.p.pid) is None, "background start")
         launch("empty-trash")
@@ -1625,6 +1640,8 @@ def action_checks(env, bundle, trash):
         check("files-actions.empty-no-question", question() is None, question())
     finally:
         app.stop()
+        dock.close()
+        os.unlink(place)
 
 
 def trash_removed(account, bundle):
