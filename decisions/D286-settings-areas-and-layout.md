@@ -14,11 +14,9 @@ specs:
 
 # D286: Settings is a sidebar of areas, each about one subject, with an area's parts on tabs
 
-> **Draft** for the coordinator to read.
-
 Settings has a sidebar of areas in plain words, each about one subject, the person's own account first, and search at the top of the window. An area of several parts shows one at a time, on tabs that stay over the page. A swipe back or forward shows an arrow in a circle at the side of the page.
 
-**Status:** decided by the owner on 2027-01-02, at the end of the design rounds of task T372. It is a prototype; the app is not yet built to it.
+**Status:** decided by the owner on 2027-01-02, at the end of the design rounds of task T372. The app is built to it page by page (T3217); its frame, Appearance and Language & Time came first.
 
 ## Context
 

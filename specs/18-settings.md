@@ -14,7 +14,7 @@ The owner chose a trial with native Kit rows and a separately updated test Flatp
 
 ## The areas and the layout
 
-> **Draft** for the coordinator (T372, [D286](../decisions/D286-settings-areas-and-layout.md)). The [map of areas](../kit/apps/prototypes/settings/AREAS.md) says what each area holds and where each setting lives today.
+> From T372, [D286](../decisions/D286-settings-areas-and-layout.md). The [map of areas](../kit/apps/prototypes/settings/AREAS.md) says what each area holds and where each setting lives today.
 
 **Decided.** A sidebar of areas, each about one subject, in six groups with no title:
 
