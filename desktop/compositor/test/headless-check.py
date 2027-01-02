@@ -13211,16 +13211,17 @@ def scales(renderer, target, work):
     # 1. The default, from the panel's density (D208), and the start option.
     for args, want, what in (
         (("--size", "2560x1600"), 1.0, "no physical size: 1"),
-        (("--size", "2560x1600", "--physical-size", "286x179", "--internal"), 2.0, "a 13-inch 2560x1600 laptop panel: 2"),
+        (("--size", "2560x1600", "--physical-size", "286x179", "--internal"), 2560 / 1440, "a 13.3-inch 2560x1600 laptop panel: 1440x900 exactly (T3204)"),
+        (("--size", "2560x1600", "--physical-size", "302x189", "--internal"), 2.0, "a 14-inch 2560x1600 laptop panel: 2"),
         (("--size", "1920x1080", "--physical-size", "16x9"), 1.0, "an aspect ratio given as a size: 1"),
         (("--size", "2560x1440", "--physical-size", "597x336"), 1.0, "a 27-inch 2560x1440 screen: 1"),
         (("--size", "2560x1600", "--physical-size", "286x179", "--internal", "--scale", "3"), 3.0, "the start option wins over the default: 3"),
-        (("--size", "2560x1600", "--physical-size", "286x179", "--internal", "--scale", "auto"), 2.0, "--scale auto is the default: 2"),
+        (("--size", "2560x1600", "--physical-size", "286x179", "--internal", "--scale", "auto"), 2560 / 1440, "--scale auto is the default: 1440x900 (T3204)"),
     ):
         comp, ctl, cenv, log = comp_at(args, painter=False)
         try:
             o = out(ctl)
-            check(o.get("scale") == want and o.get("whole") == int(-(-want // 1)) and bool(o.get("why")),
+            check(abs(o.get("scale", 0) - want) < 1e-9 and o.get("whole") == int(-(-want // 1)) and bool(o.get("why")),
                   f"{name}: {what}: {o.get('scale')}, default {o.get('default')} ({o.get('why')}) (scale, default)")
         finally:
             stop(comp, log)

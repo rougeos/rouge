@@ -286,6 +286,12 @@ shares no build with the renderer.
     from, and so does the control socket's `scale`.
   - `--scale F` sets it at start, `--scale auto` (the default) takes the default. The control
     socket's `set_scale` changes it at run time (below).
+  - **One kind of panel starts at an exact size** (D285; `sizes.rs`, `default_size`): a laptop's own
+    2560x1600 panel with 224 to 230 pixels an inch (13.3 and 13.4 inches; 13.3 is the MacBook Air's)
+    is 1440x900, drawn the shrink way, in every account and at the sign-in window. It is told by
+    those figures alone. A size kept for the account, `--scale` and `--scale-way exact` go before
+    it; `set_scale` with `"scale":"default"` goes back to it, and nothing is then kept. Where the
+    shrink picture cannot be made, the screen is at the scale above.
   - A scale below 1 that would make the output larger than 8192 points a side (or the renderer's
     largest texture, if lower) is refused: by `set_scale`, with the reason, and at the start (the
     scale is then 1, and the log says why). At 0.25 a 4K screen would be 15360x8640 points, and a
@@ -387,8 +393,8 @@ shares no build with the renderer.
     25% steps from 1 to 3 nudged for the screen (`steps`); `set_scale` nudges when asked
     (`"nudge": true`). The default is picked among whole steps for now (an interim choice, kit
     coordinator, 2026-12-21): the nudged quarter steps of D208 become its candidates once the owner
-    has compared the exact way and the shrink way on a real panel. So a 13-inch 2560x1600 panel
-    starts at 2.
+    has compared the exact way and the shrink way on a real panel. So a 14-inch 2560x1600 panel
+    starts at 2 (13.3 inches: the exact size above).
   - A change at run time is whole before the next frame, so no frame mixes scales, in this order:
     a move or resize held by the pointer ends, and popups are dismissed (each would otherwise be
     configured again at every change); the output's scale; every surface told its scale, before

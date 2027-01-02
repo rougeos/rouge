@@ -119,7 +119,8 @@
 //!                       `logical` and whether it is the `default`, from larger text to
 //!                       more space; none for a screen of an odd shape
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
-//!                       from 0.25 to 8, kept in 120ths, or "default");
+//!                       from 0.25 to 8, kept in 120ths, or "default": the screen's default
+//!                       scale, or its default size (`default_size` of `scale`));
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
@@ -1028,6 +1029,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             // (An unknown name was answered above.)
             let screen = output.and_then(|n| state.screen_named(&n)).unwrap_or_else(|| state.main_screen());
             let way = way.as_deref().and_then(crate::scale::Way::parse);
+            // "default" is the screen's default size where it has one (sizes.rs), drawn the shrink way.
+            let is_default = matches!(&scale, Some(Value::String(s)) if s == "default");
+            let logical = logical.or_else(|| state.default_size(screen).filter(|_| is_default && nudge != Some(true) && way != Some(crate::scale::Way::Exact)).map(Into::into));
+            let scale = scale.filter(|_| !(is_default && logical.is_some()));
             let set = match (logical, &scale, way) {
                 // An exact size in points.
                 (Some(size), None, way) if nudge != Some(true) => state.set_size(screen, size, way),
@@ -1991,9 +1996,11 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
     let usable = state.usable_rect(screen);
     let d = state.screens[screen].output.user_data().get::<crate::scale::Defaults>();
     // The sizes offered (sizes.rs), with the one it starts at with nothing chosen.
+    let default_size = state.default_size(screen);
     let sizes = d.zip(mode).map(|(d, m)| {
         let px = (m.size.w, m.size.h);
-        let default = ((f64::from(px.0) / d.default).ceil() as i32, (f64::from(px.1) / d.default).ceil() as i32);
+        let of_scale = ((f64::from(px.0) / d.default).ceil() as i32, (f64::from(px.1) / d.default).ceil() as i32);
+        let default = default_size.unwrap_or(of_scale);
         let panel = crate::scale::Panel { px, ..d.panel };
         let max = i64::from(state.max_texture).min(crate::scale::SHRINK_MAX_SIDE);
         crate::sizes::offered(&panel, default, max).iter().map(|o| json!({"logical": [o.size.0, o.size.1], "default": o.is_default})).collect::<Vec<_>>()
@@ -2014,7 +2021,8 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
         "logical": [logical.w, logical.h],
         "at": [state.output_rect(screen).loc.x, state.output_rect(screen).loc.y],
         "usable": [usable.loc.x, usable.loc.y, usable.size.w, usable.size.h],
-        "default": d.map(|d| d.default),
+        "default": d.map(|d| default_size.zip(mode).and_then(|(s, m)| crate::scale::exact_scale((m.size.w, m.size.h), s).ok()).unwrap_or(d.default)),
+        "default_size": default_size.map(|(w, h)| [w, h]),
         "why": d.map(|d| d.why.clone()),
         "physical_mm": d.and_then(|d| d.panel.mm).map(|(w, h)| [w, h]),
         "internal": d.map(|d| d.panel.internal),

@@ -175,5 +175,48 @@ def step(hc, renderer, target, work):
         ended()
         ctl, cenv = began()
         say(out(ctl)["scale"] == 1 and out(ctl)["asked_logical"] is None, f"and the next start is the default's: {said(ctl)}")
+        ended()
+        default_of_a_panel(hc, say, began, ended, out, q, said, is_at, kept, env)
     finally:
         ended()
+
+
+def default_of_a_panel(hc, say, began, ended, out, q, said, is_at, kept, env):
+    """T3204: the sizes offered, and the size that a 13.3 inch 2560x1600 laptop panel starts at."""
+    air = ("--physical-size", "286x179", "--internal")
+    offered = [[1280, 800], [1440, 900], [1680, 1050], [1920, 1200]]
+    listed = lambda ctl: ([s["logical"] for s in out(ctl).get("sizes") or []], [s["logical"] for s in out(ctl).get("sizes") or [] if s["default"]])
+    held = lambda: os.path.exists(kept) and json.loads(open(kept).read())
+    if os.path.exists(kept):
+        os.remove(kept)
+
+    ctl, _ = began(*air)
+    say(is_at(ctl, (1440, 900)) and out(ctl)["default_size"] == [1440, 900], f"with nothing chosen a 13.3 inch panel is 1440x900, drawn the shrink way: {said(ctl)}")
+    say(listed(ctl) == (offered, [[1440, 900]]), f"it is offered, from larger text to more space, with the default marked: {listed(ctl)}")
+    q(ctl, cmd="set_scale", logical=[1680, 1050])
+    chosen = hc.wait_for(lambda: held() == {"HEADLESS-1": [1680, 1050]}, 5)
+    ended()
+    ctl, _ = began(*air)
+    say(chosen and is_at(ctl, (1680, 1050)), f"a size the person chose goes first: {said(ctl)}")
+    got = q(ctl, cmd="set_scale", scale="default")
+    gone = hc.wait_for(lambda: held() == {}, 5)
+    say(got.get("ok") and is_at(ctl, (1440, 900)) and gone, f"taken back to the default, nothing is kept: {said(ctl)}, {held()!r}")
+    q(ctl, cmd="set_scale", logical=[1280, 800])
+    q(ctl, cmd="set_scale", logical=[1440, 900])
+    say(hc.wait_for(lambda: held() == {}, 5), f"and so it is where the default is chosen by its size: {held()!r}")
+    ended()
+    for args, want, what in ((("--scale", "2"), (2.0, None), "a scale asked at the start"), (("--scale-way", "exact"), (2.0, None), "the exact way asked at the start")):
+        ctl, _ = began(*air, *args)
+        o = out(ctl)
+        say((o["scale"], o["asked_logical"]) == want, f"{what} goes before the default size: {said(ctl)}")
+        ended()
+    # The sign-in window: the same compositor, which reads nothing of a person's.
+    with open(kept, "w") as f:
+        f.write('{"HEADLESS-1": [1680, 1050]}')
+    env["XDG_SESSION_CLASS"] = "greeter"
+    try:
+        ctl, _ = began(*air)
+        say(is_at(ctl, (1440, 900)), f"the sign-in window comes out the same, whatever a person keeps: {said(ctl)}")
+        ended()
+    finally:
+        del env["XDG_SESSION_CLASS"]

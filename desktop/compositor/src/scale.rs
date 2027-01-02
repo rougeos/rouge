@@ -11,6 +11,8 @@
 //!   says why. The steps the default picks from are whole numbers (1, 2,
 //!   3), for now: the nudged quarter steps of D208 become its candidates
 //!   once the owner has compared the two ways below on a real panel.
+//!   One kind of panel starts at an exact size instead (D285; sizes.rs,
+//!   `default_size`), with nothing chosen (screen_size.rs).
 //! - **Set** at start (`--scale F`, or `auto` for the default) and at run
 //!   time through the control socket (`set_scale`). A scale is kept in
 //!   120ths (what `wp_fractional_scale_v1` speaks), from a quarter to eight,
@@ -483,6 +485,9 @@ pub struct Defaults {
     pub panel: Panel,
     pub default: f64,
     pub why: String,
+    /// An exact size in points that goes before `default`, which is then what is fallen back to
+    /// (sizes.rs, `default_size`).
+    pub size: Option<(i32, i32)>,
 }
 
 /// A screen's pixels an inch, from its pixels and its physical size; or why that is not

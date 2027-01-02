@@ -38,6 +38,14 @@ const EXTERNAL: (f64, f64) = (75.0, 150.0);
 /// The most that a screen is offered.
 const MOST: usize = 6;
 
+/// The size in points that a screen starts at with nothing chosen, where that is not its scale's
+/// default (D285): a laptop's own 2560x1600 panel of 13.3 inches (227 pixels an inch; a 13.4 inch
+/// one has 225) is 1440x900. A 13 inch panel (232) and a 14 inch one (216) are not meant.
+pub fn default_size(panel: &Panel) -> Option<(i32, i32)> {
+    let ppi = density(panel).ok()?;
+    (panel.internal && panel.px == (2560, 1600) && (224.0..=230.0).contains(&ppi)).then_some((1440, 900))
+}
+
 /// A size offered, in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Offered {
@@ -100,6 +108,21 @@ mod tests {
         assert_eq!(sizes(p, (1440, 900)), [(1280, 800), (1440, 900), (1680, 1050), (1920, 1200)]);
         assert_eq!(marked(p, (1440, 900)), [(1440, 900)]);
         assert_eq!(marked(p, (1280, 800)), [(1280, 800)]);
+    }
+
+    #[test]
+    fn the_default_size_of_a_panel() {
+        let is_met = |p| default_size(&p) == Some((1440, 900));
+        assert!(is_met(panel(2560, 1600, (286, 179), true)), "13.3 inches");
+        assert!(is_met(panel(2560, 1600, (289, 180), true)), "13.4 inches");
+        // Not built in, another density, other pixels, no physical size.
+        assert_eq!(default_size(&panel(2560, 1600, (286, 179), false)), None);
+        assert_eq!(default_size(&panel(2560, 1600, (280, 175), true)), None);
+        assert_eq!(default_size(&panel(2560, 1600, (302, 189), true)), None);
+        assert_eq!(default_size(&panel(2560, 1600, (345, 215), true)), None);
+        assert_eq!(default_size(&panel(2560, 1664, (290, 188), true)), None);
+        assert_eq!(default_size(&panel(2256, 1504, (285, 190), true)), None);
+        assert_eq!(default_size(&Panel { px: (2560, 1600), mm: None, internal: true }), None);
     }
 
     #[test]
