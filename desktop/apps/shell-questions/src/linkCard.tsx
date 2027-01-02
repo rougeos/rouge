@@ -2,10 +2,12 @@
 // what to do next: the card of an app's first start (questionCard.tsx) with an icon, the sentence of
 // D457, the environments where there are several, and two buttons. Neither is the default. Closing it,
 // by Escape or the button at its corner, is no answer.
+// It is also the card of an app that was opened and needs an environment to work (D585): then the title
+// says what it needs, and it has no button at its corner, as one of its own closes it.
 import { useEffect, useRef, type FC } from "react";
 import { AppIcon, Button, Column, IconButton, RadioGroup, Row } from "@rouge-kit/components";
 import { x } from "@rouge-kit/icons";
-import { t } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { LinkFailure } from "./linkFlow.ts";
@@ -22,6 +24,7 @@ interface LinkCardProps {
   readonly onRefuse: () => void;
   readonly onClose: () => void;
   readonly onStartAgain: () => void;
+  readonly onOpenSettings: () => void;
   /** A press on a part of the card that is no control: it can be dragged by it. */
   readonly onMove: () => void;
 }
@@ -129,24 +132,41 @@ const Last = tiwi.view`
 //
 
 export const LinkCard: FC<LinkCardProps> = props => {
-  const { question, onChoose, onLink, onRefuse, onClose, onStartAgain, onMove } = props;
-  const { appName, icon, stage, environments, chosen, isOpen, failure, reached } = question;
+  const { question, onChoose, onLink, onRefuse, onClose, onStartAgain, onOpenSettings, onMove } = props;
+  const { appName, icon, stage, environments, chosen, isOpen, failure, isSettingsOffered, isAdministrator, isAsked, reached } = question;
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
+  const isTakingFocus = isAsked === true || reached > 0;
   useEffect(() => {
-    if (reached > 0 && inside.current) {
+    if (isTakingFocus && inside.current) {
       void native.focusFirst(inside.current);
     }
-  }, [reached]);
+  }, [isAsked, reached]);
   const isLinked = stage === "linked";
-  const environment = chosen.name;
-  const title = isLinked ? t`Linked` : t`Link to an Environment?`;
-  const sentences = isLinked
-    ? [
+  const isAtStart = !isLinked && stage !== "asking";
+  const hasChoice = stage === "asking" || stage === "needed";
+  const environment = chosen?.name ?? "";
+  const grants = t.string`${appName} can read and change everything in “${environment}”, including what you type in its terminals.`;
+  const needs = t.string`${appName} needs a development environment to work.`;
+  const words: Readonly<Record<LinkQuestion["stage"], { readonly title: Text; readonly sentences: readonly string[] }>> = {
+    asking: { title: t`Link to an Environment?`, sentences: [grants] },
+    linked: {
+      title: t`Linked`,
+      sentences: [
         t.string`Run the command again.`,
-        ...(isOpen ? [t.string`${appName} gets the folders of ${environment} when it starts again.`] : []),
-      ]
-    : [t.string`${appName} can read and change everything in ${environment}, including what you type in its terminals.`];
+        ...(isOpen ? [t.string`${appName} gets the folders of “${environment}” when it starts again.`] : []),
+      ],
+    },
+    needed: { title: t`This App Needs an Environment`, sentences: [t.string`${appName} needs a development environment to work. It opens once it is linked to one.`, grants] },
+    noEnvironment: { title: t`This App Needs an Environment`, sentences: [needs, t.string`There is none yet. You can make one in Settings.`] },
+    preparing: { title: t`This App Needs an Environment`, sentences: [needs, t.string`Yours is still being set up. Open the app again once it is ready.`] },
+    unready: { title: t`This App Needs an Environment`, sentences: [needs, t.string`None is ready yet. You can finish setting one up in Settings.`] },
+    noDevMode: {
+      title: t`This App Needs Developer Mode`,
+      sentences: [t.string`${appName} runs commands on the computer, and that needs Developer Mode.`, isAdministrator ? t.string`You can turn it on in Settings.` : t.string`An administrator can turn it on in Settings.`],
+    },
+  };
+  const { title, sentences } = words[stage];
   const failures: Readonly<Record<LinkFailure, string>> = {
     notSaved: t.string`Not saved. Try again.`,
     notLinked: t.string`It could not be linked.`,
@@ -158,11 +178,11 @@ export const LinkCard: FC<LinkCardProps> = props => {
     <Panel isWindowMaterial role="dialog" aria-label={[String(title), ...sentences].join("\n")} testID="link-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
       // The library gives a press to the innermost that listens: a control keeps its own.
       onTrack={e => e.phase === "down" ? onMove() : undefined}>
-      {reached > 0 ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
+      {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
       <Inside ref={inside} role="none">
         <Head role="none">
           <Title role="heading">{title}</Title>
-          <IconButton label={t`Close`} icon={x} size="small" isBare testID="link-close" onPress={onClose} />
+          {isAtStart ? undefined : <IconButton label={t`Close`} icon={x} size="small" isBare testID="link-close" onPress={onClose} />}
         </Head>
         <Middle testID="link-middle">
           <Said role="none">
@@ -171,14 +191,24 @@ export const LinkCard: FC<LinkCardProps> = props => {
               {sentences.map((sentence, i) => <Sentence key={i} testID={`link-sentence-${i}`}>{sentence}</Sentence>)}
             </Sentences>
           </Said>
-          {!isLinked && environments.length > 1 ? (
+          {hasChoice && chosen && environments.length > 1 ? (
             <RadioGroup label={t`Environment`} options={environments.map(({ id, name }) => ({ value: id, label: name }))} value={chosen.id} testID="link-environments" onChange={onChoose} />
           ) : undefined}
         </Middle>
         {failure ? <Failed role="alert" testID="link-failed">{failures[failure]}</Failed> : undefined}
         <Last ref={last} role="none">
           <Actions role="none" className="flex-1">
-            {isLinked ? (
+            {stage === "needed" ? (
+              <>
+                <Button size="large" testID="link-refuse" onPress={onRefuse}>{t`Don’t Open`}</Button>
+                <Button size="large" testID="link-confirm" onPress={onLink}>{t`Link`}</Button>
+              </>
+            ) : isAtStart ? (
+              <>
+                <Button size="large" testID="link-done" onPress={onClose}>{t`Close`}</Button>
+                {isSettingsOffered ? <Button size="large" testID="link-settings" onPress={onOpenSettings}>{t`Open Settings`}</Button> : undefined}
+              </>
+            ) : isLinked ? (
               isOpen ? (
                 <>
                   <Button size="large" testID="link-later" onPress={onClose}>{t`Not Now`}</Button>
@@ -194,7 +224,7 @@ export const LinkCard: FC<LinkCardProps> = props => {
           </Actions>
         </Last>
       </Inside>
-      {reached > 0 ? <Stop role="none" focusable onFocus={() => void (inside.current && native.focusFirst(inside.current))} /> : undefined}
+      {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (inside.current && native.focusFirst(inside.current))} /> : undefined}
     </Panel>
   );
 };

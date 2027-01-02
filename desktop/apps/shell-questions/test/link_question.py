@@ -40,7 +40,7 @@ EDITOR, IDE = "org.example.Editor", "org.example.Ide"
 # Its name is two characters of which nothing is seen.
 UNSEEN = "org.example.Unseen"
 WORK, HOME = {"id": "0123456789ab", "name": "work"}, {"id": "ba9876543210", "name": "home-server"}
-SENTENCE = "{app} can read and change everything in {environment}, including what you type in its terminals."
+SENTENCE = "{app} can read and change everything in “{environment}”, including what you type in its terminals."
 
 
 class Environments:
@@ -331,7 +331,7 @@ def the_dialog():
         time.sleep(0.3)
         q.press("link-confirm")
         linked = q.says("Run the command again.")
-        offered = q.says("Editor gets the folders of home-server when it starts again.")
+        offered = q.says("Editor gets the folders of “home-server” when it starts again.")
         check("link.the-chosen-one-is-linked", service.calls == [("Answer", {"app": EDITOR, "environment": HOME["id"]})] and linked, {"calls": service.calls, "card": q.card()})
         time.sleep(0.8)
         asked = lambda: int(editor.say("pings").split()[3])

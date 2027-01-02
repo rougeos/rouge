@@ -1,6 +1,7 @@
 // The question whether an app may be linked to a development environment (T2357) over a plain
-// desktop: with one environment, with several, and once linked with the app open. The dialogs are the
-// ones that ship; the app and the environments are made up.
+// desktop: with one environment, with several, and once linked with the app open. And the same card for
+// an app that was opened and needs an environment to work (D585). The dialogs are the ones that ship;
+// the app and the environments are made up.
 import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Button, Column, Preview, Row } from "@rouge-kit/components";
@@ -26,6 +27,8 @@ const ASKING: LinkQuestion = {
   failure: undefined,
   reached: 0,
 };
+const NEEDED: LinkQuestion = { ...ASKING, appName: "Code Studio", stage: "needed", isOpen: false };
+const NONE: LinkQuestion = { ...NEEDED, stage: "noEnvironment", environments: [], chosen: undefined, isSettingsOffered: true };
 
 //
 // Props.
@@ -71,7 +74,7 @@ const Desk: FC<DeskProps> = props => {
     <Screen role="none">
       <Fakes fakes={approvedIconFakes()}>
         {question ? (
-          <LinkCard question={question} onChoose={choose} onLink={() => setQuestion({ ...question, stage: "linked" })} onRefuse={close} onClose={close} onStartAgain={close} onMove={() => {}} />
+          <LinkCard question={question} onChoose={choose} onLink={() => setQuestion({ ...question, stage: "linked" })} onRefuse={close} onClose={close} onStartAgain={close} onOpenSettings={close} onMove={() => {}} />
         ) : <Button onPress={() => setQuestion(first)}>Ask Again</Button>}
       </Fakes>
     </Screen>
@@ -88,6 +91,28 @@ export const LinkToAnEnvironment = entry("Link to an environment", () => (
       <Desk first={ASKING} />
       <Desk first={{ ...ASKING, environments: ENVIRONMENTS }} />
       <Desk first={{ ...ASKING, stage: "linked" }} />
+    </Desks>
+  </Preview>
+), { group: "Desktop/Questions", size: "content" });
+
+export const AppThatNeedsAnEnvironment = entry("An app that needs an environment", () => (
+  <Preview>
+    <Desks role="none">
+      <Desk first={NEEDED} />
+      <Desk first={NONE} />
+      <Desk first={{ ...NONE, stage: "noDevMode", isSettingsOffered: false }} />
+      <Desk first={{ ...NONE, stage: "noDevMode", isAdministrator: true }} />
+    </Desks>
+  </Preview>
+), { group: "Desktop/Questions", size: "content" });
+
+export const AppThatNeedsAnEnvironmentMore = entry("An app that needs an environment, more states", () => (
+  <Preview>
+    <Desks role="none">
+      <Desk first={{ ...NEEDED, environments: ENVIRONMENTS }} />
+      <Desk first={{ ...NONE, stage: "preparing" }} />
+      <Desk first={{ ...NONE, stage: "unready" }} />
+      <Desk first={{ ...NEEDED, failure: "notLinked" }} />
     </Desks>
   </Preview>
 ), { group: "Desktop/Questions", size: "content" });

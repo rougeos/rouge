@@ -9,6 +9,7 @@ import { ShellSurface } from "@rouge-kit/react";
 import { inputBegan } from "@rouge-kit/react/platform";
 import { tiwi } from "@rouge-kit/style";
 import { DiskQuestion } from "./diskQuestion.tsx";
+import { LinkCard } from "./linkCard.tsx";
 import { LinkQuestion } from "./linkQuestion.tsx";
 import { QuestionCard } from "./questionCard.tsx";
 import { QuestionNotice } from "./questionNotice.tsx";
@@ -49,7 +50,7 @@ const Said = tiwi.view`
 //
 
 export const Questions: FC = () => {
-  const { view, drawn, change, answer, refuse, close, move } = useQuestion();
+  const { view, linkQuestion, drawn, change, choose, showSettings, answer, refuse, close, move } = useQuestion();
   const drawing = view?.drawing;
   useEffect(() => drawing === undefined ? undefined : whenHanded(() => drawn(drawing)), [drawing]);
 
@@ -67,6 +68,11 @@ export const Questions: FC = () => {
         <Corner role="none" assistiveRefusal={refusal}>
           <QuestionNotice key={view.question.number} view={view} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())} onClose={() => close(inputBegan())} />
         </Corner>
+      ) : linkQuestion ? (
+        <Middle role="none" assistiveRefusal={refusal}>
+          <LinkCard key={linkQuestion.number} question={linkQuestion} onChoose={environment => choose(environment, inputBegan())} onLink={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())}
+            onClose={() => close(inputBegan())} onStartAgain={() => {}} onOpenSettings={() => showSettings(inputBegan())} onMove={move} />
+        </Middle>
       ) : (
         <Middle role="none" assistiveRefusal={refusal}>
           <QuestionCard key={view.question.number} view={view} onChange={(word, isAllowed) => change(word, isAllowed, inputBegan())} onAnswer={() => answer(inputBegan())} onRefuse={() => refuse(inputBegan())}

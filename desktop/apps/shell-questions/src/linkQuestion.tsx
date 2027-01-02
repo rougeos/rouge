@@ -43,7 +43,7 @@ export const LinkQuestion: FC = () => {
       <Said key={`said-${question.number}`} role="status" aria-label={t`A question is waiting. Control-Command-N goes to it.`} />
       <Middle role="none" assistiveRefusal={refusal}>
         <LinkCard key={question.number} question={question} onChoose={environment => choose(environment, inputBegan())} onLink={() => link(inputBegan())} onRefuse={() => refuse(inputBegan())}
-          onClose={() => close(inputBegan())} onStartAgain={() => startAgain(inputBegan())} onMove={move} />
+          onClose={() => close(inputBegan())} onStartAgain={() => startAgain(inputBegan())} onOpenSettings={() => {}} onMove={move} />
       </Middle>
     </ShellSurface>
   ) : null;
