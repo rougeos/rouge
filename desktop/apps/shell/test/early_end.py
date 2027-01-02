@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 sys.path.insert(0, HERE)
 from program import BUNDLE, CLI, COMPOSITOR, NODE, SHELL, check, failures, wait_for  # noqa: E402
-from shell import APP_ID, BUNDLE as WINDOW  # noqa: E402
+from sway import APP_ID, BUNDLE as WINDOW  # noqa: E402
 
 LATE_S = {"signal": 1.0, "leave": 1.0, "signout": 1.0, "gone": 2.0}
 # Told before its first frame, a program runs its closing only once that frame is drawn: on a

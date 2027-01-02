@@ -30,8 +30,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-dock", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, png_rows, pixel, wait_for  # noqa: E402
-from launcher import ENTER, HELPER  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import png_rows, pixel  # noqa: E402
+from desktop import ENTER, HELPER  # noqa: E402
 from commands import READER, WRITER, Writer  # noqa: E402
 from dock import FAKE_UNITS, NOTES, STARTED, Dock, Manager, within  # noqa: E402
 
