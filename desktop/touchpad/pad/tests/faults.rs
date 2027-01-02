@@ -87,9 +87,64 @@ impl Dice {
 struct Open {
     gesture: Option<&'static str>,
     is_down: bool,
+    /// Fingers on the pad at the last frame.
+    count: usize,
+    /// Fingers left over from a gesture: how many, and an even time no later
+    /// than when they were so many.
+    left: Option<(usize, u64)>,
+    /// The latest even time told.
+    even: u64,
+}
+
+/// What one call of the pad was.
+#[derive(Clone, Copy)]
+struct Call {
+    /// `end`, or the end of all that a clock that starts over brings.
+    is_end: bool,
+    is_frame: bool,
+    count: usize,
 }
 
 impl Open {
+    /// What one call told, together.
+    fn call(&mut self, call: Call, told: &[Event], seed: u64) {
+        let before = self.count;
+        let is_touch = told.iter().any(|e| e.what == What::Touched);
+        if call.is_end {
+            (self.count, self.left) = (0, None);
+        } else if call.is_frame {
+            self.count = call.count;
+            if is_touch || call.count > before || self.left.is_some_and(|l| call.count == 0 || call.count > l.0) {
+                self.left = None;
+            }
+        }
+        for e in told {
+            if let What::ScrollLifted { is_cancelled } = e.what {
+                // Cancelled by an end or by fingers added; not by fingers lifted.
+                let is_lift = !call.is_end && (call.count < before || call.count == 0 || is_touch);
+                assert_eq!(is_cancelled, !is_lift, "seed {seed}: at {}, {before} fingers to {}", e.t, call.count);
+            }
+            match (self.left, e.what) {
+                (Some((1, since)), What::Motion { .. }) => assert!(e.even >= since + 100_000, "seed {seed}: moved {} us after", e.even - since),
+                (Some((1, _)), What::Hold(Hold::Begin { .. })) => panic!("seed {seed}: a hold of a finger left over"),
+                (Some((2.., _)), What::Motion { .. } | What::Scroll { .. } | What::Hold(Hold::Begin { .. }) | What::Pinch(Pinch::Begin) | What::Swipe(Swipe::Begin { .. })) => {
+                    panic!("seed {seed}: {:?} of fingers left over", e.what)
+                }
+                _ => {}
+            }
+            self.take(e, seed);
+            let is_over = matches!(e.what, What::ScrollLifted { .. } | What::Pinch(Pinch::End { .. }) | What::Swipe(Swipe::End { .. }));
+            if is_over && call.is_frame && !call.is_end && !is_touch && call.count > 0 && call.count < before {
+                self.left = Some((call.count, e.even));
+            }
+        }
+        self.even = told.last().map_or(self.even, |e| e.even);
+        // Of those, fewer are left.
+        if call.is_frame && self.left.is_some_and(|l| call.count < l.0) {
+            self.left = (call.count > 0).then_some((call.count, self.even));
+        }
+    }
+
     fn take(&mut self, e: &Event, seed: u64) {
         let is_idle = self.gesture.is_none();
         let mut step = |kind: &'static str, begins: bool, ends: bool| {
@@ -112,7 +167,7 @@ impl Open {
                 assert!(mm.iter().all(|v| v.abs() < 200.0), "seed {seed}: {mm:?}");
                 step("scroll", is_idle, false);
             }
-            What::ScrollLifted => step("scroll", false, true),
+            What::ScrollLifted { .. } => step("scroll", false, true),
             What::Hold(Hold::Begin { .. }) => step("hold", true, false),
             What::Hold(Hold::End { .. }) => step("hold", false, true),
             What::Pinch(Pinch::Begin) => step("pinch", true, false),
@@ -178,18 +233,25 @@ fn for_any_frames_every_begin_has_one_end() {
                 f.y += way.1 * own + dice.up_to(5) as i32 - 2;
             }
             let n = (fingers.len() as u32 + u32::from(dice.up_to(50) == 0)).min(5);
+            let mut call = Call { is_end: false, is_frame: false, count: fingers.len().max(n as usize) };
             match dice.up_to(100) {
                 0 => pad.tick(t, &mut out),
-                1 if dice.up_to(4) == 0 => pad.end(t, &mut out),
+                1 if dice.up_to(4) == 0 => {
+                    call.is_end = true;
+                    pad.end(t, &mut out);
+                }
                 _ => {
+                    call.is_frame = true;
                     // Far back: the clock started over, and so do the events' times.
                     if t + 1_000_000 < got {
                         pad.frame(&Frame { t, msc: Some(t % 5_000_000), c: fingers.clone(), btn: btn.clone(), n }, &mut out);
                         // The end of what was going on is still of the old time.
-                        for e in out.drain(..) {
-                            events_seen[1] += 1;
-                            open.take(&e, seed);
-                        }
+                        let touched = out.iter().position(|e| e.what == What::Touched).unwrap_or(out.len());
+                        let rest = out.split_off(touched);
+                        events_seen[1] += out.len() + rest.len();
+                        open.call(Call { is_end: true, is_frame: false, count: 0 }, &out, seed);
+                        open.call(Call { is_end: false, is_frame: true, count: fingers.len().max(n as usize) }, &rest, seed);
+                        out.clear();
                         (got, latest, told) = (t, t, 0);
                         continue;
                     }
@@ -198,15 +260,16 @@ fn for_any_frames_every_begin_has_one_end() {
                 }
             }
             latest = latest.max(t);
-            for e in out.drain(..) {
+            let told_now: Vec<Event> = out.drain(..).collect();
+            for e in &told_now {
                 assert!(told <= e.t && e.t <= latest, "seed {seed}: {} after {told}, latest {latest}", e.t);
                 told = e.t;
                 events_seen[usize::from(!matches!(e.what, What::Touched))] += 1;
-                open.take(&e, seed);
             }
+            open.call(call, &told_now, seed);
         }
         pad.end(t, &mut out);
-        out.drain(..).for_each(|e| open.take(&e, seed));
+        open.call(Call { is_end: true, is_frame: false, count: 0 }, &out, seed);
         assert_eq!((open.gesture, open.is_down), (None, false), "seed {seed}");
     }
     assert!(events_seen[1] > 100_000, "{events_seen:?}");

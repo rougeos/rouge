@@ -15,14 +15,58 @@ fn still(x: f64, from: u64, to: u64) -> Finger {
     Finger::line((x, 30.0), (0.0, 0.0), from, to)
 }
 
+/// Each movement of the pointer: its even time.
+fn pointed(events: &[Event]) -> Vec<u64> {
+    events.iter().filter(|e| matches!(e.what, What::Motion { .. })).map(|e| e.even).collect()
+}
+
+fn lifted(events: &[Event]) -> u64 {
+    events.iter().find(|e| matches!(e.what, What::ScrollLifted { .. })).unwrap().even
+}
+
 #[test]
-fn a_finger_left_over_after_a_scroll_moves_nothing() {
-    // The second lifts half way; the first goes on.
-    let events = hand(vec![down(40.0, 0, 400), down(60.0, 0, 200)]);
+fn a_finger_left_over_after_a_scroll_points_after_a_short_rest() {
+    // The second lifts; the first goes on.
+    let events = hand(vec![down(40.0, 0, 600), down(60.0, 0, 200)]);
+    assert_eq!(story(&events), ["touched", "scroll", "lifted", "motion"]);
+    let rest = pointed(&events)[0] - lifted(&events);
+    assert!((100_000..=130_000).contains(&rest), "{rest}");
+    // From where it was then: 33 mm a second for the 290 ms left, not all since the lift.
+    let far = length(sum(motions(&events).into_iter().map(|m| m.1)));
+    assert!((8.5..10.0).contains(&far), "{far}");
+    // It goes on only within the rest, as when two lift unevenly: nothing.
+    let events = hand(vec![Finger { through: vec![(0, (40.0, 10.0)), (280, (40.0, 28.0)), (600, (40.0, 28.0))] }, down(60.0, 0, 200)]);
     assert_eq!(story(&events), ["touched", "scroll", "lifted"]);
-    // Until another comes: then they scroll again.
-    let events = hand(vec![down(40.0, 0, 600), down(60.0, 0, 200), down(70.0, 300, 600)]);
+    // Still for long, then moving: no hold is told of it.
+    let events = hand(vec![Finger { through: vec![(0, (40.0, 10.0)), (200, (40.0, 20.0)), (800, (40.0, 20.0)), (1000, (40.0, 40.0))] }, down(60.0, 0, 200)]);
+    assert_eq!(story(&events), ["touched", "scroll", "lifted", "motion"]);
+    // A second comes again: they scroll.
+    let events = hand(vec![down(40.0, 0, 600), down(60.0, 0, 200), down(70.0, 280, 600)]);
     assert_eq!(story(&events), ["touched", "scroll", "lifted", "scroll", "lifted"]);
+}
+
+#[test]
+fn two_fingers_left_over_stay_so() {
+    let events = hand(vec![down(30.0, 0, 600), down(45.0, 0, 600), down(60.0, 0, 200)]);
+    assert_eq!(story(&events), ["touched", "swipe 3", "swiping", "swipe end"]);
+    // Until one of them lifts too, and the last has rested.
+    let events = hand(vec![down(30.0, 0, 700), down(45.0, 0, 400), down(60.0, 0, 200)]);
+    assert_eq!(story(&events), ["touched", "swipe 3", "swiping", "swipe end", "motion"]);
+    assert!(pointed(&events)[0] >= 1_000_000 + 500_000);
+}
+
+#[test]
+fn a_finger_that_lands_late_cancels_the_scroll_before_the_swipe() {
+    // Moving as they land, 100 mm a second.
+    let moving = |x: f64, from: u64| Finger { through: vec![(from, (x, 10.0 + from as f64 / 10.0)), (400, (x, 50.0))] };
+    for gap in [20, 40, 80] {
+        let events = hand(vec![moving(30.0, 0), moving(45.0, gap), moving(60.0, 2 * gap)]);
+        let told = story(&events);
+        let swipe = told.iter().position(|s| s == "swipe 3").unwrap_or_else(|| panic!("{gap}: {told:?}"));
+        assert_eq!(&told[swipe - 2..swipe], ["scroll", "scroll cancelled"], "{gap}: {told:?}");
+        assert_eq!(&told[swipe..], ["swipe 3", "swiping", "swipe end"], "{gap}");
+        assert!(!told.iter().any(|s| s == "lifted"), "{gap}: {told:?}");
+    }
 }
 
 #[test]
@@ -130,7 +174,7 @@ fn the_button_passes_through_and_a_press_can_drag() {
 fn an_end_ends_all_and_the_next_touch_is_new() {
     let cases: [(u32, &[&str]); 4] = [
         (1, &["touched", "down", "motion", "up"]),
-        (2, &["touched", "down", "scroll", "lifted", "up"]),
+        (2, &["touched", "down", "scroll", "scroll cancelled", "up"]),
         (3, &["touched", "down", "swipe 3", "swiping", "swipe cancelled", "up"]),
         (0, &[]),
     ];

@@ -191,7 +191,7 @@ impl Pad {
     fn close(&mut self, is_cancelled: bool, out: &mut Vec<Event>) {
         let what = match std::mem::replace(&mut self.doing, Doing::Nothing) {
             Doing::Open { is_held: true, .. } => What::Hold(Hold::End { is_cancelled }),
-            Doing::Scroll { .. } => What::ScrollLifted,
+            Doing::Scroll { .. } => What::ScrollLifted { is_cancelled: false },
             Doing::Swipe { .. } => What::Swipe(Swipe::End { is_cancelled }),
             Doing::Pinch { .. } => What::Pinch(Pinch::End { is_cancelled }),
             _ => return,

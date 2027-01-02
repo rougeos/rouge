@@ -81,7 +81,7 @@ pub fn story(events: &[Event]) -> Vec<String> {
             What::Motion { .. } => "motion".into(),
             What::Button { is_down, .. } => if is_down { "down".into() } else { "up".into() },
             What::Scroll { .. } => "scroll".into(),
-            What::ScrollLifted => "lifted".into(),
+            What::ScrollLifted { is_cancelled } => if is_cancelled { "scroll cancelled".into() } else { "lifted".into() },
             What::Hold(Hold::Begin { fingers }) => format!("hold {fingers}"),
             What::Hold(Hold::End { is_cancelled }) => if is_cancelled { "hold cancelled".into() } else { "hold end".into() },
             What::Pinch(Pinch::Begin) => "pinch".into(),

@@ -91,8 +91,10 @@ pub enum What {
     /// A finger scroll, in millimeters of the fingers' travel, turned about
     /// already if scrolling is natural: positive is right and down the page.
     Scroll { mm: [f64; 2] },
-    /// The fingers of the scroll are no longer both there: it is over.
-    ScrollLifted,
+    /// The scroll is over. A glide may start only if `is_cancelled` is false:
+    /// a finger lifted. It is true when a finger was added to them, or the
+    /// pad was left (`end`).
+    ScrollLifted { is_cancelled: bool },
     Hold(Hold),
     Pinch(Pinch),
     Swipe(Swipe),
