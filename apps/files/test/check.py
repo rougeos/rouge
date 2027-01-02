@@ -866,6 +866,8 @@ def put_back_checks(env, bundle, home, trash):
         check("files-home.trash-place", bool(wait_for(lambda: node(app, "files-sidebar-/trash"))), focused(app))
         # A file is copied before Trash is opened, for what Copy and Paste may not do there.
         (home / "Kept.txt").write_bytes(b"kept")
+        wait_for(lambda: node(app, "files-table-Kept.txt"), 40)
+        time.sleep(0.6)
         click(app, "files-table-Kept.txt")
         key("ctrl+c")
         click(app, "files-sidebar-/trash")
