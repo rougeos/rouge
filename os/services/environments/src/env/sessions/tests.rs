@@ -37,9 +37,9 @@ fn a_holder_is_reached_through_no_link_and_only_at_a_socket() {
 #[test]
 fn a_list_says_development_mode_on_or_off_and_nothing_where_it_is_not_known() {
     let said = |dev_mode| list_answer(Vec::new(), dev_mode)["parameters"].clone();
-    assert_eq!(said(Some(true)), json!({"environments": [], "dev_mode": true}));
-    assert_eq!(said(Some(false)), json!({"environments": [], "dev_mode": false}));
-    assert_eq!(said(None), json!({"environments": []}));
+    assert_eq!(said(Some(true)), json!({"environments": [], "takes_no_folder": true, "dev_mode": true}));
+    assert_eq!(said(Some(false)), json!({"environments": [], "takes_no_folder": true, "dev_mode": false}));
+    assert_eq!(said(None), json!({"environments": [], "takes_no_folder": true}));
 }
 
 #[test]
@@ -536,6 +536,26 @@ fn a_watch_is_asked_with_more_takes_no_connections_place_and_there_are_only_so_m
     assert_eq!(call(true, false).as_deref(), Some("Refused\"failed\""));
     assert_eq!((connections.load(Ordering::Relaxed), watching.load(Ordering::Relaxed)), (0, 0));
     std::fs::remove_dir_all(top).unwrap();
+}
+
+#[test]
+fn an_empty_list_of_folders_is_taken_and_a_call_with_no_list_is_malformed() {
+    let (dir, person, _) = someone("no-folder");
+    assert_eq!(folders_of(&person, &json!({"folders": []})), Ok(vec![]));
+    for parameters in [json!({}), json!({"folders": null}), json!({"folders": "a"}), json!({"folders": [1]})] {
+        assert_eq!(folders_of(&person, &parameters), Err(bad()), "{parameters}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_session_of_an_environment_with_no_folder_is_listed_with_none() {
+    let (dir, person, id) = someone("listed-none");
+    holder(&holders(&person, &id), "aaaaaaaaaaaa", named_so("work"));
+    let found = sessions_of(&person, &id);
+    assert_eq!(ids(&found), ["aaaaaaaaaaaa"]);
+    assert!(!found[0].as_object().unwrap().contains_key("folder"), "{found:?}");
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
