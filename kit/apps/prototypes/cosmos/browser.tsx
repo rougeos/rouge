@@ -17,6 +17,8 @@ interface BrowserProps {
   readonly isOnLeft: boolean;
   /** Previews only: with the palette open. */
   readonly isPaletteInitiallyOpen?: boolean;
+  /** Previews only: with the bookmarks' menu open, and this folder in it. */
+  readonly previewFolder?: string;
 }
 
 //
@@ -24,12 +26,12 @@ interface BrowserProps {
 //
 
 export const Browser: FC<BrowserProps> = props => {
-  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen } = props;
+  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder } = props;
   const registry = useCommandRegistry(KEYMAP);
 
   return (
     <CommandWindow registry={registry}>
-      <BrowserWindow pages={pages} profiles={profiles} isOnLeft={isOnLeft} isPaletteInitiallyOpen={isPaletteInitiallyOpen} />
+      <BrowserWindow pages={pages} profiles={profiles} isOnLeft={isOnLeft} isPaletteInitiallyOpen={isPaletteInitiallyOpen} previewFolder={previewFolder} />
     </CommandWindow>
   );
 };

@@ -25,10 +25,10 @@ const Pill = tiwi(Pressable)`
   flex-1
   min-w-0
   items-center
-  h-8
+  h-7
   gap-2
   px-2.5
-  rounded-lg
+  rounded-md
   corner-continuous
   bg-fill-2
   text-secondary

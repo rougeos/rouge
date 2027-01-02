@@ -11,11 +11,11 @@ import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AddressBar } from "./addressBar.tsx";
 import { bookmarksOf } from "./bookmarks.ts";
-import { BookmarksBar } from "./bookmarksBar.tsx";
+import { BookmarksMenu } from "./bookmarksMenu.tsx";
 import { CommandPalette, type Action } from "./commandPalette.tsx";
 import {
-  CloseTab, NewTab, NextProfile, OpenLocation, PreviousProfile, Reload, ReopenTab, SavedPageAgain, ShowBookmarksBar,
-  ToggleBookmark, TogglePin,
+  CloseTab, NewTab, NextProfile, OpenLocation, PreviousProfile, Reload, ReopenTab, SavedPageAgain, ToggleBookmark,
+  TogglePin,
 } from "./commands.ts";
 import { PageView } from "./pageView.tsx";
 import { PinnedTab } from "./pinnedTab.tsx";
@@ -43,6 +43,7 @@ interface BrowserWindowProps {
   readonly profiles: readonly Profile[];
   readonly isOnLeft: boolean;
   readonly isPaletteInitiallyOpen?: boolean;
+  readonly previewFolder?: string;
 }
 
 //
@@ -57,9 +58,14 @@ const Sidebar = tiwi(Column)`
 const Footer = tiwi(Row)`
   shrink-0
   items-center
-  justify-between
+  justify-end
   gap-2
   p-2.5
+`;
+
+// The profiles, at the other end than the new tab's button.
+const ProfileChoice = tiwi(Row)`
+  flex-1
 `;
 
 const Pinned = tiwi(Row)`
@@ -87,14 +93,15 @@ const PaletteSpot = tiwi.view`
 //
 
 export const BrowserWindow: FC<BrowserWindowProps> = props => {
-  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen } = props;
+  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder } = props;
   const browser = useBrowser(profiles, isOnLeft);
   const {
     profile, current, page, owner, openTabs, bookmark: saved, savedPage, tabOf, selectProfile, stepProfile, selectTab,
     openPinned, openBookmark, newTab, closeTab, reopenTab, visit, step, returnToSaved, togglePin, toggleBookmark,
   } = browser;
   const [expanded, setExpanded] = useState<Readonly<Record<string, readonly string[]>>>({});
-  const [hasBookmarksBar, setHasBookmarksBar] = useState(true);
+  // Who has one profile is told nothing of profiles.
+  const hasProfiles = profiles.length > 1;
   // The palette belongs to the profile and tab it opened on: another one has none (T2240).
   const here = `${profile.id}/${current.id}`;
   const [palette, setPalette] = useState<{ readonly at: string; readonly isForNewTab: boolean } | undefined>(
@@ -153,7 +160,6 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
   useCommandHandler(ReopenTab, reopenTab, { isEnabled: profile.closed.length > 0 });
   useCommandHandler(PreviousProfile, () => stepProfile(-1), { isEnabled: index > 0 });
   useCommandHandler(NextProfile, () => stepProfile(1), { isEnabled: index + 1 < browser.profiles.length });
-  useCommandHandler(ShowBookmarksBar, () => setHasBookmarksBar(!hasBookmarksBar), { isEnabled: !isOnLeft, isChecked: hasBookmarksBar });
 
   const view = <PageView pages={pages} page={page} onVisit={visit} />;
 
@@ -247,15 +253,20 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
                 />
               ))}
             />
-            <Footer role="group" aria-label={t`Profiles`}>
-              <SegmentedControl
-                label={t`Profile`}
-                options={browser.profiles.map(item => ({ value: item.id, label: item.name, icon: item.icon }))}
-                value={profile.id}
-                testID="cosmos-profile"
-                onChange={selectProfile}
-              />
-              <CommandIconButton command={NewTab} icon={plus} testID="cosmos-new" />
+            <Footer role="none">
+              {hasProfiles && (
+                <ProfileChoice role="none">
+                  <SegmentedControl
+                    label={t`Profile`}
+                    options={browser.profiles.map(item => ({ value: item.id, label: item.name, icon: item.icon, isIconOnly: true }))}
+                    value={profile.id}
+                    size="large"
+                    testID="cosmos-profile"
+                    onChange={selectProfile}
+                  />
+                </ProfileChoice>
+              )}
+              <CommandIconButton command={NewTab} icon={plus} size="large" testID="cosmos-new" />
             </Footer>
           </Sidebar>
         }
@@ -290,13 +301,15 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
       testID="cosmos"
       toolbar={
         <Toolbar label={t`Cosmos`}>
-          <Menu
-            label={t`Profile`}
-            testID="cosmos-profile"
-            entries={browser.profiles.map(item => ({ value: item.id, label: item.name, icon: item.icon, isChecked: item === profile }))}
-            trigger={<Button icon={profile.icon} label={t`Profile, ${profile.name}`}>{profile.name}</Button>}
-            onAction={selectProfile}
-          />
+          {hasProfiles && (
+            <Menu
+              label={t`Profile`}
+              testID="cosmos-profile"
+              entries={browser.profiles.map(item => ({ value: item.id, label: item.name, icon: item.icon, isChecked: item === profile }))}
+              trigger={<Button icon={profile.icon} label={t`Profile, ${profile.name}`}>{profile.name}</Button>}
+              onAction={selectProfile}
+            />
+          )}
           <Pinned role="group" aria-label={t`Pinned Tabs`}>
             {profile.pinned.map(item => {
               const tab = tabOf(item.id);
@@ -330,12 +343,19 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
           key={here}
           address={page?.address ?? ""}
           isAway={!!savedPage}
-          isBookmarked={!!saved}
           isPinned={!!pinned}
           fieldRef={address}
           onGo={go}
-        />
-        {hasBookmarksBar && <BookmarksBar bookmarks={profile.bookmarks} onOpen={openBookmark} />}
+        >
+          <BookmarksMenu
+            bookmarks={profile.bookmarks}
+            isBookmarked={!!saved}
+            hasPage={!!page}
+            previewFolder={previewFolder}
+            onOpen={openBookmark}
+            onToggle={toggleBookmark}
+          />
+        </AddressBar>
         <WindowContent isAlone>{view}</WindowContent>
       </Content>
     </WindowFrame>

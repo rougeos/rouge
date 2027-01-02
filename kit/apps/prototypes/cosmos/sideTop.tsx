@@ -1,6 +1,7 @@
-// The top of the sidebar: the window's controls, Back, Forward and Reload, and the address.
+// The top of the sidebar: the window's controls, Back, Forward and Reload, and the address. The
+// controls are as large as those of a window's bar.
 import { useState, type FC } from "react";
-import { Column, CommandIconButton, NavigationButtons, Row, WindowControl } from "@rouge-kit/components";
+import { Column, CommandIconButton, NavigationButtons, Row, Toolbar, WindowControl } from "@rouge-kit/components";
 import { house, rotateCw } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -48,9 +49,11 @@ const Space = tiwi.view`
   flex-1
 `;
 
-const Address = tiwi(Row)`
-  items-center
-  gap-1
+const Controls = tiwi(Row)`
+  shrink-0
+`;
+
+const Address = tiwi(Column)`
   px-2.5
 `;
 
@@ -71,12 +74,18 @@ export const SideTop: FC<SideTopProps> = props => {
           <WindowControl kind="zoom" label={t`Zoom`} hasGlyph={isOver} />
         </Lights>
         <Space role="none" />
-        <NavigationButtons testID="cosmos-navigation" />
-        <CommandIconButton command={Reload} icon={rotateCw} testID="cosmos-reload" />
+        <Controls role="none">
+          <Toolbar label={t`Page`}>
+            <NavigationButtons testID="cosmos-navigation" />
+            <CommandIconButton command={Reload} icon={rotateCw} testID="cosmos-reload" />
+          </Toolbar>
+        </Controls>
       </Bar>
       <Address role="none">
-        <UrlPill address={address} isOpen={isPaletteOpen} onPress={onPressAddress} />
-        {isAway && <CommandIconButton command={SavedPageAgain} icon={house} testID="cosmos-saved" />}
+        <Toolbar label={t`Address`}>
+          <UrlPill address={address} isOpen={isPaletteOpen} onPress={onPressAddress} />
+          {isAway && <CommandIconButton command={SavedPageAgain} icon={house} testID="cosmos-saved" />}
+        </Toolbar>
       </Address>
     </Layout>
   );

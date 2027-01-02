@@ -16,10 +16,9 @@ export const CloseTab = command("tab.close", { title: t`Close Tab` });
 export const ReopenTab = command("tab.reopen", { title: t`Reopen Closed Tab` });
 export const PreviousProfile = command("profile.previous", { title: t`Previous Profile` });
 export const NextProfile = command("profile.next", { title: t`Next Profile` });
-export const ShowBookmarksBar = command("view.bookmarksBar", { title: t`Show Bookmarks Bar` });
 
 export const KEYMAP = defineShortcuts(
-  [Back, Forward, OpenLocation, Reload, SavedPageAgain, ToggleBookmark, TogglePin, NewTab, CloseTab, ReopenTab, PreviousProfile, NextProfile, ShowBookmarksBar],
+  [Back, Forward, OpenLocation, Reload, SavedPageAgain, ToggleBookmark, TogglePin, NewTab, CloseTab, ReopenTab, PreviousProfile, NextProfile],
   {
     "go.back": STANDARD_SHORTCUTS["go.back"],
     "go.forward": STANDARD_SHORTCUTS["go.forward"],
@@ -33,7 +32,6 @@ export const KEYMAP = defineShortcuts(
     "tab.reopen": "Mod+Shift+T",
     "profile.previous": "Mod+Alt+Left",
     "profile.next": "Mod+Alt+Right",
-    "view.bookmarksBar": "Mod+Shift+B",
   },
   { "go.back": STANDARD_ALTERNATES["go.back"], "go.forward": STANDARD_ALTERNATES["go.forward"] },
 );

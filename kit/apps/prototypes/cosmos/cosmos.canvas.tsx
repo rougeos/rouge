@@ -20,14 +20,17 @@ const Both = tiwi(Column)`
 //
 
 const TryIt: FC = () => {
-  const { tabs } = useKnobs({ tabs: knob("left", ["left", "top"]) });
+  const { tabs, profiles } = useKnobs({ tabs: knob("top", ["top", "left"]), profiles: knob("two", ["two", "one"]) });
 
-  return <Browser pages={PAGES} profiles={PROFILES} isOnLeft={tabs === "left"} />;
+  // (Another number of profiles starts the example again.)
+  return <Browser key={profiles} pages={PAGES} profiles={profiles === "two" ? PROFILES : ONE_PROFILE} isOnLeft={tabs === "left"} />;
 };
 
 //
 // Entries.
 //
+
+const ONE_PROFILE = PROFILES.slice(0, 1);
 
 const WINDOW = { group: "Prototypes/Cosmos", size: [1128, 748] as [number, number], padding: 24, background: "sunken" } as const;
 
@@ -36,6 +39,24 @@ export const Try = entry("Cosmos: Try it", () => <TryIt />, WINDOW);
 export const Left = entry("Cosmos: Tabs on the left", () => <Browser pages={PAGES} profiles={PROFILES} isOnLeft />, WINDOW);
 
 export const Top = entry("Cosmos: Tabs on top", () => <Browser pages={PAGES} profiles={PROFILES} isOnLeft={false} />, WINDOW);
+
+export const OneProfile = entry(
+  "Cosmos: One profile",
+  () => (
+    <Both>
+      <Browser pages={PAGES} profiles={ONE_PROFILE} isOnLeft={false} />
+      <Browser pages={PAGES} profiles={ONE_PROFILE} isOnLeft />
+    </Both>
+  ),
+  { ...WINDOW, size: [1128, 1472] },
+);
+
+export const Bookmarks = entry(
+  "Cosmos: The bookmarks menu",
+  () => <Preview><Browser pages={PAGES} profiles={PROFILES} isOnLeft={false} previewFolder="trip" /></Preview>,
+  // (Room at the side for the folder's own menu.)
+  { ...WINDOW, size: [1328, 748] },
+);
 
 // In a preview the palette is not modal: a still has no keyboard to give it.
 export const Palette = entry(
