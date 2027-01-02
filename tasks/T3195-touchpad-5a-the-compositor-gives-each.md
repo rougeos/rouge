@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T07:22Z
+updated: 2027-01-02T08:09Z
 parent: T3194
 ---
 
@@ -29,3 +29,8 @@ Design: desktop/compositor/docs/proposals/touchpad.md, sections 6.1 and 10.2. Wh
 ## Log
 
 - 2027-01-02T07:22Z started
+- 2027-01-02T07:26Z Step 1 committed and pushed to kit/t3195-pad-reader (the path backend, with a check against the library's own udev backend on a virtual card). Running it on hosted runners, arm64 and x86_64. Scope change noted: every capable touchpad, built in or not, each on its own.
+- 2027-01-02T07:27Z Coordinator: the class is now every touchpad with the capabilities, external ones too (D284). Several at once, each with its own hand-over and its own fault.
+- 2027-01-02T07:35Z Steps 2 to 4 pushed (one owner per device, our reader, every capable pad on its own, control socket switch), with their check. Step 1's own commit missed a struct field (fixed in a second commit: land the two together). First full results pending.
+- 2027-01-02T07:35Z Waiting on four hosted runs (step 1 and all steps, both processors).
+- 2027-01-02T08:09Z First full virtual-card checks: the reader, class, faults, scroll stop and hot-plug pass on both processors; open: a button held at a hand-over is not released, the check's session switch does not happen yet, and it read open devices wrongly (fixed).

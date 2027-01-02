@@ -150,6 +150,7 @@ mod align;
 mod material;
 mod shape;
 mod shares;
+mod sizes;
 mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;
@@ -217,7 +218,8 @@ struct Args {
     /// connector's).
     physical: Option<(u32, u32)>,
     internal: bool,
-    way: scale::Way,
+    /// None: the exact way, unless the screen has a default size (screen_size.rs).
+    way: Option<scale::Way>,
     renderer: RendererChoice,
     socket: Option<String>,
     test: test_hooks::Options,
@@ -268,7 +270,7 @@ fn parse_args() -> Args {
         scale: None,
         physical: None,
         internal: false,
-        way: scale::Way::Exact,
+        way: None,
         // The renderer is our own choice from the device (spec 34, T237);
         // ROUGE_COMPOSITOR_RENDERER overrides it for tests, as --renderer does.
         renderer: match std::env::var("ROUGE_COMPOSITOR_RENDERER").as_deref() {
@@ -598,11 +600,11 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         tracing::warn!("{why}: 1 instead");
         let _ = state.set_scale(state.main_screen(), 1.0, None);
     }
-    state.start_way(state.main_screen(), args.way);
-    // The exact size kept from the last time (screen_size.rs); a scale asked at the start is what is used.
-    if !is_greeter {
-        screen_size::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), args.scale.is_none());
-    }
+    state.start_way(state.main_screen(), args.way.unwrap_or_default());
+    // The exact size kept from the last time, or the screen's default one (screen_size.rs); what is
+    // asked at the start is what is used.
+    let asked = screen_size::Asked { is_scale: args.scale.is_some(), is_exact: args.way == Some(scale::Way::Exact), is_greeter };
+    screen_size::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), asked);
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     state.cursor_theme = theme_cursor::Theme::new(args.cursor_theme.clone());
     // The shell's pieces: the folders' first (in their order), then --shell.

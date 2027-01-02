@@ -7,6 +7,10 @@ image." This document lays out those ways with what each costs, from what other 
 from measurements of our own renderer. It decides nothing. Section 11 holds the questions that are
 the owner's, and section 10 our recommendation.
 
+**Status, 2027-01-01.** For now the sizes offered are resolutions real screens have, drawn larger and
+shrunk, with 1440x900 the default on the M1 Air (D285, task T3204, not built yet). Exact drawing
+stays beside it.
+
 **Status, 2026-12-22.** The owner compared the two ways on a real screen and chose exact drawing for now; drawing at 2 and shrinking stays behind the switch, and the choice is not shown in Settings (D208, "Refined 2026-12-22").
 
 **Status (T292).** Stage 1 is built: a scale per output, whole numbers first. The default from the

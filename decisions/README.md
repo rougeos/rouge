@@ -245,6 +245,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D583](D583-how-much-disk-swap-may-take.md) | How much of the disk swap may take | decided | 2027-01-01 |
 | [D584](D584-dev-environments-do-not-reach-the-computers-programs.md) | A dev environment does not reach the programs of the computer, nor another environment | decided | 2027-01-02 |
 | [D585](D585-apps-that-need-to-run-commands-on-the-computer.md) | An app that is useless without running commands on the computer needs Developer Mode, and opens only when it is linked | decided | 2027-01-02 |
+| [D586](D586-a-folder-that-an-app-names-is-made-after-a-yes.md) | A folder that an app names and the person does not have is made when they say yes to it | decided | 2027-01-02 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps
@@ -569,3 +570,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D282](D282-an-app-keeps-its-last-database-before-a-change.md) | An app keeps its last database before it changes its shape | decided | 2026-12-29 |
 | [D283](D283-no-effect-in-the-framework-and-the-apps.md) | The framework and our apps do not use Effect | decided | 2027-01-01 |
 | [D284](D284-every-capable-touchpad-is-read-by-our-library.md) | Every touchpad that gives what our library needs is read by it, external ones too | decided | 2027-01-01 |
+| [D285](D285-display-sizes-are-real-resolutions-drawn-at-twice-and-shrunk.md) | The sizes a display is offered are real resolutions, drawn at the next whole scale and shrunk; 1440x900 is the default on the M1 Air | decided | 2027-01-01 |

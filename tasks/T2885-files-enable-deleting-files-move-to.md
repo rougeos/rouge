@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-02T01:33Z
+updated: 2027-01-02T08:28Z
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Original folders; Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
 priority: high
@@ -324,3 +324,7 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2027-01-02T00:17Z The two tests that failed on a loaded machine are repaired in fc325c2f8f (tests only, read by the coordinator): they wait for the removal and for the list, not for a time. 20 of 20 each under load; hosted tests green on both processors (53220511312, 53220518209). No press was lost in Files. Given to Kit for desktop 96.
 - 2027-01-02T01:33Z checked: Files exposes Move to Trash (context menu + keyboard shortcut), Trash view, Put Back, and Empty Trash / Delete cleanly in the running app.
 - 2027-01-02T01:33Z On main with desktop 96 (042263a54c). Left: a look at it on an installed image, 46.
+- 2027-01-02T07:25Z Installed image 46 and 47 (full run 53247924097, x86_64 VM, real keys, checked on disk and on screen): right, 17 of 17 (gh-53264574800).
+  - Move to Trash by key, Delete key, menu of the item and menu bar; Undo for a file and a folder; Put Back of a folder and a file; a taken name asks, Escape changes nothing, Keep Both keeps both; Delete Immediately for a folder and a file, Escape keeps them; Empty Trash, Escape keeps all, then nothing left on disk.
+  - Small: Trash shows names with their endings, the other lists do not. The Dock of this image has no Trash. Not seen: arm64, an Apple keyboard.
+- 2027-01-02T08:28Z Left for this task: the same look on an arm64 image. The Trash in the dock is T2884 and T3208.

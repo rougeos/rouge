@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T07:22Z
+updated: 2027-01-02T07:27Z
 parent: T271
 ---
 
@@ -40,3 +40,9 @@ Privacy / D193 note: keep device matching and tuning generic by Linux input capa
 ## Log
 
 - 2027-01-02T07:22Z started
+- 2027-01-02T07:26Z Owner 2027-01-01: "I don't think we should keep external pads on libinput, it's going to be the same problem."
+  - Updated scope for T3194 / T3195 / T3198: do NOT restrict desktop/touchpad/ to built-in laptop pads only. Route ANY touchpad (internal or external, including hot-plugged USB/Bluetooth trackpads) that advertises the required generic Linux Type B multitouch capabilities (tracking IDs, X/Y position with physical resolution, button/clickpad) to our pipeline, falling back to libinput only for pads that lack those capabilities, fault, or are explicitly toggled to the standard driver.
+- 2027-01-02T07:27Z The owner widened the scope: "I don't think we should keep external pads on libinput, it's going to be the same problem."
+  - Every touchpad that reports its contacts and their place in millimeters is read by our library, built in or external (D284)
+  - The stock library keeps the others, and takes one back after a fault or by choice
+  - The trial is on a laptop's touchpad and an external one; off for everybody until then

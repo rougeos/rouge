@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-31T02:53Z
+updated: 2027-01-02T07:48Z
 waiting: the owner
 preview: canvas kit/t2691-web-swipe: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
 ---
@@ -229,3 +229,4 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - it needs one more call in the renderer; that goes to our fork together with the swipe, once the owner has said that it is right
   - one recorded stroke in a list at its end moves the inner list and not the outer one: accepted
   - both previews are on it now (T973, T2691), with ready modules
+- 2027-01-02T07:48Z The owner asks to see the page that slides over in Settings, beside the arrow (T372, 2027-01-02): "If it doesn't look good, we'll keep the side pill navigation."

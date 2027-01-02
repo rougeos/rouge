@@ -1,11 +1,11 @@
 ---
 id: T3202
 title: Apps that need to run commands on the computer: refused without Developer Mode, opened only when linked
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T07:42Z
+updated: 2027-01-02T07:51Z
 parent: T2980
 ---
 
@@ -25,3 +25,9 @@ The system's half of D585. The owner, 2027-01-02: "I think we should add a flatp
 - [ ] The 25 of Flathub are refused and every other app of Flathub is not
 - [ ] An app that comes under the rule later keeps its data and says why it does not open
 - [ ] Read by both outside readers, and the specs say what is built
+
+## Log
+
+- 2027-01-02T07:51Z The form is settled with Apps, the desktop and Flatport: a start that needs a link waits for the person's answer and then goes on by itself, as at an app's first start. Building has begun.
+- 2027-01-02T07:51Z started
+- 2027-01-02T07:51Z System half started on base/host-commands: the image's list, the apps and permissions services, and our Flatpak.

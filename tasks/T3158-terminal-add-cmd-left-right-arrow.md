@@ -1,11 +1,11 @@
 ---
 id: T3158
 title: Terminal: add Cmd+Left/Right Arrow shortcuts to switch tabs
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T03:46Z
+updated: 2027-01-02T08:27Z
 parent: T507
 ---
 
@@ -43,3 +43,9 @@ Verify shortcuts work cleanly while a shell pane is focused (intercepted before 
 - 2027-01-02T02:43Z checked: Verified with Terminal keyboard tests on both architectures
 - 2027-01-02T02:43Z The owner’s later words are what is built: Command with an arrow goes from panel to panel, up and down too, and at the edge on to the tab beside; with Shift from tab to tab. Green on both processors (53228586790). In kit/apps-97 for desktop 97. Left: a look at it on an installed image.
 - 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
+- 2027-01-02T07:58Z Installed images 46 and 47 (x86_64 VM, run 53266990704), Command forced: PASS. Command-Left/Right walk the panes and go on to the tab beside at an edge, round from the ends; Up and Down move between stacked panes; Command-Shift-Left/Right go straight from tab to tab. Seen which shell took the typing after each press. The stop at the top and bottom edges was not tried.
+- 2027-01-02T08:27Z done
+
+## Result
+
+Done. Seen on installed images 46 and 47 with real keys (x86_64 virtual machine, desktop 97), and its tests pass on both processors. The coordinator read the report and looked at pictures of the run. Not seen: an arm64 image and a real Apple keyboard.

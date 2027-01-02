@@ -5,9 +5,9 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T14:03Z
+updated: 2027-01-02T08:16Z
 waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
+preview: canvas kit/t372-settings-design: Settings: two ways to swipe back; Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -316,6 +316,34 @@ Lean: 1
   - Not tried yet on a Mac window or a real touchpad: the bounce and the crossfade.
   - Your turn: tabs only, or the page too? And is the rest of Settings right?
 - 2026-12-31T14:03Z agent, state: Waiting for you: tabs only or the page too, and is the rest right
+- 2027-01-02T07:37Z owner: - Spacing: I think the tabs should be a bit lower, so they have the same space above and under. And could also have a bit more space under (Maybe 20 vs 16?). The pages without stabs also start too high. Maybe same 20 y padding for the whole page content?
+  - The progressive blur should start right above the top item, but not lower than the top item.
+  - The fading tab words are good, but they should be clipped by their box, right now the animated text is seen expanding outside.
+  - Yes we can crossblurfade the page too, it looks good, and easy to revert if it gets annoying.
+- 2027-01-02T07:38Z agent, state: seen, all four: the spacing, where the blur starts, the clipped tab words, and the page fading too
+- 2027-01-02T07:38Z owner: Side by side, let's also try the cover navigation. If it doesn't look good, we'll keep the side pill navigation.
+- 2027-01-02T07:43Z agent, state: working on it: the four remarks; checking the movement
+- 2027-01-02T07:45Z agent, state: the four remarks are done; being looked at before iteration 18
+- 2027-01-02T07:45Z agent, iteration 18: Your four remarks are in. If the preview is still open, close it and open it again.
+  - Spacing: 20 points above the tabs and 20 under them. A page without tabs starts 20 points down too, and every page ends with the same 20.
+  - Blur: with the page scrolled, it now stops just above the place where the first box sits at rest, under the tabs, and never reaches lower. At rest there is none.
+  - Tab words: cut at the edge of their bar while they fade.
+  - Pages: they fade along with the tabs' words now. One constant turns it off.
+  - To look at: "Settings: tabs over a long page" for the blur, and "Settings: changing pages" for the rest. Going from a page with tabs to one without, the tabs themselves still go at once while the page fades.
+  - Looked at in pictures and frame by frame, not yet in a real window or with a real touchpad.
+  - Your turn: did I read the blur as you meant it, or should it stop above the tabs? Should the tabs fade away with the page too? And is the rest right?
+- 2027-01-02T07:48Z agent, state: On it: the page that slides over the other, beside the arrow, in two Settings windows side by side. It was missing from iteration 18. The rest of that one can be looked at meanwhile.
+- 2027-01-02T07:56Z owner: Yes, that's 99% there. I also asked for an example with slide navigation where the new page covers the old (we had a version of that implemented).
+- 2027-01-02T07:57Z agent, state: seen: the page that covers the old one is being drawn now, next to the arrow. The tabs will fade away with the page too.
+- 2027-01-02T07:57Z owner: We also need examples of how the search will work, but I think we'll do that in a different task.
+- 2027-01-02T08:01Z agent, state: seen: search gets a task of its own, and the examples come there
+- 2027-01-02T08:13Z agent, iteration 19: Here are the two ways to go back and forward, side by side. Close the preview and open it again: it is the first entry, "Settings: two ways to swipe back".
+  - Left is the arrow, as now. Right is the page that covers the other.
+  - Swipe sideways with two fingers over a page: to the right goes back, to the left goes forward, and it counts when you lift. Both windows are on Battery, with Sound before it and the wallpapers after it, so both ways work at once.
+  - In the right window the page on top keeps its color and has round corners while it moves. The one behind darkens as it is covered, and clears as it comes back. The sidebar stays where it is. The header's two arrow buttons fade the page, in both windows.
+  - In dark, the page on top has the thin line that a window has, since both pages are nearly black.
+  - Tried with scripted strokes, frame by frame. Real fingers have not tried the right one yet.
+  - Your turn: arrow or cover? And is the thin line in dark right?
 
 ## Done when
 
@@ -679,3 +707,30 @@ Lean: 1
 - 2026-12-31T14:02Z preview: canvas kit/t372-settings-design: Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 - 2026-12-31T14:02Z Round 17 built at 4bf4a13008, not posted: a pressed sidebar row comes wholly into view (red then green on hosted Linux); the tabs' labels cross-fade, with an entry to compare the page cross-fading too; pages bounce when they fit (the sidebar already did); Agent Accounts is now Accounts. With the coordinator to look at.
 - 2026-12-31T14:03Z Settled by the owner's earlier words: a clicked row comes into view at once, not in a glide (T102, 2026-12-31: "When after a click, it should remain instant").
+- 2027-01-02T07:38Z Owner on iteration 17, in the thread, 2027-01-02 07:37Z:
+  - "Spacing: I think the tabs should be a bit lower, so they have the same space above and under. And could also have a bit more space under (Maybe 20 vs 16?). The pages without stabs also start too high. Maybe same 20 y padding for the whole page content?"
+  - "The progressive blur should start right above the top item, but not lower than the top item."
+  - "The fading tab words are good, but they should be clipped by their box, right now the animated text is seen expanding outside."
+  - "Yes we can crossblurfade the page too, it looks good, and easy to revert if it gets annoying." The page fading with the tabs is settled with this.
+- 2027-01-02T07:45Z Iteration 17's four remarks are in and pushed to the branch:
+  - 20 pt above and under the tabs and around every page.
+  - The blur behind the tabs now ends just above where the first item rests.
+  - The tabs' words are cut by their box while they fade.
+  - The page cross-fades with them.
+  - Looked at off screen: stills light and dark, films of the change. Not posted.
+- 2027-01-02T07:46Z The owner answered the display size (T2901, D285), and it is for the Screen page too: "for now, let's design our settings around shrink, with each size matching a real world resolution that we then shrink to the physical display."
+  - The page's sizes become real resolutions of the screen's shape: 1440x900 is the M1 Air's default. In the examples, 2194x1234 and 1536x960 are none and go.
+  - Comes with the next round, after the answer to round 18.
+- 2027-01-02T07:48Z Owner, in the thread, 2027-01-02 07:38Z: "Side by side, let's also try the cover navigation. If it doesn't look good, we'll keep the side pill navigation."
+  - Missed by the coordinator when iteration 18 was posted; being made now, as an entry with the two next to each other. Cover is T973's page that slides on top.
+- 2027-01-02T07:57Z The owner on iteration 18, in the thread, 2027-01-02 07:56Z: "Yes, that's 99% there. I also asked for an example with slide navigation where the new page covers the old (we had a version of that implemented)."
+  - Settled with it: the spacing, where the blur ends, the clipped tab words, the page fade. Taken as a yes too: the tabs fade away with the page where the next one has none.
+  - Left: the page that covers the old one, beside the arrow; then the owner chooses between the two.
+- 2027-01-02T08:01Z The owner, in the thread, 2027-01-02 07:57Z: "We also need examples of how the search will work, but I think we'll do that in a different task." That is .
+- 2027-01-02T08:01Z The task for search is T3206.
+- 2027-01-02T08:12Z The cover navigation is built as its own entry, "Settings: two ways to swipe back", beside the arrow, and pushed. Stills in light and dark and films of a swipe back, forward and taken back looked at off screen; the strokes were fed to the swipe's handler by a temporary driver, not by real wheel events.
+- 2027-01-02T08:13Z preview: canvas kit/t372-settings-design: Settings: two ways to swipe back; Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2027-01-02T08:13Z The two ways to swipe back stand side by side (23e0b7c674), looked at by the coordinator in films, light and dark, and posted. The arrow stays the default until the owner chooses. Not tried: a real touchpad on the cover, and the row of wallpapers that scrolls first in it.
+- 2027-01-02T08:14Z Where the next page has no tabs they now fade away with the page, and come in the same way; pushed as its own commit and looked at in films off screen.
+- 2027-01-02T08:14Z The tabs fade away with a page that has none, and come in with the next that has (2aa12bf8a7), on the branch of the preview. Looked at by the coordinator frame by frame, out in light and in in dark: right. Not looked at: with Reduce Motion, and while the covering page slides.
+- 2027-01-02T08:16Z The Size part of the Screen page gets its source from Kit and OS (T3209): for each screen its sizes, the default, the one it is at and the chosen one, with a reason when a size cannot be drawn. Apps said what the page needs. It starts after T3204 is on main; the page itself waits for the owner.
