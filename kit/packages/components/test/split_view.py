@@ -158,8 +158,9 @@ def behind(a, drawn, step):
 
 
 def apart(rects):
-    """The frames in which a pane does not begin where the one before it ends."""
-    return [r for r in rects if any(abs(p[0] + p[2] - q[0]) > 0.6 for p, q in zip(r, r[1:]))]
+    """The frames in which a pane does not begin where the one before it ends; after the sidebar, by
+    as much as the window's edge may stand between (T3163)."""
+    return [r for r in rects if any(not -0.6 <= q[0] - p[0] - p[2] <= (8.6 if i == 0 else 0.6) for i, (p, q) in enumerate(zip(r, r[1:])))]
 
 
 def places_of(values):
@@ -201,7 +202,7 @@ def room_checks():
             toggle(a, "places")
             hidden = widths(a)
             starts.append(rect(a, "s-main-panel")[0])
-            grown = {"files": [0, 700, 300], "messages": [0, 600, 400], "mail": [0, 320, 680]}[panes]
+            grown = {"files": [0, 692, 300], "messages": [0, 595.2, 396.8], "mail": [0, 320, 672]}[panes]
             toggle(a, "places")
             check(f"split.{panes}.sidebar-hidden-and-back", near(hidden, grown) and near(widths(a), want(1000)), [hidden, widths(a)])
             # Beside a sidebar its divider is the space; without one the first panel is inset as at the end.
@@ -233,7 +234,7 @@ def drag_checks():
               and steps[-2:-1] == [200.0], {"widths": after, "told": told(a), "drawn": steps[-4:]})
         toggle(a, "last")
         drag(a, "places", -168)
-        check("split.drag.sidebar-hides-past-half", near(widths(a), [0, 800, 200], 0.1) and told(a)[before + 1:] == ["places:hidden"], [widths(a), told(a)])
+        check("split.drag.sidebar-hides-past-half", near(widths(a), [0, 792, 200], 0.1) and told(a)[before + 1:] == ["places:hidden"], [widths(a), told(a)])
         toggle(a, "places")
         check("split.drag.back-as-wide-as-it-was", near(widths(a), [224, 576, 200], 0.1), widths(a))
         # Too narrow for what is kept (680): 20 further than its least comes back to where it began.
