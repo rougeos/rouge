@@ -5,7 +5,7 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T01:36Z
+updated: 2027-01-02T03:40Z
 parent: T385
 ---
 
@@ -57,3 +57,8 @@ The desktop stays on today's version until all of it is green and measured (D215
   - Decided by the coordinator from the pictures: a balanced text's box is as wide as its lines again, by a small patch of ours; its line breaks are upstream's
   - Before a whole run: the tooltip in the accessibility tree, the parts that had no compositor in their job, one measurement, and main with Desktop 96
   - It lands in a build of its own, after Desktop 97
+- 2027-01-02T01:56Z Step 1 of 5: balanced text's box width is back as a small patch of ours; the box-around case of wrap-style passes on arm64 and x86_64. The kit unit test still needs one allowance for upstream's half-pixel search; running. Step 2: the tooltip left the accessibility tree because upstream now drops inert subtrees and tooltips are inert; patched for the tooltip role, being checked with menus and dialogs on a hosted job with our compositor, beside the old pin.
+- 2027-01-02T02:17Z Step 3: the parts now run on a hosted job with our compositor: 933 pass, 4 fail, against 937 and 0 on the old pin. Fixed since: the words inside a tooltip were still left out of the tree, and a sidebar's collapsed rows slid over many frames on the newer base; re-running. Still open: one popup let go of its effect after its surface when its window closed.
+- 2027-01-02T02:56Z Step 3 second run: tooltips are read again (that case passes). Lists and sidebar fail on removal (30 checks with sidebar rows' keyboard ring); running the same parts on the old pin, and on the new one without my list change, to see which is ours.
+- 2027-01-02T03:29Z Removed rows held their space: one of our carried patches (a row that leaves at once) looked for the removed row in the new tree. Fixed on the fork; lists and sidebar collapse pass (286 pass, 12 fail). Left: the sidebar's keyboard ring (11) and one popup's teardown order.
+- 2027-01-02T03:40Z The popup's teardown order: upstream now destroys a window's popups before the app's release hook; on the fork the hook runs first. Re-running the menu and popup parts; the sidebar's keyboard ring is the one left.
