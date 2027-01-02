@@ -382,9 +382,16 @@ shares no build with the renderer.
       The cursor's surface is told the nearest 120th. The locked screen's are told 2, as windows are
       (T3204; `Comp::lock_scale`): their pictures are drawn over the cover, by themselves, and shrunk
       once to the panel as the composed picture is. The lock's cover and what it hides are the same
-      at every size. The size is kept in
-      `~/config/desktop/screen-size.json` while the screen is at it, and applied at the next start
-      unless `--scale` is given (`screen_size.rs`).
+      at every size. `set_scale` keeps nothing.
+  - **The size a person chose** (T3209; `src/screen_size.rs`) is in
+    `~/config/desktop/screen-size.json`, by the monitor's id. The system helper alone writes it
+    (desktop/system, `display.settings`); the compositor reads it at the start and at each change,
+    takes a size only where the screen is offered it, and else the default, leaving the file as it
+    is. `--scale` at the start goes before what is there then. A size kept by a connector's name, as
+    before, is read for a built-in screen.
+  - **What Settings is told** (`src/displays.rs`): `$XDG_RUNTIME_DIR/rouge-compositor/displays.json`,
+    each screen's id, name, sizes, default, size now, size chosen and why those differ. In a session,
+    and in the check.
   - **The sizes a screen is offered** (D285, T3204; `src/sizes.rs`): resolutions that real screens
     have, of the screen's own shape, no larger than its pixels, with 100 to 180 points an inch on a
     laptop's own panel and 75 to 150 on another screen; six at the most, from larger text to more

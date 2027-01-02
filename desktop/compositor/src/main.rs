@@ -33,6 +33,7 @@ mod cost;
 mod cursor;
 mod damage;
 mod decorations;
+mod displays;
 mod desktops;
 mod devices;
 mod dialogs;
@@ -470,7 +471,12 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
         let hz: i32 = test_hooks::parsed(Hook::Refresh).filter(|r| (1..=1000).contains(r)).unwrap_or(60);
         let mode = Mode { size: args.size.into(), refresh: hz * 1000 };
         let panel = scale::Panel { px: args.size, mm: args.physical, internal: args.internal };
-        (None, mode, "HEADLESS-1".to_string(), panel, Default::default(), None)
+        // (The check's monitor: its maker, model and serial number.)
+        let said = test_hooks::var(Hook::Monitor).unwrap_or_default();
+        let mut said = said.split(',').map(str::to_string);
+        let mut next = || said.next().unwrap_or_default();
+        let screen = places::Screen { maker: next(), model: next(), serial: next(), ..Default::default() };
+        (None, mode, "HEADLESS-1".to_string(), panel, screen, None)
     } else {
         // The session first: a compositor without one has nothing to draw for.
         let id = session::logind_session_id().ok_or(Failure {
@@ -511,7 +517,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     let screen = places::Screen { connector: name.clone(), ..screen };
     // What the monitor says of itself is told to apps with several screens (`udev::SCREENS`).
     let named = if backend_open.as_ref().is_some_and(udev::UdevOpen::is_every_screen) { screen.clone() } else { Default::default() };
-    let output = backend::new_output(name, panel, mode, start_scale, (default, why.clone()), &named);
+    let output = backend::new_output(name, panel, mode, start_scale, (default, why.clone()), &named, &screen);
     let early = picture.and_then(|p| p.picture(mode.size));
     let backend = match backend_open {
         Some(open) => Backend::Udev(open.start(&output, &handle, early.as_ref())?),
@@ -603,7 +609,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.start_way(state.main_screen(), args.way.unwrap_or_default());
     // The exact size kept from the last time, or the screen's default one (screen_size.rs); what is
     // asked at the start is what is used.
-    let asked = screen_size::Asked { is_scale: args.scale.is_some(), is_exact: args.way == Some(scale::Way::Exact), is_greeter };
+    let asked = screen_size::Asked { is_scale: args.scale.is_some(), way: args.way, is_greeter };
     screen_size::start(&mut state, test_hooks::var_os(Hook::ShortcutKeyFolder), asked);
     state.pictures = recognize::Pictures::start(args.cursor_theme.as_deref());
     state.cursor_theme = theme_cursor::Theme::new(args.cursor_theme.clone());
@@ -792,6 +798,13 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     state.restore.start(record, date);
     // Who says that the session ends. (Without them our own order to stop is the word.)
     let is_session = notify.is_some();
+    // What the desktop's settings are told of the screens (displays.rs): in a session, and for the
+    // check. One in a window would take the place of the session's own.
+    if (is_session || state.test_input)
+        && let Err(e) = state.publish_displays(&runtime)
+    {
+        tracing::warn!("Settings is not told of the screens: {e}");
+    }
     state.manager = session::Manager::new(notify);
     // The screen reader's keys: none at the sign-in screen. In the two setups it is the reader that the
     // keys start there (reader_switch.rs); the stick's has no service manager to be known by.
@@ -956,6 +969,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.spoken_turn();
                 state.sleep_turn();
                 state.early_turn();
+                state.displays_turn();
                 state.between_turn();
                 state.switcher_row_turn();
                 state.launcher_turn();

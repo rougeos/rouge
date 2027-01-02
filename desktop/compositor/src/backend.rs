@@ -754,8 +754,9 @@ fn pixman_gfx() -> Result<HeadlessGfx, String> {
 
 /// A screen's output, not yet placed or known to apps. `screen`: what its monitor says of itself,
 /// whose maker and model apps are told; its serial number they never are, for it would tell this
-/// machine from all others.
-pub fn new_output(name: String, panel: crate::scale::Panel, mode: Mode, scale: f64, default: (f64, String), screen: &crate::places::Screen) -> Output {
+/// machine from all others. `whole`: all it says, which is what a size chosen for it is kept by
+/// (displays.rs).
+pub fn new_output(name: String, panel: crate::scale::Panel, mode: Mode, scale: f64, default: (f64, String), screen: &crate::places::Screen, whole: &crate::places::Screen) -> Output {
     let said = |text: &str| if text.is_empty() { "Unknown".to_string() } else { text.to_string() };
     let output = Output::new(
         name,
@@ -774,7 +775,8 @@ pub fn new_output(name: String, panel: crate::scale::Panel, mode: Mode, scale: f
         Some((w, h)) => format!("{why}; but a panel of this kind starts at {w}x{h} points"),
         None => why,
     };
-    output.user_data().insert_if_missing(|| crate::scale::Defaults { panel, default, why, size });
+    let monitor = crate::displays::identity(whole, &panel);
+    output.user_data().insert_if_missing(|| crate::scale::Defaults { panel, default, why, size, monitor });
     output.user_data().insert_if_missing(crate::scale::WayCell::default);
     // Which monitor it is, for the day a window goes back to it (T985, step 5).
     output.user_data().insert_if_missing_threadsafe(|| screen.clone());
@@ -802,7 +804,7 @@ impl Comp {
         let mode = Mode { size, refresh: hz as i32 * 1000 };
         let panel = crate::scale::Panel { px: (size.w, size.h), mm: None, internal: false };
         let (default, why) = crate::scale::default_for(&panel);
-        let output = new_output(name.clone(), panel, mode, scale, (default, why), &Default::default());
+        let output = new_output(name.clone(), panel, mode, scale, (default, why), &Default::default(), &Default::default());
         let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
         let head = Head::new(&mut h.gfx, size, &output)?;
         h.heads.push((id, head));
@@ -875,6 +877,7 @@ impl Comp {
             self.hold_gives_way(at);
             return Err("no such screen".into());
         };
+        self.screen_sizes.forget(screen);
         if let Some(token) = gone.overdue_timer.take() {
             self.handle.remove(token.0);
         }
@@ -984,6 +987,7 @@ impl Comp {
         let head = head_of(&mut h.heads, screen);
         (head.buffer, head.size, head.damage, head.age) = (fresh.buffer, fresh.size, fresh.damage, 0);
         self.relight(screen, scale, mode)?;
+        self.follow_choice(screen);
         tracing::info!("a screen is here again: {}, {width}x{height} at {hz} Hz, scale {scale}", output.name());
         Ok(output.name())
     }
@@ -1449,7 +1453,7 @@ mod tests {
         assert_eq!(screen.serial, "123456");
         let panel = crate::scale::Panel { px: (1920, 1080), mm: None, internal: false };
         let mode = Mode { size: (1920, 1080).into(), refresh: 60_000 };
-        let said = new_output("DP-1".into(), panel, mode, 1.0, (1.0, String::new()), &screen).physical_properties();
+        let said = new_output("DP-1".into(), panel, mode, 1.0, (1.0, String::new()), &screen, &screen).physical_properties();
         assert_eq!([said.make, said.model, said.serial_number], ["ABC", "Screen", "Unknown"]);
     }
 

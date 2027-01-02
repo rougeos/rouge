@@ -16,6 +16,7 @@ mod apps;
 mod artwork;
 mod bus;
 mod computer;
+mod displays;
 mod dump;
 mod entry;
 mod folders;
@@ -92,8 +93,8 @@ pub fn run(outside: Outside) -> ExitCode {
     if family == "holders" {
         return holders::run(&std::env::args_os().skip(2).map(PathBuf::from).collect::<Vec<_>>());
     }
-    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "screen", "network", "reopen", "wallpaper", "computer", "notices", "session", "statusIcons"].contains(&family.as_str()) {
-        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|screen|network|wallpaper|computer|notices|session|statusIcons");
+    if !["power", "sound", "player", "apps", "units", "storage", "appearance", "keyboard", "screen", "display", "network", "reopen", "wallpaper", "computer", "notices", "session", "statusIcons"].contains(&family.as_str()) {
+        eprintln!("kit-system: usage: kit-system power|sound|player|apps|units|storage|appearance|keyboard|screen|display|network|wallpaper|computer|notices|session|statusIcons");
         return ExitCode::from(2);
     }
     // An app that somebody said to end is ended, though who asked has gone.
@@ -114,6 +115,9 @@ pub fn run(outside: Outside) -> ExitCode {
     }
     if family == "screen" {
         return settings_file::run(&settings_file::SCREEN);
+    }
+    if family == "display" {
+        return displays::run();
     }
     if family == "network" {
         return settings_file::run(&settings_file::NETWORK);

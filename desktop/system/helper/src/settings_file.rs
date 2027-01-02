@@ -9,6 +9,8 @@
 //!   compositor does.
 //! - `screen.settings`, `screen.json`: how long with no input until the screen locks (T2205). The
 //!   compositor reads it.
+//! - `display.settings`, `screen-size.json`: each monitor's chosen size (T3209; not
+//!   `screen.settings`, above). The source and its writes are displays.rs.
 //! - `network.settings`, `network.json`: whether the desktop looks for sign-in pages (T2160). A
 //!   file of this one that cannot be taken is told as not known, never as nothing set.
 //! - `reopen.settings`, `reopen.json`: whether the apps that were open are opened again at the next
@@ -60,6 +62,8 @@ type Told = fn(&Path, &Map<String, Json>, Option<&Map<String, Json>>) -> Map<Str
 pub const APPEARANCE: Kind = Kind { family: "appearance", source: "appearance.settings", file: "appearance.json", takes: appearance, is_unknown_when_bad: false, told: as_set };
 pub const KEYBOARD: Kind = Kind { family: "keyboard", source: "keyboard.settings", file: "keyboard.json", takes: keyboard, is_unknown_when_bad: false, told: as_set };
 pub const SCREEN: Kind = Kind { family: "screen", source: "screen.settings", file: "screen.json", takes: screen, is_unknown_when_bad: false, told: as_set };
+/// (Its keys are monitors' ids, so no key is one to be told as set or not: displays.rs.)
+pub const DISPLAY: Kind = Kind { family: "display", source: "display.settings", file: "screen-size.json", takes: |_, _| None, is_unknown_when_bad: false, told: as_set };
 pub const NETWORK: Kind = Kind { family: "network", source: "network.settings", file: "network.json", takes: network, is_unknown_when_bad: true, told: as_set };
 pub const REOPEN: Kind = Kind { family: "reopen", source: "reopen.settings", file: "reopen.json", takes: reopen, is_unknown_when_bad: false, told: as_set };
 pub const WALLPAPER: Kind =
@@ -180,6 +184,10 @@ pub enum Found {
 }
 
 impl Kind {
+    pub fn source(&self) -> &'static str {
+        self.source
+    }
+
     /// What `folder` has of this family.
     pub fn read(&self, folder: &Path) -> Found {
         read(&folder.join(self.file))

@@ -83,6 +83,27 @@ One source, `screen.settings`: how long with no input until the screen locks and
 anything else, is ten minutes. The compositor reads the file. The value, the writes and what becomes of
 a file that cannot be taken are as in `appearance` below.
 
+### `display`
+
+One source, `display.settings`: the screens connected now, with the sizes each has (T3209, D285). It
+is not `screen.settings`, above, which is the time until the screen locks.
+
+- **The value** is the compositor's file, `$XDG_RUNTIME_DIR/rouge-compositor/displays.json`, as it is:
+  `{"screens": [{"id", "name"?, "isBuiltIn", "sizes", "default", "now", "chosen"?, "problem"?}]}`.
+  Sizes are `{"width", "height"}` in points. What each says:
+  [the compositor's displays.rs](../compositor/src/displays.rs).
+- **`unknown`** is no such file, or one that cannot be taken: the compositor has not written it, or is
+  one without it. An empty `sizes` is another thing: the screen has one size alone.
+- **A write** is `{"screen": ID, "size": {"width": 1680, "height": 1050}}`, or
+  `{"screen": ID, "isDefault": true}`, which keeps nothing. It goes to
+  `~/config/desktop/screen-size.json`, the size under the monitor's id; this program alone writes
+  that file, and the compositor reads it. `done` is that the choice is kept. Whether the screen has
+  it is what the value says next (`now`, and `problem` where it will not). A screen that is not there
+  is no error. A size kept under a connector's name, as before, is the built-in screen's, and goes
+  with the first choice made for that screen.
+- **Who has it.** A program in a sandbox has neither folder, so it has no such value and can write
+  nothing. The sign-in window's compositor reads no account's file.
+
 ### `reopen`
 
 One source, `reopen.settings`: whether the apps that were open are opened again at the next sign-in

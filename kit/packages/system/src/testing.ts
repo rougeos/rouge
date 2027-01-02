@@ -29,7 +29,7 @@ import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 import type { ChooseFolderOptions, ChooseFolderResult, FolderChooser } from "./folderChooser.ts";
-import type { AppearanceSettings, ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList, WallpaperSettings } from "./sources.ts";
+import type { AppearanceSettings, ComputerKeyboard, ComputerName, DisplaySettings, OwnSource, Remembered, SoundDevices, TimeZoneList, WallpaperSettings } from "./sources.ts";
 
 export { testClock, type TestClock } from "./testClock.ts";
 
@@ -354,6 +354,23 @@ export const fakeSoundDevices: Required<SoundDevices> = {
   inputs: [{ id: 2, name: "Microphone", kind: "microphone", number: undefined, isDefault: true }],
   disconnectedOutputs: [{ id: 3, name: "Screen", kind: "screen", number: undefined, isDefault: false }],
   disconnectedInputs: [{ id: 4, name: "Line In", kind: "line-in", number: undefined, isDefault: false }],
+};
+
+/** What `display.settings` holds, for the fake controller of a canvas entry: a laptop's own screen at
+ *  its default, and a monitor with a size chosen that it could not be given. */
+export const fakeDisplays: DisplaySettings = {
+  screens: [
+    {
+      id: "0a1b2c3d4e5f6071", name: undefined, isBuiltIn: true,
+      sizes: [{ width: 1280, height: 800 }, { width: 1440, height: 900 }, { width: 1680, height: 1050 }, { width: 1920, height: 1200 }],
+      default: { width: 1440, height: 900 }, now: { width: 1440, height: 900 }, chosen: undefined, problem: undefined,
+    },
+    {
+      id: "89abcdef01234567", name: "DELL U2720Q", isBuiltIn: false,
+      sizes: [{ width: 1920, height: 1080 }, { width: 2560, height: 1440 }, { width: 3200, height: 1800 }],
+      default: { width: 1920, height: 1080 }, now: { width: 1920, height: 1080 }, chosen: { width: 3200, height: 1800 }, problem: "failed",
+    },
+  ],
 };
 
 /** An environment of the stand-in: what is left out is stopped, empty and ready, of the default image and
@@ -711,6 +728,9 @@ export interface FakeComputerStart {
   readonly appearance?: Partial<AppearanceSettings>;
   /** `wallpaper.settings`; nobody has chosen where it is left out. */
   readonly wallpaper?: Partial<WallpaperSettings>;
+  /** `display.settings`; not known where it is left out. A write changes `chosen`, and `now` with it
+   *  where the screen is offered that size. */
+  readonly displays?: DisplaySettings;
   /** The color, `#rrggbb`, of each picture by the path that is written; one that is not here has
    *  none that is clear. */
   readonly pictureAccents?: Readonly<Record<string, string>>;
@@ -720,16 +740,16 @@ export interface FakeComputerStart {
 
 export interface FakeComputer {
   /** The writes that came, in order. */
-  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone" | "name" | "appearance" | "wallpaper"; readonly value: unknown }[];
+  readonly writes: () => readonly { readonly question: "keyboard" | "language" | "timeZone" | "name" | "appearance" | "wallpaper" | "display"; readonly value: unknown }[];
   /** From now on: what is given is told as it stands, like a change that comes late or from
    *  elsewhere, and `result` is how the writes after it end. What is left out stays. */
   readonly set: (changes: FakeComputerStart) => Promise<void>;
   readonly stop: () => Promise<void>;
 }
 
-/** A stand-in for what the computer remembers, and for the look that setup asks with it: the app's
- *  own code reads and writes the `computer`, `appearance.settings` and `wallpaper.settings` sources
- *  as ever, from a helper that is this stand-in. Start it before the first watch of one of
+/** A stand-in for what the computer remembers, for the look that setup asks with it and for the
+ *  screens' sizes: the app's own code reads and writes the `computer`, `appearance.settings`,
+ *  `wallpaper.settings` and `display.settings` sources as ever, from a helper that is this stand-in. Start it before the first watch of one of
  *  them, and end every watch before the next. It sets KIT_SYSTEM_HELPER, so no other helper family
  *  starts while it stands. */
 export async function startFakeComputer(start: FakeComputerStart = {}): Promise<FakeComputer> {
@@ -744,11 +764,12 @@ export async function startFakeComputer(start: FakeComputerStart = {}): Promise<
   };
   await put([]);
   /** What the appearance's and the wallpaper's stand-ins share (fakeLookHelper.mjs). */
-  const look = async (changes: FakeComputerStart, had: { appearance: object; wallpaper: object; pictureAccents: object }) => {
+  const look = async (changes: FakeComputerStart, had: { appearance: object; wallpaper: object; pictureAccents: object; display?: object }) => {
     await writeFile(`${plan}.look.new`, JSON.stringify({
       appearance: changes.appearance ?? had.appearance,
       wallpaper: changes.wallpaper ?? had.wallpaper,
       pictureAccents: changes.pictureAccents ?? had.pictureAccents,
+      display: changes.displays ?? had.display,
     }));
     await rename(`${plan}.look.new`, `${plan}.look`);
   };
@@ -766,7 +787,7 @@ export async function startFakeComputer(start: FakeComputerStart = {}): Promise<
     },
     set: async (changes) => {
       now = { ...now, ...changes };
-      if (changes.appearance ?? changes.wallpaper ?? changes.pictureAccents) await look(changes, JSON.parse(await readFile(`${plan}.look`, "utf8")));
+      if (changes.appearance ?? changes.wallpaper ?? changes.pictureAccents ?? changes.displays) await look(changes, JSON.parse(await readFile(`${plan}.look`, "utf8")));
       await put(Object.keys(changes).filter((key) => ["keyboard", "language", "timeZone", "name", "timeZones"].includes(key)));
     },
     stop: async () => {

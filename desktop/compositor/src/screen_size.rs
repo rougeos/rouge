@@ -1,100 +1,126 @@
-//! The exact size in points asked of a screen (scale.rs, T2901), kept for the next start:
-//! `~/config/desktop/screen-size.json`, the size under each output's name,
-//! `{"eDP-1": [1440, 900]}`.
+//! The size in points that the person has chosen for a screen (D285, T3209):
+//! `~/config/desktop/screen-size.json`, by the monitor's id (displays.rs),
+//! `{"0a1b2c3d4e5f6071": [1440, 900]}`.
 //!
-//! - **Kept** while the screen is at it. A scale asked, or the exact way, takes it out: the next
-//!   start is then as it always was. The screen's default size (sizes.rs) is not kept: a person
-//!   who goes back to it has chosen nothing.
-//! - **Read once**, before the loop runs, so that the first frame is at it. `--scale` at the start
-//!   goes before it. A screen that it cannot be of (another panel) keeps its default, and the log
-//!   says why.
+//! - **Written** by the system helper alone, for Settings (desktop/system, `display.settings`). We
+//!   only read it. It is not `screen.json`, which has the time until the screen locks
+//!   (`screen.settings`).
+//! - **Read** once before the loop runs, so that the first frame is at it, and again at each change:
+//!   a screen whose choice changed takes it at once, and one whose choice is taken away goes back
+//!   to its default. `--scale` at the start goes before what is there then.
+//! - **Taken** only where the screen is offered that size now (sizes.rs). Anything else: the
+//!   default, and the file stays as it is.
+//! - **By connector** is how it was kept before (`{"eDP-1": [1440, 900]}`): that is read for a
+//!   built-in screen that has nothing under its id. The helper takes it out at the next choice.
 //! - **With none kept** a screen that has a default size is made that (D285), in every account and
-//!   at the sign-in window, which keeps nothing: not where `--scale` or `--scale-way exact` is
+//!   at the sign-in window, which reads nothing: not where `--scale` or `--scale-way exact` is
 //!   given. Where the shrink way cannot draw it, the screen stays at its default scale.
-//! - **A compositor without this** never looks for the file, and starts at its default.
-//! - **Written** by a thread of its own, whole and then named: the person's disk is never waited
-//!   for on the compositor's loop.
 
-use std::{
-    collections::BTreeMap,
-    ffi::OsString,
-    fs::File,
-    io::{self, Write},
-    path::{Path, PathBuf},
-    sync::mpsc,
-    thread,
+use std::{collections::BTreeMap, ffi::OsString, path::Path, path::PathBuf, thread, time::Duration};
+
+use smithay::reexports::calloop::channel::{Event, channel};
+
+use crate::{
+    scale::{Defaults, Panel, Way},
+    screens::ScreenId,
+    sizes::Offered,
+    state::Comp,
 };
-
-use crate::{scale::Way, screens::ScreenId, state::Comp};
 
 const NAME: &str = "screen-size.json";
 
+type Sizes = BTreeMap<String, (i32, i32)>;
+
 #[derive(Default)]
 pub struct Kept {
-    sizes: BTreeMap<String, (i32, i32)>,
-    /// Whether what was kept is applied: not where a scale was asked at the start.
+    sizes: Sizes,
+    /// Whether what was kept is applied at a screen's start: not where a scale was asked then.
     is_applied: bool,
     /// Whether a screen's default size is: nor where the exact way was.
     is_default_applied: bool,
-    write: Option<mpsc::Sender<String>>,
+    /// The way asked at the start: a default that is a scale is drawn that way again.
+    way: Way,
+    /// What was last acted on for each screen, so that only a change of its choice moves it.
+    acted: Vec<(ScreenId, Option<(i32, i32)>)>,
+    /// The screens that would not take their choice.
+    failed: Vec<ScreenId>,
+    /// Goes up as `sizes` or `failed` change (displays.rs).
+    count: u64,
 }
 
-fn read(folder: &Path) -> BTreeMap<String, (i32, i32)> {
-    match crate::shortcut_key::object(&folder.join(NAME)) {
-        Ok(said) => said.into_iter().flatten().filter_map(|(name, size)| Some((name, serde_json::from_value(size).ok()?))).collect(),
-        Err(()) => {
-            tracing::warn!("{NAME} cannot be taken: no size is kept");
-            BTreeMap::new()
-        }
+impl Kept {
+    pub fn count(&self) -> u64 {
+        self.count
+    }
+
+    fn note(&mut self, screen: ScreenId, choice: Option<(i32, i32)>) {
+        self.forget(screen);
+        self.acted.push((screen, choice));
+    }
+
+    /// A screen is gone, or is to be looked at anew.
+    pub fn forget(&mut self, screen: ScreenId) {
+        self.acted.retain(|(s, _)| *s != screen);
+        self.failed.retain(|s| *s != screen);
+        self.count += 1;
     }
 }
 
-fn write(folder: &Path, text: &str) -> io::Result<()> {
-    // (`~/config` is the base system's to make.)
-    match std::fs::create_dir(folder) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
-        _ => {}
-    }
-    let new = folder.join(format!(".{NAME}.new"));
-    let _ = std::fs::remove_file(&new);
-    let written = File::create_new(&new).and_then(|mut to| {
-        writeln!(to, "{text}")?;
-        to.sync_all()
-    });
-    written.and_then(|()| std::fs::rename(&new, folder.join(NAME))).inspect_err(|_| _ = std::fs::remove_file(&new))
+/// What `file` says; none of it where there is no file. None: it cannot be taken, and what was
+/// understood before stays.
+fn read(file: &Path) -> Option<Sizes> {
+    let said = crate::shortcut_key::object(file).ok()?;
+    Some(said.into_iter().flatten().filter_map(|(name, size)| Some((name, serde_json::from_value(size).ok()?))).collect())
+}
+
+/// The choice for a monitor of `id`, plugged in at `connector`.
+fn choice(sizes: &Sizes, id: &str, connector: &str, is_built_in: bool) -> Option<(i32, i32)> {
+    sizes.get(id).or_else(|| sizes.get(connector).filter(|_| is_built_in)).copied()
 }
 
 /// What was asked at the start.
 #[derive(Clone, Copy)]
 pub struct Asked {
     pub is_scale: bool,
-    pub is_exact: bool,
-    /// The sign-in window: nothing of a person's is read or written.
+    pub way: Option<Way>,
+    /// The sign-in window: nothing of a person's is read.
     pub is_greeter: bool,
 }
 
-/// Reads what is kept, and gives the main screen its size: the one kept, or else its default one.
-/// `folder`: instead of the person's (the check's).
+/// Reads what is kept, gives the main screen its size (the one kept, or else its default one), and
+/// follows the file from then on. `folder`: instead of the person's (the check's).
 pub fn start(state: &mut Comp, folder: Option<OsString>, asked: Asked) {
     let folder = folder.map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join("config/desktop")));
-    let mut kept = Kept { is_applied: !asked.is_scale, is_default_applied: !asked.is_scale && !asked.is_exact, ..Kept::default() };
-    if let Some(folder) = folder.filter(|_| !asked.is_greeter) {
-        let (tell, told) = mpsc::channel::<String>();
-        kept.sizes = read(&folder);
-        kept.write = Some(tell);
-        let writer = thread::Builder::new().name("screen-size".into()).spawn(move || {
-            for text in told {
-                if let Err(e) = write(&folder, &text) {
-                    tracing::warn!("{NAME} is not written: {e}");
-                }
-            }
-        });
-        if let Err(e) = writer {
-            tracing::warn!("{NAME} will not be written: {e}");
+    let is_default_applied = !asked.is_scale && asked.way != Some(Way::Exact);
+    let way = asked.way.unwrap_or_default();
+    state.screen_sizes = Kept { is_applied: !asked.is_scale, is_default_applied, way, ..Kept::default() };
+    let folder = folder.filter(|_| !asked.is_greeter);
+    if let Some(folder) = &folder {
+        match read(&folder.join(NAME)) {
+            Some(sizes) => state.screen_sizes.sizes = sizes,
+            None => tracing::warn!("{NAME} cannot be taken: no size is kept"),
         }
     }
-    state.screen_sizes = kept;
     state.apply_chosen_size(state.main_screen());
+    if let Some(folder) = folder
+        && let Err(e) = follow(state, folder)
+    {
+        tracing::warn!("{NAME} is not followed: a size chosen is there at the next start: {e}");
+    }
+}
+
+fn follow(state: &mut Comp, folder: PathBuf) -> std::io::Result<()> {
+    let (tell, told) = channel::<Sizes>();
+    state
+        .handle
+        .insert_source(told, |event, _, state| {
+            if let Event::Msg(sizes) = event {
+                state.sizes_chosen(sizes);
+            }
+        })
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    thread::Builder::new().name("screen-size".into()).spawn(move || crate::shortcut_key::follow(&folder, NAME, Duration::ZERO, &tell, read))?;
+    Ok(())
 }
 
 impl Comp {
@@ -102,48 +128,155 @@ impl Comp {
     /// shrink way can draw it.
     pub fn default_size(&self, screen: ScreenId) -> Option<(i32, i32)> {
         let output = &self.screens[screen].output;
-        let size = output.user_data().get::<crate::scale::Defaults>()?.size?;
+        let size = output.user_data().get::<Defaults>()?.size?;
         let max = i64::from(self.max_texture).min(crate::scale::SHRINK_MAX_SIDE);
         crate::scale::sized_plan(crate::scale::mode_px(output)?, size, max).map(|_| size)
     }
 
-    /// A screen that comes is made the size kept for it, if one is, or else its default size.
-    pub fn apply_chosen_size(&mut self, screen: ScreenId) {
-        if !self.screen_sizes.is_applied {
-            return;
+    /// The screen's default in points, and the sizes it is offered (sizes.rs).
+    pub fn offered_sizes(&self, screen: ScreenId) -> Option<((i32, i32), Vec<Offered>)> {
+        let output = &self.screens[screen].output;
+        let d = output.user_data().get::<Defaults>()?;
+        let px = output.current_mode().map(|m| (m.size.w, m.size.h))?;
+        let of_scale = ((f64::from(px.0) / d.default).ceil() as i32, (f64::from(px.1) / d.default).ceil() as i32);
+        let default = self.default_size(screen).unwrap_or(of_scale);
+        let max = i64::from(self.max_texture).min(crate::scale::SHRINK_MAX_SIDE);
+        Some((default, crate::sizes::offered(&Panel { px, ..d.panel }, default, max)))
+    }
+
+    /// What the person chose for the monitor of this screen.
+    pub fn chosen_size(&self, screen: ScreenId) -> Option<(i32, i32)> {
+        let output = &self.screens[screen].output;
+        let d = output.user_data().get::<Defaults>()?;
+        choice(&self.screen_sizes.sizes, &d.monitor.id, &output.name(), d.panel.internal)
+    }
+
+    fn is_offered(&self, screen: ScreenId, size: (i32, i32)) -> bool {
+        self.offered_sizes(screen).is_some_and(|(_, sizes)| sizes.iter().any(|o| o.size == size))
+    }
+
+    /// Why the screen is not at the size chosen for it.
+    pub fn size_problem(&self, screen: ScreenId, chosen: (i32, i32)) -> Option<&'static str> {
+        let now = self.exact_size(screen).unwrap_or_else(|| self.output_rect(screen).size.into());
+        if now == chosen {
+            return None;
         }
+        if !self.is_offered(screen, chosen) {
+            let (w, h) = crate::scale::mode_px(&self.screens[screen].output)?;
+            let max = i64::from(self.max_texture).min(crate::scale::SHRINK_MAX_SIDE);
+            let is_of_the_screen = i64::from(w) * i64::from(chosen.1) == i64::from(h) * i64::from(chosen.0) && chosen.0 > 0 && chosen.0 <= w;
+            let is_too_large = is_of_the_screen && crate::scale::sized_plan((w, h), chosen, max).is_none();
+            return Some(if is_too_large { "too_large" } else { "not_offered" });
+        }
+        // Asked of the screen and not what it is at: the picture could not be made. (One asked of
+        // another way at the start is no fault.)
+        let is_failed = self.screen_sizes.failed.contains(&screen) || self.asked_size(screen) == Some(chosen);
+        is_failed.then_some("failed")
+    }
+
+    /// Makes the screen the size chosen. Not where it is not offered, or cannot be taken.
+    fn take_size(&mut self, screen: ScreenId, size: (i32, i32)) -> bool {
         let name = self.screens[screen].output.name();
-        if let Some(&size) = self.screen_sizes.sizes.get(&name) {
-            match self.set_size(screen, size, Some(Way::Shrink)) {
-                Ok(_) => {
-                    tracing::info!("{name}: the kept size, {}x{} points", size.0, size.1);
-                    return;
-                }
-                Err(e) => tracing::warn!("{name}: the kept size is not taken: {e}"),
-            }
+        if !self.is_offered(screen, size) {
+            tracing::warn!("{name}: the chosen size {}x{} is not offered for this screen", size.0, size.1);
+            return false;
         }
-        if let Some(size) = self.default_size(screen).filter(|_| self.screen_sizes.is_default_applied) {
-            match self.set_size(screen, size, Some(Way::Shrink)) {
-                Ok(_) => tracing::info!("{name}: the default size, {}x{} points", size.0, size.1),
-                Err(e) => tracing::warn!("{name}: the default size is not taken: {e}"),
+        match self.set_size(screen, size, Some(Way::Shrink)) {
+            Ok(_) => {
+                tracing::info!("{name}: the chosen size, {}x{} points", size.0, size.1);
+                true
+            }
+            Err(e) => {
+                tracing::warn!("{name}: the chosen size is not taken: {e}");
+                self.screen_sizes.failed.push(screen);
+                self.screen_sizes.count += 1;
+                false
             }
         }
     }
 
-    /// After the screen's scale or way was asked: its exact size is kept while it is at it, unless
-    /// it is the default one.
-    pub fn keep_size(&mut self, screen: ScreenId) {
+    fn take_default_size(&mut self, screen: ScreenId) -> bool {
+        let Some(size) = self.default_size(screen) else { return false };
         let name = self.screens[screen].output.name();
-        let default = self.default_size(screen);
-        let is_changed = match self.exact_size(screen).filter(|s| Some(*s) != default) {
-            Some(size) => self.screen_sizes.sizes.insert(name, size) != Some(size),
-            None => self.screen_sizes.sizes.remove(&name).is_some(),
-        };
-        if is_changed
-            && let Some(write) = &self.screen_sizes.write
-            && let Ok(text) = serde_json::to_string(&self.screen_sizes.sizes)
-        {
-            let _ = write.send(text);
+        match self.set_size(screen, size, Some(Way::Shrink)) {
+            Ok(_) => {
+                tracing::info!("{name}: the default size, {}x{} points", size.0, size.1);
+                true
+            }
+            Err(e) => {
+                tracing::warn!("{name}: the default size is not taken: {e}");
+                false
+            }
         }
+    }
+
+    /// A screen that comes is made the size kept for it, if one is, or else its default size.
+    pub fn apply_chosen_size(&mut self, screen: ScreenId) {
+        let chosen = self.chosen_size(screen);
+        self.screen_sizes.note(screen, chosen);
+        if !self.screen_sizes.is_applied || chosen.is_some_and(|size| self.take_size(screen, size)) {
+            return;
+        }
+        if self.screen_sizes.is_default_applied {
+            self.take_default_size(screen);
+        }
+    }
+
+    /// Where the choice for the screen is another than the one last acted on, it is taken now.
+    pub fn follow_choice(&mut self, screen: ScreenId) {
+        let chosen = self.chosen_size(screen);
+        if self.screen_sizes.acted.contains(&(screen, chosen)) {
+            return;
+        }
+        self.screen_sizes.note(screen, chosen);
+        if chosen.is_some_and(|size| self.take_size(screen, size)) || self.take_default_size(screen) {
+            return;
+        }
+        let Some(default) = self.screens[screen].output.user_data().get::<Defaults>().map(|d| d.default) else { return };
+        let scale = if self.logical_refusal(screen, default).is_some() { 1.0 } else { default };
+        if let Err(e) = self.set_scale(screen, scale, Some(self.screen_sizes.way)) {
+            tracing::warn!("the default scale is not taken: {e}");
+        }
+    }
+
+    /// The file says something new. (A dark screen is looked at as it is lit again.)
+    fn sizes_chosen(&mut self, sizes: Sizes) {
+        if sizes == self.screen_sizes.sizes {
+            return;
+        }
+        self.screen_sizes.sizes = sizes;
+        self.screen_sizes.count += 1;
+        for screen in self.screens.ids() {
+            if !self.screens[screen].is_dark {
+                self.follow_choice(screen);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_size_kept_by_connector_is_the_built_in_screens_alone() {
+        let sizes = Sizes::from([("eDP-1".into(), (1440, 900)), ("DP-1".into(), (1600, 900)), ("00000000000000aa".into(), (1920, 1200))]);
+        assert_eq!(choice(&sizes, "00000000000000bb", "eDP-1", true), Some((1440, 900)));
+        // The monitor's own goes first.
+        assert_eq!(choice(&sizes, "00000000000000aa", "eDP-1", true), Some((1920, 1200)));
+        // Another monitor on a plug does not get what was kept by the plug's name.
+        assert_eq!(choice(&sizes, "00000000000000bb", "DP-1", false), None);
+        assert_eq!(choice(&sizes, "00000000000000aa", "DP-1", false), Some((1920, 1200)));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_taken_changes_nothing() {
+        let file = std::env::temp_dir().join(format!("rouge-screen-size-{}", std::process::id()));
+        assert_eq!(read(&file), Some(Sizes::new()));
+        std::fs::write(&file, r#"{"a":[1440,900],"b":[1],"c":"1440x900"}"#).unwrap();
+        assert_eq!(read(&file), Some(Sizes::from([("a".into(), (1440, 900))])));
+        std::fs::write(&file, "{").unwrap();
+        assert_eq!(read(&file), None);
+        std::fs::remove_file(&file).unwrap();
     }
 }

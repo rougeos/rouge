@@ -112,7 +112,7 @@
 //!   is the size again. The same if the shrink picture fails, and on a mode
 //!   of another shape. What is drawn over the composed picture and is told
 //!   its scale in 120ths (the cursor's surface, the locked screen's) is told
-//!   the nearest one. The size is kept for the next start (screen_size.rs).
+//!   the nearest one. The size a person chose is read from their file (screen_size.rs).
 //! - **Who can set it.** `scale` and `set_scale` are on the control socket,
 //!   which exists only with `--control`: made with mode 0600 in the user's
 //!   runtime folder, so any process of the same user (and root) can call
@@ -488,6 +488,8 @@ pub struct Defaults {
     /// An exact size in points that goes before `default`, which is then what is fallen back to
     /// (sizes.rs, `default_size`).
     pub size: Option<(i32, i32)>,
+    /// Which monitor it is (displays.rs).
+    pub monitor: crate::displays::Identity,
 }
 
 /// A screen's pixels an inch, from its pixels and its physical size; or why that is not

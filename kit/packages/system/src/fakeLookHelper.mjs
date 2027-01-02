@@ -1,5 +1,6 @@
-// The stand-in for `kit-system appearance` and `kit-system wallpaper` that `startFakeComputer`
-// (testing.ts) puts in the helper's place (fakeSetupHelper.mjs runs it for these two). The two
+// The stand-in for `kit-system appearance`, `kit-system wallpaper` and `kit-system display` that
+// `startFakeComputer` (testing.ts) puts in the helper's place (fakeSetupHelper.mjs runs it for
+// these). The first two
 // are processes of their own, as the helper's are, and share what is chosen in the file
 // `KIT_FAKE_COMPUTER_PLAN.look`. They follow the helper's rules for an accent that follows the
 // wallpaper, but know a picture's color only from the plan, and name no copy: the picture told is
@@ -14,6 +15,8 @@ const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
 let last = "";
 const tell = () => {
   const value = read()[family];
+  // (No screens told: the source stays not known.)
+  if (value === undefined) return;
   const text = JSON.stringify(value);
   if (text === last) return;
   last = text;
@@ -26,18 +29,39 @@ function match(look) {
   if (color !== undefined) look.appearance.accentColor = color;
 }
 
-function change(look, key, value) {
+/** As the helper and the desktop after it: the choice is kept, and the screen has it where it is
+ *  offered. A screen that is not there changes nothing that is told. */
+function choose(look, { screen, size, isDefault }) {
+  const at = look.display?.screens.find((s) => s.id === screen);
+  if (at === undefined) return;
+  delete at.problem;
+  if (isDefault === true) {
+    delete at.chosen;
+    at.now = at.default;
+    return;
+  }
+  at.chosen = size;
+  if (at.sizes.some((s) => s.width === size.width && s.height === size.height)) at.now = size;
+  else {
+    at.now = at.default;
+    at.problem = "not_offered";
+  }
+}
+
+function change(look, value) {
+  if (family === "display") return choose(look, value);
+  const [[key, set]] = Object.entries(value);
   if (family === "wallpaper") {
-    const picture = Array.isArray(value) ? Buffer.from(value).toString() : value;
+    const picture = Array.isArray(set) ? Buffer.from(set).toString() : set;
     look.wallpaper = picture === null ? { choice: "gradient" } : { choice: "picture", picture };
     if (look.appearance.accentFollowsWallpaper === true) match(look);
     return;
   }
   // Null is the default: the key is not there.
-  if (value === null) delete look.appearance[key];
-  else look.appearance[key] = value;
+  if (set === null) delete look.appearance[key];
+  else look.appearance[key] = set;
   if (key === "accentColor") look.appearance.accentFollowsWallpaper = false;
-  if (key === "accentFollowsWallpaper" && value === true) match(look);
+  if (key === "accentFollowsWallpaper" && set === true) match(look);
 }
 
 say({ protocol: 1, family });
@@ -51,12 +75,11 @@ process.stdin.on("data", (chunk) => {
   while ((at = rest.indexOf("\n")) >= 0) {
     const { id, value } = JSON.parse(rest.slice(0, at));
     rest = rest.slice(at + 1);
-    const [[key, set]] = Object.entries(value);
     const result = JSON.parse(readFileSync(process.env.KIT_FAKE_COMPUTER_PLAN, "utf8")).result ?? "done";
     appendFileSync(`${process.env.KIT_FAKE_COMPUTER_PLAN}.writes`, `${JSON.stringify({ question: family, value })}\n`);
     if (result === "done") {
       const look = read();
-      change(look, key, set);
+      change(look, value);
       writeFileSync(`${file}.${process.pid}`, JSON.stringify(look));
       renameSync(`${file}.${process.pid}`, file);
       tell();

@@ -1056,9 +1056,6 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     want.and_then(|s| state.set_scale(screen, s, way))
                 }
             };
-            if set.is_ok() {
-                state.keep_size(screen);
-            }
             if let Some(ms) = slow_frame_ms {
                 std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
             }
@@ -1997,14 +1994,7 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
     let d = state.screens[screen].output.user_data().get::<crate::scale::Defaults>();
     // The sizes offered (sizes.rs), with the one it starts at with nothing chosen.
     let default_size = state.default_size(screen);
-    let sizes = d.zip(mode).map(|(d, m)| {
-        let px = (m.size.w, m.size.h);
-        let of_scale = ((f64::from(px.0) / d.default).ceil() as i32, (f64::from(px.1) / d.default).ceil() as i32);
-        let default = default_size.unwrap_or(of_scale);
-        let panel = crate::scale::Panel { px, ..d.panel };
-        let max = i64::from(state.max_texture).min(crate::scale::SHRINK_MAX_SIDE);
-        crate::sizes::offered(&panel, default, max).iter().map(|o| json!({"logical": [o.size.0, o.size.1], "default": o.is_default})).collect::<Vec<_>>()
-    });
+    let sizes = state.offered_sizes(screen).map(|(_, sizes)| sizes.iter().map(|o| json!({"logical": [o.size.0, o.size.1], "default": o.is_default})).collect::<Vec<_>>());
     json!({
         "name": state.screens[screen].output.name(),
         "scale": scale,

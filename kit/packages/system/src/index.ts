@@ -24,9 +24,9 @@ export { CITIES_AT_MOST } from "./cities.ts";
 export type { City, CityListFault, CityLookup, CityPlace, CitySearch } from "./cities.ts";
 export { LEAVE_COVER_MS, leave, leaveService, prepareLeave } from "./leaveService.ts";
 export type { LeaveEnd, LeaveFailure, LeaveHolder, LeaveOptions, LeaveState, PreparedLeave } from "./leaveService.ts";
-export { appearance, appReopening, apps, brightness, computer, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage, wallpaper } from "./sources.ts";
+export { appearance, appReopening, apps, brightness, computer, display, folders, keyboard, mediaPositionAt, networkSettings, loginSession, notices, player, power, screenLock, sound, statusIcons, storage, wallpaper } from "./sources.ts";
 export type {
-  AddedMethod, AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, TimeZoneList, ComputerName, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ReopenSettings, ReopenWrite, ScreenSettings, ScreenWrite, SessionNotices,
+  AddedMethod, AppearanceSettings, AppearanceWrite, AppEnd, AppIconFile, AppNames, AppRun, AppRuns, Battery, BatteryState, BatteryWarning, ComputerKeyboard, DisplayProblem, DisplayScreen, DisplaySettings, DisplaySize, DisplayWrite, TimeZoneList, ComputerName, HelperSource, Kept, KeyboardSettings, KeyboardWrite, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, NamedApp, NetworkSettings, NetworkSettingsWrite, OwnSource, Remembered, ReopenSettings, ReopenWrite, ScreenSettings, ScreenWrite, SessionNotices,
   SessionWork, SoundDevice, SoundDeviceKind, SoundDevices, SoundDevicesWrite, SoundOutput, SoundOutputWrite, Source, StatusIcon, StatusIcons, StatusMenu, StorageAccount, StorageFigure, StorageReason, StorageReport, SystemValue, WallpaperRefusal, WallpaperSettings, WallpaperWrite, WritableHelperSource, WritableOwnSource, WritableSource,
 } from "./sources.ts";
 export { soundDeviceName } from "./soundNames.ts";

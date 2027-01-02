@@ -89,6 +89,36 @@ It is `screenLock.settings`: `lockAfter`, seconds from 30 to 86400 or `"never"`;
 set, which is 600. `set({ lockAfter: 300 })`, and `undefined` puts it back. `noService` where there is
 no helper.
 
+### `display.settings`
+
+The screens connected now and their sizes, read and written
+([the file and its rules](../../../desktop/system/README.md#display)). It is `display.settings`; not
+`screen.settings`, above, which is when the screen locks.
+
+```tsx
+const displays = useSystemValue(display.settings);
+const { set } = useSystemWrite(display.settings);
+// displays.kind === "value": displays.value.screens, the main one first.
+set({ screen: screen.id, size: { width: 1680, height: 1050 } });
+set({ screen: screen.id, isDefault: true }); // nothing is kept
+```
+
+| Field of a screen | |
+| --- | --- |
+| `id` | the monitor's own, the same after unplugging and a restart |
+| `name` | what the monitor calls itself; `undefined` where it says none (often the built-in one) |
+| `isBuiltIn` | |
+| `sizes` | `{ width, height }` in points, from larger text to more space; empty where there is one size alone: offer no choice |
+| `default`, `now` | what it is with nothing chosen, and what it is at |
+| `chosen` | what the person chose; `undefined` is nothing, which is not the same as the default chosen |
+| `problem` | why `now` is not `chosen`: `too_large`, `not_offered` or `failed` |
+
+Show the size from `now`, which changes only when the desktop says that the screen has. `done` from a
+write says that the choice is kept. `unknown` is a desktop that has told nothing of its screens: show
+the sizes as not known and offer none. `noService`: no helper (in a sandbox, and on a Mac). The
+stand-in is `startFakeComputer`'s `displays`, and `fakeDisplays` is a value for a canvas entry, both
+from `@rouge-kit/system/testing`.
+
 ### `network.settings`
 
 Whether the desktop looks for a sign-in page after joining a network, read and written

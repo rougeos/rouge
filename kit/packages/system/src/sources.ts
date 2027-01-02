@@ -846,6 +846,89 @@ const screenFile: WritableSource<ScreenSettings, ScreenWrite> = {
  *  and on a Mac. */
 export const screenLock = { settings: screenFile } as const;
 
+/** A size of a screen, in points. */
+export interface DisplaySize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Why a screen is not at the size chosen for it: it is too large to be drawn here, the screen is
+ *  not offered it, or it could not be drawn. */
+export type DisplayProblem = "too_large" | "not_offered" | "failed";
+
+/** A screen connected now. */
+export interface DisplayScreen {
+  /** The monitor's own, the same after it is unplugged and after a restart; not the plug's. */
+  readonly id: string;
+  /** What the monitor calls itself. Undefined where it says no name. */
+  readonly name: string | undefined;
+  readonly isBuiltIn: boolean;
+  /** The sizes offered, from larger text to more space. Empty where the screen has one size alone. */
+  readonly sizes: readonly DisplaySize[];
+  /** What it is with nothing chosen. */
+  readonly default: DisplaySize;
+  /** What it is at. It changes only when the desktop says that the screen has changed. */
+  readonly now: DisplaySize;
+  /** What the person has chosen. Undefined is nothing. */
+  readonly chosen: DisplaySize | undefined;
+  /** Why `now` is not `chosen`, where that is a fault. */
+  readonly problem: DisplayProblem | undefined;
+}
+
+/** The main screen first. */
+export interface DisplaySettings {
+  readonly screens: readonly DisplayScreen[];
+}
+
+/** Chooses a screen's size, or takes the choice back so that the screen has its default. The
+ *  screen need not be connected. */
+export type DisplayWrite =
+  | { readonly screen: string; readonly size: DisplaySize }
+  | { readonly screen: string; readonly isDefault: true };
+
+const PROBLEMS: readonly DisplayProblem[] = ["too_large", "not_offered", "failed"];
+
+function sizeOf(json: unknown): DisplaySize | undefined {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const width = numberOf(o.width);
+  const height = numberOf(o.height);
+  return width !== undefined && height !== undefined && width > 0 && height > 0 ? { width, height } : undefined;
+}
+
+function readDisplaySettings(json: unknown): DisplaySettings {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  const screens = (Array.isArray(o.screens) ? o.screens : []).flatMap((screen: unknown): DisplayScreen[] => {
+    const s = (typeof screen === "object" && screen !== null ? screen : {}) as Record<string, unknown>;
+    const now = sizeOf(s.now);
+    const usual = sizeOf(s.default);
+    if (typeof s.id !== "string" || now === undefined || usual === undefined) return [];
+    return [{
+      id: s.id,
+      name: typeof s.name === "string" && s.name !== "" ? s.name : undefined,
+      isBuiltIn: s.isBuiltIn === true,
+      sizes: (Array.isArray(s.sizes) ? s.sizes : []).flatMap((size: unknown) => sizeOf(size) ?? []),
+      default: usual,
+      now,
+      chosen: sizeOf(s.chosen),
+      problem: PROBLEMS.find((problem) => problem === s.problem),
+    }];
+  });
+  return { screens };
+}
+
+const displayFile: WritableSource<DisplaySettings, DisplayWrite> = {
+  family: "display",
+  name: "display.settings",
+  read: readDisplaySettings,
+  write: (value) => value,
+  isAbsentWithoutHelper: true,
+};
+
+/** The display family: the screens and their sizes (not `screenLock`, which is when the screen
+ *  locks). `unknown` where the desktop has told nothing of them; `noService` where there is no
+ *  helper: in a sandbox, and on a Mac. */
+export const display = { settings: displayFile } as const;
+
 /** Whether the apps that were open are opened again at the next sign-in. Undefined is not set:
  *  they are. */
 export interface ReopenSettings {

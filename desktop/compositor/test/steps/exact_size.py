@@ -1,7 +1,10 @@
 """An exact size in points (T2901): a 2560x1600 screen made 1440x900 and 1680x1050, which no scale
 in 120ths is, drawn at 2 and shrunk once; the pointer at its corners, a maximized window, the
-picture, the way switched and back, sizes that are refused, and the next start. Written before the
-change: a compositor without it refuses `logical` as a field it does not know."""
+picture, the way switched and back and sizes that are refused. Then what Settings has to do with it
+(T3204, T3209): the sizes offered, the one it starts at, the person's choice read from their file,
+at the start and as it changes, and what is told of the screens. Written before each change: a
+compositor without it refuses `logical` as a field it does not know, and tells nothing of the
+screens."""
 import json
 import os
 import time
@@ -153,68 +156,142 @@ def step(hc, renderer, target, work):
             p = passes(ctl, big)
             say(got.get("ok") and is_at(ctl, size) and any(tuple(e["rect"][2:]) == tuple(picture) for e in p.get("shrink picture", {}).get("last", [])),
                 f"{size[0]}x{size[1]} is taken, composed at {picture[0]}x{picture[1]}: {got.get('error') or said(ctl)}")
-        q(ctl, cmd="set_scale", logical=[1440, 900])
-        text = hc.wait_for(lambda: os.path.exists(kept) and "1440" in open(kept).read() and open(kept).read(), 5)
+        say(not os.path.exists(kept), "none of these is kept: the person's file is not ours to write")
         ended()
-
-        # The next start.
-        ctl, cenv = began()
-        say(is_at(ctl, (1440, 900)), f"a start after it is at it again: {said(ctl)}, kept {text!r}")
-        ended()
-        ctl, cenv = began("--scale", "2")
-        say(out(ctl)["scale"] == 2 and out(ctl)["asked_logical"] is None, f"a scale asked at the start goes before it: {said(ctl)}")
-        got = q(ctl, cmd="set_scale", scale=2)
-        ended()
-        ctl, cenv = began("--scale", "2")
-        q(ctl, cmd="set_scale", logical=[1440, 900])
-        got = q(ctl, cmd="set_scale", scale=1.6)
-        o = out(ctl)
-        gone = hc.wait_for(lambda: json.loads(open(kept).read()) == {}, 5)
-        say(got.get("ok") and o["scale"] == 1.6 and o["asked_logical"] is None and o["logical"] == [1600, 1000] and gone,
-            f"a scale asked is a scale as before, and the size is forgotten: {said(ctl)}, kept {open(kept).read()!r}")
-        ended()
-        ctl, cenv = began()
-        say(out(ctl)["scale"] == 1 and out(ctl)["asked_logical"] is None, f"and the next start is the default's: {said(ctl)}")
-        ended()
-        default_of_a_panel(hc, say, began, ended, out, q, said, is_at, kept, env)
+        sizes_of_the_screens(hc, say, began, ended, out, q, said, is_at, rt, kept, env)
     finally:
         ended()
 
 
-def default_of_a_panel(hc, say, began, ended, out, q, said, is_at, kept, env):
-    """T3204: the sizes offered, and the size that a 13.3 inch 2560x1600 laptop panel starts at."""
+def sizes_of_the_screens(hc, say, began, ended, out, q, said, is_at, rt, kept, env):
+    """T3204, T3209: the sizes offered, the size that a 13.3 inch 2560x1600 laptop panel starts at,
+    the person's choice and what is told of the screens."""
     air = ("--physical-size", "286x179", "--internal")
     offered = [[1280, 800], [1440, 900], [1680, 1050], [1920, 1200]]
     listed = lambda ctl: ([s["logical"] for s in out(ctl).get("sizes") or []], [s["logical"] for s in out(ctl).get("sizes") or [] if s["default"]])
-    held = lambda: os.path.exists(kept) and json.loads(open(kept).read())
-    if os.path.exists(kept):
-        os.remove(kept)
+    told_file = os.path.join(rt, "rouge-compositor", "displays.json")
+    pair = lambda size: size and [size["width"], size["height"]]
 
+    def told():
+        try:
+            with open(told_file) as f:
+                return json.load(f)["screens"]
+        except (OSError, ValueError):
+            return None
+
+    def first():
+        """The main screen as told: sizes, default, now, chosen, problem."""
+        screen = (told() or [{}])[0]
+        return ([pair(s) for s in screen.get("sizes", [])], pair(screen.get("default")), pair(screen.get("now")),
+                pair(screen.get("chosen")), screen.get("problem"))
+
+    def choose(what):
+        """The file as the helper writes it: whole, then named."""
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        with open(kept + ".new", "w") as f:
+            f.write(what if isinstance(what, str) else json.dumps(what))
+        os.rename(kept + ".new", kept)
+
+    def comes(want):
+        hc.wait_for(lambda: first()[1:] == want, 5)
+        return first()[1:] == want
+
+    default, chosen = [1440, 900], [1680, 1050]
     ctl, _ = began(*air)
-    say(is_at(ctl, (1440, 900)) and out(ctl)["default_size"] == [1440, 900], f"with nothing chosen a 13.3 inch panel is 1440x900, drawn the shrink way: {said(ctl)}")
-    say(listed(ctl) == (offered, [[1440, 900]]), f"it is offered, from larger text to more space, with the default marked: {listed(ctl)}")
-    q(ctl, cmd="set_scale", logical=[1680, 1050])
-    chosen = hc.wait_for(lambda: held() == {"HEADLESS-1": [1680, 1050]}, 5)
+    say(is_at(ctl, (1440, 900)) and out(ctl)["default_size"] == default, f"with nothing chosen a 13.3 inch panel is 1440x900, drawn the shrink way: {said(ctl)}")
+    say(listed(ctl) == (offered, [default]), f"it is offered, from larger text to more space, with the default marked: {listed(ctl)}")
+    hc.wait_for(told, 5)
+    screens = told() or [{}]
+    mine = screens[0].get("id", "")
+    say(len(screens) == 1 and len(mine) == 16 and screens[0].get("isBuiltIn") is True and first() == (offered, default, default, None, None),
+        f"Settings is told of it: one screen, built in, its sizes, the default and now, nothing chosen: {screens}")
+
+    # The choice, as it changes.
+    choose({mine: chosen})
+    say(comes((default, chosen, chosen, None)) and is_at(ctl, (1680, 1050)), f"a size chosen is taken at once and told: {said(ctl)}, {first()[1:]}")
+    os.remove(kept)
+    say(comes((default, default, None, None)) and is_at(ctl, (1440, 900)), f"the choice taken away, it is the default again: {said(ctl)}, {first()[1:]}")
+    choose({mine: default})
+    say(comes((default, default, default, None)), f"the default chosen is told as chosen: {first()[1:]}")
+    choose({mine: chosen})
+    comes((default, chosen, chosen, None))
+    choose("{")
+    time.sleep(0.6)
+    say(is_at(ctl, (1680, 1050)) and first()[3] == chosen, f"a file that cannot be taken changes nothing: {said(ctl)}")
+    choose({mine: [1470, 956]})
+    say(comes((default, default, [1470, 956], "not_offered")) and is_at(ctl, (1440, 900)) and json.load(open(kept)) == {mine: [1470, 956]},
+        f"a size that the screen is not offered: the default, the word beside it, the file as it was: {said(ctl)}, {first()[1:]}")
+    got = q(ctl, cmd="set_scale", logical=[1280, 800])
+    say(got.get("ok") and json.load(open(kept)) == {mine: [1470, 956]}, f"the control socket's set_scale writes nothing: {open(kept).read()!r}")
+
+    # Screens that come and go.
+    added = q(ctl, cmd="test_screen_add", width=1920, height=1080, scale=1).get("output")
+    hc.wait_for(lambda: len(told() or []) == 2, 5)
+    screens = told() or []
+    say(len(screens) == 2 and screens[1].get("sizes") == [] and screens[1].get("isBuiltIn") is False and screens[1].get("id") != mine,
+        f"a second screen is told, with no list where nothing is offered: {screens[1:]}")
+    q(ctl, cmd="test_screen_remove", output=added)
+    say(hc.wait_for(lambda: len(told() or []) == 1, 5), f"and gone, it is not told: {told()}")
     ended()
+
+    # The next starts.
+    choose({mine: chosen})
     ctl, _ = began(*air)
-    say(chosen and is_at(ctl, (1680, 1050)), f"a size the person chose goes first: {said(ctl)}")
-    got = q(ctl, cmd="set_scale", scale="default")
-    gone = hc.wait_for(lambda: held() == {}, 5)
-    say(got.get("ok") and is_at(ctl, (1440, 900)) and gone, f"taken back to the default, nothing is kept: {said(ctl)}, {held()!r}")
-    q(ctl, cmd="set_scale", logical=[1280, 800])
-    # (Written by a thread of its own: waited for, or the next look is at the file of before.)
-    hc.wait_for(lambda: held() == {"HEADLESS-1": [1280, 800]}, 5)
-    q(ctl, cmd="set_scale", logical=[1440, 900])
-    say(hc.wait_for(lambda: held() == {}, 5), f"and so it is where the default is chosen by its size: {held()!r}")
+    say(is_at(ctl, (1680, 1050)), f"a size the person chose goes first at a start: {said(ctl)}")
     ended()
     for args, want, what in ((("--scale", "2"), (2.0, None), "a scale asked at the start"), (("--scale-way", "exact"), (2.0, None), "the exact way asked at the start")):
+        if args[0] == "--scale-way":
+            os.remove(kept)
         ctl, _ = began(*air, *args)
         o = out(ctl)
-        say((o["scale"], o["asked_logical"]) == want, f"{what} goes before the default size: {said(ctl)}")
+        say((o["scale"], o["asked_logical"]) == want, f"{what} goes before the size kept and the default one: {said(ctl)}")
+        if args[0] == "--scale":
+            hc.wait_for(told, 5)
+            say(first()[1:] == (default, [1280, 800], chosen, None), f"and the choice is still told beside what is, with no word of a fault: {first()[1:]}")
         ended()
+
+    # The connector's name, as it was kept before.
+    choose({"HEADLESS-1": [1280, 800]})
+    ctl, _ = began(*air)
+    say(is_at(ctl, (1280, 800)) and comes((default, [1280, 800], [1280, 800], None)), f"a size kept by the connector's name still holds for the built-in screen: {said(ctl)}, {first()[1:]}")
+    ended()
+    ctl, _ = began("--physical-size", "286x179")
+    say(not is_at(ctl, (1280, 800)), f"and for no other screen on that plug: {said(ctl)}")
+    ended()
+
+    # Which monitor it is.
+    other = ("--physical-size", "600x340", "--size", "3840x2160")
+    env["ROUGE_COMPOSITOR_TEST_MONITOR"] = "ABC,Screen,SN7731"
+    try:
+        os.remove(kept)
+        ctl, _ = began(*other)
+        hc.wait_for(told, 5)
+        screen = (told() or [{}])[0]
+        theirs, usual = screen.get("id"), pair(screen.get("default"))
+        text = open(told_file).read()
+        say(screen.get("name") == "Screen" and "SN7731" not in text and theirs != mine, f"a monitor is told by its name and an id, never its serial number: {text}")
+        size = [2560, 1440]
+        choose({theirs: size})
+        say(comes((usual, size, size, None)), f"its choice is taken: {first()[1:]}")
+        ended()
+        env["ROUGE_COMPOSITOR_TEST_MONITOR"] = "ABC,Screen,SN7732"
+        ctl, _ = began(*other)
+        hc.wait_for(told, 5)
+        say(first()[2:] == (usual, None, None), f"another monitor on the same plug does not take it: {first()[1:]}")
+        ended()
+        # With no physical default size: a scale is what it goes back to.
+        env["ROUGE_COMPOSITOR_TEST_MONITOR"] = "ABC,Screen,SN7731"
+        ctl, _ = began(*other)
+        hc.wait_for(told, 5)
+        back = comes((usual, size, size, None))
+        os.remove(kept)
+        say(back and comes((usual, usual, None, None)) and out(ctl)["asked_logical"] is None, f"with no default size, a choice taken away is the default scale: {said(ctl)}")
+        ended()
+    finally:
+        del env["ROUGE_COMPOSITOR_TEST_MONITOR"]
+
     # The sign-in window: the same compositor, which reads nothing of a person's.
-    with open(kept, "w") as f:
-        f.write('{"HEADLESS-1": [1680, 1050]}')
+    choose({mine: chosen, "HEADLESS-1": chosen})
     env["XDG_SESSION_CLASS"] = "greeter"
     try:
         ctl, _ = began(*air)

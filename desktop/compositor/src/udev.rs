@@ -1789,7 +1789,7 @@ impl Comp {
                 let too_large = crate::scale::logical_refused((mode.size.w, mode.size.h), default, crate::scale::LOGICAL_MAX_SIDE).is_some();
                 let scale = if too_large { 1.0 } else { default };
                 tracing::info!("the default scale of {}: {why}", monitor.connector_name);
-                crate::backend::new_output(monitor.connector_name.clone(), monitor.panel, mode, scale, (default, why), &monitor.screen)
+                crate::backend::new_output(monitor.connector_name.clone(), monitor.panel, mode, scale, (default, why), &monitor.screen, &monitor.screen)
             }
         };
         let Backend::Udev(u) = &mut self.backend else { return };
@@ -1864,6 +1864,8 @@ impl Comp {
             if let Err(e) = self.relight(id, self.scale(id), mode) {
                 tracing::warn!("{e}");
             }
+            // (One chosen while it was dark.)
+            self.follow_choice(id);
             return;
         }
         self.add_output(id, output);

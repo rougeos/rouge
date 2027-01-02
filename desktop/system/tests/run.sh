@@ -3,8 +3,8 @@
 # then, side by side, the power family against the stand-in on a private bus, the sound family
 # against stand-ins for the sound server's tools, the player family against stand-in players on a
 # private bus, the units family against a stand-in manager, the apps family against folders made for
-# it, the storage and notices families against files written as the account service writes them, the appearance
-# and wallpaper families against account folders made for them, the accent that follows the
+# it, the storage and notices families against files written as the account service writes them, the appearance,
+# and wallpaper families against account folders made for them, the display family with the compositor's file of the screens, the accent that follows the
 # wallpaper with both, the computer family against stand-in locale and time
 # services and lists written as the base writes them, the session family against a stand-in login
 # service, the status icons against stand-in apps on a private bus, the artwork program with the helper's asking of it,
@@ -22,7 +22,7 @@ cargo test --release --locked -q 2>&1 | grep -E "^test result|FAILED|panicked" ;
   && echo "PASS system.cargo-test" || { echo "FAIL system.cargo-test"; failed=1; }
 # The families' checks, side by side, each with a bus and folders of its own, their time being mostly
 # waits (T1247). A new one is a name here; its lines begin `PASS name.`.
-parts=(power sound levels player units apps storage appearance wallpaper accent computer notices session status_icons artwork menus)
+parts=(power sound levels player units apps storage appearance displays wallpaper accent computer notices session status_icons artwork menus)
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 pids=()
