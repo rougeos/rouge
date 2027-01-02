@@ -1,11 +1,11 @@
 ---
 id: T3099
 title: Notes: debounce SQLite saves and avoid per-keystroke re-renders for body edits
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T20:24Z
+updated: 2027-01-01T23:23Z
 ---
 
 ## Goal
@@ -29,7 +29,7 @@ Design & implementation requirements:
 
 - [x] Notes debounces SQLite writes for body edits past the title/excerpt (and for keepPlace), avoiding per-keystroke SQLite writes and unnecessary sidebar list re-renders while keeping title/excerpt updates responsive
 - [x] Pending debounced saves flush cleanly on note switch, create, blur, and Quit/onClosing with existing conflict detection, Retry, and unfinished-work guarantees intact (covered by automated tests)
-- [ ] Keystroke SQLite write count and render cost measured before vs after, and the debounced-save pattern documented in specs/10-reactive-data.md / kit/docs/app-structure.md
+- [x] Keystroke SQLite write count and render cost measured before vs after, and the debounced-save pattern documented in specs/10-reactive-data.md / kit/docs/app-structure.md
 
 ## Log
 
@@ -65,3 +65,9 @@ Design & implementation requirements:
 - 2027-01-01T20:24Z May land: the same reader went over the repair and found no loss that a person can meet (kit/t3099-review, e34ec4a9ea). The coordinator has read the change. It goes to Kit for desktop 95.
   - One fault is left for later, as it needs a second window, which Notes does not have (T3111).
   - Not tried: an input method for Chinese or Japanese, an installed image, the M1 Air.
+- 2027-01-01T20:24Z For desktop 95. Kit reads it after 94 has landed, and puts the rule for text that is saved after a pause into spec 10 and the guide for apps
+- 2027-01-01T21:06Z Read by the Kit coordinator at 1c91db4e57, every line of the source: right. It is the first piece to be joined into desktop 95. One question to Apps about the list's words when the language changes while Notes is open
+- 2027-01-01T21:07Z Kit's question is answered: the list's words follow the language, nothing to change
+- 2027-01-01T23:23Z On main with desktop 95 (238692235e; kit 53209731947 and desktop 53209782582, both processors, no failure).
+- 2027-01-01T23:23Z done
+- 2027-01-01T23:23Z checked: Keystroke SQLite write count and render cost measured before vs after, and the debounced-save pattern documented in specs/10-reactive-data.md / kit/docs/app-structure.md

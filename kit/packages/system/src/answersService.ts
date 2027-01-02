@@ -12,6 +12,7 @@ import { callService, type ServiceMethod, type ServiceResult } from "./serviceCa
 import { countOf, fieldsOf, listOf, oneOf, textOf, truthOf } from "./serviceRead.ts";
 import type { OwnSource } from "./sources.ts";
 import { reread, type Followed } from "./stateFile.ts";
+import type { Clock } from "./retry.ts";
 
 /** What an app may be allowed to do, of what this file knows: to send notifications, to record from
  *  the microphone, to ask whether it is really the person (D475), and to be reached by another device
@@ -108,7 +109,7 @@ const STATES: readonly AnswerState[] = ["yes", "no", "unanswered"];
 
 /** The service at `path`, which writes each person's revision in `folder`: for a test, those of a
  *  stand-in (`startFakeAnswers`). An app takes `answers` and `answersService`. */
-export function answersAt(path: string, folder: string): Answers & { readonly service: AnswersService } {
+export function answersAt(path: string, folder: string, clock?: Clock): Answers & { readonly service: AnswersService } {
   const service = { interface: NAME, socket: { path } };
   const read: ServiceMethod<{ readonly app?: string }, { apps: readonly AppAnswers[]; revision: number }> = {
     service, method: "Read", read: readAll,
@@ -117,7 +118,7 @@ export function answersAt(path: string, folder: string): Answers & { readonly se
   const following = new Set<Followed>();
   const reading: AnswersService["read"] = async (app, options) => asRead(await callService(read, { app }, options));
   return {
-    list: answersListOf(`${folder}/${process.getuid!()}.json`, () => reading(), following),
+    list: answersListOf(`${folder}/${process.getuid!()}.json`, () => reading(), following, clock),
     refresh: async () => {
       const asked = [...following];
       const isRead = await reread(asked);

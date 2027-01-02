@@ -781,6 +781,7 @@ pub(crate) fn opens(h: &mut Host, slot: Slot) {
 pub(crate) fn close(slot: Slot) {
     let Some(handle) = of_slot(slot) else { return };
     crate::front::set(slot, false);
+    crate::clipboard::window_closed(slot);
     if is_kept(slot) {
         // The renderer calls no hook of a close for it.
         #[cfg(feature = "overlay-surfaces")]
@@ -797,6 +798,8 @@ fn gone(h: &mut Host) {
     table().windows.retain(|w| w.slot != slot);
     crate::front::set(slot, false);
     crate::activation::forget(slot);
+    // (One that went without our closing it, too.)
+    crate::clipboard::window_closed(slot);
     crate::launches::forget_asked_forward(slot);
     // What a batch left it since it last took its share.
     let share = h.program.shares.borrow_mut().remove(&slot);

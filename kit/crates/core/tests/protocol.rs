@@ -325,7 +325,15 @@ fn decodes_requests() {
     );
     assert!(Request::decode(r#"{"op":"cutText","req":5,"id":7}"#).is_err());
     assert!(Request::decode(r#"{"op":"cutText","id":7,"at":[1,2]}"#).is_err());
-    assert_eq!(Request::decode(r#"{"op":"copy","req":2,"text":"84"}"#).unwrap(), Request::Copy { req: 2, text: "84".into() });
+    assert_eq!(Request::decode(r#"{"op":"copy","req":2,"text":"84"}"#).unwrap(), Request::Copy { req: 2, text: "84".into(), files: vec![] });
+    assert_eq!(
+        Request::decode(r#"{"op":"copy","req":3,"files":["/a/b","/c"]}"#).unwrap(),
+        Request::Copy { req: 3, text: "b\nc".into(), files: vec!["/a/b".into(), "/c".into()] }
+    );
+    assert!(Request::decode(r#"{"op":"copy","req":3,"files":["b"]}"#).is_err());
+    assert!(Request::decode(r#"{"op":"copy","req":3,"files":[]}"#).is_err());
+    assert_eq!(Request::decode(r#"{"op":"readClipboard","req":4}"#).unwrap(), Request::ReadClipboard { req: 4 });
+    assert_eq!(Request::decode(r#"{"op":"watchClipboard","on":true}"#).unwrap(), Request::WatchClipboard { on: true });
     assert!(Request::decode(r#"{"op":"copy","text":"84"}"#).is_err());
     assert!(Request::decode(r#"{"op":"copy","req":2}"#).is_err());
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());

@@ -8,9 +8,17 @@
 // build).
 import { useLocale } from "@rouge-kit/intl";
 import { addFieldListener, addKeyListener, addMenuItemListener, addNavigateListener, native, SurfaceContext, WindowActionsContext } from "@rouge-kit/react";
-import { useContext, useEffect, useLayoutEffect, useMemo, type FC, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, type FC, type ReactNode } from "react";
 import { CommandPlaceContext, useRegistryVersion } from "./hooks.ts";
 import type { CommandRegistry } from "./registry.ts";
+
+//
+// Constants.
+//
+
+/** False over a window that is not the front one, where a canvas entry draws a desktop with several
+ *  apps' windows in one: no window in it has the keys or publishes commands. */
+export const FrontWindowContext = createContext(true);
 
 //
 // Props.
@@ -30,7 +38,8 @@ export interface CommandWindowProps {
 //
 
 export const CommandWindow: FC<CommandWindowProps> = props => {
-  const { registry, isActive = true, children } = props;
+  const { registry, isActive: isAsked = true, children } = props;
+  const isActive = useContext(FrontWindowContext) && isAsked;
   useRegistryVersion(registry);
   registry.verify();
   // The publication holds the titles as text: published again in another language.

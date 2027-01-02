@@ -10,7 +10,7 @@
 // app's source and id are read. Of several apps none is chosen beforehand; one app alone is.
 import { useMemo, useState, type FC } from "react";
 import { Column, Dialog, List, Row, type ListItem, type ListSection } from "@rouge-kit/components";
-import { plural, t, Tr } from "@rouge-kit/intl";
+import { plural, t, Tr, useLocale } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { alikeNames } from "./alikeNames.ts";
 import type { OpenWithApp, OpenWithAsked, OpenWithLinkApp } from "./openWith.ts";
@@ -71,6 +71,8 @@ const Why = tiwi.text`
 
 export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
   const { asked, hasOpenOnce, isInWindow, onOpen, onCancel } = props;
+  // (The list's words are plain text, made again when the person changes the language.)
+  const { language } = useLocale();
   const isLink = asked.kind === "link";
   const [chosen, setChosen] = useState(() => asked.kind === "file" ? asked.defaultId
     : asked.apps.length === 1 && asked.apps[0]!.canOpen ? asked.apps[0]!.id : undefined);
@@ -124,7 +126,7 @@ export const OpenWithDialog: FC<OpenWithDialogProps> = props => {
       { id: "suggested", title: t.string`Suggested`, items: suggested.map(item) },
       { id: "others", title: t.string`Other Apps`, note: t.string`File type not listed`, items: others.map(item) },
     ];
-  }, [asked]);
+  }, [asked, language]);
 
   let description;
   let why;

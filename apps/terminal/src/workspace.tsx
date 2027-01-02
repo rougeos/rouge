@@ -170,6 +170,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const host = environments.find(item => item.id === session?.environment);
   const tab = session?.tabs.find(item => item.id === session.activeTab);
   const hasSplit = !!tab && (tab.columns.length > 1 || tab.columns[0].panes.length > 1);
+  // A list read on the way back can leave out the environment of the tab in front. The tab is kept.
+  const isGone = !!session && !host && !isBusy;
   const canCreate = !isBusy && !isDownloading && problem !== "uncertainUnavailable";
   const active = tab && host ? shells.get(keyOf({ environment: host.id, session: tab.activePane })) : undefined;
 
@@ -317,8 +319,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
     return item.title ? isolated(item.title) : t`Session ${number}`;
   }
   const hostName = host ? isolated(host.name) : t`Terminal`;
-  const subtitle = session ? sessionTitle(session) : t`Sessions`;
-  const title = session ? t`${hostName} · ${subtitle}` : hostName;
+  const subtitle = session && host ? sessionTitle(session) : t`Sessions`;
+  const title = session && host ? t`${hostName} · ${subtitle}` : hostName;
   const entries = environments.flatMap<MenuEntry>((environment, i) => [
     ...(i ? [{ separator: true } as const] : []),
     { group: isolated(environment.name) },
@@ -358,7 +360,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
     : problem === "failed" ? t`Couldn’t start a shell in this environment.`
     : problem === "uncertain" ? t`The shell may have started. Check the running sessions before starting another.`
     : problem === "uncertainUnavailable" ? t`The shell may have started. Refresh to see which sessions are running.`
-    : problem === "missing" || isMissing ? t`An environment or shell is no longer available.`
+    : problem === "missing" || isMissing || isGone ? t`An environment or shell is no longer available.`
     : undefined;
   if (isClosed) {
     return (
@@ -416,7 +418,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
                       }
                     }}>
                     <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
-                      textSize={11} focusRequest={focusRequest} isInactive={!isSelected} isKeyboardElsewhere={isInTabs} onRefresh={refresh} />
+                      textSize={12} focusRequest={focusRequest} isInactive={!isSelected} isKeyboardElsewhere={isInTabs} onRefresh={refresh} />
                   </CommandContextMenu>
                 )}
               </Pane>
@@ -457,7 +459,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
               }
               onOpenChange={returnFromMenu}
               onAction={chooseSession} />
-            {session && tab && (
+            {session && host && tab && (
               <>
                 <Tabs
                   key={session.id}
@@ -514,7 +516,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
         ) : (
           <WindowContent isAlone>
             <SessionPicker environments={environments} download={download} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
-              hasSessions={!!sessions.length} isDeveloperModeOn={isDeveloperModeOn} onRefresh={refresh} onStart={start} />
+              hasSessions={sessions.some(item => environments.some(environment => environment.id === item.environment))} isDeveloperModeOn={isDeveloperModeOn} onRefresh={refresh} onStart={start} />
           </WindowContent>
         )}
       </WindowFrame>

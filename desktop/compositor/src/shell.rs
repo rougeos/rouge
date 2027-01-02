@@ -730,7 +730,7 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<Option<ExitStatus>>) {
 }
 
 /// A piece that took the system keys, or has the launcher, is left stopped:
-/// those keys are the focused client's again (state.rs, `system_keys_kept`;
+/// those keys are the focused client's again (keys.rs, `system_keys_kept`;
 /// launcher.rs), said in one line each. A key
 /// held now stays kept until its release, and its repeat has ended with the
 /// piece's feed.

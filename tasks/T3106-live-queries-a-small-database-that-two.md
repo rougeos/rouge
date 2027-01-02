@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T20:42Z
+updated: 2027-01-01T22:06Z
 parent: T3098
 ---
 
@@ -36,3 +36,5 @@ Proposed: for this small store the older journal of SQLite, which has no such fi
   - A change reaches the other process in about 5 ms. Ordinary WAL sharing maps settings.sqlite-shm; this maps nothing.
   - Under a btrfs quota SQLite says 'unable to open database file' instead of 'full'.
   - Last: a whole kit run of the branch
+- 2027-01-01T22:06Z Whole kit run 53196812771 (head 7074b6a007, both processors): green but one check in behaviour-3 on x86_64, lock-move.gold.signs-in-again, seen before on other work (T1747, T2600).
+  - The branch's head efc62b65a4 adds one line of docs after it. Ready for the coordinator to read and land

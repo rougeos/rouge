@@ -14,7 +14,7 @@ import { sampleMarket } from "./sampleMarket.ts";
 const SETTINGS = { group: "Apps/Software", size: [1072, 772], padding: 24, background: "sunken" } as const;
 const COMPACT = { ...SETTINGS, size: [688, 408] } as const;
 const SAMPLE = fake(useMarket, () => useSampleMarket());
-const MANY: readonly Fake[] = [fake(useMarket, () => useSampleMarket(useMemo(sampleMarket, [])))];
+export const MANY: readonly Fake[] = [fake(useMarket, () => useSampleMarket(useMemo(sampleMarket, [])))];
 const AUTOMATIC: readonly Fake[] = [fake(useMarket, () => useSampleMarket(useMemo(() => {
   const market = sampleMarket();
   const app = "org.example.Tally";

@@ -10,6 +10,7 @@
 // What cannot be stored comes again too. After the second failure each is stored by itself, and one that
 // cannot be is left out: it would hold up all that come after it.
 import type { AppNoticeEntry, AppNoticesTaken, StoredNotices } from "@rouge-kit/system";
+import { retries, type Clock } from "@rouge-kit/system/retry";
 import { faultOf } from "@rouge-kit/shell-db/store";
 import type { Notices } from "./rules.ts";
 
@@ -24,7 +25,8 @@ export interface AppNoticesOptions {
   /** Stores them, and `last` in the same write where it is given. False where they cannot be judged now, as
    *  while the installed apps are not known. Where it throws, none of them is stored. */
   readonly store: (entries: readonly AppNoticeEntry[], last?: StoredNotices) => boolean;
-  readonly pause: (ms: number) => Promise<void>;
+  /** The pauses before it is asked again. */
+  readonly clock: Clock;
   readonly log: (line: string) => void;
 }
 
@@ -42,8 +44,6 @@ export interface AppsOptions extends Pick<AppNoticesOptions, "take" | "log"> {
 // Constants.
 //
 
-const FIRST_PAUSE_MS = 1000;
-const LAST_PAUSE_MS = 30_000;
 /** After how long without a whole list of apps the log says why no app's notice comes. */
 const SAID_AFTER_MS = 30_000;
 
@@ -70,9 +70,9 @@ function storeEach({ store, log }: AppNoticesOptions, entries: readonly AppNotic
 }
 
 export async function followAppNotices(options: AppNoticesOptions): Promise<never> {
-  const { take, store, pause, log } = options;
+  const { take, store, clock, log } = options;
   let { stored } = options;
-  let pauseMs = FIRST_PAUSE_MS;
+  const pauses = retries({ clock });
   let lastReason: string | undefined;
   let failures = 0;
   for (;;) {
@@ -83,7 +83,7 @@ export async function followAppNotices(options: AppNoticesOptions): Promise<neve
       try {
         if (failures < 2 ? store(entries, last) : storeEach(options, entries, last)) {
           stored = last;
-          pauseMs = FIRST_PAUSE_MS;
+          pauses.reset();
           lastReason = undefined;
           failures = 0;
           continue;
@@ -100,8 +100,7 @@ export async function followAppNotices(options: AppNoticesOptions): Promise<neve
       log(`[notices] the apps' notices do not come (${reason}); asked for again`);
       lastReason = reason;
     }
-    await pause(pauseMs);
-    pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
+    await new Promise<void>(resolve => void pauses.later(resolve));
   }
 }
 
@@ -130,7 +129,7 @@ export function followApps({ notices, installed, watchInstalled, take, later, lo
         }
         return now !== undefined;
       },
-      pause: ms => new Promise(resolve => void later(resolve, ms)),
+      clock: { now: () => performance.now(), after: (ms, run) => later(run, ms) },
       log,
     });
   };

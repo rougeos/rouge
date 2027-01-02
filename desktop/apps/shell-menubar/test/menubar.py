@@ -20,8 +20,8 @@ window, test/app/shell.tsx in the components' tests):
   94%"), up at full writes nothing and keeps the pill; mute says "Volume, muted", and down while
   muted unmutes; a held key (a press and its repeats) ends at its last step, the pill never going
   back on its way, with every write quick and with writes slower than the repeat (steps waiting
-  behind a write replaced by the last); a change from elsewhere shows, and the pill goes after
-  1.5 s; with no sound service a key shows nothing and writes nothing, and the service's return
+  behind a write replaced by the last), and the pill goes after 1.5 s; a change of the volume or
+  the mute that no key made shows nothing (T3149); with no sound service a key shows nothing and writes nothing, and the service's return
   shows nothing;
 - the brightness keys (T1262), over a stand-in of the power service (com.rougeos.Power) that keeps
   every call: each of the four keys asks for one step of a sixteenth, and the pill says the level
@@ -1145,16 +1145,28 @@ def volume_checks(bar, ours, sound, lights):
           held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 " + figure(7 / 16), "set-volume 29 " + figure(1 / 16)],
           {"end": held, "words_seen_s": seen, "writes": held_writes})
 
-    # From elsewhere: another app sets a quarter; the pill says it, then goes 1.5 s after.
-    gone_before = label_once(bar, "bar-overlay-change", None, 5)
-    told = sound_control(sound, "volume " + figure(0.25))
+    # The pill goes 1.5 s after the last of a key's changes.
+    key(ours, "volumeUp")
+    key(ours, "volumeUp")
+    up = label_once(bar, "bar-overlay-change", "Volume, 19%")
     changed = time.time()
-    elsewhere = label_once(bar, "bar-overlay-change", "Volume, 25%")
     gone = label_once(bar, "bar-overlay-change", None, 5)
     gone_after = round(time.time() - changed, 2)
-    check("menubar.volume-from-elsewhere",
-          gone_before is None and told and elsewhere == "Volume, 25%" and gone is None and 1.4 <= gone_after <= 4,
-          {"before": gone_before, "told": told, "shown": elsewhere, "then": gone, "gone_after_s": gone_after})
+    check("menubar.volume-goes", up == "Volume, 19%" and gone is None and 1.3 <= gone_after <= 4,
+          {"shown": up, "then": gone, "gone_after_s": gone_after})
+
+    # By no key (a slider on screen, another app): the mute on and off, then a quarter. No pill. That
+    # the bar read the quarter is seen by the next key, which steps from it (levels-behind-the-lock).
+    seen = []
+    told = []
+    for line in ("mute 1", "mute 0", "volume " + figure(0.25)):
+        told.append(bool(sound_control(sound, line)))
+        until = time.time() + 1
+        while time.time() < until:
+            seen.append(label(bar, "bar-overlay-change"))
+            time.sleep(0.03)
+    check("menubar.volume-by-no-key-shows-nothing", all(told) and seen != [] and not any(seen),
+          {"told": told, "looks": len(seen), "shown": sorted({s for s in seen if s})})
 
     light_checks(bar, ours, sound, lights)
     locked_checks(bar, ours)

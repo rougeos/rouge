@@ -109,7 +109,7 @@ What we ask of the compositor, through the positioner (xdg-shell's rules):
 
 What we ask of our compositor that it does not do yet: constrain against the usable area (the
 output less the space shell pieces reserve, the menu bar), not the whole output
-(`unconstrain_popup` in `src/state.rs` uses the output's rect). macOS keeps menus off its menu
+(`unconstrain_popup` in `src/menus.rs` uses the output's rect). macOS keeps menus off its menu
 bar (D: `visibleFrame` excludes it), and the renderer clamps its panels to that frame already.
 
 What comes back: the configure's rect, relative to the parent. The side it ended on, a shift and

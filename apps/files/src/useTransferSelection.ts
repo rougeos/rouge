@@ -24,12 +24,13 @@ export interface TransferSelectionController {
   readonly canTransfer: boolean;
   readonly status: Status | undefined;
   readonly start: (operation: "copy" | "move") => Promise<void>;
+  readonly clearProblem: () => void;
 }
 
 // The browser owns only the choice and preparation. Once admitted, the
 // queue supplies progress and keeps the jobs even if this window closes.
 export const useTransferSelection = controller(function useTransferSelection(
-  state: WindowState, snapshot: FolderSnapshot | undefined, listing: ReturnType<typeof folderRows>, requests: Requests,
+  state: WindowState, snapshot: FolderSnapshot | undefined, listing: ReturnType<typeof folderRows>, requests: Requests | undefined,
 ): TransferSelectionController {
   const window = useContext(FilesWindowContext);
   const cache = useContext(FolderCacheContext);
@@ -52,7 +53,8 @@ export const useTransferSelection = controller(function useTransferSelection(
     };
   }, [visit, display, snapshot]);
 
-  const canTransfer = !!window?.isOpen && !!cache && !!snapshot && !snapshot.error && status?.kind !== "choosing"
+  const canTransfer = !!window?.isOpen && !!requests && !!cache && !("volumeOpening" in cache)
+    && !!snapshot && !snapshot.error && status?.kind !== "choosing"
     && selected.length > 0 && selected.length === names.size && selected.every(key => {
       const entry = byName.get(key);
       return entry?.kind === "file" && folderIndex(snapshot).get(key) === entry;
@@ -95,5 +97,12 @@ export const useTransferSelection = controller(function useTransferSelection(
       stop();
     }
   }
-  return { canTransfer, status, start };
+  function clearProblem() {
+    const view = active.current;
+    if (view?.display === display && view.status === status && status?.kind !== "choosing") {
+      view.status = undefined;
+      setLast(undefined);
+    }
+  }
+  return { canTransfer, status, start, clearProblem };
 });

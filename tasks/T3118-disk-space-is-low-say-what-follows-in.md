@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T21:39Z
+updated: 2027-01-01T21:59Z
 parent: T1781
 ---
 
@@ -41,3 +41,8 @@ Kit does the notice, Apps the page (T802 has its design with the owner).
 - 2027-01-01T21:38Z The notification is drawn with the new words, light and dark, and looked at by the coordinator. Apps shows it to the owner with the Storage page, in T802's round
   - The line is exactly 10 GB for the notification and the page, as the owner said and as swap has it. Until now it was 10 GiB, which reads as 10.7 GB
 - 2027-01-01T21:39Z Both designs are with the owner in one round, in T802: the page’s notice, and a picture of Kit’s notification. Both go by the same figure, what the person can still use, under 10,000,000,000 bytes, which is also where swap stops growing.
+- 2027-01-01T21:40Z Pushed to kit/t3118-low-space: line at 10 GB on every disk, the new sentence, a press that opens Storage once Settings has the page, translations (drafts). Node checks 65/0. Hosted run of the part under the compositor is next.
+- 2027-01-01T21:59Z Kit's half is ready to land: kit/t3118-low-space at 8c6a915f06.
+  - Under our compositor on a hosted runner, part notices: 65 PASS, 0 FAIL (gh-53204453389). The notice is no button while Settings has no Storage page.
+  - With 'storage' put in the list of built pages for that one job: 65 PASS, 0 FAIL, and a press on the notice asked Settings for rouge-settings:storage and the notice went (gh-53204471421).
+  - Left: Apps adds 'storage' to BUILT_SETTINGS_PAGES with the page; the sentence about fewer open apps waits for the image with swap files.

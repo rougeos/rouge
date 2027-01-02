@@ -5,7 +5,7 @@ status: in-progress
 owner: t3006-web-cursors
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T20:56Z
+updated: 2027-01-01T22:36Z
 ---
 
 ## Goal
@@ -81,3 +81,4 @@ This applies to our current web view and is a hard requirement for the from-sour
 - 2027-01-01T18:57Z Desktop 93's whole run: the test of a pointer picture's bounds failed on arm64 and on macOS. It multiplies the largest sizes and overflows in its own sum, before it asks the code anything. The code refuses such sizes first, so the product is right. Repaired in the test (db63b2df28); the lines after that place run for the first time now
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
 - 2027-01-01T20:56Z Landed with desktop 93. Open until it has been seen on image 43 on the M1 Air
+- 2027-01-01T22:36Z On main with desktop 93, and image 43 that carries it was released today. Nothing is being worked on here: it waits to be seen once on image 43. The test PC is paused by the owner, so that look is on the M1 Air, once it has that image

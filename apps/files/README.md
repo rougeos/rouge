@@ -56,9 +56,32 @@ Undo selects what it put back and scrolls to the first of them, when
 their folder is still shown and you haven’t selected something else
 since the move. Undo is off while items are still moving.
 
-Browsing Trash and emptying it are still unavailable.
+**Trash** under Locations in the sidebar lists what is there. Select an
+item and click **Put Back**, or choose it from the row's menu. A taken
+name offers to keep both. An item put back this way leaves the window's
+Undo. While Trash is shown, Move to Trash is off and Delete does nothing,
+and nothing is opened, copied or pasted there. Opening `~/trash` from
+elsewhere shows this view.
+
+**Delete Immediately** (the row's menu, or Option-Command-Delete) removes
+one item for good, and **Empty Trash** removes all of Trash, also what a
+search leaves out of the list. Both ask first, and neither can be undone.
+
+- Only what the question was about is removed. What arrives in Trash while
+  it is open stays, and so does an item that was replaced under the same
+  name.
+- What could not be removed is said afterwards, with whether part of it is
+  gone. Nothing is tried again by itself.
+- Move to Trash, Undo and Put Back are off in every window until the
+  removal ends.
+- Closing the window stops before the next file. What is left stays in
+  Trash, and a folder that was half removed is marked as one that may be
+  incomplete.
+
 An account without a private Trash gets an explanation. Files never
-deletes an item in place as a fallback.
+deletes an item in place as a fallback. The removal itself, and what it
+cannot promise, is described in
+[the proposal](../../kit/docs/proposals/trash-removal.md).
 
 ## Offline build
 
@@ -282,13 +305,40 @@ A match clears the filter and reveals the selected row. Files answers
 confirms the same visit and listing. Back returns to the previous
 search. The installed Settings action needs its own check (T802).
 
+## Copy and Paste
+
+Copy puts the selected files and folders on the system's clipboard, with their names as the text
+(T3072). Files keeps no memory of its own: Paste takes what the clipboard holds at that press, from
+any window or program, and copies what is at those paths then. Only items inside the Files folder
+can be pasted; if one of them cannot be, none is. Paste is offered when the clipboard has files and
+the open folder can be written to. There is no Cut.
+
+The clipboard belongs to the app that copied: after Files has quit, there is nothing to paste. A
+name that is not valid text cannot go on the clipboard, so such an item, and what is inside such a
+folder, has no Copy.
+
 ## Transfer status
 
 The transfer queue shares the window database. A reader sees progress
 and results only after the write commits. A request left by another
 session can still be in progress. Files retains both locations but
 does not start the work again, report a live speed or offer controls
-for that request. The transfer window design is separate (T797).
+for that request. Files shows
+one transfer window for all of them, or its summary at the foot of the sidebar (D550, T797).
+A folder copy that an earlier run was cut off in the middle of (a crash, a sign-out) has its real
+name and is not whole: Files says so at the next start, as a stopped folder with the count last
+saved, until it is dismissed (T3072). Nothing is replayed. Not done yet: the rest of what an earlier
+run left unfinished stays recorded here and is not shown, until its notice is approved (T1689).
+Copies keep permissions, attributes and access lists (T3079). Where the destination cannot hold
+some, one row says so for the whole paste. A folder whose owner may not do everything in it, a
+read-only one above all, is made so only once the whole copy is there, so that what a stop or a crash
+leaves can be opened and deleted. Where such a folder cannot be given its permissions (it lacks
+something, its original has since been moved, or Stop came first), it stays the owner's alone and the
+row says so.
+A folder that stopped or is incomplete has Show in Files on its row (D549). The record holds the
+made folder's identity from the moment it exists, and only that folder is shown: where it is gone,
+another has its name or the record has no identity, the row says it couldn't be located. A copy
+cut off before its folder was made has no button.
 
 ## Session activation
 
