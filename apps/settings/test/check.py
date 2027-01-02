@@ -18,7 +18,7 @@ from checks import check, failures
 from driving import click, key, typed, wait_for
 from kitapp import App, CLI, NODE, find, run_folder, window_rect
 from password import PLAIN, scan
-from reading import node
+from reading import node, bounds
 
 FIELDS = {"current": "Current Password", "new": "New Password", "repeat": "Repeat New Password"}
 PREFIX = "settings-password-"
@@ -189,7 +189,10 @@ def appearance(home):
               app.inspect.call("layout")["window"])
         capture(app, "appearance-wallpaper-small")
         click(app, "settings-tabs-theme")
-        chosen("appearance.theme-small", mode + "light")
+        # Not which one is chosen: the stand-in forgets what was written once no page watches it.
+        check("settings.appearance.theme-small", wait_for(lambda: all(
+            (box := bounds(app, mode + one)) and box[0] + box[2] <= 720 for one in ("auto", "light", "dark")), tries=40),
+              [bounds(app, mode + one) for one in ("auto", "light", "dark")])
         capture(app, "appearance-theme-small")
     finally:
         app.stop()
