@@ -143,6 +143,9 @@ class Seat:
         return False
 
     def end(self):
+        # A moment first, as a person takes: the compositor closes its devices after it is told it
+        # lost the session, and is to have finished before it is given back.
+        time.sleep(2)
         self.p.kill()
         self.p.wait()
 
