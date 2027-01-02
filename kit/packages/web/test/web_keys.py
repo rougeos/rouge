@@ -330,7 +330,8 @@ def browser(shortcut, kind):
                 check(f"{name}.typed", values == ["j"], values)
                 # Taken back, so that the field has nothing to undo: the chord is still the field's.
                 run.does(Z, [], 1)
-            expect("undo-is-the-fields", Z, [], "KeyZ", True)
+            # (With the command key at the logo key the app does the field's Undo itself, and the page hears no press.)
+            expect("undo-is-the-fields", Z, [], "KeyZ", True if shortcut == "control" else None)
             expect("find-comes-back-once", F, ["edit.find"], "KeyF", True)
             expect("back-comes-back-once", BRACKET, ["go.back"], "BracketLeft", True)
         else:
