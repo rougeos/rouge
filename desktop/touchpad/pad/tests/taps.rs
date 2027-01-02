@@ -54,11 +54,26 @@ fn a_long_touch_and_a_setting_off_are_no_tap() {
 }
 
 #[test]
-fn a_tap_wobbles_without_moving_the_pointer_and_a_stroke_is_no_tap() {
+fn one_fresh_finger_does_not_wait_for_a_tap() {
+    // A millimeter, slowly: the pointer goes from its own 0.3 mm on, as with
+    // no tap to wait for.
+    let nudge = [Step::Stroke { fingers: 1, at: MID, by: (1.0, 0.0), ms: 400 }];
+    let events = play(&invented(&nudge));
+    assert_eq!(events, with(&nudge, Settings { tap_to_click: false, ..Settings::default() }));
+    assert_eq!(story(&events), ["touched", "motion"]);
+    assert!(events[1].t <= 1_160_000, "{}", events[1].t);
+}
+
+#[test]
+fn a_tap_that_wobbles_still_clicks_and_a_stroke_is_no_tap() {
+    let wobble = |x: f64| Finger { through: vec![(0, (x, 30.0)), (40, (x + 0.8, 30.6)), (90, (x + 0.8, 30.6))] };
+    // One finger: the pointer goes no farther than the finger wobbled.
+    let events = hand(vec![wobble(40.0)]);
+    assert_eq!(story(&events), ["touched", "motion", "down", "up"]);
+    assert!(length(sum(motions(&events).into_iter().map(|m| m.1))) <= 1.0);
+    // Two: nothing scrolls before the click.
+    assert_eq!(story(&hand(vec![wobble(40.0), wobble(58.0)])), ["touched", "down", "up"]);
     for fingers in [1, 2] {
-        let wobble = |x: f64| Finger { through: vec![(0, (x, 30.0)), (40, (x + 0.7, 30.6)), (90, (x + 0.7, 30.6))] };
-        let events = hand((0..fingers).map(|i| wobble(40.0 + 18.0 * f64::from(i))).collect());
-        assert_eq!(story(&events), ["touched", "down", "up"], "{fingers}");
         let events = play(&invented(&[Step::Stroke { fingers, at: MID, by: (6.0, 0.0), ms: 100 }]));
         assert!(buttons(&events).is_empty(), "{fingers} {:?}", story(&events));
         assert_eq!(story(&events)[1], ["motion", "scroll"][fingers as usize - 1]);
