@@ -91,7 +91,8 @@ if (location.pathname == "/field") {
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = HTML if self.path in ("/", "/uses") else LEAVES
-        self.server.loads.append(self.path)
+        if self.path != "/favicon.ico":
+            self.server.loads.append(self.path)
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
