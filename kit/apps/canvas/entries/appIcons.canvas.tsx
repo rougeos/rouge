@@ -2,7 +2,8 @@
 // dock, the row of apps, the banners, the question at a first start, a table's rows and Software. Each is the
 // place's own component over a fake of what it reads; nothing here draws an icon. The canvas shows the
 // entries in light and in dark. The question has an entry of its own: with its six cards in the same one,
-// the first visit took longer than the canvas's limit for a switch (T2462).
+// the first visit took longer than the canvas's limit for a switch (T2462). An app with no icon among them has
+// an entry with the app's page in Software (T3124).
 import type { FC } from "react";
 import { AppTile } from "../../../../apps/app-store/src/appTile.tsx";
 import { entry } from "@rouge-kit/canvas";
@@ -24,6 +25,9 @@ import { noticeView } from "../../../../desktop/apps/shell-notices/src/noticeVie
 import { QuestionCard } from "../../../../desktop/apps/shell-questions/src/questionCard.tsx";
 import { useQuestionIcon } from "../../../../desktop/apps/shell-questions/src/useQuestionIcon.ts";
 import { SwitcherRow } from "../../../../desktop/apps/shell-switcher/src/switcherRow.tsx";
+import type { SwitchItem } from "../../../../desktop/apps/shell-switcher/src/switchItems.ts";
+import { WallpaperField } from "../../prototypes/materials/wallpaperField.tsx";
+import { WALLPAPERS } from "../../prototypes/materials/wallpaper-tint.ts";
 
 //
 // Types.
@@ -45,9 +49,14 @@ const NAMES: ReadonlyMap<string, string> = new Map(APPS.map(name => [idOf(name),
 const ICONS = new Map(APPS.map(name => [idOf(name), approvedIconFile(name)]));
 const NOW = new Date(2026, 0, 15, 12, 0).getTime();
 
-const DOCK_APPS: readonly DockApp[] = APPS.map(name => ({
-  id: idOf(name), name, icon: approvedIconFile(name), condition: "running", isKept: true, isSystem: true, isInFront: false, state: undefined, windows: [],
-}));
+/** The sample app of Software's that has no icon, among the six. */
+const WITH_NO_ICON: readonly string[] = [...APPS.slice(0, 3), "Spanner", ...APPS.slice(3)];
+const DESK = { w: 1344, h: 784 };
+
+const dockApp = (name: string): DockApp => ({
+  id: idOf(name), name, icon: ICONS.get(idOf(name)), condition: "running", isKept: true, isSystem: true, isInFront: false, state: undefined, windows: [],
+});
+const switchItem = (name: string): SwitchItem => ({ key: name, name, icon: ICONS.get(idOf(name)), isStuck: false, isAsking: false });
 const BANNERS = APPS.map((name, i) => noticeView({
   id: i + 1, kind: null, app: idOf(name), appKey: "", title: name, body: "A notice of this app.", data: "{}",
   posted: new Date(2026, 0, 15, 9, 30).getTime(), isSeen: 0,
@@ -60,15 +69,17 @@ const COLUMNS: TableColumn<AppRow>[] = [
 
 const nothing = () => {};
 
-const FAKES = [
+const fakesOf = (names: readonly string[]) => [
   ...approvedIconFakes(),
-  fake(useLauncherApps, () => ({ apps: APPS.map(name => ({ id: idOf(name), name, icon: approvedIconFile(name) })), failed: undefined, start: nothing })),
+  fake(useLauncherApps, () => ({ apps: names.map(name => ({ id: idOf(name), name, icon: ICONS.get(idOf(name)) })), failed: undefined, start: nothing })),
   fake(useAppCommands, () => ({ front: undefined, desktopCommands: [], run: nothing })),
   fake(useIconsAhead, nothing),
-  fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
+  fake(useDockApps, () => ({ apps: names.map(dockApp), minimized: [], movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
   fake(useDockFolders, () => ({ folders: [], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
   fake(useQuestionIcon, id => ({ icon: ICONS.get(id) })),
 ];
+const FAKES = fakesOf(APPS);
+const NO_ICON_FAKES = fakesOf(WITH_NO_ICON);
 
 //
 // Style.
@@ -95,6 +106,18 @@ const Name = tiwi.text`
 const Dock = tiwi.view`
   relative
   overflow-hidden
+`;
+
+const Panels = tiwi(Row)`
+  absolute
+  inset-0
+  items-center
+`;
+
+const Foot = tiwi.view`
+  absolute
+  inset-x-0
+  bottom-0
 `;
 
 const Grid = tiwi(Row)`
@@ -139,7 +162,7 @@ const Places: FC = () => (
       <Column className="gap-6">
         <Place>
           <Name>Row of apps</Name>
-          <SwitcherRow items={APPS.map(name => ({ key: name, name, icon: approvedIconFile(name), isStuck: false, isAsking: false }))} selected={1} width={784} testID="switcher" onPick={nothing} />
+          <SwitcherRow items={APPS.map(switchItem)} selected={1} width={784} testID="switcher" onPick={nothing} />
         </Place>
         <Place>
           <Name>Dock</Name>
@@ -163,6 +186,21 @@ const Places: FC = () => (
         </Place>
       </Column>
     </Sheet>
+  </Fakes>
+);
+
+const Elsewhere: FC = () => (
+  <Fakes fakes={NO_ICON_FAKES}>
+    <Dock role="none" style={DESK}>
+      <WallpaperField wallpaper={WALLPAPERS.warm} w={DESK.w} h={DESK.h} />
+      <Panels role="none">
+        <LauncherPanel testID="elsewhere-launcher" onClose={nothing} />
+        <SwitcherRow items={WITH_NO_ICON.map(switchItem)} selected={3} width={640} testID="elsewhere-switcher" onPick={nothing} />
+      </Panels>
+      <Foot role="none" style={{ h: surfaceHeight("regular") }}>
+        <DockBar size="regular" isHiding={false} testID="elsewhere-dock" onHide={nothing} />
+      </Foot>
+    </Dock>
   </Fakes>
 );
 
@@ -208,3 +246,6 @@ export const NoIcon = entry("Software: an app with no icon", () => (
     </Sheet>
   </Fakes>
 ), { group: "Desktop/App icons", size: "content" });
+
+/** What the plain tile of an app with no icon changes outside Software: the launcher, the row of apps and the dock. */
+export const NoIconElsewhere = entry("App page: an app without an icon, elsewhere", () => <Elsewhere />, { group: "Apps/Software", size: "content" });
