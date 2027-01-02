@@ -477,7 +477,7 @@ def as_it_ships():
         # While the window is on its way and far, the dock draws no icon for it (T1941): none of the gray of
         # the tile of an app with no icon, read from what draws it, at the place's corner. It is there once the
         # window has arrived.
-        with open(os.path.join(KIT, "packages/components/src/appIconStandIn.tsx")) as f:
+        with open(os.path.join(KIT, "packages/components/src/appIconPlainTile.tsx")) as f:
             gray = bytes.fromhex(re.search(r"^  bg-\[#(\w{6})\]$", f.read(), re.M)[1])
         d.over(x, 200)
         tile = lambda: sum(near(pixel(rows, x + dx, y + dy), gray, 3) for rows in [d.picture()] for dx in range(8, 25) for dy in range(4, 23))  # noqa: E731

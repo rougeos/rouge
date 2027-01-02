@@ -6,6 +6,7 @@ import type { Text } from "@rouge-kit/intl";
 import { Image, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { IconShape } from "./app-icons.ts";
+import { AppIconPlainTile } from "./appIconPlainTile.tsx";
 import { AppIconStandIn } from "./appIconStandIn.tsx";
 
 //
@@ -44,22 +45,11 @@ const Picture = tiwi(Image)`
   absolute
 `;
 
-// The tile under a picture that is not all of it: the shadow of one cut to it, and the ground of one
-// shown whole on it.
-const Back = tiwi.view`
+// Under a picture that is cut to our tile: the tile's shadow.
+const Shadow = tiwi.view`
   absolute
   corner-continuous
   shadow-[0_1px_2px_rgb(0_0_0/0.3)]
-
-  ${{
-    ground: {
-      none: "",
-      plain: `
-        bg-[#ebecef]
-        dark:bg-[#3a3b40]
-      `,
-    },
-  }}
 `;
 
 const Tile = tiwi(Image)`
@@ -80,14 +70,15 @@ export const AppIconPicture: FC<AppIconPictureProps> = props => {
   const atTile = { abs: [margin, margin], w: tile, h: tile, radius: tile / 4 } as const;
   // A picture on the plain tile, whole.
   const whole = tile * 0.8;
-  const isOnBack = picture !== undefined && picture.shape !== "square";
 
   return (
     <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} className={className} testID={testID} $dimmed={isDimmed}>
       {picture === undefined ? <AppIconStandIn size={size} /> : undefined}
       {picture?.shape === "square" ? <Tile source={{ pixels: picture.image }} isDecorative style={atTile} /> : undefined}
-      {isOnBack ? <Back role="none" $ground={picture.shape === "tile" ? "none" : "plain"} style={atTile} /> : undefined}
-      {isOnBack ? <Picture source={{ pixels: picture.image }} isDecorative style={picture.shape === "tile" ? { abs: [0, 0], w: size, h: size } : { abs: [(size - whole) / 2, (size - whole) / 2], w: whole, h: whole }} /> : undefined}
+      {picture?.shape === "tile" ? <Shadow role="none" style={atTile} /> : undefined}
+      {picture?.shape === "tile" ? <Picture source={{ pixels: picture.image }} isDecorative style={{ abs: [0, 0], w: size, h: size }} /> : undefined}
+      {picture?.shape === "other" ? <AppIconPlainTile size={size} /> : undefined}
+      {picture?.shape === "other" ? <Picture source={{ pixels: picture.image }} isDecorative style={{ abs: [(size - whole) / 2, (size - whole) / 2], w: whole, h: whole }} /> : undefined}
       {children}
     </Place>
   );
