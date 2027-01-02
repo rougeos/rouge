@@ -26,7 +26,7 @@ import base64, json, os, signal, subprocess, sys, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from folders import COMPOSITOR, FILES, FOLDER, KEPT, KIT, RIGHT, Folders, check, copy_of, failures, wait_for, within, write  # noqa: E402
-from launcher import NODE  # noqa: E402
+from kitapp import NODE  # noqa: E402
 
 ASK = os.path.join(KIT, "..", "desktop", "apps", "shell-dock", "test", "askDock.mjs")
 # No log may have them.

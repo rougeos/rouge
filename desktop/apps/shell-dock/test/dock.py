@@ -50,7 +50,7 @@ Which app a window is of is said to the compositor by the check (`test_units`), 
 manager here; for Force Quit a stand-in for one is on a bus of its own (desktop/system/fake-units). An app may
 take 1.2 s to open before it takes long, and has 500 ms to answer.
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), so the compositor's binary as
+The desktop is the one of kit/tests/lib/desktop.py, so the compositor's binary as
 there: without one all of it is UNJUDGED, except where the workflow requires one. Linux:
 
     python3 ../desktop/apps/shell-dock/test/dock.py
@@ -66,10 +66,10 @@ from kitapp import App, find  # noqa: E402
 from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, wait_for  # noqa: E402
-from launcher import BUNDLE, SCREEN, Desktop  # noqa: E402
-from shell import BUNDLE as WINDOW  # noqa: E402
-from switcher import Window  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel  # noqa: E402
+from desktop import BUNDLE, SCREEN, Desktop, Window  # noqa: E402
+from sway import BUNDLE as WINDOW  # noqa: E402
 
 FILES, MAIL, NOTES, SETTINGS = (f"com.rougeos.{name}" for name in ("Files", "Mail", "Notes", "Settings"))
 OTHER = "org.example.Settings"
