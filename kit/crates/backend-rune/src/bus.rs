@@ -1654,12 +1654,12 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
     Ok(owner)
 }
 
-/// The error's name, as [`launch::after_call`] reads it: None when no answer came in time.
 /// A line in the log. (An app whose error output is closed goes on.)
 fn say_not_opened(why: &str) {
     let _ = writeln!(std::io::stderr(), "kit: Settings was not opened: {}", launch::printable(why));
 }
 
+/// The error's name, as [`launch::after_call`] reads it: None when no answer came in time.
 fn call_error(e: &rune_dbus::Error) -> Option<String> {
     match e {
         rune_dbus::Error::TimedOut => None,
