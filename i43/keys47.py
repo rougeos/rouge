@@ -97,6 +97,10 @@ def preview():
     menus("preview")
     seq(PREVIEW, "preview", (("zoom-in", "meta_l+equal"), ("zoom-in-again", "meta_l+equal"), ("zoom-out", "meta_l+minus"),
                              ("actual", "meta_l+0"), ("fit", "meta_l+9")))
+    keys_mode(p, "control")
+    menus("preview-control")
+    seq(PREVIEW, "preview-control", (("zoom-in", "ctrl+equal"), ("fit", "ctrl+9")))
+    keys_mode(p, "command")
     d.key("meta_l+q")
     time.sleep(3)
     verdict("T3165 preview Command-Q quits", not wins(p, PREVIEW), windows=brief(p))
