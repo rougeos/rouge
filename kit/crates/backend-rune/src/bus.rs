@@ -3332,7 +3332,7 @@ mod tests {
         let (here, _there) = std::os::unix::net::UnixStream::pair().unwrap();
         let read = super::peer_of(std::os::fd::AsFd::as_fd(&here), super::own_uid(), &Default::default());
         let own = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|text| kit_core::launch::cgroup_of(&text));
-        assert_eq!(read.caller().map(|caller| (caller.uid, Some(caller.cgroup.clone()))), Some((super::own_uid(), own)));
+        assert_eq!(read.0.caller().map(|caller| (caller.uid, Some(caller.cgroup.clone()))), Some((super::own_uid(), own)));
         // This process is no app's unit, and a file is no socket.
         assert!(!super::is_socket_peer(std::os::fd::AsFd::as_fd(&here), Some("com.rougeos.Files")));
         let file = std::fs::File::open("/proc/self/cgroup").unwrap();
