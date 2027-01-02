@@ -157,7 +157,7 @@ const SampleDock: FC<SampleDockProps> = props => {
   return (
     <Below role="none">
       {isHiding ? <Caption testID="sample-hidden">Hidden until the pointer is at the screen’s edge</Caption> : (
-        <Bar role="none" testID="sample-dock" style={{ w: widthOf(apps, size), h: size + 2 * gap, gap, radius }}>
+        <Bar role="img" aria-label="Sample Dock" testID="sample-dock" style={{ w: widthOf(apps, size), h: size + 2 * gap, gap, radius }}>
           {apps.map((app, i) => (
             <Tile key={i} role="none" style={{ w: size, h: size }}>
               <Picture role="none" style={{ abs: [margin, margin], w: side, h: side }}><AppIcon icon={approvedIconFile(app)} size={side} /></Picture>

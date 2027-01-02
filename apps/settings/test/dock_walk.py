@@ -32,12 +32,15 @@ def box(id):
     n = node(id)
     return n["bounds"] if n else None
 def shown():
-    dock, track, knob = box("sample-dock"), box(S), box(KNOB)
+    dock, knob = box("sample-dock"), box(KNOB)
+    # The slider says its value itself; the node is printed once, below.
     size = None
-    if track and knob:
-        size = round(32 + 40 * (knob[0] - track[0]) / (track[2] - knob[2]))
+    if knob:
+        value = node(KNOB).get("value")
+        size = value.get("now", value.get("v")) if isinstance(value, dict) else value
+        size = size if size is None else round(float(size))
     return {"size": size, "dock": dock and [round(dock[2]), round(dock[3])], "line": node("settings-dock-note") is not None,
-            "hidden": node("sample-hidden") is not None, "sliderY": track and round(track[1]),
+            "hidden": node("sample-hidden") is not None, "sliderY": knob and round(knob[1]),
             "windowWidth": box("settings") and round(box("settings")[2])}
 def step(name, good):
     global count
@@ -55,9 +58,9 @@ def press(id):
 def drag(to):
     """Takes the knob and carries it to `to`, a share of the slider's width (past an end too)."""
     x, y = centre(app, KNOB)
-    track = box(S)
-    left = centre(app, S)[0] - track[2] / 2
-    end = left + track[2] * to
+    # The slider is 240 points wide and its knob 18: where its start is, from the value it says.
+    start = x - 222 * (shown()["size"] - 32) / 40 - 9
+    end = start + 240 * to
     pointer("move", int(x), int(y))
     pointer("down")
     for i in range(1, 13):
@@ -76,6 +79,7 @@ try:
     print("NOTE sample ids", [i for i in ids() if i.startswith("sample")], flush=True)
     step("start-on-general", lambda s: s["size"] is None and s["dock"] == bar(48, 10))
     press("settings-area-dock")
+    print("NOTE knob", node(KNOB), flush=True)
     step("dock-pressed-in-sidebar", lambda s: s["size"] == 48 and not s["line"])
     rest = shown()["sliderY"]
     drag(-0.3)
