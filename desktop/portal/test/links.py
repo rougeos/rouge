@@ -564,6 +564,21 @@ def own(desk):
     for what, more in (("a mail link", dict(scheme="mailto")), ("a file's address", dict(scheme="file")), ("a kind in capitals", dict(scheme="Example"))):
         answer = link(**more)
         check(f"{what}: canceled, and neither the compositor nor rouge-apps is asked", answer == canceled and not desk.compositor.asked and not service.asked, (answer, desk.compositor.asked))
+    # A link of Settings' from a sandbox, the browser's too (D578): a public page goes on as any app's
+    # own link; an app's own settings do not, however written, and nobody is asked.
+    service.says["rouge-settings"] = links_answer("rouge-settings")
+    def settings(uri):
+        quiet()
+        desk.compositor.asked.clear()
+        service.asked.clear()
+        desk.press(BROWSER)
+        return desk.choose(**{**arguments(scheme="rouge-settings"), "link": uri})
+    for what, uri in (("an app's settings", f"rouge-settings:apps?app={TALK}"), ("the same in capitals", f"ROUGE-SETTINGS:apps?app={TALK}"),
+                      ("the page written otherwise", f"rouge-settings:%61pps?app={TALK}"), ("a page that Settings does not have", "rouge-settings:accounts")):
+        answer = settings(uri)
+        check(f"a link to {what}: canceled, and neither the compositor nor rouge-apps is asked", answer == canceled and not desk.compositor.asked and not service.asked, (answer, desk.compositor.asked, service.asked))
+    answer = settings("rouge-settings:sound")
+    check("a link to a public page of Settings goes on as before", desk.compositor.asked == [BROWSER] and service.asked == ["rouge-settings"], (answer, desk.compositor.asked, service.asked))
     # No answer from rouge-apps.
     del service.says["example"]
     quiet()

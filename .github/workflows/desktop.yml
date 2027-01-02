@@ -674,6 +674,70 @@ jobs:
         retention-days: 14
         if-no-files-found: ignore
 
+  # An app's call for its own page of Settings (D578), on both processors: who asks is read from what
+  # Flatpak and the service manager do, so the callers are real ones. About 3 min, most of it the build.
+  app-settings:
+    name: app settings (${{ matrix.arch }})
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.portal == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: x86_64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop/portal
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install a bus, Flatpak, GLib's tools, a sandbox and the portal's front end
+      run: |
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
+        sudo apt-get install -y -q --no-install-recommends dbus-daemon dbus-user-session python3-gi gir1.2-glib-2.0 libglib2.0-bin flatpak xdg-dbus-proxy bubblewrap xdg-desktop-portal meson ninja-build libexpat1-dev pkg-config
+        dpkg-query -W flatpak xdg-dbus-proxy
+    - name: Install the toolchain (rust-toolchain.toml)
+      run: |
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup show active-toolchain || rustup toolchain install
+    - name: Build, and the tests of who asks
+      run: |
+        cargo build --locked --profile checked
+        cargo test --locked --profile checked --bin rouge-portal -- app_settings
+    # Links to Settings from a sandbox are among its steps.
+    - name: The check of the opening of links, with a stand-in for the compositor
+      run: |
+        sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+        mkdir -p ../../build
+        python3 -I test/links.py --program target/checked/rouge-portal --only own 2>&1 | tee ../../build/app-settings-links.log
+        exit "${PIPESTATUS[0]}"
+    # The bus of the image's kind shows the process behind a connection; the runner's does not (T3005).
+    - name: The check of an app's call, from real Flatpak sandboxes and real units
+      run: |
+        sudo loginctl enable-linger "$USER"
+        export XDG_RUNTIME_DIR="/run/user/$(id -u)" FLATPAK_USER_DIR="$RUNNER_TEMP/flatpak"
+        flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+        flatpak --user install --noninteractive flathub "org.freedesktop.Platform/$(uname -m)/24.08" > /dev/null
+        PATH=$(sh test/newer-bus.sh ../../build/newer-bus)/bin:$PATH
+        python3 -I test/app_settings.py --program target/checked/rouge-portal 2>&1 | tee ../../build/app-settings.log
+        exit "${PIPESTATUS[0]}"
+    - name: Keep the checks' logs
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: desktop-app-settings-${{ matrix.arch }}
+        path: build/app-settings*.log
+        retention-days: 14
+        if-no-files-found: ignore
+
   # The touchpad library's workspace and its replay into the compositor (T478; desktop/touchpad/
   # README.md). Beside the parts, not in them.
   touchpad-arm64:

@@ -5,7 +5,7 @@ import { command, input } from "../src/command.ts";
 import { defineShortcuts } from "../src/shortcuts.ts";
 import { CommandRegistry } from "../src/registry.ts";
 import { item, role, separator, submenu } from "../src/menu.ts";
-import { Back, CloseWindow, Copy, Forward, Hide, Minimize, Quit, SelectAll, Zoom, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
+import { Back, CloseWindow, Copy, Forward, Hide, Minimize, Quit, SelectAll, Settings, Zoom, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
 
 const NewFile = command("file.new", { title: "New" });
 const OpenTab = command("view.openTab", { title: "Open Tab", input: input() });
@@ -833,4 +833,78 @@ test("a handler names its command and leaves its rows out of menus, keys and num
   r.updateScope(r.createScope(r.root, "dialog"), { isDisabled: false, isModal: true });
   assert.deepEqual(rows(), [[second[0], "Close Window", false]]);
   assert.deepEqual(errors, []);
+});
+
+test("an app that has settings: its Settings command and Command-comma open them where it handles neither (D578)", () => {
+  const comma = cmd(",");
+  const actions = (opened) => ({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  const NONE = defineShortcuts([NewFile], { "file.new": "Mod+N" });
+  for (const [keymap, menus] of [[NAMED, [{ title: "App", items: [role("settings")] }]], [NAMED, []], [NONE, []]]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, menus, platform: "mac" });
+    assert.equal(r.key(comma), false, "nothing without settings");
+    r.setWindowActions(actions(opened));
+    assert.equal(r.key(comma), true);
+    assert.equal(r.key({ ...comma, repeat: true }), true, "a key held down is taken too");
+    assert.deepEqual(opened, ["desktop"]);
+    if (menus.length) {
+      assert.equal(r.stateOf(Settings, undefined, true).isEnabled, true);
+      r.invoke(Settings);
+      assert.deepEqual(opened, ["desktop", "desktop"]);
+    }
+  }
+  // The app's own handler goes first, a disabled one included.
+  const opened = [];
+  const r = new CommandRegistry({ keymap: NAMED, platform: "mac" });
+  r.setWindowActions(actions(opened));
+  const own = r.register(r.root, Settings, () => opened.push("own"), on);
+  assert.equal(r.key(comma), true);
+  own.update(() => {}, off);
+  assert.equal(r.key(comma), false);
+  assert.deepEqual(opened, ["own"]);
+});
+
+test("a table that gives Command-comma to another command, or Settings another key, keeps it", () => {
+  for (const keymap of [
+    defineShortcuts([NewFile], { "file.new": "Mod+," }),
+    defineShortcuts([Settings], { "app.settings": "none" }),
+    defineShortcuts([Settings], { "app.settings": "Mod+." }),
+  ]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, platform: "mac" });
+    r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+    assert.equal(r.key(cmd(",")), false);
+    assert.deepEqual(opened, []);
+  }
+});
+
+test("where Control is the shortcut key, no key opens an app's settings, and the menu's command does", () => {
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  const opened = [];
+  const r = new CommandRegistry({ keymap: NAMED, menus: [{ title: "App", items: [role("settings")] }], platform: "other" });
+  r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+  assert.equal(r.shortcutOf(Settings), undefined);
+  assert.equal(r.key({ ...cmd(","), ctrl: true }), false);
+  assert.deepEqual(opened, []);
+  assert.equal(r.invoke(Settings, undefined, undefined, true), true);
+  assert.deepEqual(opened, ["desktop"]);
+});
+
+test("with a modal scope open, the desktop's Settings waits as an app's own would", () => {
+  const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
+  for (const [keymap, menus] of [[NAMED, [{ title: "App", items: [role("settings")] }]], [defineShortcuts([NewFile], { "file.new": "Mod+N" }), []]]) {
+    const opened = [];
+    const r = new CommandRegistry({ keymap, menus, platform: "mac" });
+    r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+    const dialog = r.createScope(r.root, "dialog");
+    dialog.attach?.();
+    r.updateScope(dialog, { isDisabled: false, isModal: true });
+    assert.equal(r.key(cmd(",")), false);
+    assert.equal(r.invoke(Settings, undefined, undefined, true), false);
+    assert.deepEqual(opened, []);
+    r.updateScope(dialog, { isDisabled: false, isModal: false });
+    assert.equal(r.key(cmd(",")), true);
+    assert.deepEqual(opened, ["desktop"]);
+  }
 });

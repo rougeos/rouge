@@ -517,7 +517,11 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   key, the macOS entries apply, and Control is a key of its own, as on a Mac. A text field takes the
   Mac's set of keys. An app learns that it is on our desktop from `XDG_CURRENT_DESKTOP` (the value
   `Rouge`), read once by the native module, which tells the renderer and JavaScript
-  (`isCommandLogo`), and which is there before an app's modules load. An app written in Rust sets `WindowSpec::is_command_logo` from
+  (`isCommandLogo`), and which is there before an app's modules load.
+  An app that declares `kit.hasSettings` has its Settings command and Command-comma open its page in
+  the system's Settings where it handles neither and none of its modal scopes is open; the key is
+  there only where Command is the shortcut key (D578; `packages/apps/README.md`).
+  An app written in Rust sets `WindowSpec::is_command_logo` from
   `is_command_logo`; there is none yet. Option (Alt) with a letter types nothing, as there are no
   characters of Option's own here, and AltGr types as before. Elsewhere on Linux nothing changes. On every platform a letter pressed with the
   logo key types nothing. The shell's global menu bar (D80) draws the key window's menus. The desktop
