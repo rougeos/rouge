@@ -508,6 +508,20 @@ test("kit.usesEnvironmentSessions asks Terminal's one socket, to read, and for n
   assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.usesEnvironmentSessions, undefined);
 });
 
+test("kit.hasSettings lets the sandbox call for the app's own page of Settings, and only then (D578)", async () => {
+  const policy = (out) => /\[Session Bus Policy\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
+  const dir = app((pkg) => { pkg.kit.hasSettings = true; });
+  const out = await packaged(dir);
+  assert.equal(policy(out), "com.rougeos.Menus=see\ncom.rougeos.AppSettings=talk");
+  assert.equal(policy(PACKAGE), "com.rougeos.Menus=see");
+  checkPackage({ dir, out, framework: SAID, arch: "x86_64" });
+
+  const trial = fresh("out");
+  await packageApp({ dir, out: trial, framework: FRAMEWORK, arch: "x86_64", id: "org.example.SampleTrial" });
+  assert.equal(policy(trial), "com.rougeos.Menus=see");
+  assert.equal(JSON.parse(read(trial, "files/lib/app/package.json")).kit.hasSettings, undefined);
+});
+
 test("kit.playsSound asks for the sound server's socket, and only then", async () => {
   const context = (out) => /\[Context\]\n([^[]*)\n\n/.exec(read(out, "metadata"))[1];
   const dir = app((pkg) => { pkg.kit.playsSound = true; });

@@ -370,6 +370,62 @@ def older(desk, source):
     check("drag-out.older.scroll", bool(wait_for(moved, 5)) and "start_drag(" not in said(app, mark), {"before": before})
 
 
+def too_many(desk):
+    """More file addresses than a window reads from a drag (1 MiB): no window lights up for it and
+    nothing is dropped, the text offered beside the files included (T3172). And a drag of one file
+    with its path as text beside it, which is as it was."""
+    target, taking = desk.app("dropTarget", "900x600")
+    source = desk.app("dragMany", "360x640")
+    files, text, window = [(taking["x"] + 60, taking["y"] + taking["height"] * n // 6) for n in (1, 3, 5)]
+
+    def now():
+        return said_after(target, "over", "over"), said_after(target, "got", "got")
+
+    for name, end in (("text-zone", text), ("window", window)):
+        _, began = desk.begin(source, "many-many")
+        for point in (files, text, window, end):
+            desk.move((point[0] - 1, point[1]))
+            desk.move(point)
+            time.sleep(0.6)
+        desk.button(end, "release")
+        time.sleep(1)
+        over, got = now()
+        check(f"drag-out.too-many.{name}", began and over == [] and got == [],
+              {"began": began, "over": over, "got": [str(d)[:80] for d in got]})
+    began = desk.drag(source, "many-both", text)
+    wait_for(lambda: now()[1], 5)
+    got = now()[1]
+    check("drag-out.too-many.one-file-after", began and [(len(d.get("files", [])), d.get("text")) for d in got] == [(1, None)],
+          {"began": began, "got": [str(d)[:80] for d in got]})
+    desk.close()
+
+    target, taking = desk.app("dropField", "900x600")
+    source = desk.app("dragMany", "360x640")
+
+    def centre(id):
+        x, y, wide, high = find(target.tree(), id)["bounds"]
+        return aim(taking, source[1])[0], int(taking["y"] + y + high / 2)
+
+    def carried(row, to):
+        began = desk.drag(source, row, centre(to))
+        target.inspect.idle(5)
+        now = said_after(target, "said", "said")
+        return began, {k: v[:80] if isinstance(v, str) else v for k, v in now.items()}
+
+    nothing = {"alone": "", "held": "", "got": []}
+    for field in ("alone", "held"):
+        began, said_now = carried("many-many", field)
+        check(f"drag-out.too-many.field-{field}", began and said_now == nothing, {"began": began, "said": said_now})
+    began, said_now = carried("many-both", "alone")
+    check("drag-out.field.file", began and said_now == nothing, {"began": began, "said": said_now})
+    began, said_now = carried("many-both", "held")
+    check("drag-out.field.file-to-what-is-around", began and said_now == dict(nothing, got=[1]), {"began": began, "said": said_now})
+    # The fields do take a drag's text: where it is let go is on them.
+    began, said_now = carried("many-text", "alone")
+    check("drag-out.field.text", began and said_now["alone"] == "Dragged text", {"began": began, "said": said_now})
+    desk.close()
+
+
 def panel(work):
     """A file dragged from an app's window onto a panel of the desktop (a layer surface, as the
     dock is), in another program: dropped, ended by Escape, and let go beside the region that takes
@@ -439,12 +495,12 @@ def panel(work):
         desk.stop()
 
 
-def gtk(desk, root, file):
-    """The same row on a GTK 4 window."""
+def gtk_window(desk, root, heard):
+    """A GTK 4 window that takes files and text and writes what it got into `heard`, with the GTK
+    unpacked in `root` (desktop/compositor/test/toolkits/fetch.sh). The process and its window."""
     lib = os.path.join(root, "usr/lib64")
     with open(os.path.join(root, "libdirs")) as f:
         more = f.read().split()
-    heard = os.path.join(desk.work, "gtk.txt")
     before = desk.windows()
     env = dict(os.environ, **desk.environment(), GDK_BACKEND="wayland", GSK_RENDERER="cairo", GTK_A11Y="none", NO_AT_BRIDGE="1",
                LD_LIBRARY_PATH=":".join([lib] + more), PYTHONPATH=":".join(glob.glob(os.path.join(root, "usr/lib*/python3*/site-packages"))),
@@ -452,8 +508,14 @@ def gtk(desk, root, file):
                GSETTINGS_SCHEMA_DIR=os.path.join(root, "usr/share/glib-2.0/schemas"), HOME=desk.work)
     with open(heard, "w") as out:
         target = subprocess.Popen(["python3", os.path.join(HERE, "drag_target_gtk.py")], env=env, stdout=out, stderr=subprocess.STDOUT)
+    return target, desk.opened(before)
+
+
+def gtk(desk, root, file):
+    """The same row on a GTK 4 window."""
+    heard = os.path.join(desk.work, "gtk.txt")
+    target, taking = gtk_window(desk, root, heard)
     try:
-        taking = desk.opened(before)
         source = desk.app("dragOut", "360x640")
         began = desk.drag(source, "things-file", aim(taking, source[1]))
         wait_for(lambda: f"file {file}\n" in open(heard).read(), 5)
@@ -480,6 +542,7 @@ def run():
     try:
         desk = Desk(work)
         ours(desk, file)
+        too_many(desk)
         panel(work)
         root = os.environ.get("DRAG_TOOLKITS")
         if root:

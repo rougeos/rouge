@@ -3,6 +3,7 @@ from pathlib import Path
 import contextlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -19,6 +20,8 @@ PEER = KIT / "packages/components/test/clipboard_peer.py"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from kitapp import App, CLI, NODE, centre, find, pointer, window_rect
 from checks import check, failures
+from compositor import COMPOSITOR
+from desktop_app import app_on_desktop
 from driving import click, key, modclick, typed, wait_for
 from reading import focused, in_view, node, walk
 
@@ -68,6 +71,23 @@ def trash_account(account):
         # So that the temporary folder can be removed.
         account.chmod(0o755)
         (account / "trash").chmod(0o755)
+
+
+def control_alt(code):
+    """Control, Alt and the key of the kernel's number, from vinput's keyboard, whose US keymap has
+    Alt as a keyboard of the desktop does. wtype's own keymap does not, and the app is told no Alt."""
+    pipe = Path(os.environ.get("SESS_STATE") or Path.home() / "kit" / "sess") / "vinput"
+    control, alt = 29, 56
+    for line in (f"key {control} down", f"key {alt} down", "mods 12", f"key {code} down", f"key {code} up",
+                 "mods 0", f"key {alt} up", f"key {control} up", "key-stop"):
+        pipe.write_text(line + "\n")
+        time.sleep(0.05)
+    time.sleep(0.25)
+
+
+def option_command_delete():
+    """Option-Command-Delete: Control, Alt and Backspace here."""
+    control_alt(14)
 
 
 def check_size(app, name):
@@ -484,6 +504,20 @@ def copied_and_pasted(account, bundle):
         account.chmod(0o755)
 
 
+def sway_windows(pid):
+    """Where sway has the program's windows, by their ids: left, top, right and bottom."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True,
+                                     timeout=5, check=True).stdout)
+    found, stack = {}, [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid and n.get("type") in ("con", "floating_con"):
+            r = n["rect"]
+            found[n["id"]] = (r["x"], r["y"], r["x"] + r["width"], r["y"] + r["height"])
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return found
+
+
 def through_the_clipboard(account, bundle):
     """T3072. The system's clipboard, by real keys: between two windows, with a program that is not
     ours, and after Files has quit. Only this generated folder is read or written."""
@@ -671,13 +705,19 @@ def through_the_clipboard(account, bundle):
         end_peers()
         to(app.p.pid)
         first, = app.inspect.call("window")["windows"]
+        behind, = sway_windows(app.p.pid)
         key("ctrl+n")
-        check("files-home.second-window", wait_for(lambda: len(app.inspect.call("window")["windows"]) == 2, 50),
-              app.inspect.call("window")["windows"])
-        # The first window must still show somewhere. Wholly covered by the second, Kit's read of the
-        # clipboard is not answered until it shows again (a fault of Kit's clipboard, T3076).
-        subprocess.run(["swaymsg", "move right 150 px"], capture_output=True, timeout=5, check=True)
+        check("files-home.second-window", wait_for(lambda: len(app.inspect.call("window")["windows"]) == 2
+              and len(sway_windows(app.p.pid)) == 2, 50), [app.inspect.call("window")["windows"], sway_windows(app.p.pid)])
+        # The second wholly covers the first, which sway then gives no frame (T3135).
+        over, = [window for window in sway_windows(app.p.pid) if window != behind]
+        for window in (behind, over):
+            subprocess.run(["swaymsg", f"[con_id={window}] move position 40 40"], capture_output=True, timeout=5, check=True)
+        subprocess.run(["swaymsg", f"[con_id={over}] focus"], capture_output=True, timeout=5, check=True)
         time.sleep(0.5)
+        boxes = sway_windows(app.p.pid)
+        (left, top, right, bottom), (x, y, x2, y2) = boxes[over], boxes[behind]
+        check("files-home.first-window-covered", left <= x and top <= y and right >= x2 and bottom >= y2, boxes)
         second, = [window for window in app.inspect.call("window")["windows"] if window != first]
 
         def shown():
@@ -830,6 +870,111 @@ def back_into_view(app, home, trash, view, prefix, ids, names):
     capture(app, f"trash-back-{view}")
 
 
+def menu_keys(account, bundle):
+    """T3165. The keys of the menu bar by real presses, with Control as the shortcut key."""
+    home = account / "files"
+    with trash_account(account) as env:
+        (home / "Documents" / "Guide.md").write_bytes(b"guide")
+        (home / "Z.txt").write_bytes(b"last")
+        app = App(bundle=bundle, cwd=APP, size=None, env=env)
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            app.inspect.idle(5)
+            menu_key_checks(app, account, home)
+        finally:
+            app.stop()
+
+
+def menu_key_checks(app, account, home):
+    divider = "files-split-divider-sidebar"
+    payloads = account / "trash" / "files"
+
+    def trashed():
+        return sorted(path.name for path in payloads.iterdir())
+
+    def held(*modifiers, name):
+        # Down for long enough that the keyboard repeats it.
+        pressed = [flag for modifier in modifiers for flag in ("-M", modifier)]
+        released = [flag for modifier in modifiers for flag in ("-m", modifier)]
+        subprocess.run(["wtype", *pressed, "-P", name, "-s", "2000", "-p", name, *released], check=True, timeout=10)
+        time.sleep(0.5)
+
+    wait_for(lambda: node(app, "files-table-Z.txt"), 40)
+    click(app, "files-table-Z.txt")
+    for press, shown in (("ctrl+1", "files-icons"), ("ctrl+3", "files-columns"), ("ctrl+2", "files-table")):
+        key(press)
+        check(f"files-home.menu-view-{shown}", bool(wait_for(lambda: node(app, shown))), focused(app))
+    s_key, backspace = 31, 14
+    control_alt(s_key)
+    check("files-home.menu-hide-sidebar", wait_for(lambda: not node(app, divider)), focused(app))
+    control_alt(s_key)
+    check("files-home.menu-show-sidebar", bool(wait_for(lambda: node(app, divider))), focused(app))
+
+    time.sleep(0.6)
+    click(app, "files-table-Documents")
+    key("ctrl+o")
+    wait_for(lambda: node(app, "files-table-Guide.md"), 40)
+    key("ctrl+shift+h")
+    check("files-home.menu-go-files", bool(wait_for(lambda: node(app, "files-table-Z.txt"))), focused(app))
+
+    # The search field keeps its own Backspace chords: nothing selected in the list moves.
+    time.sleep(0.6)
+    click(app, "files-table-Z.txt")
+    click(app, "files-toolbar-search")
+    typed("Z")
+    key("ctrl+BackSpace", "shift+ctrl+BackSpace")
+    control_alt(backspace)
+    time.sleep(0.5)
+    check("files-home.menu-field-keeps", (home / "Z.txt").is_file() and trashed() == [], [trashed(), focused(app)])
+    key("Escape")
+
+    wait_for(lambda: node(app, "files-table-Z.txt"), 40)
+    time.sleep(0.6)
+    click(app, "files-table-Z.txt")
+    key("ctrl+BackSpace")
+    check("files-home.menu-move", wait_for(lambda: trashed() == ["Z.txt"]), [trashed(), focused(app)])
+
+    def in_trash():
+        click(app, "files-sidebar-/trash")
+        wait_for(lambda: node(app, "files-trash-Z.txt"), 40)
+        time.sleep(0.8)
+        click(app, "files-trash-Z.txt")
+
+    def came_back():
+        return wait_for(lambda: (home / "Z.txt").is_file() and "selected" in
+                        node(app, "files-table-Z.txt").get("states", []), 40)
+
+    in_trash()
+    key("ctrl+BackSpace")
+    back = came_back()
+    # The second press of a double press, on the way back to the folder.
+    key("ctrl+BackSpace")
+    time.sleep(1)
+    check("files-home.menu-put-back-once", bool(back) and (home / "Z.txt").is_file() and trashed() == [],
+          [back, trashed(), focused(app)])
+    # The list has the keyboard, so the same key now moves it: the press above was held back, not lost.
+    key("ctrl+BackSpace")
+    check("files-home.menu-move-after", wait_for(lambda: trashed() == ["Z.txt"]), [trashed(), focused(app)])
+
+    in_trash()
+    held("ctrl", name="BackSpace")
+    check("files-home.menu-held-put-back", wait_for(lambda: (home / "Z.txt").is_file(), 40) and trashed() == [],
+          [trashed(), focused(app)])
+
+    time.sleep(0.8)
+    click(app, "files-table-Z.txt")
+    key("ctrl+BackSpace")
+    wait_for(lambda: trashed() == ["Z.txt"])
+    in_trash()
+    key("shift+ctrl+BackSpace")
+    question = wait_for(lambda: node(app, "files-removal"), 40)
+    check("files-home.menu-empty-asks", bool(question) and trashed() == ["Z.txt"], [question.get("label"), trashed()])
+    key("Escape")
+    check("files-home.menu-empty-cancelled", wait_for(lambda: not node(app, "files-removal")) and trashed() == ["Z.txt"],
+          trashed())
+
+
 def trash_view(account, bundle):
     """T2885. Open Trash and Put Back in an account's own Trash."""
     home = account / "files"
@@ -908,7 +1053,6 @@ def put_back_checks(env, bundle, home, trash):
         (home / "Kept.txt").unlink()
         click(app, "files-trash-A.txt")
         key("Delete")
-        key("ctrl+BackSpace")
         app.inspect.idle(5)
         check("files-home.trash-delete-keeps", names() == ["A.txt", "Z.txt"] and not node(app, "files-restore"),
               names())
@@ -1028,7 +1172,6 @@ def several(env, bundle, home, trash):
         check("files-home.trash-join-list", bool(wait_for(lambda: listed() == chosen)), listed())
         click(app, "files-trash-A.txt")
         key("Delete")
-        key("ctrl+BackSpace")
         app.inspect.idle(5)
         check("files-home.trash-join-delete-off", sorted(held(trash)) == sorted(chosen), sorted(held(trash)))
         click(app, "files-toolbar-put-back")
@@ -1051,18 +1194,6 @@ def trash_removed(account, bundle):
     elsewhere, of a Files that is not running yet and of one that is. Everything is generated here."""
     with trash_account(account) as env:
         removal(env, bundle, account)
-
-
-def option_command_delete():
-    """Option-Command-Delete (Ctrl+Alt+Backspace here) from vinput's keyboard, whose US keymap has
-    Alt as a keyboard of the desktop does. wtype's own keymap does not, and the app is told no Alt."""
-    pipe = Path(os.environ.get("SESS_STATE") or Path.home() / "kit" / "sess") / "vinput"
-    control, alt, backspace = 29, 56, 14
-    for line in (f"key {control} down", f"key {alt} down", "mods 12", f"key {backspace} down", f"key {backspace} up",
-                 "mods 0", f"key {alt} up", f"key {control} up", "key-stop"):
-        pipe.write_text(line + "\n")
-        time.sleep(0.05)
-    time.sleep(0.25)
 
 
 def removal(env, bundle, account):
@@ -1519,6 +1650,10 @@ def disk_scenes(root):
         check("files-disks.survivor", wait_for(lambda: not node(app, first) and not node(app, first_archive)
               and still_open(), 32), [title(), label(second_archive), label(toolbar), rows(app)])
         capture(app, "disks-survivor")
+        # T3165. The key of the Eject button.
+        key("ctrl+e")
+        check("files-disks.key", wait_for(lambda: not node(app, second) and not node(app, second_archive), 32),
+              [title(), label(toolbar), rows(app)])
 
     def busy():
         dialog = "system-disk-busy"
@@ -1615,6 +1750,333 @@ def disk_scenes(root):
         app.stop()
 
 
+def read_from(path, mark):
+    with open(path, errors="replace") as f:
+        f.seek(mark)
+        return f.read()
+
+
+def drag_out_of_files(root, bundle):
+    """T3143. Files and folders dragged out of Files by a real pointer, under our compositor, into an
+    app of ours and a GTK 4 window (DRAG_TOOLKITS, as Kit's drag_out.py). Nothing is moved."""
+    sys.path.insert(0, str(KIT / "packages/components/test"))
+    import drag_out
+
+    account = root / "account"
+    home = account / "files"
+    home.mkdir(parents=True)
+    (home / "Things").mkdir()
+    (home / "Things" / "inside.txt").write_bytes(b"inside")
+    for name in ("a.txt", "b c.txt", "d.txt"):
+        (home / name).write_bytes(name.encode())
+    (home / "link.txt").symlink_to("a.txt")
+    (home / os.fsdecode(b"odd\xff.txt")).write_bytes(b"odd")
+    (home / os.fsdecode(b"odd\xfe")).mkdir()
+    (home / os.fsdecode(b"odd\xfe") / "plain.txt").write_bytes(b"plain")
+    env = account_folder(account)
+    make_trash(account)
+    work = root / "session"
+    work.mkdir(mode=0o700)
+    desk = drag_out.Desk(str(work))
+
+    def kept():
+        return {os.fsencode(path.relative_to(home)): path.read_bytes() if path.is_file() else None
+                for path in sorted(home.rglob("*"))}
+
+    original = kept()
+
+    def path(*names):
+        return [str(home / name) for name in names]
+
+    def files_window():
+        before = desk.windows()
+        desk.count += 1
+        # Narrow enough to leave the taking window's left side in sight, and tall enough for every
+        # row of icons: a press below the window would go to the one under it.
+        app = App(bundle=bundle, cwd=APP, size="700x620", n=desk.count,
+                  env={**env, **desk.environment(), "KIT_LANG": "en", "WAYLAND_DEBUG": "client"})
+        desk.apps.append(app)
+        app.wait_first_frame(30)
+        app.wait_sockets()
+        app.inspect.idle(5)
+        return app, desk.opened(before)
+
+    def point(source, id):
+        app, window = source
+        x, y, wide, high = find(app.tree(), id)["bounds"]
+        return int(window["x"] + x + wide / 2), int(window["y"] + y + high / 2)
+
+    def press(source, id):
+        # Apart from the last press: two close together open the item (T2992).
+        time.sleep(0.6)
+        desk.click(source, id)
+
+    def also(source, id):
+        desk.ok(cmd="test_key", code=29, state="press")
+        press(source, id)
+        desk.ok(cmd="test_key", code=29, state="release")
+
+    def selected(source, id):
+        return "selected" in node(source[0], id).get("states", [])
+
+    def ours():
+        target, taking = desk.app("dropTarget", "900x600")
+        source = files_window()
+        app, window = source
+        at = drag_out.aim(taking, window)
+
+        def got():
+            return [d.get("files", []) for d in drag_out.said_after(target, "got", "got")]
+
+        def dropped(name, row, want):
+            before = len(got())
+            began = desk.drag(source, row, at)
+            wait_for(lambda: len(got()) > before)
+            now = got()[before:]
+            check("files-drag." + name, began and now == [want] and kept() == original,
+                  {"began": began, "got": now, "want": want, "original_stays": kept() == original})
+
+        def nothing(name, id):
+            before, mark = len(got()), os.path.getsize(app.err_path)
+            start, began = desk.begin(source, id)
+            desk.move(at)
+            desk.move((at[0] + 1, at[1]))
+            time.sleep(0.5)
+            desk.button(at, "release")
+            time.sleep(0.5)
+            said = drag_out.said(app, mark)
+            # The press must have reached Files, or nothing would be said about the row.
+            pressed = bool(re.search(r"wl_pointer[@#]\d+\.button\(", said))
+            check("files-drag." + name, pressed and not began and "start_drag(" not in said
+                  and len(got()) == before and kept() == original,
+                  {"pressed": pressed, "began": began, "got": got()[before:]})
+
+        for view, prefix in (("list", "files-table-"), ("icons", "files-icons-")):
+            if view != "list":
+                press(source, "files-toolbar-view-" + view)
+                wait_for(lambda: node(app, prefix + "a.txt"))
+            names = [name.removeprefix(prefix) for name in (item["id"] for item in walk(node(app, prefix + "list"))
+                     if item.get("id", "").startswith(prefix))]
+            dropped(view + ".file", prefix + "a.txt", path("a.txt"))
+            dropped(view + ".folder", prefix + "Things", path("Things"))
+            press(source, prefix + "a.txt")
+            also(source, prefix + "b c.txt")
+            also(source, prefix + "Things")
+            chosen = [name for name in names if name in ("a.txt", "b c.txt", "Things")]
+            check(f"files-drag.{view}.several-chosen", len(chosen) == 3 and wait_for(
+                lambda: all(selected(source, prefix + name) for name in chosen)), [names, chosen])
+            dropped(view + ".several", prefix + "a.txt", path(*chosen))
+            # One that is not selected goes alone.
+            dropped(view + ".unselected", prefix + "d.txt", path("d.txt"))
+            nothing(view + ".link", prefix + "link.txt")
+            odd = [name for name in names if name.startswith("\0")]
+            check(view + ".odd-listed", len(odd) == 2, names)
+            for index, name in enumerate(odd):
+                nothing(f"{view}.not-text-{index}", prefix + name)
+            # A selection that holds a link carries the rest of it, where Copy refuses the whole.
+            press(source, prefix + "a.txt")
+            also(source, prefix + "link.txt")
+            dropped(view + ".with-link", prefix + "a.txt", path("a.txt"))
+            # One that begins on the link itself starts nothing, selected as it is.
+            nothing(view + ".from-a-selected-link", prefix + "link.txt")
+            if view == "list":
+                # A folder whose name is not text: nothing in it is given.
+                press(source, prefix + next(name for name in odd if (home / os.fsdecode(bytes.fromhex(name[1:]))).is_dir()))
+                desk.ok(cmd="test_key", code=29, state="press")
+                desk.ok(cmd="test_key", code=24)  # O
+                desk.ok(cmd="test_key", code=29, state="release")
+                wait_for(lambda: node(app, prefix + "plain.txt"))
+                nothing("list.in-a-folder-not-text", prefix + "plain.txt")
+                press(source, "files-toolbar-back")
+                wait_for(lambda: node(app, prefix + "a.txt"))
+                # A row that is being renamed: a drag in its field selects text, and nothing is offered.
+                press(source, prefix + "d.txt")
+                desk.ok(cmd="test_key", code=28)
+                check("files-drag.list.renaming", wait_for(lambda: node(app, "files-table-edit")), focused(app))
+                nothing("list.rename-field", "files-table-edit")
+                desk.ok(cmd="test_key", code=1)
+                wait_for(lambda: not node(app, "files-table-edit"))
+
+        # Trash offers nothing. The item goes there by the key, and back by Undo.
+        press(source, "files-toolbar-view-list")
+        wait_for(lambda: node(app, "files-table-d.txt"))
+        press(source, "files-table-d.txt")
+        desk.ok(cmd="test_key", code=111)
+        wait_for(lambda: not (home / "d.txt").exists())
+        press(source, "files-sidebar-/trash")
+        listed = lambda: [item["id"] for item in walk(node(app, "files-trash-list")) if item.get("role") == "row"]
+        check("files-drag.trash-listed", bool(wait_for(listed)), focused(app))
+        row = next(iter(listed()), "files-trash-none")
+        held = sorted(p.name for p in (account / "trash" / "files").iterdir())
+        before, mark = len(got()), os.path.getsize(app.err_path)
+        start, began = desk.begin(source, row)
+        desk.move(at)
+        desk.move((at[0] + 1, at[1]))
+        time.sleep(0.5)
+        desk.button(at, "release")
+        time.sleep(0.5)
+        said = drag_out.said(app, mark)
+        check("files-drag.trash.nothing", bool(re.search(r"wl_pointer[@#]\d+\.button\(", said))
+              and not began and len(got()) == before and "start_drag(" not in said
+              and sorted(p.name for p in (account / "trash" / "files").iterdir()) == held == ["d.txt"],
+              {"began": began, "got": got()[before:], "held": held})
+        press(source, "files-sidebar-/")
+        desk.ok(cmd="test_key", code=29, state="press")
+        desk.ok(cmd="test_key", code=44)  # Z
+        desk.ok(cmd="test_key", code=29, state="release")
+        check("files-drag.trash.undone", wait_for(lambda: kept() == original), sorted(kept()))
+        desk.close()
+
+    def gtk(gtk_root):
+        heard = desk.work + "/gtk.txt"
+        target, taking = drag_out.gtk_window(desk, gtk_root, heard)
+        try:
+            source = files_window()
+            at = drag_out.aim(taking, source[1])
+
+            def carried(name, row, want):
+                mark = os.path.getsize(heard)
+                began = desk.drag(source, row, at)
+                got = lambda: sorted(line[5:] for line in read_from(heard, mark).splitlines()
+                                     if line.startswith("file "))
+                wait_for(lambda: got() == sorted(want))
+                check("files-drag.gtk." + name, began and got() == sorted(want) and kept() == original,
+                      {"began": began, "got": got(), "want": want})
+
+            carried("file", "files-table-a.txt", path("a.txt"))
+            carried("folder", "files-table-Things", path("Things"))
+            press(source, "files-table-a.txt")
+            also(source, "files-table-b c.txt")
+            carried("several", "files-table-a.txt", path("a.txt", "b c.txt"))
+            press(source, "files-toolbar-view-icons")
+            wait_for(lambda: node(source[0], "files-icons-a.txt"))
+            carried("icons", "files-icons-a.txt", path("a.txt", "b c.txt"))
+        finally:
+            target.terminate()
+            target.wait(10)
+            desk.close()
+
+    try:
+        ours()
+        gtk_root = os.environ.get("DRAG_TOOLKITS")
+        if gtk_root:
+            gtk(os.path.join(os.path.abspath(gtk_root), "root"))
+        elif os.environ.get("GITHUB_ACTIONS"):
+            check("files-drag.gtk", False, "no GTK (DRAG_TOOLKITS), and a run on GitHub must have it")
+        else:
+            print("UNJUDGED files-drag.gtk: SKIPPED, no GTK (DRAG_TOOLKITS)", flush=True)
+    finally:
+        if failures and os.path.exists(desk.log_path):
+            print(open(desk.log_path, errors="replace").read()[-4000:], flush=True)
+        desk.stop()
+        # So that the temporary folder can be removed.
+        account.chmod(0o755)
+        (account / "trash").chmod(0o755)
+
+
+@contextlib.contextmanager
+def files_on_desktop(chosen, bundle, n, env):
+    """Files on our desktop with that shortcut key (tests/lib/desktop_app.py). Yields the app, a `press`
+    and a `click` on a node, each waiting for the app to come to rest."""
+    with app_on_desktop(chosen, bundle, APP, None, n, env=env) as (app, send, _):
+        def press(key, *held):
+            send(key, *held)
+            app.inspect.idle(5)
+            time.sleep(0.2)
+
+        def click_node(target):
+            x, y, wide, high = wait_for(lambda: node(app, target).get("bounds"), 34)
+            send.click(x + wide / 2, y + high / 2)
+            app.inspect.idle(5)
+            # Two presses close together on a row would open it.
+            time.sleep(0.8)
+
+        yield app, press, click_node
+
+
+def keys_in_browser(chosen, account, app, press, click_node):
+    home, payloads = account / "files", account / "trash" / "files"
+
+    def has(target):
+        return bool(wait_for(lambda: node(app, target), 34))
+
+    def gone(target):
+        return bool(wait_for(lambda: not node(app, target), 34))
+
+    def trashed():
+        return sorted(path.name for path in payloads.iterdir())
+
+    def says(key, ok):
+        check(f"files-keys.{chosen}.{key}", ok, [sorted(os.listdir(home)), trashed()])
+
+    click_node("files-table-Z.txt")
+    for number, key, shown in (("1", "icons", "files-icons"), ("3", "columns", "files-columns"), ("2", "list", "files-table")):
+        press(number, "mod")
+        says(f"view-{key}", has(shown))
+    sidebar = ("s", "mod", "ctrl" if chosen == "command" else "alt")
+    press(*sidebar)
+    says("hide-sidebar", gone("files-split-divider-sidebar"))
+    press(*sidebar)
+    says("show-sidebar", has("files-split-divider-sidebar"))
+
+    click_node("files-table-Documents")
+    press("o", "mod")
+    says("open", has("files-table-Guide.md"))
+    press("up", "mod")
+    says("enclosing-folder", has("files-table-Z.txt"))
+    click_node("files-table-Documents")
+    press("o", "mod")
+    has("files-table-Guide.md")
+    press("h", "shift", "mod")
+    says("go-files", has("files-table-Z.txt"))
+
+    def move():
+        click_node("files-table-Z.txt")
+        press("backspace", "mod")
+        return bool(wait_for(lambda: trashed() == ["Z.txt"], 34))
+
+    def in_trash():
+        click_node("files-sidebar-/trash")
+        click_node("files-trash-Z.txt")
+
+    says("move-to-trash", move())
+    in_trash()
+    press("backspace", "mod")
+    says("put-back", bool(wait_for(lambda: (home / "Z.txt").is_file() and trashed() == [], 34)))
+    time.sleep(0.8)
+    move()
+    in_trash()
+    press("backspace", "shift", "mod")
+    says("empty-trash-asks", has("files-removal") and trashed() == ["Z.txt"])
+    press("esc")
+    gone("files-removal")
+    click_node("files-trash-Z.txt")
+    press("backspace", "alt", "mod")
+    says("delete-immediately-asks", has("files-removal") and trashed() == ["Z.txt"])
+
+
+def menu_keys_on_desktop(root, bundle):
+    """T3165. The menu's keys under our compositor, which takes the desktop's own before any app: each
+    once with Command as the shortcut key and once with Control."""
+    disks = str(root / "disks-keys.mjs")
+    subprocess.run([NODE, CLI, "build", "--entry", "test/disks.tsx", "--css", "src/app.css", "--out", disks],
+                   cwd=APP, check=True, timeout=60)
+    for n, chosen in enumerate(("command", "control")):
+        account = root / chosen
+        with trash_account(account) as env:
+            (account / "files" / "Documents" / "Guide.md").write_bytes(b"guide")
+            (account / "files" / "Z.txt").write_bytes(b"last")
+            with files_on_desktop(chosen, bundle, 90 + 2 * n, env) as (app, press, click_node):
+                keys_in_browser(chosen, account, app, press, click_node)
+        with trash_account(root / f"{chosen}-disks") as env:
+            with files_on_desktop(chosen, disks, 91 + 2 * n, {**env, "FILES_DISK_SCENE": "browse"}) as (app, press, click_node):
+                studio = "files-sidebar-disk-v1"
+                click_node(studio)
+                wait_for(lambda: node(app, "files-toolbar-eject"), 34)
+                press("e", "mod")
+                check(f"files-keys.{chosen}.eject", bool(wait_for(lambda: not node(app, studio), 134)), node(app, "files-toolbar-title"))
+
+
 def main():
     kit = MANIFEST["kit"]
     scripts = MANIFEST["scripts"]
@@ -1634,12 +2096,26 @@ def main():
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
         return
+    # Dragging out of the window has its own, under our compositor (T3143): `check.py drag`.
+    if sys.argv[1:] == ["drag"]:
+        if os.access(COMPOSITOR, os.X_OK):
+            with tempfile.TemporaryDirectory(dir=output, prefix="files-drag-") as root:
+                drag_out_of_files(Path(root).resolve(), bundle)
+        elif (KIT / "target/compositor/required").exists():
+            check("files-drag.compositor", False, "no compositor, and this run must have one")
+        else:
+            print("UNJUDGED files-drag: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
+        return
     # So has the Trash view (T2885): `check.py trash`.
     if sys.argv[1:] == ["trash"]:
         for prefix, scene in (("files-trash-", trash_view), ("files-trash-many-", trash_many),
-                              ("files-trash-removal-", trash_removed)):
+                              ("files-trash-removal-", trash_removed),
+                              ("files-menu-", menu_keys)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
+        # T3165. The same keys under our compositor, which takes the desktop's before any app.
+        with tempfile.TemporaryDirectory(dir=output, prefix="files-keys-") as root:
+            menu_keys_on_desktop(Path(root).resolve(), bundle)
         return
     with tempfile.TemporaryDirectory(dir=output, prefix="files-home-") as root:
         account = Path(root).resolve()

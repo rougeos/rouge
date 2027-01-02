@@ -1,10 +1,10 @@
 import type { FC } from "react";
-import { Back, Forward, ShowQuickLook, Undo, useCommand, useCommandHandler } from "@rouge-kit/commands";
+import { Back, Find, Forward, ShowQuickLook, Undo, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { Button, CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { chevronLeft, chevronRight, columns3, eject, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { EnclosingFolder, Find, NewFolder, NewWindow } from "./commands.ts";
+import { EnclosingFolder, NewFolder, NewWindow } from "./commands.ts";
 import type { FilesView } from "./windowState.ts";
 
 //
