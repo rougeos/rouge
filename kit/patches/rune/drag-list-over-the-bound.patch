@@ -1,6 +1,3 @@
-From d28a03ddf864d689c79b1bd9a58711303858ab99 Mon Sep 17 00:00:00 2001
-From: Quentin Calvez <quentin.calvez@quentez.com>
-Date: Fri, 1 Jan 2027 17:07:39 -0800
 Subject: [PATCH] wayland: a dragged file list over the bound is not got round
  by its text
 
