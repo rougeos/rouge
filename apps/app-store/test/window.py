@@ -1,15 +1,13 @@
 """Software's window, pressed for real. Cancel takes no press that follows Install at once (T3074).
 And its keys (T3035): Find puts the keyboard in the search field,
 with its words selected (T3055),
-Reload and Show Sidebar run by theirs, and the View menu says which it would do (T3165),
+Show Sidebar runs by its own, and the View menu says which it would do (T3165),
 Back goes back with the field in use and without, and Close Window and Quit end the app from both. Then the same on our desktop, under our
 compositor, where the key is Command (T1796): UNJUDGED without its binary (KIT_COMPOSITOR)."""
-from contextlib import contextmanager
 import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import time
 from types import SimpleNamespace
 
@@ -19,13 +17,14 @@ BUILD = KIT.parent / "build"
 sys.path.insert(0, str(KIT / "packages/components/test"))
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures  # noqa: E402
-from compositor import COMPOSITOR, ask  # noqa: E402
+from compositor import COMPOSITOR  # noqa: E402
+from desktop_app import app_on_desktop  # noqa: E402
 from driving import click, key, typed, wait_for  # noqa: E402
 from kitapp import App, centre, find, pointer, window_rect  # noqa: E402
 
 SEARCH = "software-search"
 # The kernel's numbers of the keys.
-LOGO, ALT, Q, W, R, F, S = 125, 56, 16, 17, 19, 33, 31
+CTRL, ALT, S = 29, 56, 31
 # A window too narrow for the sidebar, which Show Sidebar then shows (T3165).
 NARROW = "700x600"
 
@@ -104,36 +103,40 @@ def keys(app):
     check("software.keys.back-in-field", wait_for(lambda: page(app) == before), page(app))
 
 
-def reloads(app):
-    return Path(app.err_path).read_text(errors="replace").count("software.reload ")
-
-
 def sidebar(app):
     """Whether the sidebar is drawn."""
     app.inspect.idle(3)
     return any(n.get("label") == "Updates" for n in nodes(app.tree()))
 
 
+def option_command_s():
+    """Option-Command-S where the shortcut key is Control (Ctrl+Alt+S), from vinput's keyboard, whose US
+    keymap has Alt as a keyboard of the desktop does. wtype's own keymap does not, and the app is told
+    no Alt."""
+    pipe = Path(os.environ.get("SESS_STATE") or Path.home() / "kit" / "sess") / "vinput"
+    for line in (f"key {CTRL} down", f"key {ALT} down", "mods 12", f"key {S} down", f"key {S} up",
+                 "mods 0", f"key {ALT} up", f"key {CTRL} up", "key-stop"):
+        pipe.write_text(line + "\n")
+        time.sleep(0.05)
+    time.sleep(0.25)
+
+
 def view_keys(n):
-    """Reload and Show Sidebar by their keys where the shortcut key is Control, from the search field too."""
+    """Show Sidebar by its key where the shortcut key is Control, from the search field too."""
     app = App(bundle=str(BUILD / "software-window/app.mjs"), cwd=APP, size=NARROW, n=n,
-              env={"KIT_LANG": "en", "XDG_CURRENT_DESKTOP": None, "SOFTWARE_LIVE": "1"})
+              env={"KIT_LANG": "en", "XDG_CURRENT_DESKTOP": None})
     try:
         app.wait_first_frame(30)
         app.wait_sockets()
         app.inspect.idle(5)
         check("software.view.hidden", not sidebar(app), "a narrow window shows the sidebar at its start")
-        key("ctrl+alt+s")
+        option_command_s()
         check("software.view.show", bool(wait_for(lambda: sidebar(app))), focused(app))
-        key("ctrl+alt+s")
+        option_command_s()
         check("software.view.hide", wait_for(lambda: not sidebar(app)), focused(app))
-        key("ctrl+r")
-        check("software.view.reload", wait_for(lambda: reloads(app) == 1), reloads(app))
         key("ctrl+f")
         check("software.view.field", wait_for(lambda: searching(app)), focused(app))
-        key("ctrl+r")
-        check("software.view.reload-in-field", wait_for(lambda: reloads(app) == 2), reloads(app))
-        key("ctrl+alt+s")
+        option_command_s()
         check("software.view.show-in-field", bool(wait_for(lambda: sidebar(app))), focused(app))
     finally:
         app.stop()
@@ -222,57 +225,18 @@ def ends(n, name, stroke, isSearching):
         app.stop()
 
 
-@contextmanager
-def desktop(work, n, name, size="1024x724", extra=None):
-    """The app under a compositor of its own, as on our desktop: yields it and a press of Command
-    with a key (and with Option)."""
-    rt = os.path.join(work, name)
-    os.mkdir(rt, 0o700)
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
-    env.pop("WAYLAND_DISPLAY", None)
-    env.pop("NOTIFY_SOCKET", None)
-    control = os.path.join(rt, name + ".control")
-    with open(os.path.join(rt, "compositor.log"), "w") as log:
-        compositor = subprocess.Popen(
-            [COMPOSITOR, "--headless", "--size", "1280x800", "--renderer", "pixman", "--socket", name, "--control",
-             "--no-shell-folders", "--wallpaper", "none"], env=env, stdout=log, stderr=subprocess.STDOUT)
-    app = None
-
-    def command(key_code, *also):
-        held = (LOGO, *also)
-        for code in held:
-            ask(control, {"cmd": "test_key", "code": code, "state": "press"})
-        ask(control, {"cmd": "test_key", "code": key_code})
-        for code in reversed(held):
-            ask(control, {"cmd": "test_key", "code": code, "state": "release"})
-
-    try:
-        if not wait_for(lambda: os.path.exists(control), tries=60):
-            said = Path(rt, "compositor.log").read_text(errors="replace")[-1500:]
-            raise RuntimeError(f"the compositor did not start (exit {compositor.poll()}): {said}")
-        token = ask(control, {"cmd": "test_token"})["token"]
-        app = App(bundle=str(BUILD / "software-window/app.mjs"), cwd=APP, size=size, n=n,
-                  args=("--title-bar", "hidden"), env={
-                      "KIT_LANG": "en", "XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name,
-                      "XDG_ACTIVATION_TOKEN": token, "XDG_CURRENT_DESKTOP": "Rouge", **(extra or {})})
-        app.wait_first_frame(30)
-        app.wait_sockets()
-        app.inspect.idle(5)
-        yield app, command
-    finally:
-        if app:
-            app.stop()
-        compositor.terminate()
-        compositor.wait(10)
+def on_desktop(chosen, n, size="1024x724", extra=None):
+    """The app on our desktop with that shortcut key (tests/lib/desktop_app.py)."""
+    return app_on_desktop(chosen, str(BUILD / "software-window/app.mjs"), APP, size, n, env=extra)
 
 
-def command_ends(work, n, name, code, isSearching):
-    """One start under a compositor of its own, ended by Command with the key `code`."""
-    with desktop(work, n, name) as (app, command):
+def command_ends(n, name, key, isSearching):
+    """One start on our desktop, ended by Command with `key`."""
+    with on_desktop("command", n) as (app, press, _):
         if isSearching:
-            command(F)
+            press("f", "mod")
             check(f"software.command.{name}.field", wait_for(lambda: searching(app)), focused(app))
-        command(code)
+        press(key, "mod")
         try:
             app.p.wait(5)
         except subprocess.TimeoutExpired:
@@ -280,19 +244,19 @@ def command_ends(work, n, name, code, isSearching):
         check(f"software.command.{name}", app.p.poll() is not None, "the app is still running")
 
 
-def menu_bar(work, n):
-    """The View menu as the desktop's menu bar reads it (T3165): Show Sidebar turns to Hide Sidebar
-    and back, by its key with the menu closed and by the item itself, and Reload runs."""
+def menu_bar(n, chosen):
+    """The View menu as the desktop's menu bar reads it (T3165), under either choice of shortcut key:
+    Show Sidebar turns to Hide Sidebar and back, by its key with the menu closed (Control-Command-S, or
+    Control-Option-S where the shortcut key is Control) and by the item itself."""
     # They need PyGObject, which the checks' container has.
-    from exported_menus import DESKTOP, Menus, Of, Program, session_bus
-    rt = os.path.join(work, "bus")
-    os.mkdir(rt, 0o700)
-    with session_bus(rt) as (address, _), desktop(work, n, "menus", size=NARROW, extra={
-            "DBUS_SESSION_BUS_ADDRESS": address, "SOFTWARE_LIVE": "1", "WAYLAND_DEBUG": "client"}) as (app, command):
-        bar = Program(address)
+    from exported_menus import DESKTOP, Menus, Of, Program
+    extra = {"WAYLAND_DEBUG": "client"}
+    with on_desktop(chosen, n, size=NARROW, extra=extra) as (app, press, portal):
+        bar = Program(portal.env["DBUS_SESSION_BUS_ADDRESS"])
         bar.take(DESKTOP)
         told = wait_for(lambda: [t for w in Menus.addresses(SimpleNamespace(a=app)) for t in w["told"]], tries=100)
-        check("software.menu.address", bool(told), "the window told no address of its menus")
+        name = "software.menu." + chosen
+        check(name + ".address", bool(told), told or "the window told no address of its menus")
         if not told:
             return
         menus = Of(bar, told[0])
@@ -302,21 +266,21 @@ def menu_bar(work, n):
             return {says["label"]: (id_, says.get("enabled", True), says.get("shortcut"))
                     for id_, says, _ in menus.layout(view, 1)[2]}
 
+        def says(title, is_shown):
+            holds = wait_for(lambda: title in items() and sidebar(app) == is_shown)
+            return bool(holds), {"items": items(), "sidebar": sidebar(app)}
+
         first = wait_for(lambda: "Show Sidebar" in items() and items())
-        check("software.menu.items", first and list(first) == ["Reload", "Show Sidebar"]
-              and first["Reload"][1:] == (True, [["Super", "R"]]) and first["Show Sidebar"][1] is True, first)
-        command(S, ALT)
-        check("software.menu.key-shows", bool(wait_for(lambda: "Hide Sidebar" in items() and sidebar(app))), items())
-        command(S, ALT)
-        check("software.menu.key-hides", bool(wait_for(lambda: "Show Sidebar" in items() and not sidebar(app))), items())
+        check(name + ".items", first and list(first) == ["Show Sidebar"] and first["Show Sidebar"][1], first)
+        sidebar_key = ("s", "mod", "ctrl" if chosen == "command" else "alt")
+        press(*sidebar_key)
+        check(name + ".key-shows", *says("Hide Sidebar", True))
+        press(*sidebar_key)
+        check(name + ".key-hides", *says("Show Sidebar", False))
         menus.event(items()["Show Sidebar"][0], "clicked")
-        check("software.menu.item-shows", bool(wait_for(lambda: "Hide Sidebar" in items() and sidebar(app))), items())
+        check(name + ".item-shows", *says("Hide Sidebar", True))
         menus.event(items()["Hide Sidebar"][0], "clicked")
-        check("software.menu.item-hides", bool(wait_for(lambda: "Show Sidebar" in items() and not sidebar(app))), items())
-        command(R)
-        check("software.menu.key-reloads", wait_for(lambda: reloads(app) == 1), reloads(app))
-        menus.event(items()["Reload"][0], "clicked")
-        check("software.menu.item-reloads", wait_for(lambda: reloads(app) == 2), reloads(app))
+        check(name + ".item-hides", *says("Show Sidebar", False))
         bar.close()
 
 
@@ -340,12 +304,12 @@ def main():
     if not os.path.exists(COMPOSITOR):
         print(f"UNJUDGED software.command: no compositor at {COMPOSITOR}", flush=True)
         return len(failures)
-    with tempfile.TemporaryDirectory(prefix="sw-") as work:
-        for n, (name, code, isSearching) in enumerate([
-            ("quit", Q, False), ("quit-in-field", Q, True), ("close", W, False), ("close-in-field", W, True),
-        ], 75):
-            command_ends(work, n, name, code, isSearching)
-        menu_bar(work, 80)
+    for n, (name, key_, isSearching) in enumerate([
+        ("quit", "q", False), ("quit-in-field", "q", True), ("close", "w", False), ("close-in-field", "w", True),
+    ], 75):
+        command_ends(n, name, key_, isSearching)
+    menu_bar(80, "command")
+    menu_bar(81, "control")
     return len(failures)
 
 

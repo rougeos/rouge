@@ -1312,15 +1312,17 @@ for (const platform of ["mac", "other"]) {
       act(() => { took = registry.key({ key: name, shift: false, cmd: true, ctrl: platform === "other", alt: false, repeat: false, ...more }); });
       return took;
     };
-    assert.deepEqual(menu("View"), [["Hide Note List", "Alt+Mod+S", true]]);
+    // Control-Command-S with Command chosen, Control-Option-S with Control.
+    const [stroke, held] = platform === "mac" ? ["Ctrl+Mod+S", { ctrl: true }] : ["Alt+Mod+S", { alt: true }];
+    assert.deepEqual(menu("View"), [["Hide Note List", stroke, true]]);
     assert.deepEqual(menu("Format"), [["Checklist", "Shift+Mod+L", true]]);
     // With the keyboard in the search field too: neither stroke is a field's.
     for (const isInField of [false, true]) {
       act(() => registry.setField(isInField ? { can: ["selectAll"], edit: () => {} } : undefined));
-      assert.equal(key("s", { alt: true }), true);
+      assert.equal(key("s", held), true);
       assert.equal(tree.root.findAllByType(List).length, 0);
-      assert.deepEqual(menu("View"), [["Show Note List", "Alt+Mod+S", true]]);
-      assert.equal(key("s", { alt: true }), true);
+      assert.deepEqual(menu("View"), [["Show Note List", stroke, true]]);
+      assert.equal(key("s", held), true);
       assert.equal(tree.root.findAllByType(List).length, 1);
       asked.length = 0;
       assert.equal(key("l", { shift: true }), true);

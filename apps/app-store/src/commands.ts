@@ -1,5 +1,5 @@
 import {
-  Back, CloseWindow, Copy, Cut, defineShortcuts, Find, item, Paste, Quit, Redo, Reload, role, SelectAll, separator,
+  Back, CloseWindow, Copy, Cut, defineShortcuts, Find, item, Paste, Quit, Redo, role, SelectAll, separator,
   SHARED_SHORTCUTS, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, ToggleSidebar, Undo, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
@@ -9,10 +9,9 @@ import { t } from "@rouge-kit/intl";
 //
 
 export const STORE_KEYMAP = defineShortcuts([
-  Find, Reload, ToggleSidebar, Back, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit,
+  Find, ToggleSidebar, Back, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit,
 ], {
   "edit.find": SHARED_SHORTCUTS["edit.find"],
-  "view.reload": SHARED_SHORTCUTS["view.reload"],
   "view.toggleSidebar": SHARED_SHORTCUTS["view.toggleSidebar"],
   "go.back": STANDARD_SHORTCUTS["go.back"],
   "edit.undo": STANDARD_SHORTCUTS["edit.undo"],
@@ -38,6 +37,6 @@ export const STORE_MENUS: readonly MenuBarMenu[] = [
       item(Find),
     ],
   },
-  { title: t({ context: "menu title" })`View`, items: [item(Reload), item(ToggleSidebar)] },
+  { title: t({ context: "menu title" })`View`, items: [item(ToggleSidebar)] },
   { title: t({ context: "menu title" })`Go`, items: [item(Back)] },
 ];
