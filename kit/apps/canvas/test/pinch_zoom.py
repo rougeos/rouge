@@ -118,6 +118,8 @@ def run(entry):
 
 def measure():
     for name, entry in (("large", LARGE), ("plain", PLAIN)):
+        if os.environ.get("PINCH_ONLY", name) != name:
+            continue
         r = run(entry)
         lines = [l for l in open(r.pop("log"), errors="replace") if l.startswith("PZ ")]
         print(f"FIGURES {os.environ.get('PINCH_NAME', '')} {name} " + json.dumps(r), flush=True)
