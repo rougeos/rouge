@@ -30,7 +30,8 @@ fn a_second_finger_turns_the_pointer_into_a_scroll() {
     let events = hand(vec![down(40.0, 0, 400), Finger::line((60.0, 20.0), (0.0, 10.0), 200, 400)]);
     assert_eq!(story(&events), ["touched", "motion", "scroll", "lifted"]);
     // Fingers that come one just after another scroll at once, and move no pointer.
-    let events = hand(vec![down(40.0, 0, 300), down(60.0, 30, 300)]);
+    let late = |x: f64, from: u64| Finger { through: vec![(from, (x, 10.0)), (50, (x, 10.0)), (300, (x, 30.0))] };
+    let events = hand(vec![late(40.0, 0), late(60.0, 30)]);
     assert_eq!(story(&events), ["touched", "scroll", "lifted"]);
 }
 

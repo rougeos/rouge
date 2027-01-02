@@ -5,8 +5,8 @@ and makes the pointer, clicks, scrolls, the glide and gestures from them, for ev
 design and its stages are in
 [../compositor/docs/proposals/touchpad.md](../compositor/docs/proposals/touchpad.md).
 
-This folder is stage 1 (T478): the tools that later stages are built and checked with. Nothing
-in it changes anything for a person using the desktop yet.
+Stage 1 (T478) is the tools that the later stages are built and checked with. Nothing in this
+folder changes anything for a person using the desktop yet.
 
 - **The trace format** (`trace/`, [docs/trace-format.md](docs/trace-format.md)): a touchpad's
   contacts, frame by frame, and what the stock input library made of them, as JSON lines. The
@@ -17,6 +17,11 @@ in it changes anything for a person using the desktop yet.
   their recorded times, through its test requests.
 - **`rouge-touchpad-record`** (`record/`, [record/README.md](record/README.md)): a development
   tool, never in an image. It records a touchpad's contacts as a trace on a development machine.
+- **The library's core** (`pad/`, from stage 5, T3196): from a pad's frames to the pointer,
+  scrolls both ways at once, pinch, swipe and hold. One `Pad` reads one device, any pad with
+  contacts and a resolution; it is plain arithmetic, with no file, clock or device. What each
+  value is and where it comes from stands beside it in the code; the pointer's curve is in
+  `pad/src/pointer.rs`. Taps, clicks, palms and typing are T3197.
 - **The probe log** ([docs/probe-log.md](docs/probe-log.md)): what an app received, in one format
   on our desktop and on macOS.
 - **The macOS probe** (`probe/macos/probe.swift`): a window that writes what AppKit gives it, in
@@ -93,6 +98,7 @@ The test requests answer only on the headless backend started with
 | Piece | Done |
 |---|---|
 | Trace format, reader, writer, generator, unit tests | yes |
+| The core: pointer, scroll, pinch, swipe, hold | written and tested on synthetic traces; no hand has felt it |
 | Replay, and the check that replays a trace twice | yes |
 | Recorder (reads a device on a development machine) | written; its decoder unit-tested, a device not yet read |
 | Probe on macOS (`probe/macos/probe.swift`, AppKit, public interfaces only) | built and smoke-tested on the macOS test VM with synthetic input; touches, pinches and real momentum need a trackpad |

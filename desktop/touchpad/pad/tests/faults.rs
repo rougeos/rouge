@@ -132,7 +132,7 @@ impl Open {
 fn for_any_frames_every_begin_has_one_end() {
     let mut events_seen = [0usize; 2];
     for seed in 1..4000u64 {
-        let mut dice = Dice(seed * 0x9e37_79b9_7f4a_7c15);
+        let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let slots = 1 + dice.up_to(10) as u32;
         let mut header = trace(&synth::Pad { slots, ..synth::Pad::invented() }, &[]).header;
         header.msc = dice.up_to(2) == 0;
@@ -230,7 +230,7 @@ fn the_same_frames_give_the_same_events_on_every_machine() {
     // A change of any value changes this: take the new one from the failure,
     // and it then holds on every machine or the library is not the same on all.
     println!("events: {} hash {hash:#018x}", events.len());
-    assert_eq!(hash, 0x0, "{} events", events.len());
+    assert_eq!(hash, 0x978d_e11d_f00d_d901, "{} events", events.len());
 }
 
 #[test]

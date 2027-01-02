@@ -215,6 +215,8 @@ fn the_same_stroke_goes_the_same_way_on_other_pads() {
                         _ => None,
                     })),
                 };
+                // A scroll is turned about.
+                let whole = if fingers == 2 { [-whole[0], -whole[1]] } else { whole };
                 all.push((width_mm, res, rate_hz, whole));
             }
         }

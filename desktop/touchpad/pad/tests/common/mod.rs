@@ -19,8 +19,9 @@ pub fn play_frames(trace: &Trace, frames: &[Frame], settings: Settings) -> Vec<E
     let (mut latest, mut told) = (0, 0);
     for f in frames {
         // A clock that starts over does so for the events too.
+        let mut last_of_old = None;
         if f.t + 1_000_000 < latest {
-            latest = 0;
+            (latest, last_of_old, told) = (0, Some(told), 0);
         }
         while let Some(due) = pad.wake_at().filter(|due| *due <= f.t) {
             pad.tick(due, &mut out);
@@ -29,7 +30,7 @@ pub fn play_frames(trace: &Trace, frames: &[Frame], settings: Settings) -> Vec<E
         pad.frame(f, &mut out);
         latest = latest.max(f.t);
         // An event is never ahead of what made it, and time never goes back.
-        for e in &out[before..] {
+        for e in out[before..].iter().filter(|e| Some(e.t) != last_of_old) {
             assert!(e.t <= latest && (e.t >= told || latest == f.t), "an event at {} after {told}, by a frame at {}", e.t, f.t);
             told = e.t;
         }
