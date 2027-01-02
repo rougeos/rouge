@@ -1,11 +1,8 @@
-// Window buttons: the gray one's outline in light (T2306), beside iteration 4's. The owner: "The
-// colorful ones look good. The grey one in between in light mode not so much. It's like it doesn't
-// have the sort of black outlines that the others have. When they're in a row like that, they need to
-// look consistent. Not a problem in dark mode." So the gray takes an outline all the way round, in
-// light only; the colored ones and dark are as they were. Drawn here only: the frames are the
-// library's, with these buttons put in the header's place, and Peek's panel is a copy of the one on
-// its branch (T650). First on the page, the press: "the pressed state for the peek button isn't
-// consistent with the pressed state for the color buttons." So one press for all of them.
+// Window buttons: the gray one's outline in light (T2306) at half its strength, beside iteration 6's.
+// The owner: "Ok much better. Can we try the black outline half as strong on the grey icons?" The
+// fill, the light line, the press, dark mode and the colored buttons are as they were. Drawn here
+// only: the frames are the library's, with these buttons put in the header's place, and Peek's panel
+// is a copy of the one on its branch (T650).
 import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { minus, plus, x } from "@rouge-kit/icons";
@@ -25,6 +22,7 @@ import { WallpaperField } from "./wallpaperField.tsx";
 type Look = "before" | "new";
 type Kind = "close" | "minimize" | "zoom";
 type State = "rest" | "signs" | "pressed";
+type Row3 = "front" | "behind" | "peek";
 
 //
 // Constants.
@@ -35,15 +33,19 @@ const GLYPHS = { close: x, minimize: minus, zoom: plus } as const;
 
 const LOOKS: readonly { readonly look: Look; readonly name: string }[] = [
   { look: "new", name: "Now" },
-  { look: "before", name: "Iteration 4" },
+  { look: "before", name: "Iteration 6" },
 ];
 
 // Light only: the fine darker rim at the top and the light line under it, on a colored button as
-// steps of lightness from its face (clear), on a gray one as black and white (soft).
+// steps of lightness from its face, on a gray one the line as white.
 const RICH_LINES = { rim: -0.14, line: 0.3 } as const;
-const GRAY_LINES = { rim: "#0000001f", line: "#ffffffa6" } as const;
-// What the gray one gains: black all the way round, as a colored one has its ring and darker shade.
-const GRAY_OUTLINE = { rim: "#00000066", ring: "#00000029", bottom: "#00000040" } as const;
+const GRAY_LINE = "#ffffffa6";
+// The black all the way round a gray one: the rim at the top, the shade below and the ring. Now at
+// half of iteration 6's.
+const OUTLINE: Record<Look, { readonly rim: string; readonly ring: string; readonly bottom: string }> = {
+  before: { rim: "#00000066", ring: "#00000029", bottom: "#00000040" },
+  new: { rim: "#00000033", ring: "#00000014", bottom: "#00000020" },
+};
 
 // The default yellow first, then the five others the accent's rule is held to (kit/design/accent.md).
 const ACCENTS: readonly Accent[] = [
@@ -80,10 +82,8 @@ interface DiscProps {
   readonly kind: Kind;
   readonly isGray: boolean;
   readonly hasSign: boolean;
-  readonly isOutlined: boolean;
+  readonly look: Look;
   readonly isHeld?: boolean;
-  /** Pressed as in iteration 5: the gray one only darker, and flat. */
-  readonly isFlat?: boolean;
 }
 
 interface ButtonProps {
@@ -92,7 +92,6 @@ interface ButtonProps {
   readonly isGray: boolean;
   readonly hasSign: boolean;
   readonly isRefused?: boolean;
-  readonly isFlat?: boolean;
 }
 
 interface LightsProps {
@@ -124,10 +123,7 @@ interface SceneProps {
 
 interface StripProps {
   readonly look: Look;
-}
-
-interface PressesProps {
-  readonly isFlat: boolean;
+  readonly row: Row3;
 }
 
 //
@@ -330,7 +326,6 @@ const Coat = tiwi.view`
         dark:from-[rgb(255_255_255/0.1)]
         dark:to-[rgb(0_0_0/0.08)]
       `,
-      flat: "bg-fill-3",
       held: `
         bg-black/16
         shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.3)]
@@ -455,24 +450,24 @@ function richShade(accent: string, index: number) {
 }
 
 const Disc: FC<DiscProps> = props => {
-  const { accent, kind, isGray, hasSign, isOutlined, isHeld, isFlat } = props;
+  const { accent, kind, isGray, hasSign, look, isHeld } = props;
   const index = KINDS.indexOf(kind);
   const face = { l: richShade(accent.l, index), d: richShade(accent.d, index) };
   const top = { l: lighten(face.l, 0.055), d: lighten(face.d, 0.055) };
   const bottom = { l: lighten(face.l, -0.035), d: lighten(face.d, -0.035) };
   // Half a point each, and gone by the sides: the line first, the rim over it.
   const shadow = [
-    [0, 1, 0, 0, { l: isGray ? GRAY_LINES.line : lighten(face.l, RICH_LINES.line), d: "#00000000" }, true],
-    [0, 0.5, 0, 0, { l: isGray ? (isOutlined ? GRAY_OUTLINE.rim : GRAY_LINES.rim) : lighten(face.l, RICH_LINES.rim), d: isGray ? "#ffffff33" : "#ffffff3d" }, true],
-    [0, -0.5, 0.5, 0, { l: isGray ? (isOutlined ? GRAY_OUTLINE.bottom : "#00000024") : "#0000003d", d: isGray ? "#00000033" : "#0000004d" }, true],
-    ...(isGray && !isOutlined ? [] : [[0, 0, 0, 0.5, { l: isGray ? GRAY_OUTLINE.ring : "#00000014", d: "#00000000" }, true]]),
+    [0, 1, 0, 0, { l: isGray ? GRAY_LINE : lighten(face.l, RICH_LINES.line), d: "#00000000" }, true],
+    [0, 0.5, 0, 0, { l: isGray ? OUTLINE[look].rim : lighten(face.l, RICH_LINES.rim), d: isGray ? "#ffffff33" : "#ffffff3d" }, true],
+    [0, -0.5, 0.5, 0, { l: isGray ? OUTLINE[look].bottom : "#0000003d", d: isGray ? "#00000033" : "#0000004d" }, true],
+    [0, 0, 0, 0.5, { l: isGray ? OUTLINE[look].ring : "#00000014", d: "#00000000" }, true],
   ];
   return (
     <Face $gray={isGray} $drop={!isHeld} style={{ fill: isGray ? undefined : face }}>
       {!isGray && !isHeld ? <Coat style={{ grad: { a: 180, s: [[0, top], [1, bottom]] } }} /> : undefined}
       {isGray && !isHeld ? <Coat $coat="glow" /> : undefined}
       {!isHeld ? <Coat style={{ shadow }} /> : undefined}
-      {isHeld ? <Coat $coat={isGray && isFlat ? "flat" : "held"} /> : undefined}
+      {isHeld ? <Coat $coat="held" /> : undefined}
       {hasSign ? (
         <Ink $on={isGray ? "gray" : "accent"}>
           <Icon icon={GLYPHS[kind]} size={8} stroke={3.5} />
@@ -484,12 +479,12 @@ const Disc: FC<DiscProps> = props => {
 
 /** One live button: its own press. A refused one takes none and has no sign. */
 const Button: FC<ButtonProps> = props => {
-  const { look, kind, isGray, hasSign, isRefused, isFlat } = props;
+  const { look, kind, isGray, hasSign, isRefused } = props;
   const [isHeld, setIsHeld] = useState(false);
   return (
     <Target label={kind} isDisabled={isRefused} isFocusable={false}
       onTrack={e => setIsHeld(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h)}>
-      <Disc accent={ACCENTS[0]!} isOutlined={look === "new"} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} isFlat={isFlat} />
+      <Disc accent={ACCENTS[0]!} look={look} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} />
     </Target>
   );
 };
@@ -602,30 +597,28 @@ const Desk: FC<SceneProps> = props => {
 
 /** Peek's cross beside a yellow and an orange one, each at rest and pressed. The ones at rest take
  *  a real press. */
-const Presses: FC<PressesProps> = props => {
-  const { isFlat } = props;
-  return (
-    <Across style={{ gap: 10 }}>
-      {KINDS.filter(kind => kind !== "minimize").flatMap(kind => (kind === "close" ? [true, false] : [false]).map(isGray => (
-        <Group key={kind + String(isGray)}>
-          <Button look="new" kind={kind} isGray={isGray} hasSign isFlat={isFlat} />
-          <Hit>
-            <Disc accent={ACCENTS[0]!} kind={kind} isGray={isGray} hasSign isOutlined isHeld isFlat={isFlat} />
-          </Hit>
-        </Group>
-      )))}
-    </Across>
-  );
-};
+const Presses: FC = () => (
+  <Across style={{ gap: 10 }}>
+    {KINDS.filter(kind => kind !== "minimize").flatMap(kind => (kind === "close" ? [true, false] : [false]).map(isGray => (
+      <Group key={kind + String(isGray)}>
+        <Button look="new" kind={kind} isGray={isGray} hasSign />
+        <Hit>
+          <Disc accent={ACCENTS[0]!} look="new" kind={kind} isGray={isGray} hasSign isHeld />
+        </Hit>
+      </Group>
+    )))}
+  </Across>
+);
 
-/** A front window's three with minimize not available, as they stand in its title bar. */
+/** Buttons at rest as they stand in a title bar: a front window's three with minimize not available,
+ *  the three of a window behind, or Peek's one with its cross. */
 const Strip: FC<StripProps> = props => {
-  const { look } = props;
+  const { look, row } = props;
   return (
     <Group>
-      {KINDS.map(kind => (
+      {(row === "peek" ? KINDS.slice(0, 1) : KINDS).map(kind => (
         <Hit key={kind}>
-          <Disc accent={ACCENTS[0]!} kind={kind} isGray={kind === "minimize"} hasSign={false} isOutlined={look === "new"} />
+          <Disc accent={ACCENTS[0]!} look={look} kind={kind} isGray={row !== "front" || kind === "minimize"} hasSign={row === "peek"} />
         </Hit>
       ))}
     </Group>
@@ -634,41 +627,7 @@ const Strip: FC<StripProps> = props => {
 
 const Board: FC = () => (
   <Page>
-    <Heading>Pressed: Peek's cross, a yellow one and an orange one, each at rest and pressed. Now (left) and iteration 5 (right)</Heading>
-    {WALLS.map(({ value }) => (
-      <Scene key={value} style={{ h: ROW.h }}>
-        <WallpaperField wallpaper={WALLPAPERS[value]} w={ROW.w} h={ROW.h} />
-        <Over style={{ alignItems: "center" }}>
-          {[false, true].map(isFlat => (
-            <Labeled key={String(isFlat)} caption={isFlat ? "Iteration 5" : "Now"}>
-              <Wide>
-                <EnlargePresses>
-                  <Presses isFlat={isFlat} />
-                </EnlargePresses>
-              </Wide>
-            </Labeled>
-          ))}
-        </Over>
-      </Scene>
-    ))}
-
-    <Heading>The same at real size. Press any of them</Heading>
-    {WALLS.map(({ value }) => (
-      <Scene key={value} style={{ h: REAL.h }}>
-        <WallpaperField wallpaper={WALLPAPERS[value]} w={REAL.w} h={REAL.h} />
-        <Over style={{ alignItems: "center" }}>
-          {[false, true].map(isFlat => (
-            <Labeled key={String(isFlat)} caption={isFlat ? "Iteration 5" : "Now"}>
-              <Small>
-                <Presses isFlat={isFlat} />
-              </Small>
-            </Labeled>
-          ))}
-        </Over>
-      </Scene>
-    ))}
-
-    <Heading>A window in front, minimize not available: now (left) and iteration 4 (right)</Heading>
+    <Heading>A window in front, minimize not available: now (left) and iteration 6 (right)</Heading>
     {WALLS.map(({ value }) => (
       <Scene key={value} style={{ h: ROW.h }}>
         <WallpaperField wallpaper={WALLPAPERS[value]} w={ROW.w} h={ROW.h} />
@@ -677,7 +636,7 @@ const Board: FC = () => (
             <Labeled key={look} caption={name}>
               <Bar>
                 <Enlarge>
-                  <Strip look={look} />
+                  <Strip look={look} row="front" />
                 </Enlarge>
               </Bar>
             </Labeled>
@@ -700,6 +659,33 @@ const Board: FC = () => (
       </Scene>
     ))}
 
+    <Heading>Three gray ones and Peek, large: now (first) and iteration 6 (second)</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value} style={{ h: ROW.h }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={ROW.w} h={ROW.h} />
+        <Over style={{ alignItems: "center" }}>
+          {LOOKS.map(({ look, name }) => (
+            <Labeled key={look} caption={name}>
+              <Bar>
+                <Enlarge>
+                  <Strip look={look} row="behind" />
+                </Enlarge>
+              </Bar>
+            </Labeled>
+          ))}
+          {LOOKS.map(({ look, name }) => (
+            <Labeled key={look} caption={name + ", Peek"}>
+              <Small style={{ w: 120, h: 96 }}>
+                <Enlarge>
+                  <Strip look={look} row="peek" />
+                </Enlarge>
+              </Small>
+            </Labeled>
+          ))}
+        </Over>
+      </Scene>
+    ))}
+
     <Heading>Three gray ones: a window behind, and Peek</Heading>
     {WALLS.map(({ value }) => (
       <Scene key={value}>
@@ -715,6 +701,22 @@ const Board: FC = () => (
               <Peek look={look} />
             </Labeled>
           ))}
+        </Over>
+      </Scene>
+    ))}
+    <Heading>Pressed, as it was: Peek's cross, a yellow one and an orange one, each at rest and pressed</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value} style={{ h: ROW.h }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={ROW.w} h={ROW.h} />
+        <Over style={{ alignItems: "center" }}>
+          <Wide>
+            <EnlargePresses>
+              <Presses />
+            </EnlargePresses>
+          </Wide>
+          <Small>
+            <Presses />
+          </Small>
         </Over>
       </Scene>
     ))}
