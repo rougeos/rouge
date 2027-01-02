@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-01T23:56Z
 parent: T3033
 ---
 
@@ -53,3 +53,4 @@ The last window that an app asks for is the one in front, in any app with severa
 - 2027-01-01T17:31Z Seen on image 42: after Quit of Files with two windows, Open Folder on Downloads comes in front, 5 of 5. That is the part that desktop 92 brought. The order after the desktop's own Quit comes with desktop 93
 - 2027-01-01T18:45Z Seen once more on main with image 42 (53170749604, arm64, behaviour-7): the two Files windows come back in the other order. Main has the first half of the repair only; the second is in desktop 93
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T23:56Z Image 43, x86_64 VM: Files' Open Folder after Quit brings Downloads in front and the earlier windows back, 4 of 4 (gh-53209504049). From Software not seen: it offers no Open.

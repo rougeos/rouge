@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T22:50Z
+updated: 2027-01-01T23:45Z
 preview: canvas kit/t3125-current-desktop: Current desktop
 ---
 
@@ -19,9 +19,9 @@ Keep it pragmatic and fast: compose our real current shell components (wallpaper
 
 ## Done when
 
-- [ ] Canvas has a 'Current desktop' entry showing our real current Menu Bar, Dock, Control Center, Launcher, and wallpaper in a 1440x900 frame
+- [x] Canvas has a 'Current desktop' entry showing our real current Menu Bar, Dock, Control Center, Launcher, and wallpaper in a 1440x900 frame
 - [x] Clicking Dock icons or Launcher opens, focuses, moves, and closes real first-party apps (Files, Notes, Software, Terminal, Preview, Task Manager) over their existing fake data fixtures
-- [ ] Verified cleanly in headless Canvas snapshot/checks and landed on main so the owner can open it immediately in the Canvas app
+- [x] Verified cleanly in headless Canvas snapshot/checks and landed on main so the owner can open it immediately in the Canvas app
 
 ## Log
 
@@ -33,3 +33,6 @@ Keep it pragmatic and fast: compose our real current shell components (wallpaper
 - 2027-01-01T22:28Z preview: canvas kit/t3125-current-desktop: Current desktop
 - 2027-01-01T22:37Z Terminal is in the desktop only where the module has the terminal's engine (Open Preview builds it); the whole canvas leaves it out. Hosted run gh-53209426708: ALL PASS. Open Preview is set to the entry on kit/t3125-current-desktop.
 - 2027-01-01T22:50Z Looked at by the coordinator: each app, the launcher, Control Center and Terminal. Desktop 95 and the two small pieces after it are merged in (b2dcbbbed9), as the entry touches the library's window; its whole run is 53211112867. It can be opened from this task with Open Preview before it is on main; its Mac module is being built on GitHub, until then the first opening compiles for some minutes
+- 2027-01-01T23:45Z checked: Canvas has a 'Current desktop' entry showing our real current Menu Bar, Dock, Control Center, Launcher, and wallpaper in a 1440x900 frame
+- 2027-01-01T23:45Z checked: Verified cleanly in headless Canvas snapshot/checks and landed on main so the owner can open it immediately in the Canvas app
+- 2027-01-01T23:45Z On main (cb4a7b4a8a); its whole run was green on both processors (53213344986). Open Preview on this task shows it with Terminal; the whole canvas shows it without, as it has no terminal engine. Left open until the owner has looked at it

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T22:41Z
+updated: 2027-01-02T00:52Z
 parent: T1656
 priority: high
 ---
@@ -70,3 +70,13 @@ Lean: 1
 - 2027-01-01T22:05Z 14 GB of the same (run 53204897337): up in 1 min 33 s, down in 2 min 26 s, unpacked in 32 s. The free check (53203677036) failed on a fault in one of my own new tests; repaired and started again. $0.
 - 2027-01-01T22:29Z The build folder of d8 was kept (run 53203670818, free): 3,933 steps, 37.7 min; 1.9 GB on disk, 400 MB packed, a second look found nothing to do. Started three later jobs that go on from it: no change, one source file, one header. The free check passes (53206671198). $0.
 - 2027-01-01T22:41Z A later job goes on from the kept d8 build (free): with no change ninja ran 0 steps (run 53209567526); with one line in d8.cc 2 steps, 38 s of building, and the new state was kept again (run 53209570281). Now: the same going on from that state with the line taken away, which should compile that one file again. $0.
+- 2027-01-01T23:19Z Taking the line away again compiled that one file again (2 steps, run 53210957643). The header case (run 53209572821) was right to start (1,040 of 3,933 steps to run) but my 35-minute limit, meant for the 64-processor machine, stopped it at step 590 on the free one. Limits for the free runner raised and the run started again. $0.
+- 2027-01-01T23:29Z The free stage that counts steps without building works (run 53215376808). Plan for the paid trial sent to the coordinator: first the keeping build of x86_64, about 55 min and $9 (limit 180 min, $29.16); spent since 1 January $43.41. Waiting for the word; no paid run started.
+- 2027-01-01T23:30Z The coordinator gave the word for one paid run: the keeping build of the browser for x86_64 (about $9, at most $29.16; $43.41 spent before it). A free look at the kept folder follows before anything else is paid
+- 2027-01-01T23:47Z The coordinator's word for one paid run: the keeping build of x86_64 (about 55 min and $9, $29.16 at most). Starting it on ff7adac2e7. Spent before it: $43.41.
+- 2027-01-01T23:53Z Paid keep run 53218447951: a machine was given at once; fetch, unpack, configure done and the build began 3.5 min after the start (23:51Z).
+- 2027-01-02T00:41Z Paid keep run 53218447951 passed: 53 billed minutes, $8.59. Spent since 1 January: $52.00.
+  - Whole browser built from nothing (57,873 steps, 47.8 min), a second look found nothing to do; the build folder is 11 GB, 2.7 GB packed, packing took 13 s and uploading 28 s. Kept 7 days.
+  - Also the free d8 header case passed: 1,040 steps, then nothing to do (run 53215299806).
+  - Started the free plan of the kept browser with the one source file changed.
+- 2027-01-02T00:52Z The free plan of the kept browser (run 53224388524): one changed source file would run 53 steps, not 2. The cause, from ninja's own explanation: gn writes build.ninja anew in every job, and the credits page reads it. Repaired (the file keeps its old time when its bytes are the same); two free plans started (one file changed, and nothing changed). No paid run.

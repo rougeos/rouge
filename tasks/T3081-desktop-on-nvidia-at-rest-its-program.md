@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T22:32Z
+updated: 2027-01-01T23:29Z
 parent: T3046
 ---
 
@@ -101,3 +101,5 @@ Measured by the OS coordinator with `build/t2279/wakes-all.py`.
 - 2027-01-01T22:06Z Check green on both processors with the rule forced on (hosted runs 53205427985 and 53205439595, 36 ok, 0 failures). Branches pushed, waiting for the coordinator: the rate on the PC is still to be measured.
 - 2027-01-01T22:06Z The remedy is read and in kit/joint-95 (renderer pin-2027-01-01d). What it does on the test PC is counted by OS on image 44
 - 2027-01-01T22:32Z The owner has paused the test PC (2027-01-01, 14:30). The count of wakeups there waits until they say to go on
+- 2027-01-01T23:22Z On main with desktop 95 (238692235e); its whole run was green on both processors (53209731947). Open until it is seen on an image
+- 2027-01-01T23:29Z The test PC is in use again (owner, 2027-01-01 15:29). The count waits for its turn there, on an image with desktop 94 or later
