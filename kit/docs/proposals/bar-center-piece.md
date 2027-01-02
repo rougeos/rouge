@@ -46,7 +46,7 @@ prototype's fakes already stand for; what is behind them is open (below).
 ### 2. The keys
 
 Today our compositor forwards every key to the focused client but Ctrl+Alt+F1 to F12 (R:
-`desktop/compositor/src/state.rs`, `key_input`); nothing in the base handles volume or brightness
+`desktop/compositor/src/keys.rs`, `key_input`); nothing in the base handles volume or brightness
 keys (OS). Proposed:
 
 - The compositor keeps the keys `XF86AudioRaiseVolume`, `LowerVolume`, `Mute`, `MicMute`,

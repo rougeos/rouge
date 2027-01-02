@@ -566,13 +566,13 @@ impl Comp {
             // The modifier drag works from the backdrop as from anywhere on
             // the window: it takes it out.
             Part::Backdrop => {
-                if self.seat.get_keyboard().is_some_and(|k| crate::state::window_modifiers(&k.modifier_state())) {
+                if self.seat.get_keyboard().is_some_and(|k| crate::pointer::window_modifiers(&k.modifier_state())) {
                     self.window_grab(w, button, time, 0);
                 }
             }
             Part::Edges(edges) => self.window_grab(w, button, time, edges),
             // A held window's own bar (`window_hit`) moves it by the first button
-            // alone, as while it is not held (state.rs, `button_input`).
+            // alone, as while it is not held (pointer.rs, `button_input`).
             Part::Bar if button != 0x110 && !w.toplevel().is_some_and(decorated) => {}
             // A window whose app is not answering moves from anywhere in
             // it, by the bar's rule when maximized (taken out at the first
@@ -616,7 +616,7 @@ impl Comp {
         }
     }
 
-    /// The person asks for `w` to close: by the red button, or by Alt-F4 (state.rs).
+    /// The person asks for `w` to close: by the red button, or by Alt-F4 (keys.rs).
     pub fn close_asked(&mut self, w: &Window) {
         self.ping_window(w);
         self.closed_by_person(w);

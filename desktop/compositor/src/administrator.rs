@@ -839,7 +839,7 @@ impl Comp {
         is_missed
     }
 
-    /// What a key pressed while it stands is (state.rs, `key_input`; `asking_typed` follows): `syms`, as a rule one.
+    /// What a key pressed while it stands is (keys.rs, `key_input`; `asking_typed` follows): `syms`, as a rule one.
     /// While a password is checked, only Escape is taken.
     pub fn asking_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {
         let name = named(syms, held);
