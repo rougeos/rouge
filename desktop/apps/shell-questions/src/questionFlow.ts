@@ -170,6 +170,9 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
    *  watch moved on. */
   let sending: {
     readonly number: string; readonly isStart: boolean; readonly isYes: boolean; readonly isKept: boolean; readonly press: number;
+    /** The question and the switches as the card showed them when it was pressed: the answer is
+     *  made from these, whatever stands when the compositor's word comes. */
+    readonly id: string; readonly kind: PermissionQuestion["kind"]; readonly answers: Parameters<PermissionQuestions["answer"]>[1];
     /** What is linked before the answer is said. */
     readonly environment?: string;
     /** Opened once the press counts. */
@@ -209,13 +212,18 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     const offered = (card: AskedLink | undefined) => JSON.stringify([card?.stage, card?.environments, card?.chosen]);
     listed = environments;
     if (offered(was) !== offered(askedLink())) {
-      // A press belongs to what was on the card when it was made.
-      if (sending && !sending.isSent) {
-        sending.stop?.();
-        sending = undefined;
-      }
+      dropUnjudged();
       startAgain();
       publish();
+    }
+  };
+
+  /** A press belongs to what was on the card when it was made: one the compositor has not judged
+   *  yet is dropped when that changes, and the service is told nothing of it. */
+  const dropUnjudged = () => {
+    if (sending && !sending.isSent) {
+      sending.stop?.();
+      sending = undefined;
     }
   };
 
@@ -300,11 +308,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
 
   /** A question of another number, or none, takes the place of this one. */
   const leave = () => {
-    if (sending && sending.number === question!.number && !sending.isSent) {
-      // The service was told nothing of it.
-      sending.stop?.();
-      sending = undefined;
-    }
+    dropUnjudged();
     if (sending && sending.number === question!.number) {
       sending.isUpSaid = isUpSaid;
       sending.stop = after(REPLY_WAIT, () => {
@@ -334,6 +338,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     } else if (asks(kept) !== asks(question)) {
       const before = new Set(question.permissions.map((p) => p.word));
       allowed = new Set(kept.permissions.filter((p) => (before.has(p.word) ? allowed.has(p.word) : p.isOn && DRAWN_WORDS.includes(p.word))).map((p) => p.word));
+      dropUnjudged();
       startAgain();
     } else if (isHidden) {
       startAgain();
@@ -450,8 +455,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       return publish();
     }
     mine.isSent = true;
-    const { id, kind, permissions } = question!;
-    const words = permissions.filter((p) => DRAWN_WORDS.includes(p.word));
+    const { id, kind, answers } = mine;
     if (mine.settings) {
       around.openSettings(kind === "no_dev_mode" ? "account" : "environments", mine.settings);
     }
@@ -459,7 +463,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       ? service.close(mine.number)
       : mine.environment !== undefined
         ? undefined
-        : service.answer(mine.number, words.map((p) => ({ word: p.word, isYes: mine.isYes && (kind === "alone" || allowed.has(p.word)) })));
+        : service.answer(mine.number, answers);
     publish();
     if (sent) {
       void sent.then((end) => ended(mine, end));
@@ -472,8 +476,10 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     if (!isArmed(input)) {
       return;
     }
-    const { number } = question!;
-    const mine: NonNullable<typeof sending> = { number, isStart: question!.kind !== "alone", isYes, isKept, ...more, press: nextPress(), isSent: false, isUpSaid: false };
+    const { number, id, kind, permissions } = question!;
+    const answers = permissions.filter((p) => DRAWN_WORDS.includes(p.word))
+      .map((p) => ({ word: p.word, isYes: isYes && (kind === "alone" || allowed.has(p.word)) }));
+    const mine: NonNullable<typeof sending> = { number, id, kind, answers, isStart: kind !== "alone", isYes, isKept, ...more, press: nextPress(), isSent: false, isUpSaid: false };
     sending = mine;
     isFailed = false;
     linkFailure = undefined;
