@@ -294,7 +294,8 @@ async fn limit_charge(conn: &Connection, batteries: &[String], is_on: bool) -> E
         return ("unavailable", None);
     }
     for path in batteries {
-        let call = conn.call_method(Some(SERVICE), path.as_str(), Some(DEVICE), "EnableChargeThreshold", &(is_on,));
+        let body = (is_on,);
+        let call = conn.call_method(Some(SERVICE), path.as_str(), Some(DEVICE), "EnableChargeThreshold", &body);
         match tokio::time::timeout(CALL_LIMIT, call).await {
             Ok(Ok(_)) => {}
             Ok(Err(zbus::Error::MethodError(name, words, _))) => {
@@ -492,7 +493,8 @@ async fn history_line(conn: &Connection, battery: Option<&Supply>) -> Json {
 /// The history of the battery at `path`, thinned for the app.
 async fn history(conn: &Connection, path: &str) -> zbus::Result<Vec<Json>> {
     // No span: the service's own cut of one leaves out a twentieth of it, and its oldest point.
-    let got = conn.call_method(Some(SERVICE), path, Some(DEVICE), "GetHistory", &("charge", 0u32, ALL_POINTS)).await;
+    let body = ("charge", 0u32, ALL_POINTS);
+    let got = conn.call_method(Some(SERVICE), path, Some(DEVICE), "GetHistory", &body).await;
     let raw: Vec<(u32, f64, u32)> = match got {
         Ok(reply) => reply.body().deserialize()?,
         // A battery with nothing kept yet is answered with an error.
