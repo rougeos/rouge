@@ -60,10 +60,8 @@ SETTINGS = "com.rougeos.Settings"
 AGAIN = "Open Them Again When You Sign In"  # the question's box, since the 79th build
 SHELL = "/usr/lib/rouge/apps/shell"
 WORK = "app-org.rouge.Test.Letter@7e22.service"
-# What a sign-in is given for the trial, and has no more after it: no window of the TEST image's own
-# (Tasks and the demo), and an accessibility bus that says from its start that a screen reader reads:
+# What a sign-in is given for the trial, and has no more after it: an accessibility bus that says from its start that a screen reader reads:
 # an app that has started keeps what it found then.
-MASK = "/run/systemd/user/rouge-dev-apps.service"
 READS = "/run/systemd/user/at-spi-dbus-bus.service.d/90-trial.conf"
 ACCESSIBLE = "org.a11y.atspi.Accessible"
 # AT-SPI's numbers of roles and states.
@@ -614,10 +612,6 @@ def session(person, hands, how, steps):
 def prepare():
     """What the sign-ins are given; returns what puts it away and says what is still there."""
     made = []
-    if not os.path.lexists(MASK):
-        os.makedirs(os.path.dirname(MASK), exist_ok=True)
-        os.symlink("/dev/null", MASK)
-        made.append(MASK)
     os.makedirs(os.path.dirname(READS), exist_ok=True)
     with open(READS, "w") as f:
         # Written over the bus once the launcher has its name: at-spi2-core

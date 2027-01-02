@@ -30,6 +30,22 @@ checks the way through and the parameters of 8-bit films on every change, with t
   above 35,651,584 samples (HEVC's level 6.2). The decoder's own limits come after that, from the
   decoder.
 
+## In the image
+
+In the dev image for Macs only. Product images wait until the decoder's driver is made ready for
+apps: `os/files/product-absent` names the element and its paths, and the build stops if a product
+image holds one. `os/elements/variants/apple/video-driver.bst` builds it and installs it as
+`asahi_drv_video.so` (libva picks a driver by the name of the graphics driver) twice:
+
+- in the image's own driver folder, `/usr/lib/aarch64-linux-gnu/dri`;
+- for apps in a sandbox, as an unmanaged extension of their runtime's graphics extension point,
+  `org.freedesktop.Platform.GL.host`, branch 1.4, in the image's own app installation. Flatpak counts
+  `host` as an active graphics driver, and every runtime's extension point lists 1.4. An app finds it
+  in `/usr/lib/aarch64-linux-gnu/GL/lib/dri`, with no change to it. It gets the decoder's device files
+  if it may use the graphics card (Flatpak patch 0013).
+
+`os/tools/video-driver-check IMAGE` tries both without a Mac; the Mac variant's job runs it.
+
 ## Parts
 
 | Folder or file | What it does |

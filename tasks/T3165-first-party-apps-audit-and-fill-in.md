@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T01:29Z
+updated: 2027-01-02T02:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -100,3 +100,15 @@ Lean: 1
   - The item in the Go menu is Files for now. It follows the name that the owner chooses in T2985.
   - No Quick Look in the menu: the browser window has none yet (T102).
   - For specs/16-files-app.md, in the commit that lands it: Rename can also be chosen in the File menu.
+- 2027-01-02T01:35Z Hosted arm64 trials of the real keys all pass: Notes (gh-53227887670), Preview (gh-53229986178), Cosmos (gh-53229272355), Software (gh-53227013277). Shared titles translated (e817d9550d). Full kit run on both processors started at af49aeb37b; a trial with the four apps' src set back to the base runs too (gh-53230003295).
+- 2027-01-02T01:41Z The two test-import faults on the desktop 97 join are fixed on kit/t3165-files: 5a69939823 (menus on the bus in tests/lib) and 53f5c47172 (Files' keys through the shared app on our desktop). Runs with it: gh-53230821226, gh-53230845095; the join's head before it: gh-53230873613, gh-53230907797.
+- 2027-01-02T01:42Z The new window checks fail with the apps' src set back to the base (hosted arm64 trial gh-53230003295): Software's view and menu checks, Notes' list and checklist, Preview's Actual Size, Cosmos' location, visit, forward, reload, Stop and close. Full kit run with x86_64: 53230326722.
+- 2027-01-02T02:00Z x86_64 hosted trial at c204bc8683 passed (gh-53232236679): Software, Notes, Preview and Cosmos window parts, plan_test.
+- 2027-01-02T02:19Z Full run 53230326722 (af49aeb37b) read to its end: the only red is ci.plan (fixed in c204bc8683); all ten arm64 behaviour shards pass, the window parts with 49 Software, 14 Notes, 6 Preview, 18 Cosmos checks, none red or unjudged. No x86_64 in that run; the parts passed on x86_64 in gh-53232236679.
+- 2027-01-02T02:19Z The shared commands, Software, Notes, Preview and Cosmos are done at c204bc8683 and joined on kit/apps-97. Real keys pass on both processors with Command and with Control (x86_64: gh-53232236679; arm64: the full run 53230326722, whose one red, the list of the new checks, is repaired).
+  - In Cosmos the keys do not act while a web page has the keyboard. That is the web view’s (T2859); asked of Kit to come sooner.
+  - Not pressed for real: Quit in Cosmos, and the page keys of Preview, which need a PDF and the installed system.
+  - Later: Alt with the arrows for Back and Forward in Cosmos, and an Edit menu there.
+- 2027-01-02T02:19Z Correction on Cosmos: Quit does act while a web page has the keyboard (T2852). The others do not.
+- 2027-01-02T02:39Z Test imports fixed, head 826c75e42f: passed on both processors (exported-menus gh-53235455944 and gh-53235466492; Files and Software gh-53233351569 and gh-53233361619, with the same counts as the join before).
+- 2027-01-02T02:39Z What two tests borrowed from other tests is in kit/tests/lib, as T3132 asks (826c75e42f): menus_on_bus.py and wayland_log.py are new, and desktop_app.py can click. The same checks with the same counts before and after, on both processors (gh-53235455944, gh-53235466492, gh-53233351569, gh-53233361619). Joined on kit/apps-97 (52fabaeb52).

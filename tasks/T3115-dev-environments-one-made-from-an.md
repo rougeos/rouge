@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T21:13Z
+updated: 2027-01-01T21:55Z
 parent: T3103
 ---
 
@@ -31,3 +31,4 @@ Apps does the part in Settings once the mark has a name. Not urgent, best in the
 - 2027-01-01T21:13Z Settings' part is ready for the coordinator at 948b285f2c: hosted Linux run gh-53200241402 passed types, Settings' 163 tests and 50 environment tests of the system package. Not yet seen on an installed image.
 - 2027-01-01T21:13Z Settings' half is done, read by the coordinator and given to Kit for desktop 95 (948b285f2c). Settings 163 tests and the system package 50 pass on arm64 Linux (gh-53200241402). A system before image 44 works as before.
   - Left: compare with the service's own description once OS has pushed it, and see it on an installed image that has both.
+- 2027-01-01T21:55Z Image 44 is in its full run with the system’s part (53205056831). Its list of earlier images has the same form as our reader takes: a name and the image, in “past”. Left: desktop 95 with our part, then a look at an environment of an earlier image on an installed system.

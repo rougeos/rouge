@@ -20,7 +20,8 @@
 //! A key says `key ctrl+w\n`: the modifiers held (`ctrl`, `alt`, `shift`, in that order), then the key,
 //! so that a check sees which keys reach the program.
 //!
-//! It draws no selection. It says that something is selected after Select All and after a drag.
+//! A paste says `paste TEXT\n`. It draws no selection. It says that something is selected after Select
+//! All and after a drag, and what is copied of it is the word `selected`.
 
 use std::collections::VecDeque;
 
@@ -425,6 +426,14 @@ impl Engine for StandIn {
         let mods = [(press.mods.ctrl, "ctrl+"), (press.mods.alt, "alt+"), (press.mods.shift, "shift+")];
         let held: String = mods.into_iter().filter_map(|(is_held, word)| is_held.then_some(word)).collect();
         format!("key {held}{name}\n").into_bytes()
+    }
+
+    fn paste(&mut self, text: &str) -> Vec<u8> {
+        format!("paste {text}\n").into_bytes()
+    }
+
+    fn selected_text(&mut self) -> Option<String> {
+        self.is_selected.then(|| "selected".to_owned())
     }
 
     fn mouse(&mut self, event: MouseEvent) -> Vec<u8> {

@@ -11,8 +11,8 @@ First the image's own such source, Flatport, as the sign-in gave it to USER's
 account. Its server is not asked for anything: the machine has no network, and
 its name leads to the machine itself. Then a made-up one, `made`, with throwaway
 keys, in the image's place: a bind mount over the files that name the sources.
-It has the tests' app and a runtime, which another source has as well. Later the
-image names a collection for it (T3073), in the account that has it already. Last,
+It has the tests' app, and comes first in the order, before the other source: a
+runtime that both have is taken from it (T3093). Later the image names a collection for it (T3073), in the account that has it already. Last,
 Flathub, of which the image keeps the key alone (T2343): the image's key is
 changed and then withdrawn under an account that has the real one and that the
 person has made their own. Nothing is asked of Flathub's servers.
@@ -47,6 +47,8 @@ APP, PLATFORM = f14.OTHER, "org.rouge.Test.Platform"
 # An app whose runtime only the made-up source has, by an id that all apps
 # share.
 WANTS, SHARED = "org.rouge.Test.Wants", "org.freedesktop.Platform"
+# An app that only the other source has, on a runtime that both have.
+TAKES, BOTH = "org.rouge.Test.Takes", "org.rouge.Test.Both"
 UNIT = "rouge-flatpak-remotes.service"
 FLATPORT = ["063AD7F436CD97661C14999D4BEAF18326829ECE", "5EF1C77CF421BDF8BC505952A8B81074D21AECA6"]
 KEYS = {}
@@ -56,12 +58,21 @@ NAME, ELSEWHERE = "org.rouge.Test.Made", "org.rouge.Test.Elsewhere"
 # The two that are signed with at first, and the two that replace both.
 OLD, NEW = ("a1", "a2"), ("b1", "b2")
 SOURCE = r"""
-d=$1/wants; mkdir -p "$d/files" "$d/export" "$1/shared/files"; arch=$(flatpak --default-arch)
-printf '[Application]\nname=%s\nruntime=%s/%s/99\nsdk=%s/%s/99\ncommand=x\n' "$2" "$3" "$arch" "$3" "$arch" > "$d/metadata"
-printf '[Runtime]\nname=%s\nruntime=%s/%s/99\nsdk=%s/%s/99\n' "$3" "$3" "$arch" "$3" "$arch" > "$1/shared/metadata"
-echo x > "$1/shared/files/x"
-ostree init --repo="$1/built" --mode=archive-z2; ostree init --repo="$1/www/made" --mode=archive-z2
-flatpak build-export --disable-sandbox "$1/built" "$d" stable; flatpak build-export --runtime --files=files "$1/built" "$1/shared" 99
+w=$1 arch=$(flatpak --default-arch)
+app() { mkdir -p "$1/files" "$1/export"; printf '[Application]\nname=%s\nruntime=%s/%s/99\nsdk=%s/%s/99\ncommand=x\n' "$2" "$3" "$arch" "$3" "$arch" > "$1/metadata"; }
+runtime() { mkdir -p "$1/files"; echo x > "$1/files/x"; printf '[Runtime]\nname=%s\nruntime=%s/%s/99\nsdk=%s/%s/99\n' "$2" "$2" "$arch" "$2" "$arch" > "$1/metadata"; }
+app "$w/wants" "$2" "$3"; runtime "$w/shared" "$3"; app "$w/takes" "$4" "$5"; runtime "$w/both" "$5"
+ostree init --repo="$w/built" --mode=archive-z2; ostree init --repo="$w/www/made" --mode=archive-z2
+flatpak build-export --disable-sandbox "$w/built" "$w/wants" stable
+for r in shared both; do flatpak build-export --runtime --files=files "$w/built" "$w/$r" 99; done
+# The other source: a copy of the tests' repository with one app more.
+cp -a "$6/repo" "$w/www/other"
+key=$(gpg --homedir "$6/gnupg" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')
+sign="--gpg-sign=$key --gpg-homedir=$6/gnupg"
+flatpak build-export --disable-sandbox $sign "$w/www/other" "$w/takes" stable
+flatpak build-export $sign --runtime --files=files "$w/www/other" "$w/both" 99
+flatpak build-update-repo $sign "$w/www/other"
+chmod -R a+rX "$w/www/other"
 """
 
 
@@ -86,7 +97,7 @@ def publish(names, listed=None, built=None):
     time.sleep(1)
     for_collection(built)
     for src, refs in ((f"{f14.REPO}/repo", [f"app/{APP}/{arch}/stable", f"runtime/{PLATFORM}/{arch}/1"]),
-                      (f"{WORK}/built", [f"app/{WANTS}/{arch}/stable", f"runtime/{SHARED}/{arch}/99"])):
+                      (f"{WORK}/built", [f"app/{WANTS}/{arch}/stable", f"runtime/{SHARED}/{arch}/99", f"runtime/{BOTH}/{arch}/99"])):
         must(f"flatpak build-commit-from --force --no-update-summary {sign} --src-repo={src} {WORK}/www/made {' '.join(refs)}")
     for_collection(listed)
     # Without the last catalogue, which is kept with its old signature while the apps are the same.
@@ -150,9 +161,9 @@ class Account:
         row = self.s.read(out).get("row", {})
         return row.get("error") or row.get("step") or out
 
-    def install(self, id):
-        look, error = self.s.one("Look", {"id": id, "source": MADE})
-        return error or self.job("Install", {"id": id, "source": MADE, "commit": look["commit"]})
+    def install(self, id, source=MADE):
+        look, error = self.s.one("Look", {"id": id, "source": source})
+        return error or self.job("Install", {"id": id, "source": source, "commit": look["commit"]})
 
     def from_where(self):
         out = fg.as_user(self.user, "flatpak list --user --columns=application,origin")[1]
@@ -164,19 +175,28 @@ def flatport(a):
     config, keys = a.has("flatport")
     with open(f"{SHARE}/order") as f:
         order = [line.split() for line in f.read().splitlines()[1:] if line and not line.startswith("#")]
-    note("the image prefers its own source, then Flatport, then Flathub", order == [["rouge"], ["flatport", "confirmed", "apps-only"], ["flathub"]], order)
-    want = {"url": "https://dl.flatport.org/repo/", "gpg-verify": "true", "gpg-verify-summary": "true", "url-is-set": "true", "xa.nodeps": "true", "xa.title": "Flatport",
+    note("the image prefers its own source, then Flatport, then Flathub", order == [["rouge"], ["flatport", "confirmed"], ["flathub"]], order)
+    want = {"url": "https://dl.flatport.org/repo/", "gpg-verify": "true", "gpg-verify-summary": "true", "url-is-set": "true", "xa.prio": "2", "xa.title": "Flatport",
             "collection-id": "org.flatport.Stable"}
     same = fg.sh(f"cmp {SHARE}/keys/flatport.gpg {a.repo}/flatport.trustedkeys.gpg && stat -c '%U %F' {a.repo}/flatport.trustedkeys.gpg")
-    note("an account has Flatport at its address, under its collection, checked by its two keys alone", want.items() <= config.items() and "gpgkeypath" not in config
+    note("an account has Flatport at its address, under its collection, checked by its two keys alone, and preferred", want.items() <= config.items() and not {"gpgkeypath", "xa.nodeps"} & set(config)
          and keys == sorted(FLATPORT) and same == (0, f"{a.user} regular file"), (config, keys, same))
     listed = a.s.one("List")[0].get("sources", [])
     note("List has Flatport before Flathub", [(x["name"], x["state"], x.get("catalogue_missing")) for x in listed]
          == [("flatport", "on", "never-fetched"), ("flathub", "on", "never-fetched")] and all(x.get("mark") for x in listed), listed)
 
+    # As an older image left it: never asked for a runtime, and not preferred.
+    group = """--group='remote "flatport"'"""
+    old = fg.as_user(a.user, f"ostree --repo={a.repo} config {group} set xa.nodeps true && ostree --repo={a.repo} config {group} unset xa.prio")
+    had = a.has("flatport")[0]
+    a.sign_out()
+    signed_in, config = a.sign_in(), a.has("flatport")[0]
+    note("an account with the entry of an older image is put right at the next sign-in", old[0] == 0 and had.get("xa.nodeps") == "true" and "xa.prio" not in had
+         and signed_in["well"] and want.items() <= config.items() and "xa.nodeps" not in config, (old, had, signed_in, config))
+
 
 def set_up(a):
-    must(f"mkdir -p {WORK}/www {WORK}/image && cp -r {SHARE}/remotes {SHARE}/keys {SHARE}/order {WORK}/image/ && ln -s {f14.REPO}/repo {WORK}/www/other")
+    must(f"mkdir -p {WORK}/www {WORK}/image && cp -r {SHARE}/remotes {SHARE}/keys {SHARE}/order {WORK}/image/")
     for n in OLD + NEW:
         must(f"gpg --homedir {WORK}/gnupg --batch --quiet --passphrase '' --quick-gen-key '{n} <{n}@invalid>' ed25519 sign never")
         KEYS[n] = re.search(r"^fpr:+([0-9A-F]+):", must(f"gpg --homedir {WORK}/gnupg --batch --with-colons --list-keys {n}@invalid"), re.M)[1]
@@ -184,9 +204,9 @@ def set_up(a):
     for name, text in (("source", SOURCE), ("watch", jobs.WATCH)):
         with open(f"{WORK}/{name}", "w") as f:
             f.write(text)
-    must(f"bash -euo pipefail {WORK}/source {WORK} {WANTS} {SHARED}")
+    must(f"bash -euo pipefail {WORK}/source {WORK} {WANTS} {SHARED} {TAKES} {BOTH} {f14.REPO}")
     with open(f"{WORK}/image/order", "w") as f:
-        f.write(f"rouge-sources 1\n{MADE} confirmed apps-only\n{OTHER}\nflatport confirmed apps-only\nflathub\n")
+        f.write(f"rouge-sources 1\n{MADE} confirmed\n{OTHER}\nflatport confirmed\nflathub\n")
     with open(f"{WORK}/image/remotes/{OTHER}.flatpakrepo", "w") as f:
         f.write(f"[Flatpak Repo]\nTitle=The test\nUrl={URL}/other/\nGPGKey={must(f'base64 -w0 {f14.REPO}/key.gpg')}\n")
     image_has(OLD)
@@ -213,24 +233,29 @@ def run(user, password):
     signed_in = a.sign_in()
     off = a.s.one("SetUpdates", {"on": False})
     config, keys = a.has(MADE)
-    note("a source that is new in the image is there after the sign-in", signed_in["well"] and keys == sorted(KEYS[n] for n in OLD) and config.get("xa.nodeps") == "true"
+    note("a source that is new in the image is there after the sign-in", signed_in["well"] and keys == sorted(KEYS[n] for n in OLD) and config.get("xa.prio") == "2" and "xa.nodeps" not in config
          and [x["name"] for x in a.s.one("List")[0].get("sources", [])] == [MADE, OTHER, "flatport", "flathub"], (signed_in, off, config, keys))
 
     ended, here = a.install(APP), a.from_where()
-    note("its app comes from it, and the runtime from another source though it has that too", ended == "done"
-         and here.get(APP) == MADE and here.get(PLATFORM) == OTHER and a.app(APP).get("commit") == first, (ended, here, first))
+    note("its app comes from it", ended == "done" and here.get(APP) == MADE and a.app(APP).get("commit") == first, (ended, here, first))
     about = a.s.one("About", {"id": APP})[0]
     note("the image confirms its app, and names no address for that", about.get("maker") == "confirmed" and "publisher" not in about, about)
-    # Flathub may have it, but cannot be asked here, which would be the answer:
-    # off for this one, so that everyone who is asked has answered.
+    # Flathub cannot be asked here, which the flatpak command would say of each
+    # runtime: off for these.
     off = fg.as_user(user, "flatpak remote-modify --user --disable flathub")
-    look, command = a.s.one("Look", {"id": WANTS, "source": MADE}), fg.as_user(user, f"flatpak install --user -y --noninteractive {MADE} {WANTS} 2>&1", timeout=300)
-    ended = a.install(WANTS)
-    by_hand = fg.as_user(user, f"flatpak remote-ls --user --runtime --columns=application {MADE}")
+    ended, here = a.install(TAKES, OTHER), a.from_where()
+    note("an app of another source gets its runtime from it, which is first in the order, though its own has it too",
+         off[0] == 0 and ended == "done" and here.get(TAKES) == OTHER and here.get(BOTH) == MADE, (off, ended, here))
+    gone = fg.as_user(user, f"flatpak uninstall --user -y --noninteractive {TAKES}; flatpak uninstall --user -y --noninteractive --unused")
+    before = a.from_where()
+    command = fg.as_user(user, f"flatpak install --user -y --noninteractive {OTHER} {TAKES} 2>&1", timeout=300)
+    here = a.from_where()
+    note("and so does the flatpak command", not {TAKES, BOTH} & set(before) and command[0] == 0 and here.get(TAKES) == OTHER and here.get(BOTH) == MADE,
+         (gone, before, command, here))
+    look, ended = a.s.one("Look", {"id": WANTS, "source": MADE}), a.install(WANTS)
     on = fg.as_user(user, "flatpak remote-modify --user --enable flathub")
-    note("a runtime that apps share is not taken from it, though its list has one", off[0] == on[0] == 0 and look[0].get("can") == "NoRuntime" and ended == "NoRuntime"
-         and command[0] != 0 and f"requires the runtime {SHARED}/" in command[1] and "not found" in command[1]
-         and SHARED in by_hand[1].split() and not {SHARED, WANTS} & set(a.from_where()), (off, look, ended, command, by_hand, on))
+    here = a.from_where()
+    note("a runtime that only it has comes from it", on[0] == 0 and look[0].get("can") == "yes" and ended == "done" and here.get(SHARED) == MADE, (look, ended, here, on))
 
     fetched, before = a.s.one("Refresh", {"source": MADE}), a.source(MADE)
     # A system update replaces both keys while nobody is signed in, and the
@@ -358,7 +383,7 @@ def flathub(a):
 def leave(user):
     evidence.append("--- left as it was\n" + str([
         f14.Service(user).one("SetUpdates", {"on": True}),
-        fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
+        fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP} {TAKES} {WANTS}; flatpak uninstall --user -y --noninteractive --unused; "
                          f"flatpak remote-delete --user --force {MADE}; flatpak remote-delete --user --force {OTHER}; systemctl --user stop rouge-apps.service"),
         fg.sh(f"for n in remotes keys order; do umount {SHARE}/$n; done; cat {WORK}/hosts > /etc/hosts; systemctl stop kept-web kept-ears")]))
     shutil.rmtree(WORK, ignore_errors=True)

@@ -78,6 +78,7 @@ delivery/web-engine.bst      # the web engine's extension over it (T1662): TEST/
 delivery/cosmos.bst          # Cosmos (T2731), on that engine: TEST/dev image only (D570)
 delivery/web-test-app.bst    # a TEST app with a web view (T1662): in no image, never published
 delivery/web-test-repo.bst   # those two in a repository of their own (T1662): in no image
+variants/apple/video-driver.bst  # our driver for a Mac's video decoder (T2078): the dev image for Macs only; product images wait until the decoder's driver is made ready for apps
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
 test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): a product has a list of its own; and its list of the tests' apps that count as confirmed (T1733)
 test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test program, TEST/dev image only
@@ -85,7 +86,7 @@ rouge/image-policy.bst  # the policy and public TEST keys for the published TEST
 rouge/setup-rights.bst    # what the base lets the setup screens do, and does around them (T1757): only with them
 test/setup-standin.bst    # a stand-in for the first start's setup program (T1757): TEST image only, never shipped
 test/installer-screen-standin.bst  # a stand-in for the installer's screens (T2512): TEST image only, never shipped
-test/dev.bst          # the TEST image's way in (T216) and 05-rouge-dev-front.rules, which lets dev change the screen in front (T1980)
+test/dev.bst          # the TEST image's way in (T216) and 05-rouge-dev-front.rules, which lets whoever is at the screen change what is in front (T1980), and the text console (T3146)
 test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only
 test/session.bst      # the TEST session (T208, T1915): rouge-session, anvil, a compositor that starts open; its person's parts move out of it first
 test/autologin.bst    # root signed in on the consoles (T1915): TEST image only
@@ -99,6 +100,9 @@ rouge/translate-32.bst  # the translator for 32-bit programs (T2408), a trial: T
 # Paths (T1915). The last two are test/session's marks in the person's folder
 # (rouge/session.bst, T1994).
 /usr/libexec/rouge-translate-32
+/usr/*asahi_drv_video.so
+/usr/share/rouge/flatpak/core/extension*
+/usr/share/licenses/rouge-video-translator*
 /usr/lib/systemd/system/rouge-translate-32.service
 /usr/bin/rouge-session
 /usr/lib/systemd/system/rouge-memory.service.d

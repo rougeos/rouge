@@ -1230,13 +1230,25 @@ fn dt8_static_unit_sysusers_udev_and_hygiene_assertions() {
         assert!(u.contains(r#"MODE:="0660""#));
         assert!(u.contains(r#"TAG-="uaccess""#));
         assert!(u.contains(r#"SYMLINK+="accel/apple-ane""#));
+        let loads: Vec<&str> = u.lines().filter(|l| l.contains("modprobe")).collect();
+        assert_eq!(
+            loads,
+            [r#"ACTION=="add", SUBSYSTEM=="platform", ENV{OF_COMPATIBLE_0}=="apple,t8103-ane", RUN+="/usr/bin/modprobe ane""#],
+            "the driver is loaded on the plain M1 only"
+        );
     }
     let modprobe = repo_root.join("os/files/variants/apple/modprobe.d/50-rouge-apple.conf");
     if modprobe.is_file() {
         let m = fs::read_to_string(&modprobe).unwrap();
+        for name in ["ane", "ane_t6021"] {
+            assert!(
+                m.lines().any(|l| l.trim() == format!("blacklist {name}")),
+                "{name} must not load by itself on a chip it was not tried on"
+            );
+        }
         assert!(
-            m.lines().any(|l| l.trim() == "blacklist ane"),
-            "blacklist ane must remain intact until outside reviews and refusal tests pass"
+            m.lines().any(|l| l.trim() == "options ane stats=0"),
+            "the driver's counters would show every user when somebody dictates"
         );
     }
 }

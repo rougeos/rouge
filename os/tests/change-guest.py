@@ -3,7 +3,7 @@
 person to another, as the account service makes it (os/accounts/src/between.rs).
 
 What is real: the account service with its switch on (ROUGE_BETWEEN_PEOPLE=on,
-for this part of this test alone), the login service, two sessions of
+as the TEST image has it), the login service, two sessions of
 rouge-session@ on terminals of their own, and the check's socket.
 
 What is NOT: the two desktops. In both sessions a stand-in runs as the session's
@@ -21,6 +21,7 @@ Run as root, after two-people-guest.py has made the two people:
 import importlib.util
 import json
 import os
+import re
 import select
 import socket
 import sys
@@ -47,7 +48,7 @@ class Stand:
     def __init__(self, folder, name, is_front):
         self.at, self.is_front = f"{folder}/change-{name}", is_front
         self.line, self.rest = None, b""
-        self.change, self.was = None, False
+        self.change, self.was, self.again = None, False, 0
 
     def mode(self):
         try:
@@ -115,7 +116,10 @@ class Stand:
                 if self.line:
                     self.hears(json.loads(x))
         here = self.is_front()
-        if here and not self.was and self.change and self.line and self.mode() != "shows nothing":
+        if here and self.line and self.change and self.mode() == "sets up and on" and clock() >= self.again:
+            self.again = clock() + 1
+            self.say(op="setting_up", change=self.change)
+        if here and not self.was and self.change and self.line and self.mode() not in ("shows nothing", "sets up and on"):
             self.say(op="setting_up", change=self.change)
             self.say(op="shown", change=self.change)
         self.was = here
@@ -183,6 +187,21 @@ class Side:
         return found() or {}
 
 
+def sleeps_done():
+    with open("/sys/power/suspend_stats/success") as f:
+        return int(f.read())
+
+
+def journal_at(which, text, since):
+    """When the first line with TEXT from SINCE on was said, by the clock since the start."""
+    said = os.popen(f"journalctl -b {which} -o short-monotonic --no-pager").read()
+    for line in said.splitlines():
+        found = re.match(r"\[ *([0-9.]+)\]", line)
+        if found and text in line and float(found[1]) >= since:
+            return float(found[1])
+    return None
+
+
 class Stopped(Exception):
     """What the rest of this part stands on is not there."""
 
@@ -241,7 +260,6 @@ def change():
     need("change: both have signed out, and the sign-in screen is in front", wait(g.greeter_front, 30), where())
     g.drop_in("rouge-session@.service", "g27-change",
               f"[Service]\nExecStart=\nExecStart=/usr/bin/python3 {RUN}/change-guest.py stand %i\n")
-    g.drop_in("rouge-accounts.service", "g27-change", "[Service]\nEnvironment=ROUGE_BETWEEN_PEOPLE=on\n")
     # Nobody is signed in: a planned stop of the service signs everybody out.
     sh("systemctl restart rouge-accounts")
     wait(lambda: sh("rouge-accounts list")[0] == 0, 30)
@@ -372,7 +390,7 @@ def change():
             again = wait(lambda: p.running(p.A) and connected(a), 30)
             check("change: that session starts again behind", again and front() == b.tty(), where())
 
-    # The known limit (spec 26 section 18.4): recorded, not judged.
+    # The other is signed out once in front: the screen rules wait for the change.
     p.sign_in_screen()
     # (A sign-in is shown by the desktop's own word.)
     a.mode()
@@ -381,13 +399,17 @@ def change():
         n, m, _, number = asks(a, b)
         a.hears(n, answer="done", change=number)
         a.mode("shows nothing")
+        before = p.greeter_starts()
         n, m, _, number = asks(b, a)
-        wait(lambda: front() == a.tty(), 10)
+        came = number and wait(lambda: front() == a.tty(), 10)
         sh(f"rouge-accounts signout {p.A}")
-        b.hears(n, answer="back", change=number)
+        back = b.hears(n, answer="back", change=number)
         time.sleep(3)
-        fact("change: the other is signed out once in front (a known limit: the sign-in screen may stay in front)",
-             said(b, n, a, m))
+        check("change: the other is signed out once in front: the one who asked is in front again, and no sign-in screen came",
+              came and back and front() == b.tty() and p.greeter_starts() == before, said(b, n, a, m))
+    else:
+        check("change: the other is signed out once in front: the one who asked is in front again, and no sign-in screen came",
+              False, f"not signed in: {where()}")
     # The one who asked ends for good while the other shows nothing.
     a.mode()
     b.mode("shows nothing")
@@ -408,6 +430,83 @@ def change():
     else:
         check("change: the one who asked ends for good while the other shows nothing: the sign-in screen comes", False,
               f"not signed in: {where()}")
+    # A sleep in the middle of a change. The host wakes the computer.
+    a.mode()
+    b.mode()
+    p.sign_in_screen()
+    if p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10):
+        closed(p.A)
+        b.mode("draws nothing")
+        slept, since = sleeps_done(), time.monotonic()
+        n, m, _, number = asks(a, b)
+        fact("change: the sleep was asked", sh("systemctl suspend 2>&1; echo rc=$?; sleep 3; journalctl -b -u systemd-logind -u systemd-suspend -o cat --no-pager | tail -8")[1])
+        woke = wait(lambda: sleeps_done() > slept, 90)
+        back = a.hears(n, answer="back", change=number, reason="sleep")
+        gave = journal_at("-u rouge-accounts", "a change was given up: sleep", since)
+        entry = journal_at("-k", "PM: suspend entry", since)
+        check("change: a sleep in the middle of a change: it is given up before the computer sleeps, and the one who asked stays",
+              woke and number and back and gave and entry and gave <= entry and front() == a.tty()
+              and b.hears(m, say="lock", change=number) and not any(x["front"] for x in b.log()[m:]),
+              f"woke {woke}, given up at {gave}, suspend entry at {entry}; {said(a, n, b, m)}")
+        b.mode()
+        n, m, _, number = asks(a, b)
+        check("change: after the wake a new press changes", a.hears(n, answer="done", change=number) and front() == b.tty(), said(a, n, b, m))
+    else:
+        check("change: a sleep in the middle of a change: it is given up before the computer sleeps, and the one who asked stays",
+              False, f"not signed in: {where()}")
+    both = "change: a sleep while the one who asked is being signed out: the change is over before the computer sleeps"
+    a.mode()
+    b.mode()
+    p.sign_in_screen()
+    if p.sign_in(p.A) and wait(lambda: front() == a.tty(), 10):
+        closed(p.A)
+        b.mode("shows nothing")
+        since, slept, ended = time.monotonic(), sleeps_done(), given_up()
+        n, m, _, number = asks(a, b)
+        came = number and wait(lambda: front() == b.tty(), 10)
+        sh(f"rouge-accounts signout {p.A} >/run/g27/signout.log 2>&1 & sleep 0.3; systemctl suspend")
+        woke = wait(lambda: sleeps_done() > slept, 90)
+        over = wait(lambda: given_up() > ended, 10)
+        gone = wait(lambda: not p.running(p.A), 30)
+        gave = journal_at("-u rouge-accounts", "a change was given up", since)
+        entry = journal_at("-k", "PM: suspend entry", since)
+        time.sleep(3)
+        check(both, came and woke and over and gone and gave and entry and gave <= entry
+              and b.hears(m, say="lock", change=number) and (front() == b.tty() or g.greeter_front()),
+              f"came {bool(came)}, woke {bool(woke)}, signed out {bool(gone)}, given up at {gave}, suspend entry at {entry}; "
+              f"{said(a, n, b, m)}; {out('tail -3 /run/g27/signout.log')}")
+    else:
+        check(both, False, f"not signed in: {where()}")
+    # A third one is signed out while a change is slow: it does not wait for it.
+    third, c = "change: a third person signed out while a change is slow is not kept waiting", Side(p, "g27c")
+    a.mode()
+    b.mode()
+    c.mode()
+    rc, o = sh(f"rouge-accounts create {c.name} --size 1G", env={"NEWPASSWORD": p.PASSWORD})
+    signed = rc == 0
+    for x in (c, a):
+        if signed:
+            p.sign_in_screen()
+            signed = p.sign_in(x.name) and wait(lambda: front() == x.tty(), 10)
+            if signed:
+                closed(x.name)
+    if signed and p.running(p.B):
+        b.mode("sets up and on")
+        n, m, _, number = asks(a, b)
+        came = number and wait(lambda: front() == b.tty(), 10)
+        t = clock()
+        rc, o = sh(f"rouge-accounts signout {c.name}")
+        took = round(clock() - t, 1)
+        stamps = out(f"systemctl show rouge-screen@{c.name} -p ExecMainStartTimestampMonotonic "
+                     f"-p ExecMainExitTimestampMonotonic --value").split()
+        ran = round((int(stamps[1]) - int(stamps[0])) / 1e6, 1) if len(stamps) == 2 else None
+        runs = os.path.exists("/run/rouge/accounts/changing")
+        b.mode("shows nothing")
+        check(third, came and rc == 0 and runs and ran is not None and 0 <= ran < 1.5 and front() == b.tty(),
+              f"signed out in {took} s, the rules' run for them took {ran} s, the change still ran {runs}; {said(a, n, b, m)}")
+        a.hears(n, limit=20, answer="back", change=number)
+    else:
+        check(third, False, f"not signed in: {rc} {o[-200:]} {where()}")
     fact("change: the account service said", out("journalctl -b -u rouge-accounts -o cat --no-pager | grep 'between people' | tail -12"))
 
 

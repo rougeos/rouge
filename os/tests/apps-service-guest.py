@@ -28,6 +28,7 @@ reader of the service (kit/packages/system/src).
 
 Its last line is JSON: {"checks": {name: bool, or null: not judged}, "evidence": text}.
 """
+import glob
 import json
 import os
 import re
@@ -406,11 +407,18 @@ def reader_folder():
     fg.sh(f"install -Dm644 -t {folder} {here}/*.ts {here}/store-sources.mjs")
     # The reader's files import the package of localized text, for names that are
     # shown. Nothing here shows one, so a stand-in takes its place: the package
-    # is TypeScript, which node does not read under node_modules.
+    # is TypeScript, which node does not read under node_modules. It has every
+    # name that the files import, so that a new one does not stop them.
+    names = set()
+    for path in glob.glob(f"{folder}/*.ts"):
+        with open(path) as f:
+            for group in re.findall(r'import \{([^}]*)\} from "@rouge-kit/intl"', f.read()):
+                names |= {n.split(" as ")[0].strip() for n in group.split(",") if n.strip() and not n.strip().startswith("type ")}
+    stands = "".join(f'export const {n} = () => {{ throw new Error("{n} is asked of the stand-in"); }};\n' for n in sorted(names))
     package = f"{folder}/node_modules/@rouge-kit/intl"
     fg.sh(f"install -d -m755 {package}")
     for name, text in (("package.json", '{"name": "@rouge-kit/intl", "type": "module", "exports": "./index.js"}'),
-                       ("index.js", 'export const t = () => { throw new Error("a text is asked of the stand-in"); };')):
+                       ("index.js", stands)):
         with open(f"{package}/{name}", "w") as f:
             f.write(text + "\n")
         os.chmod(f"{package}/{name}", 0o644)

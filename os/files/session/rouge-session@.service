@@ -79,8 +79,7 @@ NotifyAccess=main
 LoadCredential=permit:/run/rouge-session/%i.permit
 SetCredential=permit:none
 # Locked but for the permission (T1360). The TEST image's drop-in
-# (40-rouge-test-open.conf, from test/session.bst) starts it open, with the
-# control socket.
+# (40-rouge-test-control.conf, from test/session.bst) adds the control socket.
 ExecStart=/usr/libexec/rouge-compositor --cursor-theme /usr/share/icons/rouge
 # No start on a terminal that another person's session or a text login holds,
 # and none before a process of root's holds it (rouge-terminal@N).
