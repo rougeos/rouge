@@ -1,0 +1,94 @@
+From d28a03ddf864d689c79b1bd9a58711303858ab99 Mon Sep 17 00:00:00 2001
+From: Quentin Calvez <quentin.calvez@quentez.com>
+Date: Fri, 1 Jan 2027 17:07:39 -0800
+Subject: [PATCH] wayland: a dragged file list over the bound is not got round
+ by its text
+
+Over 1 MiB the file list counted as empty, and the text offered beside it was taken: as the drag
+came over, and again at the drop. A window that takes text lit up and got every path as text. Now
+the offer is refused as it comes over, as one with nothing to take, and a drop ends with no text.
+An empty or unreadable list is as before.
+---
+ .../wayland-drop-oversized-file-list.md       |  1 +
+ .../src/platform/wayland/drop/machine.rs      |  7 +++-
+ .../src/platform/wayland/drop/text_tests.rs   | 34 +++++++++++++++++++
+ 3 files changed, 41 insertions(+), 1 deletion(-)
+ create mode 100644 changelog/unreleased/wayland-drop-oversized-file-list.md
+
+diff --git a/changelog/unreleased/wayland-drop-oversized-file-list.md b/changelog/unreleased/wayland-drop-oversized-file-list.md
+new file mode 100644
+index 0000000000..103103820c
+--- /dev/null
++++ b/changelog/unreleased/wayland-drop-oversized-file-list.md
+@@ -0,0 +1 @@
++- **A dragged file list over 1 MiB is refused whole.** The plain text offered beside the files was taken in its place, so a window that takes text lit up and was given every path as text.
+diff --git a/crates/rune-host/src/platform/wayland/drop/machine.rs b/crates/rune-host/src/platform/wayland/drop/machine.rs
+index 117adbd91b..94db4ba88f 100644
+--- a/crates/rune-host/src/platform/wayland/drop/machine.rs
++++ b/crates/rune-host/src/platform/wayland/drop/machine.rs
+@@ -616,6 +616,9 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
+                     ReadOutcome::TooLarge => Some(Vec::new()),
+                     ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error => None,
+                 };
++                // A list over the bound refuses the whole offer: the text beside the files is no way
++                // around it.
++                let fallback_text = fallback_text.filter(|_| outcome != ReadOutcome::TooLarge);
+                 match (paths, fallback_text) {
+                     (Some(paths), _) if !paths.is_empty() => {
+                         let (surface, token, pos, source_actions, selected_action) =
+@@ -708,7 +711,9 @@ fn tear_down_active(effects: &mut Effects<Effect>, old: State, emit_leave: bool)
+                             *state = State::Dropping { active, attempt: next_attempt, fallback_available: false, kind: ReadKind::UriList { fallback_text, hover_emitted } };
+                             Effects::two(start_uri_read(offer, next_attempt, ReadPhase::Drop), Effect::Flush)
+                         }
+-                        ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error | ReadOutcome::TooLarge => {
++                        // A list over the bound ends the drop, with no text (as at `enter`).
++                        ReadOutcome::TooLarge => destroy_dropping(surface, token, offer, hover_emitted),
++                        ReadOutcome::Bytes(_) | ReadOutcome::TimedOut | ReadOutcome::Error => {
+                             if let Some(text_mime) = fallback_text && can_deliver_drop(version, selected_action, sent_actions) {
+                                 begin_text_fallback(seq, state, active, text_mime, hover_emitted)
+                             } else {
+diff --git a/crates/rune/src/platform/wayland/drop/text_tests.rs b/crates/rune/src/platform/wayland/drop/text_tests.rs
+index dd12dee975..01f61c8401 100644
+--- a/crates/rune/src/platform/wayland/drop/text_tests.rs
++++ b/crates/rune/src/platform/wayland/drop/text_tests.rs
+@@ -428,3 +428,37 @@ fn route_enter_leaves_unmatching_offers_as_foreign_without_rejecting() {
+     let ev_unreg = route_enter(10, 99, (1.0, 1.0), windows.entry_info(99), false, make_offer(&mut offers, 59, &[URI_LIST_MIME]));
+     assert_eq!(ev_unreg, Event::EnterForeign { offer: Some(59) });
+ }
++
++#[test]
++fn an_oversized_uri_list_is_not_got_round_by_its_text() {
++    let offer = |id| {
++        let mut offers = OfferSet::default();
++        offers.insert(id, 3);
++        offers.add_mime(id, URI_LIST_MIME);
++        offers.add_mime(id, "text/plain;charset=utf-8");
++        offers.take(id)
++    };
++    let mut seq = Seq::default();
++    let mut state = State::Idle;
++    let enter = |serial, id| Event::Enter { serial, surface: 10, target: Some(1), x: 0.0, y: 0.0, offer: offer(id) };
++    let refused = |id, serial| vec![
++        Effect::AcceptOffer { offer: id, serial, mime: None },
++        Effect::SetActions { offer: id, actions: DND_ACTION_NONE, preferred: DND_ACTION_NONE },
++        Effect::Flush,
++    ];
++
++    // As it comes over: refused like an offer with nothing to take.
++    let _ = step_vec(&mut seq, &mut state, enter(1, 60));
++    let attempt = seq.current();
++    assert_eq!(step_vec(&mut seq, &mut state, Event::ReadComplete { attempt, outcome: ReadOutcome::TooLarge }), refused(60, 1));
++    assert_eq!(state, State::Rejected { offer: 60 });
++
++    // Let go while the list is still being read: the drop ends, and no text is read.
++    let _ = step_vec(&mut seq, &mut state, enter(2, 61));
++    let _ = step_vec(&mut seq, &mut state, Event::Drop);
++    let attempt = seq.current();
++    let effects = step_vec(&mut seq, &mut state, Event::ReadComplete { attempt, outcome: ReadOutcome::TooLarge });
++    assert!(!effects.iter().any(|e| matches!(e, Effect::StartRead { .. })), "{effects:?}");
++    assert!(effects.contains(&Effect::DestroyOffer(61)));
++    assert_eq!(state, State::Idle);
++}
+-- 
+2.98.0
+
