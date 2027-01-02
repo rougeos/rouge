@@ -10,7 +10,7 @@ import { paintedPicture, type Scene } from "../../../../kit/apps/prototypes/dock
 import { WallpaperField } from "../../../../kit/apps/prototypes/materials/wallpaperField.tsx";
 import { WALLPAPERS } from "../../../../kit/apps/prototypes/materials/wallpaper-tint.ts";
 import { DockBar } from "./dockBar.tsx";
-import { surfaceHeight, type DockSize } from "./dockGeometry.ts";
+import { surfaceHeight } from "./dockGeometry.ts";
 import type { DockApp, DockCondition, DockWindow } from "./dockRow.ts";
 import { fileKind } from "./fileKind.ts";
 import type { ShownFolder } from "./folderContents.ts";
@@ -53,8 +53,12 @@ const MINIMIZED: readonly DockWindow[] = [
   { window: 2, name: "Chess", icon: undefined, picture: undefined, isComing: false },
 ];
 
-/** More than the screen's width holds at the size that was chosen. */
-const MANY: readonly DockApp[] = [0, 1, 2].flatMap(time => USUAL.map(each => ({ ...each, id: `${each.id}-${time}` })));
+/** This many apps, the first ones over again. */
+const many = (count: number): readonly DockApp[] =>
+  Array.from({ length: count }, (_, i) => ({ ...USUAL[i % USUAL.length]!, id: `${USUAL[i % USUAL.length]!.id}-${i}` }));
+
+const minimizedOf = (count: number): readonly DockWindow[] =>
+  Array.from({ length: count }, (_, i) => ({ ...MINIMIZED[i % MINIMIZED.length]!, window: i + 1 }));
 
 const downloads = (shown: ShownFolder<DecodedImage>, view: FolderView = "grid"): DockFolder => {
   const contents = { now: () => shown, subscribe: () => () => {}, setSide: () => {}, setIsOpen: () => {}, end: () => {} };
@@ -85,10 +89,11 @@ const NO_WINDOW: readonly DockWindow[] = [];
 interface ShownProps {
   readonly apps: readonly DockApp[];
   readonly minimized?: readonly DockWindow[];
-  readonly size: DockSize;
+  readonly size: number;
   readonly folders?: readonly DockFolder[];
   /** The room over the dock, for a card that is open in it. */
   readonly room?: number;
+  readonly width?: number;
 }
 
 //
@@ -114,8 +119,8 @@ const Bottom = tiwi.view`
 //
 
 const Shown: FC<ShownProps> = props => {
-  const { apps, minimized = NO_WINDOW, size, folders = NO_FOLDER, room = 0 } = props;
-  const height = surfaceHeight(size) + room;
+  const { apps, minimized = NO_WINDOW, size, folders = NO_FOLDER, room = 0, width = WIDTH } = props;
+  const height = surfaceHeight() + room;
   const nothing = () => {};
 
   return (
@@ -126,9 +131,9 @@ const Shown: FC<ShownProps> = props => {
         fake(useDockFolders, () => ({ folders, onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
       ]}
     >
-      <Screen role="none" style={{ w: WIDTH, h: height }}>
-        <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={WIDTH} h={AREA} /></Wallpaper>
-        <Bottom role="none" style={{ abs: [0, room], w: WIDTH, h: surfaceHeight(size) }}><DockBar size={size} isHiding={false} areFoldersOpen={room > 0} testID="dock" onHide={nothing} /></Bottom>
+      <Screen role="none" style={{ w: width, h: height }}>
+        <Wallpaper role="none" style={{ abs: [0, height - AREA] }}><WallpaperField wallpaper={WALLPAPERS.warm} w={width} h={AREA} /></Wallpaper>
+        <Bottom role="none" style={{ abs: [0, room], w: width, h: surfaceHeight() }}><DockBar size={size} isHiding={false} areFoldersOpen={room > 0} testID="dock" onHide={nothing} onTile={nothing} /></Bottom>
       </Screen>
     </Fakes>
   );
@@ -138,24 +143,37 @@ const Shown: FC<ShownProps> = props => {
 // Entries.
 //
 
-const show = (title: string, apps: readonly DockApp[], size: DockSize = "regular", more: { readonly moving?: true } = {}, minimized = NO_WINDOW) =>
+const show = (title: string, apps: readonly DockApp[], size = 48, more: { readonly moving?: true } = {}, minimized = NO_WINDOW) =>
   entry(`The dock: ${title}`, () => <Shown apps={apps} minimized={minimized} size={size} />, { group: GROUP, size: "content", ...more });
 
 export const Usual = show("the first apps", USUAL);
-export const Small = show("small", USUAL, "small");
-export const States = show("each state", STATES, "regular", { moving: true });
+export const Smallest = show("the smallest size", USUAL, 32);
+export const Largest = show("the largest size", USUAL, 72);
+export const States = show("each state", STATES, 48, { moving: true });
 export const Empty = show("no app kept", []);
-export const Many = show("more than fit", MANY);
-export const Minimized = show("two windows minimized", USUAL, "regular", {}, MINIMIZED);
+export const Many = show("more than fit", many(33));
+export const Minimized = show("two windows minimized", USUAL, 48, {}, MINIMIZED);
 
 const open = (title: string, shown: ShownFolder<DecodedImage>) =>
-  entry(`A folder in the dock: ${title}`, () => <Preview><Shown apps={USUAL} size="regular" folders={[downloads(shown)]} room={460} /></Preview>, {
+  entry(`A folder in the dock: ${title}`, () => <Preview><Shown apps={USUAL} size={48} folders={[downloads(shown)]} room={460} /></Preview>, {
     group: GROUP, size: "content", moving: ["dock-folder-downloads-card"],
   });
 
-export const WithFolder = entry("The dock: with a folder, and two windows minimized", () => <Shown apps={USUAL} size="regular" folders={[downloads(holding(FOUR), "list")]} minimized={MINIMIZED} />, { group: GROUP, size: "content" });
+export const WithFolder = entry("The dock: with a folder, and two windows minimized", () => <Shown apps={USUAL} size={48} folders={[downloads(holding(FOUR), "list")]} minimized={MINIMIZED} />, { group: GROUP, size: "content" });
 export const OneFile = open("one file", holding(FOUR.slice(0, 1)));
 export const FourFiles = open("four files", holding(FOUR));
 export const FortyFiles = open("forty files", holding(FORTY));
+const crowd = (items: number, apps: number, folders: number, width: number) =>
+  entry(`The dock: ${items} items, ${width} wide`, () => (
+    <Shown apps={many(apps)} minimized={minimizedOf(items - apps - folders)} size={48} width={width}
+      folders={(["downloads", "documents", "projects"] as const).slice(0, folders).map(word => ({ ...downloads(holding(FOUR)), id: word, word }))} />
+  ), { group: GROUP, size: "content" });
+
+export const Fifteen1280 = crowd(15, 11, 1, 1280);
+export const Fifteen1440 = crowd(15, 11, 1, 1440);
+export const TwentyFive1280 = crowd(25, 18, 2, 1280);
+export const TwentyFive1440 = crowd(25, 18, 2, 1440);
+export const Forty1280 = crowd(40, 28, 3, 1280);
+export const Forty1440 = crowd(40, 28, 3, 1440);
 export const NoFile = open("nothing in it", holding([]));
 export const Unreadable = open("one that cannot be read", { kind: "unreadable" });

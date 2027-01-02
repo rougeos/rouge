@@ -2,7 +2,7 @@
 # os/services/dictation/README.md).
 #
 # Uses rouge-peer (os/peer/) for caller verification, OpenSSL libcrypto FFI for
-# Ed25519/SHA-256 verification, and pure-Rust std for log-mel extraction,
+# ML-DSA-65/SHA-256 verification, and pure-Rust std for log-mel extraction,
 # maker-agnostic accelerator backend dispatch, and FP16 NEON decoding. Only
 # `libc` (via rouge-peer) is vendored, enforced by the install-time crate
 # allowlist below.
@@ -82,12 +82,14 @@ config:
     assert symtabs, "expected SHT_SYMTAB in unstripped binary before symbol audit"
     assert dynsyms, "expected SHT_DYNSYM in unstripped binary before symbol audit"
     forbidden = (
-        "ed25519_sign",
+        "test_signing",
         "sign_manifest",
         "sign-manifest",
         "ROUGE_DICTATION_TEST_MOCK",
         "EVP_DigestSign",
         "EVP_PKEY_new_raw_private_key",
+        "EVP_PKEY_Q_keygen",
+        "EVP_PKEY_sign",
     )
     for _, sh_type, sh_off, sh_sz, sh_link, sh_entsize in symtabs + dynsyms:
         assert sh_entsize >= 24 and sh_link < len(shs)
@@ -100,6 +102,22 @@ config:
             sym = strtab[st_name:end].decode("ascii", "replace")
             for bad in forbidden:
                 assert bad not in sym, f"forbidden symbol {bad!r} found in unstripped {sec_kind}: {sym!r}"
+    # What the binary takes from OpenSSL is what is listed here, and nothing else.
+    used = {"EVP_" + n for n in (
+        "MD_CTX_new MD_CTX_free sha256 DigestInit_ex DigestUpdate DigestFinal_ex "
+        "PKEY_new_raw_public_key_ex PKEY_free DigestVerifyInit_ex DigestVerify"
+    ).split()}
+    taken = set()
+    for _, sh_type, sh_off, sh_sz, sh_link, sh_entsize in dynsyms:
+        str_off, str_sz = shs[sh_link][2], shs[sh_link][3]
+        strtab = data[str_off:str_off + str_sz]
+        for off in range(sh_off, sh_off + sh_sz, sh_entsize):
+            st_name, _info, _other, st_shndx = struct.unpack_from(endian + "IBBH", data, off)
+            sym = strtab[st_name:strtab.find(b"\0", st_name)].decode("ascii", "replace")
+            if st_shndx == 0 and sym.startswith(("EVP_", "OSSL_", "PEM_", "d2i_")):
+                taken.add(sym)
+    assert "EVP_DigestVerify" in taken, "the OpenSSL symbol audit saw no verify call"
+    assert taken <= used, f"OpenSSL symbols that the service is not listed to use: {sorted(taken - used)}"
     PY
     strip --strip-all "$unstripped"
   install-commands:
@@ -196,10 +214,12 @@ config:
     for forbidden in \
       'sign-manifest' \
       'sign_manifest' \
-      'ed25519_sign' \
+      'test_signing' \
       'ROUGE_DICTATION_TEST_MOCK' \
       'EVP_DigestSign' \
-      'EVP_PKEY_new_raw_private_key'
+      'EVP_PKEY_new_raw_private_key' \
+      'EVP_PKEY_Q_keygen' \
+      'EVP_PKEY_sign'
     do
       rc=0
       grep -aFq -- "$forbidden" "$bin" || rc=$?

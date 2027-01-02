@@ -32,6 +32,9 @@ interface DockFolderItemProps {
   readonly folder: DockFolder;
   readonly start: number;
   readonly metrics: DockMetrics;
+  /** Where its middle is on the screen, and the bar it is in: for its card's place. */
+  readonly middle: number;
+  readonly bar: { readonly key: string; readonly width: number; readonly screenWidth: number };
   readonly testID: string;
   /** Previews only: its card open. */
   readonly isInitiallyOpen?: boolean;
@@ -54,7 +57,7 @@ const Picture = tiwi.view`
 //
 
 export const DockFolderItem: FC<DockFolderItemProps> = props => {
-  const { folder, start, metrics, testID, isInitiallyOpen = false, onOpenItem, onOpenFolder, onView, onRemove } = props;
+  const { folder, start, metrics, middle, bar, testID, isInitiallyOpen = false, onOpenItem, onOpenFolder, onView, onRemove } = props;
   const [isCardOpen, setIsCardOpen] = useState(isInitiallyOpen);
   const { view, contents } = folder;
   const isList = view === "list";
@@ -116,6 +119,8 @@ export const DockFolderItem: FC<DockFolderItemProps> = props => {
           name={name}
           contents={contents}
           anchor={`${testID}-place`}
+          middle={middle}
+          bar={bar}
           testID={`${testID}-card`}
           onOpenItem={item => close(() => onOpenItem(item))}
           onOpenFolder={() => close(onOpenFolder)}

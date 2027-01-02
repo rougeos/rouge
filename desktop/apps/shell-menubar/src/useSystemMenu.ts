@@ -6,7 +6,7 @@
 //
 // The work under way is followed only while the menu is open: while it is watched the login service's
 // list is read every second (T3046). The menu is drawn once the first reading is there, so that no row
-// is without its "…" for a moment.
+// is without its "…" for a moment, and no later than the key can wait (T3191).
 import { startApp } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import { useHasSettings } from "@rouge-kit/shell-controls/useHasSettings";
@@ -44,8 +44,10 @@ export interface SystemMenuController {
 //
 
 const SETTINGS = "com.rougeos.Settings";
-/** A list that cannot be read holds the menu back no longer than this. */
-const WORK_WAIT_MS = 300;
+/** A list that is not read yet holds the menu back no longer than this, Menu's own limit (`isReady`). At
+ *  the key the compositor waits 250 ms for the menu (menu_key.rs, PATIENCE): one asked for later is
+ *  refused, and the key has done nothing (T3191). */
+const WORK_WAIT_MS = 100;
 
 //
 // Functions.
@@ -87,6 +89,9 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
   const own = accountList.kind === "value" ? accountList.value.own : undefined;
   const [isOpen, setIsOpen] = useState(false);
   const work = useSystemValue(isOpen ? loginSession.unfinishedWork : undefined);
+  // Keeps the session helper running, which reads nothing for this: one started as the menu opens
+  // answers too late for the key (T3191).
+  useSystemValue(loginSession.sleep);
   const [isLate, setIsLate] = useState(false);
   useEffect(() => {
     if (!isOpen) return;

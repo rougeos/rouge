@@ -341,3 +341,49 @@ for (const isAway of [false, true]) {
     assert.equal(line.length === 0, !isAway, "announced once");
   });
 }
+
+// Without the network the source cannot be asked again, and nothing would ask once it is back: the
+// offer read before stays (T3188).
+for (const error of ["Offline", "SourceDown"]) {
+  test(`T3188 after an install that failed with ${error}, Install stays and works once the source answers`, async t => {
+    const s = await installing(t, `unreached-${error}`);
+    await s.watch({ ...install, step: "failed", error });
+    while (s.pending(appsService.list).length) await s.list([]);
+    // A question to the source now would fail as the install did.
+    for (const look of s.pending(appsService.look)) {
+      look.done = true;
+      await act(async () => look.resolve({ kind: "failed", error: `com.rougeos.Apps.${error}`, parameters: {} }));
+    }
+    assert.ok(s.button("Install"), "Install");
+    assert.match(s.said(), FAILURE);
+    assert.equal(s.sent(appsService.look), 1, "the offer read before");
+    s.now.at += 2000;
+    await s.press("Install");
+    await s.answer(appsService.install, { job: "i2" });
+    await s.watch({ ...install, job: "i2" });
+    assert.equal(s.sent(appsService.install), 2);
+    assert.ok(s.button("Cancel"), "the second install is at work");
+  });
+}
+
+test("T3188 after an install that reached the source and failed, it is asked again", async t => {
+  const s = await installing(t, "reached");
+  await s.watch({ ...install, step: "failed", error: "Failed" });
+  while (s.pending(appsService.list).length) await s.list([]);
+  assert.equal(s.pending(appsService.look).length, 1);
+});
+
+for (const error of ["Offline", "SourceDown"]) {
+  test(`T3188 a start that is refused with ${error} leaves Install`, async t => {
+    const s = await installing(t, `first-${error}`);
+    await s.end("cancelled");
+    s.now.at += 2000;
+    await s.press("Install");
+    const [start] = s.pending(appsService.install);
+    start.done = true;
+    await act(async () => start.resolve({ kind: "failed", error: `com.rougeos.Apps.${error}`, parameters: {} }));
+    while (s.pending(appsService.list).length) await s.list([]);
+    assert.ok(s.button("Install"), "Install");
+    assert.equal(s.sent(appsService.look), 2, "no question beyond the one after Cancel");
+  });
+}

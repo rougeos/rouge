@@ -468,6 +468,81 @@ test("Stop keeps the originals and the finished copies, and leaves no part of a 
   assert.deepEqual(await names(s.to), ["A"]);
 });
 
+// T3189. A copy that shares data writes nothing, so its bytes say nothing of how far it is. The
+// answers of Kit's copy stand in for a disk that shares (`shared` says which files), whatever this one
+// can do. Each file takes longer than the reports are apart, so that every step is told.
+async function reports(t, sizes, shared, { stopAt } = {}) {
+  const s = await setup(t);
+  await tree(s.from, Object.fromEntries(sizes.map((size, i) => [`A/${i}`, "x".repeat(size)])));
+  const stop = new AbortController();
+  const ops = {
+    ...kit,
+    async copyWithoutReplacing(from, to, options) {
+      const name = Number(entryName(from));
+      if (name === stopAt) stop.abort();
+      await delay(110);
+      // Without this disk's own count of bytes: a copy that shares has none (Kit's copy says nothing then).
+      const result = await kit.copyWithoutReplacing(from, to, { ...options, onProgress: undefined });
+      if (result.kind !== "copied") return result;
+      return shared(name)
+        ? { ...result, isShared: true, completedBytes: 0 }
+        : { ...result, isShared: false, completedBytes: sizes[name] };
+    },
+  };
+  const told = [];
+  const result = await copy(s.from, "A", s.to, { ops, signal: stop.signal, onProgress: at => told.push(at) });
+  // What the bar shows at each report, as the queue reads it.
+  const bar = told.filter(at => at.phase === "copying")
+    .map(at => at.byItems ? at.byItems.fraction : at.completedBytes / at.totalBytes);
+  bar.forEach((value, i) => assert.ok(value >= (bar[i - 1] ?? 0) && value <= 1, `the bar went from ${bar[i - 1]} to ${value}`));
+  return { result, told, bar };
+}
+
+const TEN = Array(10).fill(1000);
+const near = (bar, expected) => assert.deepEqual(bar.map(value => value.toFixed(3)), expected.map(value => value.toFixed(3)));
+const steps = (from, to, of) => Array.from({ length: to - from + 1 }, (_, i) => (from + i) / of);
+
+test("a folder that shares all its data goes by items", { skip }, async t => {
+  const { result, told, bar } = await reports(t, TEN, () => true);
+  assert.equal(result.kind, "copied");
+  assert.equal(result.isShared, true);
+  near(bar, steps(0, 10, 10));
+  assert.equal(told.at(-1).byItems.fraction, 1);
+  assert.deepEqual(told.at(-1).items, { copied: 10, total: 10 });
+});
+
+test("a folder whose data is all written goes by bytes", { skip }, async t => {
+  const { result, told, bar } = await reports(t, TEN, () => false);
+  assert.equal(result.isShared, false);
+  assert.ok(told.every(at => !at.byItems));
+  assert.ok(told.filter(at => at.phase === "copying").every(at => at.totalBytes === 10_000));
+  near(bar, steps(0, 10, 10));
+});
+
+test("written first and shared after, the bar goes on from where it was, by items", { skip }, async t => {
+  const { result, told, bar } = await reports(t, [9000, ...Array(10).fill(100)], name => name > 0);
+  assert.equal(result.isShared, false);
+  // Nine of ten of the bytes are there; what is left of the bar is the ten files that follow.
+  near(bar, [0, 0.9, ...steps(1, 10, 10).map(step => 0.9 + 0.1 * step)]);
+  assert.ok(bar.at(-2) < 1);
+  assert.deepEqual(told.filter(at => at.byItems)[0].items, { copied: 2, total: 11 });
+});
+
+test("sharing that stops halfway leaves the copy by items", { skip }, async t => {
+  const { result, told, bar } = await reports(t, TEN, name => name < 5);
+  assert.equal(result.isShared, false);
+  near(bar, steps(0, 10, 10));
+  assert.ok(told.filter(at => at.items.copied > 0 && at.phase === "copying").every(at => at.byItems));
+});
+
+test("Stop halfway through a shared folder leaves the bar where it was", { skip }, async t => {
+  const { result, bar } = await reports(t, TEN, () => true, { stopAt: 5 });
+  assert.equal(result.kind, "canceled");
+  assert.equal(result.folder.copied, 5);
+  assert.equal(result.folder.total, 10);
+  near(bar, steps(0, 5, 10));
+});
+
 const small = process.env.FILES_SMALL_ROOT;
 test("a full disk ends the copy with what is there, and says so", { skip: skip || (!small && "no small volume") }, async t => {
   const s = await setup(t);

@@ -12,6 +12,8 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/worker.rs` | the process of its own that answers each call, and its time limits |
 | `src/wire.rs` | the calls and answers, held to the interface file by a test |
 | `src/apps.rs` | List, Look, Access, About and Refresh |
+| `src/description.rs` | what an app says of its settings (D578): the reader of `SettingsPages` and the image build's check |
+| `src/page.rs` | `settings-page`, this program under another name: the sandbox of an app's settings page |
 | `src/links.rs` | which names are an app's own kind of link, and which desktop entries declare one (`Links`, D473) |
 | `src/open.rs` | which apps are open, and the mark of it that `List` and `Watch` carry |
 | `src/changed.rs` | the marks of the sources and their catalogues, and which source supplied each |
@@ -34,6 +36,7 @@ It runs as the person, in their own service manager. It is there from the sign-i
 | `src/landlock.rs` | how the units without mounts close the person's files to themselves |
 | `src/lock.rs` | Flatpak's own locks, taken as it takes them |
 | `src/names.rs`, `src/bin/names.rs` | an app's name and version out of a source's catalogue, read in a process of its own |
+| `src/kinds.rs`, `src/bin/names.rs` | the kinds of file that the installed apps bring (`FileKinds`), parsed in that same program |
 
 **A first install writes a few settings into the app's own folder** (D446), from the list `/usr/share/rouge/flatpak/settings` ([os/files/flatpak/settings](../../files/flatpak/settings)): only a file that is not there, never an existing one, and no link is followed. An update writes nothing. An app installed with the `flatpak` command gets nothing.
 
@@ -86,6 +89,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - Who made a package. `About`'s `is_packaged_by_source`, and the maker's address with it, come from a mark in the source's list, and only of a source that the image confirms as a whole. Such a source is relied on to take the mark out of every package, and to sign its list. The word changes what the question says, never a switch.
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.
   - The catalogue's texts, which strangers wrote. They are read by `rouge-apps-names`, a separate process that can only read its input and write its output (seccomp), with a limit on its memory (16 MB, a resource limit). It answers a list in JSON, one entry for each build, of which the service reads 64 KiB. Of each text in it the service gives on one line of at most 200 characters, without control characters and without those that turn the text around or are not seen. The App Store still shows it as text and nothing else.
+  - An installed app's MIME packages, which its maker wrote, at most 64 KiB a file. `rouge-apps-names` parses them too; the service keeps only what keeps to the rules of `FileKinds`, and reads at most 512 KiB of what it says of one.
   - An app's own file of what it asks for, at most 64 KiB and 500 things. The service itself reads one line of it, the runtime's name. The rest is read by `rouge-apps-rules`, below.
 - **`rouge-apps-rules`.** It reads a stranger's text outside the mounts that shut in the service.
   - It takes a question only from the person's own unsandboxed programs, by the same check, before it reads anything of it.

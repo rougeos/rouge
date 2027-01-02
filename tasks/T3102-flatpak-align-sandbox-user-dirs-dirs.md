@@ -1,11 +1,11 @@
 ---
 id: T3102
 title: Flatpak: align sandbox user-dirs.dirs with per-folder grants (0012 vs 0023)
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T23:25Z
+updated: 2027-01-02T03:28Z
 parent: T2882
 ---
 
@@ -22,7 +22,7 @@ Ensure that when a sandboxed app is granted ~/files/Videos (or Music/Pictures/De
 
 ## Done when
 
-- [ ] Inside a sandboxed app granted xdg-videos/xdg-music/xdg-pictures/xdg-desktop (where ~/files/<Folder> exists), XDG_*_DIR in user-dirs.dirs resolves to the writable "$HOME/files/<Folder>" rather than the read-only tmpfs "$HOME/files"
+- [x] Inside a sandboxed app granted xdg-videos/xdg-music/xdg-pictures/xdg-desktop (where ~/files/<Folder> exists), XDG_*_DIR in user-dirs.dirs resolves to the writable "$HOME/files/<Folder>" rather than the read-only tmpfs "$HOME/files"
 - [x] Covered by an automated Flatpak per-folder test verifying an app can read XDG_VIDEOS_DIR and write directly into it
 
 ## Log
@@ -37,3 +37,9 @@ Ensure that when a sandboxed app is granted ~/files/Videos (or Music/Pictures/De
 - 2027-01-01T21:52Z The repair is in image 44, whose full run has begun. Its own run is still at the image tests; the coordinator reads both.
 - 2027-01-01T22:13Z The repair's own run is read: every image check passes on x86_64 but one, which fails by a fault of its own test that image 43 has repaired. The same part failed there in the same way, and the parts about an app's folders pass. It comes with image 44.
 - 2027-01-01T23:25Z assigned: os-coordinator
+- 2027-01-02T03:28Z checked: Inside a sandboxed app granted xdg-videos/xdg-music/xdg-pictures/xdg-desktop (where ~/files/<Folder> exists), XDG_*_DIR in user-dirs.dirs resolves to the writable "$HOME/files/<Folder>" rather than the read-only tmpfs "$HOME/files"
+- 2027-01-02T03:28Z done
+
+## Result
+
+On main with image 45. An app that was given single folders, such as Videos, is told each at its own place and can save there. The tests of an app's folders are green in the full run.

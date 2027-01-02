@@ -277,7 +277,7 @@ fn rules(dir: &Path) -> PathBuf {
 }
 
 /// A program of ours, built beside the tests.
-fn built(name: &str) -> PathBuf {
+pub(crate) fn built(name: &str) -> PathBuf {
     let mut dir = std::env::current_exe().unwrap();
     while dir.pop() {
         let file = dir.join(name);
@@ -1232,7 +1232,7 @@ fn the_sign_in_puts_a_kept_source_right() {
     };
     let changes: &[(&str, &str)] = &[
         ("gpg-verify", "false"), ("gpg-verify-summary", "false"), ("url", "http://127.0.0.1:2/"), ("url-is-set", "false"), ("xa.title", "Other"),
-        ("xa.title-is-set", "false"), ("gpgkeypath", "/etc/keys"), ("gpgkeypath", ""), ("xa.nodeps", "false"), ("xa.nodeps", "true"), ("xa.prio", "1"), ("xa.prio", "3"),
+        ("xa.title-is-set", "false"), ("gpgkeypath", "/etc/keys"), ("gpgkeypath", ""), ("xa.nodeps", "false"), ("xa.nodeps", "true"), ("xa.prio", "1"), ("xa.prio", "4"),
     ];
     // `behind`: the order has it after Flathub, so it is not preferred. An
     // account from an older image has xa.nodeps, which goes.
@@ -1248,7 +1248,8 @@ fn the_sign_in_puts_a_kept_source_right() {
         sign_in(&apps);
         let source = sources::of_image(&apps.folders).remove(0);
         let (good, key) = (read(&apps), apps.account.join(format!("repo/{SOURCE}.trustedkeys.gpg")));
-        assert_eq!((good.0.contains("xa.prio=2"), good.1.is_some(), sources::check(&source, &apps.account)), (kind == "preferred", kind != "ours", Ok(())));
+        let prio = good.0.iter().find_map(|line| line.strip_prefix("xa.prio="));
+        assert_eq!((prio, good.1.is_some(), sources::check(&source, &apps.account)), (match kind { "ours" => Some("3"), "preferred" => Some("2"), _ => None }, kind != "ours", Ok(())));
         assert!(!good.0.iter().any(|line| line.starts_with("xa.nodeps")));
         let is_put_right = |what: &str| {
             assert_ne!(read(&apps), good, "{kind}: {what}: nothing was changed");
@@ -1955,7 +1956,7 @@ fn software_may_show_and_change_apps() {
     // What Software has no use for, and could only harm with.
     for (method, parameters) in [
         ("About", json!({"id": id})), ("Read", json!({"id": id})), ("Links", json!({"scheme": "example"})),
-        ("Settings", json!({})), ("SetUpdates", json!({"on": false})),
+        ("Settings", json!({})), ("SetUpdates", json!({"on": false})), ("SettingsPages", json!({})), ("FileKinds", json!({"languages": ["en"]})),
     ] {
         assert_eq!(of(Who::Software, method, parameters), [fails("NotAllowed")], "{method}");
     }
@@ -2371,7 +2372,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
     let fetches = Arc::new(Fetches::new(fresh("fetches")));
-    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), fetches, is_fetching: false, is_offline: || false, jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids"), root().join("none/core")) })
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), fetches, is_fetching: false, is_offline: || false, jobs, kinds: crate::kinds::Kinds::of_image(), watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids"), root().join("none/core")) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;

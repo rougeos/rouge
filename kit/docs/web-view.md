@@ -116,22 +116,51 @@ pointer that does not move is looked at when it next moves.
 `packages/web/test/web_cursors.py` checks every CSS value over a real page
 (`packages/web/test/web_cursors.sh`, in a hosted job).
 
-**Quit is the window's.** While the window's Quit command can run, its chord (Control+Q, or Command+Q with the
-command key at the logo key, or what the app's table gives it) goes to the window's commands and not to the page:
-it runs once, as from a field, and the page hears neither the press, the repeats nor the release of that key,
-whichever key is let go first. A letter that the page has already, and that Control joins while it is held, stays
-the page's. On our desktop an app that says nothing of Quit or of that key has it all the same (T3030), so the
-chord is the window's there too. Where the app switches its Quit off, gives it `"none"` or handles the key for
-something else, the chord is the page's. No other command has
-this: a page gets every other chord, and the app's commands do not run while a page has the keyboard. The window
-knows the strokes from the published commands (`quit`, [commands.md](commands.md#keys)).
+### Keys over a page
+
+While a page has the keyboard, a key is the window's or the page's by these rules (T2859).
+
+**The window's, and never the page's.** Close Window, Quit, and the commands that the app names for its window:
+
+```tsx
+const KEPT = [NewTab, NewWindow, OpenLocation] as const;
+
+<CommandWindow registry={registry} keptFromPages={KEPT}>
+```
+
+Such a chord goes to the window's commands while its command can run: it runs once, as from a field, and the page
+hears neither the press, the repeats nor the release of that key, whichever key is let go first. A letter that the
+page has already, and that Control joins while it is held, stays the page's. On our desktop an app that says
+nothing of Quit or of that key has it all the same (T3030), so Command-Q is the window's there too. Where a command
+cannot run, is given `"none"` or is not there, the chord is the page's.
+
+**Everything else: the page first.** The key goes to the page. If nothing there uses it, it comes back to the
+window, which hears it as a key that no element used, so the app's command for it runs. A page uses a key by
+calling `preventDefault`, or by doing something with it of its own: typing it, moving a field's caret, scrolling.
+A page that listens and does neither has not used it, as in a browser.
+
+- While a field of the page has the keyboard, what types, what moves the caret and the editing chords (`Mod+A`,
+  `C`, `V`, `X`, `Y`, `Z`) never come back, also where they did nothing there.
+- Tab and the menu key never come back.
+- A key comes back for two seconds, and only while the view still has the keyboard and shows the same document.
+  A page's later word changes nothing.
+
+**A page that does not answer.** A page whose scripts have not let it answer for two seconds after a press is taken
+not to answer. Until it does, or has another document, Reload (`view.reload`), Stop (`view.stop`), Back and Forward
+go to the app at once, and those pressed in the two seconds before run then. The other keys are still the page's.
+A page whose script does not end takes no new document either, so Reload, Back and Forward of such a page, by a
+key or a button, end the running script first.
+
+The window knows all this from the published commands (`kept` and `silent`, [commands.md](commands.md#keys)). The
+engine's program knows which keys a page did not use (`on_key_event`), and asks the page's process beside each
+press whether it answers (`crates/web/src/press.rs`).
 
 **Which key.** A page is told two things of a key: the place (`event.code`, from the key itself) and what the
 layout makes of it (`event.key`). On Linux the input carries the kernel's code of the key, and the engine's
 program turns it into what Chromium reads (`kit_web::physical`). On macOS the place is still worked out from the
 character, as on a US layout. A modifier pressed by itself reaches a page on Linux only.
 
-`packages/web/test/web_keys.py` checks both: in the part `web-view` over the stand-in engine, which says what
+`packages/web/test/web_keys.py` checks both, and the rules above: in the part `web-view` over the stand-in engine, which says what
 reached it, and by hand or in a job with `--real`, where a page's own script judges every key of the keyboard.
 
 **Copy, cut and paste** are the app's, not the engine's ([below](#copy-cut-and-paste)).

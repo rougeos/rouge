@@ -331,7 +331,7 @@ pub fn close_request(person: &Person, app: &str, dismissed: bool) {
     if !rouge_peer::valid_app_id(app) {
         return;
     }
-    let had = std::fs::remove_file(request_of(person, app)).is_ok();
+    // The mark before the request goes: one made meanwhile is not shown.
     if dismissed {
         let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(runtime(person).join("requests.d"));
         if let Err(e) = std::fs::write(dismissed_of(person, app), "") {
@@ -340,7 +340,9 @@ pub fn close_request(person: &Person, app: &str, dismissed: bool) {
     } else {
         let _ = std::fs::remove_file(dismissed_of(person, app));
     }
-    if had {
+    let had = std::fs::remove_file(request_of(person, app)).is_ok();
+    // One made meanwhile may have been read before the mark hid it.
+    if had || dismissed {
         changed(person);
     }
 }

@@ -50,6 +50,8 @@ Until then the download was made at the first use (T2867), so that nobody's line
 | A link | In the app's record, `~/apps/<app id>/`, by environment id, so a rename keeps it and removing the app removes it |
 | `rouge-environments` | One helper per signed-in person, with no right the person lacks. Starts engines, holds links, answers host commands, serves the terminal, passes the engine's socket |
 
+**An environment may have no folder of the person's** (owner, 2027-01-01, T3152: "There are use-cases for a 100% isolated env."; built). Its shells and its linked apps' commands then start in the home inside the container, and none of the person's files is mounted. It is not apart from the network: it shares the person's, `localhost` included.
+
 **The helper replaces Flatpak's session helper.** Host commands are a D-Bus call to `org.freedesktop.Flatpak`. Flatpak's helper owns that name, runs such commands on the real host, and also answers `RequestSession`, which `flatpak run` needs. Ours takes the name, writes `RequestSession` itself (about 150 lines) and has no code that runs an app's program on the host. No patch. The image drops Flatpak's unit and activation file, and every build tests who owns the name.
 
 **Rules it keeps.**

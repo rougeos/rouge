@@ -31,7 +31,7 @@ The second file is there for the dock (T780). The Control Center's layout and th
 | `told` | `id`, `value` | the notices' rules | notices |
 | `settings` | `id`, `value` (Do Not Disturb) | the notices' rules | notices |
 | `dockApps` | `id` (an app kept in the dock), `position` | the dock (`tables.ts`) | desktop |
-| `dockSettings` | `id`, `value` (`size`; `isArranged`: the person has changed which apps are kept, and until then `dockApps` is empty and the first ones are the program's) | the dock | desktop |
+| `dockSettings` | `id`, `value` (`size` in points; `isHiding`; `isArranged`: the person has changed which apps are kept, and until then `dockApps` is empty and the first ones are the program's) | the dock | desktop |
 | `soundOutput` | `id`, `kind` (what `useSystemValue` would say), `isPresent`, `name`, `volume`, `isMuted` | `useSoundOutput.ts` | none |
 
 The file that people have today is read as it is: nothing in it changes.

@@ -3,6 +3,7 @@
 # any run of characters but `/`, `**` any run at all.
 usr/libexec/rouge-apps/rouge-apps
 usr/libexec/rouge-apps/rouge-apps-names
+usr/libexec/rouge-apps/settings-page
 usr/lib/systemd/user/rouge-apps.service
 usr/lib/systemd/user/rouge-apps-rules@.service
 usr/lib/systemd/user/rouge-apps-pull@.service

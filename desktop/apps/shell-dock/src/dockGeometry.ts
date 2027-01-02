@@ -1,12 +1,10 @@
 // Where everything in the dock is, in points (T780): the sizes the owner settled on 2026-12-28, and
-// each item's place from the dock's start edge.
+// each item's place from the dock's start edge. A person chooses an icon's size (T3183).
+import { DOCK_LARGEST } from "@rouge-kit/system/dock-settings";
 
 //
 // Types.
 //
-
-/** What a person chooses. */
-export type DockSize = "regular" | "small";
 
 export interface DockMetrics {
   /** An icon's tile, square. */
@@ -30,8 +28,6 @@ export interface DockLayout {
 // Constants.
 //
 
-const TILES: Readonly<Record<DockSize, number>> = { regular: 48, small: 40 };
-
 /** From the dock to the screen's bottom edge. */
 export const EDGE = 8;
 
@@ -46,9 +42,6 @@ const NAME_ROOM = 36;
 /** The drawn icons keep a margin in their file: the tile is 832 of 1024, and fills the dock's. */
 export const DRAWN = 1024 / 832;
 
-/** An icon is never smaller than this, however many there are. */
-const SMALLEST_TILE = 16;
-
 /** The keys of the lines after the launcher's button, and before the folders and the minimized windows;
  *  each is one point wide. */
 export const SEPARATOR = "separator", END_SEPARATOR = "end-separator";
@@ -61,16 +54,17 @@ export const isSeparator = (key: string): boolean => key === SEPARATOR || key ==
 
 /** What the dock keeps of the screen's height: down to its own drawn top edge, so that a maximized
  *  window ends on the dock and not on the room for its shadow (the owner, 2026-12-30, T2892). */
-export const reservedHeight = (size: DockSize): number => EDGE + heightOf(metricsOf(TILES[size])) + MEETS;
+export const reservedHeight = (size: number): number => EDGE + heightOf(metricsOf(size)) + MEETS;
 
-/** The height of the dock's surface, with the room for a name. */
-export const surfaceHeight = (size: DockSize): number => EDGE + heightOf(metricsOf(TILES[size])) + NAME_ROOM;
+/** The height of the dock's surface: that of the largest dock, with the room for a name. It is the same
+ *  at every size, so that the dock moves in it and the surface is never made again. */
+export const surfaceHeight = (): number => EDGE + heightOf(metricsOf(DOCK_LARGEST)) + NAME_ROOM;
 
 /** The sizes for these items on a screen this wide: the chosen one's, or the largest at which they
- *  all fit. */
-export function metricsFor(size: DockSize, keys: readonly string[], width: number): DockMetrics {
-  let tile = TILES[size];
-  while (tile > SMALLEST_TILE && layoutDock(keys, metricsOf(tile)).width > width - 2 * EDGE) {
+ *  all fit. None leaves the screen, however many there are. */
+export function metricsFor(size: number, keys: readonly string[], width: number): DockMetrics {
+  let tile = size;
+  while (tile > 1 && layoutDock(keys, metricsOf(tile)).width > width - 2 * EDGE) {
     tile -= 1;
   }
   return metricsOf(tile);
@@ -92,7 +86,7 @@ export function layoutDock(keys: readonly string[], metrics: DockMetrics): DockL
 export const heightOf = ({ tile, inset }: DockMetrics): number => tile + 2 * inset;
 
 /** At 48: 12 round and between the tiles, and a corner of 23. At 40: 10 and 19. */
-function metricsOf(tile: number): DockMetrics {
+export function metricsOf(tile: number): DockMetrics {
   const space = Math.round(tile / 4);
   // The drawn icons' own corner is 11 at 48.
   return { tile, gap: space, inset: space, radius: Math.round(tile * 11 / 48) + space };

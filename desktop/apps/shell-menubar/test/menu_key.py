@@ -6,6 +6,10 @@ menu_key.rs), and an ordinary window with a field in front (the shell part's tes
   the keyboard;
 - Escape closes it, the window has the keyboard again and what is typed goes to its field;
 - the same key closes it too;
+- the same key opens it while the login service is slow to say what work is under way (T3191): the
+  compositor waits a quarter second for the menu, and the menu does not wait as long for the list;
+- the helper that reads that list runs while the menu is closed, so that no opening waits for a
+  program to start (T3191);
 - over an app in full screen (the compositor's probe client) the key opens the menu under the app's name
   and not the system menu, and before that name stands the button that leaves full screen: a press on it
   leaves, and it is gone too once the app leaves by itself (T1639).
@@ -25,7 +29,7 @@ KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prin
     python3 ../desktop/apps/shell-menubar/test/menu_key.py   # after building the bar, test/app/shell.tsx and launches.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, shutil, signal, subprocess, sys, tempfile, time
+import os, shutil, signal, struct, subprocess, sys, tempfile, time
 from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +42,7 @@ from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from launchers import Installed  # noqa: E402
 from launches import Manager, owner_pid  # noqa: E402
+from login_stand_in import CALL, DESTINATION, ERROR, ERROR_NAME, MEMBER, REPLY_SERIAL, RETURN, SENDER, SIGNATURE, Login, padded, text  # noqa: E402
 
 PROGRAM = os.path.join(KIT, "..", "desktop", "apps", "shell")
 WINDOW = os.path.join(COMPONENTS_TEST, "app", "dist", "shell.mjs")
@@ -48,6 +53,25 @@ SETTINGS = {"id": "com.rougeos.Settings", "name": "Settings"}
 SETTINGS_ROW = "Settings…"
 # How long nothing must have moved: past the time the key waits for a menu (menu_key.rs).
 STILL_S = 0.6
+
+
+class NoWork(Login):
+    """The login service, on a system bus of its own: nobody has work under way. While `answers` is
+    clear it says nothing."""
+
+    def serve(self):
+        while (m := self.read()) is not None:
+            kind, fields, serial, _ = m
+            if kind != CALL:
+                continue
+            to = [(REPLY_SERIAL, "u", serial), (DESTINATION, "s", fields[SENDER])]
+            if fields.get(MEMBER) != "ListInhibitors":
+                self.send(ERROR, to + [(ERROR_NAME, "s", "org.freedesktop.DBus.Error.UnknownMethod"), (SIGNATURE, "g", "s")], text("no"))
+                continue
+            self.came += 1
+            self.answers.wait()
+            # An empty list: its length, and the padding before where its first line would be.
+            self.send(RETURN, to + [(SIGNATURE, "g", "a(ssssuu)")], padded(struct.pack("<I", 0), 8))
 
 
 def items(node, out=None):
@@ -72,6 +96,8 @@ def run(work):
     helper = os.environ.get("KIT_SYSTEM_HELPER") or os.path.join(KIT, "target", "addon", "kit-system")
     given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper, "KIT_SYSTEM_IMAGE": os.path.dirname(share),
              "KIT_TEST_IMAGE_SHARE": share, "KIT_TEST_IMAGE_UNITS": units, "KIT_TEST_OWNER_UNCHECKED": "1"}
+    login = NoWork(work, "system")
+    given["DBUS_SYSTEM_BUS_ADDRESS"] = login.address
     with open(os.path.join(folder, "shell.shell"), "w") as f:
         # A piece's program gets few variables of the compositor's (src/shell.rs, PASSED), so those
         # this check needs are given in its command.
@@ -151,6 +177,41 @@ def run(work):
         key(KEY_B)
         time.sleep(0.5)
         check("menu-key.same-key-closes", bool(gone) and typed().endswith("b"), {"menu": rows(), "focused": focused(), "field": typed()})
+
+        def session_helpers():
+            """This program's helpers of the session family, by process number."""
+            found = []
+            for pid in filter(str.isdigit, os.listdir("/proc")):
+                try:
+                    with open(f"/proc/{pid}/cmdline", "rb") as f:
+                        words = f.read().split(b"\0")
+                    with open(f"/proc/{pid}/environ", "rb") as f:
+                        if words[1:2] == [b"session"] and words[0].endswith(b"kit-system") and login.address.encode() in f.read():
+                            found.append(int(pid))
+                except OSError:  # it has just gone, or is not ours
+                    pass
+            return found
+
+        time.sleep(STILL_S)
+        before = session_helpers()
+        opens()
+        key(ESC)
+        wait_for(lambda: rows() is None and focused(), 5)
+        time.sleep(STILL_S)
+        after = session_helpers()
+        check("menu-key.the-session-helper-stays", len(before) == 1 and after == before, {"closed": before, "closed again": after})
+
+        asked = login.came
+        login.answers.clear()
+        opens()
+        # A menu whose grab was refused is in the program's tree for a moment: it has to stay.
+        time.sleep(STILL_S)
+        slow = rows() or []
+        check("menu-key.opens-while-the-login-service-is-slow", "Sleep" in slow and login.came > asked and not focused(),
+              {"rows": slow, "the list was asked for": login.came > asked, "window has the keyboard": focused()})
+        login.answers.set()
+        key(ESC)
+        wait_for(lambda: rows() is None and focused(), 5)
 
         # A person's own app of that id. The launcher lists it, so the program has heard of it.
         ran = os.path.join(work, "persons-own-ran")
@@ -318,6 +379,9 @@ def run(work):
         except subprocess.TimeoutExpired:
             comp.kill()
         log.close()
+        login.answers.set()
+        login.bus.kill()
+        login.bus.wait()
         saved = os.path.join(KIT, "tests", "results", "system-menu-key")
         os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, "compositor.log"))

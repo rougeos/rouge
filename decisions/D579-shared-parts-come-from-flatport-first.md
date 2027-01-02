@@ -16,7 +16,7 @@ specs:
 
 Most apps do not bring everything they need. They run on a runtime, a set of libraries that many apps share, and on parts that go with it, such as the one for the graphics card. When an app needs such a part and the computer does not have it, it is taken from Flatport. Flathub is asked for it when Flatport does not have it. This holds for every app, whichever source the app itself is from.
 
-**Status:** decided on 2027-01-01 by the owner. Built, and not yet in an image (task T3093).
+**Status:** decided on 2027-01-01 by the owner. Built, and in the development image since 2027-01-02 (task T3093).
 
 ## Context
 

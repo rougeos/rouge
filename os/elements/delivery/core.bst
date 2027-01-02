@@ -39,6 +39,9 @@ build-depends:
 - freedesktop-sdk.bst:components/desktop-file-utils.bst
 - freedesktop-sdk.bst:components/gtk3.bst
 - rouge/flatpak.bst
+# It checks what each app says of its settings (D578), by the reader that the
+# computer has (os/docs/apps-service.md, "Settings of our own apps").
+- services/apps/apps.bst
 # The loaders with which gdk-pixbuf reads an SVG: Flatpak's export checks
 # Cosmos's icon.
 - freedesktop-sdk.bst:components/glycin.bst
@@ -172,6 +175,18 @@ config:
     case "$status $said" in
       "1 $app has no name: no catalogue entry in its files") echo "refused, as it must: $said" ;;
       *) echo "the check did not refuse the app with no name (status $status): $said"; exit 1 ;;
+    esac
+    # What each app says of its settings (D578), read strictly: a key or a kind
+    # of row that this build does not know stops it.
+    check=%{libexecdir}/rouge-apps/rouge-apps
+    "$check" --check-settings "%{core}"/app/*/current/active
+    mkdir -p red-settings/files/share/rouge
+    printf '{"version":1,"groups":[],"command":"/app/bin/other"}' > red-settings/files/share/rouge/settings.json
+    status=0
+    said=$("$check" --check-settings red-settings 2>&1) || status=$?
+    case "$status $said" in
+      "1 red-settings: broken: "*command*) echo "refused, as it must: $said" ;;
+      *) echo "the check of settings did not refuse the bad description (status $status): $said"; exit 1 ;;
     esac
     install -d "%{install-root}%{core}"
     cp -a "%{core}/." "%{install-root}%{core}/"

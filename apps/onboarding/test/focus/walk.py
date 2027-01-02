@@ -502,7 +502,36 @@ def zone_search(host):
         if not stayed:
             return
         s.keys.key("Return")
-        check(f"{name}.list-second", on(s, "privacy"), {"keyboard": s.focused()})
+        came = on(s, "privacy")
+        check(f"{name}.list-second", came, {"keyboard": s.focused()})
+        if not came:
+            return
+        # The same page again, for a search with no city and then with one (T3187).
+        s.tab_to("setup-back", shift=True)
+        s.keys.key("space")
+        s.page("zone")
+        s.tab_to("setup-city")
+        s.keys.text("qq")
+        time.sleep(1)
+        s.keys.key("Return")
+        stayed = on(s, "zone")
+        check(f"{name}.none", stayed, {"on the zone panel": stayed, "keyboard": s.focused()})
+        if not stayed:
+            return
+        s.keys.key("Escape")
+        s.keys.text("zurich")
+        time.sleep(1)
+        s.say("one result")
+        # Held long enough to repeat: one press chooses and does not also go on.
+        s.keys.state("Return", "press")
+        time.sleep(1.5)
+        s.keys.state("Return", "release")
+        stayed = on(s, "zone")
+        check(f"{name}.one-first", stayed and "Zürich" in str(picked(s)), {"on the zone panel": stayed, "chosen": picked(s)})
+        if not stayed:
+            return
+        s.keys.key("Return")
+        check(f"{name}.one-second", on(s, "privacy"), {"keyboard": s.focused()})
     finally:
         s.stop()
 

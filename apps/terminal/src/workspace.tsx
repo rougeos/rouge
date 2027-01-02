@@ -12,7 +12,7 @@ import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import {
   ClearHistory, Close, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh, SelectPaneAbove, SelectPaneBelow,
-  SelectPaneLeft, SelectPaneRight, ShowNextTab, ShowPreviousTab,
+  SelectPaneLeft, SelectPaneRight, SHOW_TABS, ShowNextTab, ShowPreviousTab, SplitBelow, SplitRight,
 } from "./commands.ts";
 import { Connection, type OpenShell } from "./connection.tsx";
 import {
@@ -410,6 +410,25 @@ export const Workspace: FC<WorkspaceProps> = props => {
   // The command of each side is named by the tab that stands there.
   useCommandHandler(ShowPreviousTab, () => stepTab(leftward), { isEnabled: !isBusy && hasTabs, title: isMirrored ? NEXT_TAB : PREVIOUS_TAB });
   useCommandHandler(ShowNextTab, () => stepTab(rightward), { isEnabled: !isBusy && hasTabs, title: isMirrored ? PREVIOUS_TAB : NEXT_TAB });
+  // A tab by its place. The menu has a row for each tab there is, and the first always.
+  const tabCount = shownTab ? session!.tabs.length : 0;
+  function useShowTab(at: number) {
+    useCommandHandler(SHOW_TABS[at]!, () => {
+      const into = session!.tabs[at]!;
+      showPane(into, into.columns.flatMap(column => column.panes).find(pane => pane.session === into.activePane)!);
+    }, { isEnabled: !isBusy && at < tabCount, isHidden: at > 0 && at >= tabCount });
+  }
+  useShowTab(0);
+  useShowTab(1);
+  useShowTab(2);
+  useShowTab(3);
+  useShowTab(4);
+  useShowTab(5);
+  useShowTab(6);
+  useShowTab(7);
+  useShowTab(8);
+  useCommandHandler(SplitRight, () => add("right"), { isEnabled: canCreate && !!host && !!tab });
+  useCommandHandler(SplitBelow, () => add("below"), { isEnabled: canCreate && !!host && !!tab });
   useCommandHandler(NewTab, () => add("tab"), { isEnabled: canCreate && !!tab });
   useCommandHandler(NewSession, () => host && start(host.id), { isEnabled: canCreate && !!host });
   useCommandHandler(Refresh, refresh, { isEnabled: !isBusy });

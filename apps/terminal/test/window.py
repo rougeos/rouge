@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Terminal's keys for closing and for its tabs, pressed for real (T3156, T3158): the real Terminal over a stand-in for the
+"""Terminal's keys for closing, for its panes and tabs and for the clipboard, pressed for real (T3156,
+T3158, T3165): the real Terminal over a stand-in for the
 environments' service (test/window/app.tsx), on our desktop under our compositor, which alone says
 that the logo key, Command, was pressed.
 
@@ -14,6 +15,11 @@ that the logo key, Command, was pressed.
 - `.held`: Command-W held down closes one pane.
 - `.ended`, `.tab`, `.tab-row`: a pane whose shell ended closes; with one pane the tab does, also
   from the row of tabs. The keyboard goes on in the shell that is shown.
+- `.clipboard.*`, `.control.*`: Copy and Paste by the keys the Edit menu shows, under either choice of
+  shortcut key: once a press, several lines still ask first, and with nothing selected nothing is
+  copied. With Control the keys that split and show tabs are the shell's.
+- `.split`, `.tabs`: Command-D splits to the right, with Shift below, a held key once; Command with a
+  digit shows that tab, and the Window menu has a row for each tab.
 - `.last`: with one pane in the last tab Command-W closes the window, though a session is left in the
   menu; `.at-once`: Shift-Command-W closes it with everything in it.
 
@@ -42,13 +48,15 @@ from kitapp import App, find  # noqa: E402
 BUNDLE = str(APP / "dist" / "windowCheck.mjs")
 PEER = str(KIT / "packages/components/test/clipboard_peer.py")
 # The kernel's numbers of the keys.
-ESCAPE, W, T, CTRL, D, SHIFT, V, ALT, UP, LEFT, RIGHT, DOWN, LOGO = 1, 17, 20, 29, 32, 42, 47, 56, 103, 105, 106, 108, 125
+ESCAPE, W, T, CTRL, A, D, SHIFT, C, V, ALT, UP, LEFT, RIGHT, DOWN, LOGO = 1, 17, 20, 29, 30, 32, 42, 46, 47, 56, 103, 105, 106, 108, 125
+# The digit row: 1 is 2, and so on to 9, which is 10.
+DIGITS = range(2, 11)
 
 
 class Terminal:
     """One start of the app under a compositor of its own, with several lines on the clipboard."""
 
-    def __init__(self):
+    def __init__(self, desktop="Rouge"):
         place = tempfile.mkdtemp(prefix="tk-")
         env = dict(os.environ, XDG_RUNTIME_DIR=place, ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
@@ -71,16 +79,21 @@ class Terminal:
         if "copied" not in said:
             raise RuntimeError(f"nothing was copied: {said}")
         self.app = App(bundle=BUNDLE, size="800x520", n=0, painter="cpu", cwd=str(APP),
-                       env={**screen, "XDG_CURRENT_DESKTOP": "Rouge"})
+                       env={**screen, "XDG_CURRENT_DESKTOP": desktop})
         self.app.wait_first_frame(30)
         self.app.wait_sockets()
         self.wait(lambda: self.has("terminal-screen-one"))
         self.settle()
         # The program that copied had the keyboard: a click into the shell brings it here.
-        window = next(w for w in ask(self.control, {"cmd": "windows"})["windows"] if w["mapped"] and w["title"] != "clipboard-peer")
-        x, y, wide, high = find(self.app.tree(), "terminal-screen-one")["bounds"]
-        self.send(cmd="test_click", x=int(window["x"] + x + wide / 2), y=int(window["y"] + y + high / 2))
+        x, y, wide, high = self.where("terminal-screen-one")
+        self.send(cmd="test_click", x=int(x + wide / 2), y=int(y + high / 2))
         self.settle()
+
+    def where(self, id):
+        """An element's rectangle on the screen."""
+        window = next(w for w in ask(self.control, {"cmd": "windows"})["windows"] if w["mapped"] and w["title"] != "clipboard-peer")
+        x, y, wide, high = find(self.app.tree(), id)["bounds"]
+        return window["x"] + x, window["y"] + y, wide, high
 
     def stop(self):
         self.app.stop()
@@ -172,6 +185,7 @@ class Terminal:
         """The Window menu's rows of the arrows: the four for panes, then the two for tabs."""
         menus = self.app.inspect.call("commands")["menus"]
         panes, _, *tabs = next(menu for menu in menus if menu["title"] == "Window")["items"]
+        tabs = tabs[:2]
         return [f"{row['title']} {row.get('shortcut') or '-'}{'' if row['isEnabled'] else ' (off)'}" for row in [*panes["items"], *tabs]]
 
     def walk(self, steps, *held):
@@ -347,6 +361,113 @@ def arrows(t):
         t.shows("new3")
 
 
+def confirm(t):
+    """Says yes to the paste question, and what then reached the shell."""
+    mark = t.mark()
+    t.app.action("terminal-paste-confirm")
+    t.wait(lambda: t.inputs(mark))
+    t.settle()
+    return [said for _, said in t.inputs(mark)]
+
+
+def clipboard(t):
+    edit = ("edit.copy", "edit.paste")
+    rows = t.rows("Edit", edit)
+    check("terminal-keys.clipboard.menu", rows == ["Copy Mod+C (off)", "Paste Mod+V"], rows)
+    # Nothing is selected: the two lines of the other program stay on the clipboard, and are asked about.
+    mark = t.mark()
+    t.key(C, LOGO)
+    t.key(V, LOGO)
+    asked = t.wait(lambda: t.has("terminal-paste"))
+    check("terminal-keys.clipboard.warning", bool(asked) and not t.inputs(mark), [bool(asked), t.inputs(mark)])
+    got = confirm(t)
+    check("terminal-keys.clipboard.paste-once", got == ["paste first\nsecond\n\n"], got)
+    # Selected, copied and pasted: each once.
+    mark = t.mark()
+    t.key(A, LOGO)
+    t.key(C, LOGO)
+    time.sleep(0.5)
+    t.key(V, LOGO)
+    t.wait(lambda: t.inputs(mark))
+    t.settle()
+    got = [said for _, said in t.inputs(mark)]
+    check("terminal-keys.clipboard.copy-and-paste", got == ["paste selected\n"], got)
+    # Held, it pastes once.
+    mark = t.mark()
+    t.hold(V, LOGO)
+    got = [said for _, said in t.inputs(mark)]
+    check("terminal-keys.clipboard.held", got == ["paste selected\n"], got)
+
+
+def control(t):
+    edit = ("edit.copy", "edit.paste")
+    rows = t.rows("Edit", edit)
+    check("terminal-keys.control.menu", rows == ["Copy Shift+Mod+C (off)", "Paste Shift+Mod+V"], rows)
+    t.key(V, CTRL, SHIFT)
+    asked = t.wait(lambda: t.has("terminal-paste"))
+    check("terminal-keys.control.warning", bool(asked), bool(asked))
+    got = confirm(t)
+    check("terminal-keys.control.paste-once", got == ["paste first\nsecond\n\n"], got)
+    # Select All has no key here: a drag selects.
+    x, y, wide, high = t.where("terminal-screen-one")
+    t.send(cmd="test_drag", x=int(x + 20), y=int(y + 20), to_x=int(x + wide / 2), to_y=int(y + high / 2))
+    t.settle()
+    mark = t.mark()
+    t.key(C, CTRL, SHIFT)
+    time.sleep(0.5)
+    t.key(V, CTRL, SHIFT)
+    t.wait(lambda: t.inputs(mark))
+    t.settle()
+    got = [said for _, said in t.inputs(mark)]
+    check("terminal-keys.control.copy-and-paste", got == ["paste selected\n"], got)
+    # Splitting and the digits have no key: they are the shell's.
+    mark = t.mark()
+    t.key(D, CTRL, SHIFT)
+    t.key(DIGITS[0], CTRL)
+    t.settle()
+    got = t.inputs(mark)
+    check("terminal-keys.control.shell", len(got) == 2 and t.screens() == ["one"], [got, t.screens()])
+
+
+def splits_and_tabs(t):
+    t.key(D, LOGO)
+    t.wait(lambda: len(t.screens()) == 2)
+    t.settle()
+    check("terminal-keys.split.right", t.screens() == ["new1", "one"] and t.typed_at() == "new1", t.screens())
+    # Held, it splits once.
+    t.hold(D, LOGO)
+    three = t.screens()
+    check("terminal-keys.split.held", len(three) == 3, three)
+    mark = t.mark()
+    t.key(D, LOGO, SHIFT)
+    t.wait(lambda: len(t.screens()) == 4)
+    t.settle()
+    check("terminal-keys.split.below", len(t.screens()) == 4 and not t.inputs(mark), [t.screens(), t.inputs(mark)])
+
+    def tab_rows():
+        menus = t.app.inspect.call("commands")["menus"]
+        items = next(menu for menu in menus if menu["title"] == "Window")["items"]
+        return [f"{row['title']} {row.get('shortcut')}" for row in items if str(row.get("id")).startswith("window.showTab")]
+    check("terminal-keys.tabs.menu.one", tab_rows() == ["Show Tab 1 Mod+1"], tab_rows())
+    first = t.screens()
+    t.key(T, LOGO)
+    t.wait(lambda: len(t.screens()) == 1)
+    t.settle()
+    second = t.screens()
+    t.key(T, LOGO)
+    t.wait(lambda: len(t.screens()) == 1 and t.screens() != second)
+    t.settle()
+    third = t.screens()
+    want = ["Show Tab 1 Mod+1", "Show Tab 2 Mod+2", "Show Tab 3 Mod+3"]
+    check("terminal-keys.tabs.menu.three", tab_rows() == want, tab_rows())
+    seen = []
+    for number in (1, 2, 3, 9):
+        mark = t.mark()
+        t.key(DIGITS[number - 1], LOGO)
+        seen.append(t.screens() if not t.inputs(mark) else t.inputs(mark))
+    check("terminal-keys.tabs.digits", seen == [first, second, third, third], seen)
+
+
 def at_once(t):
     t.app.action("terminal-split-right")
     t.wait(lambda: len(t.screens()) == 2)
@@ -362,10 +483,10 @@ def main():
     if not os.path.exists(BUNDLE):
         check("terminal-keys.app", False, "no bundle (its part builds it)")
         return len(failures)
-    for run in (steps, arrows, at_once):
+    for run, desktop in ((steps, "Rouge"), (arrows, "Rouge"), (clipboard, "Rouge"), (control, None), (splits_and_tabs, "Rouge"), (at_once, "Rouge")):
         t = None
         try:
-            t = Terminal()
+            t = Terminal(desktop)
             run(t)
         except Exception as error:
             check(f"terminal-keys.{run.__name__.replace('_', '-')}.ran-to-its-end", False, f"{type(error).__name__}: {error}")

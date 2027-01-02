@@ -18,6 +18,7 @@ import { SaveActions } from "./saveActions.tsx";
 import { SaveFields } from "./saveFields.tsx";
 import { useFileDialog, type FilePreview } from "./useFileDialog.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
+import { useSweptSelection } from "./useSweptSelection.ts";
 
 //
 // Constants.
@@ -190,6 +191,10 @@ export const FileDialog: FC<FileDialogProps> = props => {
   const { state, links, navigation, check, acceptLabel, cancel, mayConfirm } = view;
   const { path, selected, name, access, picksFolders, snapshot, filters, filter, isMatching } = state;
   const { go, step, parent, canGoBack, canGoForward, hasParent, search, setSearch } = navigation;
+  // The table is made anew for its Read Only column, and its rows follow the search and the file type.
+  const { drawn, isSweeping, change } = useSweptSelection(
+    selected, `${navigation.contentKey}/${search}/${filter}/${view.readOnlyFiles?.size ?? 0}`, links.select,
+  );
   const [isSimple, setSimple] = useState(name !== undefined && !isInitiallyBrowsing);
   const [refusal, setRefusal] = useState<{ name: string; reason: Text }>();
   const nameField = useRef<HostNode>(null);
@@ -237,12 +242,13 @@ export const FileDialog: FC<FileDialogProps> = props => {
     return { folder, places, sections, fullPath, needsPath };
   }, [destinations, path, language]);
 
-  const selectedCount = selected.length;
-  const hasOnlyReadOnlyFiles = !!access && selectedCount > 0 && selected.every(key => view.readOnlyFiles?.has(key));
+  // What is said follows a drag over the rows. What is done waits for its end.
+  const selectedCount = drawn.length;
+  const hasOnlyReadOnlyFiles = !!access && selected.length > 0 && selected.every(key => view.readOnlyFiles?.has(key));
   const fileName = name && isTextName(name) ? displayPath(name) : "";
   const isFolder = selected.length === 1 && links.isOpenable(selected[0]);
   const opensFolder = isFolder && !isFolderChoice(state);
-  const canOpen = selectedCount === 1 && !links.isDisabled(selected[0])
+  const canOpen = !isSweeping && selectedCount === 1 && !links.isDisabled(selected[0])
     && (isFolder || (name !== undefined ? isTextName(selected[0]) : links.openChoice?.kind === "eligible"));
   const isChecking = check?.kind === "checking";
   const { openChoice, reviewDestination } = links;
@@ -259,10 +265,10 @@ export const FileDialog: FC<FileDialogProps> = props => {
     : openChoice?.kind === "tooMany" ? picksFolders ? t`Choose at most ${openChoice.limit} folders.` : t`Choose at most ${openChoice.limit} files.`
     : openChoice?.kind === "reselect" ? picksFolders ? t`Check the destination again.` : t`Select the files again.`
     : undefined;
-  const canConfirm = !!snapshot && !snapshot.error && !isChecking && !isMatching
+  const canConfirm = !isSweeping && !!snapshot && !snapshot.error && !isChecking && !isMatching
     && (opensFolder || (name !== undefined ? !selected.some(links.isDisabled) : openChoice?.kind === "eligible"));
 
-  const canQuickLook = !!snapshot && !isChecking && !isMatching && !isReplacing && !isSimple && selectedCount > 0
+  const canQuickLook = !isSweeping && !!snapshot && !isChecking && !isMatching && !isReplacing && !isSimple && selectedCount > 0
     && selected.every(key => !links.isDisabled(key) && folderIndex(snapshot).get(key)?.kind === "file");
   const item = canQuickLook ? view.item : undefined;
   const dismiss = () => setPreview(undefined);
@@ -467,7 +473,7 @@ export const FileDialog: FC<FileDialogProps> = props => {
                       contentKey={navigation.contentKey}
                       rows={view.rows}
                       readOnlyFiles={view.readOnlyFiles}
-                      selected={selected}
+                      selected={drawn}
                       previewName={item && preview?.name}
                       direction={state.direction}
                       emptyText={!snapshot ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder`
@@ -476,12 +482,13 @@ export const FileDialog: FC<FileDialogProps> = props => {
                       allowsSeveral={view.allowsSeveral}
                       picksFolders={picksFolders}
                       canOpen={canOpen}
+                      isSweeping={isSweeping}
                       testID={`${testID}-table`}
                       isDisabled={row => row.kind === "other" || links.isDisabled(row.name)
                         || (name !== undefined && row.kind === "file" && !isTextName(row.name))}
                       picture={view.picture}
                       onRowsInView={view.onRowsInView}
-                      onSelect={links.select}
+                      onSelect={change}
                       onSelectAll={links.selectAll}
                       onOrder={view.changeOrder}
                       onStepPreview={stepPreview}
@@ -527,8 +534,8 @@ export const FileDialog: FC<FileDialogProps> = props => {
                         </Checkbox>
                       </Access>
                     ) : (
-                      <Hint>{selected.length > 1 ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
-                        : selected.length ? destinationName(selected[0]) : picksFolders ? folder : t`Choose a file`}</Hint>
+                      <Hint>{drawn.length > 1 ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
+                        : drawn.length ? destinationName(drawn[0]) : picksFolders ? folder : t`Choose a file`}</Hint>
                     )}
                     <Button size="large" isCancel={!item} onPress={cancel} testID={`${testID}-cancel`}><Tr>Cancel</Tr></Button>
                     <Confirm role="none">

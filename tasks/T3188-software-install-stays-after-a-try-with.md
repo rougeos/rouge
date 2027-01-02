@@ -2,10 +2,11 @@
 id: T3188
 title: Software: Install stays after a try with no network
 status: in-progress
-owner: apps-t3188
+owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T03:24Z
+updated: 2027-01-02T07:13Z
+blocked: Waiting for image 48, which carries desktop 98: a look on an installed image with the network really off
 parent: T3094
 ---
 
@@ -38,3 +39,7 @@ The rest of Software waits for the owner's rethink. This is only the dead end.
   - The offer that stays cannot install something else than what the page showed: the service refuses when the source has another build by then.
   - Left: a look at it on an installed image, with the network really off. The window check has no service that could answer “offline”.
   - For the rethink of Software, not repaired here: leaving the page while offline and coming back, and quitting and opening again, both need Reload before Install is there.
+- 2027-01-02T05:02Z blocked: Waiting for desktop 98 to land (it is in kit/apps-98), then a look on an installed image with the network really off.
+- 2027-01-02T05:02Z assigned: apps-coordinator
+- 2027-01-02T07:13Z On main with desktop 98 (3674a48aae).
+- 2027-01-02T07:13Z blocked: Waiting for image 48, which carries desktop 98: a look on an installed image with the network really off

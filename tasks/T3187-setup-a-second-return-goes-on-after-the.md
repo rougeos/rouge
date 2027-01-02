@@ -2,10 +2,11 @@
 id: T3187
 title: Setup: a second Return goes on after the one city found is chosen
 status: in-progress
-owner: apps-t3187
+owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T03:22Z
+updated: 2027-01-02T07:13Z
+blocked: Waiting for image 48, which carries desktop 98: a look on an installed image
 parent: T3089
 ---
 
@@ -38,3 +39,7 @@ The same is looked at in Privacy's search for a place.
   - Privacy’s search for a place does not have the fault.
   - Left: a look at it on an installed image.
 - 2027-01-02T03:22Z Joined on kit/apps-98 (37db061eef).
+- 2027-01-02T05:02Z blocked: Waiting for desktop 98 to land (it is in kit/apps-98), then a look on an installed image with it.
+- 2027-01-02T05:02Z assigned: apps-coordinator
+- 2027-01-02T07:13Z On main with desktop 98 (3674a48aae).
+- 2027-01-02T07:13Z blocked: Waiting for image 48, which carries desktop 98: a look on an installed image

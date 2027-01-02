@@ -4,10 +4,10 @@ use crate::flatpak::{self, Build, Error, Installation, Installed, KeyFile, Kind,
 use crate::failure::{is_offline, reason};
 use crate::names::{self, Listed, Names};
 use crate::data::{self, Has};
-use crate::{bus, changed, framework, languages, links, reasons, records, reserved, rules, settings};
+use crate::{bus, changed, description, framework, kinds, languages, links, reasons, records, reserved, rules, settings};
 use crate::sources::{self, Folders, Source};
 use crate::open::{self, Running, Took};
-use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, KindOf, LinksAnswer, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, Place, Reason, SourceState};
+use crate::wire::{AboutAnswer, AccessAnswer, App, Ask, Brought, Can, Catalogue, KindOf, LinksAnswer, ListAnswer, LookAnswer, ReadAnswer, Maker, Open, Or, Other, PagesAnswer, Place, Reason, SettingsPage, SourceState};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -785,6 +785,80 @@ impl Apps {
         })
     }
 
+    /// The copy of an app of ours that an ordinary start takes: one that the
+    /// system carries, or one from a source of ours that is still checked as
+    /// the image has it. None: it is installed, and is not ours.
+    pub fn page(&self, id: &str) -> Result<Option<PageApp>, Reason> {
+        let (account, image) = (self.in_account()?, self.in_image());
+        let (app, place) = Self::installed(id, &account, &image)?;
+        Ok(self.page_of(app, place, &self.our_sources()))
+    }
+
+    /// The names of the sources of ours that the account's installation has as
+    /// the image does.
+    fn our_sources(&self) -> Vec<String> {
+        let sources = sources::of_image(&self.folders).into_iter();
+        sources.filter(|s| s.is_ours && sources::check(s, &self.account).is_ok()).map(|s| s.name).collect()
+    }
+
+    fn page_of(&self, app: &Installed, place: Place, our_sources: &[String]) -> Option<PageApp> {
+        let is_ours = place == Place::Image || our_sources.contains(&app.source);
+        let installation = if place == Place::Account { &self.account } else { &self.image };
+        is_ours.then(|| PageApp {
+            arch: app.piece.arch.clone(),
+            branch: app.piece.branch.clone(),
+            commit: app.commit.clone(),
+            build: installation.join(app.piece.to_string()).join(&app.commit),
+        })
+    }
+
+    /// What each of our apps says of its settings (D578), of the copy that an
+    /// ordinary start takes. Nothing of any app is started.
+    pub fn settings_pages(&self) -> Result<PagesAnswer, Reason> {
+        let (account, image) = (self.in_account()?, self.in_image());
+        let theirs = image.as_deref().map_err(|_| Reason::Failed)?;
+        let ids: BTreeSet<&str> = current(&account).into_keys().chain(current(theirs).into_keys()).collect();
+        let (mut pages, mut room) = (Vec::new(), PAGES_MAX);
+        // Once for the whole call: of the image's sources, not of each app.
+        let our_sources = self.our_sources();
+        for id in ids {
+            let (app, place) = Self::installed(id, &account, &image)?;
+            let Some(page) = self.page_of(app, place, &our_sources) else { continue };
+            let Some(read) = description::read(&page.build, false) else { continue };
+            // All of them go in one answer, which has an end.
+            let read = read.and_then(|d| match room.checked_sub(d.to_string().len()) {
+                Some(left) => {
+                    room = left;
+                    Ok(d)
+                }
+                None => Err(description::Unusable { word: "too_large", why: "no room is left for it in the answer".into() }),
+            });
+            let (description, unusable) = match read {
+                Ok(description) => (Some(description), None),
+                Err(e) => {
+                    rouge_peer::log!("rouge-apps: the description of {id}'s settings cannot be used: {}: {}", e.word, e.why.escape_debug());
+                    (None, Some(e.word))
+                }
+            };
+            pages.push(SettingsPage { id: id.into(), commit: page.commit, place, description, unusable });
+        }
+        Ok(PagesAnswer { pages })
+    }
+
+    /// The build of each installed app that an ordinary start takes: the
+    /// account's before the image's.
+    pub fn builds(&self) -> Result<Vec<kinds::AppBuild>, Reason> {
+        let (account, image) = (self.in_account()?, self.in_image());
+        let theirs = image.as_deref().map_err(|_| Reason::Failed)?;
+        let mut apps = current(theirs);
+        let mine = current(&account);
+        apps.retain(|id, _| !mine.contains_key(id));
+        let build = |installation: &Path, app: &flatpak::Installed| installation.join(app.piece.to_string()).join(&app.commit);
+        let mine = mine.into_iter().map(|(id, app)| (id, build(&self.account, app)));
+        let all = mine.chain(apps.into_iter().map(|(id, app)| (id, build(&self.image, app))));
+        Ok(all.map(|(id, build)| kinds::AppBuild { id: id.into(), build }).collect())
+    }
+
     /// Fetches a source's catalogue: whether it is another one than before.
     /// `on_percent` is called whenever something came, the same percent or
     /// another.
@@ -818,6 +892,19 @@ impl Apps {
             }
         })
     }
+}
+
+/// The bytes of all descriptions in one answer, which leaves room for the
+/// rest of it below the largest one.
+const PAGES_MAX: usize = 900 << 10;
+
+/// The copy of one of our apps that a settings page is of.
+pub struct PageApp {
+    pub arch: String,
+    pub branch: String,
+    pub commit: String,
+    /// Its build's folder, which has `files/`.
+    pub build: PathBuf,
 }
 
 /// What the sources have newer: the apps, each with its source, and the ids

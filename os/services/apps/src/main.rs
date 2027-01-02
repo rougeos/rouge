@@ -19,18 +19,21 @@ mod callers;
 mod catalogue;
 mod changed;
 mod data;
+mod description;
 mod failure;
 mod flatpak;
 mod framework;
 mod halves;
 mod hold;
 mod jobs;
+mod kinds;
 mod landlock;
 mod languages;
 mod links;
 mod lock;
 mod names;
 mod open;
+mod page;
 mod permissions;
 mod reasons;
 mod records;
@@ -87,6 +90,8 @@ struct Service {
     callers: Callers,
     /// How many there are of `Watch`, which stays for as long as its caller.
     watches: AtomicUsize,
+    /// The kinds of file that the installed apps bring, as far as read.
+    kinds: kinds::Kinds,
     /// Of the apps that are open, for `Watch`.
     marks: Marks,
     /// Of the sources and their catalogues, for `Watch`.
@@ -166,6 +171,7 @@ impl Service {
                 let updates = if on { Updates::On } else { Updates::Off };
                 self.jobs.set_updates(updates, &|| !has_left(s)).and_then(|setting| wire::answer(&setting, false))
             }
+            Ok(Call::FileKinds { languages }) => self.file_kinds(languages),
             Ok(call) => self.asked(&call),
             Err(BadCall::Malformed) => {
                 sparingly(&BAD, "not a call");
@@ -187,6 +193,16 @@ impl Service {
     fn asked(&self, call: &Call) -> Result<Vec<u8>, Reason> {
         match self.worker.answer(call, &|_| {}) {
             Said::Answer(answer) => Ok(answer.into_bytes()),
+            Said::Failed(reason) => Err(reason),
+            _ => Err(Reason::Failed),
+        }
+    }
+
+    /// A process of its own lists what is installed; what the apps bring is
+    /// read here, and kept.
+    fn file_kinds(&self, languages: Vec<String>) -> Result<Vec<u8>, Reason> {
+        match self.worker.answer(&Call::FileKinds { languages: languages.clone() }, &|_| {}) {
+            Said::Builds(builds) => wire::answer(&self.kinds.answer(&self.worker.apps.helper, &builds, &languages)?, false),
             Said::Failed(reason) => Err(reason),
             _ => Err(Reason::Failed),
         }
@@ -343,7 +359,23 @@ fn die(what: &str, e: impl std::fmt::Display) -> ! {
     std::process::exit(1)
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
+    let mut words = std::env::args_os();
+    // The same program under the name that Settings starts (page.rs).
+    if words.next().is_some_and(|this| std::path::Path::new(&this).file_name() == Some("settings-page".as_ref())) {
+        return page::work(&words.collect::<Vec<_>>()).into();
+    }
+    // The build of the image's check of its apps' descriptions.
+    if std::env::args_os().nth(1).is_some_and(|w| w == "--check-settings") {
+        let wrong = description::check(&std::env::args_os().skip(2).map(PathBuf::from).collect::<Vec<_>>());
+        wrong.iter().for_each(|sentence| rouge_peer::log!("{sentence}"));
+        return u8::from(!wrong.is_empty()).into();
+    }
+    serve();
+    std::process::ExitCode::SUCCESS
+}
+
+fn serve() {
     let folder = |variable: &str| {
         let folder = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute());
         folder.unwrap_or_else(|| die(variable, "it does not name a folder"))
@@ -383,7 +415,7 @@ fn main() {
     jobs.begin(uid).unwrap_or_else(|e| die("its threads", e));
     let callers = Callers::of_image();
     let fetches = Arc::new(Fetches::new(own));
-    let service = Service { worker, refreshes: Arc::default(), fetches, is_fetching: true, is_offline, jobs, callers, watches: AtomicUsize::new(0), marks: Marks::of_session(), sources, uid, repeat: REPEAT, times: catalogue::TIMES };
+    let service = Service { worker, refreshes: Arc::default(), fetches, is_fetching: true, is_offline, jobs, callers, kinds: kinds::Kinds::of_image(), watches: AtomicUsize::new(0), marks: Marks::of_session(), sources, uid, repeat: REPEAT, times: catalogue::TIMES };
     // The same once a day with nobody reading, where the updates are on.
     let service = Arc::new(service);
     let daily = service.clone();

@@ -3,7 +3,7 @@
 //! renderer's range semantics, step keys and drag gesture.
 
 use kit_core::NodeId;
-use kit_core::props::Props;
+use kit_core::props::{Axis, Props};
 use kit_core::protocol::{Event, listen};
 use rune::{Drag, El, Phase, Tx};
 
@@ -73,10 +73,14 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
                 // Let go: a menu held open chooses by it.
                 let early = if phase == "up" { crate::signals::early(h, tx, 1) } else { None };
                 let activating = phase != "move" && crate::signals::is_activating(tx) && !crate::shell::active();
-                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input, early, activating });
+                let mods = tx.mods();
+                emit(Event::Track { id, phase, x, y: d.y, w: d.w, h: d.h, dx, dy: d.dy, canceled, input, shift: mods.shift, cmd: mods.cmd, early, activating });
             }
             tx.live_only();
         });
+        if let Some(axis) = p.claims_drag {
+            e = e.claims_drag_axis(axis == Axis::X).drag_threshold(crate::reorder::THRESHOLD);
+        }
     }
     e
 }

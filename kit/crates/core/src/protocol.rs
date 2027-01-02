@@ -1146,6 +1146,11 @@ pub enum Event {
         dy: f32,
         canceled: bool,
         input: u64,
+        /// The modifiers held at this input, as [`PressMods`]'s.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        shift: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        cmd: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         early: Option<&'static str>,
         /// [`PressMods::activating`], of the press that is followed: on `down` and `up`.

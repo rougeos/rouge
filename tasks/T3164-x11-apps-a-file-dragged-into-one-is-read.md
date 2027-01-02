@@ -2,10 +2,10 @@
 id: T3164
 title: X11 apps: a file dragged into one is read when it is dropped, not while the drag is over it
 status: in-progress
-owner: os-t3142x
+owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T03:11Z
+updated: 2027-01-02T04:51Z
 parent: T3142
 ---
 
@@ -37,3 +37,6 @@ The translator holds such a read until the drop, and refuses it when the drag le
 - 2027-01-02T03:10Z Review points repaired, committed locally on base/satellite-drop. Satellite tests pass on arm64, and real Chromium on X11 takes a file through Kit's half.
 - 2027-01-02T03:11Z Read by the coordinator after the repairs, and accepted. It is ready for image 47, where it goes in together with the desktop's half.
   - Real Chromium as an X11 app received a dropped file again. GTK 3, Qt and Electron apps are tried once on that image.
+- 2027-01-02T04:51Z assigned: os-coordinator
+- 2027-01-02T04:51Z The building agent has finished. The change is in the joint image 46 and 47, together with the desktop's half, and its full run is going.
+  - Left: dragging a file into real apps of several kinds, on a virtual Mac with that image.

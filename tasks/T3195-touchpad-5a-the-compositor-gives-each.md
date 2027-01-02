@@ -1,0 +1,31 @@
+---
+id: T3195
+title: Touchpad 5a: the compositor gives each device to one reader, with a way back
+status: in-progress
+owner: kit-coordinator
+area: kit
+created: 2027-01-02
+updated: 2027-01-02T07:22Z
+parent: T3194
+---
+
+## Goal
+
+The compositor opens every input device once and gives it to one owner: the stock input library, or our own touchpad reader.
+
+- The stock library moves to its path backend, and the compositor follows the devices itself
+- Our reader turns the kernel's events into whole frames, the same form as a recorded trace
+- A touchpad goes back to the stock library at once, by a command or by itself after a fault
+
+Design: desktop/compositor/docs/proposals/touchpad.md, sections 6.1 and 10.2. What the frames become is T3194's other pieces.
+
+## Done when
+
+- [ ] libinput runs on its path backend with every device as before, hot-plug, pause, sleep and a switch of terminal included, by checks on both processors
+- [ ] A touchpad of the chosen class can be handed to our reader and back while the session runs, with every contact, button, glide and gesture ended first
+- [ ] A fault of the reader hands the touchpad back by itself, with one line in the journal
+- [ ] Off unless switched on: with no switch, nothing differs from today
+
+## Log
+
+- 2027-01-02T07:22Z started

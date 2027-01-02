@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t3184
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T01:56Z
+updated: 2027-01-02T04:37Z
 blocked: Waiting on continuous Dock size schema/support in T3183
 waiting: the owner
 parent: T372
@@ -51,3 +51,7 @@ Depends on T3183 for the continuous numeric dockSettings.size range in shell-doc
   - The walk script is not kept on the branch. Types, Settings tests (166) and the component checks pass. With the coordinator.
 - 2027-01-02T01:56Z preview: canvas kit/t3184-dock-size: Apps/Settings/Dock: the way there; Apps/Settings/Dock: full; Apps/Settings/Dock: the window at its smallest
 - 2027-01-02T01:56Z Posted to the owner: kit/t3184-dock-size, 85b035c802. 22 steps by pointer and keys pass in the preview itself (gh-53232196815), and the coordinator has looked at the pictures. Nothing is wired: that waits for T3183.
+- 2027-01-02T04:37Z Kit's part is ready to build on (T3183, kit/t3183-dock-size-number at c674b86578), and goes into desktop 98. Only the owner's answer about the page is missing now.
+  - On a yes: dockSettings, setDockSize and setDockHiding from @rouge-kit/system/dock-settings, 32 to 72 in whole points, 48 at first, followed with useSystemValue. isFull gives the one line for a full Dock.
+  - The writes answer set, noDock or unknown: the page needs a state for no Dock.
+  - The range is the one that the owner sees in the preview. The preview's branch stays as it is.

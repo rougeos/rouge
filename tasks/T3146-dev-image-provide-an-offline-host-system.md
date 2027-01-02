@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-02T02:36Z
+updated: 2027-01-02T03:28Z
 ---
 
 ## Goal
@@ -38,3 +38,4 @@ Scope (coordinate OS + Apps/Kit):
   - On the Air the keys are Fn-Control-Option-F3, and F8 for the way back. It goes into image 45, whose full run starts now.
 - 2027-01-02T01:09Z The image for computers with 16 KiB pages is built (run 53219446382); its checks in a virtual Mac run now.
 - 2027-01-02T02:36Z Tried on image 45 on the virtual Mac: Ctrl-Alt-F3 opens the root console with its three lines of help, and Ctrl-Alt-F8 goes back to the desktop.
+- 2027-01-02T03:28Z On main with image 45. What is left: the same keys on the test PC and on the M1 Air.
