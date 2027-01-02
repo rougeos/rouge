@@ -59,8 +59,26 @@ def wait_for(word, seconds=600):
     return None
 
 
+def install_offered():
+    """Where the page has no Install after a removal (T3051), Reload brings it back so that the rest can go on."""
+    if not button("Install") and not button("Remove"):
+        b = button("Reload")
+        say("no Install and no Remove; pressing Reload:", bool(b))
+        if b:
+            d.click(*at(p, STORE, b))
+            wait_for("Install", 60)
+
+
+def installed():
+    if not button("Remove"):
+        install_offered()
+        d.click(*at(p, STORE, wait_for("Install", 30)))
+        wait_for("Remove")
+
+
 def failed_then_again():
     for n in (1, 2):
+        install_offered()
         root("nmcli networking off")
         time.sleep(3)
         since = now_()
@@ -82,6 +100,7 @@ def failed_then_again():
 
 
 def remove_once(tag):
+    installed()
     d.click(*at(p, STORE, button("Remove")))
     time.sleep(4)
     p.ui()
@@ -98,6 +117,7 @@ def remove_once(tag):
 
 
 def during_update():
+    installed()
     say("the call, once:", p.sh(CALL + " 2>&1; true", check=False))
     since = now_()
     # Updates of all apps one after another for as long as the presses last.
@@ -126,5 +146,5 @@ def during_update():
 open_page()
 part(p, "failed then again", failed_then_again)
 part(p, "remove during update", during_update)
-part(p, "last remove", lambda: remove_once("last-remove"))
+part(p, "last remove", lambda: (installed(), remove_once("last-remove")))
 summary()
