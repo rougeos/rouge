@@ -28,6 +28,9 @@ read from what is drawn. A pane keeps a width or a share, and one takes what is 
 - `split.even.*` (T3163): a double press on a divider between two panes by share gives each half of
   what the two had, and Return does the same; the other pane stays, the app is told once, nothing
   moves at the first press, and beside a pane with a width nothing changes.
+- `split.panels.*` (T3163): equal shares are equal panels as they are seen, without a sidebar, with
+  one and with it hidden, in the unified and the divided layout, fresh and after a double press and
+  Return; the window's edge comes with the sidebar's slide.
 - `split.pointer-shape`: the column-resize shape over both dividers, and not beside them.
 
 Linux, in the headless session: python3 split_view.py, with the names of the functions to run or all of
@@ -583,9 +586,63 @@ def even_checks():
         check("split.even.a-width-stays", near(widths(a), [200, 500, 300], 0.1) and told(a) == [], [widths(a), told(a)])
 
 
+def panels(a, ids):
+    """The panels as they are seen: [x, width] of each."""
+    return [[round(v, 2) for v in ((rect(a, f"s-{p}-panel") or [0, 0, 0])[0::2])] for p in ids]
+
+
+def same(a, ids):
+    got = [w for _, w in panels(a, ids)]
+    return max(got) - min(got) <= 0.5
+
+
+def panels_checks():
+    """Equal shares are equal panels (T3163), also where the window's edge is before the first one."""
+    third = json.dumps({"sizes": {"places": 1 / 3, "main": 1 / 3}, "hidden": {}})
+    for name, panes, ids, env in (("two", "two", ("places", "main"), {}),
+                                  ("three", "three", ("places", "main", "last"), {"SPLIT_KEPT": third})):
+        with window(panes, 1079, **env) as a:
+            drawn = panels(a, ids)
+            # 8 at the window's start, between two and at its end.
+            check(f"split.panels.{name}.fresh", same(a, ids) and abs(drawn[0][0] - 8) < 0.5 and abs(sum(drawn[-1]) - 1071) < 0.5, drawn)
+            drag(a, "places", 60)
+            double_press(a, "places")
+            time.sleep(SLIDE_S)
+            check(f"split.panels.{name}.double-press", same(a, ids[:2]), panels(a, ids))
+            drag(a, "places", -60)
+            a.action("s-divider-places", "focus")
+            key("Return")
+            time.sleep(SLIDE_S)
+            check(f"split.panels.{name}.return", same(a, ids[:2]), panels(a, ids))
+            if panes == "three":
+                # The second divider leaves out the window's edge, and its two are equal too.
+                drag(a, "main", 40)
+                double_press(a, "main")
+                time.sleep(SLIDE_S)
+                check("split.panels.three.beside-the-rest", same(a, ids[1:]), panels(a, ids))
+    halves = json.dumps({"sizes": {"last": 0.5}, "hidden": {}})
+    with window("messages", SPLIT_KEPT=halves) as a:
+        ids = ("main", "last")
+        before = panels(a, ids)
+        check("split.panels.sidebar.fresh", same(a, ids) and before == [[200, 392], [600, 392]], before)
+        # The edge comes with the sidebar's slide, not at its start or end: at every frame it is the
+        # part of 8 that the part of the sidebar's 200 that has left makes.
+        for name in ("hidden", "back"):
+            seen = [r for _, r in frames(a, lambda: a.action("toggle-places"))]
+            wrong = [[r[0][0], r[0][2], r[1][0]] for r in seen if abs(r[1][0] - r[0][0] - r[0][2] - 8 * (1 - r[0][2] / 200)) > 0.6 or r[0][0] > 0.01]
+            check(f"split.panels.sidebar.slide-{name}", len(places_of([r[1][0] for r in seen])) > 3 and not wrong, wrong[:4] or places_of([r[1][0] for r in seen]))
+            if name == "hidden":
+                drawn = panels(a, ids)
+                check("split.panels.sidebar.hidden", same(a, ids) and abs(drawn[0][0] - 8) < 0.5, drawn)
+        check("split.panels.sidebar.shown-again", panels(a, ids) == before, panels(a, ids))
+    with window("two", SPLIT_DIVIDED="1") as a:
+        drawn = panels(a, ("places", "main"))
+        check("split.panels.divided", same(a, ("places", "main")) and drawn[0][0] == 0 and abs(sum(drawn[1]) - 1000) < 0.5, drawn)
+
+
 def main():
     only = sys.argv[1:]
-    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, focus_checks, sidebar_checks, shares_checks, even_checks):
+    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, focus_checks, sidebar_checks, shares_checks, even_checks, panels_checks):
         if not only or run.__name__ in only:
             t = time.time()
             run()
