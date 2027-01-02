@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T09:29Z
+updated: 2027-01-02T10:16Z
 parent: T118
 ---
 
@@ -51,3 +51,7 @@ The order:
   - The order after Appearance and Language & Time: Other Users (T3224), then Battery.
 - 2027-01-02T09:26Z Battery, settled with OS: the history shows 24 hours and 7 days, as long as the system keeps it. Instead of battery use per app, each app's share of processor time can be shown, under that name and never as energy (T379).
 - 2027-01-02T09:29Z Kit makes the battery's history, the last sleeps and the charge limit available to apps (T3225). The chart stays in Settings until a second app wants one.
+- 2027-01-02T10:16Z Joined on kit/apps-settings at 731ebe5feb: the frame (T3218), Appearance (T3219), Language & Time (T3220), Kit's links to Account and Environments (T3203) and kit/t372-merge at d37eaf8273.
+  - Types and 211 tests pass. One test looked for a page too early and failed on a fast machine, on the frame's branch too; it waits for the page now.
+  - Every page drawn and the new ones looked at. Window checks run for both processors: gh-53283353900 (arm64), gh-53283368705 (x86_64).
+  - Kit takes it into desktop 100 if it is ready before 99 lands, else into 101.

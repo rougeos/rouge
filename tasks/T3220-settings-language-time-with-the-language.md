@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T09:56Z
+updated: 2027-01-02T10:33Z
 parent: T3217
 ---
 
@@ -32,3 +32,8 @@ The system can change the language, further languages and the formats for an acc
 - 2027-01-02T09:34Z Started on branch kit/t3220-language-time from the frame branch. Reading the design and today's Settings.
 - 2027-01-02T09:51Z Language and Time pages built on the branch, with tests on fakes; Settings suite and types pass locally (two older tests fail by chance, on the frame branch too). Next: pictures and window checks.
 - 2027-01-02T09:56Z Frame branch merged. Pictures taken (en, de, ko, long text, light and dark, narrow) beside the design's; window checks added, suite 194 of 194. Hosted window checks started on arm64 (53281282274) and x86_64 (53281324080).
+- 2027-01-02T10:15Z Frame branch merged again. Window checks on arm64 passed (53282514084 at f42bfd0c5b): 192 checks, no FAIL or UNJUDGED. Waiting for x86_64 (53282548235).
+- 2027-01-02T10:21Z x86_64 run 53282548235 passed (exit 0): 168 checks, no FAIL; settings-header UNJUDGED there, the job had no compositor (a second try, 53283429422, could not build one: no libudev in the job's container). arm64 judged it: 192 checks, all pass. Ready for the coordinator's review; nothing marked done.
+- 2027-01-02T10:33Z Accepted by the coordinator: Language & Time is in kit/apps-settings, with a window check part of its own; its pictures were looked at, and the README says what it does.
+  - Left: saving against the real accounts service on an installed image, and a screen reader.
+  - Known: a saved language that the image lacks shows as waiting; the system cannot set the time zone yet (T2960).

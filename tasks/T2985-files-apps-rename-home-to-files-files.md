@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T10:11Z
+updated: 2027-01-02T10:30Z
 waiting: the owner
 parent: T2983
-preview: canvas kit/t2985-places: Apps/Files/Places/The sign of Files; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps; Apps/Files/Places/Folder signs
+preview: canvas kit/t2985-places: Apps/Files/Places/Folder signs; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps
 priority: high
 ---
 
@@ -94,6 +94,17 @@ Lean: 1
   - Apps is the first item in Locations now, above Trash.
   - The difference: Locations are fixed places of the computer. Favorites are shortcuts that you choose. Adding, removing and reordering them is designed (T1690) but not in the app yet, so today both lists are fixed.
   - Still open: inside Apps and Config, only look? I would say yes, and take it so if you don’t object.
+- 2027-01-02T10:17Z owner: Folder with person is good. That way we can match that in the yellow folder.
+- 2027-01-02T10:18Z agent, state: Folder with person it is. I’m drawing the same person on the yellow folder now.
+- 2027-01-02T10:23Z agent, iteration 6: The Files folder now has the same person, on the yellow folder and in the sidebar. Is the design right, so that I can build it?
+  - On the yellow folder the head is filled, like the tiles and knobs on Apps and Config. With an outline it looked like a keyhole.
+  - I would build it as shown: Home one level up, Apps first in Locations, and Apps and Config for looking only.
+- 2027-01-02T10:28Z owner: Right idea, but it looks like an unhappy face. Let's try another version.
+  - Also, I'm not sure the inverted versions of the icons work. The folder in the background should be the same color, it's the document that should be dark yellow.
+- 2027-01-02T10:29Z agent, state: You’re right about the face; I’m drawing other people for it. And for a selected row: front and back of the folder in the same color, and the document in dark yellow.
+- 2027-01-02T10:30Z agent, iteration 7: Both are redrawn, on the first page of the preview. Is it right now?
+  - The person is a whole figure, with filled shoulders in place of the arc that looked like a mouth.
+  - On a selected row the folder is light, front and back, and the document in it is dark yellow. This goes for every folder icon, not only these.
 
 ## Done when
 
@@ -190,3 +201,9 @@ Lean: 1
   - Taken as settled by “Almost everything is good”: the signs on the folders, Home one level up, the apps inside Apps. Looking only inside Apps and Config was not answered in words.
 - 2027-01-02T10:11Z preview: canvas kit/t2985-places: Apps/Files/Places/The sign of Files; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps; Apps/Files/Places/Folder signs
 - 2027-01-02T10:11Z Fifth design pushed on kit/t2985-places: Apps first in Locations, eight signs for Files side by side and as a switch in the window. Types pass; Files' tests 1122 pass, the two known ones for the old Go menu fail. Pictures looked at in light.
+- 2027-01-02T10:18Z The owner, 2027-01-02T10:17Z: “Folder with person is good. That way we can match that in the yellow folder.”
+- 2027-01-02T10:23Z preview: canvas kit/t2985-places: Apps/Files/Places/Folder signs; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps
+- 2027-01-02T10:23Z Sixth design at the head of kit/t2985-places: the person is the sign of Files on the folder and in the sidebar. Types and the folder drawing's tests pass; pictures looked at in light.
+- 2027-01-02T10:29Z The owner, 2027-01-02T10:28Z: “Right idea, but it looks like an unhappy face. Let's try another version. Also, I'm not sure the inverted versions of the icons work. The folder in the background should be the same color, it's the document that should be dark yellow.”
+  - Read as: on a selected row the folder's front and back are both light, and the paper between them is dark yellow. Today the back is dark and the paper white.
+- 2027-01-02T10:30Z Seventh design pushed on kit/t2985-places: a whole figure on Files; the selected folder's back is light and its paper dark. Types and the drawing's tests pass; pictures looked at in light.

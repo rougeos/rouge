@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T09:07Z
+updated: 2027-01-02T10:21Z
 blocked: On kit/apps-99 for desktop 99, then a look at it on an installed image
 parent: T507
 ---
@@ -52,3 +52,4 @@ The owner, 2026-12-30, on T507: "When opening a new terminal, we just either sta
 - 2027-01-02T09:06Z checked: With sessions there, Terminal opens where it was, as today
 - 2027-01-02T09:06Z blocked: On kit/apps-99 for desktop 99, then a look at it on an installed image
 - 2027-01-02T09:07Z The rare case has a task of OS's: the list will say when it is not whole (T3216), and Terminal then waits instead of starting a shell. Not done until then: asking a second time after a second, which OS offered. It would make every first open after a restart a second slower, for a case in which nothing is lost.
+- 2027-01-02T10:21Z On main with desktop 99, 8cc0762e0b. Left: seen on an installed image that has it.

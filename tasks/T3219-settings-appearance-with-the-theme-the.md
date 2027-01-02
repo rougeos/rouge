@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T10:08Z
+updated: 2027-01-02T10:33Z
 parent: T3217
 ---
 
@@ -32,3 +32,8 @@ Left out until there is a system for it: a lock screen with a picture of its own
 - 2027-01-02T09:38Z Read the approved design and the system's sources. No system behind: lock screen picture, own picture (no file dialog for one file), photo collections, scroll bars, translucency. Offered pictures: gradient and the five that ship with setup.
 - 2027-01-02T09:47Z Appearance built on kit/t3219-appearance: Theme and Wallpaper tabs; Settings' 193 node tests and types pass; pictures compared with the design. Window checks next, as hosted jobs.
 - 2027-01-02T10:08Z Hosted window checks: arm64 passed (185 checks, run 53281027783); the four pictures from the real window look as approved (run 53281904177). x86_64 is running.
+- 2027-01-02T10:32Z Done on my side, not marked: kit/t3219-appearance at d43eeec497. Window checks pass on arm64 (run 53283881951) and x86_64 (run 53283899023), 186 checks each. Settings' node suite passes, but its Developer Mode test fails by a race under load, on the frame branch too; waiting for the element fixes it (20 of 20).
+- 2027-01-02T10:33Z Accepted by the coordinator: Appearance, with Theme and Wallpaper, is in kit/apps-settings. 206 window checks pass on both processors with it, and its pictures were looked at.
+  - Left: seen on an installed image, with a screen reader.
+  - Setup offers other accent colors than the nine here, so the color chosen at setup often has no ring. That gets a task of its own.
+  - The pictures come from first-start setup's folder; OS is asked to declare that in Settings' element.

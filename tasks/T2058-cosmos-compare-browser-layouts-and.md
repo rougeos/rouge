@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2027-01-02T10:08Z
+updated: 2027-01-02T10:32Z
 waiting: the owner
 parent: T503
-preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
 priority: high
 ---
 
@@ -63,6 +63,29 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - With one profile nothing shows that there are profiles. With two, the left shows icons only, and the top keeps the name.
   - In “Try it”, the canvas’s controls switch between top and left, and between two profiles and one.
   - From before, unless you say otherwise: the sidebar can’t be hidden yet, and first setup preselects tabs on the left.
+- 2027-01-02T10:16Z owner: Yes much better.
+  - We're pretty close to a version we can ship.
+  - Small detail: we can't use pin for bookmark and bookmark for bookmarks, it's too confusing which does what. One needs to be a clear action to bookmark/unbookmark, and the other is more like a library kind of icon.
+  - Also for the app itself: we need a url resolver so that typing google.com is enough to go to https://google.com, and also default to a search engine when it's not a domain (let's do Google for now).
+  - Let's also make sure we support the standard tab shortcuts:
+  - In top mode: CMD+Shift+left/right for tabs, CMD+Shift+up/down for profiles.
+  - In left mode: CMD+Shift+up/down for tabs, CMD+Shift+left/right for profiles
+  - I haven't decided yet if shift or alt is the right modifier for this. Do some research of other browsers and other apps with tabs (terminals). And then we'll decide a common pattern that will apply in all rouge apps.
+  - We also need a spinner on the loading tabs. And maybe a cool light animation on the url bar like ardia does.
+- 2027-01-02T10:18Z agent, state: Good. I’m drawing: one button that only adds or removes the bookmark, another that opens the library; a spinner on loading tabs; and a light on the address while a page loads. Typing an address or a search comes with it. The shortcuts I’m looking up first, in browsers and terminals, and come back with one proposal for all our apps.
+- 2027-01-02T10:32Z agent, iteration 4: All of it is drawn; press Reload in Try it to see a page load.
+  - Bookmarks: the bookmark button only adds or removes this page. The library button opens your bookmarks. Pinning is in the palette and on its shortcut now.
+  - Loading: a spinner on the tab, and a light that runs along the address. The engine does not say how far a page is, so the light is a guess, as in most browsers.
+  - Typing: google.com opens, other words search with Google. In the sample both show a stand-in page; the real app is getting the same.
+  - Shortcuts: I propose Option, not Shift.
+  - Command-Shift with arrows selects text in every field, so it would do two things in a browser.
+  - Chrome, Brave, Firefox, VS Code and Zed use Command-Option with arrows for tabs. Arc is reported to use up and down for tabs and left and right for spaces, as you describe.
+  - The arrows turn with the layout as you asked, and you can try that in the sample. In a text field they don’t work yet; that needs a change in our fields.
+  - Command-Shift-[ and ] and Control-Tab also change tabs, in both layouts.
+  - Three questions:
+  - 1. Option for all our apps?
+  - 2. Terminal changes tabs with Command-Shift-left and right since yesterday, as you asked. Should it move to Option too? I would say yes.
+  - 3. Command-9: the last tab, as in most browsers, or the ninth? I would say the last.
 
 ## Done when
 
@@ -120,3 +143,14 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - Not answered, so my proposals stand for now: the sidebar does not hide, and first setup preselects the left layout.
 - 2027-01-02T10:08Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
 - 2027-01-02T10:08Z Third design on kit/t2058-cosmos-2 at e8da71dd16: bookmarks in a menu with submenus, controls of one size in both layouts, profiles hidden when there is one. Types pass; pictures looked at, light and dark. Not pressed through by an agent.
+- 2027-01-02T10:18Z The owner, 2027-01-02T10:16Z: “Yes much better. We're pretty close to a version we can ship.
+  - Small detail: we can't use pin for bookmark and bookmark for bookmarks, it's too confusing which does what. One needs to be a clear action to bookmark/unbookmark, and the other is more like a library kind of icon.
+  - Also for the app itself: we need a url resolver so that typing google.com is enough to go to https://google.com, and also default to a search engine when it's not a domain (let's do Google for now).
+  - Let's also make sure we support the standard tab shortcuts: In top mode: CMD+Shift+left/right for tabs, CMD+Shift+up/down for profiles. In left mode: CMD+Shift+up/down for tabs, CMD+Shift+left/right for profiles.
+  - I haven't decided yet if shift or alt is the right modifier for this. Do some research of other browsers and other apps with tabs (terminals). And then we'll decide a common pattern that will apply in all rouge apps.
+  - We also need a spinner on the loading tabs. And maybe a cool light animation on the url bar like ardia does.”
+- 2027-01-02T10:32Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-02T10:32Z Fourth design pushed on kit/t2058-cosmos-2: bookmark and library buttons, spinners and the address's light while loading, typed addresses and searches in the sample, arrows that turn with the layout.
+  - Checked: types, the sidebar's 11 tests, pictures of every entry, a film of a page loading.
+  - Not checked: the new shortcuts and typing in a real window.
+  - The library's sidebar row has a new field, isLoading, that goes to Kit with the design.

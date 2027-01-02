@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T08:34Z
+updated: 2027-01-02T10:21Z
 blocked: On a branch for desktop 99, then a look at it on an installed image
 ---
 
@@ -35,3 +35,4 @@ Searching the web for plain words is not part of this: which service to ask is t
 - 2027-01-02T08:34Z Read by the coordinator and taken for desktop 99: kit/t3211-cosmos-address at 5b13981447. Only what is typed in the field is read this way; a page's own address stays strict. Any name with a dot counts as a host, so file.txt is tried as one, and a single word with a port is refused.
   - Left: a look at it on an installed image.
 - 2027-01-02T08:34Z blocked: On a branch for desktop 99, then a look at it on an installed image
+- 2027-01-02T10:21Z On main with desktop 99, 8cc0762e0b. Left: seen on an installed image that has it.

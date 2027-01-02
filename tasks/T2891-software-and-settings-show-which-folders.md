@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-02T10:08Z
-waiting: the owner
+updated: 2027-01-02T10:29Z
 parent: T2882
 preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: new folders and long names; Prototypes/Settings/Folder access: eight folders, the list scrolls; Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
 priority: high
@@ -73,6 +72,8 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2027-01-02T10:06Z agent, state: Right, just Read. Changing it everywhere the words appear.
 - 2027-01-02T10:08Z agent, iteration 6: It says “Read files in Documents” now, everywhere. Anything else on the dialog, or is the design right?
   - Still open: may you give an app a folder it never asked for (“Any Folder” in Try it)? I would say yes.
+- 2027-01-02T10:26Z owner: Yes. And design is good. Ship it!
+- 2027-01-02T10:29Z agent, state: The design is settled, and you may give an app any folder. I’m building it: the dialog and the app’s page first; a folder that the app never asked for needs a change in the system, about one image more.
 
 ## Done when
 
@@ -194,3 +195,7 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - The library's SectionRow has isLabelCut, for a label on one line. To be agreed with Kit when this lands.
   - 34 tests of the words and 125 of the questions pass, and the types. Pictures looked at in English and German, light and dark. Not tried: the tooltip with a real pointer, and the questions' Python checks.
 - 2027-01-02T10:06Z The owner, 2027-01-02T10:03Z: “We don't need "Only read". Just Read.”
+- 2027-01-02T10:29Z The owner, 2027-01-02T10:26Z: “Yes. And design is good. Ship it!”
+  - The yes answers the question above it: a person may give an app a folder that it never asked for (“Any Folder”).
+  - The design of the dialog, of the app's page and of its folder rows is settled as on kit/t2891-first-run at c4be085141.
+  - Next: the checks (the tooltip, the whole name for a screen reader, the scrolling list), then landing after T372's library parts. The system's half for a folder never asked for, and for each folder's switch at the first start, is with OS.
