@@ -485,7 +485,6 @@ Patches added after this base, with the checks their authors named (not reverted
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`, in the pin from `04443baa`) | behaviour `row-menu` and `row-menu-sidebar` (`*.client.show-menu.*`), red without it | T2195 |
 | A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`, in the pin from `41ee00b6`) | behaviour `accent`, red without it | T1530 |
 | A dragged file list over 1 MiB is refused whole (`drag-list-over-the-bound.patch`, `d28a03dd`, tag `pin-2027-01-01e`): the text offered beside the files is not taken in its place | behaviour `drag-out`: `drag-out.too-many.*`, and `drag-out.field.*` after it. Without the patch 8 of these fail on arm64 and on x86_64; with it all pass (hosted, 2027-01-01) | T3172 |
-| What a live value moves lands, also in the middle of a glide (a commit of the fork, `1e16e3e98c`) | yes | a general fault with any live width: it follows its value late when it is gliding already |
 
 ## Worth offering upstream
 
@@ -644,6 +643,8 @@ This is the renderer's part of the running list of patches that their own projec
 | With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`) | yes | Ctrl+Q was not Ctrl+Q in Greek, Hebrew or Bulgarian, whose Q key types an ASCII mark |
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`) | yes | a plain gap: the action is on the node and no adapter offers it to the system |
 | A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`) | yes | a plain gap: the call leaves out every structure, so a program of layer surfaces hears of no other accent |
+| What a live value moves lands, also in the middle of a glide (a commit of the fork, `1e16e3e98c`) | yes | a general fault with any live width: it follows its value late when it is gliding already |
+| The inspect socket answers an action whose frame was dropped as unchanged, and its off-screen fallback keeps a frame that still shows (a commit of the fork, `7416b130`) | yes | since upstream drops unchanged frames on macOS, an action that changes nothing on screen waits for a present that never comes and times out |
 
 ## The patches
 
@@ -4136,6 +4137,9 @@ base; the new commits keep their subjects.
   moves its own selection from an `on_key` never showed one. A popover opened by such a key still
   learns that a key brought it. Behaviour `row-menu-sidebar` (`keys`, `ring`, `accent`),
   `menu-ring.surface`.
+- The inspect socket answers an action whose frame was dropped as unchanged (upstream drops such a
+  frame on macOS): the reply says `unchanged`, not `presented`. Its off-screen fallback no longer
+  voids a presented frame that still shows the scene. Behaviour `view-size` on macOS.
 - A scroll chrome driver is asked in each frame (`ScrollChromeDriver::poll_frame`): upstream removed
   the call kit's zoomed views kept their bars with. Behaviour `zoom-pages`, `zoom-pixels`,
   `zoom-jump`. Without it kit does not build (`zoom_view.rs`).
