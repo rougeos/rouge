@@ -43,7 +43,7 @@ KIT = APP.parents[1] / "kit"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from kitapp import App, find  # noqa: E402
+from kitapp import App, InspectError, find  # noqa: E402
 
 BUNDLE = str(APP / "dist" / "windowCheck.mjs")
 PEER = str(KIT / "packages/components/test/clipboard_peer.py")
@@ -103,7 +103,8 @@ class Terminal:
         self.compositor.wait(10)
         self.log.close()
 
-    def settle(self):
+    def settle(self, closes=False):
+        """Waits for the app to be done. `closes`: what was just pressed is to close it."""
         if self.app.p.poll() is None:
             try:
                 self.app.inspect.idle(5)
@@ -112,6 +113,11 @@ class Terminal:
                 time.sleep(1)
                 if self.app.p.poll() is None:
                     raise
+            except InspectError:
+                # An app on its way out says so to whoever asks. Only where closing is expected, and
+                # it has to be gone then.
+                if not closes or not self.gone():
+                    raise
         time.sleep(0.3)
 
     def send(self, **request):
@@ -119,14 +125,14 @@ class Terminal:
         if not reply.get("ok"):
             raise RuntimeError(f"the compositor refused {request}: {reply.get('error')}")
 
-    def key(self, code, *held):
+    def key(self, code, *held, closes=False):
         """One press, with the keys held around it."""
         for modifier in held:
             self.send(cmd="test_key", code=modifier, state="press")
         self.send(cmd="test_key", code=code)
         for modifier in reversed(held):
             self.send(cmd="test_key", code=modifier, state="release")
-        self.settle()
+        self.settle(closes)
 
     def hold(self, code, modifier, seconds=1.5):
         """A key held down long enough to come again by itself."""
@@ -285,7 +291,7 @@ def steps(t):
     check("terminal-keys.tab-row", t.screens() == ["one"] and got == "one", [t.screens(), got])
 
     check("terminal-keys.menu.last", t.rows() == ["Close Window Mod+W"], t.rows())
-    t.key(W, LOGO)
+    t.key(W, LOGO, closes=True)
     check("terminal-keys.last", t.gone(), t.app.p.poll())
 
 
@@ -472,7 +478,7 @@ def at_once(t):
     t.app.action("terminal-split-right")
     t.wait(lambda: len(t.screens()) == 2)
     t.settle()
-    t.key(W, LOGO, SHIFT)
+    t.key(W, LOGO, SHIFT, closes=True)
     check("terminal-keys.at-once", t.gone() and not [line for line in t.says() if line["session"] == "other"], t.app.p.poll())
 
 
