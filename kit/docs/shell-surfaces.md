@@ -284,6 +284,39 @@ import { WindowPicturePlace } from "@rouge-kit/react/window-picture";
 - The inspect interface's `window` request has, in `windowPictures`, what was last told of each surface that has
   some, as the protocol has it (`desktop/compositor/protocols/rouge-window-pictures-v1.xml`).
 
+## The Trash in the dock
+
+The dock shows the Trash (T2884) by what Files says of it, and asks Files to open or empty it. The dock
+reads no file of the Trash and removes nothing.
+
+**How it is: Files to the dock.** On the dock's own service, `$XDG_RUNTIME_DIR/com.rougeos.Dock`, Files calls
+`com.rougeos.Dock.ReportTrash` with `upgrade`, is answered once, and from then on writes one JSON object and a
+zero byte at the start and at each change: `{"state":"unknown"|"unavailable"|"empty"}` or
+`{"state":"full","count":N}`, N from 1 to 1000, 1000 for that many or more. A field that is not known is passed
+over, and a state that is not known is `unknown`. No name, date or path goes over it.
+
+- The dock takes it from the image's Files alone, in `app-com.rougeos.Files.service`, as the system says it of
+  the connection. Anyone else is closed with no answer. Files asks the same of the other end before it writes:
+  `peer: desktopPeer` of `@rouge-kit/react/socket-peer`, which is the compositor's own child in its control
+  group.
+- One such connection at a time, a newer one in the older's place. It is not one of the service's 16 places,
+  and it is taken when those are full.
+- A message is 256 bytes at most, and there are 20 a second at most. More, or what is no message, closes the
+  connection. The dock hears the last one, at most every quarter second.
+- An older dock answers that it has no such method: Files stops asking until it starts again.
+
+**What the dock shows.** No Trash until Files has reported once on the account; from then on always. Empty or
+full with its number, spoken after the name, and a menu with Open and Empty Trash…, which is greyed while it is
+empty. Where Files says `unknown` or `unavailable`, or has no connection, the last picture stays, "Contents not
+known" is spoken and the menu has Open alone. The last word and count are kept in the dock's table over a
+sign-in; a kept "full" is drawn and says no number.
+
+**What Files is asked.** A press asks for Files's action `open-trash`, and Empty Trash… for `empty-trash`, with
+`askApp` of `@rouge-kit/apps` and the press's token. Files asks the person before it empties. Any program of the
+person's outside a sandbox can ask Files for these actions, so neither removes anything by itself.
+
+**Not built:** a file dropped on the Trash.
+
 ## Where no shell surface can be had
 
 A shell surface is made only where the display server offers one to this process: our compositor
