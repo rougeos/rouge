@@ -3,11 +3,13 @@
 //
 // SPLIT_PANES picks the panes, one set for each way they share the room: `files` (the preview keeps
 // its width), `messages` (the thread keeps its share), `mail` (the last one grows), `three` (no
-// sidebar: two panes keep their shares and the last takes the rest, T3162). `own` is `files`
+// sidebar: two panes keep their shares and the last takes the rest, T3162), `two` (no sidebar: one
+// share and the rest, T3163). `own` is `files`
 // with a sidebar that is not the library's: one element of the app's, as large as it is let, that
 // takes the focus and so every press on it. `lists` is `files` with two lists side by side, and
 // SPLIT_TARGET says which element is named to get the focus of a pane that hides. SPLIT_KEPT gives back what an earlier run kept.
-// SPLIT_FIXED makes the preview of `files` one that cannot be hidden. SPLIT_BUSY keeps the app's thread busy for 40 of every 50 ms.
+// SPLIT_FIXED makes the preview of `files` one that cannot be hidden, SPLIT_DIVIDED the window's layout
+// the divided one. SPLIT_BUSY keeps the app's thread busy for 40 of every 50 ms.
 import { useRef, useState, type FC } from "react";
 import { render, type HostNode } from "@rouge-kit/react";
 import { fileText, panelLeft, panelRight } from "@rouge-kit/icons";
@@ -96,7 +98,10 @@ const App: FC = () => {
     id: "places", label: "Places", width: sizes.places ?? 200, minWidth: 160, isSidebar: true, isCollapsible: true, isCollapsed: hidden.places,
     content: SET === "own" ? <Own focusable role="group" aria-label="Own" testID="own" /> : <Sidebar label="Places" sections={PLACES} defaultSelected="p0" testID="side" />,
   };
-  const panes: readonly SplitViewPane[] = SET === "three" ? [
+  const panes: readonly SplitViewPane[] = SET === "two" ? [
+    { id: "places", label: "One", share: sizes.places ?? 0.5, minWidth: 160, content: items },
+    { id: "main", label: "Two", minWidth: 200, content: <Box>{inside}</Box> },
+  ] : SET === "three" ? [
     { id: "places", label: "One", share: sizes.places ?? 0.5, minWidth: 160, content: items },
     { id: "main", label: "Two", share: sizes.main ?? 0.3, minWidth: 200, content: <Box>{inside}</Box> },
     { id: "last", label: "Three", minWidth: 200, content: <Box /> },
@@ -127,7 +132,7 @@ const App: FC = () => {
     </Toolbar>
   );
   return (
-    <WindowFrame title="Trial" isAppWindow layout="unified" toolbar={toolbar}>
+    <WindowFrame title="Trial" isAppWindow layout={process.env.SPLIT_DIVIDED ? "divided" : "unified"} toolbar={toolbar}>
       <SplitView
         panes={panes}
         testID="s"

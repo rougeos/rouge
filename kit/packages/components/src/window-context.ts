@@ -74,9 +74,6 @@ export const WindowChromeContext = createContext<WindowChrome>({});
 export const WindowLayoutContext = createContext<WindowLayout>("divided");
 export const WindowChromePreviewContext = createContext<WindowChromePreview | undefined>(undefined);
 export const WindowCardContext = createContext(false);
-/** No pane is shown before the content, so the unified layout's card is inset at its start too: a
- *  split view says it (splitView.tsx), or the app (`WindowContent`'s `isAlone`). */
-export const WindowAloneContext = createContext(false);
 /** In a split view's sidebar: the pane keeps its last 10 pt free for its divider (splitView.tsx), so
  *  a list that is the sidebar leaves out its own space there, and only its scroller goes on over it,
  *  for its bar. */
