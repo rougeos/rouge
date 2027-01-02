@@ -422,7 +422,8 @@ def look():
     # Two apps of one person reach each other; the other person reaches neither.
     out = start(B, "g35-serve", f"serve {APP_PORT} 0.0.0.0")
     check("an app of the other person listens", wait(lambda: "listening" in lines(out), 30), lines(out))
-    check("it is not reached from this person's app", reaches(A, "127.0.0.1", APP_PORT)[0] != "ok")
+    ends = probe(A, f"knock 127.0.0.1 {APP_PORT} 200000", timeout=300)[0] or {}
+    check("it is not reached from this person's app", ends.get("ConnectionRefusedError", 0) > 190000 and not set(ends) - {"ConnectionRefusedError", "itself"}, ends)
     check("it is not reached from the computer", sh(f"timeout 3 bash -c '</dev/tcp/127.0.0.1/{APP_PORT}'")[0] != 0)
     check("it is reached from another app of its own person", reaches(B, "127.0.0.1", APP_PORT)[0] == "ok")
     stop(B, "g35-serve")
