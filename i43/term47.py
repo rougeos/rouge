@@ -28,7 +28,7 @@ def tabs():
 def who(tag=""):
     """The pane that has the keyboard says its letter, through the disk."""
     p.sh("rm -f ~/files/Projects/who", check=False)
-    p.type("echo $P > ~/Projects/who\n")
+    p.type("echo $P > /home/g38/files/Projects/who\n")
     time.sleep(2.5)
     got = p.sh("cat ~/files/Projects/who 2>/dev/null", check=False).strip()
     say("who", tag, repr(got))
@@ -111,7 +111,7 @@ def control_keys():
     p.sh("rm -f ~/files/Projects/w", check=False)
     p.type("echo one two")
     d.key("ctrl+w")
-    p.type("ok > ~/Projects/w\n")
+    p.type("ok > /home/g38/files/Projects/w\n")
     time.sleep(2)
     got = p.sh("cat ~/files/Projects/w 2>&1", check=False).strip()
     verdict("Control chosen: Control-W is the shell's (erases a word), nothing closes", got == "one ok" and len(tabs()) == 2, got=got, tabs=len(tabs()))

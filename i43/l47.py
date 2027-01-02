@@ -74,6 +74,10 @@ def move(p, app, x):
     """By the title bar, so that the window's left edge is at X."""
     front(p, app)
     w = wins(p, app)[-1]
-    gx = w["x"] + min(w["width"] / 2, 300)
-    drag(p, gx, w["y"] + 14, gx + (x - w["x"]), w["y"] + 14)
+    gx, gy = w["x"] + w["width"] / 2, w["y"] + w["height"] / 2
+    held = lambda down: [[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": k}}}] for k in ("ctrl", "meta_l")]
+    p.d.events(held(True), 0.1)
+    drag(p, gx, gy, gx + (x - w["x"]), gy)
+    p.d.events(held(False), 0.1)
     p.ui()
+    say("moved", app.split(".")[-1], "to", wins(p, app, read=False)[-1]["x"], "asked", x)

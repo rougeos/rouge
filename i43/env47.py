@@ -47,14 +47,14 @@ def t507():
         term("t507-after-new-shell")
     verdict("T507 a shell opens in the environment", bool(screens()), shells=screens())
     p.sh("rm -f ~/files/Projects/from-env; true", check=False)
-    run_in_shell("echo $PPID $$ > ~/Projects/from-env; grep ^ID= /etc/os-release >> ~/Projects/from-env; cat /run/.containerenv 2>/dev/null | head -2 >> ~/Projects/from-env; MARK=kept42")
+    run_in_shell("echo $PPID $$ > from-env; grep ^ID= /etc/os-release >> from-env; cat /run/.containerenv 2>/dev/null | head -2 >> from-env; MARK=kept42")
     say("from the shell (read on the computer):", p.sh("cat ~/files/Projects/from-env 2>&1; grep ^ID= /etc/os-release", check=False))
     term("t507-typed")
     d.key("ctrl+shift+w")
     time.sleep(4)
     say("after close:", brief(p))
     launch(p, "terminal", TERM, settle=10)
-    run_in_shell("echo $MARK $$ > ~/Projects/again")
+    run_in_shell("echo $MARK $$ > again")
     got = p.sh("cat ~/files/Projects/again 2>&1", check=False)
     term("t507-reopened")
     verdict("T507 the same session after the window closes", "kept42" in got, got=got)
@@ -72,26 +72,33 @@ def change(tag, what, new_word=None, gone_word=None):
         verdict(f"T3128 {tag}: window no longer shows it without coming back", gone_word not in said, title=t, says=x[:30])
 
 
+def all_texts():
+    p.ui()
+    return [str(n[2]) for tree in list(p.u["trees"].values()) + [p.u["shell"]] for n in tree if n[2]]
+
+
 def menu_of_terminal(tag, new_word=None, gone_word=None):
     w = wins(p, TERM)[-1]
     n = find(p, TERM, byid("terminal-hosts")) or find(p, TERM, lambda n: str(n[0]).startswith("terminal-hosts"))
     if not n:
         ids(p, TERM)
         return verdict(f"{tag}: the switcher button is there", False)
+    before = all_texts()
     d.click(*at(p, TERM, n, w))
     time.sleep(2.5)
     p.shot(tag + "-menu")
-    p.ui()
-    got = [str(n[2]) for tree in (nodes(p, TERM), p.u["shell"]) for n in tree if n[2] and (n[1].startswith("menu") or "group" in n[1] or n[1] == "text")]
-    got = [g for g in got if len(g) < 60]
-    say(tag, "menu:", got[-40:])
+    after = all_texts()
+    got = [t for t in after if t not in before or after.count(t) > before.count(t)]
+    say(tag, "menu:", got[:50])
     d.key("esc")
     time.sleep(1.5)
     said = " | ".join(got)
+    if not got:
+        return verdict(f"{tag}: the switcher menu opened (script)", False)
     if new_word:
-        verdict(f"T3128 {tag}: the switcher menu shows it", new_word in said)
+        verdict(f"T3128 {tag}: the switcher menu shows it", new_word in said, menu=got[:30])
     if gone_word:
-        verdict(f"T3128 {tag}: the switcher menu no longer shows it", gone_word not in said)
+        verdict(f"T3128 {tag}: the switcher menu no longer shows it", gone_word not in said, menu=got[:30])
     term(tag + "-after-menu")
 
 
@@ -148,8 +155,13 @@ def picker():
     for i in range(4):
         if not screens():
             break
+        tap(p, TERM, lambda n: re.fullmatch(r"terminal-screen-[0-9a-f]+", str(n[0])), "shell")
         p.type("exit\n")
         time.sleep(5)
+        term(f"exited-{i}")
+        if find(p, TERM, byid("terminal-refresh")):
+            tap(p, TERM, byid("terminal-refresh"), "refresh")
+            time.sleep(5)
     t, x = term("picker")
     if not wins(p, TERM):
         launch(p, "terminal", TERM, settle=10)

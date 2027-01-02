@@ -33,7 +33,7 @@ def seen(tag):
 
 
 def row_node(name):
-    return find(p, FILES, lambda n: str(n[2]) == name and n[3][0] > 185 and n[3][1] > 50)
+    return find(p, FILES, lambda n: str(n[2]) in (name, name + ".txt") and n[3][0] > 185 and n[3][1] > 50)
 
 
 def row(name, button="left", mods=None):
@@ -325,7 +325,14 @@ def boxes():
 
 def gtk_open():
     p.sh(f"nohup systemd-run --user --quiet flatpak run {GTK} --new-window >/dev/null 2>&1; true", check=False)
-    p.until("text editor", lambda u: wins(p, GTK, read=False), 90)
+    p.until("text editor or its question", lambda u: wins(p, GTK, read=False) or any(n[0] == "question-answer" for n in u["shell"]), 90)
+    if not wins(p, GTK, read=False):
+        time.sleep(2)
+        p.ui()
+        say("asked first:", [n[2] for n in p.u["shell"] if str(n[0]).startswith("question")])
+        p.shot("open-new-app")
+        shell(p, lambda n: n[0] == "question-answer", "open the new app")
+        p.until("text editor", lambda u: wins(p, GTK, read=False), 60)
     time.sleep(8)
 
 
@@ -341,10 +348,10 @@ def drags():
     time.sleep(3)
     p.type("body: ")
     time.sleep(2)
-    move(p, NOTES, 560)
+    move(p, NOTES, 1020)
     look(p, "notes-beside", NOTES)
     nw = wins(p, NOTES)[-1]
-    body = (min(1200, nw["x"] + nw["width"] - 150), nw["y"] + nw["height"] * 0.6)
+    body = (nw["x"] + nw["width"] - 150, nw["y"] + nw["height"] * 0.6)
     for view, key in (("list", "ctrl+2"), ("icons", "ctrl+1")):
         front(p, FILES)
         d.key(key)
@@ -366,9 +373,9 @@ def drags():
     if not [n for n in nodes(p, TERM) if str(n[0]).startswith("terminal-screen-")]:
         tap(p, TERM, lambda n: str(n[0]).startswith("terminal-new-"), "new shell", 60)
         time.sleep(10)
-    move(p, TERM, 465)
+    move(p, TERM, 1060)
     tw = wins(p, TERM)[-1]
-    shell_at = (1150, tw["y"] + tw["height"] * 0.7)
+    shell_at = (tw["x"] + 500, tw["y"] + tw["height"] * 0.7)
     for what, names in (("file", ["note"]), ("several", ["note", "report"])):
         drop_into(f"terminal-{what}", TERM, shell_at, names)
         front(p, TERM)
@@ -383,20 +390,20 @@ def sandbox_drags():
     open_files()
     place("Documents")
     move(p, FILES, 5)
-    for mode in ("asked-for", "no-folders"):
-        if mode == "no-folders":
-            p.sh(f"flatpak override --user --nofilesystem=host --nofilesystem=home {GTK}")
+    for mode in ("no-folders", "home-folder"):
+        if mode == "home-folder":
+            p.sh(f"flatpak override --user --filesystem=home {GTK}")
             say("overrides:", p.sh(f"flatpak override --user --show {GTK}", check=False))
         for view, key, what, names in (("list", "ctrl+2", "file", ["note"]), ("icons", "ctrl+1", "file", ["report"]),
                                        ("list", "ctrl+2", "several", ["note", "report", "list"]), ("list", "ctrl+2", "folder", ["pile"])):
             gtk_open()
-            move(p, GTK, 620)
+            move(p, GTK, 1050)
             w = wins(p, GTK)[-1]
             say("editor window:", brief(p))
             front(p, FILES)
             d.key(key)
             time.sleep(3)
-            drop_into(f"gtk-{mode}-{view}-{what}", GTK, (min(1230, w["x"] + w["width"] - 120), w["y"] + w["height"] * 0.65), names)
+            drop_into(f"gtk-{mode}-{view}-{what}", GTK, (w["x"] + w["width"] - 150, w["y"] + w["height"] * 0.65), names)
             time.sleep(3)
             p.shot(f"gtk-{mode}-{view}-{what}-later")
             say(f"gtk {mode}: windows", brief(p))
