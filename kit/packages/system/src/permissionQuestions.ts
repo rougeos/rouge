@@ -33,8 +33,10 @@ export interface PermissionQuestion {
   /** Its own, never used again. */
   readonly number: string;
   /** `first`: the app's first start. `update`: a new build asks for more. `alone`: one thing, now.
+   *  `link`: the app needs the computer's commands (D585) and opens once it is linked to a dev
+   *  environment; `no_dev_mode`: the same, with Developer Mode off. Neither asks for a permission.
    *  `not-known` is a kind that this file does not know, which is not to be shown. */
-  readonly kind: "first" | "update" | "alone" | "not-known";
+  readonly kind: "first" | "update" | "alone" | "link" | "no_dev_mode" | "not-known";
   readonly id: string;
   readonly name: string;
   /** `source`: the name in the source's signed catalogue. Else it is the app's own claim. */
@@ -85,7 +87,7 @@ export interface PermissionQuestions {
 
 const NAME = "com.rougeos.Permissions";
 
-const KINDS = ["first", "update", "alone"] as const;
+const KINDS = ["first", "update", "alone", "link", "no_dev_mode"] as const;
 const NAMES_FROM = ["source", "app"] as const;
 const MAKERS = ["ours", "confirmed", "not_confirmed"] as const;
 
