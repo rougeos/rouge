@@ -9,6 +9,8 @@ import { bookmark, globe, house, panelLeft, pin, pinOff, plus, rotateCw, x } fro
 import { t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+// T2058, a trial: the library has no way yet to say that a bar's buttons are not white.
+import { OnMaterial } from "../../../packages/components/src/material-context.ts";
 import { AddressBar } from "./addressBar.tsx";
 import { bookmarksOf } from "./bookmarks.ts";
 import { BookmarkButtons } from "./bookmarkButtons.tsx";
@@ -381,27 +383,31 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
             testID="cosmos-tabs"
             onSelect={selectTab}
             onClose={closeTab}
-            onNew={startTab}
           />
+          <OnMaterial.Provider value={false}>
+            <CommandIconButton command={NewTab} icon={plus} testID="cosmos-new-tab" />
+          </OnMaterial.Provider>
         </Toolbar>
       }
     >
       <Content role="none">
-        <AddressBar
-          key={here}
-          address={page?.address ?? ""}
-          isAway={!!savedPage}
-          load={load}
-          fieldRef={address}
-          onGo={go}
-        >
-          <BookmarkButtons
-            isBookmarked={!!saved}
-            bookmarks={profile.bookmarks}
-            previewFolder={previewFolder}
-            onOpen={openBookmark}
-          />
-        </AddressBar>
+        <OnMaterial.Provider value={false}>
+          <AddressBar
+            key={here}
+            address={page?.address ?? ""}
+            isAway={!!savedPage}
+            load={load}
+            fieldRef={address}
+            onGo={go}
+          >
+            <BookmarkButtons
+              isBookmarked={!!saved}
+              bookmarks={profile.bookmarks}
+              previewFolder={previewFolder}
+              onOpen={openBookmark}
+            />
+          </AddressBar>
+        </OnMaterial.Provider>
         <WindowContent isAlone>{view}</WindowContent>
       </Content>
     </WindowFrame>
