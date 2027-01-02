@@ -33,12 +33,8 @@ def box(id):
     return n["bounds"] if n else None
 def shown():
     dock, knob = box("sample-dock"), box(KNOB)
-    # The slider says its value itself; the node is printed once, below.
-    size = None
-    if knob:
-        value = node(KNOB).get("value")
-        size = value.get("now", value.get("v")) if isinstance(value, dict) else value
-        size = size if size is None else round(float(size))
+    # The slider says its value as a share of its range, in whole percent; a point is 2.5 of them.
+    size = round(32 + 40 * float(node(KNOB)["value"].rstrip("%")) / 100) if knob else None
     return {"size": size, "dock": dock and [round(dock[2]), round(dock[3])], "line": node("settings-dock-note") is not None,
             "hidden": node("sample-hidden") is not None, "sliderY": knob and round(knob[1]),
             "windowWidth": box("settings") and round(box("settings")[2])}
