@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { TableSort } from "@rouge-kit/components";
+import { useLocale } from "@rouge-kit/intl";
 import { controller } from "@rouge-kit/react";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { folderRows } from "./folderRows.ts";
@@ -43,7 +44,9 @@ export const useListSort = controller(function useListSort(
     else if (request && listing && order.kind === "stopped") choose({ ...request, isStopped: true });
   }, [choice, request, listing, order.kind]);
 
-  const names = useMemo(() => folderRows(listing, direction, search), [listing, direction, search]);
+  // The names are in the order of the app's language, which can change.
+  const { language } = useLocale();
+  const names = useMemo(() => folderRows(listing, direction, search), [listing, direction, search, language]);
   const sorted = request && "rows" in order ? order : undefined;
   const sort: TableSort = sorted && request
     ? { column: request.column, direction: request.direction } : { column: "name", direction };
