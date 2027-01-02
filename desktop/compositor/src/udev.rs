@@ -2641,6 +2641,9 @@ impl Comp {
                     return;
                 }
                 self.key_input(event.key_code(), event.state(), event.time());
+                if pressed {
+                    self.pads_key(event.device().sysname(), event.key_code().raw().saturating_sub(8));
+                }
             }
             // (A screen that was dark is only lit: the pointer stays.)
             InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } if self.unused.only_lights => {}
@@ -2675,6 +2678,8 @@ impl Comp {
                     amount: axes.map(|a| event.amount(a)),
                     v120: axes.map(|a| event.amount_v120(a)),
                     time: event.time(),
+                    pace: event.time(),
+                    is_cancelled: false,
                 });
             }
             // Fingers resting on a touchpad (T449), or that spread, close or
@@ -2703,6 +2708,14 @@ impl Comp {
                 self.swipe_moves(event.device().sysname(), by, event.time());
             }
             InputEvent::GestureSwipeEnd { event } => self.swipe_lifts(event.device().sysname(), event.cancelled(), event.time()),
+            // Our pads are off while the lid is shut (seat_input.rs).
+            InputEvent::SwitchToggle { event } => {
+                if SwitchToggleEvent::switch(&event) == Some(smithay::backend::input::Switch::Lid)
+                    && let Backend::Udev(u) = &mut self.backend
+                {
+                    u.seat_input.lid(SwitchToggleEvent::state(&event) == smithay::backend::input::SwitchState::On);
+                }
+            }
             // A touchpad gets the values in force now (touchpad.rs, Pads).
             InputEvent::DeviceAdded { mut device } => {
                 // A keyboard shows what is locked from the start, however late it comes.
@@ -2787,6 +2800,9 @@ impl Comp {
     /// `set_touchpad`), applied to every touchpad there is.
     pub fn set_touchpad(&mut self, settings: crate::touchpad::Settings) {
         self.touchpads.set(settings);
+        if let Backend::Udev(u) = &mut self.backend {
+            u.seat_input.set_settings(crate::seat_input::pad_settings(settings));
+        }
         tracing::info!("touchpad settings: {:?}", settings);
     }
 

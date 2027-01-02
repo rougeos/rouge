@@ -1106,6 +1106,7 @@ impl Comp {
 
     /// The machine is about to sleep, and `line` holds it up.
     pub fn sleep_coming(&mut self, line: Option<OwnedFd>) {
+        self.pads_sleep();
         self.sleep_clocks_stop();
         (self.lock.is_sleeping, self.lock.is_sleep_near, self.lock.is_unheld) = (true, true, true);
         (self.lock.held, self.lock.let_go) = (line, None);
@@ -1165,6 +1166,7 @@ impl Comp {
     /// The machine is awake again, or its sleep was called off. `is_by_clock`: it woke by its own
     /// clock (login.rs).
     pub fn sleep_over(&mut self, is_by_clock: bool) {
+        self.pads_wake();
         // Then nobody asked for the screens, and nobody is there: where the machine slept and
         // nothing of the person's was read since.
         let is_unattended = is_by_clock && self.lock.is_sleep_near && self.away.is_unattended(self.start.elapsed());

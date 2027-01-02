@@ -1659,7 +1659,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 is_natural: natural.unwrap_or(false),
                 said: edge_mm,
             });
-            state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time, pad });
+            state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time, pace: time, is_cancelled: false, pad });
             json!({"ok": true})
         }
         Request::TestAxis { source, dx, dy, stop_x, stop_y, v120_y, time_us } => {

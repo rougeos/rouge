@@ -132,6 +132,7 @@ mod spring;
 mod screens;
 mod scroll;
 mod session;
+mod pad_events;
 mod pad_reader;
 mod seat_input;
 mod sessions;
@@ -947,6 +948,8 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                // (What our touchpads made, as the input library's events: before all that follows the pointer.)
+                state.pads_turn();
                 state.typing_goes_on();
                 state.activation_follow();
                 state.drag_follow();

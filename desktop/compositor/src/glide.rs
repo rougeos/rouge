@@ -74,15 +74,17 @@ const SLOW_APART_US: u64 = 16_000;
 const REST: Duration = Duration::from_millis(100);
 const OURS: &str = "the glide";
 
-/// The touchpad's scroll, from any reader of it. Times are the device's, in
-/// microseconds of the monotonic clock.
+/// The touchpad's scroll, from any reader of it. `time_us` is the event's time,
+/// in microseconds of the monotonic clock. `pace_us` is when the fingers were
+/// there, evenly spaced, for the launch's speed alone (our library's `even`;
+/// the input library has one time for both).
 #[derive(Clone, Copy, Debug)]
 pub enum FingerScroll {
     /// The fingers moved: points on each axis (horizontal, vertical), after
     /// the feel (scroll.rs).
-    Move { time_us: u64, by: [f64; 2] },
+    Move { time_us: u64, pace_us: u64, by: [f64; 2] },
     /// They lifted.
-    Lift { time_us: u64 },
+    Lift { time_us: u64, pace_us: Option<u64> },
     /// Two fingers were put down; `told`: the app is told so, right after (the
     /// hold event).
     Touch { told: bool },
@@ -121,18 +123,26 @@ impl Glides {
     /// A finger's scroll, for an app that `rests` at the hold event.
     pub fn on(&mut self, event: FingerScroll, rests: bool) -> Option<Say> {
         match event {
-            FingerScroll::Move { time_us, by } => {
+            FingerScroll::Move { time_us, pace_us, by } => {
                 // The stop held back is never sent: to the app it is one
                 // scroll that goes on.
                 self.now = Now::Still;
-                self.stroke.moved(time_us, by);
+                self.stroke.moved(pace_us, by);
                 self.moved = time_us;
                 None
             }
             // (One lift ends a scroll; a second says nothing new.)
             FingerScroll::Lift { .. } if self.now != Now::Still => None,
-            FingerScroll::Lift { time_us } => {
-                match self.stroke.lift(time_us) {
+            FingerScroll::Lift { time_us, pace_us } => {
+                // (No pace: a lift that no glide comes of.)
+                let glide = match pace_us {
+                    Some(pace_us) => self.stroke.lift(pace_us),
+                    None => {
+                        self.stroke = Stroke::new();
+                        None
+                    }
+                };
+                match glide {
                     Some(glide) => self.now = Now::Gliding { glide, from: time_us, sent: [0.0; 2] },
                     None if time_us.saturating_sub(self.moved) >= QUIET_US => return Some(Say::Stop),
                     None => self.now = Now::Waiting,
@@ -230,10 +240,10 @@ impl Comp {
     }
 
     /// The fingers moved, `by` so many points after the feel.
-    pub fn glide_moved(&mut self, time: InputTime, by: [f64; 2]) {
+    pub fn glide_moved(&mut self, time: InputTime, pace: InputTime, by: [f64; 2]) {
         self.glide_of.surface = None;
         self.glide_of.heading = heading(by);
-        self.glides.on(FingerScroll::Move { time_us: time.micros(), by }, true);
+        self.glides.on(FingerScroll::Move { time_us: time.micros(), pace_us: pace.micros(), by }, true);
         for (axis, by) in self.glide_of.axes.iter_mut().zip(by) {
             *axis |= by != 0.0;
         }
@@ -241,7 +251,7 @@ impl Comp {
 
     /// The fingers lifted, with a stop on these axes: whether that stop is
     /// ours to send, now or later; if not, it is sent as it came.
-    pub fn glide_lifted(&mut self, time: InputTime, stopped: [bool; 2]) -> bool {
+    pub fn glide_lifted(&mut self, time: InputTime, pace: Option<InputTime>, stopped: [bool; 2]) -> bool {
         if self.glide_of.surface.is_some() {
             for (axis, stopped) in self.glide_of.axes.iter_mut().zip(stopped) {
                 *axis |= stopped;
@@ -256,7 +266,7 @@ impl Comp {
             return false;
         }
         self.glide_of = GlideOf { surface, axes: [moved[0] || stopped[0], moved[1] || stopped[1]], heading };
-        let say = self.glides.on(FingerScroll::Lift { time_us: time.micros() }, rests(toolkit));
+        let say = self.glides.on(FingerScroll::Lift { time_us: time.micros(), pace_us: pace.map(|p| p.micros()) }, rests(toolkit));
         self.glide_says(say, time.micros());
         if self.glides.is_gliding()
             && let Some(screen) = self.glide_screen()
@@ -462,13 +472,13 @@ mod tests {
     /// the last was.
     fn flick(g: &mut Glides, t: u64) -> u64 {
         for i in 0..10 {
-            assert_eq!(g.on(FingerScroll::Move { time_us: t + i * 8 * MS, by: [0.0, 24.0] }, true), None);
+            assert_eq!(g.on(FingerScroll::Move { time_us: t + i * 8 * MS, pace_us: t + i * 8 * MS, by: [0.0, 24.0] }, true), None);
         }
         t + 72 * MS
     }
 
     fn lift(g: &mut Glides, t: u64) -> Option<Say> {
-        g.on(FingerScroll::Lift { time_us: t }, true)
+        g.on(FingerScroll::Lift { time_us: t, pace_us: Some(t) }, true)
     }
 
     #[test]
@@ -531,7 +541,7 @@ mod tests {
     fn a_lift_too_slow_to_glide_waits_and_one_at_rest_does_not() {
         let mut g = Glides::default();
         for i in 0..10 {
-            g.on(FingerScroll::Move { time_us: (1 + i * 8) * MS, by: [0.0, 0.4] }, true);
+            g.on(FingerScroll::Move { time_us: (1 + i * 8) * MS, pace_us: (1 + i * 8) * MS, by: [0.0, 0.4] }, true);
         }
         assert_eq!((lift(&mut g, 80 * MS), g.is_gliding(), g.waits_until()), (None, false, Some(373 * MS)));
         let t = flick(&mut g, 1_000 * MS);

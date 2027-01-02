@@ -870,6 +870,7 @@ dependencies = [
  "png",
  "rouge-peer",
  "rouge-touchpad-glide",
+ "rouge-touchpad-pad",
  "rouge-touchpad-record",
  "rouge-touchpad-trace",
  "serde",
@@ -897,6 +898,13 @@ dependencies = [
 [[package]]
 name = "rouge-touchpad-glide"
 version = "0.1.0"
+
+[[package]]
+name = "rouge-touchpad-pad"
+version = "0.1.0"
+dependencies = [
+ "rouge-touchpad-trace",
+]
 
 [[package]]
 name = "rouge-touchpad-record"

@@ -145,6 +145,12 @@ pub struct Scroll {
     /// A wheel's clicks, in 120ths of a click.
     pub v120: [Option<f64>; 2],
     pub time: InputTime,
+    /// When the fingers were there, for their speed alone: the feel and the
+    /// glide's launch. Our touchpad library spaces it evenly (pad_events.rs);
+    /// else it is `time`.
+    pub pace: InputTime,
+    /// A stop that no glide is to follow: a finger was added, or the pad was left.
+    pub is_cancelled: bool,
     /// The touchpad of a finger's scroll (edge_swipe.rs).
     pub pad: Option<crate::edge_swipe::Pad>,
 }
@@ -361,10 +367,10 @@ impl Comp {
                 {
                     crate::toolkit::stroke_begins(&surface);
                 }
-                let speed = self.scroll_speed.add(s.time.micros(), len);
+                let speed = self.scroll_speed.add(s.pace.micros(), len);
                 let k = self.scroll_feel.factor(speed);
                 amount = amount.map(|a| a.map(|v| v * k));
-                self.glide_moved(s.time, amount.map(|a| a.unwrap_or(0.0)));
+                self.glide_moved(s.time, s.pace, amount.map(|a| a.unwrap_or(0.0)));
                 for (i, a) in amount.iter_mut().enumerate() {
                     if let Some(v) = *a {
                         let (sent, angle) = self.finger_step(i, v);
@@ -378,7 +384,7 @@ impl Comp {
                 // For an app that the compositor glides for, the stop is the
                 // glide's to send (glide.rs).
                 let stopped = s.amount.map(|a| a == Some(0.0));
-                if stopped != [false; 2] && self.glide_lifted(s.time, stopped) {
+                if stopped != [false; 2] && self.glide_lifted(s.time, (!s.is_cancelled).then_some(s.pace), stopped) {
                     return;
                 }
                 self.scroll_rest.reset();

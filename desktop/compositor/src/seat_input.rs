@@ -7,7 +7,10 @@
 //! takes: the event nodes of udev's `input` subsystem that udev has set up and
 //! that belong to the session's seat, in udev's own order, and later what the
 //! kernel adds and removes. Nothing is opened while the session is behind, and
-//! all is given up at a pause.
+//! all is given up at a pause. What our reader's pads make, each through a
+//! library of its own (T3198), waits here until the loop's pass gives it to the
+//! seat (pad_events.rs): after what the input library had still to say of a pad
+//! that has just changed hands.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -15,8 +18,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use rouge_touchpad_pad::{self as library, Fact};
 use smithay::reexports::{
-    calloop::{Interest, LoopHandle, Mode, PostAction, RegistrationToken, generic::Generic},
+    calloop::{
+        Interest, LoopHandle, Mode, PostAction, RegistrationToken,
+        generic::Generic,
+        timer::{TimeoutAction, Timer},
+    },
     input::{Device, Libinput},
     udev,
 };
@@ -24,8 +32,9 @@ use smithay::reexports::{
 use crate::{
     backend::Backend,
     devices,
-    pad_reader::{self, Fault, Reading, Stop},
+    pad_reader::{self, Driven, Fault, Made, Reading, Sink, Stop, monotonic_us},
     state::Comp,
+    touchpad,
 };
 
 /// One input device node that udev tells of.
@@ -37,6 +46,9 @@ pub struct Found {
     pub node: PathBuf,
     /// udev marks it a touchpad, which is built in (true) or not.
     pub pad: Option<bool>,
+    /// On a bus that only what is plugged in or paired is on: no keyboard of
+    /// the computer's own.
+    pub is_external: bool,
 }
 
 /// The input library's part: it takes a device and gives it back.
@@ -117,7 +129,8 @@ fn found(device: &udev::Device, seat: &str) -> Option<Found> {
     }
     let pad = (property("ID_INPUT_TOUCHPAD").as_deref() == Some("1"))
         .then(|| pad_reader::is_built_in(property("ID_INPUT_TOUCHPAD_INTEGRATION").as_deref(), property("ID_BUS").as_deref()));
-    Some(Found { syspath: device.syspath().to_owned(), node: device.devnode()?.to_owned(), pad })
+    let is_external = !pad_reader::is_built_in(None, property("ID_BUS").as_deref());
+    Some(Found { syspath: device.syspath().to_owned(), node: device.devnode()?.to_owned(), pad, is_external })
 }
 
 /// The seat's devices there are now. One that udev is still setting up comes
@@ -175,9 +188,39 @@ impl Switch {
     }
 }
 
+/// What our pads made, in order, for the seat.
+pub enum Told {
+    Event {
+        /// The node's name (`event5`).
+        device: String,
+        /// It came of the fingers or of their time running out, not of
+        /// something else that ended them: the person's doing.
+        is_live: bool,
+        made: Made,
+    },
+    /// Nothing more comes of this pad.
+    Gone(String),
+}
+
+/// The library's settings for the session's: what the input library is not told
+/// of keeps its start value.
+pub fn pad_settings(s: touchpad::Settings) -> library::Settings {
+    library::Settings {
+        tap_to_click: s.tap_to_click,
+        tap_and_drag: s.tap_and_drag,
+        natural_scrolling: s.natural_scrolling,
+        disable_while_typing: s.disable_while_typing,
+        ..library::Settings::default()
+    }
+}
+
 /// A pad we read now.
 struct Ours {
     syspath: PathBuf,
+    /// The node's name.
+    device: String,
+    /// The tick its library waits for, and the timer for it.
+    timer: Option<(u64, RegistrationToken)>,
     reading: Reading,
     /// The loop's source on its copy of the device; none once it removes itself.
     watch: Option<RegistrationToken>,
@@ -212,11 +255,19 @@ pub struct SeatInput {
     down: HashMap<String, Vec<u32>>,
     /// Pads the library is giving up to us, until it says they are gone.
     handed_over: HashSet<String>,
+    /// What our pads made and the seat has not had.
+    told: Vec<Told>,
+    /// The nodes of what is not part of the computer (`Found::is_external`).
+    external: HashSet<String>,
+    settings: library::Settings,
+    is_lid_shut: bool,
+    /// What the pads were last told of a glide.
+    is_gliding: bool,
 }
 
 impl SeatInput {
     pub fn new(library: Libinput, devices: devices::Shared, seat: String) -> Self {
-        SeatInput { seat, devices, held: Held::new(library), watch: None, pads: Vec::new(), ours: Vec::new(), switch: Switch::default(), said_no: HashSet::new(), down: HashMap::new(), handed_over: HashSet::new() }
+        SeatInput { seat, devices, held: Held::new(library), watch: None, pads: Vec::new(), ours: Vec::new(), switch: Switch::default(), said_no: HashSet::new(), down: HashMap::new(), handed_over: HashSet::new(), told: Vec::new(), external: HashSet::new(), settings: pad_settings(touchpad::Settings::DEFAULT), is_lid_shut: false, is_gliding: false }
     }
 
     /// Follow udev and take every device there is. Failed, nothing is held and
@@ -273,9 +324,15 @@ impl SeatInput {
             devices.release(&pad.node);
         }
         self.said_no.clear();
+        self.external.clear();
+        // (The input library says a shut lid again as it takes the switch back.)
+        self.is_lid_shut = false;
     }
 
     fn added(&mut self, found: Found) {
+        if found.is_external {
+            self.external.insert(name(&found.node));
+        }
         if found.pad.is_some() && !self.pads.iter().any(|p| p.syspath == found.syspath) {
             self.pads.push(found.clone());
         }
@@ -288,6 +345,9 @@ impl SeatInput {
             self.unread(&handle, syspath);
         }
         self.held.removed(syspath);
+        if let Some(node) = syspath.file_name() {
+            self.external.remove(&*node.to_string_lossy());
+        }
         if let Some(i) = self.pads.iter().position(|p| p.syspath == syspath) {
             let pad = self.pads.remove(i);
             self.devices.borrow_mut().release(&pad.node);
@@ -350,10 +410,17 @@ impl SeatInput {
             self.handed_over.insert(name(&found.node));
         }
         self.held.removed(&found.syspath);
-        match self.watched(handle, &found.syspath, copy, &pad, has, slots) {
+        match self.watched(handle, &found.syspath, copy, &pad, has, slots, found.pad == Some(true)) {
             Ok((reading, watch)) => {
                 tracing::info!("a touchpad is read by us: {}", found.node.display());
-                self.ours.push(Ours { syspath: found.syspath.clone(), reading, watch: Some(watch) });
+                let device = name(&found.node);
+                self.ours.push(Ours { syspath: found.syspath.clone(), device, timer: None, reading, watch: Some(watch) });
+                let i = self.ours.len() - 1;
+                let (is_lid_shut, is_gliding) = (self.is_lid_shut, self.is_gliding);
+                let sink = &mut self.ours[i].reading.sink;
+                sink.fact(Fact::Lid(is_lid_shut), monotonic_us());
+                sink.fact(Fact::Glide(is_gliding), monotonic_us());
+                self.collect(i, false);
             }
             Err(e) => {
                 tracing::warn!("a touchpad stays the input library's: {}: {e}", found.node.display());
@@ -371,8 +438,10 @@ impl SeatInput {
         pad: &rouge_touchpad_trace::Header,
         has: rouge_touchpad_record::Has,
         slots: usize,
+        is_built_in: bool,
     ) -> Result<(Reading, RegistrationToken), String> {
-        let reading = Reading::begin(copy.as_raw_fd(), pad, has, slots).map_err(|e| e.to_string())?;
+        let driven = Driven::new(pad, is_built_in, self.settings);
+        let reading = Reading::begin(copy.as_raw_fd(), pad, has, slots, driven).map_err(|e| e.to_string())?;
         let at = syspath.to_owned();
         let watch = handle
             .insert_source(Generic::new(copy, Interest::READ, Mode::Level), move |_, copy, comp: &mut Comp| {
@@ -386,11 +455,16 @@ impl SeatInput {
     /// A pad of ours has something to say.
     fn comes(&mut self, syspath: &Path, fd: i32) -> PostAction {
         let Some(i) = self.ours.iter().position(|o| o.syspath == syspath) else { return PostAction::Remove };
-        let Err(stop) = self.ours[i].reading.read(fd) else { return PostAction::Continue };
+        let read = self.ours[i].reading.read(fd);
+        self.collect(i, true);
+        let Err(stop) = read else { return PostAction::Continue };
         // The source removes itself, and its copy with it.
         let mut ours = self.ours.remove(i);
         ours.watch = None;
-        ours.reading.end();
+        if let Some((_, handle)) = &self.watch {
+            let handle = handle.clone();
+            self.ends(&handle, ours);
+        }
         let Some(found) = self.pads.iter().find(|p| p.syspath == syspath).cloned() else { return PostAction::Remove };
         match stop {
             // Unplugged or revoked: udev or the session says the rest.
@@ -409,16 +483,125 @@ impl SeatInput {
     /// nothing waits in its queue for who reads next.
     fn unread(&mut self, handle: &LoopHandle<'static, Comp>, syspath: &Path) {
         let Some(i) = self.ours.iter().position(|o| o.syspath == syspath) else { return };
-        let mut ours = self.ours.remove(i);
-        ours.reading.end();
-        if let Some(watch) = ours.watch.take() {
-            handle.remove(watch);
-        }
+        let ours = self.ours.remove(i);
+        self.ends(handle, ours);
         if let Some(pad) = self.pads.iter().find(|p| p.syspath == syspath)
             && let Some(number) = self.devices.borrow().number_of(&name(&pad.node))
         {
             pad_reader::drain(number);
         }
+    }
+
+    /// A pad that is read no more: its library ends everything, and nothing of it stays in the loop.
+    fn ends(&mut self, handle: &LoopHandle<'static, Comp>, mut ours: Ours) {
+        ours.reading.end();
+        self.told.extend(ours.reading.sink.take().into_iter().map(|made| Told::Event { device: ours.device.clone(), is_live: false, made }));
+        self.told.push(Told::Gone(ours.device));
+        for token in ours.timer.take().map(|t| t.1).into_iter().chain(ours.watch.take()) {
+            handle.remove(token);
+        }
+    }
+
+    /// What a pad's library made is kept for the seat, and its timer is set.
+    fn collect(&mut self, i: usize, is_live: bool) {
+        let ours = &mut self.ours[i];
+        let device = &ours.device;
+        self.told.extend(ours.reading.sink.take().into_iter().map(|made| Told::Event { device: device.clone(), is_live, made }));
+        let Some((_, handle)) = &self.watch else { return };
+        let due = ours.reading.sink.wake_at();
+        if due == ours.timer.map(|t| t.0) {
+            return;
+        }
+        if let Some((_, token)) = ours.timer.take() {
+            handle.remove(token);
+        }
+        let Some(due) = due else { return };
+        let at = ours.syspath.clone();
+        let wait = std::time::Duration::from_micros(due.saturating_sub(monotonic_us()));
+        let timer = handle.insert_source(Timer::from_duration(wait), move |_, _, comp: &mut Comp| {
+            if let Backend::Udev(u) = &mut comp.backend {
+                u.seat_input.tick(&at, due);
+            }
+            TimeoutAction::Drop
+        });
+        match timer {
+            Ok(token) => ours.timer = Some((due, token)),
+            Err(e) => tracing::error!("no timer for a touchpad: {e}"),
+        }
+    }
+
+    /// The time a pad's library asked for has come.
+    fn tick(&mut self, syspath: &Path, due: u64) {
+        let Some(i) = self.ours.iter().position(|o| o.syspath == syspath) else { return };
+        self.ours[i].timer = None;
+        self.ours[i].reading.sink.tick(monotonic_us().max(due));
+        self.collect(i, true);
+    }
+
+    /// Something known from outside the pads, told to each of ours.
+    fn fact(&mut self, fact: Fact) {
+        for i in 0..self.ours.len() {
+            self.ours[i].reading.sink.fact(fact, monotonic_us());
+            self.collect(i, false);
+        }
+    }
+
+    pub fn set_settings(&mut self, settings: library::Settings) {
+        self.settings = settings;
+        self.fact(Fact::Settings(settings));
+    }
+
+    pub fn settings(&self) -> library::Settings {
+        self.settings
+    }
+
+    /// A key of `device` went down. Only one of the computer's own keyboard concerns the pads.
+    pub fn key(&mut self, device: &str, is_typing: bool) {
+        if !self.external.contains(device) {
+            self.fact(Fact::Key { is_typing });
+        }
+    }
+
+    pub fn lid(&mut self, is_shut: bool) {
+        self.is_lid_shut = is_shut;
+        self.fact(Fact::Lid(is_shut));
+    }
+
+    /// Whether a glide goes on now; the pads are told as that changes.
+    pub fn gliding(&mut self, is_gliding: bool) {
+        if std::mem::replace(&mut self.is_gliding, is_gliding) != is_gliding {
+            self.fact(Fact::Glide(is_gliding));
+        }
+    }
+
+    /// The machine is about to sleep: everything in progress on our pads ends.
+    pub fn sleeps(&mut self) {
+        for i in 0..self.ours.len() {
+            self.ours[i].reading.end();
+            self.collect(i, false);
+        }
+    }
+
+    /// The machine woke: each pad of ours begins anew, and is told the lid again.
+    pub fn wakes(&mut self) {
+        for i in 0..self.ours.len() {
+            let number = self.devices.borrow().number_of(&self.ours[i].device);
+            if let Some(number) = number {
+                self.ours[i].reading.restart(number);
+            }
+            self.collect(i, false);
+        }
+        self.fact(Fact::Lid(self.is_lid_shut));
+    }
+
+    /// What the seat is to have now. What is of a pad that the input library
+    /// is still giving up waits for that: its releases come first.
+    pub fn take(&mut self) -> Vec<Told> {
+        let (later, now) = std::mem::take(&mut self.told).into_iter().partition(|told| match told {
+            Told::Event { device, .. } | Told::Gone(device) => self.handed_over.contains(device),
+        });
+        self.told = later;
+        now
     }
 
     /// The library says a button of `device` (`event5`) went down or up.
@@ -518,7 +701,7 @@ mod tests {
     }
 
     fn device(n: u32) -> Found {
-        Found { syspath: format!("/sys/devices/input{n}/event{n}").into(), node: format!("/dev/input/event{n}").into(), pad: None }
+        Found { syspath: format!("/sys/devices/input{n}/event{n}").into(), node: format!("/dev/input/event{n}").into(), pad: None, is_external: false }
     }
 
     fn open(held: &Held<Fake>) -> Vec<&str> {

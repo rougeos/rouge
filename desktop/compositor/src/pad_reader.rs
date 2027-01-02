@@ -1,6 +1,7 @@
 //! Our own reading of a touchpad (T3195; docs/proposals/touchpad.md, 6.1): the
 //! kernel's events made into whole frames, in the form of a recorded trace,
-//! for whatever takes them (`Sink`; the touchpad library, once it is joined).
+//! for whatever takes them (`Sink`): here the touchpad library, one `Driven` a
+//! pad (T3198), whose events pad_events.rs gives the seat.
 //! Off unless switched on (seat_input.rs).
 //!
 //! Which touchpads can be read so: every one that udev marks a touchpad and
@@ -16,6 +17,7 @@ use std::{
     os::fd::RawFd,
 };
 
+use rouge_touchpad_pad::{self as library, Description, Fact, Pad, What};
 use rouge_touchpad_record::{Decoder, Event, Has, Out, code::*, device};
 use rouge_touchpad_trace::{Axis, Button, Frame, Header, Prop};
 
@@ -32,18 +34,73 @@ pub trait Sink {
     fn end(&mut self, now_us: u64);
 }
 
-/// In the library's place until it is joined: it counts.
-#[derive(Debug, Default)]
-pub struct Counter {
+/// One event of the library's, as it waits for the seat.
+#[derive(Clone, Copy, Debug)]
+pub struct Made {
+    pub event: library::Event,
+    /// At a scroll's lift: the axes that it moved on.
+    pub axes: [bool; 2],
+}
+
+/// One pad's library, and what it made that nobody took yet.
+pub struct Driven {
+    pad: Pad,
+    out: Vec<library::Event>,
+    /// The axes that the scroll in progress has moved on.
+    scrolled: [bool; 2],
     pub frames: u64,
 }
 
-impl Sink for Counter {
-    fn frame(&mut self, _: &Frame) {
-        self.frames += 1;
+impl Driven {
+    pub fn new(header: &Header, is_built_in: bool, settings: library::Settings) -> Driven {
+        let description = Description { header: header.clone(), is_built_in };
+        Driven { pad: Pad::new(&description, settings), out: Vec::new(), scrolled: [false; 2], frames: 0 }
     }
 
-    fn end(&mut self, _: u64) {}
+    pub fn fact(&mut self, fact: Fact, now_us: u64) {
+        self.pad.fact(fact, now_us, &mut self.out);
+    }
+
+    pub fn tick(&mut self, now_us: u64) {
+        self.pad.tick(now_us, &mut self.out);
+    }
+
+    /// When it wants a tick, if nothing comes before.
+    pub fn wake_at(&self) -> Option<u64> {
+        self.pad.wake_at()
+    }
+
+    /// What it made since this was last asked, in order.
+    pub fn take(&mut self) -> Vec<Made> {
+        let scrolled = &mut self.scrolled;
+        self.out
+            .drain(..)
+            .map(|event| {
+                let mut axes = [false; 2];
+                match event.what {
+                    What::Scroll { mm } => {
+                        for (moved, by) in scrolled.iter_mut().zip(mm) {
+                            *moved |= by != 0.0;
+                        }
+                    }
+                    What::ScrollLifted { .. } => axes = std::mem::take(scrolled),
+                    _ => {}
+                }
+                Made { event, axes }
+            })
+            .collect()
+    }
+}
+
+impl Sink for Driven {
+    fn frame(&mut self, frame: &Frame) {
+        self.frames += 1;
+        self.pad.frame(frame, &mut self.out);
+    }
+
+    fn end(&mut self, now_us: u64) {
+        self.pad.end(now_us, &mut self.out);
+    }
 }
 
 /// What a pad did that it cannot have done.
@@ -169,9 +226,10 @@ pub enum Stop {
 /// A pad as we read it.
 pub struct Reading {
     stream: Stream,
+    pad: Header,
     has: Has,
     slots: usize,
-    pub sink: Counter,
+    pub sink: Driven,
 }
 
 impl Reading {
@@ -182,7 +240,7 @@ impl Reading {
 
     /// Begin: the monotonic clock, what waits in the queue thrown away (it is
     /// from before us) and the state as it is now.
-    pub fn begin(fd: RawFd, pad: &Header, has: Has, slots: usize) -> io::Result<Reading> {
+    pub fn begin(fd: RawFd, pad: &Header, has: Has, slots: usize, sink: Driven) -> io::Result<Reading> {
         // SAFETY: flags of a descriptor we were given.
         unsafe {
             let flags = libc::fcntl(fd, libc::F_GETFL);
@@ -191,10 +249,25 @@ impl Reading {
             }
         }
         device::set_monotonic(fd)?;
+        let stream = Reading::from_now(fd, pad, has, slots)?;
+        Ok(Reading { stream, pad: pad.clone(), has, slots, sink })
+    }
+
+    fn from_now(fd: RawFd, pad: &Header, has: Has, slots: usize) -> io::Result<Stream> {
         drain(fd);
         let mut decoder = Decoder::new(slots, has);
         device::resync(fd, &mut decoder, has, slots)?;
-        Ok(Reading { stream: Stream::new(pad, decoder), has, slots, sink: Counter::default() })
+        Ok(Stream::new(pad, decoder))
+    }
+
+    /// Everything in progress ends, and what is down now is not shown until it
+    /// is up: after a sleep. A pad that cannot say its state keeps the old one,
+    /// and its next read says what is wrong.
+    pub fn restart(&mut self, fd: RawFd) {
+        self.end();
+        if let Ok(stream) = Reading::from_now(fd, &self.pad, self.has, self.slots) {
+            self.stream = stream;
+        }
     }
 
     /// All that waits on `fd`.
@@ -239,7 +312,7 @@ pub fn drain(fd: RawFd) {
     while unsafe { libc::read(fd, events.as_mut_ptr().cast(), std::mem::size_of_val(&events)) } > 0 {}
 }
 
-fn monotonic_us() -> u64 {
+pub fn monotonic_us() -> u64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: clock_gettime writes the struct given.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
