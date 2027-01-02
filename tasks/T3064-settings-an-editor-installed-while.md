@@ -1,11 +1,11 @@
 ---
 id: T3064
 title: Settings: an editor installed while Settings is open can be linked at once
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-02T04:04Z
 parent: T2726
 ---
 
@@ -49,3 +49,12 @@ A person who installs an editor in Software and comes back to Settings is to fin
 - 2027-01-01T16:16Z An editor installed from Software is on the environment’s page at once, with Settings still behind Software, and one installed by the system’s service with Settings in front too, 0.3 s after (image 41, x86_64, 53162661916). Left: the page that no longer blinks as it is read again, with desktop 93.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T23:56Z Image 43, x86_64 VM: right, 10 of 10. VS Code, Zed and VS Code installed by Software show on the open environment page and go after Remove, without a restart of Settings (gh-53211554974).
+- 2027-01-02T03:49Z On the build of 53219419430, x86_64 VM (gh-53242209498): an editor installed and removed with Settings' page open: its switch comes and goes without restarting Settings, 3 of 3.
+- 2027-01-02T04:04Z done
+
+## Result
+
+An app installed or removed while an environment’s page is open shows or goes at once, without a restart of Settings: 10 of 10 on image 43 (gh-53211554974) and 3 of 3 on the build of image 45 (gh-53242209498).
+  - The fault of the title was not met again on an installed image, so there is no test that failed before for it, and that item stays open. Following installations has its test (environmentLinks.test.mjs).
+  - What was repaired is the page that blinked while it was read again, with a test of its own.

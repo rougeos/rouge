@@ -64,10 +64,10 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 466f14c7602ce0f1650c0a789d99143ee561f29c
+  ref: 6dded88ba7128f9f9b0245ce77c4c04c6164de23
 - kind: cargo-vendor
   manifest: kit/Cargo.toml
-  ref: eaf7e86cd981ce3984733dbce6247ecc1ddf44fbf1cdde0828d615e88c130ae4
+  ref: acd094007686af99f0cbd5aed1b1ba812f01acae6f093b3bd3dbf66913edc556
 - kind: local
   path: files/kit
   directory: os-files

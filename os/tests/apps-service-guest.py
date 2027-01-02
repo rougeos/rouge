@@ -5,6 +5,9 @@ part, whose signed repository and helpers it uses (/run/fg/repo-dir;
 flatpak-guest.py as fg.py beside this file). What changes an app is in
 apps-jobs-guest.py, beside it as jobs.py. F31, what Software gets from inside
 its sandbox (T516), is in apps-software-guest.py, beside it as software.py.
+F40, the settings of our own apps (D578), is in apps-pages-guest.py, beside it
+as pages.py. F41, the kinds of file that apps bring, is in apps-kinds-guest.py,
+beside it as kinds.py.
 
     apps-service-guest.py USER
 
@@ -28,6 +31,7 @@ reader of the service (kit/packages/system/src).
 
 Its last line is JSON: {"checks": {name: bool, or null: not judged}, "evidence": text}.
 """
+import glob
 import json
 import os
 import re
@@ -39,6 +43,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fg  # noqa: E402
 import guest_lib  # noqa: E402
 import jobs  # noqa: E402
+import kinds  # noqa: E402
+import pages  # noqa: E402
 import software  # noqa: E402
 
 WORK = "/run/as"
@@ -406,11 +412,18 @@ def reader_folder():
     fg.sh(f"install -Dm644 -t {folder} {here}/*.ts {here}/store-sources.mjs")
     # The reader's files import the package of localized text, for names that are
     # shown. Nothing here shows one, so a stand-in takes its place: the package
-    # is TypeScript, which node does not read under node_modules.
+    # is TypeScript, which node does not read under node_modules. It has every
+    # name that the files import, so that a new one does not stop them.
+    names = set()
+    for path in glob.glob(f"{folder}/*.ts"):
+        with open(path) as f:
+            for group in re.findall(r'import \{([^}]*)\} from "@rouge-kit/intl"', f.read()):
+                names |= {n.split(" as ")[0].strip() for n in group.split(",") if n.strip() and not n.strip().startswith("type ")}
+    stands = "".join(f'export const {n} = () => {{ throw new Error("{n} is asked of the stand-in"); }};\n' for n in sorted(names))
     package = f"{folder}/node_modules/@rouge-kit/intl"
     fg.sh(f"install -d -m755 {package}")
     for name, text in (("package.json", '{"name": "@rouge-kit/intl", "type": "module", "exports": "./index.js"}'),
-                       ("index.js", 'export const t = () => { throw new Error("a text is asked of the stand-in"); };')):
+                       ("index.js", stands)):
         with open(f"{package}/{name}", "w") as f:
             f.write(text + "\n")
         os.chmod(f"{package}/{name}", 0o644)
@@ -979,6 +992,8 @@ def run(user):
     killed, sockets = s.read(out), fg.as_user(user, f"systemctl --user show -P ActiveState {UNIT.replace('.service', '.socket')} rouge-apps-rules.socket")[1].split()
     note("killed six times in a row, each is there for the next call", killed.get("apps") == ['{"parameters'] * 6 and killed.get("rules") == ["Ok"] * 6
          and killed.get("after 300") == "Ok" and sockets == ["active"] * 2, (out, sockets))
+    pages.run(user, note, s.one, s.restart)
+    kinds.run(user, note, s.one, s.restart)
     evidence.append("--- left as it was\n" + str([
         fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
                          f"flatpak remote-delete --user --force {SOURCE}; systemctl --user stop {UNIT}"),

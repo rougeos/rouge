@@ -217,7 +217,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D552](D552-software-name.md) | Call the app for finding and managing apps Software | decided | 2026-12-27 |
 | [D553](D553-files-folder-grouping.md) | Remember grouping per folder and start Applications grouped by status | decided | 2026-12-27 |
 | [D554](D554-window-state-reserve.md) | Reserve space for app window state | decided | 2026-12-27 |
-| [D555](D555-cosmos-window.md) | Choose tab placement and the address control independently in Cosmos | decided | 2026-12-27 |
+| [D555](D555-cosmos-window.md) | Choose tab placement and the address control independently in Cosmos | superseded | 2026-12-27 |
 | [D556](D556-files-new-window-folder.md) | Open a new Files window in the current folder | decided | 2026-12-27 |
 | [D557](D557-software-streaming-reader.md) | Read Software catalogs with our own streaming parser | decided | 2026-12-27 |
 | [D558](D558-files-thumbnail-budget.md) | Share up to 100 MB of Files thumbnails per account | decided | 2026-12-27 |
@@ -237,6 +237,15 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D575](D575-command-escape-or-a-swipe-up-returns-to-the-desktop.md) | Command-Escape, or a swipe up on the touchpad, always returns to the desktop | decided | 2026-12-31 |
 | [D576](D576-first-setup-privacy.md) | Start all three privacy switches on during first setup | decided | 2026-12-31 |
 | [D577](D577-home-holds-files-apps-config-and-trash.md) | A person's Home holds four folders, files, apps, config and trash, and cannot be changed itself | decided | 2026-12-31 |
+| [D578](D578-settings-of-our-apps-inside-settings.md) | The settings of our own apps stand inside Settings, under Apps and the app's name | decided | 2027-01-01 |
+| [D579](D579-shared-parts-come-from-flatport-first.md) | The parts that apps share come from Flatport first, and from Flathub when Flatport has not got them | decided | 2027-01-01 |
+| [D580](D580-one-small-machine-for-x86-programs-on-apple-silicon.md) | Programs for Intel and AMD processors run on Apple Silicon Macs in one small hidden machine of the system's | decided | 2027-01-01 |
+| [D581](D581-two-layouts-for-cosmos.md) | Cosmos has two layouts, tabs on top with an address bar or tabs on the left with a palette | decided | 2027-01-01 |
+| [D582](D582-pinned-tabs-and-bookmarks-in-cosmos.md) | In Cosmos a pinned tab is one lasting item, and a bookmark is too when the tabs are on the left | decided | 2027-01-01 |
+| [D583](D583-how-much-disk-swap-may-take.md) | How much of the disk swap may take | decided | 2027-01-01 |
+| [D584](D584-dev-environments-do-not-reach-the-computers-programs.md) | A dev environment does not reach the programs of the computer, nor another environment | decided | 2027-01-02 |
+| [D585](D585-apps-that-need-to-run-commands-on-the-computer.md) | An app that is useless without running commands on the computer needs Developer Mode, and opens only when it is linked | decided | 2027-01-02 |
+| [D586](D586-a-folder-that-an-app-names-is-made-after-a-yes.md) | A folder that an app names and the person does not have is made when they say yes to it | decided | 2027-01-02 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps
@@ -559,3 +568,6 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D280](D280-declared-menus-have-a-neutral-place.md) | A package declares its app's menus in a file under a neutral name | decided | 2026-12-29 |
 | [D281](D281-the-computers-services-keep-small-files.md) | Each of the computer's own services keeps small files, and no database | decided | 2026-12-29 |
 | [D282](D282-an-app-keeps-its-last-database-before-a-change.md) | An app keeps its last database before it changes its shape | decided | 2026-12-29 |
+| [D283](D283-no-effect-in-the-framework-and-the-apps.md) | The framework and our apps do not use Effect | decided | 2027-01-01 |
+| [D284](D284-every-capable-touchpad-is-read-by-our-library.md) | Every touchpad that gives what our library needs is read by it, external ones too | decided | 2027-01-01 |
+| [D285](D285-display-sizes-are-real-resolutions-drawn-at-twice-and-shrunk.md) | The sizes a display is offered are real resolutions, drawn at the next whole scale and shrunk; 1440x900 is the default on the M1 Air | decided | 2027-01-01 |

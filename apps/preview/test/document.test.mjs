@@ -25,7 +25,7 @@ await build({
       export { useDocument } from "./src/useDocument.ts";
       export { Preview } from "./src/preview.tsx";
       export { CommandWindow, PreviousPage, NextPage } from "@rouge-kit/commands";
-      export { ZoomToFit, ActualSize, ZoomIn, ZoomOut } from "./src/commands.ts";
+      export { ZoomToFit, ActualSize, ZoomIn, ZoomOut } from "@rouge-kit/commands";
       export { PreviewToolbar } from "./src/previewToolbar.tsx";
       export { PageThumbnails } from "@rouge-kit/components";
       export { decodedImage, fake, Fakes, native, useDisplayScale } from "@rouge-kit/react";
@@ -357,6 +357,22 @@ test("the window limit does not cap detail or size the next page's read", async 
   await until(() => calls.length === 3);
   assert.deepEqual(calls[2].size, initial);
   assert.equal(calls[2].signal.aborted, false);
+});
+
+test("a picture sizes the window from its own first bytes, before any answer of the reader", async t => {
+  const { view, source, calls, name } = await fixture(t);
+  // A PNG of 300 by 200, as far as its header.
+  const header = Buffer.from("89504e470d0a1a0a0000000d494844520000012c000000c80802000000", "hex");
+  await writeFile(name, header);
+  await view.show(undefined, source, { width: 864, height: 540 }, { fit: undefined });
+  await until(() => calls.length === 1);
+  // The reader has neither told the facts nor answered: on a busy machine both come after the
+  // window is shown (T3150).
+  assert.deepEqual(view.current, { kind: "loading", contentSize: { width: 300, height: 200, isProportional: true } });
+  assert.equal(calls[0].onFacts, undefined);
+  calls[0].resolve({ ...picture(1, 1), original: { width: 300, height: 200, unit: "pixels" } });
+  await until(() => view.current.kind === "picture");
+  assert.deepEqual(view.current.contentSize, { width: 300, height: 200, isProportional: true });
 });
 
 test("canceled or mismatched facts cannot size a new document", async t => {
@@ -802,9 +818,9 @@ test("the View menu and shortcuts step from the pending target without reading d
   assert.deepEqual(menu.items.map(item => item.id), [ZoomIn.id, ZoomOut.id, undefined, ActualSize.id, ZoomToFit.id]);
   await view.key("+");
   await view.key("=");
-  await view.key("1");
-  await view.key("-");
   await view.key("0");
+  await view.key("-");
+  await view.key("9");
   assert.deepEqual(view.zooms, [0.67, 0.75, 1, 0.75, "fit"]);
   await view.settle("fit", 0.5);
   await view.settle(Math.fround(0.33));

@@ -3,6 +3,8 @@ import { controller } from "@rouge-kit/react";
 import type { keepInDock } from "@rouge-kit/system/dock-folders";
 import { byteLabel, nameBytes } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot, VolumeFolders } from "./folderCache.ts";
+import type { ClipboardWriter } from "./useFileClipboard.ts";
+import type { TrashReader } from "./useTrash.ts";
 import type { TrashWriter } from "./useTrashSelection.ts";
 
 export interface FolderController {
@@ -20,6 +22,8 @@ type FolderSource = FolderPictures & Pick<FolderCache,
   readonly keepInDock?: typeof keepInDock;
   readonly edits?: Pick<FolderCache, "prepareCreateFolder" | "prepareRename">;
   readonly trash?: TrashWriter;
+  readonly clipboard?: ClipboardWriter;
+  readonly trashReader?: TrashReader;
 };
 export const FolderCacheContext = createContext<FolderSource | undefined>(undefined);
 

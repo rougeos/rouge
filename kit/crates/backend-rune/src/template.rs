@@ -150,6 +150,17 @@ pub(crate) fn selected_offer(h: &Host, id: NodeId) -> Option<Offer> {
     Some(all)
 }
 
+/// Whether the row that the element `id` is of is selected, as the template's node that offers (the
+/// row itself) says.
+pub(crate) fn is_selected_row(h: &Host, id: NodeId) -> bool {
+    let Some((list, key)) = row_of(id) else { return false };
+    let tree = h.tree();
+    let Some(data) = tree.lists.get(&list) else { return false };
+    let Some(t) = data.template.as_ref().and_then(offering) else { return false };
+    let Some(i) = (0..data.records.len()).find(|&i| data.key(i) == key) else { return false };
+    data.props_for(t, &data.records[i], now_ms()).is_some_and(|p| p.selected && !p.disabled)
+}
+
 /// The list and the key of the row that the element `id` is of; `None` for a node of the tree.
 pub(crate) fn row_of(id: NodeId) -> Option<(NodeId, String)> {
     ACTIONS.lock().unwrap().as_ref()?.get(&id).map(|a| (a.list, a.key.clone()))

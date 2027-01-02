@@ -140,6 +140,10 @@ export const ZonePicker: FC<ZonePickerProps> = (props) => {
     }
   };
 
+  // Return is the field's only while it has a city to choose; after that it is the default button's.
+  const only = query.trim() && !hasMore && items.length === 1 ? items[0] : undefined;
+  const choosable = only && only.choice && !only.isDisabled && only.id !== selected ? only : undefined;
+
   return (
     <Picker>
       <SearchField
@@ -149,11 +153,14 @@ export const ZonePicker: FC<ZonePickerProps> = (props) => {
         isDisabled={isDisabled}
         testID="setup-city"
         onChange={setQuery}
-        onSubmit={(text) => {
-          if (text === query && query.trim() && !hasMore && items.length === 1) {
-            choose(items[0].id);
-          }
-        }}
+        onSubmit={
+          choosable &&
+          ((text) => {
+            if (text === query) {
+              choose(choosable.id);
+            }
+          })
+        }
       />
       <Cities>
         <List

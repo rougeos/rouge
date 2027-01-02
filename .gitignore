@@ -14,6 +14,7 @@ __pycache__/
 # under apps/
 node_modules/
 /apps/*/dist/
+/apps/*/test/**/dist/
 # Yarn: its release and license are tracked, whatever else it writes there is not
 .yarn/*
 !.yarn/releases/

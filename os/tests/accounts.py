@@ -17,7 +17,7 @@ machine area's key comes from it).
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13, F15, F17 to F20, F22 to F30, F32, F33, F34, os/tests/flatpak-guest.py;
 F35 and F36, os/tests/x11-flatpak-guest.py; F37, os/tests/media-grant-guest.py; F39,
 os/tests/mixed-open-guest.py;
-F14 and F31, os/tests/apps-service-guest.py), T32 (the translator for 32-bit programs in an app's sandbox: TS1, os/tests/translate-32-sandbox-guest.py), SV (the
+F14, F31, F40 and F41, os/tests/apps-service-guest.py), T32 (the translator for 32-bit programs in an app's sandbox: TS1, os/tests/translate-32-sandbox-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV18, os/tests/service-guest.py), AN (rouge-answers, what each person said an
 app may do: AN1 to AN8, os/tests/answers-guest.py), RP (a start that waits for that
 answer: RP1 to RP9, os/tests/permissions-guest.py), CT (containers: CT1 to CT11,
@@ -2101,7 +2101,7 @@ TABLE = [
     # A 32-bit program in an app's sandbox (T2408; a start, one account, five runs).
     Part("T32", part_t32, "O", "O", ids=("TS1",)),
     # The Flatpak tests (640 s).
-    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F34", "F35", "F36", "F37", "F38", "F39", "SPC7")),
+    Part("FP", part_fp, "short-1", "O", ids=numbered("F", 20, (4,)) + ("F22", "F23", "F24", "F25", "F26", "F27", "F28", "F29", "F30", "F31", "F32", "F33", "F34", "F35", "F36", "F37", "F38", "F39", "F40", "F41", "SPC7")),
     # Part P's power cuts (790 s).
     stressed("P-power", functools.partial(part_p, "power"), "short-2"),
     # Part P's kills (310 s), Part A (190 s), and the question at an app's first
@@ -2112,7 +2112,7 @@ TABLE = [
     # 400 s and 160 s, plus dictation service (T2621).
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),
     stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4"),
-    Part("DT", part_dt, "short-4", "O2", ids=numbered("DT", 3)),
+    Part("DT", part_dt, "short-4", "O2", ids=numbered("DT", 4)),
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).

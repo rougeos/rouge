@@ -1,11 +1,11 @@
 ---
 id: T3065
 title: Files: all of the sidebar's places are read ahead, every time
-status: queued
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-02T04:04Z
 ---
 
 ## Goal
@@ -32,3 +32,10 @@ Seen by Kit, 2027-01-01, in a test on the Mac, 5 times of 40 on main: standardFo
 - 2027-01-01T14:25Z Read and accepted by the coordinator for desktop 93: kit/t3065-read-ahead, 2fe8ca7f8e.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T23:56Z Image 43, x86_64 VM: right. All three places showed every file and thumbnail in 7 rounds, also after close, Quit and coming back (gh-53209473148).
+- 2027-01-02T03:29Z On the build of 53219419430, x86_64 VM (gh-53240517370): each sidebar place lists its files at the first visit, 21 of 21 visits (first start, new windows, after Quit, back again).
+- 2027-01-02T04:04Z done
+
+## Result
+
+Each place in the sidebar lists its files at the first visit: 21 of 21. Seen on the build of image 45, which is on main (x86_64 virtual machine): gh-53240517370.

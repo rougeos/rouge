@@ -166,13 +166,15 @@ cmd_start() {
   chmod 644 /run/rouge-test-session/compositor.env
   # A choice of this tool is a drop-in of the session's unit: root's, so the
   # user cannot choose a program.
-  if [ "$comp" = anvil ] || [ -n "$scale" ]; then
+  # This tool's session starts open: nothing else would open it. The image's
+  # own line starts locked (40-rouge-test-control.conf).
+  if [ "$comp" = anvil ] || [ -n "$scale" ] || ! systemctl show -P ExecStart "$unit" | grep -q -- '--start open'; then
     mkdir -p "$dropin_dir" || die "cannot write $dropin"
     if [ "$comp" = anvil ]; then
       # For anvil only, a TEST compositor that cannot start behind another: it opens the card in front.
       printf '[Service]\nEnvironmentFile=-/run/rouge-test-session/compositor.env\nExecStartPre=+/usr/bin/chvt 8\nExecStart=\nExecStart=%s\n' "$ANVIL"
     else
-      printf '[Service]\nExecStart=\nExecStart=%s --control --start open --cursor-theme /usr/share/icons/rouge --scale %s\n' "$OURS" "$scale"
+      printf '[Service]\nExecStart=\nExecStart=%s --control --start open --cursor-theme /usr/share/icons/rouge%s\n' "$OURS" "${scale:+ --scale $scale}"
     fi > "$dropin"
     systemctl daemon-reload
   fi

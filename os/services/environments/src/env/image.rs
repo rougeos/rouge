@@ -35,6 +35,7 @@
 //! is downloaded at its first use.
 
 use crate::record::{Person, Record, Res, dev_mode_of, new_id};
+use crate::watch::{self, Downloads};
 use crate::{life, link, needs_image, start, state};
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -48,7 +49,8 @@ use std::time::{Duration, Instant};
 
 /// The one place that names the images a new environment can start from: the
 /// header line, a line `ID IMAGE NAME` for each, in the order to show them, and
-/// one line `default ID`. IMAGE is the full name with its registry.
+/// one line `default ID`. IMAGE is the full name with its registry. A line
+/// `past IMAGE NAME` keeps the name of one that is no longer offered.
 pub const NAMED: &str = "/usr/share/rouge-environments/image";
 const HEADER: &str = "rouge-environment-image 2";
 /// Where the network's service says what the line is.
@@ -92,6 +94,13 @@ pub struct Image {
     pub default: bool,
 }
 
+/// An image that was offered once: what environments made from it are called by.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Past {
+    pub name: String,
+    pub image: String,
+}
+
 fn is_image(name: &str) -> bool {
     let plain = !name.starts_with('-') && !name.chars().any(|c| c.is_control() || c.is_whitespace());
     // With its registry: a short name would be looked for wherever Podman likes.
@@ -99,16 +108,20 @@ fn is_image(name: &str) -> bool {
     plain && registry.is_some_and(|r| r == "localhost" || r.contains(['.', ':']))
 }
 
-/// The list in the file's text. Strict: anything that is not as said above is
-/// an error, and so is a list without exactly one default.
-fn listed(text: &str) -> Res<Vec<Image>> {
+fn is_name(name: &str) -> bool {
+    name == name.trim() && !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control)
+}
+
+/// The list in the file's text, and the images of before. Strict: anything that
+/// is not as said above is an error, and so is a list without exactly one default.
+fn listed(text: &str) -> Res<(Vec<Image>, Vec<Past>)> {
     let mut lines = text.lines();
     if lines.next() != Some(HEADER) {
         return Err(format!("line 1 is not \"{HEADER}\""));
     }
-    let (mut found, mut default): (Vec<Image>, Option<&str>) = (Vec::new(), None);
+    let (mut found, mut past, mut default): (Vec<Image>, Vec<Past>, Option<&str>) = (Vec::new(), Vec::new(), None);
     for line in lines.filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let wrong = || format!("not \"ID IMAGE NAME\" or one \"default ID\": {line:?}");
+        let wrong = || format!("not \"ID IMAGE NAME\", \"past IMAGE NAME\" or one \"default ID\": {line:?}");
         if let Some(id) = line.strip_prefix("default ") {
             if default.replace(id).is_some() {
                 return Err("two default lines".into());
@@ -119,25 +132,39 @@ fn listed(text: &str) -> Res<Vec<Image>> {
         let (Some(id), Some(image), Some(name)) = (words.next(), words.next(), words.next()) else {
             return Err(wrong());
         };
+        if id == "past" {
+            if !is_image(image) || !is_name(name) || past.iter().any(|i| i.image == image) || past.len() == IMAGES {
+                return Err(wrong());
+            }
+            past.push(Past { name: name.into(), image: image.into() });
+            continue;
+        }
         let is_id = id.starts_with(|c: char| c.is_ascii_lowercase())
             && id.len() <= 32
             && id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
             && id != "default";
-        let is_name = name == name.trim() && !name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control);
-        if !is_id || !is_image(image) || !is_name || found.iter().any(|i| i.id == id) || found.len() == IMAGES {
+        if !is_id || !is_image(image) || !is_name(name) || found.iter().any(|i| i.id == id) || found.len() == IMAGES {
             return Err(wrong());
         }
         found.push(Image { id: id.into(), name: name.into(), image: image.into(), default: false });
     }
     let chosen = found.iter_mut().find(|i| Some(i.id.as_str()) == default);
     chosen.ok_or("no default line that names an entry")?.default = true;
-    Ok(found)
+    if let Some(both) = past.iter().find(|p| found.iter().any(|i| i.image == p.image)) {
+        return Err(format!("offered and past: {}", both.image));
+    }
+    Ok((found, past))
 }
 
-/// The images to choose from, in the order to show them.
-pub fn images() -> Res<Vec<Image>> {
+/// The images to choose from, in the order to show them, and those of before.
+pub fn images_and_past() -> Res<(Vec<Image>, Vec<Past>)> {
     let text = std::fs::read_to_string(NAMED).map_err(|e| format!("{NAMED}: {e}"))?;
     listed(&text).map_err(|e| format!("{NAMED}: {e}"))
+}
+
+/// The images to choose from.
+pub fn images() -> Res<Vec<Image>> {
+    images_and_past().map(|(images, _)| images)
 }
 
 /// The full name of the entry `id`, or of the default where none is asked for.
@@ -257,7 +284,9 @@ fn held_back(person: &Person, id: &str) -> Res<()> {
             forget(person, id)?;
         }
     }
-    want(person, id)
+    want(person, id)?;
+    link::changed(person);
+    Ok(())
 }
 
 /// Starts the downloads that are due, as `Fetch` does. Waits for neither the
@@ -294,6 +323,8 @@ struct Active {
     heard: Option<Heard>,
     /// A pull was given up for lack of network, and no byte has come since.
     is_stalled: bool,
+    /// `forget` was said: it ends when the engine does.
+    is_forgotten: bool,
 }
 
 /// When the engine last said something new, and how far the layers were.
@@ -358,10 +389,20 @@ fn silence_of(id: &str, slept: Duration) -> Option<(Duration, Layers)> {
 /// nothing while it unpacks, and may not have said the last bytes of a layer
 /// before: a layer whose file has its whole size is there.
 fn is_quiet(person: &Person, id: &str, slept: Duration) -> bool {
+    quietness(person, id, slept).0
+}
+
+/// `is_quiet`, and for one that is not yet, how long until it may be: both of
+/// one reading of the time, so that it is never neither.
+fn quietness(person: &Person, id: &str, slept: Duration) -> (bool, Option<Duration>) {
     if running().get(id).is_some_and(|a| a.is_stalled) {
-        return true;
+        return (true, None);
     }
-    silence_of(id, slept).is_some_and(|(silent, layers)| silent >= QUIET && layers.is_awaiting(written(person, id)))
+    let Some((silent, layers)) = silence_of(id, slept) else { return (false, None) };
+    match QUIET.checked_sub(silent).filter(|left| !left.is_zero()) {
+        Some(left) => (false, Some(left)),
+        None => (layers.is_awaiting(written(person, id)), None),
+    }
 }
 
 /// What to do when the engine has said nothing for as long as it was given:
@@ -422,6 +463,34 @@ fn wait_out(person: &Person, id: &str, token: &str, wait: Duration) -> Res<bool>
     }
 }
 
+/// Whether the network's service says that the line is metered.
+pub fn is_line_metered() -> bool {
+    is_metered(Path::new(NETWORK))
+}
+
+/// What `List` says of the downloads of this process, in texts to compare.
+pub fn downloads(person: &Person) -> Downloads {
+    let ids: Vec<String> = running().keys().cloned().collect();
+    let mut found = Downloads::default();
+    for id in ids {
+        let (is_silent, left) = quietness(person, &id, asleep());
+        let running = running();
+        // One that was stopped or held back is nobody's download any more.
+        let Some(active) = running.get(&id).filter(|a| !a.is_forgotten) else { continue };
+        // With the token: a second try is told apart from the first.
+        let token = &active.token;
+        found.bytes.push_str(&format!("{id} {token} {:?} {:?};", active.received, active.total));
+        if is_silent {
+            found.silent.push_str(&format!("{id} {token};"));
+            continue;
+        }
+        if let Some(left) = left {
+            found.next = Some(found.next.map_or(left, |n| n.min(left)));
+        }
+    }
+    found
+}
+
 /// By environment.
 static RUNNING: Mutex<BTreeMap<String, Active>> = Mutex::new(BTreeMap::new());
 
@@ -435,6 +504,8 @@ fn over(id: &str, token: &str) {
     if running.get(id).is_some_and(|a| a.token == token) {
         running.remove(id);
     }
+    drop(running);
+    watch::moved();
 }
 
 /// What the file says of a download that goes on here, if it is this one.
@@ -481,7 +552,9 @@ pub fn ready(person: &Person, record: &Record) -> Res<()> {
         return Ok(());
     }
     let path = mark_of(person, &record.id);
-    std::fs::write(&path, &record.image).map_err(|e| format!("{}: {e}", path.display()))
+    std::fs::write(&path, &record.image).map_err(|e| format!("{}: {e}", path.display()))?;
+    link::changed(person);
+    Ok(())
 }
 
 /// Takes the mark away: the image is not, or will not be, there.
@@ -547,7 +620,12 @@ fn setup_on(person: &Person, record: &Record, network: &Path) -> Value {
 /// Ends what is said of a download, so that the one who makes it writes no
 /// more. With the environment's lock; the engine's end then ends the download.
 pub fn forget(person: &Person, id: &str) -> Res<()> {
-    gone(&state_of(person, id))
+    gone(&state_of(person, id))?;
+    if let Some(active) = running().get_mut(id) {
+        active.is_forgotten = true;
+    }
+    watch::moved();
+    Ok(())
 }
 
 /// What came of asking for the image.
@@ -580,7 +658,7 @@ pub fn fetch(person: &Person, _lock: &File, id: &str) -> Res<Fetch> {
     write_wish(person, id, "tried")?;
     let token = new_id()?;
     // In memory before the file says it: who reads the file finds it.
-    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None, heard: None, is_stalled: false });
+    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None, heard: None, is_stalled: false, is_forgotten: false });
     let own = Person { uid: person.uid, home: person.home.clone(), runtime: person.runtime.clone() };
     let spawned = write_state(person, id, &json!({"token": token, "state": "fetching"})).and_then(|()| {
         let (id, token) = (id.to_owned(), token.clone());
@@ -713,6 +791,7 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
                 }
                 active.heard = heard;
             }
+            watch::moved();
         };
         // The wait for the registry's first answer counts too.
         heard(Some(Heard::new(Layers::default())), None);
@@ -761,6 +840,7 @@ fn download(person: &Person, record: &Record, token: &str) -> Res<()> {
         if let Some(active) = running().get_mut(id.as_str()).filter(|a| a.token == token) {
             active.is_stalled = true;
         }
+        watch::moved();
         if error != DROPPED {
             tries.set(tries.get() + 1);
             if !wait_out(person, id, token, wait)? {
@@ -992,7 +1072,8 @@ mod tests {
 
     #[test]
     fn the_list_has_ids_names_and_exactly_one_default() {
-        let of = |text: &str| listed(&format!("{HEADER}\n{text}"));
+        let both = |text: &str| listed(&format!("{HEADER}\n{text}"));
+        let of = |text: &str| both(text).map(|(images, _)| images);
         let two = "# why\ndebian quay.io/a/d:1 Debian 1\nfedora 127.0.0.1:5000/f Fedora\n";
         let list = of(&format!("{two}default fedora\n")).unwrap();
         assert_eq!(list.iter().map(|i| (&*i.id, &*i.name, i.default)).collect::<Vec<_>>(),
@@ -1006,6 +1087,11 @@ mod tests {
         assert_eq!(chosen(Some("debian")).as_deref(), Some("quay.io/a/d:1"));
         assert_eq!(chosen(Some("ubuntu")), None);
         assert_eq!(chosen(Some("")), None);
+        // One of before has a name, and is not among those to choose from.
+        let (list, past) = both("d a.io/new:1 D 1\npast a.io/old:1 D 1\npast b.io/old E 2\ndefault d\n").unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(past.iter().map(|p| (&*p.image, &*p.name)).collect::<Vec<_>>(), [("a.io/old:1", "D 1"), ("b.io/old", "E 2")]);
+        assert_eq!(of_list(list, Some("past")), None);
         for bad in [
             "".into(),
             "default debian\n".into(),
@@ -1022,6 +1108,11 @@ mod tests {
             "d a.io/x Bell\u{7}\ndefault d\n".into(),
             "D a.io/x Upper\ndefault D\n".into(),
             "default a.io/x Reserved\n".into(),
+            "past a.io/x Reserved\ndefault past\n".into(),
+            "d a.io/x N\npast a.io/x Offered too\ndefault d\n".into(),
+            "d a.io/x N\npast a.io/y Y\npast a.io/y Twice\ndefault d\n".into(),
+            "d a.io/x N\npast a.io/y\ndefault d\n".into(),
+            "d a.io/x N\npast library/y No registry\ndefault d\n".into(),
             (0..=IMAGES).map(|i| format!("i{i} a.io/x N\n")).collect::<String>() + "default i0\n",
         ] {
             assert!(of(&bad).is_err(), "{bad:?}");
@@ -1099,7 +1190,7 @@ mod tests {
 
     /// A download as `fetch` registers one.
     fn registered(person: &Person, id: &str, token: &str, total: Option<u64>) {
-        running().insert(id.to_owned(), Active { token: token.into(), received: None, total, heard: None, is_stalled: false });
+        running().insert(id.to_owned(), Active { token: token.into(), received: None, total, heard: None, is_stalled: false, is_forgotten: false });
         write_state(person, id, &json!({"token": token, "state": "fetching"})).unwrap();
     }
 
@@ -1433,4 +1524,29 @@ mod tests {
         assert_eq!(setup(&person, &record), json!({"state": "failed", "reason": "no_network"}));
         std::fs::remove_dir_all(top).unwrap();
     }
+
+    #[test]
+    fn a_second_try_is_told_apart_and_a_download_that_was_forgotten_is_none() {
+        let (top, person, record) = someone();
+        let id = record.id.as_str();
+        let stalled = |token: &str| {
+            running().insert(id.to_owned(), Active { token: token.into(), received: None, total: None, heard: None, is_stalled: true, is_forgotten: false });
+        };
+        let said = || {
+            let found = downloads(&person);
+            let of_this = |text: &str| text.split(';').filter(|p| p.starts_with(id)).collect::<String>();
+            (of_this(&found.silent), of_this(&found.bytes))
+        };
+        stalled("first");
+        let first = said();
+        // Ended and asked for again between two looks of the teller.
+        over(id, "first");
+        stalled("second");
+        assert_ne!(said().0, first.0);
+        forget(&person, id).unwrap();
+        assert_eq!(said(), (String::new(), String::new()));
+        over(id, "second");
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
 }

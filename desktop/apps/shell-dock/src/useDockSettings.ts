@@ -4,9 +4,9 @@ import { useLiveQuery } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
 import { giveTables, rowsAtStart, type Store } from "@rouge-kit/shell-db";
 import type { FolderPath, StandardFolders } from "@rouge-kit/system";
-import type { DockSize } from "./dockGeometry.ts";
+import type { DockChange } from "./foldersService.ts";
 import {
-  DOCK_SETTINGS, DOCK_TABLES, foldersNow, foldersOf, isHidingOf, keptOf, setFolderKept, setFolderView, setHiding, setKept, sizeOf,
+  DOCK_SETTINGS, DOCK_TABLES, foldersNow, foldersOf, isHidingOf, keptOf, setFolderKept, setFolderView, setHiding, setKept, setSize, sizeOf,
   type FolderRow, type FolderView, type KeepOutcome, type KeptFolder, type KeptRow, type SettingRow,
 } from "./tables.ts";
 
@@ -17,7 +17,7 @@ import {
 export interface DockSettingsController {
   /** There from the first render on: the room the dock keeps goes by it, and no window is to move for it
    *  a moment later. Undefined only while the file cannot be read at once. */
-  readonly size: DockSize | undefined;
+  readonly size: number | undefined;
   /** It is away until the pointer is at the screen's edge, and keeps no room. As early as the size. */
   readonly isHiding: boolean;
   /** Whether the store is there: until then nothing else here is as the person set it. */
@@ -28,6 +28,10 @@ export interface DockSettingsController {
   readonly folders: readonly KeptFolder[] | undefined;
   /** The folders as the store has them when it is called, which is before `folders` has them. */
   readonly foldersNow: () => readonly KeptFolder[];
+  /** The size and whether it hides, as the store has them when it is called. */
+  readonly settingsNow: () => { readonly size: number; readonly isHiding: boolean };
+  /** What another program asks to have changed, as one write. */
+  readonly onSet: (change: DockChange) => Promise<void>;
   readonly onHide: (isHiding: boolean) => void;
   readonly onKeep: (id: string, isKept: boolean) => void;
   readonly onFolderView: (id: string, view: FolderView) => void;
@@ -84,6 +88,14 @@ export const useDockSettings = controller(function useDockSettings(): DockSettin
 
   const kept = useMemo(() => keptOf(apps, settings), [apps, settings]);
   const folders = useMemo(() => foldersOf(rows, settings), [rows, settings]);
+  const onSet = useCallback(({ size, isHiding }: DockChange) => dockStore().then(store => store.together(() => {
+    if (size !== undefined) {
+      setSize(store, size);
+    }
+    if (isHiding !== undefined) {
+      setHiding(store, isHiding);
+    }
+  })), []);
   const onHide = useCallback((isHiding: boolean) => void dockStore().then(store => setHiding(store, isHiding)), []);
   const onKeep = useCallback((id: string, isKept: boolean) => void dockStore().then(store => setKept(store, id, isKept)), []);
   const onFolderView = useCallback((id: string, view: FolderView) => void dockStore().then(store => setFolderView(store, id, view)), []);
@@ -98,6 +110,11 @@ export const useDockSettings = controller(function useDockSettings(): DockSettin
     kept,
     folders: isRead ? folders : undefined,
     foldersNow: () => (opened ? foldersNow(opened) : []),
+    settingsNow: () => {
+      const rows = opened?.all<SettingRow>("dockSettings") ?? atStart ?? [];
+      return { size: sizeOf(rows), isHiding: isHidingOf(rows) };
+    },
+    onSet,
     onHide,
     onKeep,
     onFolderView,

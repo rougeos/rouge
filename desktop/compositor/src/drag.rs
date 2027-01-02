@@ -9,7 +9,7 @@
 //!   words; a toolkit does so at Escape). The library does not end the grab
 //!   for that, so `drag_follow` does.
 //! - One begun from inside an open menu takes the pointer from that menu's grab, which
-//!   takes it back after (state.rs, `drag_asked`).
+//!   takes it back after (menus.rs, `drag_asked`).
 //! - Escape ends it too, whoever began it (`drag_escape`). The key is the
 //!   compositor's then: no client is sent its press or its release.
 
@@ -30,6 +30,8 @@ pub struct Drag {
     pub offset: Point<i32, Logical>,
     /// What is dragged; none for a drag within one app.
     pub source: Option<WlDataSource>,
+    /// What is read of it (held.rs).
+    pub reads: std::sync::Arc<crate::held::Reads>,
 }
 
 impl Comp {

@@ -1,6 +1,6 @@
 //! rouge-env: one person's dev environments, by command (spec 43; task T2353).
 //!
-//!     rouge-env create --name NAME [--image ID|IMAGE] --folder DIR [--folder DIR...]
+//!     rouge-env create --name NAME [--image ID|IMAGE] (--folder DIR [--folder DIR...] | --no-folder)
 //!     rouge-env images
 //!     rouge-env run ID [--] COMMAND...
 //!     rouge-env socket ID
@@ -8,7 +8,7 @@
 //!     rouge-env list
 //!     rouge-env remove ID
 //!     rouge-env rename ID NAME
-//!     rouge-env folders ID --folder DIR [--folder DIR...]
+//!     rouge-env folders ID (--folder DIR [--folder DIR...] | --no-folder)
 //!     rouge-env first
 //!
 //! `first` makes the first environment where it is due (first.rs).
@@ -32,6 +32,7 @@ mod link;
 mod record;
 mod sessions;
 mod view;
+mod watch;
 
 use record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
 use std::io::{IsTerminal, Write};
@@ -104,8 +105,8 @@ fn said_why(person: &Person, id: &str) -> Option<String> {
 fn dev_mode_is_on(person: &Person) -> Res<()> {
     match dev_mode_of(person.uid) {
         Some(true) => Ok(()),
-        Some(false) => Err("dev mode is off for this account".into()),
-        None => Err("whether dev mode is on for this account is not known".into()),
+        Some(false) => Err("Developer Mode is off".into()),
+        None => Err("it is not known whether Developer Mode is on".into()),
     }
 }
 
@@ -229,6 +230,17 @@ fn keeps_other_folders(person: &Person, record: &Record, is_running: bool, leavi
 /// runs for nobody with other folders than the record's is started anew. With
 /// the environment's lock.
 fn start(person: &Person, record: &Record) -> Res<()> {
+    let ran = state(person, &record.id).is_ok_and(|s| s == "running");
+    let started = start_engine(person, record);
+    // Not for one that ran already, as one does at each command of a linked
+    // app: nothing that `List` says is another for it.
+    if !ran || started.is_err() {
+        link::changed(person);
+    }
+    started
+}
+
+fn start_engine(person: &Person, record: &Record) -> Res<()> {
     dev_mode_is_on(person)?;
     for folder in &record.folders {
         person.open_folder(folder)?;
@@ -317,17 +329,18 @@ fn is_there(mut exists: Command) -> Res<bool> {
     }
 }
 
-/// The folders that the main container was made with.
-fn folders_of_main(person: &Person, id: &str) -> Res<Vec<PathBuf>> {
+/// The folders that the main container was made with: none for one made with
+/// none, and not known for one made before there was a note.
+fn folders_of_main(person: &Person, id: &str) -> Res<Option<Vec<PathBuf>>> {
     let mut command = client(person, id);
     let label = format!("{{{{index .Config.Labels \"{FOLDERS}\"}}}}");
     command.args(["container", "inspect", MAIN, "--format", &label]);
     let said = ask(command, "podman inspect")?;
-    // Made before there was a note: not known, and so made anew at the next start.
+    // Not known, and so made anew at the next start.
     if said.is_empty() {
-        return Ok(Vec::new());
+        return Ok(None);
     }
-    serde_json::from_str(&said).map_err(|e| format!("the main container's folders: {e}"))
+    serde_json::from_str(&said).map(Some).map_err(|e| format!("the main container's folders: {e}"))
 }
 
 /// Whether the main container was made with what sessions need.
@@ -369,13 +382,9 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     if let Some(state) = &made {
         let had = folders_of_main(person, &record.id)?;
         if state == "running" {
-            return Ok(if had.is_empty() {
-                record.folders.clone()
-            } else {
-                had
-            });
+            return Ok(had.unwrap_or_else(|| record.folders.clone()));
         }
-        if had != record.folders || !holds_sessions(person, &record.id)? {
+        if had.as_ref() != Some(&record.folders) || !holds_sessions(person, &record.id)? {
             let mut keep = client(person, &record.id);
             keep.args(["commit", "--quiet", MAIN, KEPT]);
             ask(keep, "the main container could not be kept")?;
@@ -442,7 +451,17 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
         ask(done_with, "podman untag")?;
     }
     name_person(person, &record.id);
-    folders_of_main(person, &record.id)
+    Ok(folders_of_main(person, &record.id)?.unwrap_or_default())
+}
+
+/// The home of the user that commands run as in the main container, where a
+/// shell starts in an environment with no folder. `/` where it has none.
+fn home_in(person: &Person, id: &str) -> Res<PathBuf> {
+    let mut command = client(person, id);
+    command.args(["exec", MAIN, "sh", "-c", "cd 2>/dev/null && pwd || echo /"]);
+    let said = ask(sessions::within(sessions::EXEC, &command), "podman exec")?;
+    // What the container says of itself: one path, or nothing is made of it.
+    Ok(Some(PathBuf::from(said)).filter(|p| p.is_absolute()).unwrap_or_else(|| "/".into()))
 }
 
 /// Gives the person's account name a user in the main container, which is its
@@ -485,9 +504,6 @@ fn checked_name(name: String) -> Res<String> {
 
 /// The folders, if an environment may have them.
 fn checked_folders(person: &Person, mut folders: Vec<PathBuf>) -> Res<Vec<PathBuf>> {
-    if folders.is_empty() {
-        return Err("an environment needs a --folder".into());
-    }
     // Where the way to the person's folder has a link in it, theirs is resolved.
     // One way to write each: a link's reader takes no other.
     for folder in &mut folders {
@@ -543,15 +559,30 @@ fn set_color(person: &Person, id: &str, color: &str) -> Res<()> {
     Ok(())
 }
 
+/// What the command line says of folders: some, or in so many words none, so
+/// that a forgotten `--folder` does not make an environment without.
+fn said_folders(folders: Vec<PathBuf>, is_none: bool) -> Res<Vec<PathBuf>> {
+    match (folders.is_empty(), is_none) {
+        (true, false) => Err("an environment needs a --folder, or --no-folder for none".into()),
+        (false, true) => Err("--folder and --no-folder do not go together".into()),
+        _ => Ok(folders),
+    }
+}
+
 fn folders_word(person: &Person, id: &str, mut words: impl Iterator<Item = String>) -> Res<()> {
-    let mut folders = Vec::new();
+    let (mut folders, mut is_none) = (Vec::new(), false);
     while let Some(word) = words.next() {
+        if word == "--no-folder" {
+            is_none = true;
+            continue;
+        }
         let value = words.next().ok_or(format!("{word} needs a value"))?;
         match word.as_str() {
             "--folder" => folders.push(PathBuf::from(value)),
             _ => return Err(format!("unknown option {word}")),
         }
     }
+    let folders = said_folders(folders, is_none)?;
     if set_folders(person, id, folders)? {
         rouge_peer::log!(
             "rouge-env: the engine runs with the folders it had; the new ones take effect when it next starts (rouge-env stop {id})"
@@ -576,8 +607,12 @@ fn set_folders(person: &Person, id: &str, folders: Vec<PathBuf>) -> Res<bool> {
 }
 
 fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
-    let (mut name, mut image, mut folders) = (None, None, Vec::new());
+    let (mut name, mut image, mut folders, mut is_none) = (None, None, Vec::new(), false);
     while let Some(word) = words.next() {
+        if word == "--no-folder" {
+            is_none = true;
+            continue;
+        }
         let value = words.next().ok_or(format!("{word} needs a value"))?;
         match word.as_str() {
             "--name" => name = Some(value),
@@ -598,7 +633,7 @@ fn create(person: &Person, mut words: impl Iterator<Item = String>) -> Res<()> {
     {
         return Err("not the name of an image".into());
     }
-    say(&add(person, name, image, folders)?);
+    say(&add(person, name, image, said_folders(folders, is_none)?)?);
     Ok(())
 }
 
@@ -673,6 +708,11 @@ fn list(person: &Person) -> Res<()> {
 
 /// Ends the engine, its containers and a download.
 fn halt(person: &Person, id: &str) -> Res<()> {
+    // One that fails may have changed something all the same.
+    halt_engine(person, id).inspect_err(|_| link::changed(person))
+}
+
+fn halt_engine(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
     // Stopped by the person: not started again by itself.
@@ -686,6 +726,10 @@ fn halt(person: &Person, id: &str) -> Res<()> {
 /// The store has files of the person's subordinate IDs, so it is deleted
 /// inside their user namespace.
 fn remove(person: &Person, id: &str) -> Res<()> {
+    remove_environment(person, id).inspect_err(|_| link::changed(person))
+}
+
+fn remove_environment(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
     person.load(id)?;
     // There was one: no first one is made once it is gone. The environment's
@@ -835,14 +879,16 @@ fn command() -> Res<i32> {
             let folders = main_container(&person, &record)?;
             // Not held while the command runs.
             drop(lock);
+            let folder = match folders.first() {
+                Some(folder) => folder.clone(),
+                None => home_in(&person, &id)?,
+            };
             let mut exec = client(&person, &id);
             exec.args(["exec", "-i"]);
             if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
                 exec.arg("-t");
             }
-            if let Some(folder) = folders.first() {
-                exec.arg("-w").arg(folder);
-            }
+            exec.arg("-w").arg(folder);
             return Err(format!("podman: {}", exec.arg(MAIN).args(words).exec()));
         }
         _ => return Err(format!("unknown command {verb}")),
@@ -890,6 +936,17 @@ mod tests {
         let said = checked_folders(&person, vec![home.join("files/wo\nrk")]).unwrap_err();
         assert!(said.contains("control character"), "{said}");
         std::fs::remove_dir_all(top).unwrap();
+    }
+
+    #[test]
+    fn no_folder_is_said_and_not_forgotten() {
+        let person = Person { uid: 0, home: "/nowhere".into(), runtime: "/nowhere".into() };
+        assert_eq!(checked_folders(&person, Vec::new()).unwrap(), Vec::<PathBuf>::new());
+        assert_eq!(said_folders(Vec::new(), true).unwrap(), Vec::<PathBuf>::new());
+        let said = said_folders(Vec::new(), false).unwrap_err();
+        assert!(said.contains("--no-folder"), "{said}");
+        assert!(said_folders(vec!["/a".into()], true).is_err());
+        assert_eq!(said_folders(vec!["/a".into()], false).unwrap(), [PathBuf::from("/a")]);
     }
 
     #[test]

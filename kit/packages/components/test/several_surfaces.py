@@ -51,7 +51,7 @@ from driving import key, typed  # noqa: E402
 import compositor  # noqa: E402
 from pixels import pixel, png_rows  # noqa: E402
 from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
-from shell import colour_at, log_tail, near, output_size, sway, window, window_y_once_moved  # noqa: E402
+from sway import colour_at, log_tail, near_on_screen as near, output_size, sway, window, window_y_once_moved  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "severalSurfaces.mjs")
 GREEN, RED, OCHRE, GREY, BLUE = (0x20, 0xC0, 0x40), (0xC0, 0x20, 0x40), (0xC0, 0xA0, 0x20), (0xE0, 0xE0, 0xE0), (0x20, 0x40, 0xC0)

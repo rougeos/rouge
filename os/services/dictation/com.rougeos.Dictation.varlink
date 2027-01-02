@@ -4,14 +4,24 @@
 # rouge-peer before any payload is processed).
 interface com.rougeos.Dictation
 
-# Return accelerator availability and the IDs of installed models whose Ed25519
-# manifest signature verifies and whose referenced payload files are present
-# with matching sizes (full SHA-256 verification runs on Transcribe to avoid
-# hashing multi-hundred-MB weights during status polls).
+# A model that can be called now: installed, signed, its files there at their
+# sizes, and made for this computer's accelerator. `languages` are the values
+# that Transcribe takes for `language`; `longest_samples` is the longest
+# `sample_count` that it takes for this model.
+type Model (
+  id: string,
+  languages: []string,
+  longest_samples: int
+)
+
+# Return accelerator availability and the models that can be called now, best
+# first for this computer (the longest `longest_samples`, then by `id`). The
+# files' contents are not read here, to keep status polls cheap: fs-verity or
+# SHA-256 verification runs on Transcribe.
 method GetStatus() -> (
   available: bool,
   accelerator: string,
-  models: []string
+  models: []Model
 )
 
 # Transcribe 16 kHz mono signed 16-bit little-endian PCM audio passed as

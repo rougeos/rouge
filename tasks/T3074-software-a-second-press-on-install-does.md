@@ -1,11 +1,11 @@
 ---
 id: T3074
 title: Software: a second press on Install does not cancel it
-status: in-progress
-owner: apps-software
+status: done
+owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-02T04:04Z
 parent: T851
 ---
 
@@ -40,3 +40,11 @@ The look stays as it is.
 - 2027-01-01T18:14Z In kit/joint-93 (2c3d1832d1). Nobody works on it now: it waits for desktop 93 to be on main, and then to be seen on an installed image.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T20:56Z started
+- 2027-01-01T23:56Z Image 43, x86_64 VM: right. A second press by double click, at 0.39 s and at about 1 s left the install going, 7 of 7; Cancel works later and Install comes back (gh-53211909497, gh-53209489105).
+- 2027-01-02T04:03Z On the build of 53219419430, x86_64 VM (gh-53243808380): a second press on Install (double click, 0.4 s, 1 s) does not cancel, 4 of 4; a later Cancel cancels and Install is back without Reload, 3 of 3 (the fourth install had finished first).
+- 2027-01-02T04:04Z done
+
+## Result
+
+A second press on Install does not cancel it: 4 of 4. A later Cancel works, and Install is back without Reload. Seen on the build of image 45, which is on main (x86_64 virtual machine): gh-53243808380.

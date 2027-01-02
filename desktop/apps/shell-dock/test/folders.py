@@ -97,7 +97,7 @@ class Folders(Dock):
     def thumb(self, item):
         """The middle of an item's picture, on the screen."""
         x, y, w, _ = item["bounds"]
-        return round(x + w / 2), round(SCREEN[1] - (self.usable() + 28) + y + 8 + 28 + 14)
+        return round(x + w / 2), round(SCREEN[1] - (self.usable() + 28 + 36) + y + 8 + 28 + 14)
 
     def color(self, point, data=None):
         """At a point of the first line. Only the rows down to it are read: all take a second."""
@@ -246,8 +246,8 @@ def as_a_card():
         time.sleep(0.6)
         _, top, _, height = (d.card() or {"bounds": [0, 0, 0, 0]})["bounds"]
         title = (d.node(f"{CARD}-title") or {"bounds": [0, 0, 0, 0]})["bounds"]
-        over = 400 - 116
-        check("folders.no-higher-than-its-room", height > 200 and over + top >= 28 and top + height == 32 and title[1] > top, {"from_the_screens_top": over + top, "high": height, "title_under_its_top": title[1] - top})
+        over = 400 - 152
+        check("folders.no-higher-than-its-room", height > 200 and over + top >= 28 and top + height == 32 + 36 and title[1] > top, {"from_the_screens_top": over + top, "high": height, "title_under_its_top": title[1] - top})
         d.key(1)
         ask(d.ctl, {"cmd": "set_scale", "scale": 1})
         time.sleep(0.5)

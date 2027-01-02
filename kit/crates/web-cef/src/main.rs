@@ -46,7 +46,7 @@ use kit_web::line::Surface;
 #[cfg(target_os = "linux")]
 use kit_web::line::{HANDLES, Plane};
 use kit_web::line::{Handle, Pixels};
-use kit_web::serve::{Lender, MOMENTUM_ENDS, OPEN, OPEN_PAGES, Served, serve, shorten};
+use kit_web::serve::{Lender, MOMENTUM_ENDS, OPEN, OPEN_PAGES, PRESSES, Served, serve, shorten};
 use kit_web::ViewOptions;
 
 use crate::view::{CefView, Event, Events};
@@ -132,7 +132,7 @@ fn main() {
         std::process::exit(1);
     }
     if let Some(served) = SERVED.get() {
-        let mut can = vec![MOMENTUM_ENDS.into()];
+        let mut can = vec![MOMENTUM_ENDS.into(), PRESSES.into()];
         if is_open {
             can.push(OPEN_PAGES.into());
         }
@@ -249,6 +249,7 @@ fn take(message: ToEngine) {
         ToEngine::Adopt { page, size } => _ = on(page).map(|v| v.adopt(size)),
         ToEngine::Watch { page } => _ = on(page).map(|v| v.watch()),
         ToEngine::Stroke { page, stroke, input } => _ = on(page).map(|v| v.stroke(stroke, input)),
+        ToEngine::Press { page, press, input } => _ = on(page).map(|v| v.press(press, input)),
         // It asks no questions yet.
         ToEngine::Hello { .. } | ToEngine::Answer { .. } | ToEngine::Heard { .. } | ToEngine::Unknown => {}
     }

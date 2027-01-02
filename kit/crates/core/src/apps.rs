@@ -25,7 +25,7 @@
 //!   looked at on threads of their own, left behind past [`LOOK_WITHIN`], and counted apart ([`Disks`]):
 //!   a file on a dead disk keeps no other from its app, and neither does an app on one.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -36,6 +36,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::app_folders::{AppFolders, app_folders};
+use crate::app_kinds::AppKinds;
 use crate::drive_hold::{DriveHold, Word};
 use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
@@ -45,6 +46,8 @@ use crate::stuck::{Late, MAX_STUCK, Stuck};
 
 pub mod kinds;
 pub mod save;
+#[cfg(all(test, unix))]
+mod app_kinds_tests;
 
 /// The image's own files: no variable moves them.
 const IMAGE_SHARE: &str = "/usr/share";
@@ -310,6 +313,12 @@ pub trait Deliver: Sync {
     /// The program started, as no part of this process.
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply;
 
+    /// Calls the desktop's `com.rougeos.AppSettings` ([`open_own_settings`]). `Taken`: Settings has
+    /// it. One that has no way to do it starts nothing.
+    fn own_settings(&self, _row: &str, _app: Option<&str>, _token: Option<&str>, _places: &Places) -> Reply {
+        Reply::NotStarted
+    }
+
     /// Gives the Flatpak app `app` each of `files`, held open by name alone (true: a folder), with the
     /// right to read and no other, by the document portal. For each, in their order, the folder that
     /// has its document under the file's own name, or nothing where it could not be given so. One
@@ -566,6 +575,18 @@ impl Request {
         };
     }
 
+    /// The token of the press that was given ([`Request::for_press`]), for `app` to come forward
+    /// with, waited for [`PRESS_WITHIN`].
+    fn token_for(&self, app: &str) -> Option<String> {
+        self.ask_press(app);
+        let taken = std::mem::take(&mut *self.press());
+        match taken {
+            Press::Coming(coming) => coming.recv_timeout(PRESS_WITHIN).ok()?.filter(|t| launch::token(t).is_some()),
+            Press::Here(token) => Some(token),
+            _ => None,
+        }
+    }
+
     fn press(&self) -> MutexGuard<'_, Press> {
         self.press.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -782,11 +803,30 @@ struct Kinds {
     mime: MimeDb,
     /// The kinds that open as text.
     text: HashSet<String>,
+    places: Arc<Places>,
+    /// The kinds that apps define, asked for when first needed, and so once for all the files of a request.
+    apps: OnceCell<AppKinds>,
 }
 
 impl Kinds {
-    fn read(places: &Places) -> Kinds {
-        Kinds { mime: MimeDb::read(&places.mime).unwrap_or_default(), text: entries::read_kinds(&places.text_kinds) }
+    fn read(places: &Arc<Places>) -> Kinds {
+        let (mime, text) = (MimeDb::read(&places.mime).unwrap_or_default(), entries::read_kinds(&places.text_kinds));
+        Kinds { mime, text, places: Arc::clone(places), apps: OnceCell::new() }
+    }
+
+    fn apps(&self) -> &AppKinds {
+        self.apps.get_or_init(|| AppKinds::ask(&self.places, &self.mime))
+    }
+
+    /// The kinds of a regular file of this name: the system's, or else those that apps define.
+    fn of_name(&self, name: &str) -> Vec<String> {
+        if name.contains('.') && self.mime.kinds_of_name(name).is_empty() {
+            let found = self.apps().of_name(name);
+            if !found.is_empty() {
+                return found.to_vec();
+            }
+        }
+        self.mime.file_kinds(name)
     }
 
     /// The kinds of the file at `path`, which is a `what`: more than one when its name matches two equally.
@@ -795,7 +835,7 @@ impl Kinds {
             PathKind::Folder => vec![opens::FOLDER.to_string()],
             PathKind::Other(kind) => vec![kind.to_string()],
             // Only the matching of globs reads the name as text.
-            PathKind::File => self.mime.file_kinds(&path.file_name().unwrap_or_default().to_string_lossy()),
+            PathKind::File => self.of_name(&path.file_name().unwrap_or_default().to_string_lossy()),
         };
         names.into_iter().map(|name| self.kind(name)).collect()
     }
@@ -1460,12 +1500,25 @@ const SETTINGS_SCHEME: &str = "rouge-settings";
 const SETTINGS_LINKS: &str = "x-scheme-handler/rouge-settings";
 
 /// The pages of Settings that a link may name (packages/apps/src/settingsLink.ts has the same).
-const SETTINGS_PAGES: [&str; 6] = ["apps.defaults", "battery", "sound", "wifi", "bluetooth", "keyboard"];
+const SETTINGS_PAGES: [&str; 7] = ["apps.defaults", "battery", "sound", "wifi", "bluetooth", "keyboard", "storage"];
+
+/// The page of one app's own settings (D578): `rouge-settings:apps?app=ID&row=ROW`. Not for a link from
+/// a sandbox: an app asks for its own by a call, where the system says who it is.
+const APPS_PAGE: &str = "apps";
 
 /// Whether `link` is one to a page of Settings, within the bounds of a link. What else it says, it is
 /// Settings that reads.
 pub fn is_settings_link(link: &str) -> bool {
-    let names_a_page = link.split_once(':').and_then(|(_, rest)| rest.split(['?', '#']).next()).is_some_and(|page| SETTINGS_PAGES.contains(&page));
+    is_link_to(link, |page| page == APPS_PAGE || SETTINGS_PAGES.contains(&page))
+}
+
+/// [`is_settings_link`], to a page that a link from a sandbox may name: any but an app's own settings.
+pub fn is_public_settings_link(link: &str) -> bool {
+    is_link_to(link, |page| SETTINGS_PAGES.contains(&page))
+}
+
+fn is_link_to(link: &str, is_page: impl Fn(&str) -> bool) -> bool {
+    let names_a_page = link.split_once(':').and_then(|(_, rest)| rest.split(['?', '#']).next()).is_some_and(is_page);
     names_a_page && matches!(launch::check_link(&[link.to_string()], &[SETTINGS_SCHEME.to_string()]), Some(Ok(_)))
 }
 
@@ -1475,6 +1528,22 @@ pub fn is_settings_link(link: &str) -> bool {
 /// for any other `link`, which no app is sent.
 pub fn open_settings(link: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
     let outcome = if is_settings_link(link) { reach(SETTINGS, Some(link), places, disks, deliver, request) } else { Outcome::AppMissing };
+    request.answer(vec![(0, outcome.clone())]);
+    outcome
+}
+
+/// Opens Settings at this app's own page, at its row `row` (empty: none), by the desktop's call
+/// `com.rougeos.AppSettings` (D578). **A sandbox is not refused**: the desktop sees who asks, and asks
+/// the compositor for the person's press itself. `app`: this app's id, which the desktop reads only
+/// where this process is in no sandbox; the token of the press is then taken here. `request` is for one. `Delivered` when Settings has it.
+pub fn open_own_settings(row: &str, app: Option<&str>, places: &Places, deliver: &dyn Deliver, request: &Request) -> Outcome {
+    let token = if places.is_sandboxed { None } else { request.token_for(SETTINGS) };
+    let settings = || App { id: SETTINGS.to_string(), name: entries::clean(SETTINGS) };
+    let outcome = match deliver.own_settings(row, app, token.as_deref(), places) {
+        Reply::Taken | Reply::TakenByRunning => Outcome::Delivered(settings()),
+        Reply::NoAnswer => Outcome::NoAnswer(settings()),
+        _ => Outcome::StartFailed(settings()),
+    };
     request.answer(vec![(0, outcome.clone())]);
     outcome
 }
@@ -2745,6 +2814,58 @@ mod tests {
         ] {
             assert!(!is_settings_link(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_page_of_an_apps_own_settings_is_no_page_for_a_link_from_a_sandbox() {
+        for link in ["rouge-settings:apps?app=org.a", "rouge-settings:apps", "ROUGE-SETTINGS:apps?app=org.a&row=b"] {
+            assert!(is_settings_link(link) && !is_public_settings_link(link), "{link}");
+        }
+        assert!(is_public_settings_link("rouge-settings:sound"));
+        // Not by another writing of the page either.
+        for link in ["rouge-settings:%61pps?app=org.a", "rouge-settings:Apps?app=org.a", "rouge-settings:apps/?app=org.a", "rouge-settings:/apps?app=org.a"] {
+            assert!(!is_public_settings_link(link), "{link}");
+        }
+    }
+
+    #[test]
+    fn an_apps_own_settings_are_asked_for_in_a_sandbox_too_and_take_the_token_outside_one_only() {
+        type Said = (String, Option<String>, Option<String>);
+        struct Desktop(Reply, Mutex<Vec<Said>>);
+        impl Deliver for Desktop {
+            fn on_bus(&self, _: &str, _: bool, _: &[String], _: &Handing) -> Reply {
+                unreachable!()
+            }
+            fn start(&self, _: &str, _: &Command, _: &Handing) -> Reply {
+                unreachable!()
+            }
+            fn own_settings(&self, row: &str, app: Option<&str>, token: Option<&str>, _: &Places) -> Reply {
+                self.1.lock().unwrap().push((row.into(), app.map(String::from), token.map(String::from)));
+                self.0.clone()
+            }
+        }
+        let w = World::new("own-settings");
+        let settings = App { id: SETTINGS.to_string(), name: entries::clean(SETTINGS) };
+        let ask = |reply: Reply, is_sandboxed: bool| {
+            let places = Places { is_sandboxed, ..w.places() };
+            let (desktop, request, asked) = (Desktop(reply, Mutex::default()), Request::new(1), Arc::new(Mutex::new(false)));
+            let was_asked = Arc::clone(&asked);
+            request.for_press(Box::new(move |_| {
+                *was_asked.lock().unwrap() = true;
+                let (to, from) = std::sync::mpsc::channel();
+                to.send(Some("press-one".to_string())).unwrap();
+                from
+            }));
+            let outcome = open_own_settings("size", Some("org.a"), &places, &desktop, &request);
+            let said = desktop.1.lock().unwrap().clone();
+            let asked = *asked.lock().unwrap();
+            (outcome, said, asked)
+        };
+        let said = |token: Option<&str>| vec![("size".to_string(), Some("org.a".to_string()), token.map(String::from))];
+        assert_eq!(ask(Reply::Taken, true), (Outcome::Delivered(settings.clone()), said(None), false));
+        assert_eq!(ask(Reply::Taken, false), (Outcome::Delivered(settings.clone()), said(Some("press-one")), true));
+        assert_eq!(ask(Reply::NotStarted, true).0, Outcome::StartFailed(settings.clone()));
+        assert_eq!(ask(Reply::NoAnswer, true).0, Outcome::NoAnswer(settings));
     }
 
     #[test]

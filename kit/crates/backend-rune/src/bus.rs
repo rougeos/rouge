@@ -66,13 +66,14 @@
 //! checked here ([`kit_core::launch::MAX_BODY_BYTES`]).
 
 use std::ffi::{CString, OsStr, OsString};
+use std::io::Write as _;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use kit_core::apps::{Command, Deliver, Handing, Reply as Handed, is_settings_link};
+use kit_core::apps::{Command, Deliver, Handing, Places, Reply as Handed, is_settings_link};
 use kit_core::show_requests::{Answer as Shown, ShowRequest};
 use kit_core::backend::Claim;
 use kit_core::copies::{self, Copies, Sandbox};
@@ -93,6 +94,8 @@ mod show;
 
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
+/// The desktop takes up to 19 s over `com.rougeos.AppSettings.Open`, which may start Settings.
+const OWN_SETTINGS_WITHIN: Duration = Duration::from_secs(20);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
 /// hang, and the start says so with the app's id (section 7 of the proposal). A start by the bus
 /// answers once the app's code has loaded (LOADED_WITHIN), and room.
@@ -1651,6 +1654,11 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
     Ok(owner)
 }
 
+/// A line in the log. (An app whose error output is closed goes on.)
+fn say_not_opened(why: &str) {
+    let _ = writeln!(std::io::stderr(), "kit: Settings was not opened: {}", launch::printable(why));
+}
+
 /// The error's name, as [`launch::after_call`] reads it: None when no answer came in time.
 fn call_error(e: &rune_dbus::Error) -> Option<String> {
     match e {
@@ -2078,6 +2086,34 @@ impl Deliver for Apps {
 
     fn give_to_read(&self, app: &str, files: Vec<(std::fs::File, bool)>, handing: &Handing) -> Vec<Option<PathBuf>> {
         documents::give_to_read(app, files, handing)
+    }
+
+    fn own_settings(&self, row: &str, app: Option<&str>, token: Option<&str>, places: &Places) -> Handed {
+        let bus = BusAt::of(|name| places.env.iter().find(|(key, _)| key == name).map(|(_, value)| value.clone()));
+        let mut options = VarDict::new();
+        for (key, value) in [("app", app), ("activation_token", token)] {
+            if let Some(value) = value {
+                options.insert(key.into(), Value::Str(value.into()));
+            }
+        }
+        let conn = match bus.connect(SETUP_WITHIN) {
+            Ok(conn) => conn,
+            Err(e) => {
+                say_not_opened(&e.to_string());
+                return Handed::NotStarted;
+            }
+        };
+        let (name, path) = ("com.rougeos.AppSettings", "/com/rougeos/AppSettings");
+        let answer: Result<(), _> = conn.call(Some(name), path, Some(name), "Open", &(row, options), OWN_SETTINGS_WITHIN);
+        let Err(e) = answer else { return Handed::Taken };
+        // (A connection that ends after the call was sent says nothing of whether it arrived.)
+        match call_error(&e) {
+            Some(error) if !matches!(error.as_str(), "com.rougeos.AppSettings.NoAnswer" | "org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.Disconnected") => {
+                say_not_opened(&error);
+                Handed::NotStarted
+            }
+            _ => Handed::NoAnswer,
+        }
     }
 
     /// By the person's service manager, as a service of its own: a process of the manager's, with the

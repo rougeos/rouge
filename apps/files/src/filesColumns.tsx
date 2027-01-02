@@ -7,7 +7,8 @@ import { tiwi } from "@rouge-kit/style";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
 import { FilesColumn } from "./filesColumn.tsx";
-import type { TrashActions } from "./filesMenu.tsx";
+import { useHoldListing } from "./listingHold.ts";
+import type { ClipboardActions, TrashActions } from "./filesMenu.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { NavigationController } from "./useNavigation.ts";
@@ -42,6 +43,7 @@ export interface FilesColumnsProps {
   readonly emptyContent: ReactNode;
   readonly activePaneRef: RefObject<HostNode | null>;
   readonly trash?: TrashActions;
+  readonly clipboard?: ClipboardActions;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
   readonly canOpen: (keys: readonly string[]) => boolean;
@@ -108,7 +110,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, reveal, entry, sort, edit, isBusy,
     emptyContent, hasFileOpening,
-    activePaneRef, trash, testID, onSelect, canOpen, onOpen, onOpenIn, onRename, onRenameSelection, onVisit,
+    activePaneRef, trash, clipboard, testID, onSelect, canOpen, onOpen, onOpenIn, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
   const strip = useRef<HostNode>(null);
@@ -157,6 +159,8 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
     }
   };
   const canAct = !edit && !isBusy;
+  // With the keyboard in another column than the window's folder, Paste would go elsewhere than there.
+  useHoldListing(focusedPane !== undefined && focusedPane !== path && paths.includes(focusedPane));
   const move = (index: number) => {
     const target = paths[index];
     if (!canAct || target === undefined) {
@@ -243,7 +247,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                 parent={index > parts.length ? { path, snapshot } : undefined}
                 child={parts[index]}
                 current={place !== path ? undefined : {
-                  contentKey: contentKey ?? path, title, rows, byName, selected, reveal, edit, emptyContent, trash,
+                  contentKey: contentKey ?? path, title, rows, byName, selected, reveal, edit, emptyContent, trash, clipboard,
                   hasListFocus: focusedPane === path, canOpen, onRename, onRenameSelection,
                   onOpen: keys => {
                     if (canAct) {

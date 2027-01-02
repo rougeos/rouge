@@ -17,9 +17,11 @@ macro_rules! eprintln {
 pub mod accent;
 pub mod app_data;
 pub mod app_folders;
+pub mod app_kinds;
 pub mod apps;
 pub mod backend;
 pub mod bindings;
+pub mod clipboard;
 #[cfg(target_os = "linux")]
 pub mod copies;
 pub mod describe;

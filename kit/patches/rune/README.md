@@ -484,6 +484,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | With Control or the logo key, a layout without Latin letters is read as the American one (`commands-without-latin-letters.patch`, `91a69c6a`, in the pin from `91a69c6a`) | behaviour `place-keys`, red without it | T1797 |
 | A screen reader's own command opens a context menu (`assistive-show-menu.patch`, `20fcc443` to `00f47828`, in the pin from `04443baa`) | behaviour `row-menu` and `row-menu-sidebar` (`*.client.show-menu.*`), red without it | T2195 |
 | A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`, in the pin from `41ee00b6`) | behaviour `accent`, red without it | T1530 |
+| A dragged file list over 1 MiB is refused whole (`drag-list-over-the-bound.patch`, `d28a03dd`, tag `pin-2027-01-01e`): the text offered beside the files is not taken in its place | behaviour `drag-out`: `drag-out.too-many.*`, and `drag-out.field.*` after it. Without the patch 8 of these fail on arm64 and on x86_64; with it all pass (hosted, 2027-01-01) | T3172 |
 
 ## Worth offering upstream
 
@@ -4074,3 +4075,33 @@ of them has a check of its own here. The renderer's tests that came with them ar
 - **Check**: part `row-order` (packages/components/test/row_order.py), with libatspi's cache on.
   Without the patch 32 of its checks fail; with it all 52 pass (hosted arm64 and x86_64,
   2027-01-01).
+
+## nvidia-second-swapchain-waits.patch
+
+- **What**: on Linux with NVIDIA's own Vulkan driver, a layer surface that would make a device's
+  second swapchain waits until the device is 600 ms old (`rune-host/src/render/swapchain_settle.rs`,
+  `overlay/layer_configure.rs`). It is committed at once with its size and exclusive zone; only its
+  swapchain and first picture wait, for a deadline of the event loop. Windows and popups do not
+  wait. `RUNE_SWAPCHAIN_SETTLE=1` sets the rule on any driver, for checks.
+- **Why**: a second swapchain made within about 500 ms of the device's making, while the first
+  lives, left the driver's `[vkps] Update` thread waking every 7 ms for as long as the device
+  lived: about 139 wake-ups a second of the desktop's program at rest (T3081). Seen with driver
+  620 on an RTX 5080: quiet from 500 ms, not at 450 ms.
+- **Cost**: on NVIDIA only, the desktop's second surface and those after it show about 600 ms after
+  the device is made, not about 150 ms. On other drivers, nothing waits.
+- **Not covered**: a window or a popup made while the device is younger than 600 ms.
+- **Status**: on the fork's branch `kit/t3081-nvidia-wait`.
+
+## drag-list-over-the-bound.patch
+
+- **What**: on Wayland, a drag whose `text/uri-list` is over the bound (1 MiB, `MAX_URI_LIST_BYTES`)
+  is refused as it comes over, as one with nothing to take, and a drop of it ends with nothing read
+  (`rune-host/src/platform/wayland/drop/machine.rs`). An empty or unreadable list is as before.
+- **Why**: the list counted as empty and the text offered beside the files was taken in its place, so
+  a window that takes text lit up and was given every path as text (T3172).
+- **Cost**: none.
+- **Not covered**: X11, which reads no text from a drag. The test beside the code is not run: the
+  renderer's suite is never compiled.
+- **Status**: on the fork and in the pin since 2027-01-01: `d28a03dd` (tag `pin-2027-01-01e`, the
+  fork's branch `kit-t3172-too-many`).
+- **Check**: part `drag-out` (packages/components/test/drag_out.py, `too_many`).

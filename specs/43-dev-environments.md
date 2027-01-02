@@ -50,6 +50,8 @@ Until then the download was made at the first use (T2867), so that nobody's line
 | A link | In the app's record, `~/apps/<app id>/`, by environment id, so a rename keeps it and removing the app removes it |
 | `rouge-environments` | One helper per signed-in person, with no right the person lacks. Starts engines, holds links, answers host commands, serves the terminal, passes the engine's socket |
 
+**An environment may have no folder of the person's** (owner, 2027-01-01, T3152: "There are use-cases for a 100% isolated env."; built). Its shells and its linked apps' commands then start in the home inside the container, and none of the person's files is mounted. Until D584 is built it is not apart from the network: it shares the person's, `localhost` included.
+
 **The helper replaces Flatpak's session helper.** Host commands are a D-Bus call to `org.freedesktop.Flatpak`. Flatpak's helper owns that name, runs such commands on the real host, and also answers `RequestSession`, which `flatpak run` needs. Ours takes the name, writes `RequestSession` itself (about 150 lines) and has no code that runs an app's program on the host. No patch. The image drops Flatpak's unit and activation file, and every build tests who owns the name.
 
 **Rules it keeps.**
@@ -61,6 +63,8 @@ Until then the download was made at the first use (T2867), so that nobody's line
 - An external drive reaches an environment only as a mount that goes away with it, or not at all. A bind mount held by an engine keeps the drive from resting and from being taken out (the external drives' trial).
 
 **Host commands, as tried:** same folder path on both sides (any other working directory becomes the first folder), input, exit codes, extra descriptors, signals, Ctrl-C and terminal size work. A command killed by a signal reads as exit code 128+n. A stopped, removed or unlinked environment gives an error, never the host.
+
+**Decided, not built ([D584](../decisions/D584-dev-environments-do-not-reach-the-computers-programs.md), owner, 2027-01-02, T2939): an environment does not reach programs of the computer outside of it, nor another environment.** Each environment gets a network of its own, below the person's. The browser and the person's apps reach what listens in it, and it reaches the internet and other computers at home. There is no setting that opens it; linked apps may be allowed later. Two environments may both use a port: the one that started first is reached, and Settings says so. What follows describes today's state.
 
 **The network (one per person, T2143).** An app and a rootless container share `localhost` only if both are in the person's network. So nothing of ours forwards ports, and the old piece for it falls away: no forwarder, no list of ports in Settings, no rule of its own for a second account (two people's port 3000 do not meet). A port the environment's container listens on is reached as `localhost:<port>` when the port is published to the person's network, or when the main container uses that network as its own (proposed; not tried). Containers that a project starts itself (compose) publish ports as on any computer. The home network no longer reaches such a port; showing a site to a phone waits for T2334's switch.
 
@@ -81,23 +85,31 @@ T2143's trial showed the shared `localhost` with containers from a Podman starte
 
 **Built (T2937), the list:** an image comes from an official or widely used publisher, is made for x86_64 and arm64, has glibc (editors' servers need it), has git, and runs as our container does, as root that is the person outside.
 
-Tried on 2026-12-31 on arm64 (a Linux build machine, real containers, pulled with no account; "size" is the download, compressed, and on disk for arm64):
+**Built (T3103, the owner, 2027-01-01), the images are our own:** copies of the definitions of the images that were offered before, in `os/toolbox-images`, each with a note of where it comes from, so that we can tune them and still take its changes. Debian and Ubuntu follow devcontainers' base images, Fedora follows the package list of its toolbox image. A workflow builds them for x86_64 and arm64, tries each with Podman, and publishes them from `main` at each change and each week, under the tag below and a dated one. The tags move: a new environment gets the newest build, and one that exists keeps its image. Left out against the originals is Oh My Zsh, which would be fetched unpinned at each build; git is the distribution's own.
+
+Times tried on 2026-12-31 with the originals, sizes of ours on 2027-01-01, on arm64 (a Linux build machine, real containers, pulled with no account; "size" is the download, compressed, and on disk for arm64):
 
 | Id and name | Image | Size x86_64 / arm64 | On disk | Download | A prompt after it | `apt`/`dnf` installs a tool | Tools there |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `debian`, Debian 13 | `mcr.microsoft.com/devcontainers/base:trixie` | 388 / 380 MB | 995 MB | 13 s | 0.3 s | 3 s | git 2.56, gcc, make, sudo, curl, zsh |
-| `ubuntu`, Ubuntu 26.04 LTS | `mcr.microsoft.com/devcontainers/base:resolute` | 341 / 331 MB | 925 MB | 10 s | 0.2 s | 2 s | git 2.56, gcc, make, sudo, curl, zsh |
-| `fedora`, Fedora 45 | `registry.fedoraproject.org/fedora-toolbox:45` | 392 / 366 MB | 1.1 GB | 10 s | 0.2 s | 13 s | git 2.98, sudo, curl, python3; no compiler |
+| `debian`, Debian 13 | `ghcr.io/rougeos/rouge-toolbox-debian:13` | 315 / 306 MB | 817 MB | 13 s | 0.3 s | 3 s | git 2.47, gcc, make, sudo, curl, zsh |
+| `ubuntu`, Ubuntu 26.04 LTS | `ghcr.io/rougeos/rouge-toolbox-ubuntu:26.04` | 284 / 273 MB | 802 MB | 10 s | 0.2 s | 2 s | git 2.53, gcc, make, sudo, curl, zsh |
+| `fedora`, Fedora 45 | `ghcr.io/rougeos/rouge-toolbox-fedora:45` | 394 / 368 MB | 1.1 GB | 10 s | 0.2 s | 13 s | git 2.98, sudo, curl, python3; no compiler |
 
-In all three: the session is `bash` as root; a file made in a project folder belongs to the person outside; Ctrl-C ends a command and the session goes on; the terminal's size follows the window; after "Stop" and a new session, what was installed is there. Download times are of one fast line and say little about another. An image pinned by digest (`name@sha256:...`) downloads and runs the same way (tried with the Ubuntu one), so the list can name one of our own registry later.
+In all three: the session is `bash` as root; a file made in a project folder belongs to the person outside; Ctrl-C ends a command and the session goes on; the terminal's size follows the window; after "Stop" and a new session, what was installed is there. Download times are of one fast line and say little about another. An image pinned by digest (`name@sha256:...`) downloads and runs the same way (tried with the original Ubuntu one).
 
 Not listed: Ubuntu 24.04 (`devcontainers/base:noble`, 298 / 290 MB, passes all of it; one Ubuntu is enough), openSUSE Tumbleweed (`registry.opensuse.org/opensuse/toolbox`: has no git). Arch has no official arm64 image and Alpine no glibc.
 
-Neither publisher's registry documents a limit of pulls for people without an account, unlike Docker Hub, which none of these uses. **Not tried:** x86_64.
+Our images are read without an account, from a registry that documents no limit of pulls, unlike Docker Hub. On x86_64 each is started, entered and stopped by the workflow, which also installs a tool in it; the times there are not measured.
 
 ## 3. Linking: only the person
 
 **Offered after an install** to an account with dev mode, when the app is filed under Development or asks to run host commands. The App Store tells the helper; the desktop shows the dialog.
+
+**Decided, not built ([D585](../decisions/D585-apps-that-need-to-run-commands-on-the-computer.md), owner, 2027-01-02, T2980): an app that is useless without host commands needs Developer Mode, and opens only when it is linked.** Without the mode it cannot be installed, and the App Store shows it in gray with the reason. Every other app that asks is installed and opened as today, and the App Store says that some features may not work.
+
+- **Which kind an app is:** the mark `host-commands-optional=true` in `[X-Sandbox-Permissions]` of its metadata says that it works without, from any source. An app of Flatport that asks and has no mark needs the mode. For every other source the image has a list of those that need it.
+- **Where it holds:** the apps service refuses the install, with a reason of its own in `Offer`; our Flatpak refuses the start, from the Dock, a file, another app or the command line alike. The desktop asks for the link instead of starting it.
+- **An app that is installed already** and comes under the rule stays, with its data, and says why it does not open.
 
 **Offered at the first host command** of an app with no link:
 

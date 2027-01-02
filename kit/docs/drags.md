@@ -266,6 +266,9 @@ press's travel on, with a picture of the element under the pointer.
   list, the texts joined by line breaks. Rows that are not built are in it. It is read from the
   rows' records as the drag starts.
 - A drag that begins on one that is not selected carries that one alone, and the selection stays.
+- In a `Table` where several rows can be chosen, a row that is not selected is dragged by its icon
+  and name; a press on the rest of it, or below the rows, sweeps the rows (T3181). A row that offers
+  nothing is swept from anywhere. In an `IconGrid` a sweep begins on the empty ground alone.
 - A press that does not travel is a press. A column's resize, a press on the grid's empty ground,
   scrolling and the field of a rename are as before. A row whose name is being edited offers nothing.
 - A disabled row offers nothing and is left out of a selection's.
@@ -293,7 +296,15 @@ being made and sent.
 The drag carries every file or none. A Rouge window reads at most 1 MiB of file addresses from a
 drag (about 100 bytes a file in a long folder's name, so some 8,000 files; about 30,000 under a
 short one). Over that it takes none of them: it does not light up for the drag, and nothing is
-dropped. Raising the limit is a change on the renderer's fork.
+dropped. Neither does a window that takes text: the text offered beside the files is no way around
+the limit (T3172). Raising the limit is a change on the renderer's fork.
+
+A drag begun on a selected row that offers nothing starts nothing, even if other selected rows offer
+files.
+
+A text field takes none of a drag's files, and the text offered beside them does not go into it.
+Where the field is inside an element that takes files, the drop is that element's; elsewhere nothing
+happens. A drag of a text alone is put into the field.
 
 ### The picture, and the end
 
@@ -303,6 +314,9 @@ dropped. Raising the limit is a change on the renderer's fork.
 - Copy only. Escape ends the drag; let go over nothing that takes it, nothing happens. A drop on the
   window the drag came from is not taken.
 - An app in a sandbox does not yet read a file it is given.
+- A program in a sandbox reads another program's drag at the drop, not before (T3147;
+  `desktop/compositor/README.md`, "Dragging into a sandboxed app"). A Wayland program that accepts
+  only after it has read what is dragged (GTK 3 on Wayland) is not served.
 
 ### What takes a drop
 

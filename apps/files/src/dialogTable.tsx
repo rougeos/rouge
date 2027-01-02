@@ -1,7 +1,7 @@
 import { useMemo, type FC } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableSort } from "@rouge-kit/components";
-import { t, type Text } from "@rouge-kit/intl";
+import { t, type Text, useLocale } from "@rouge-kit/intl";
 import type { DecodedImage } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
@@ -30,11 +30,14 @@ interface DialogTableProps {
   readonly allowsSeveral: boolean;
   readonly picksFolders?: boolean;
   readonly canOpen: boolean;
+  /** Rows are being selected by dragging: nothing is brought into view under the pointer. */
+  readonly isSweeping: boolean;
   readonly testID: string;
   readonly isDisabled: (row: FolderEntry) => boolean;
   readonly picture: (row: FolderEntry) => DecodedImage | undefined;
   readonly onRowsInView: (keys: readonly string[]) => void;
-  readonly onSelect: (keys: readonly string[]) => void;
+  /** `isFinal` is false while a drag over the rows goes on. */
+  readonly onSelect: (keys: string[], isFinal?: boolean) => void;
   readonly onSelectAll: () => void;
   readonly onOrder: (direction: TableSort["direction"]) => void;
   readonly onStepPreview: (by: -1 | 1) => void;
@@ -47,9 +50,10 @@ interface DialogTableProps {
 
 export const DialogTable: FC<DialogTableProps> = props => {
   const {
-    title, contentKey, rows, readOnlyFiles, selected, previewName, direction, emptyText, allowsSeveral, picksFolders, canOpen, testID,
+    title, contentKey, rows, readOnlyFiles, selected, previewName, direction, emptyText, allowsSeveral, picksFolders, canOpen, isSweeping, testID,
     isDisabled, picture, onRowsInView, onSelect, onSelectAll, onOrder, onStepPreview, onOpen,
   } = props;
+  const { language } = useLocale();
   // Table caches text by row identity. Give marked rows a new identity
   // while keeping their original for the thumbnail reader.
   const displayed = useMemo(() => readOnlyFiles?.size
@@ -71,7 +75,7 @@ export const DialogTable: FC<DialogTableProps> = props => {
       });
     }
     return result;
-  }, [picture, rows, readOnlyFiles]);
+  }, [picture, rows, readOnlyFiles, language]);
   const sort = useMemo<TableSort>(() => ({ column: "name", direction }), [direction]);
   useCommandHandler(Open, () => onOpen(selected), { isEnabled: canOpen });
   useCommandHandler(SelectAll, onSelectAll, {
@@ -92,7 +96,7 @@ export const DialogTable: FC<DialogTableProps> = props => {
       emptyText={emptyText}
       shouldBounce
       shouldAutoFocus
-      reveal={selected.length === 1 ? selected[0] : previewName}
+      reveal={selected.length === 1 && !isSweeping ? selected[0] : previewName}
       contentKey={contentKey}
       testID={testID}
       onRowsInView={onRowsInView}

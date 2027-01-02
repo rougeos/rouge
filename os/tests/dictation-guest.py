@@ -10,6 +10,14 @@ carries services/dictation/dictation.bst with no maker profiles installed.
         refusal matrix: active seat0 person vs background signed-in person,
         non-root system unit, and real Flatpak sandbox), and DT3 (audio
         descriptors that never end + worker SIGKILL cleanup + follow-up status).
+    dictation-guest.py place-write
+        Puts a probe model folder, one file with fs-verity and one without,
+        where the computer keeps its models, before a restart.
+    dictation-guest.py place-check
+        DT4, after the restart: the place, its files, and what the service sees
+        of them. Takes the probe folder away.
+    dictation-guest.py measure FILE
+        The fs-verity digest of FILE as JSON (null without verity).
     dictation-guest.py session NAME
         Helper started inside NAME's seat0 session to issue Varlink calls as
         an unsandboxed process of that signed-in person.
@@ -20,7 +28,10 @@ Prints one JSON object on its last line:
     {"results": [[id, passed, evidence], ...], "carry": {}}
 """
 import array
+import errno
+import fcntl
 import glob
+import hashlib
 import json
 import os
 import pwd
@@ -50,7 +61,15 @@ ACCEL_GROUP = "rouge-accel"
 ACCEL_GID = 846
 IFACE = "com.rougeos.Dictation"
 NA = f"{IFACE}.NotAllowed"
+# Where the computer keeps its models, and where the service reads them.
+MACHINE = "/var/lib/rouge/machine"
+PLACE = f"{MACHINE}/models/dictation"
 MODELS_ROOT = "/var/lib/rouge/models/dictation"
+PROBE = "dt4-model"
+PROBE_FILES = {
+    "with": b"a model file with fs-verity\n",
+    "without": b"a model file without fs-verity\n",
+}
 FLATPAK_APP = "org.rouge.Test.Ask.None"
 NOLOGIN = (
     "",
@@ -403,12 +422,17 @@ def check_dt2(V, ann, bob):
         return
 
     u_cmd = f"systemd-run -M {ann}@ --user --wait -q -P"
+    # The install asks the system's own sources too, Flatport and Flathub, for what
+    # the runtime may need. This machine has no network, and a name that no
+    # server answers for takes minutes to give up on; these two answer at once.
+    sh(f"cp -a /etc/hosts {RUN}/hosts && echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts")
     rc, out, err = sh(
         f"{u_cmd} flatpak --user remote-delete --force dt 2>/dev/null || true; "
         f"{u_cmd} flatpak --user remote-add --gpg-import={RUN}/fr/key.gpg dt file://{RUN}/fr/repo && "
         f"{u_cmd} flatpak --user install -y --noninteractive dt {FLATPAK_APP}",
         timeout=300,
     )
+    sh(f"cp -a {RUN}/hosts /etc/hosts")
     if not V.note("DT2", "flatpak-install", rc == 0, f"rc={rc} {out[-200:]} {err[-300:]}"):
         return
 
@@ -506,15 +530,12 @@ def check_dt3(V, ann):
     refusal, SIGKILL cleanup on disconnect, zero leaked workers, and immediate
     follow-up GetStatus recovery."""
     probe_id = "dt3-probe"
-    probe_dir = os.path.join(MODELS_ROOT, probe_id)
-    root_existed = os.path.isdir(MODELS_ROOT)
-    os.makedirs(probe_dir, mode=0o755, exist_ok=True)
-    os.chmod(MODELS_ROOT, 0o755)
+    probe_dir = os.path.join(PLACE, probe_id)
+    os.mkdir(probe_dir, mode=0o755)
     os.chmod(probe_dir, 0o755)
 
     try:
-        # Restart daemon so BindReadOnlyPaths=-/var/lib/rouge/models/dictation
-        # exposes the probe directory to the real confined service.
+        # A fresh daemon, so that the checks below count its processes.
         rc_rs, _, err_rs = run_cmd(["systemctl", "restart", UNIT], timeout=30)
         if rc_rs != 0:
             V.note("DT3", "oversized-reg", False, f"restart failed: rc={rc_rs} {err_rs}")
@@ -678,15 +699,136 @@ def check_dt3(V, ann):
         V.note("DT3", "post-status", is_empty_generic_status(r_post), r_post)
     finally:
         shutil.rmtree(probe_dir, ignore_errors=True)
-        if not root_existed:
-            try:
-                os.rmdir(MODELS_ROOT)
-            except OSError:
-                pass
         run_cmd(["systemctl", "restart", UNIT], timeout=30)
 
 
+def enable_verity(path):
+    """FS_IOC_ENABLE_VERITY: SHA-256, 4096-byte blocks, no salt."""
+    arg = struct.pack("<IIIIQIIQ11Q", 1, 1, 4096, 0, 0, 0, 0, 0, *[0] * 11)
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.ioctl(fd, 0x40806685, arg)
+    finally:
+        os.close(fd)
+
+
+def measure_verity(path):
+    """FS_IOC_MEASURE_VERITY: the digest in hex, None without fs-verity."""
+    out = bytearray(struct.pack("<HH", 0, 64) + bytes(64))
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.ioctl(fd, 0xC0046686, out)
+    except OSError as e:
+        if e.errno != errno.ENODATA:
+            raise
+        return None
+    finally:
+        os.close(fd)
+    algorithm, size = struct.unpack("<HH", out[:4])
+    return out[4:4 + size].hex() if algorithm == 1 else f"algorithm {algorithm}"
+
+
+def verity_digest(data):
+    """The digest of a file of at most one block, as whoever signs computes it."""
+    assert 0 < len(data) <= 4096
+    root = hashlib.sha256(data.ljust(4096, b"\0")).digest()
+    descriptor = struct.pack("<BBBBIQ", 1, 1, 12, 0, 0, len(data)) + root.ljust(64, b"\0") + bytes(176)
+    return hashlib.sha256(descriptor).hexdigest()
+
+
+def place_write():
+    probe = os.path.join(PLACE, PROBE)
+    os.mkdir(probe)  # fails where it is there: only what this made is taken away
+    os.chmod(probe, 0o755)
+    for name, data in PROBE_FILES.items():
+        with open(os.path.join(probe, name), "xb") as f:
+            f.write(data)
+        os.chmod(os.path.join(probe, name), 0o644)
+    enable_verity(os.path.join(probe, "with"))
+    os.sync()
+
+
+def check_dt4(V):
+    probe = os.path.join(PLACE, PROBE)
+    want = {"with": verity_digest(PROBE_FILES["with"]), "without": None}
+    try:
+        V.note("DT4", "mounted", os.path.ismount(MACHINE), MACHINE)
+        modes = {}
+        for d in (os.path.dirname(PLACE), PLACE):
+            try:
+                st = os.stat(d)
+                modes[d] = (st.st_uid, st.st_gid, oct(stat.S_IMODE(st.st_mode)))
+            except OSError as e:
+                modes[d] = str(e)
+        V.note("DT4", "folders", all(m == (0, 0, "0o755") for m in modes.values()), modes)
+
+        try:
+            kept = {n: open(os.path.join(probe, n), "rb").read() for n in PROBE_FILES}
+            digests = {n: measure_verity(os.path.join(probe, n)) for n in PROBE_FILES}
+        except OSError as e:
+            kept, digests = str(e), str(e)
+        V.note("DT4", "kept", kept == PROBE_FILES, kept)
+        V.note("DT4", "verity-kept", digests == want, f"{digests} want {want}")
+
+        # The running service sees the folder at its own path, read-only.
+        status = varlink_call("GetStatus")
+        root = f"/proc/{main_pid()}/root"
+        try:
+            seen = sorted(os.listdir(f"{root}{MODELS_ROOT}/{PROBE}"))
+        except OSError as e:
+            seen = str(e)
+        try:
+            with open(f"/proc/{main_pid()}/mountinfo", encoding="utf-8") as f:
+                mounts = [l.split() for l in f if l.split()[4] == MODELS_ROOT]
+        except OSError as e:
+            mounts = [str(e)]
+        V.note("DT4", "bound", seen == sorted(PROBE_FILES), f"seen={seen} status={status}")
+        V.note(
+            "DT4",
+            "read-only",
+            len(mounts) == 1 and "ro" in mounts[0][5].split(",") and mounts[0][3].endswith("/models/dictation"),
+            mounts,
+        )
+
+        # The service's user may ask for the digest under the unit's filter.
+        # A stand-in for the worker: no file of a model is read on a computer
+        # with no accelerator.
+        got = {}
+        for name in PROBE_FILES:
+            rc, out, err = run_cmd([
+                "systemd-run", "--wait", "-q", "-P",
+                "-p", f"User={USER}",
+                "-p", "NoNewPrivileges=yes",
+                "-p", "SystemCallFilter=@system-service",
+                "-p", "SystemCallFilter=~@privileged @resources @aio",
+                "-p", "SystemCallFilter=prlimit64",
+                "-p", "SystemCallErrorNumber=EPERM",
+                "-p", f"BindReadOnlyPaths={PLACE}:{MODELS_ROOT}",
+                "/usr/bin/python3", "-I", ME, "measure", f"{MODELS_ROOT}/{PROBE}/{name}",
+            ], timeout=30)
+            try:
+                got[name] = json.loads(out.splitlines()[-1])
+            except (ValueError, IndexError):
+                got[name] = f"rc={rc} {err[-300:]}"
+        V.note("DT4", "confined-measure", got == want, got)
+    finally:
+        shutil.rmtree(probe, ignore_errors=True)
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "measure":
+        print(json.dumps(measure_verity(sys.argv[2])))
+        return
+    if sys.argv[1:] == ["place-write"]:
+        place_write()
+        return
+    if sys.argv[1:] == ["place-check"]:
+        V = Verdicts({
+            "DT4": ["mounted", "folders", "kept", "verity-kept", "bound", "read-only", "confined-measure"],
+        })
+        check_dt4(V)
+        print(json.dumps({"results": V.results(["DT4"]), "carry": {}}))
+        return
     if len(sys.argv) >= 2 and sys.argv[1] == "call-getstatus":
         print(json.dumps(varlink_call("GetStatus")))
         return
@@ -694,7 +836,10 @@ def main():
         run_session_server(sys.argv[2])
         return
     if len(sys.argv) != 4 or sys.argv[1] != "run":
-        sys.stderr.write("usage: dictation-guest.py run ANN BOB | session NAME | call-getstatus\n")
+        sys.stderr.write(
+            "usage: dictation-guest.py run ANN BOB | place-write | place-check | measure FILE | session NAME "
+            "| call-getstatus\n"
+        )
         sys.exit(2)
 
     ann, bob = sys.argv[2], sys.argv[3]
@@ -758,6 +903,6 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("session", "call-getstatus"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("session", "call-getstatus", "measure"):
         guest_lib.test_machine_only()
     main()

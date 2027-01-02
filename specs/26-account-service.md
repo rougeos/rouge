@@ -563,6 +563,18 @@ It says nothing of anyone's files or apps, or of who is signed in. With two acco
 
 **What it costs a request** (measured on a full run, x86_64). The middle time of a sign-in was 1.47 s with the files and 1.47 s without them (`main`), of a sign-out 0.10 s and 0.11 s; creations differ more between test machines than the files could add. Where writing them was a request's longest step, in requests that do little else, it took 1 to 2 ms.
 
+### Room for swap files
+
+**Decided (D583, owner, 2027-01-01); designed, not built (T2785).** People's folders hold nearly the whole disk, so the account service keeps the room from which the swap service makes its files.
+
+- **The part kept ready** is a quarter of the memory, at least 2 GiB and at most 8 GiB, on top of the reserve and of what is held for an update. When a swap file takes from it, the account service takes the room back from the open folders, as it does today when the reserve runs short. Nobody asks it, and there is no new call.
+- **All swap files together** take at most twice the memory and at most a quarter of the disk. What is left of that limit also bounds the part kept ready.
+- **The person comes first.** Once 10 GB (10,000,000,000 bytes) or less are left free, counted over the open folders and the free partition together, the part kept ready has gone back to the folders and no swap file is made. The desktop says at the same number of bytes that disk space is low (T3118), by the free space that the person sees, in which the part kept ready is not counted.
+- **An update's room is never used for swap.**
+- **The swap service reads one figure** that the account service writes: how much it may take now. No figure, or one older than 30 seconds, is none.
+- **The Storage page** shows this room as a line of its own, and not as another person's files.
+- **An older image** knows no swap files and would leave them on the disk. So the part that removes leftover files at a start is in an image before the one that makes them.
+
 ## 11. Deliberately not built
 
 - Locking folders at sleep, the TPM-bound slot of D120, restart-and-resume, a cloud-held recovery key: the key-slot kinds leave room for each.
@@ -1140,12 +1152,14 @@ P is the password, R the recovery key, T the third key; 2 is the new one.
 
 #### A change between two people
 
-**Agreed between the base system and the desktop (T1939), and built (task T1940, `os/accounts/src/between.rs`; the desktop's half is T2315) but for a sleep and a sign-out that come in between.** No image switches it on yet. The reasons, and what a compositor does by itself at each word, are in the desktop's page, `desktop/compositor/docs/proposals/between-people-line.md`.
+**Agreed between the base system and the desktop (T1939), and built (task T1940, `os/accounts/src/between.rs`; the desktop's half is T2315).** The TEST image, which is also the development image, switches it on (`os/files/test-session/41-rouge-test-between.conf`); the product image does not yet. The reasons, and what a compositor does by itself at each word, are in the desktop's page, `desktop/compositor/docs/proposals/between-people-line.md`.
 
 Mei is in front and her screen is locked. She picks Tom, who is signed in behind. The account service alone changes who is in front, one change at a time. It brings Tom's locked screen forward, and his own password opens it.
 
 - **The switch** is `ROUGE_BETWEEN_PEOPLE=on` in the service's unit. Without it nothing below is said or taken, and a connection for the lock's check is to the byte what it is without this. With it, the first line is `{"answer":"ready","people":2,"others":true}`: the version of these words that the service knows, and that it makes changes. Version 1 is the words below; version 2 has them and those of the question for an administrator, further on. The sign-in screen is taken at version 1 at most, so it is never put that question.
-- **Not made yet:** a change that ends for a sleep, and a sign-out in between. Their words are agreed, and marked below. An image switches it on once they are there.
+- **A sleep ends a change for everyone.** The service holds a delay lock on sleep, ends a change at the login service's word (`lock` to the other; the one who asked is brought back where the switch was asked for; `back`, `sleep`) and only then lets the computer sleep: all of that has one end, 3 s from the word. A change that is asked for while a sleep is near is `unavailable`, `sleep`, and holds nothing up; neither does one whose asker is not in front. After a wake no person's desktop is brought forward: a locked screen that is there is left, and where nothing is there the sign-in screen comes. A sleep that nobody announced is seen by the clocks. A sign-in's desktop holds the sleep until it is shown, and hears `lock` where one comes first.
+- **A sign-out in between** ends the change at once. Before the switch nobody is brought forward, whichever of the two is signed out (`back`, `closing` for the other, `error` for the one who asked). After it the change goes on where it is the one who asked; where it is the other, the one who asked comes back. Where the one who asked does not come back and no third one is in front, the sign-in screen comes. While a change runs, a sign-out does not wait for it: the screen rules leave the screen to its end, which asks them again. A run of the rules after sessions have ended waits for that end, on the lock that the service holds on the note, which ends with the service too.
+- **What a change does not promise.** The sign-in screen may come after a wake: it is nobody's desktop and asks for a password. A change is not refused where the service has no delay lock on sleep: the clocks and the login service's word of a wake end it. A sleep of under a second that nobody announced is not seen. A sign-out between the last look and the switch is met by the next look after it. A switch that the login service makes later than the service watches for it (2 s) is not taken back: it has no way to.
 - **The permission file** (spec 34) is not written where it is on: the desktop of a sign-in opens by the word `open`. So the desktop goes on reading the file for as long as an image exists without the switch.
 
 **By the sign-in screen (the greeter).** The locked screen has one button, for somebody else, and it names nobody. So the way from Mei to Tom goes over the greeter.
@@ -1170,9 +1184,9 @@ Mei is in front and her screen is locked. She picks Tom, who is signed in behind
 | --- | --- |
 | `{"step":"changing","change":41}` | The `change` is taken, and this is its number |
 | `{"answer":"done","change":41}` | The other's first frame was shown |
-| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`. The one who asked is in front, still or again, but where a third session has come forward meanwhile: that one is left there. `silent`: the other did not answer in time. `start`: the greeter was started for this and had not drawn in time. `error`: anything else. Not made yet: `sleep` |
+| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`. The one who asked is in front, still or again, but where a third session has come forward meanwhile: that one is left there. `silent`: the other did not answer in time. `start`: the greeter was started for this and had not drawn in time. `sleep`: the computer is about to sleep. `closing`: the other is being signed out. `error`: anything else |
 | `{"answer":"busy"}` | Another change or a sign-in is under way |
-| `{"answer":"unavailable","reason":"error"}` | Not begun. `closing`: that person is being signed out. `account`: nobody has that name, or it is one's own. `error`: not in front; from the greeter also a name that has no desktop. Not made yet: `sleep` |
+| `{"answer":"unavailable","reason":"error"}` | Not begun. `closing`: that person is being signed out. `account`: nobody has that name, or it is one's own. `error`: not in front; from the greeter also a name that has no desktop. `sleep`: the computer is about to sleep |
 | `{"say":"get_ready","change":41,"picked":true}` | To the one behind, before it is brought forward: it draws its locked screen anew. `picked`: keys count after the first frame. To the greeter also `"user":"tom"`, if somebody was named who has no desktop |
 | `{"say":"lock","change":41}` | To the other, when a change is given up, before the one who asked hears `back`. What the change gave it is gone. Said once |
 | `{"say":"open","change":41}` | After a sign-in at the greeter: it opens as it comes to the front |
@@ -1212,7 +1226,6 @@ A word that waits lifts none of these.
 
 **Known limits:**
 
-- Until the screen rules ask the service (T1940, piece 4d): where the other is signed out in the seconds after the switch, the sign-in screen comes in place of the locked screen of the one who asked. Nothing is lost: their desktop stays open and locked behind it, and comes back when they pick themselves there and give their password. Where the other's session only ends or crashes, the one who asked is brought back at once.
 - Where this service ends in the seconds after a switch and the other's desktop hangs before its first frame, the screen stays black: nobody brings back the one who asked. That takes two faults at once.
 
 #### The desktop's question for an administrator (T878)

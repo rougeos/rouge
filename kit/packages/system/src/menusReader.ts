@@ -7,6 +7,7 @@
 // It takes its lines at once, as nothing in it waits for an app. If it does not, no line is kept for it here: the
 // caller says again what is so once it takes them again, and after some seconds it is ended and started again.
 import { helperCandidates, readHelper } from "./family.ts";
+import { retries, STEADY_MS } from "./retry.ts";
 
 export interface MenusReaderOptions {
   /** It runs, the first time or again: it knows of nothing, and its numbers begin anew. */
@@ -24,10 +25,6 @@ export interface MenusReader {
   readonly say: (line: object) => boolean;
 }
 
-const FIRST_PAUSE_MS = 1000;
-const LAST_PAUSE_MS = 30_000;
-/** After one that ran so long the pause is the first one again. */
-const STEADY_MS = 60_000;
 /** One that takes no line for so long is ended. */
 const STUCK_MS = 5000;
 
@@ -44,7 +41,7 @@ const log = (text: string) => process.stderr.write(`rouge-menus: ${text}\n`);
 export function startMenusReader({ onStart, onLine, onRoom, onEnd }: MenusReaderOptions): MenusReader {
   const path = programPath();
   let say: MenusReader["say"] = () => false;
-  let pauseMs = FIRST_PAUSE_MS;
+  const pauses = retries();
 
   const start = (program: string) => {
     const { spawn } = process.getBuiltinModule("node:child_process");
@@ -112,10 +109,9 @@ export function startMenusReader({ onStart, onLine, onRoom, onEnd }: MenusReader
         log(`it ${why}`);
         return;
       }
-      pauseMs = performance.now() - startedAt > STEADY_MS ? FIRST_PAUSE_MS : pauseMs;
-      log(`it ${why}; started again in ${pauseMs / 1000} s`);
-      setTimeout(() => start(program), pauseMs);
-      pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
+      if (performance.now() - startedAt > STEADY_MS) pauses.reset();
+      const ms = pauses.later(() => start(program));
+      log(`it ${why}; started again in ${ms / 1000} s`);
     };
     child.on("error", (e: NodeJS.ErrnoException) => {
       isRefused ||= e.code === "ENOENT" || e.code === "EACCES";

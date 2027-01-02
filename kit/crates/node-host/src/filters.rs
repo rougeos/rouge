@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use kit_core::app_kinds::AppKinds;
 use kit_core::apps::Places;
 use kit_core::filters::{self, Filter};
 use kit_core::opens::MimeDb;
@@ -46,11 +47,12 @@ pub fn match_filters<'a>(env: &'a Env, names: Uint8Array, count: u32, filters: V
         return Err(Error::from_reason("a file's name holds a zero byte"));
     }
     let filters: Vec<Filter> = filters.into_iter().map(|f| Filter { kinds: f.kinds, patterns: f.patterns }).collect();
-    let (mime, is_canceled) = (Places::from_env().mime, cancel.0.clone());
+    let (places, is_canceled) = (Places::from_env(), cancel.0.clone());
     let (deferred, promise) = env.create_deferred::<Option<Uint8Array>, _>()?;
     std::thread::Builder::new().name("kit-filter".into()).spawn(move || {
         let each = names.split_inclusive(|&b| b == 0).map(|name| &name[..name.len() - 1]);
-        let bits = filters::match_names(each, &filters, || MimeDb::read(&mime).unwrap_or_default(), &is_canceled);
+        let mime = || MimeDb::read(&places.mime).unwrap_or_default();
+        let bits = filters::match_names(each, &filters, mime, |db| AppKinds::ask(&places, db), &is_canceled);
         deferred.resolve(move |_env| Ok(bits.map(Uint8Array::from)));
     })?;
     Ok(promise)

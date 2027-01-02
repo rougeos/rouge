@@ -32,6 +32,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 
@@ -959,13 +960,16 @@ def f33_image(tar, bash=True):
 # cat and sleep: everything else these rows say is bash's own.
 
 # Runs a command at a terminal of its own, types the first word there, and
-# says what was heard and how it ended.
+# says what was heard and how it ended. Each time the app's SHELL waits for a
+# key before it closes, one is typed: Enter where it asks for that, as it does in
+# a platform without stty, like this one.
 F38_PTY = r"""
 import os, subprocess, sys
 ours, theirs = os.openpty()
 run = subprocess.Popen(sys.argv[2:], stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
 os.close(theirs)
 os.write(ours, sys.argv[1].encode())
+heard, pressed = b"", 0
 while True:
     try:
         more = os.read(ours, 4096)
@@ -974,6 +978,10 @@ while True:
     if not more:
         break
     sys.stdout.buffer.write(more.replace(b"\r", b""))
+    heard += more
+    if heard.count(b"to close this terminal.") > pressed:
+        pressed += 1
+        os.write(ours, b"\n" if b"Press Enter" in heard else b"q")
 print("status=%d" % run.wait())
 """
 # The app's SHELL, and whether it has the program that it names.
@@ -1166,6 +1174,25 @@ def links(user, pw):
         as_user(user, f"rm -r {slow} && systemctl --user daemon-reload")
         ours("Link", app=F32_TALK, environment=env)
 
+        # A terminal of the app's that is open when the link ends, then a new one
+        # in the same run of the app: each says so and waits for a key.
+        up = f"{work}/up"
+
+        def unlink_once_up():
+            for _ in range(240):
+                if os.path.exists(up):
+                    break
+                time.sleep(0.5)
+            ours("Unlink", app=F32_TALK)
+
+        unlinking = threading.Thread(target=unlink_once_up)
+        unlinking.start()
+        res["shell_ended"] = terminal(f'cd {work} && "$SHELL" -c ": > up; sleep 600"; echo first=$?; '
+                                      '"$SHELL"; echo second=$?')
+        unlinking.join()
+        as_user(user, f"rm -f {up}")
+        ours("Link", app=F32_TALK, environment=env)
+
         # Taken away while a command runs.
         start("f33", "sh -c 'echo up; sleep 600; echo slept'")
         res["running"] = logged("f33", "up", 60)
@@ -1220,6 +1247,62 @@ echo saved > "$XDG_DOWNLOAD_DIR/fg-downloaded" && echo save=yes || echo save=no
 if { echo 'XDG_DOWNLOAD_DIR="$HOME/fg"' >> "$f"; } 2>/dev/null; then echo wrote=yes; else echo wrote=no; fi'''
 
 
+# An app that is given Videos and not Music: where it is told they are, and a
+# file saved in each.
+FOLDERS_PROBE = r'''f=$XDG_CONFIG_HOME/user-dirs.dirs
+[ -s "$f" ] && . "$f"
+echo "videos=$XDG_VIDEOS_DIR"
+echo "music=$XDG_MUSIC_DIR"
+(echo saved > "$XDG_VIDEOS_DIR/fg-video") 2>/dev/null && echo save_videos=yes || echo save_videos=no
+(echo saved > "$XDG_MUSIC_DIR/fg-music") 2>/dev/null && echo save_music=yes || echo save_music=no'''
+
+# The person's answers at an app's first start, word by word.
+ANSWER = r"""
+import json, os, socket, subprocess, sys
+app, words = sys.argv[1], json.loads(sys.argv[2])
+folder = f"{os.environ['FLATPAK_USER_DIR']}/app/{app}"
+build = os.path.realpath(f"{folder}/current/active")
+number, birth = subprocess.run(["stat", "-c", "%i %.9W", folder], check=True, capture_output=True, text=True).stdout.split()
+with socket.socket(socket.AF_UNIX) as s:
+    s.connect("/run/rouge-answers/answers")
+    s.sendall(json.dumps({"method": "com.rougeos.Answers.Save", "parameters": {
+        "app": app, "origin": "first", "answers": [{"word": w, "yes": yes} for w, yes in words.items()],
+        "asked": {"installation": f"{int(number):x}-{int(birth.replace('.', '')):x}", "commit": os.path.basename(build)}}}).encode() + b"\0")
+    said = b""
+    while not said.endswith(b"\0"):
+        more = s.recv(65536)
+        if not more:
+            break
+        said += more
+if b'"error"' in said or not said.endswith(b"\0"):
+    sys.exit(f"{app}: {said}")
+"""
+
+
+def single_folders(user):
+    """A yes to one of the two folders an app names: it is told the folder's
+    own place and saves there (patch 0026; T3102)."""
+    home, app = f"/home/{user}", "org.rouge.Test.Ceil.Folders"
+    theirs = [f"{home}/files/{name}" for name in ("Videos", "Music")]
+    made = [d for d in theirs if not os.path.isdir(d)]
+    for d in made:
+        as_user(user, f"mkdir {d}")
+    res = {"install": as_user(user, f"flatpak install --user -y --noninteractive rouge-test {app}", timeout=600)}
+    words = json.dumps({"folder:rw:xdg-videos": True, "folder:rw:xdg-music": False})
+    res["answer"] = as_user(user, f"python3 -I -c {shlex.quote(ANSWER)} {app} {shlex.quote(words)} 2>&1")
+    with open(f"{WORK}/folders.sh", "w") as f:
+        f.write(FOLDERS_PROBE)
+    os.chmod(f"{WORK}/folders.sh", 0o644)
+    res["told"] = as_user(user, f'flatpak run --command=bash {app} -c "$(cat {WORK}/folders.sh)" folders 2>&1',
+                          timeout=180)[1]
+    res["files"] = sh(f"stat -c '%U %n' {home}/files/Videos/fg-video {home}/files/Music/fg-music 2>/dev/null")[1]
+    sh(f"rm -f {home}/files/Videos/fg-video {home}/files/Music/fg-music")
+    res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {app}", timeout=600)
+    for d in made:
+        sh(f"rmdir {d}")
+    return res
+
+
 def dirs(user):
     """An app that is given ~/files reads where Downloads is and saves there;
     one that is not given it is told nothing."""
@@ -1241,6 +1324,7 @@ def dirs(user):
     sh(f"rm -f {home}/files/Downloads/fg-downloaded")
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {given} {not_given}",
                                timeout=600)
+    res["single"] = single_folders(user)
     return res
 
 

@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type FC } from "react";
 import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
 import { eject, hardDrive, lock } from "@rouge-kit/icons";
-import { t } from "@rouge-kit/intl";
+import { t, useLocale } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
 import { DiskProblemDialog } from "./diskProblemDialog.tsx";
 import { FilesBrowser } from "./filesBrowser.tsx";
@@ -13,6 +13,8 @@ import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import type { VisitHandler } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
+import { useTrashPlace } from "./useTrashPlace.ts";
+import { useTrashRemoval } from "./useTrashRemoval.ts";
 
 //
 // Types.
@@ -63,9 +65,12 @@ export const Files: FC<FilesProps> = props => {
   const sidebar = useSidebar();
   const sidebarFocus = useRef(false);
   const home = useContext(FolderCacheContext);
+  const { language } = useLocale();
   const { destinations, hints } = useStandardFolders();
   const { snapshot } = useFolder("", hints);
   const { action } = useDockFolders();
+  const hasTrash = useTrashPlace();
+  const removal = useTrashRemoval();
   const external = useExternalDisks(!sidebar.isCollapsed, disks, initialVolume);
   const locations = external?.disks;
   const active = external?.active;
@@ -117,7 +122,7 @@ export const Files: FC<FilesProps> = props => {
       });
     }
     return { sections, targets, actions };
-  }, [destinations, locations]);
+  }, [destinations, locations, language]);
 
   const selected = active && `disk-${active.volume}`;
   const drive = selected ? targets.get(selected) : undefined;
@@ -137,6 +142,8 @@ export const Files: FC<FilesProps> = props => {
         sections={sections}
         favorites={favorites}
         homeListing={snapshot}
+        hasTrash={hasTrash}
+        removal={removal}
         dockAction={action}
         actions={actions}
         sidebarWidth={sidebar.width}

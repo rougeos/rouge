@@ -5,8 +5,8 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-28
-updated: 2027-01-01T17:23Z
-blocked: Waits for T2970 (the editors' own terminal) and T2939 (containers from inside); then both are tried again with no setting changed
+updated: 2027-01-02T07:35Z
+blocked: Waits for T3200 (containers from inside an environment); then both editors are tried again with no setting changed
 parent: T826
 ---
 
@@ -47,3 +47,4 @@ It waits for the links and the dialog.
   - VS Code's Open Folder dialog comes in front with the keyboard (T2968), and Escape gives the keyboard back to VS Code.
   - Left: containers from inside (T2939).
 - 2027-01-01T17:23Z The editor from Flatport (com.visualstudio.code), installed from Software and linked to an environment, works from start to end on image 41, x86_64: 14 of 14 (Apps, run 53169426590). Terminal in the environment's folder, a folder opened through the system's dialog, an edit saved, a task run in the environment, the file seen in Files. Not tried: debugging, extensions, arm64.
+- 2027-01-02T07:35Z blocked: Waits for T3200 (containers from inside an environment); then both editors are tried again with no setting changed

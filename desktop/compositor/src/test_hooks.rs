@@ -189,7 +189,7 @@ pub fn option(a: &mut Args, arg: &str, val: &mut dyn FnMut() -> String) -> bool 
         }
         "--physical-size" => a.physical = Some(pair(val(), 100_000)),
         "--internal" => a.internal = true,
-        "--scale-way" => a.way = crate::scale::Way::parse(&val()).unwrap_or_else(|| usage()),
+        "--scale-way" => a.way = Some(crate::scale::Way::parse(&val()).unwrap_or_else(|| usage())),
         "--control" => a.test.control = true,
         "--control-path" => a.test.control_path = Some(val().into()),
         _ => return false,

@@ -4,7 +4,7 @@
     "1iAfs_8J": {
       "source": "Dock",
       "where": [
-        "src/dockBar.tsx:173"
+        "src/dockBar.tsx:186"
       ],
       "state": "draft",
       "translation": "Dock"
@@ -12,7 +12,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/dockBar.tsx:179"
+        "src/dockBar.tsx:192"
       ],
       "state": "draft",
       "translation": "앱"
@@ -20,7 +20,7 @@
     "GPcEIckz": {
       "source": "Moving a window of {$movingApp}. The arrow keys move it, Return puts it down, and Escape puts it back.",
       "where": [
-        "src/dockBar.tsx:230"
+        "src/dockBar.tsx:245"
       ],
       "state": "draft",
       "translation": "{$movingApp} 윈도우 이동 중입니다. 화살표 키로 이동하고, Return 키로 내려놓고, Escape 키로 되돌립니다."
@@ -28,7 +28,7 @@
     "N4OXxEV3": {
       "source": "Open Folder",
       "where": [
-        "src/dockFolderCard.tsx:144",
+        "src/dockFolderCard.tsx:159",
         "src/dockMenus.ts:83",
         "src/dockMenus.ts:100"
       ],
@@ -38,7 +38,7 @@
     "xNaxC4to": {
       "source": "Newest items",
       "where": [
-        "src/dockFolderCard.tsx:149"
+        "src/dockFolderCard.tsx:164"
       ],
       "state": "draft",
       "translation": "최신 항목"
@@ -46,7 +46,7 @@
     "E_muDO-t": {
       "source": "Documents",
       "where": [
-        "src/dockFolderItem.tsx:136"
+        "src/dockFolderItem.tsx:141"
       ],
       "state": "draft",
       "translation": "문서"
@@ -54,7 +54,7 @@
     "fK7YOwEi": {
       "source": "Downloads",
       "where": [
-        "src/dockFolderItem.tsx:138"
+        "src/dockFolderItem.tsx:143"
       ],
       "state": "draft",
       "translation": "다운로드"
@@ -62,7 +62,7 @@
     "-0B-ueUD": {
       "source": "Projects",
       "where": [
-        "src/dockFolderItem.tsx:140"
+        "src/dockFolderItem.tsx:145"
       ],
       "state": "draft",
       "translation": "프로젝트"

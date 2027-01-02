@@ -4,6 +4,7 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { messageId } from "../../../kit/packages/intl/src/transform.mjs";
 import { build } from "esbuild";
 import { addonPath } from "@rouge-kit/react/addon";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
@@ -21,11 +22,12 @@ await build({
     contents: `
       export { Notes } from "./notes.tsx";
       export { List, DocumentEditor, SearchField, Button } from "@rouge-kit/components";
-      export { native, WindowActionsContext } from "@rouge-kit/react";
-      export { CommandWindow, CloseWindow, Quit } from "@rouge-kit/commands";
+      export { native, SurfaceContext, WindowActionsContext } from "@rouge-kit/react";
+      export { CommandRegistry, CommandWindow, CloseWindow, Quit } from "@rouge-kit/commands";
       export { LiveDb, setDb } from "@rouge-kit/live-query";
       export { LOCAL_LIBRARY, openNotesDb, prepareLibrary } from "./library.ts";
       export { trackDrafts, useNotes } from "./useNotes.ts";
+      export { setLanguage } from "@rouge-kit/intl";
     `,
     resolveDir: fileURLToPath(new URL("../src/", import.meta.url)),
   },
@@ -42,8 +44,9 @@ await build({
 const url = pathToFileURL(bundle).href;
 const {
   LiveDb, LOCAL_LIBRARY, openNotesDb, prepareLibrary, setDb, trackDrafts, useNotes,
-  Notes, List, DocumentEditor, SearchField, Button, native, WindowActionsContext, CommandWindow, CloseWindow, Quit,
+  Notes, List, DocumentEditor, SearchField, Button, native, SurfaceContext, WindowActionsContext, CommandRegistry, CommandWindow, CloseWindow, Quit,
 } = await import(url);
+const { setLanguage } = await import(url);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const APP = "com.rougeos.Notes";
@@ -53,7 +56,9 @@ async function openFixture(home) {
   return openNotesDb(data);
 }
 
-function observe(t, db, ids = [LOCAL_LIBRARY], report, closing = new Set()) {
+// Most checks are about what a write does: their editors write at once, as a
+// pause would. The checks of the pause itself pass `isHeld`.
+function observe(t, db, ids = [LOCAL_LIBRARY], report, closing = new Set(), isHeld = false) {
   const listen = handler => {
     closing.add(handler);
     return () => closing.delete(handler);
@@ -61,7 +66,14 @@ function observe(t, db, ids = [LOCAL_LIBRARY], report, closing = new Set()) {
   setDb(db);
   const renders = ids.map(() => []);
   function Reader({ library, index }) {
-    renders[index].push(useNotes(library, false, report, listen));
+    const notes = useNotes(library, false, report, listen);
+    renders[index].push(isHeld ? notes : {
+      ...notes,
+      change: document => {
+        notes.change(document);
+        notes.flush();
+      },
+    });
     return null;
   }
   let tree;
@@ -232,6 +244,8 @@ test("an abrupt exit preserves edits and places for the same note ID in two libr
     act(() => states[2].select("7"));
     act(() => states[2].change("Other title\\n- [ ] Library 2\\n"));
     act(() => states[1].change("Title 7\\n- [x] Last edit before exit\\n\\n"));
+    states[1].flush();
+    states[2].flush();
     states[1].keepPlace({ selection: { start: 14, end: 18 }, top: { at: 8, into: 0.25 } });
     states[2].keepPlace({ selection: { start: 3, end: 3 } });
     process.exit(0);
@@ -940,6 +954,68 @@ test("Search reads past excerpts and keeps bounce on a short note and empty resu
   assert.equal(editor().value, document);
 });
 
+test("Search finds a note whose accents are apart by typing it, and the other way round, in the language of now", async t => {
+  const db = await openFixture(join(dir, "accents"));
+  setDb(db);
+  const insert = (id, document) => db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, ?, ?)", [id, document], ["notes"]);
+  insert("apart", "Caf\u00e9\nBeans".normalize("NFD"));
+  insert("composed", "Trip\nSend the r\u00e9sum\u00e9");
+  insert("dotless", "KIRIK");
+  db.run("INSERT INTO selections VALUES (1, 'dotless')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  act(() => { tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" })); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const find = words => {
+    act(() => tree.root.findByType(SearchField).props.onChange(words));
+    return tree.root.findByType(List).props.items.map(item => item.id);
+  };
+  assert.deepEqual(find("caf\u00e9"), ["apart"]);
+  assert.deepEqual(find("r\u00e9sum\u00e9".normalize("NFD")), ["composed"]);
+
+  // Turkish lowers I to a dotless i: the rows follow a change of language while the app runs.
+  assert.deepEqual(find("k\u0131r\u0131k"), []);
+  const catalogs = join(dir, "catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "tr.json"), JSON.stringify({ language: "tr", isDeclared: true, messages: {} }));
+  assert.equal(setLanguage("tr", catalogs), "tr");
+  t.after(() => setLanguage("en"));
+  assert.deepEqual(find("k\u0131r\u0131k "), ["dotless"]);
+});
+
+test("the words of a note without a title or text follow a change of language while the window is open", async t => {
+  const db = await openFixture(join(dir, "words"));
+  setDb(db);
+  db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'empty', '')", [], ["notes"]);
+  db.run("INSERT INTO selections VALUES (1, 'empty')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  const window = () => createElement(Notes, { isAppWindow: true, testID: "notes" });
+  act(() => { tree = create(window()); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const row = () => {
+    const [first] = tree.root.find(node => node.type === "tlist").props.items;
+    return [first.title, first.subtitle];
+  };
+  assert.deepEqual(row(), ["Untitled", "No additional text"]);
+  const catalogs = join(dir, "words-catalogs");
+  await mkdir(catalogs);
+  await writeFile(join(catalogs, "de.json"), JSON.stringify({ language: "de", isDeclared: true, messages: {
+    [messageId("Untitled")]: "Ohne Titel", [messageId("No additional text")]: "Kein weiterer Text",
+  } }));
+  assert.equal(setLanguage("de", catalogs), "de");
+  t.after(() => setLanguage("en"));
+  // Drawn again, as the renderer does after a change.
+  act(() => tree.update(window()));
+  assert.deepEqual(row(), ["Ohne Titel", "Kein weiterer Text"]);
+});
+
 test("a refused Close keeps the same editor mounted and editable through Retry", async t => {
   const db = await openFixture(join(dir, "close"));
   setDb(db);
@@ -1181,7 +1257,7 @@ test("Find gives the search field the keyboard with its words selected, and what
     isSelected = false;
   });
 
-  assert.deepEqual(registry.resolveMenuBar().map(menu => String(menu.title)), ["Notes", "File", "Edit"]);
+  assert.deepEqual(registry.resolveMenuBar().map(menu => String(menu.title)), ["Notes", "File", "Edit", "Format", "View"]);
   assert.equal(registry.resolveMenuBar()[2].items.find(item => item.id === "edit.find").shortcut, "Mod+F");
   act(() => editor().onChangeText("Walk\nBring water"));
   type("walk");
@@ -1203,4 +1279,516 @@ test("Find gives the search field the keyboard with its words selected, and what
   assert.equal(key(), true);
   type("walk");
   assert.equal(tree.root.findAllByType(List).length, 1);
+});
+
+// The note list and the checklist (T3165), under both choices of shortcut key: Command, and Control.
+for (const platform of ["mac", "other"]) {
+  test(`Command or Control (${platform}): the list is hidden and shown, and the note's lines become a checklist`, async t => {
+    const db = await openFixture(join(dir, `view-${platform}`));
+    setDb(db);
+    db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'a', 'Walk')", [], ["notes"]);
+    db.run("INSERT INTO selections VALUES (1, 'a')", [], ["selections"]);
+    t.mock.getter(CommandRegistry.prototype, "platform", () => platform);
+    t.mock.method(native, "publishCommands", () => {});
+    const asked = [];
+    // No window behind a test's renderer: what is asked of the editor is kept.
+    t.mock.method(native, "focus", () => {});
+    t.mock.method(native, "edit", (node, edit) => asked.push([edit, node.testID]));
+    let tree;
+    act(() => {
+      tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" }), {
+        createNodeMock: element => element.type === "input" ? { testID: element.props.testID } : null,
+      });
+    });
+    t.after(() => {
+      act(() => tree.unmount());
+      db.raw.close();
+    });
+    const { registry } = tree.root.findByType(CommandWindow).props;
+    const menu = title => registry.resolveMenuBar().find(m => String(m.title) === title).items
+      .map(i => [String(i.title), i.shortcut, i.isEnabled]);
+    const key = (name, more) => {
+      let took;
+      act(() => { took = registry.key({ key: name, shift: false, cmd: true, ctrl: platform === "other", alt: false, repeat: false, ...more }); });
+      return took;
+    };
+    // Control-Command-S with Command chosen, Control-Option-S with Control.
+    const [stroke, held] = platform === "mac" ? ["Ctrl+Mod+S", { ctrl: true }] : ["Alt+Mod+S", { alt: true }];
+    assert.deepEqual(menu("View"), [["Hide Note List", stroke, true]]);
+    assert.deepEqual(menu("Format"), [["Checklist", "Shift+Mod+L", true]]);
+    // With the keyboard in the search field too: neither stroke is a field's.
+    for (const isInField of [false, true]) {
+      act(() => registry.setField(isInField ? { can: ["selectAll"], edit: () => {} } : undefined));
+      assert.equal(key("s", held), true);
+      assert.equal(tree.root.findAllByType(List).length, 0);
+      assert.deepEqual(menu("View"), [["Show Note List", stroke, true]]);
+      assert.equal(key("s", held), true);
+      assert.equal(tree.root.findAllByType(List).length, 1);
+      asked.length = 0;
+      assert.equal(key("l", { shift: true }), true);
+      assert.deepEqual(asked, [["taskList", "notes-editor"]]);
+    }
+  });
+}
+
+test("with no note open, Checklist is off", async t => {
+  const db = await openFixture(join(dir, "no-note"));
+  setDb(db);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  act(() => { tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" })); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  assert.equal(registry.resolveMenuBar().find(m => String(m.title) === "Format").items[0].isEnabled, false);
+  assert.equal(registry.key({ key: "l", shift: true, cmd: true, ctrl: registry.platform !== "mac", alt: false, repeat: false }), false);
+});
+
+// Typed text waits for a pause before it is written (T3099). The checks below
+// hold the clock and move it themselves.
+const EXCERPT = "A line that the list shows, and that goes on well past its excerpt. ".repeat(3);
+const LONG = "Walk\n" + EXCERPT + "\nThe end";
+
+async function typing(t, name, props = {}) {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  // The clock that only goes on, moved with the timers.
+  const passed = Date.now.bind(Date);
+  t.mock.method(performance, "now", () => passed());
+  const db = await openFixture(join(dir, name));
+  setDb(db);
+  db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'b', 'Other'), (1, 'a', ?)", [LONG], ["notes"]);
+  db.run("INSERT INTO selections VALUES (1, 'a')", [], ["selections"]);
+  t.mock.method(native, "publishCommands", () => {});
+  const blur = new Set();
+  const closing = new Set();
+  const work = [];
+  const questions = [];
+  let quits = 0;
+  const report = trackDrafts(value => { work.push(value); return true; }, value => questions.push(value), () => quits++);
+  const actions = { close: () => work.at(-1)?.onQuitRequest(), quit: () => work.at(-1)?.onQuitRequest() };
+  let tree;
+  act(() => {
+    tree = create(createElement(WindowActionsContext, { value: actions },
+      createElement(Notes, { isAppWindow: true, testID: "notes", report, ...props })));
+  });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const editor = () => tree.root.findByType(DocumentEditor).props;
+  const list = () => tree.root.findByType(List).props;
+  const type = text => act(() => editor().onChange(text));
+  const wait = ms => act(() => t.mock.timers.tick(ms));
+  const saved = (id = "a") => db.get("SELECT document FROM notes WHERE note_id = ?", [id]).document;
+  const writes = () => db.get("SELECT sum(revision) AS n FROM notes").n;
+  return {
+    db, tree, editor, list, type, wait, saved, writes, work, questions, blur, closing,
+    quits: () => quits,
+    deny: () => db.raw.exec("CREATE TEMP TRIGGER deny BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT, 'blocked'); END"),
+  };
+}
+
+test("a save that comes late never puts older text into the editor", async t => {
+  const { editor, type, wait, saved, writes } = await typing(t, "late");
+  let text = LONG;
+  const shown = [];
+  // Keys a tenth of a second apart, across two writes, then pauses just before
+  // and at the moment a write comes due.
+  for (const pause of [...Array(45).fill(100), 399, 1, 400, 100]) {
+    text += "x";
+    type(text);
+    shown.push(editor().value === text);
+    wait(pause);
+    shown.push(editor().value === text);
+  }
+  assert.ok(shown.every(Boolean));
+  wait(400);
+  assert.equal(saved(), text);
+  // 49 keys, four writes.
+  assert.equal(writes(), 4);
+});
+
+test("text is written after a pause, and at the latest two seconds after its first key", async t => {
+  const { type, wait, saved, writes } = await typing(t, "pause");
+  type(LONG + "a");
+  wait(399);
+  assert.equal(saved(), LONG);
+  wait(1);
+  assert.equal(saved(), LONG + "a");
+  let text = LONG + "a";
+  for (let i = 0; i < 19; i++) {
+    type(text += "b");
+    wait(100);
+  }
+  assert.equal(writes(), 1);
+  type(text += "c");
+  wait(100);
+  assert.equal(writes(), 2);
+  assert.equal(saved(), text);
+});
+
+test("a key past the excerpt leaves the list as it was; a title shows at once, unwritten", async t => {
+  const { tree, list, type, writes } = await typing(t, "list");
+  const items = list().items;
+  const element = tree.root.findByType(List);
+  const props = element.props;
+  type(LONG + " and more");
+  assert.equal(list(), props);
+  assert.equal(list().items, items);
+  type("Walks\n" + EXCERPT + "\nThe end");
+  assert.equal(list().items[0].title, "Walks");
+  assert.equal(writes(), 0);
+});
+
+for (const [name, act_] of [
+  ["another note", ({ list }) => list().onSelectionChange(["b"])],
+  ["a new note", ({ tree }) => tree.root.findByProps({ testID: "notes-toolbar-new" }).props.onPress()],
+  ["a search", ({ tree }) => tree.root.findByType(SearchField).props.onChange("Walk")],
+]) {
+  test(`${name} writes the text first`, async t => {
+    t.mock.method(native, "focus", () => {});
+    const app = await typing(t, "first-" + name.replaceAll(" ", "-"));
+    app.type(LONG + " typed");
+    assert.equal(app.saved(), LONG);
+    act(() => act_(app));
+    assert.equal(app.saved(), LONG + " typed");
+    assert.equal(app.work.at(-1), undefined);
+  });
+
+  if (name !== "a search") {
+    test(`${name} does not take the place of text that cannot be saved`, async t => {
+      const app = await typing(t, "refused-" + name.replaceAll(" ", "-"));
+      app.type(LONG + " typed");
+      app.deny();
+      act(() => act_(app));
+      assert.equal(app.editor().value, LONG + " typed");
+      assert.equal(app.db.get("SELECT note_id FROM selections").note_id, "a");
+      assert.equal(app.db.get("SELECT count(*) AS n FROM notes").n, 2);
+      assert.equal(app.tree.root.findAllByType(Button).length, 1);
+      assert.equal(app.work.at(-1).summary, "1 unsaved draft");
+      app.db.raw.exec("DROP TRIGGER deny");
+      act(app.tree.root.findByType(Button).props.onPress);
+      assert.equal(app.saved(), LONG + " typed");
+      assert.equal(app.work.at(-1), undefined);
+    });
+  }
+}
+
+test("a key that comes before a failed write is drawn goes into the draft", async t => {
+  const app = await typing(t, "between");
+  app.type(LONG + " typed");
+  app.deny();
+  const held = app.editor();
+  act(() => {
+    t.mock.timers.tick(400);
+    held.onChange(LONG + " typed more");
+  });
+  assert.equal(app.editor().value, LONG + " typed more");
+  assert.equal(app.tree.root.findAllByType(Button).length, 1);
+  app.db.raw.exec("DROP TRIGGER deny");
+  act(app.tree.root.findByType(Button).props.onPress);
+  assert.equal(app.saved(), LONG + " typed more");
+});
+
+test("a write that fails after a pause keeps the text on screen as a draft", async t => {
+  const app = await typing(t, "failed-pause");
+  app.type(LONG + " typed");
+  app.deny();
+  app.wait(400);
+  assert.equal(app.editor().value, LONG + " typed");
+  assert.equal(app.tree.root.findAllByType(Button).length, 1);
+  assert.equal(app.work.at(-1).summary, "1 unsaved draft");
+});
+
+test("a refused write that the next key saves, before it is drawn, leaves nothing held", async t => {
+  const app = await typing(t, "refused-then-saved");
+  app.type("Walk\nA");
+  app.deny();
+  // One turn of the app: the pause ends, its write fails, and a key comes before that is drawn.
+  act(() => {
+    t.mock.timers.tick(400);
+    app.db.raw.exec("DROP TRIGGER deny");
+    app.editor().onChange("Walk\nAB");
+  });
+  assert.equal(app.saved(), "Walk\nAB");
+  assert.equal(app.editor().value, "Walk\nAB");
+  assert.equal(app.work.at(-1), undefined);
+  act(() => app.list().onSelectionChange(["b"]));
+  assert.equal(app.editor().value, "Other");
+  app.type("Other, typed in b");
+  assert.equal(app.editor().value, "Other, typed in b");
+  assert.equal(app.work.at(-1).summary, "1 unsaved draft");
+  app.wait(400);
+  assert.equal(app.saved("b"), "Other, typed in b");
+  assert.equal(app.saved(), "Walk\nAB");
+});
+
+test("a clock set back does not stop the two second limit while keys go on", async t => {
+  const app = await typing(t, "clock-back");
+  let back = 0;
+  const now = Date.now.bind(Date);
+  t.mock.method(Date, "now", () => now() - back);
+  let text = "Walk\n";
+  app.type(text);
+  back = 3_600_000;
+  for (let i = 0; i < 100; i++) {
+    app.wait(300);
+    app.type(text += "x");
+  }
+  // 30 s of keys with no pause long enough to write.
+  assert.ok(app.writes() >= 10, String(app.writes()));
+  assert.ok(text.length - app.saved().length <= 7, app.saved());
+});
+
+test("text refused as its editor closes does not stay over another editor's note", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const db = await openFixture(join(dir, "refused-closed"));
+  setDb(db);
+  const seen = {};
+  function Reader({ name }) {
+    seen[name] = useNotes(LOCAL_LIBRARY, false, undefined, () => () => {});
+    return null;
+  }
+  const readers = names => createElement("group", undefined,
+    ...names.map(name => createElement(Reader, { key: name, name })));
+  let tree;
+  act(() => { tree = create(readers(["staying", "closing"])); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  act(seen.staying.create);
+  act(() => seen.closing.change("Unwritten"));
+  assert.equal(seen.staying.note.document, "Unwritten");
+  db.raw.exec("CREATE TEMP TRIGGER deny BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+  act(() => tree.update(readers(["staying"])));
+  assert.equal(seen.staying.note.document, "");
+});
+
+for (const command of [CloseWindow, Quit]) {
+  test(`${command.id} writes what waits and ends the app with no question`, async t => {
+    const app = await typing(t, "quit-" + command.id);
+    app.type(LONG + " typed");
+    assert.equal(app.work.at(-1).summary, "1 unsaved draft");
+    const { registry } = app.tree.root.findByType(CommandWindow).props;
+    act(() => { registry.invoke(command); });
+    assert.equal(app.saved(), LONG + " typed");
+    assert.equal(app.quits(), 1);
+    assert.deepEqual(app.questions, []);
+    assert.equal(app.work.at(-1), undefined);
+  });
+
+  test(`${command.id} asks when what waits cannot be written`, async t => {
+    const app = await typing(t, "ask-" + command.id);
+    app.type(LONG + " typed");
+    app.deny();
+    const { registry } = app.tree.root.findByType(CommandWindow).props;
+    act(() => { registry.invoke(command); });
+    assert.equal(app.quits(), 0);
+    assert.equal(app.questions.at(-1).count, 1);
+    assert.equal(app.editor().value, LONG + " typed");
+  });
+}
+
+for (const reason of ["closed", "quit", "ended"]) {
+  test(`the app's end writes what waits (${reason})`, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+    const db = await openFixture(join(dir, "end-" + reason));
+    const closing = new Set();
+    const report = trackDrafts(() => true, () => assert.fail(), () => assert.fail());
+    const [seen] = observe(t, db, [LOCAL_LIBRARY], report, closing, true);
+    act(seen[0].create);
+    act(() => seen.at(-1).change("Last words"));
+    assert.equal(db.get("SELECT document FROM notes").document, "");
+    act(() => closing.forEach(end => end(reason)));
+    assert.equal(db.get("SELECT document FROM notes").document, "Last words");
+  });
+}
+
+test("a window that loses the keyboard, or is taken down, writes what waits", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const db = await openFixture(join(dir, "blur"));
+  setDb(db);
+  const heard = new Set();
+  const listen = handler => {
+    heard.add(handler);
+    return () => heard.delete(handler);
+  };
+  let notes;
+  function Reader() {
+    notes = useNotes(LOCAL_LIBRARY, false, undefined, () => () => {}, listen);
+    return null;
+  }
+  let tree;
+  act(() => { tree = create(createElement(SurfaceContext, { value: {} }, createElement(Reader))); });
+  t.after(() => db.raw.close());
+  const saved = () => db.get("SELECT document FROM notes").document;
+  act(notes.create);
+  act(() => notes.change("One"));
+  act(() => heard.forEach(hear => hear({ kind: "focus" })));
+  assert.equal(saved(), "");
+  act(() => heard.forEach(hear => hear({ kind: "blur" })));
+  assert.equal(saved(), "One");
+  act(() => notes.change("Two"));
+  act(() => tree.unmount());
+  assert.equal(saved(), "Two");
+  assert.equal(heard.size, 0);
+});
+
+test("a second editor shows the text as it is typed, and both may type", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const db = await openFixture(join(dir, "two"));
+  const counts = [];
+  const report = trackDrafts(work => { counts.push(work?.summary); return true; }, () => assert.fail(), () => assert.fail());
+  const [left, right] = observe(t, db, [LOCAL_LIBRARY, LOCAL_LIBRARY], report, new Set(), true);
+  act(left[0].create);
+  const saved = () => db.get("SELECT document FROM notes").document;
+  act(() => left.at(-1).change("Left"));
+  assert.equal(right.at(-1).note.document, "Left");
+  assert.equal(saved(), "");
+  act(() => right.at(-1).change("Left, right"));
+  assert.equal(left.at(-1).note.document, "Left, right");
+  assert.equal(left.at(-1).failure, undefined);
+  act(() => left.at(-1).change("Left, right, left"));
+  act(() => t.mock.timers.tick(400));
+  assert.equal(saved(), "Left, right, left");
+  assert.equal(right.at(-1).note.document, "Left, right, left");
+  assert.equal(right.at(-1).failure, undefined);
+  assert.deepEqual(counts.filter(Boolean).filter(count => count !== "1 unsaved draft" && count !== "2 unsaved drafts"), []);
+  assert.equal(counts.at(-1), undefined);
+  // A second editor that makes a note writes the first one's text before it.
+  act(() => left.at(-1).change("Before"));
+  act(right.at(-1).create);
+  assert.deepEqual(db.raw.all("SELECT document FROM notes ORDER BY id").map(row => row.document), ["Before", ""]);
+});
+
+// One editor holds a refused draft while the other has typed text that waits.
+// Retry and Save a Copy write that text first.
+for (const action of ["Retry", "Save a Copy"]) {
+  test(`${action} writes the text another editor holds first, and loses neither`, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+    const db = await openFixture(join(dir, "held-" + action.replaceAll(" ", "-")));
+    const counts = [];
+    const report = trackDrafts(work => { counts.push(work?.summary); return true; }, () => assert.fail(), () => assert.fail());
+    const [left, right] = observe(t, db, [LOCAL_LIBRARY, LOCAL_LIBRARY], report, new Set(), true);
+    const texts = () => db.raw.all("SELECT document FROM notes ORDER BY id").map(row => row.document);
+    act(left[0].create);
+    act(() => left.at(-1).change("Draft"));
+    if (action === "Retry") {
+      db.raw.exec("CREATE TEMP TRIGGER deny BEFORE UPDATE ON notes BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+      act(() => left.at(-1).flush());
+      db.raw.exec("DROP TRIGGER deny");
+    } else {
+      act(() => db.run("UPDATE notes SET document = 'Theirs', revision = revision + 1", [], ["notes"]));
+      act(() => left.at(-1).flush());
+    }
+    assert.equal(left.at(-1).failure, action === "Retry" ? "save" : "conflict");
+    act(() => right.at(-1).change("Right"));
+    assert.equal(right.at(-1).failure, undefined);
+    assert.equal(left.at(-1).note.document, "Draft");
+    assert.deepEqual(texts(), [action === "Retry" ? "" : "Theirs"]);
+
+    act(left.at(-1).retry);
+    assert.equal(right.at(-1).failure, undefined);
+    if (action === "Retry") {
+      // The draft was typed over older text: it does not take the newer text's place.
+      assert.deepEqual(texts(), ["Right"]);
+      assert.equal(left.at(-1).failure, "conflict");
+      assert.equal(left.at(-1).note.document, "Draft");
+      act(left.at(-1).retry);
+    }
+    assert.deepEqual(texts(), ["Right", "Draft"]);
+    assert.equal(left.at(-1).failure, undefined);
+    assert.equal(left.at(-1).note.document, "Draft");
+    assert.equal(right.at(-1).note.document, "Draft");
+    assert.equal(counts.at(-1), undefined);
+    // Nothing is left waiting to be written over either of them.
+    act(() => t.mock.timers.tick(2000));
+    assert.deepEqual(texts(), ["Right", "Draft"]);
+    assert.equal(right.at(-1).failure, undefined);
+  });
+}
+
+for (const by of ["a window", "another program"]) {
+  test(`text that waits stays on screen when ${by} writes the same note`, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+    const home = join(dir, "meanwhile-" + by.replaceAll(" ", "-"));
+    const db = await openFixture(home);
+    const [seen] = observe(t, db, [LOCAL_LIBRARY], undefined, new Set(), true);
+    const current = () => seen.at(-1);
+    act(current().create);
+    act(() => current().change("Mine"));
+    const theirs = "UPDATE notes SET document = 'Theirs', revision = revision + 1";
+    if (by === "a window") {
+      act(() => db.run(theirs, [], ["notes"]));
+    } else {
+      const other = await LiveDb.open(join(home, "apps", APP, "data", "notes.sqlite"));
+      other.raw.exec(theirs);
+      other.raw.close();
+      // Any later write of the app's draws what the other one committed.
+      act(() => db.run("UPDATE selections SET note_id = note_id", [], ["selections"]));
+    }
+    assert.equal(current().note.document, "Mine");
+    act(() => t.mock.timers.tick(400));
+    assert.equal(current().failure, "conflict");
+    assert.equal(current().note.document, "Mine");
+    assert.equal(db.get("SELECT document FROM notes").document, "Theirs");
+    act(current().retry);
+    assert.deepEqual(current().notes.map(row => row.document), ["Mine", "Theirs"]);
+  });
+}
+
+test("a process killed while typing loses no more than the last two seconds", async t => {
+  try {
+    process.env.KIT_ADDON ??= addonPath();
+  } catch (error) {
+    if (process.env.CI) {
+      throw error;
+    }
+    t.diagnostic("No native module. Using a rollback journal for the crash test.");
+  }
+  const home = join(dir, "killed");
+  const data = join(home, "apps", APP, "data");
+  await mkdir(data, { recursive: true });
+  // Keys 100 ms apart for 4.5 s, with no pause long enough to write, then kill -9.
+  const child = spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import { createElement } from "react";
+    import { act, create } from "react-test-renderer";
+    import { openNotesDb, setDb, useNotes } from ${JSON.stringify(url)};
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    const db = await openNotesDb();
+    if (!process.env.KIT_ADDON) {
+      db.raw.exec("PRAGMA journal_mode = DELETE");
+    }
+    setDb(db);
+    let notes;
+    function Reader() {
+      notes = useNotes(1);
+      return null;
+    }
+    act(() => { create(createElement(Reader)); });
+    act(() => { notes.create(); });
+    const typed = [];
+    const began = Date.now();
+    while (Date.now() - began < 4500) {
+      typed.push(Date.now());
+      act(() => notes.change("k".repeat(typed.length)));
+      await new Promise(done => setTimeout(done, 100));
+    }
+    process.stdout.write(JSON.stringify({ typed, killed: Date.now() }), () => process.kill(process.pid, "SIGKILL"));
+  `], {
+    cwd: dir, env: { ...process.env, HOME: home, KIT_APP_ID: APP, XDG_DATA_HOME: data },
+    encoding: "utf8", timeout: 20000,
+  });
+  assert.equal(child.signal, "SIGKILL", child.stderr);
+  const { typed, killed } = JSON.parse(child.stdout);
+  const db = await openFixture(home);
+  t.after(() => db.raw.close());
+  const kept = db.get("SELECT document FROM notes").document.length;
+  // A busy machine may fire the timer a little late.
+  const due = typed.filter(at => at < killed - 2000 - 300).length;
+  assert.ok(due > 10, String(due));
+  assert.ok(kept >= due, `kept ${kept} of ${typed.length}, ${due} were due`);
 });

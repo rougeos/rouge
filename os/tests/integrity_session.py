@@ -287,7 +287,7 @@ def t_setup():
         v.run(f"chmod 644 /run/g20/greeter-guest.py && mkdir -p /run/systemd/system/{session}.d "
               "/run/systemd/system/rouge-greeter.service.d && "
               "{ printf '[Service]\\n'; "
-              "grep '^ExecStart=' /usr/lib/systemd/system/rouge-session@.service.d/40-rouge-test-open.conf; } "
+              "grep '^ExecStart=' /usr/lib/systemd/system/rouge-session@.service.d/40-rouge-test-control.conf; } "
               f"> /run/systemd/system/{session}.d/95-g26.conf && "
               f"echo {stand} | base64 -d > /run/systemd/system/rouge-greeter.service.d/90-g26.conf && "
               "systemctl daemon-reload && systemctl restart rouge-greeter.service", check=True)
@@ -1423,12 +1423,6 @@ except (ValueError, KeyError, TypeError):
         checks["the sound servers are not started before a session"] = early.split() == ["inactive", "inactive"]
         ev.append(f"--- pipewire, pipewire-pulse before the session: {early.split()}")
 
-        # Without the play set's two windows (kit/play.bst): the clients below
-        # are started by nobody's press, and beside a window that has the
-        # keyboard such a one opens under it (T511), its pixels covered. The
-        # same when the session's target starts again after a crash (G5).
-        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
-              f"{mgr} systemctl --user daemon-reload", check=True)
         # A permission to open (G5 (j)): root's, as the sign-in screen's helper
         # will write it (T1306).
         v.run(f"mkdir -p /run/rouge-session && chmod 755 /run/rouge-session && "
@@ -2393,7 +2387,9 @@ def t_desktop_watch():
         return all(checks.values())
 
     def typed():
-        for key in (*"g42trial12345", "ret"):
+        # Escape first, as the locked screen asks: one that comes to the front
+        # without being picked takes no other key before it (T1940).
+        for key in ("esc", *"g42trial12345", "ret"):
             press_key(qsock, key)
         return True
 
@@ -2563,7 +2559,10 @@ def t_two_desktops():
             "with the keyboard and the pointer; the other's password is refused there and their own opens it. After each change nothing of "
             "the sign-in screen runs. The machine's screen is read all the time: from a lock until the next right password neither window is "
             "on it, and after it that person's own alone. A picture that stands for less than the time between two readings can be missed; "
-            "the longest such time is written down. Written down too: the seconds from each press to the picture, the memory, and "
+            "the longest such time is written down. Then the computer is put to sleep in the middle of a change: it is "
+            "given up before the sleep, the sign-in screen is there after the wake, and the change is made by a new press. Last the other "
+            "person is signed out right after being brought forward: the sign-in screen comes back and the one still signed in opens "
+            "theirs. Written down too: the seconds from each press to the picture, the memory, and "
             "pictures (G45-*.png)")
     here = os.path.dirname(os.path.abspath(__file__))
     folder = tempfile.mkdtemp(prefix="g45-")
@@ -2745,6 +2744,67 @@ def t_two_desktops():
         typed(f, ["ret"])
         return phase("opened", user, other) and not_seen(other, right)
 
+    def midway(f, name, *more):
+        """A guest's part that says when Return is to be pressed, and may put
+        the computer to sleep: a key on the serial port wakes it."""
+        mark = v.mark()
+        v.send(f"\npython3 -I /run/g27/two-desktops-guest.py {name} {' '.join(more)} 2>&1\n")
+        if v.wait(["g45 waits"], 60, since=mark)[0] is None:
+            checks[f"{name}: it began"] = False
+            return False
+        time.sleep(0.5)
+        typed(f, ["ret"])
+        for _ in range(24):
+            if v.wait([f"end {name}"], 10, since=mark)[0]:
+                break
+            v.send("\n")
+        with v.lock:
+            out = v.buf[mark:].decode("utf-8", "replace").replace("\r", "")
+        got = {n: ok == "True" for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M)}
+        got[f"{name}: it ran to its end"] = bool(re.search(rf"^end {name}$", out, re.M))
+        checks.update(got)
+        ev.append(f"--- {name}  [{time.time() - t0:.0f} s]\n{out[-6000:]}")
+        print(ev[-1], flush=True)
+        return all(got.values())
+
+    def asleep(f, user, other):
+        """From USER's desktop toward OTHER's, with a sleep in the middle; then there."""
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup", check=True)
+        if not to_the_sign_in_screen(f, user):
+            return False
+        picks(f, other)
+        if not midway(f, "asleep", other, user):
+            return False
+        keep(f, "woke")
+        # A field takes keys after a press or Escape; the list is gone through anew.
+        typed(f, ["esc"])
+        picks(f, other)
+        typed(f, ["ret"])
+        if not phase("came", other):
+            return False
+        typed(f, password[other])
+        right = time.time()
+        typed(f, ["ret"])
+        return phase("opened", user, other) and not_seen(other, right)
+
+    def signed_out(f, user, other):
+        """From USER's desktop toward OTHER's, who is signed out on the way."""
+        if not to_the_sign_in_screen(f, user):
+            return False
+        picks(f, other)
+        if not midway(f, "signed_out_midway", other, user):
+            return False
+        keep(f, "signed-out-midway")
+        typed(f, ["esc"])
+        picks(f, user)
+        typed(f, ["ret"])
+        if not phase("came_alone", user):
+            return False
+        typed(f, password[user])
+        right = time.time()
+        typed(f, ["ret"])
+        return phase("open_again", user) and not_seen(user, right)
+
     try:
         v.start()
         v.login(300)
@@ -2765,7 +2825,8 @@ def t_two_desktops():
                     picks(f, a)
                     if signs_in(f, a) and own_window(f, a, "one-signed-in") and phase("free") and phase("leaves", b, a):
                         reader.start()
-                        _ = second(f) and back(f, b, a) and back(f, a, b, is_full=True)
+                        _ = (second(f) and back(f, b, a) and back(f, a, b, is_full=True)
+                             and asleep(f, b, a) and signed_out(f, a, b))
             finally:
                 over.set()
                 if reader.is_alive():
@@ -2777,7 +2838,7 @@ def t_two_desktops():
     finally:
         over.set()
         v.stop()
-    last = f"way 3: after it no window but {b}'s is on the screen"
+    last = f"way 5: after it no window but {a}'s is on the screen"
     ev.insert(0, f"--- G45 took {time.time() - t0:.0f} s")
     # Each step is tried only if the one before it was well, so the last ones have to be there.
     record("G45", title, crit, last in checks and all(checks.values()), f"checks: {checks}\n" + "\n".join(ev))
@@ -2876,12 +2937,6 @@ def t_session_anvil():
             rc != 0 and f.get("unit") != "active" and f.get("dropin") == "none")
         ev.append(f"--- --software without --compositor anvil (rc {rc})\n{out}")
 
-        # The play set's windows open late and anvil places each at random:
-        # one covered half the client (run 51389495544). They are held back
-        # until the client is measured; G7 is their test.
-        v.run("mkdir -p /run/systemd/user && ln -sf /dev/null /run/systemd/user/rouge-dev-apps.service", check=True)
-        v.run(f"{mgr} systemctl --user daemon-reload", check=True)
-
         # No --software: the tool sees a virtio card without virgl (T237).
         rc, out = rcrun(f"rouge-session start {u} --compositor anvil", timeout=150, lines=30)
         f = state()
@@ -2926,9 +2981,6 @@ def t_session_anvil():
                           "2>&1 | cut -c1-240 | tail -40; loginctl list-sessions --no-legend; "
                           "cat /sys/class/tty/tty0/active", timeout=60)
             ev.append(f"--- anvil's own journal, the sessions and the active terminal (the client's check failed)\n{aj}")
-
-        v.run("rm /run/systemd/user/rouge-dev-apps.service", check=True)
-        v.run(f"{mgr} systemctl --user daemon-reload", check=True)
 
         # A kill is a restart, in the same session, still anvil.
         pid = f.get("anvil_pid")
@@ -3457,9 +3509,10 @@ def t_two_people():
             "brings the sign-in screen and leaves the other behind it; a terminal with a text login is skipped and the "
             "login left; a machine with no developer's key has no rule that lets anybody switch. PLAYED BY THE TEST: "
             "the word that a frame is shown (T1934) and, where no session has ended, the sign-in screen coming forward. "
-            "The account service's change between the two (T1940; switched on for this test alone): the other comes "
+            "The account service's change between the two (T1940; as the TEST image switches it on): the other comes "
             "forward and `done` is heard, there and back; one behind is refused; the other drawing nothing, showing "
-            "nothing, or its session ending leaves or brings back the one who asked. PLAYED BY THE TEST there: BOTH "
+            "nothing, or its session ending or being signed out leaves or brings back the one who asked; a sleep in the middle gives the "
+            "change up before the computer sleeps. PLAYED BY THE TEST there: BOTH "
             "desktops, so it is no proof that the locked screen is what is seen, of the time to a real first frame, or "
             "of where the keys go")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -3476,6 +3529,9 @@ def t_two_people():
 
     def phase(name, script="two-people-guest.py"):
         rc, out = v.run(f"python3 -I /run/g27/{script} {name} 2>&1", timeout=600)
+        heard(name, out, rc)
+
+    def heard(name, out, rc=0):
         out = out.replace("\r", "")
         for n, ok in re.findall(r"^check (.+?): (True|False)", out, re.M):
             checks[n] = ok == "True" and checks.get(n, True)
@@ -3498,7 +3554,14 @@ def t_two_people():
         for name in ("setup", "both", "refusals", "restart-behind", "locked-mark", "crash-front", "end-behind", "end-front",
                      "text-login", "another", "hang-front"):
             phase(name)
-        phase("change", "change-guest.py")
+        # The change's part ends with a sleep: a key on the serial port ends it.
+        v.run("echo enabled > /sys/class/tty/ttyS0/power/wakeup", check=True)
+        mark = v.mark()
+        v.send("\npython3 -I /run/g27/change-guest.py change 2>&1\n")
+        end = time.time() + 600
+        while not v.wait([r"end change"], 20, since=mark)[0] and time.time() < end and v.alive():
+            v.send("\n")
+        heard("change", v.text(mark))
         checks["ran to its end"] = True
         v.poweroff()
     except (vmtest.Timeout, RuntimeError, IndexError) as e:

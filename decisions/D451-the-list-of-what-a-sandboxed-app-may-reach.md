@@ -36,6 +36,8 @@ Every name was counted in the packages of the 4,224 apps on Flathub.
 - **The portals stay open,** and the camera, the screen, the location and USB devices only after the person's yes. A portal that is new in a later version is closed until it is added.
 - **The trash:** an app may move a file there that it could already change or delete. The person gets it back in Files. This confirms the reading in D196.
 
+**Added on 2027-01-02, for [D578](D578-settings-of-our-apps-inside-settings.md):** one name of our own, `com.rougeos.AppSettings`. It opens the calling app's own page in Settings. The desktop takes the app from the connection, never from its words, so an app opens no other app's page. The coordinator added it; the owner's list above is unchanged.
+
 What goes from the test image's list:
 
 - **The old name for "keep the screen on"** (`org.freedesktop.ScreenSaver`, 114 apps). The portal does the same, and works today.

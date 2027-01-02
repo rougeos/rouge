@@ -6,7 +6,7 @@ date: 2026-12-26
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D580]
 refines:
   - D400
 specs:
@@ -18,7 +18,7 @@ specs:
 
 Apple Silicon Macs run ARM64 containers only for now. Translating x86 and x86_64 containers on the 16 KiB Apple Silicon kernel is deferred until containers on Macs are used in earnest, at which point the small on-demand 4 KiB KVM virtual machine with FEX will be taken up.
 
-**Status** — Decided by the owner in T604 on 2026-12-26 UTC.
+**Status** — Decided by the owner in T604 on 2026-12-26 UTC. On 2027-01-01 the owner took up the small virtual machine, for games and for containers ([D580](D580-one-small-machine-for-x86-programs-on-apple-silicon.md)); until it is built, this record says what a Mac does.
 
 ## Context
 

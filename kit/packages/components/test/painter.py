@@ -48,11 +48,10 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from pixels import png_rows, pixel, near  # noqa: E402,F401
 from compositor import SIZE, COMPOSITOR, ask, wait_for, start, stop, rss_of  # noqa: E402,F401
+from compositor import PAINTER as APP, PAINTER_BUNDLE as APP_BUNDLE  # noqa: E402
 from checks import check, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "painter.mjs")
-APP = os.path.join(KIT, "..", "desktop", "apps", "shell-painter")
-APP_BUNDLE = os.path.join(APP, "dist", "app.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 BLUE, RED, NAVY = (0x20, 0x60, 0xC0), (0xE0, 0x30, 0x30), (0x10, 0x20, 0x40)
 CLOSE, MINIMIZE, GREY, BLACK = (0xE0, 0x30, 0x30), (0xE0, 0xA0, 0x20), (0x80, 0x80, 0x80), (0, 0, 0)

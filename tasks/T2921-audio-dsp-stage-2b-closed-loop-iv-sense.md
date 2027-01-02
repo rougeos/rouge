@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-31
-updated: 2027-01-01T02:30Z
+updated: 2027-01-01T21:46Z
 parent: T600
 ---
 
@@ -26,8 +26,8 @@ Scope:
 
 ## Done when
 
-- [ ] Design closed-loop IV-sense thermal model, fail-closed sense-fault invariants, and MIT-licensed upstream per-model profile ingestion (with NOTICE) and get os-coordinator review.
-- [ ] Implement Stage 2b closed-loop IV-sense protection in os/services/audio-dsp with synthetic IV-sense G1 soak & fault-injection tests (sense stall, bad impedance, thermal runaway, sudden loud bursts, restarts).
+- [x] Design closed-loop IV-sense thermal model, fail-closed sense-fault invariants, and MIT-licensed upstream per-model profile ingestion (with NOTICE) and get os-coordinator review.
+- [x] Implement Stage 2b closed-loop IV-sense protection in os/services/audio-dsp with synthetic IV-sense G1 soak & fault-injection tests (sense stall, bad impedance, thermal runaway, sudden loud bursts, restarts).
 - [ ] Pass dual outside security reviews (Codex + AGY) and os-coordinator final review, then verify stepped bare-metal loudness on M1 Air with owner approval and land on main.
 
 ## Log
@@ -101,3 +101,19 @@ Scope:
 - 2026-12-31T22:49Z Image 37's first full run stopped on both processors while building the speaker protection: a test inside it still refused the read-only run folder that the unit has again since today. The test now asks for it; all of the service's tests pass, and 37 runs again.
 - 2027-01-01T02:30Z On main with image 37 (02c7e56a1a).
 - 2027-01-01T02:30Z Landed on main in Image 37 (02c7e56a1a, os-coordinator #21348; j313.json keeps no thermal_sense and -30.00 dBFS ceiling). Remaining work before enabling Stage 2b on a profile: observe-only Air run at approved -30 dBFS (100 Hz-20 kHz sweep, speech, music, gaps; scalars only, zero samples logged; 0 would-be faults; impedance-vs-frequency strictly to private wire-specs), plus tighter voltage tolerance, un-sensed playback heating, and 0.54 W threshold review before any peak > -15 dBFS.
+- 2027-01-01T20:09Z Owner (2027-01-01): 'Yeah reading at runtime sounds fine.' For newer Apple Silicon models whose upstream speakersafetyd (3.0.0+) / asahi-audio (>4.2) profiles are GPL-2.0-only, we may ship those upstream profile files as standalone GPL-2.0-only data files in their own separate directory/element with their own LICENSE + NOTICE (per D477) and read them at runtime as config data, without compiling or mixing GPL-2.0 data into our GPL-3.0-only rouge-audio-dsp binary. (M1/M2 models already covered by MIT 2.0.2 / 4.2 remain clean MIT conversions.)
+- 2027-01-01T20:10Z Owner direction (2027-01-01, via lead-coordinator #22017): 'Yeah reading at runtime sounds fine.'
+  - M1/M2 models in MIT speakersafetyd 2.0.2 / asahi-audio 4.2 remain clean MIT conversions.
+  - Newer MacBooks whose upstream profiles are GPL-2.0-only may ship as standalone GPL-2.0-only data files in their own separate directory/element with their own LICENSE + NOTICE (never compiled into or mixed with GPL-3.0-only rouge-audio-dsp Rust code) and be read at runtime.
+- 2027-01-01T20:10Z Owner (2027-01-01): 'Could be the only path actually, so that they all work the same.' Prefer one unified runtime-loaded standalone upstream profile path across all MacBook models (rather than maintaining two separate pipelines for MIT-converted vs GPL-2.0 runtime profiles), keeping upstream profile files in their own separate directory/element with their LICENSE + NOTICE and keeping rouge-audio-dsp enforcing generic safety invariants at load/runtime.
+- 2027-01-01T20:10Z The owner agrees that profile files of newer versions of the speaker protection, under GPL-2.0-only, are shipped as separate data files and read at runtime (2027-01-01: "Yeah reading at runtime sounds fine."). They get their own element, licence and notice; our program stays our own code. The run that only observes, at -30 dB, comes on the M1 Air after the tests of the new kernel.
+- 2027-01-01T20:10Z Owner follow-up (2027-01-01, via lead-coordinator #22020): 'Could be the only path actually, so that they all work the same.'
+  - Use ONE unified runtime-loaded standalone profile path across all MacBook models (upstream profile data files only in their own separate element/folder with LICENSE + NOTICE + settings-notices.toml, keeping Rouge-native tuning overrides in the same runtime format).
+  - Security/clean-room boundary (os-coordinator #22019): speakersafetyd 3.0.0+ code stays unread by whoever writes rouge-audio-dsp; treat profile files as untrusted input with strict numeric bounds that fail closed to the safe level (-30 dB) on any violation.
+- 2027-01-01T20:10Z The owner wants one way for all MacBooks (2027-01-01: "Could be the only path actually, so that they all work the same."): the published profile files are read at runtime on every model, the M1 and M2 included.
+- 2027-01-01T20:11Z Clarification (owner, 2027-01-01): 'What I meant by one path is that they could be separate files read at runtime, they don't have to all come from the same source. Some of these files can be ours.' One unified runtime profile loader/format reading separate per-model data files from disk, where each model's file may come from upstream (in its own licensed data directory/element) OR be Rouge-authored (our own profile directory/override), so both work identically through the exact same runtime path.
+- 2027-01-01T20:11Z Owner clarification (2027-01-01, via lead-coordinator #22025): 'What I meant by one path is that they could be separate files read at runtime, they don't have to all come from the same source. Some of these files can be ours.'
+  - Unified runtime file loader/format reading separate per-model files from disk: Rouge-authored profiles dir takes precedence when present, falling back to upstream data dir (with its own LICENSE + NOTICE); both go through the exact same runtime loader and untrusted-input bounds validation.
+- 2027-01-01T21:46Z checked: Design closed-loop IV-sense thermal model, fail-closed sense-fault invariants, and MIT-licensed upstream per-model profile ingestion (with NOTICE) and get os-coordinator review.
+- 2027-01-01T21:46Z checked: Implement Stage 2b closed-loop IV-sense protection in os/services/audio-dsp with synthetic IV-sense G1 soak & fault-injection tests (sense stall, bad impedance, thermal runaway, sudden loud bursts, restarts).
+- 2027-01-01T21:46Z Consolidated T600 into T2921 per owner direction (2027-01-01: 'Haven't we built close-loop limiter since then? Let's make sure to combine redundant tasks.') and lead-coordinator (#22117). T2921 is now the single live speaker-protection task. Speakers stay capped at -30.00 dBFS until Stage 2b observe-only verification passes on the M1 Air (scheduled after rev11 ANE + T2078 verification), followed by one clean closed-loop stepped loudness approval question.

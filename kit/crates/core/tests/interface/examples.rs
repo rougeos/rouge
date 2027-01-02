@@ -291,6 +291,9 @@ pub fn requests() -> Vec<Value> {
         json!({"op": "activationToken", "req": 3}),
         json!({"op": "activationToken", "req": 3, "canOpenNothing": true}),
         json!({"op": "copy", "req": 2, "text": "84"}),
+        json!({"op": "copy", "req": 2, "files": ["/a"], "text": "b"}),
+        json!({"op": "readClipboard", "req": 2}),
+        json!({"op": "watchClipboard", "on": true}),
         json!({"op": "heldWindows", "req": 4}),
         json!({"op": "quitCopies", "req": 6, "copies": [["0123456789abcdef0123456789abcdef"]], "within": 3000}),
         json!({"op": "unfinished", "summary": "Copying", "window": "transfer"}),
@@ -335,7 +338,7 @@ pub fn events() -> Vec<Event> {
     let none = PressMods { count: 1, ..PressMods::default() };
     let zoom = |phase| Event::Zoom { id: 7, scale: 1.5, x: 1.5, y: 2.5, phase, wheel: true };
     let zoomed = |zoom| Event::Zoomed { id: 7, shown: Shown { zoom, scale: 1.5, visible: [1.5, 2.5, 30.5, 40.5], center: [15.5, 20.5] } };
-    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, early: (phase == "up").then_some("focus"), activating: phase != "move" };
+    let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, shift: phase == "down", cmd: phase == "down", early: (phase == "up").then_some("focus"), activating: phase != "move" };
     let swipe = |phase| Event::Swipe { id: 7, phase, dx: -5.5, w: 30.5 };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
@@ -410,6 +413,9 @@ pub fn events() -> Vec<Event> {
         Event::CutText { req: 5, text: Some("a.pdf".into()), rect: Some([1.5, 2.5, 3.5, 4.5]) },
         Event::CutText { req: 5, text: None, rect: None },
         Event::Copied { req: 2, taken: true },
+        Event::ClipboardRead { req: 2, files: vec!["/a".into()], text: Some("a".into()), error: None },
+        Event::ClipboardRead { req: 2, files: Vec::new(), text: None, error: Some("noAnswer") },
+        Event::Clipboard { has_files: true, has_text: false },
         Event::CommandKey,
         Event::Accent,
         Event::DisplayScale { scale: 1.5, root: None },

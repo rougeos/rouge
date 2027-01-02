@@ -65,7 +65,7 @@ Remember to water the fern on the windowsill.`],
   ["roll", "Film to develop\nTwo rolls from the winter walk and one from the market."],
 ];
 
-const library = (selected: string) => (db: LiveDb) => {
+export const library = (selected: string) => (db: LiveDb) => {
   prepareLibrary(db);
   EXAMPLES.forEach(([id, value]) => {
     db.run("INSERT INTO notes (library_id, note_id, document) VALUES (?, ?, ?)",

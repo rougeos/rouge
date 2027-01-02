@@ -5,11 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T18:23Z
-blocked: Is it clear when Paper Trail can read and change files in Downloads alone? In “Folder access in Settings”, this sample app starts with access to every folder. Switch All Folders to Requested Folders Only. Downloads should now say “Requested and Allowed”.
-waiting: the owner
+updated: 2027-01-02T09:03Z
 parent: T2882
-preview: canvas kit/t2891-folder-access: Apps/Software/Downloads request; Apps/Settings/Folder access in Settings; Apps/Software/Mixed folder request; Apps/Software/Request for four folders
+preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders
 priority: high
 ---
 
@@ -27,6 +25,24 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - Click “Folder access in Settings” at the top. In this example you installed Paper Trail earlier and allowed all folders. Compare “Requested” with “Allowed”.
   - Next to Paper Trail, click “All Folders” and choose “Requested Folders Only”. Look for “Requested and Allowed” above Downloads. Then open the same menu and choose “No Access”.
   - Your turn: Is it clear what you’ve allowed at each step?
+- 2027-01-01T21:48Z owner: The store page is still terrible. We need a different task (if it doesn't already exist) to just improve the store page. I don't want to fix it as part of this project.
+  - The dialog that needs to be updated as part of this task is the first run dialog, that I'm not seeing.
+  - The settings page is also bad:
+  - 1. I can't review this in isolation, I need to see the real settings around, and the flow to get here.
+  - 2. To busy, too much text, too many fonts.
+- 2027-01-01T21:50Z agent, state: Understood. Software’s page comes out of this task and gets its own. Here you’ll get the dialog at the first start, and Settings as the whole window with the way to the page, with much less text.
+- 2027-01-01T23:56Z agent, iteration 2: Is folder access right like this, from an app’s first start to its page in Settings?
+  - In Open Preview, start with “Try it”: a desktop where you can go the whole way.
+  - Press Photos in the dock. This is the dialog at an app’s first start. It names the folders in one line, with one switch.
+  - Press Open, then Settings in the dock, Apps, and Photos. Folder access is the one row “Your Files”, in the real Settings window.
+  - Above the desktop you can choose what the app asks for. “Older yes to all folders” shows an app that you allowed everything before: there you can narrow it to Downloads.
+  - The explaining texts are gone, and the row looks like the others on the page. Software’s page for an app is not part of this any more. It is drawn anew in T3124.
+- 2027-01-02T08:59Z owner: That's better.
+  - Dialog could be a bit bigger, so that it doesn't feel too cramped.
+  - Also it should be standard window material, like all dialogs.
+  - For the folders in the dialog, I think we could have one row per folder.
+  - For the settings, I don't think the dropdown is the correct interaction. Let's try something where we can add/remove, like for the Dev Env folders.
+- 2027-01-02T09:01Z agent, state: Understood, working on all four: a roomier dialog in the standard window material, one row for each folder, and in Settings a list where you add and remove folders, as for development environments.
 
 ## Done when
 
@@ -106,3 +122,32 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2027-01-01T17:28Z Made ready, nothing landed: kit/t2891-on93 (18a67cd110); its join with T3053's page is on kit/t2891-t3053-on93 (af3e2108ab). Types and tests pass on the Mac.
 - 2027-01-01T18:21Z kit/t2891-on93 (18a67cd110) and its join with T3053 (af3e2108ab): types, tests and window checks pass on both processors (53173165556, 53173187523, 53176102943, 53176113803). Stills match the preview but for the button now reading 'Browse your files'. The preview's sample entries are not on this branch and need small changes to draw the built app. Nothing landed.
 - 2027-01-01T18:23Z Ready to land the day it is answered: kit/t2891-on93 (18a67cd110), on desktop 93, the same as the preview but for “Browse your files”, as the system says now. Tests pass on both processors.
+- 2027-01-01T21:51Z The owner, 2027-01-01: “The dialog that needs to be updated as part of this task is the first run dialog, that I'm not seeing.” And of the page in Settings: “I can't review this in isolation, I need to see the real settings around, and the flow to get here.” and “To busy, too much text, too many fonts.”
+  - What follows from it:
+  - Software’s page leaves this task and has its own.
+  - The next round shows the dialog at the first start (T2882), then the same app’s page in the whole Settings window of T372, under Apps. Folder access is one row there, Your Files, and no page of its own.
+  - The page with Requested and Allowed beside each other is dropped. kit/t2891-on93 does not land as it is; its part that reads and saves the folders stays good.
+- 2027-01-01T21:52Z unblocked: The owner answered: see the log. The next round is being made.
+- 2027-01-01T21:52Z Second design round started on kit/t2891-first-run, from the T3109 Settings branch.
+- 2027-01-01T21:58Z Flow built on kit/t2891-first-run: dialog, the app's window, Settings, one Your Files row. Type check passes, four entries drawn off screen. Next: drive it with real presses on a hosted runner.
+- 2027-01-01T22:07Z Driven on a hosted runner with real presses and keys (gh-53206264017): dialog, Open, Settings, Apps, the app, Your Files changed, back and in again, app closed and opened again; four folders with the switch off; an older yes. Head of kit/t2891-first-run is ready for the coordinator to look at.
+- 2027-01-01T22:08Z The next round is built (kit/t2891-first-run) and was looked at by the coordinator: a desktop, the dialog at the first start, then the app’s page in the whole Settings window, with folder access as the one row “Your Files”. Two small repairs before the owner sees it: the app’s own icon in Settings, and a dialog of four lines that should have two.
+- 2027-01-01T22:16Z Two repairs on kit/t2891-first-run: apps show their own icons in the Apps list and on their page; four folders read 'See and change files in 4 folders' with a plain list of names.
+  - The names of the sample's four folders still take two lines at the dialog's width, so that row has three lines; the coordinator decides what gives.
+- 2027-01-01T23:56Z preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders
+- 2027-01-01T23:56Z The owner on the first round, 2027-01-01: “The store page is still terrible. We need a different task (if it doesn’t already exist) to just improve the store page. I don’t want to fix it as part of this project.” “The dialog that needs to be updated as part of this task is the first run dialog, that I’m not seeing.” On the page in Settings: “I can’t review this in isolation, I need to see the real settings around, and the flow to get here.” and “To busy, too much text, too many fonts.”
+  - Second round at ea1a90197e, looked at by the coordinator, every step pressed with a real pointer before (gh-53206264017). Since then only the sentence for four folders changed: it names them, without a count.
+- 2027-01-02T08:00Z The owner decided on T2882, 2027-01-02: a yes in the first dialog makes a folder the person does not have yet, and the app gets that folder alone. “let’s create the requested folder after first start dialog user approval.” Most apps of Flatport will then name a folder of their own inside, such as OBS in Videos.
+  - The dialog has to say that the folder will be made. OS marks such a folder in the question (will_be_made), for the image after 48. The words are added to this preview.
+- 2027-01-02T08:00Z Correction: the preview stays as it is while it is with the owner. Kit adds the sentence about a new folder afterwards, in the same words and style (T3205), and shows it to Apps before it lands.
+- 2027-01-02T08:35Z Seen by the base system on image 47: in the first dialog of KWrite the line of the publisher is cut off at the right ('Published by invent.kde.org/teams/flathub, confi'), so that 'confirmed' cannot be read. A long publisher must wrap, or 'confirmed' stand before it.
+- 2027-01-02T09:01Z The owner on the second round, 2027-01-02T08:59Z: “That's better. Dialog could be a bit bigger, so that it doesn't feel too cramped. Also it should be standard window material, like all dialogs. For the folders in the dialog, I think we could have one row per folder. For the settings, I don't think the dropdown is the correct interaction. Let's try something where we can add/remove, like for the Dev Env folders.”
+- 2027-01-02T09:02Z Agreed with Kit: the sentence about a new folder becomes the second line of that folder's row (T3205 waits for this design). The card of T3203, which asks to link an app, takes the same size once it is settled.
+- 2027-01-02T09:03Z What the system can do, from OS, read from its code. Nothing is built before the owner's yes.
+  - Removing works today: one Save, from the app's next start. Not possible: taking out a folder that lies inside one that stays.
+  - Adding works today only for an app that asks for all folders. For an app that asks for some it is new work, about as much as T2882, in one image, with two outside readings.
+  - Allowed would be any folder inside the person's own files. Not allowed: all files at once, hidden folders, links, and everything outside the files, external drives too.
+  - It would be to read and change, stay over updates, and go when the app is removed.
+  - The app is not told of the folder, so some apps will not notice it by themselves.
+  - A switch for each folder in the first dialog needs a small change in the question's answer; at most eight folders.
+  - For the owner, as a choice of its own, with the next round: may a person give an app a folder it never asked for?

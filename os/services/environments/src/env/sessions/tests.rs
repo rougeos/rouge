@@ -3,6 +3,12 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
 use std::time::Duration;
 
+/// `connection` with places of its own.
+fn served(person: &Person, who: Who, conn: UnixStream) {
+    let place = Place::take(&Arc::new(AtomicUsize::new(0)), 1).unwrap();
+    connection(person, who, conn, &Arc::new(AtomicUsize::new(0)), place);
+}
+
 fn scratch(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("re-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -31,9 +37,9 @@ fn a_holder_is_reached_through_no_link_and_only_at_a_socket() {
 #[test]
 fn a_list_says_development_mode_on_or_off_and_nothing_where_it_is_not_known() {
     let said = |dev_mode| list_answer(Vec::new(), dev_mode)["parameters"].clone();
-    assert_eq!(said(Some(true)), json!({"environments": [], "dev_mode": true}));
-    assert_eq!(said(Some(false)), json!({"environments": [], "dev_mode": false}));
-    assert_eq!(said(None), json!({"environments": []}));
+    assert_eq!(said(Some(true)), json!({"environments": [], "takes_no_folder": true, "dev_mode": true}));
+    assert_eq!(said(Some(false)), json!({"environments": [], "takes_no_folder": true, "dev_mode": false}));
+    assert_eq!(said(None), json!({"environments": [], "takes_no_folder": true}));
 }
 
 #[test]
@@ -114,10 +120,10 @@ fn a_window_that_detaches_is_passed_on_and_let_go() {
 #[test]
 fn a_stream_that_stops_without_an_end_says_why_where_that_is_known() {
     use crate::frame::*;
-    let (window, holder, running) = between(Vec::new(), Some("dev mode is off"));
+    let (window, holder, running) = between(Vec::new(), Some("Developer Mode is off"));
     drop(holder);
     let said = all(&window);
-    assert_eq!(said, framed(&[(OUTPUT, b"\r\n\x1b[0m[dev mode is off]\r\n")]));
+    assert_eq!(said, framed(&[(OUTPUT, b"\r\n\x1b[0m[Developer Mode is off]\r\n")]));
     running.join().unwrap();
 }
 
@@ -222,7 +228,7 @@ fn attached_to(name: &str, sizes: Value, make: impl FnOnce(&Path)) -> (Value, Ve
     make(&holders(&person, &id));
     let (mut window, ours) = UnixStream::pair().unwrap();
     window.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-    let serving = std::thread::spawn(move || connection(&person, Who::Person, ours));
+    let serving = std::thread::spawn(move || served(&person, Who::Person, ours));
     let call = json!({"method": format!("{INTERFACE}.Attach"), "upgrade": true,
                       "parameters": {"environment": id, "session": "aaaaaaaaaaaa", "rows": 24, "columns": 80, "sizes": sizes}});
     window.write_all(format!("{call}\0").as_bytes()).unwrap();
@@ -455,7 +461,7 @@ fn the_terminal_has_its_calls_and_no_other() {
     assert!(declared.len() > 12, "{declared:?}");
     let may = |m: &str| Who::Terminal.may_call(&format!("{INTERFACE}.{m}"));
     let its: Vec<&str> = declared.iter().copied().filter(|m| may(m)).collect();
-    assert_eq!(its, ["List", "Sessions", "NewSession", "EndSession", "Attach"]);
+    assert_eq!(its, ["List", "Sessions", "NewSession", "EndSession", "Watch", "Attach"]);
     assert!(declared.iter().all(|m| Who::Person.may_call(&format!("{INTERFACE}.{m}"))));
     assert!(Who::Terminal.may_call("org.varlink.service.GetInfo"));
     assert!(!Who::Terminal.may_call("Create") && !Who::Terminal.may_call("com.example.List"));
@@ -470,7 +476,7 @@ fn called(name: &str, who: Who, method: &str) -> (Value, bool) {
     caller.write_all(format!("{call}\0").as_bytes()).unwrap();
     caller.shutdown(std::net::Shutdown::Write).unwrap();
     let kept = person.folder_of(&id);
-    connection(&person, who, ours);
+    served(&person, who, ours);
     let heard = all(&caller);
     let end = heard.iter().position(|&b| b == 0).unwrap();
     let there = kept.join("environment.json").exists();
@@ -500,4 +506,66 @@ fn create_takes_an_id_of_the_list_and_the_default_without_one() {
     assert_eq!(of(json!({"image": 1})), Err(bad()));
     // A list that cannot be read is no fault of the word.
     assert_eq!(image_of(Err("no list".into()), &json!({"image": "one"})), Ok(Err("no list".into())));
+}
+
+#[test]
+fn a_watch_is_asked_with_more_takes_no_connections_place_and_there_are_only_so_many() {
+    let _no_teller = watch::TELLER_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (top, person, _) = someone("watch");
+    let person = Arc::new(person);
+    let connections = Arc::new(AtomicUsize::new(0));
+    let watching = Arc::new(AtomicUsize::new(0));
+    // What a call of `Watch` is answered with, and the places held then.
+    let call = |more: bool, most_taken: bool| {
+        let (mut caller, ours) = UnixStream::pair().unwrap();
+        let place = Place::take(&connections, CONNECTIONS).unwrap();
+        watching.store(if most_taken { WATCHERS } else { 0 }, Ordering::Relaxed);
+        let (person, watching_there) = (Arc::clone(&person), Arc::clone(&watching));
+        let serving = std::thread::spawn(move || connection(&person, Who::Terminal, ours, &watching_there, place));
+        let said = json!({"method": format!("{INTERFACE}.Watch"), "more": more, "parameters": {}});
+        caller.write_all(format!("{said}\0").as_bytes()).unwrap();
+        caller.shutdown(std::net::Shutdown::Write).unwrap();
+        let said = all(&caller);
+        serving.join().unwrap();
+        let said: Value = serde_json::from_slice(said.strip_suffix(b"\0").unwrap()).unwrap();
+        said["error"].as_str().map(|e| e.rsplit('.').next().unwrap().to_owned() + &said["parameters"]["reason"].to_string())
+    };
+    assert_eq!(call(false, false).as_deref(), Some("BadRequestnull"));
+    assert_eq!(call(true, true).as_deref(), Some("Refused\"busy\""));
+    // No teller in a test: refused, having taken and given back its places.
+    assert_eq!(call(true, false).as_deref(), Some("Refused\"failed\""));
+    assert_eq!((connections.load(Ordering::Relaxed), watching.load(Ordering::Relaxed)), (0, 0));
+    std::fs::remove_dir_all(top).unwrap();
+}
+
+#[test]
+fn an_empty_list_of_folders_is_taken_and_a_call_with_no_list_is_malformed() {
+    let (dir, person, _) = someone("no-folder");
+    assert_eq!(folders_of(&person, &json!({"folders": []})), Ok(vec![]));
+    for parameters in [json!({}), json!({"folders": null}), json!({"folders": "a"}), json!({"folders": [1]})] {
+        assert_eq!(folders_of(&person, &parameters), Err(bad()), "{parameters}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_session_of_an_environment_with_no_folder_is_listed_with_none() {
+    let (dir, person, id) = someone("listed-none");
+    holder(&holders(&person, &id), "aaaaaaaaaaaa", named_so("work"));
+    let found = sessions_of(&person, &id);
+    assert_eq!(ids(&found), ["aaaaaaaaaaaa"]);
+    assert!(!found[0].as_object().unwrap().contains_key("folder"), "{found:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_terminals_connections_take_no_place_of_the_persons_programs() {
+    let held = Held::default();
+    let take = |who| Place::take(held.of(who), CONNECTIONS);
+    for (full, other) in [(Who::Terminal, Who::Person), (Who::Person, Who::Terminal)] {
+        let all: Vec<_> = (0..CONNECTIONS).map(|_| take(full).unwrap()).collect();
+        assert!(take(full).is_none());
+        assert!(take(other).is_some(), "{full:?} left no place");
+        drop(all);
+    }
 }

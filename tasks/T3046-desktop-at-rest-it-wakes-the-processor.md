@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T19:06Z
+updated: 2027-01-01T19:52Z
 parent: T2274
 ---
 
@@ -23,10 +23,10 @@ Found in the source so far: the system menu in the bar watches the list of unfin
 
 ## Done when
 
-- [ ] The cause of each of the four is known, with a measurement
+- [x] The cause of each of the four is known, with a measurement
 - [ ] At rest the desktop's programs and helpers wake only for something that changed: each under 10 a minute, or the reason is written down
 - [x] A check counts the wakes of the desktop at rest and was red before
-- [ ] Measured again on the M1 Air and the test PC
+- [x] Measured again on the M1 Air and the test PC
 
 ## Log
 
@@ -46,3 +46,15 @@ Found in the source so far: the system menu in the bar watches the list of unfin
 - 2027-01-01T17:31Z Measured on image 41, the one before these repairs, nobody at the computer, wakes a minute: session helper 247 on the test PC and 251 on the M1 Air; the desktop's program 55 on the M1 Air, and 8,407 on the test PC, where 8,311 are a thread of Nvidia's driver (T3081). The same readings follow with image 42.
 - 2027-01-01T17:31Z Before, on the test PC with image 41, no window open, 17 minutes after the sign-in, wakes a minute: the desktop's program 8,407, of these 8,311 by Nvidia's own thread (T3081), so about 96 are ours; the signed-in person's lock 288, of these 240 Nvidia's; the sign-in screen's program behind the session 290; session helper 247
 - 2027-01-01T19:06Z Image 42 runs on the M1 Air. The Mac coordinator measures this there, right after the apps' own checks
+- 2027-01-01T19:22Z Image 42 at rest on the test PC, ten minutes after sign-in, in wakes of the processor a minute (image 41 in brackets):
+  - Permissions 0 (180), the session's service under 4 (247), accounts 26 (84), network manager under 4 (832).
+  - The shell is as before: 8,377 (8,407). Nearly all of it is one thread of Nvidia's graphics library, T3081.
+  - The same reading on the M1 Air, which has no Nvidia card, follows today.
+- 2027-01-01T19:29Z After the repair, on the test PC with image 42, at rest, wakes a minute (before, with image 41): the session's helper under 4 (247), the permissions' service 0 (180), the account service 26 (84), the network manager under 4 (832). Left: the M1 Air
+- 2027-01-01T19:52Z checked: The cause of each of the four is known, with a measurement
+- 2027-01-01T19:52Z checked: Measured again on the M1 Air and the test PC
+- 2027-01-01T19:52Z M1 Air, image 42, more than ten minutes at rest, wakes a minute (before, with image 41): the session's helper 0 (251), permissions 0 (180), power 4 (78), the account service 24 (84), the message bus 97 (267), the processor's load 0.01 (0.07). With the display off and locked the machine draws 0.77 W.
+  - Left, so the task stays open, for desktop 95:
+  - The desktop's program 59, of which the thread that asks for screen readers 16 and the one that watches for hung apps 10.
+  - The Tasks app 103, and 141 with the display off.
+  - Every other app 16, all from the thread that asks for screen readers.

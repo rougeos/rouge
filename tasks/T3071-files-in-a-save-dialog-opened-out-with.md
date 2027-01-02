@@ -1,11 +1,11 @@
 ---
 id: T3071
 title: Files: in a Save dialog opened out with Browse, Return saves
-status: queued
+status: done
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-02T04:04Z
 parent: T659
 ---
 
@@ -21,7 +21,7 @@ The keyboard stays in the list, as today. Only Return with nothing picked is to 
 
 - [x] After Browse, with nothing picked in the list, Return saves under the name shown, in a test that fails before
 - [x] With a folder picked Return goes into it, with a file picked it does what it does today, and an empty or refused name saves nothing
-- [ ] Seen on an installed image with real keys
+- [x] Seen on an installed image with real keys
 
 ## Log
 
@@ -47,3 +47,11 @@ The keyboard stays in the list, as today. Only Return with nothing picked is to 
 - 2027-01-01T19:10Z Apps agent: correction to what was said of other apps. Privacy's place search is not changed by this: Continue is off there while a name is typed with no place picked, so Return picks the first city as before (seen with real keys, T3089). And Return with a file picked in the Save dialog saves under the name shown, as before (gh-53184382500, gh-53184389669).
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T23:56Z Image 43, x86_64 VM, real keys: right. Return saves the shown name after Browse with nothing or a file picked, goes into a picked folder; name and place correct (gh-53209473148).
+- 2027-01-01T23:56Z checked: Seen on an installed image with real keys
+- 2027-01-02T03:29Z On the build of 53219419430, x86_64 VM (gh-53240517370): Return with nothing picked saves, 3 of 3; with a folder picked it goes into it and the next Return saves there, 2 of 2; Escape and Cancel save nothing.
+- 2027-01-02T04:04Z done
+
+## Result
+
+In a Save dialog opened out with Browse, Return saves, or goes into the folder that is picked; Escape and Cancel save nothing. Seen on the build of image 45, which is on main (x86_64 virtual machine): gh-53240517370.

@@ -14,7 +14,9 @@
 # replaces or withdraws a key in the accounts that exist already. The account
 # has a copy of that file for this source alone, and while it is there ostree
 # takes no key of the image's folder for the source, so ours do not count for
-# it, nor its keys for ours.
+# it, nor its keys for ours. When the file names a collection (CollectionID=),
+# the account's source has that name, and Flatpak then takes only builds that
+# were published under it.
 #
 # Of any other .flatpakrepo remote that the installation already has, enabled or
 # disabled, only the key is the image's (T2343, see `renew_key`): the account's
@@ -46,30 +48,36 @@ say() { echo "rouge-flatpak-remotes: $*" >&2; }
 option() { ostree --repo="$repo" config get --group="remote \"$1\"" "$2" 2>/dev/null; }
 
 # Whether the order can be read as rouge-apps reads it: its first line, then of
-# each source its name, once, and none but the two words. What a name may be is
+# each source its name, once, and no word but `confirmed`. What a name may be is
 # is_source_name (os/services/apps/src/wire.rs), 255 characters at most; a test
 # there holds the two together.
 in_order() {
   [ "$(sed -n 1p "$order")" = 'rouge-sources 1' ] || return 1
   lines=$(sed '1d; /^#/d; /^$/d' "$order") || return 1
   [ -n "$lines" ] || return 0
-  ! printf '%s\n' "$lines" | LC_ALL=C grep -qvE '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}( (confirmed|apps-only))*$' &&
+  ! printf '%s\n' "$lines" | LC_ALL=C grep -qvE '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}( confirmed)*$' &&
   [ -z "$(printf '%s\n' "$lines" | sed 's/ .*//' | sort | uniq -d)" ]
 }
 
-# Whether a source gives apps only, by the order.
-apps_only() { sed '/^#/d' "$order" | grep -qE "^$1 (.* )?apps-only( |\$)"; }
+# Whether the order prefers a source to Flathub: it has it before Flathub's
+# line.
+is_preferred() {
+  [ "$1" != flathub ] && sed '1d; /^#/d; /^$/d; s/ .*//' "$order" | sed '/^flathub$/q' | grep -qxF -- "$1"
+}
 
 # Whether the image keeps one of someone else's: it has a file of its keys.
 is_kept() { [ -e "$keys/$1.gpg" ] || [ -L "$keys/$1.gpg" ]; }
 
-# checked NAME URL TITLE NODEPS [KEYS]: the source is as it must be: both
-# signature checks on, at the image's address, which its own list of contents
-# cannot change (url-is-set), nor its title, and trusting the image's keys for it
-# and no others. With no KEYS those are the image's folder: a key file in the
-# account would be used INSTEAD of it, and gpgkeypath beside it. NODEPS is `true`
-# for one that gives apps only, which is not asked for a runtime (nodeps), by the
-# flatpak command neither; else it is empty.
+# checked NAME URL TITLE PRIO [KEYS [COLLECTION]]: the source is as it must be:
+# both signature checks on, at the image's address, which its own list of
+# contents cannot change (url-is-set), nor its title, bound to the image's
+# collection or to none, and trusting the image's keys for it and no others.
+# With no KEYS those are the image's folder: a key file in the account would be
+# used INSTEAD of it, and gpgkeypath beside it. PRIO is the priority by which
+# the flatpak command takes a runtime from it before one from a source with the
+# usual one, which is 1; empty for the usual one. Ours have the highest. No
+# source is left out when a runtime is looked for (xa.nodeps, which an older
+# image set for Flatport).
 checked() {
   [ "$(option "$1" gpg-verify)" = true ] &&
   [ "$(option "$1" gpg-verify-summary)" = true ] &&
@@ -77,7 +85,9 @@ checked() {
   [ "$(option "$1" url-is-set)" = true ] &&
   [ "$(option "$1" xa.title)" = "$3" ] &&
   [ "$(option "$1" xa.title-is-set)" = true ] &&
-  [ "$(option "$1" xa.nodeps)" = "$4" ] &&
+  ! option "$1" xa.nodeps > /dev/null &&
+  [ "$(option "$1" xa.prio)" = "$4" ] &&
+  [ "$(option "$1" collection-id)" = "${6:-}" ] &&
   ! option "$1" gpgkeypath > /dev/null || return 1
   own=$repo/$1.trustedkeys.gpg
   if [ -n "${5:-}" ]; then
@@ -147,8 +157,8 @@ renew_key() {
   say "$1: its key was not the image's: put right"
 }
 
-# keep NAME URL TITLE [KEYS]. Three steps, and a sign-in that is cut between two
-# of them leaves the source unchecked or unused, so that the next begins again:
+# keep NAME URL TITLE [KEYS [COLLECTION]]. Three steps, and a sign-in that is
+# cut between two of them leaves the source unchecked or unused, so that the next begins again:
 #
 #   1. What the source gave under the entry as it was, its list and its
 #      catalogue, goes, and is asked for anew.
@@ -162,9 +172,10 @@ renew_key() {
 #      first and the checks after (flatpak_dir_modify_remote), so that a crash
 #      between the two leaves an unchecked source.
 keep() {
-  nodeps=
-  if [ -n "${4:-}" ] && apps_only "$1"; then nodeps=true; fi
-  checked "$1" "$2" "$3" "$nodeps" "${4:-}" && return 0
+  prio=
+  # Ours before all others, as in the order.
+  if [ -z "${4:-}" ]; then prio=3; elif is_preferred "$1"; then prio=2; fi
+  checked "$1" "$2" "$3" "$prio" "${4:-}" "${5:-}" && return 0
   disabled=$(option "$1" xa.disable)
   [ -z "$(option "$1" url)" ] || say "$1 was not as the image has it: put right"
   put_away "$1" || return 1
@@ -178,8 +189,9 @@ keep() {
   ostree --repo="$repo" remote add --force \
     --set=gpg-verify=true --set=gpg-verify-summary=true --set=url-is-set=true \
     --set=xa.title="$3" --set=xa.title-is-set=true \
-    ${disabled:+"--set=xa.disable=$disabled"} ${nodeps:+--set=xa.nodeps=true} "$1" "$2"
-  checked "$1" "$2" "$3" "$nodeps" "${4:-}" && return 0
+    ${disabled:+"--set=xa.disable=$disabled"} ${prio:+"--set=xa.prio=$prio"} \
+    ${5:+"--set=collection-id=$5"} "$1" "$2"
+  checked "$1" "$2" "$3" "$prio" "${4:-}" "${5:-}" && return 0
   # Better no source than one that is not checked.
   if ostree --repo="$repo" remote delete --if-exists "$1"; then
     say "$1 cannot be made a checked source: removed"
@@ -223,7 +235,8 @@ for f in "$dir"/*.flatpakrepo; do
     rc=1
     continue
   fi
-  keep "$name" "$url" "$title" "$keys/$name.gpg" || rc=1
+  collection=$(sed -n 's/^CollectionID=//p' "$f") || { rc=1; continue; }
+  keep "$name" "$url" "$title" "$keys/$name.gpg" "$collection" || rc=1
 done
 
 # Of the others that are there, the keys. Before any is added: that needs the

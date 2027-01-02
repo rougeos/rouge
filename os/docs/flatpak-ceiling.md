@@ -401,12 +401,20 @@ socket is never given.
   person's service manager (`50-rouge-session`); started without it, an app
   gets neither.
 - **The standard folders** (D407, patch `0012`): an app that is given
-  `~/files`, or a folder of it (patch `0023`), after the overrides and the ceiling, is also given the
+  `~/files`, after the overrides and the ceiling, is also given the
   person's `user-dirs.dirs`, read only, at its own `XDG_CONFIG_HOME`, so
   that its Downloads, Documents and the others are the person's. Flatpak
   does this for apps with the whole home only. An app without `~/files`
-  and without a folder given one by one is told nothing, and what it saves to
-  its own idea of Downloads is lost when it ends. F26.
+  and without a folder given one by one is told nothing: what it saves to
+  its own idea of Downloads is not in the person's folders. F26.
+- **With single folders** (patches `0023` and `0026`) the app is given, at
+  the same place, a `user-dirs.dirs` of ours in place of the person's. It
+  says `$HOME/files/Videos` for Videos, and the same way for Documents,
+  Downloads, Pictures, Music, Desktop and Projects. Templates and Public
+  are off. A folder that the app was given is there. For one that it was
+  not given, saving fails, as `~/files` around the given ones cannot be
+  written. The text is the same for every such app, and nothing is read
+  from the person's file. F26.
 - **Product image**: no ceiling file yet, so no app is granted anything,
   and every start prints the "Nothing is granted" line. Its list is
   written (below) and goes in when what it needs is there.
@@ -524,6 +532,10 @@ product's):
 - **Allows** `see` for one name, `com.rougeos.Menus`, the desktop's reader of
   menus (T2981): an app that declares it learns that the reader is there, and
   cannot call it. The reader asks the app for its menus.
+- **Allows** `talk` for one name of our own, `com.rougeos.AppSettings` (T3107),
+  which opens an app's own page in Settings. The desktop's service takes the app
+  from the connection and never from its words, so an app opens its own page and
+  no other.
 - **Refuses** `talk` for every other name. It is dropped from what an app asks
   for, by its package, an override or the command line. So is the whole bus
   (`socket session-bus`).
@@ -692,7 +704,7 @@ session comes back: somebody asked for it.
 Flatpak's portal, is never asked about: it always starts, with what the app has.
 
 - The portal says so with an option of `flatpak run` of its own,
-  `--running-copy=INSTALL`. Nothing else in the image passes it.
+  `--running-copy=INSTALL`. Besides it only `settings-page` passes it ([apps-service.md](apps-service.md), "Settings of our own apps"), with no install of that name, so that its sandbox is asked about nothing and given nothing that the person allowed.
 - `INSTALL` is the install that the running app is from. Flatpak writes it at
   the app's start into the file that says who the app is (`/.flatpak-info`,
   `rouge-app-install`), which the portal reads and the app cannot write. A copy

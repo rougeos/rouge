@@ -19,6 +19,7 @@ const bundle = join(dir, "views.mjs");
 await build({
   stdin: {
     contents: `export { useTransfers, transferReadings } from "./src/useTransfers.ts";
+      export { useIsTransferWindowDue } from "./src/useIsTransferWindowDue.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesWindows } from "./src/windowState.ts";`,
     resolveDir: app,
@@ -29,7 +30,7 @@ await build({
   bundle: true,
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
 });
-const { useTransfers, transferReadings, LiveDb, FilesWindows } = await import(pathToFileURL(bundle).href);
+const { useTransfers, transferReadings, useIsTransferWindowDue, LiveDb, FilesWindows } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 function fixture(t, store, host) {
@@ -361,6 +362,42 @@ test("the first reading in two windows follows the saved attempt through rollbac
   assert.deepEqual(f.views.single.transfers, []);
 });
 
+test("a new subscriber can distinguish Skip from Stop without changing the other rate", async t => {
+  const store = new TransferRequests(await database(t));
+  const f = fixture(t, store);
+  const a = f.start("a");
+  const b = f.start("b");
+  const { queue, views, calls: [left, right] } = f;
+  await f.show({ all: undefined, one: { only: a }, other: { only: b } });
+  await act(() => { right.write(0); f.at(1100); right.write(110); });
+  await act(async () => left.finish({ kind: "exists" }));
+  const original = views.one.transfers[0];
+  await act(() => queue.propose(original.conflict, "different"));
+  const choice = views.all.transfers[0];
+  assert.equal(choice.result, original.result);
+  const before = store.read();
+  await act(() => queue.skip(original.conflict));
+  assert.equal(store.read(), before);
+  assert.equal(views.one.transfers[0].conflict, choice.conflict);
+  assert.equal(views.other.bytesPerSecond, 100);
+  await act(() => queue.skip(choice.conflict));
+  const skipped = views.one.transfers[0];
+  assert.equal(skipped.phase, "canceled");
+  assert.deepEqual(skipped.result, { kind: "canceled", isSkipped: true });
+  assert.deepEqual(store.read()[0].result, skipped.result);
+  assert.equal(views.all.bytesPerSecond, 100);
+  assert.equal(right.signal.aborted, false);
+  await f.show({});
+  await f.show({ late: undefined });
+  assert.equal(views.late.transfers[0].result, skipped.result);
+  assert.equal(views.late.bytesPerSecond, 100);
+  await act(() => queue.cancel(views.late.transfers[1]));
+  await act(async () => right.finish({ kind: "canceled" }));
+  await f.show({ later: undefined });
+  assert.deepEqual(views.later.transfers.map(row => row.result), [skipped.result, { kind: "canceled" }]);
+  assert.equal(f.calls.length, 2);
+});
+
 for (const staysBusy of [false, true]) {
   const outcome = staysBusy ? "stops after a second refusal" : "starts both waiters in order";
   test("a busy copy claim " + outcome, async t => {
@@ -636,6 +673,40 @@ test("reopening reads each saved state and both exact locations without a rate, 
   assert.equal(store.read().length, 3);
 });
 
+test("saved Skip survives reopening beside a legacy cancellation and an unanswered claim", async t => {
+  const path = join(dir, "skipped.db");
+  const db = await LiveDb.open(path);
+  new FilesWindows(db);
+  const store = new TransferRequests(db);
+  const request = { operation: "copy", source: "From", name: "note", destination: "To" };
+  const previous = { ...request, targetName: "note", attempt: 1 };
+  const unknown = { ...previous, id: "unknown" };
+  store.submit([
+    { request: { ...previous, id: "old" }, result: { kind: "canceled" } },
+    { request: unknown },
+  ], () => {});
+  assert.ok(store.claim(unknown));
+  const queue = new TransferQueue(async () => ({ kind: "exists" }), undefined, undefined, store);
+  const id = queue.enqueue(request, {
+    sourceParent: Uint8Array.of(1), item: Uint8Array.of(2), destinationParent: Uint8Array.of(3),
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  queue.skip(queue.snapshot().transfers[0].conflict);
+  db.raw.close();
+
+  const f = fixture(t, new TransferRequests(await database(t, path)));
+  await f.show({ all: undefined, one: { only: id } });
+  const { all, one } = f.views;
+  assert.deepEqual(all.transfers, []);
+  assert.deepEqual(all.evidence.map(row => row.status), ["answered", "uncertain", "answered"]);
+  assert.deepEqual(all.evidence.map(row => row.result), [
+    { kind: "canceled" }, undefined, { kind: "canceled", isSkipped: true },
+  ]);
+  assert.equal(one.evidence[0], all.evidence[2]);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.timers.size, 0);
+});
+
 test("a second session may still be working and can publish an answer without our queue", async t => {
   const db = await database(t);
   const writer = new TransferRequests(db);
@@ -707,3 +778,103 @@ test("eight readers reuse the saved history while each committed sample reaches 
   assert.equal(decoded.length, 16);
   assert.ok(decoded.every(row => row.phase === "copying"));
 });
+
+test("a cut-off folder copy has a folder to show only where one was recorded as made", async t => {
+  const db = await database(t);
+  const writer = new TransferRequests(db);
+  const f = fixture(t, new TransferRequests(db));
+  const items = { copied: 2, total: 5 };
+  const saved = {
+    // Cut off during the count, or before anything was saved: nothing was made.
+    silent: undefined,
+    counting: { phase: "discovering", completedBytes: 0, items: { copied: 0, total: 3 } },
+    // Saved before the identity was.
+    old: { phase: "copying", completedBytes: 10, items },
+    made: { phase: "copying", completedBytes: 10, items, item: "abcd" },
+  };
+  await f.show({ all: undefined });
+  for (const [id, progress] of Object.entries(saved)) {
+    const request = { operation: "copy", source: "From", destination: "To", name: id, targetName: id, id, attempt: 1, isFolder: true };
+    await act(() => writer.submit([{ request }], () => {}));
+    await act(() => {
+      assert.ok(writer.claim(request));
+      if (progress) assert.ok(writer.progress(request, progress));
+    });
+  }
+  const [silent, counting, old, made] = f.views.all.evidence.map(record => record.result);
+  assert.deepEqual([silent, counting], [{ kind: "canceled" }, { kind: "canceled" }]);
+  assert.deepEqual([old.folder.copied, old.folder.total, old.folder.item], [2, 5, undefined]);
+  assert.equal(made.folder.item, "abcd");
+});
+
+// The window for a quick paste comes after half a second (pasteDelay.ts).
+function due(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let isDue;
+  let tree;
+  t.after(() => act(() => tree?.unmount()));
+  function View({ rows, hasBrowser, isAsking, delay }) {
+    isDue = useIsTransferWindowDue(rows, hasBrowser, isAsking, delay);
+    return null;
+  }
+  return {
+    async show(rows, { hasBrowser = true, isAsking = false, delay = 500 } = {}) {
+      const element = h(View, { rows, hasBrowser, isAsking, delay });
+      await act(() => {
+        if (tree) tree.update(element);
+        else tree = create(element);
+      });
+      return isDue;
+    },
+    async pass(ms) {
+      await act(() => t.mock.timers.tick(ms));
+      return isDue;
+    },
+  };
+}
+
+const copying = { phase: "copying", result: undefined };
+const finished = { phase: "completed", result: { kind: "copied", completedBytes: 1, isShared: false } };
+
+test("the window of a paste comes once it has lasted, and a quicker one shows none", async t => {
+  const window = due(t);
+  assert.equal(await window.show([copying]), false);
+  assert.equal(await window.pass(499), false);
+  assert.equal(await window.pass(1), true);
+  // Once shown it stays, also when the work ends, until there is no row.
+  assert.equal(await window.show([finished]), true);
+  assert.equal(await window.show([]), false);
+  assert.equal(await window.show([copying]), false);
+  assert.equal(await window.pass(100), false);
+  assert.equal(await window.show([finished]), false);
+  assert.equal(await window.pass(1000), false);
+  assert.equal(await window.show([finished], { delay: 0 }), true);
+});
+
+for (const [said, row] of [
+  ["a failure", { phase: "failed", result: { kind: "failed" } }],
+  ["a full disk", { phase: "failed", result: { kind: "noSpace", side: "to" } }],
+  ["a taken name", { phase: "conflict", result: { kind: "exists" } }],
+  ["a folder to check", { phase: "completed", result: { kind: "copied", isFolderUnverified: true } }],
+  ["details that were not kept", { phase: "completed", result: { kind: "copied", notKept: ["attributes"] } }],
+]) {
+  test(`${said} inside the half second is shown at once`, async t => {
+    const window = due(t);
+    assert.equal(await window.show([copying]), false);
+    await window.pass(100);
+    assert.equal(await window.show([row]), true);
+    assert.equal(await window.pass(1000), true);
+  });
+}
+
+for (const [moment, options] of [["Quit", { isAsking: true }], ["the last window closing", { hasBrowser: false }]]) {
+  test(`${moment} inside the half second brings the window at once`, async t => {
+    const window = due(t);
+    assert.equal(await window.show([copying]), false);
+    await window.pass(100);
+    assert.equal(await window.show([copying], options), true);
+    // A failure that follows has its window already.
+    assert.equal(await window.show([{ phase: "failed", result: { kind: "failed" } }], options), true);
+    assert.equal(await window.show([], { hasBrowser: false }), false);
+  });
+}

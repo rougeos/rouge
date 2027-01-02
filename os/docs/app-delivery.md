@@ -93,9 +93,9 @@ Of Flathub only the key is kept: [below](#the-key-of-a-source-that-the-image-doe
 A new computer knows three sources: ours, Flatport, Flathub, preferred in that order where several have the same app (D459). The order is written once, in `/usr/share/rouge/flatpak/order` ([os/files/flatpak/order](../files/flatpak/order)): one name a line, the first is the one to prefer. `rouge-apps` gives them so in `List`, and no program keeps an order of its own.
 
 - A line may say `confirmed`: every app of that source counts as confirmed (D443). It holds for the source and is never read from an app.
-- A line may say `apps-only`: such a source gives its own apps and what belongs to them. It gives no app the runtime that it runs on, and nothing that another source's apps would use. Flatport is one; the runtimes of its apps come from Flathub. `rouge-apps` holds to it at every install and update ([apps-service.md](apps-service.md#a-source-that-gives-apps-only)). The sign-in switches the source off for runtimes in Flatpak itself (`xa.nodeps`), so the `flatpak` command does not look for an app's runtime there either.
+- The order is also where a runtime is taken from that is not here, for an app of any source: from the first that has it ([apps-service.md](apps-service.md#where-the-runtime-comes-from), T3093). One of someone else's that the image keeps and that stands before `flathub`, as Flatport does, gets `xa.prio=2` in the account, above the usual 1, so that the `flatpak` command takes the same one; our own source gets 3. An account in which an older image had Flatport asked for no runtime (`xa.nodeps`) is put right at the next sign-in.
 - A source without a line comes after the others. Ours is in the list already, though it has no address yet.
-- **With a fault in the file no source of someone else's is used**: when it is not there or cannot be read, has another first line, a word that is neither of the two, or a name twice. What it says of the others is then not known. `rouge-apps` names none of them, and the sign-in adds and changes none. The build refuses such a file.
+- **With a fault in the file no source of someone else's is used**: when it is not there or cannot be read, has another first line, any other word, or a name twice. What it says of the others is then not known. `rouge-apps` names none of them, and the sign-in adds and changes none. The build refuses such a file.
 - An installed app stays with its source, at every update. The order is for an install.
 - None of them can offer an app under our own ids ([apps.md](apps.md)).
 
@@ -108,6 +108,12 @@ At each sign-in `rouge-flatpak-remotes` compares the account's entry and key fil
 1. the list and the catalogue that came under the old entry are put away, and are asked for anew;
 2. the account's key file is replaced by the image's, whole, never added to;
 3. the entry is written anew, whole; a source that the person switched off stays off.
+
+**A collection name.** When the source's `.flatpakrepo` has a `CollectionID=` line, the account's entry has that name too (`collection-id`), and an account from before gets it at the sign-in like any other field; `rouge-apps` compares it before each use. Flatpak then takes only builds that were published under the name: each app, runtime and part of one says in its signed commit which collection it was made for, and one made for none or for another is refused (`BadSignature` from the apps' service). Both signatures, the builds' and the list's, are required as before. Flatport is `org.flatport.Stable` (T3073).
+
+- An installed app keeps its source and updates as soon as the source offers a newer build, which is published under the name.
+- A build that was installed before the account had the name cannot get more of itself (a language, say) until it has been updated.
+- The image before leaves the name in the account's entry, as it does not look at it. So after a way back, builds are still held to it.
 
 A sign-in that is cut in between is made good by the next one. If the keys cannot be written, the entry stays as it was, and `rouge-apps` makes no use of the source.
 

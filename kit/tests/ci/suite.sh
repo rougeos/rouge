@@ -22,7 +22,7 @@ setup() {
 # package, and the checks of our own tools, need nothing built (T1394): in the workflow they are a job
 # that starts with the run, `unit-first`. A package whose tests come to need the module is red there
 # ("kit_node_host.node not found"), and goes into this list.
-needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/system)
+needs_module=(apps/files apps/notes apps/preview kit/packages/apps kit/packages/fs kit/packages/live-query kit/packages/system)
 unit_first() {
   stage typecheck "../tools/yarn run typecheck" || failed=1
   # No translation file of the library or an app is broken (kit-react intl; docs/making-an-app.md).
@@ -46,6 +46,8 @@ unit_first() {
   stage waits "python3 tests/ci/unittest-lines.py ci.waits tests/ci/waits_test.py" || failed=1
   # Importing the checks' library makes no folder on the machine (tests/lib/kitapp.py, T1171).
   stage run-folder "python3 tests/ci/unittest-lines.py ci.run-folder tests/ci/run_folder_test.py" || failed=1
+  # No test file imports another test file: what they share is in tests/lib (T3132).
+  stage test-imports "python3 tests/ci/unittest-lines.py ci.test-imports tests/ci/imports_test.py" || failed=1
   # What the judged job names (T2600).
   stage judged "python3 tests/ci/unittest-lines.py ci.judged tests/ci/judged_test.py" || failed=1
   # What starts the workflow is what its plan job counts as its own (.github/workflows/kit.yml).
@@ -193,7 +195,7 @@ pictures)
 # Files and Settings behaviour parts, and a copy of the repository installed clean with every canvas entry drawn.
 apps-screens)
   setup
-  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,software-window,app-menus,setup-walk" || failed=1
+  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,files-drag,software-window,task-manager,notes-window,preview-window,preview-first-size,cosmos-window,app-menus,setup-walk,terminal-panels,terminal-keys" || failed=1
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)

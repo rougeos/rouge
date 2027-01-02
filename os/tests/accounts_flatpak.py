@@ -28,8 +28,10 @@ APPSG = os.path.join(HERE, "apps-service-guest.py")
 FLATHUB_KEY = "6E5C05D979C76DAF93C081354184DD4D907A7CAE"
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
-KEPT_CHECKS = 16  # as the next
+KEPT_CHECKS = 21  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
+APPS_PAGES = os.path.join(HERE, "apps-pages-guest.py")
+APPS_KINDS = os.path.join(HERE, "apps-kinds-guest.py")
 APPS_CHECKS = 97  # so that one that is not reached fails
 MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
 SOFTWARE_CHECKS = 21
@@ -195,6 +197,10 @@ def judge_links(ln):
         and heard("shell_terminal")[-3].endswith("/files/f33-extra")
         and heard("shell_terminal")[-2:] == ["<a  b><><$(id)>", "status=7"]
         and "in-the-environment" in str(ln.get("shell_typed", "")) and heard("shell_typed")[-1:] == ["status=5"],
+        "shell_says_the_link_ended": all(
+            word in str(ln.get("shell_ended", "")) for word in (
+                "dev environment has ended. You can link it again in Settings", "first=137",
+                "is not linked to a dev environment. You can link it in Settings", "second=1")),
         "shell_without_a_terminal": rc("shell_piped") == 0 and lines("shell_piped")[-1] == "in-the-app",
         "shell_without_bash": heard("shell_plain")[-4:] == ["no-bash", "uses=/bin/sh", "in-the-environment", "status=0"],
         "unlinked": refused("unlinked") and no_folder("unlinked_folder"),
@@ -742,13 +748,14 @@ def f30_kept(b):
     bad = [k for k, v in s["checks"].items() if not v]
     record("F30", "Flatport is in every account as the image has it, and a system update replaces its keys, and Flathub's key, in the accounts that exist",
            f"each of {KEPT_CHECKS} checks held: the image prefers our own source, then Flatport, then Flathub, and the apps' service lists them so; the account has "
-           "Flatport at its address, checked by its two keys and no other, before anything was asked of its server; with a source made in the machine in the same place "
-           "in the image: the sign-in adds it; its app comes from it, counts as confirmed, and gets its runtime from another source though the first has it "
-           "too; org.freedesktop.Platform in its list is not used, by the service or the flatpak command; with both keys replaced at once while the person "
+           "Flatport at its address, under its collection, checked by its two keys and no other, preferred by the flatpak command, before anything was asked of its server, and an "
+           "entry as an older image left it is put right at the next sign-in; with two sources made in the machine, the first of them before the second in the image's order: the "
+           "sign-in adds them; the first's app comes from it and counts as confirmed; an app that only the second has gets its runtime from the first though its own has it too, "
+           "by the service and by the flatpak command; a runtime that only the first has comes from it; with both keys replaced at once while the person "
            "is signed out, the next sign-in leaves the account with the new two alone, the same source, no old catalogue, and an app that updates from it "
            "though another source has the same app, and what the old two sign is refused; the same for a source that the person switched off, which stays off "
-           "until they switch it on; Flathub's key replaced and then withdrawn in the image reaches an account that had the real one, while the person's "
-           "mirror, filter and switched-off source stay, and nothing is asked of Flathub's servers (os/docs/app-delivery.md, T1600, T2343)",
+           "until they switch it on, and which then gets a collection that the image has come to name; builds made for no collection or for another are refused, by the service and the flatpak command, as is a list signed by others or not at all; Flathub's key replaced and then withdrawn in the image reaches an account that had the real one, while the person's "
+           "mirror, filter and switched-off source stay, and nothing is asked of Flathub's servers (os/docs/app-delivery.md, T1600, T2343, T3073)",
            not bad and len(s["checks"]) == KEPT_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
 
 
@@ -1286,7 +1293,12 @@ def part_fp():
     di = r.get("dirs", {})
     given, not_given = kv_lines(di.get("given", "")), kv_lines(di.get("not_given", ""))
     said = lambda d, k: d.get(k, [""])[0]
-    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/files/Downloads")
+    single = di.get("single", {})
+    folders = kv_lines(single.get("told", ""))
+    single_ok = (said(folders, "videos").endswith("/files/Videos") and said(folders, "save_videos") == "yes"
+                 and said(folders, "music").endswith("/files/Music") and said(folders, "save_music") == "no"
+                 and [l.split("/files/")[-1] for l in single.get("files", "").splitlines()] == ["Videos/fg-video"])
+    dirs_ok = (single_ok and said(given, "told") == "yes" and said(given, "download").endswith("/files/Downloads")
                and said(given, "save") == "yes" and said(given, "wrote") == "no"
                and "saved" in di.get("file", "").splitlines()
                and di.get("before") and di.get("before") == di.get("after")
@@ -1295,7 +1307,9 @@ def part_fp():
            "a test app reads user-dirs.dirs at its own XDG_CONFIG_HOME, takes XDG_DOWNLOAD_DIR from it, saves a file "
            "there and ends: the file is in the person's Downloads; the app cannot write what it was told, and the "
            "person's own user-dirs.dirs is unchanged; an app started without ~/files is told nothing (our Flatpak's "
-           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
+           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends). "
+           "An app that is given Videos and not Music is told both at their own places, saves into Videos and cannot "
+           "save into Music (patch 0026; without it both are the empty ~/files and nothing is saved)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
     # F29: an app's own Home (patch 0016, D448).
@@ -1650,6 +1664,8 @@ def part_fp():
     b.push(os.path.join(HERE, "store-sources.mjs"), "/run/ag/store-sources.mjs")
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     b.push(APPS_SOFTWARE, "/run/ag/software.py")
+    b.push(APPS_PAGES, "/run/ag/pages.py")
+    b.push(APPS_KINDS, "/run/ag/kinds.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
@@ -1658,7 +1674,7 @@ def part_fp():
         b.push(None, f"/run/ag/{name}", json.dumps(examples).encode())
     # Ended a little before the machine's own limit, it still says what it found
     # and where it was; if it cannot, each check is in what it wrote until then.
-    rc, out = b.run("timeout -s INT -k 30 840 python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
+    rc, out = b.run("timeout -s INT -k 30 960 python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=1020)
     try:
         s = last_json(out)
     except ValueError:
@@ -1673,6 +1689,21 @@ def part_fp():
            "the computer's language again, nothing is left of it in Flatpak's settings and nothing is fetched (os/docs/apps-service.md, T2089, T172)",
            len(languages) == 4 and all(languages.values()),
            f"{languages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F28: " in e.split("\n")[0]))
+    pages = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F40: ")}
+    record("F40", "Settings is told what each of our apps says of its settings, and an app's settings page runs with its data folder and nothing else",
+           "an app of the test's where the image's apps are, and a newer build of it from a source that stands in for ours: SettingsPages gives the "
+           "description of the copy that an ordinary start takes, and settings-page runs that build, before and after the account's copy is removed; "
+           "the page has no network, bus, display, device, environment or file of the person's but the app's data folder, and no open file but three; "
+           "it ends with its starter, one at a time, and shares a database with the app, whose locks count between them (os/docs/apps-service.md, T3108)",
+           len(pages) == 23 and all(pages.values()),
+           f"{pages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F40: " in e.split("\n")[0]))
+    kinds = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F41: ")}
+    record("F41", "The desktop is told which kinds of file the installed apps bring",
+           "an app of the test's in the account brings a kind of its own, with a kind and an extension of the system's and a kind that its "
+           "entry does not name: FileKinds gives its own kind alone, with its extensions and names; an update changes them and a removal "
+           "takes the kind away (os/docs/apps-service.md, T3140)",
+           len(kinds) == 4 and all(kinds.values()),
+           f"{kinds}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F41: " in e.split("\n")[0]))
     software = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F31: ")}
     record("F31", "Software in its sandbox shows, installs, updates and removes apps through the App Store's service, and nothing else is taken for it",
            "a stand-in with Software's id, installed where the image's own apps are, has the one socket of the service by the image's "

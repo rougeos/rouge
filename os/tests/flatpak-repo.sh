@@ -226,9 +226,11 @@ ceil() {
   rm -rf "$d"
 }
 ceil None ''
-# F26: an app for the standard folders, and one that is not given ~/files.
+# F26: an app for the standard folders, one that is not given ~/files, and one
+# that names single folders.
 ceil Dirs '[Context]\nfilesystems=home;\n'
 ceil NoDirs ''
+ceil Folders '[Context]\nfilesystems=xdg-videos;xdg-music;\n'
 # F27: an app that may use the graphics card.
 ceil Video '[Context]\ndevices=dri;\n'
 # One of every kind of permission, for what an app would get before it is

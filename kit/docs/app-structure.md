@@ -45,6 +45,13 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
 | | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
+A controller that asks again after a failure takes its pauses from
+[`@rouge-kit/system/retry`](../packages/system/src/retry.ts) (`retries`, `pause`), and one that runs
+at most so many things at once takes places from
+[`@rouge-kit/system/at-most`](../packages/system/src/atMost.ts) (`atMost`): no timer that doubles and
+no count of its own. Both end by an `AbortSignal`, and `testClock` of `@rouge-kit/system/testing`
+moves the pauses in a test.
+
 A file is opened in another app through [`@rouge-kit/apps`](../packages/apps/README.md), in a
 controller: never by starting a program or by a call on the bus of the app's own.
 
@@ -493,6 +500,23 @@ after each of the three signals, a handler that never settles and one that never
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
 
+### Text that is held as it is typed
+
+The template above is for a short draft in one composer. Where the text is long, or shown in more than
+one place, hold it as Notes does (`apps/notes/src/heldEdits.ts`; why: specs/10, "Typed text is held for
+a moment before it is saved"):
+
+- **Write after a pause of 400 ms, and at the latest 2 s after the first key that waits,** by a clock
+  that the computer's time does not move (`performance.now`).
+- **Write at once before anything leaves the text or reads the saved row:** another item, a new one, a
+  search, Retry, Save a Copy, the window losing the keyboard, the editor going, Close, Quit, the
+  session's end. Quit asks the person only if that write fails.
+- **One held edit for a row,** shared by every editor of it and drawn by every view that shows it.
+- **A write that is refused stays on screen until it is drawn as a draft.** It never outlives that draft
+  being saved, nor its editor: a held edit that stays too long hides what is saved and swallows the
+  keys after it. In Notes that lost 555 of 1,501 keys in one window before it was repaired.
+- **Test two things:** a key that comes before a refusal is drawn, and a process that is killed.
+
 ## After a crash
 
 An app whose run crashed with windows open can offer them at the next start that a person asks for.
@@ -549,12 +573,48 @@ write throws "database or disk is full", which the app shows as it shows any wri
 
 - **Another process is refused** with "database is locked". A new start of the app waits up to five
   seconds for the last one, which may still be ending. A database that another process has to open says so:
-  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be.
+  `LiveDb.open(path, { isShared: true })`, which has the fault above, so only where it must be. For
+  a few values that two processes write, use the small shared database below, which has not.
 - **Nothing else in the app may open the file**, not even to read or copy it. As such a reader closes the
   file, the system takes away the lock that keeps other processes out, without a word, and two writers can
   then lose each other's rows. `VACUUM INTO 'path'` writes a copy through the connection that is open.
 - A check that looks in from outside while the app runs copies the database and its log (`-wal`) and opens
   the copy, as `apps/files/test/reopen.py` does.
+
+### A small database that two processes share
+
+For a few values that a second process of the app writes while the app is open: the app's settings,
+which the process of its page in Settings changes (specs/18-settings.md). Both open it the same way, and
+follow it:
+
+```ts
+const path = `${appFolders().data}/settings.sqlite`;
+const opened = await LiveDb.open(path, {
+  isSmallShared: true,
+  steps: [{ change: schema => schema.exec("CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value)") }],
+});
+if (opened instanceof LiveDb) {
+  opened.watchExternal(path);
+} // else the disk is full and there is no file yet: the defaults, and the next start tries again.
+```
+
+It keeps SQLite's rollback journal, which maps no file, so a full disk is an error of the one write and
+the old value stays. Do not ask `isDiskFull` alone: where a quota is what is full, SQLite says "unable to
+open database file". The price is that a reading and a commit shut each other out:
+
+- **Only for something tiny that is written seldom.** Never the app's main database, and never window
+  places or drafts: those are written often, by one process (`open`, `openState`). A database that keeps
+  a write-ahead log is refused.
+- **Every process opens it this way**, each time.
+- **A write waits up to a second** for the other's, with the thread that writes standing still (the app
+  goes on scrolling, and draws nothing new from its JavaScript). Past that it throws "database is
+  locked": show it as any write that failed. Keep transactions short.
+- **The steps only add** (a locking one is refused): an older and a newer version of the app may both
+  have it open. A value that a version does not know is left alone, and one that is missing is the
+  default.
+- A change of the other's is seen within a few milliseconds; one that follows another within a quarter
+  of a second may take as long.
+- A power cut loses the last change at most. A damaged file is emptied.
 
 ## A database that a newer version made
 
@@ -1552,6 +1612,9 @@ type Launch =
   `kit-react start --open` alike, whole when one of its paths is refused, and a refused open
   brings no window forward; an app that declares none refuses every open. A file's kind is read
   from its name by the MIME database's globs, never from its content; a folder's by `stat`. The
+  database here is the image's alone: a kind that an installed app defines for itself is read by the
+  opener and the file dialogs (T3138), not by this check, so an app of ours that has a kind of its own
+  cannot open it yet (T3141). The
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.
@@ -1569,7 +1632,7 @@ type Launch =
     (`kit-react start --uris URI-OR-PATH...`; T1315).
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
-  is in the person's Files (`$HOME/files`; `~/trash` is outside it too). A path outside, or one that a link leads out of it, is
+  is in the person's Files (`$HOME/files`; `~/trash` itself is opened too). A path outside, or one that a link leads out of it, is
   refused before any of the app's code runs, and brings no window forward. The caller gets
   `com.rougeos.Launch.NotInHome`, "this app opens only what is in Files", which names no path. The app
   keeps its own checks: what a path leads to may change after this one.

@@ -4,6 +4,7 @@
 //! The messages, as the framework's lists. To the engine: `takes` and `is` with an [`Element`], `leaves`, `holds`
 //! with the frames of a document, and `selected` with what is selected, for a copy or a cut. From it: `element`,
 //! `frames`, `selection` and `remove` (of a cut). The first value of each is the focus that is meant.
+//! `ping` and its answer `pong` say whether the process answers; their first value is the question's number.
 
 use std::rc::Rc;
 
@@ -43,6 +44,11 @@ wrap_render_process_handler! {
             let Some(asked) = message.argument_list() else { return 0 };
             let (focus, of, here) = (asked.int(0) as u32, asked.string(1), frame.clone());
             let name = string(&message.name());
+            // Answered here, on the thread that runs the page's scripts: one that never ends keeps this waiting.
+            if name == "ping" {
+                send(frame, ProcessId::BROWSER, "pong", focus, |_| {});
+                return 1;
+            }
             if name == "selection" {
                 let (ticket, is_cut) = (string(&asked.string(1)), asked.bool(2) == 1);
                 frame.visit_dom(Some(&mut Visit::new(Rc::new(move |document| {

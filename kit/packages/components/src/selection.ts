@@ -16,6 +16,8 @@
 //   (or to the last item, where the last line is shorter). A Shift extension runs in reading
 //   order, as a list's.
 // - Cmd-A selects every row.
+// - A press on empty ground that travels sweeps (`swept`, useSweep.ts): the rows under it are
+//   selected as it moves, Shift adding them and Command turning them.
 // - Home, End, Page Up and Page Down scroll and leave the selection (the component scrolls).
 // - Return and Space do nothing to the selection.
 // - A selection no key or press made (the one a list opens with, or one its app sets) has its
@@ -196,4 +198,18 @@ export function typeSelect(rows: Rows, text: (k: string) => string, cursor: stri
   // What sets a name apart from the words around it (isolates and other marks of direction) is not
   // typed: an app's name may come inside them (T2834).
   return order.find((k) => text(k).replace(/\p{Bidi_Control}/gu, "").toLowerCase().startsWith(t)) ?? null;
+}
+
+/** A sweep over the rows (`hits`, in display order), from what was selected when the press went
+ *  down (`before`): without a modifier the hits alone; Shift adds them; Command turns each one the
+ *  other way. `isBackward` is a sweep toward the start, which leaves the cursor on its first hit. */
+export function swept(before: SelectionState, rows: Rows, hits: readonly string[], mods: Mods, isBackward: boolean): SelectionState {
+  const next = new Set(mods.shift || mods.cmd ? before.selected : []);
+  for (const k of hits) {
+    if (mods.cmd && next.has(k)) next.delete(k);
+    else next.add(k);
+  }
+  const first = hits[0], last = hits[hits.length - 1];
+  if (first === undefined || last === undefined) return { selected: next, anchor: before.anchor, cursor: before.cursor };
+  return { selected: next, anchor: isBackward ? last : first, cursor: isBackward ? first : last };
 }

@@ -1,15 +1,15 @@
 // Task Manager (T506, T2544). Resource readings come from the desktop.
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
 import {
-  CloseWindow, command, CommandWindow, Copy, Cut, defineShortcuts, item, Paste, Quit, Redo, role, SelectAll, separator,
-  STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, useCommandRegistry, type MenuBarMenu,
+  CloseWindow, CommandWindow, Copy, Cut, defineShortcuts, Find, item, Paste, Quit, Redo, role, SelectAll, separator,
+  SHARED_SHORTCUTS, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, useCommandRegistry, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import {
   Button, Column, Dialog, SearchField, Table, Toolbar, ToolbarGroup, ToolbarTitle, WindowContent, WindowFrame,
   type TableColumn,
 } from "@rouge-kit/components";
 import { clock } from "@rouge-kit/icons";
-import { currentLanguage, formatTime, languageTag, plural, t, Tr } from "@rouge-kit/intl";
+import { currentLanguage, formatTime, languageTag, plural, searchKey, t, Tr, useLocale } from "@rouge-kit/intl";
 import { native, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
@@ -38,18 +38,26 @@ interface PickedRow extends ActivityRow {
 // Constants.
 //
 
-const LANGUAGE = languageTag(currentLanguage());
-const NAMES = new Intl.Collator(LANGUAGE, { numeric: true, sensitivity: "base" });
-const CPU = new Intl.NumberFormat(LANGUAGE, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const MEMORY = new Intl.NumberFormat(LANGUAGE, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 });
-const memoryText = (bytes: number) => MEMORY.format(bytes / 1_000_000);
+// Made for each language as it is first asked for, so that a change is followed.
+const FORMATS = new Map<string, ReturnType<typeof formatsFor>>();
+const formatsFor = (language: string) => ({
+  names: new Intl.Collator(language, { numeric: true, sensitivity: "base" }),
+  cpu: new Intl.NumberFormat(language, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+  memory: new Intl.NumberFormat(language, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 }),
+});
+function formats() {
+  const language = languageTag(currentLanguage());
+  const made = FORMATS.get(language) ?? formatsFor(language);
+  FORMATS.set(language, made);
+  return made;
+}
+const memoryText = (bytes: number) => formats().memory.format(bytes / 1_000_000);
 const rowKey = (row: ActivityRow) => row.key;
 const childRows = (row: ActivityRow) => row.children;
 
 // These commands close Task Manager itself, regardless of the table's selection.
-const Find = command("edit.find", { title: t`Find` });
 const KEYMAP = defineShortcuts([Find, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit], {
-  "edit.find": "Mod+F",
+  "edit.find": SHARED_SHORTCUTS["edit.find"],
   "edit.undo": STANDARD_SHORTCUTS["edit.undo"],
   "edit.redo": STANDARD_SHORTCUTS["edit.redo"],
   "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
@@ -91,7 +99,7 @@ const COLUMNS: readonly TableColumn<ActivityRow>[] = [
   },
   {
     id: "cpu", title: t`CPU`, width: 84, isNumeric: true, isSortable: true,
-    value: row => row.cpu === undefined ? t.string`—` : CPU.format(row.cpu),
+    value: row => row.cpu === undefined ? t.string`—` : formats().cpu.format(row.cpu),
   },
   {
     id: "memory", title: t`Memory`, width: 112, isNumeric: true, isSortable: true,
@@ -160,17 +168,19 @@ export const TaskManager: FC<TaskManagerProps> = props => {
   const [hasChanged, setHasChanged] = useState(false);
   const [heldOrder, setHeldOrder] = useState<ReadonlyMap<string, number>>();
   const resume = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const query = search.trim().toLocaleLowerCase(LANGUAGE);
+  const { language } = useLocale();
+  const query = searchKey(search.trim());
   const rows = useMemo(() => {
     if (activity.kind !== "value") {
       return [];
     }
     const direction = sort.direction === "ascending" ? 1 : -1;
     const isCPU = sort.column === "cpu";
-    const format = isCPU ? CPU.format : memoryText;
+    const { names, cpu: percent } = formats();
+    const format = isCPU ? percent.format : memoryText;
     const compare = (a: ActivityRow, b: ActivityRow) => {
       // Processes under one name are distinguished by their start times.
-      const byName = NAMES.compare(a.app.name, b.app.name) || a.app.id.localeCompare(b.app.id)
+      const byName = names.compare(a.app.name, b.app.name) || a.app.id.localeCompare(b.app.id)
         || (a.launches[0]?.startedAt ?? 0) - (b.launches[0]?.startedAt ?? 0) || a.key.localeCompare(b.key);
       if (sort.column === "name") {
         return direction * byName;
@@ -197,7 +207,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
       return direction * difference;
     };
 
-    const matches = (name: string) => name.toLocaleLowerCase(LANGUAGE).includes(query);
+    const matches = (name: string) => searchKey(name).includes(query);
     return activity.value.filter(row => matches(row.app.name) || (!row.isLaunchUnsure && row.launches?.some(launch => matches(launch.name))))
       .map(({ app, cpu, memoryBytes, launches = [], isLaunchUnsure }): ActivityRow => ({
         app, cpu, memoryBytes, key: app.id, launches, isLaunchUnsure,
@@ -210,7 +220,7 @@ export const TaskManager: FC<TaskManagerProps> = props => {
           };
         }).sort(compare) : undefined,
       })).sort(compare);
-  }, [activity, query, sort, heldOrder]);
+  }, [activity, query, sort, heldOrder, language]);
 
   // Keep a click target steady while aiming. Save only positions so exits, readings
   // and the launch IDs checked before quitting always come from the live rows.

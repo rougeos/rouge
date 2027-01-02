@@ -110,9 +110,40 @@ The names, in one place:
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
 | `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach, `isFocusScope` makes it a panel that keys and the menu bar reach only while it is current ("Focus scopes"). |
-| `useCommandHandler(c, run, {isEnabled?, isChecked?})` | `hooks.ts` | A handler in the nearest scope, for as long as the component is mounted. |
+| `Find`, `Reload`, `ZoomIn`, `ZoomOut`, `ActualSize`, `ZoomToFit`, `ToggleSidebar`; `SHARED_SHORTCUTS`, `SHARED_ALTERNATES` | `standard.ts` | Commands that many apps have and not every app ("Shared commands", below). |
+| `useCommandHandler(c, run, {isEnabled?, isChecked?, title?, isHidden?})` | `hooks.ts` | A handler in the nearest scope, for as long as the component is mounted. |
 | `useCommand(c)` | `hooks.ts` | What a control needs. |
 | `item`, `submenu`, `separator`, `role` | `menu.ts` | Menu trees. A role is named as an id's part is, in camelCase: `role("selectAll")`. |
+
+## Shared commands
+
+One definition each for what many apps have and not every app (T3165). An app that has one declares
+it from the package and takes its key from `SHARED_SHORTCUTS`, one entry at a time. They are in
+neither `STANDARD_COMMANDS` nor `STANDARD_SHORTCUTS`, so an app that spreads those gets none of their
+keys; a table that names a command the app did not declare throws. No menu role names them.
+
+| Command | Title | Key (`Mod` is Command or Control) |
+| --- | --- | --- |
+| `Find` (`edit.find`) | Find | `Mod+F` |
+| `Reload` (`view.reload`) | Reload | `Mod+R` |
+| `ZoomIn` (`view.zoomIn`) | Zoom In | `Mod++`, and `Mod+=` (`SHARED_ALTERNATES`) |
+| `ZoomOut` (`view.zoomOut`) | Zoom Out | `Mod+-` |
+| `ActualSize` (`view.actualSize`) | Actual Size | `Mod+0` |
+| `ZoomToFit` (`view.zoomToFit`) | Zoom to Fit | none shared: the app binds it (Preview, `Mod+9`), as elsewhere `Mod+9` is the ninth tab |
+| `ToggleSidebar` (`view.toggleSidebar`) | Show Sidebar | `Ctrl+Mod+S` with Command (`mac`), `Alt+Mod+S` with Control. Command-Option-S is the screen reader's switch (D478), which no app hears |
+
+```ts
+const KEYMAP = defineShortcuts([Find, Reload, ToggleSidebar], {
+  "edit.find": SHARED_SHORTCUTS["edit.find"],
+  "view.reload": SHARED_SHORTCUTS["view.reload"],
+  "view.toggleSidebar": SHARED_SHORTCUTS["view.toggleSidebar"],
+});
+useCommandHandler(ToggleSidebar, toggle, { title: isShown ? t`Hide Sidebar` : t`Show Sidebar` });
+```
+
+**A title that follows a state** is its handler's `title`: the menu bar, `useCommand` and the
+published document show it. A menu item's own `title` goes before it. Show Sidebar and Hide Sidebar
+are one command so, and an app whose column is something else gives its own words (Show Note List).
 
 ## The notation
 
@@ -254,6 +285,19 @@ panels.
   page (`apps/canvas/examples/tsx/panelCommands.tsx`) driven with real keys and the menu bar by
   `apps/canvas/test/commands.py` (part `commands`).
 
+## Names that change
+
+One command can do what is next to be done, and its rows say which: Terminal's Command-W is Close
+Pane, Close Tab or Close Window. Its handler says the name, `useCommandHandler(Close, run, { title })`,
+in every menu, in `useCommand(c).title` and in what is published; an item's own `title` goes first.
+Titles are compared as written, so a `t` in the component will do as well as a constant.
+
+`isHidden` leaves the handler's rows out of every menu; its keys still act, and it is listed among the
+published commands. It is for one case: another row says the same here, as Close Window does when the
+window is all that is left to close. A command that cannot run is drawn disabled and stays (D63). An
+item left out keeps its number. A command with one handler keeps its name and stays out while that
+handler is out of reach, so that no row comes or goes under a dialog.
+
 ## Resolution
 
 From a **control** (`useCommand`, `CommandMenu`, `CommandContextMenu`), the registry walks up from
@@ -360,9 +404,11 @@ How a key reaches the registry:
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key
    goes on to the app's other listeners.
 
-**A web page takes every key** that the steps above would give the window, but Quit's: while Quit can run, the
-published document lists its strokes (`quit`, each with the keys it may type and its modifiers), and a web
-view leaves a press that matches one to step 3 ([web-view.md](web-view.md)).
+**A web page takes a key first**, and gives back to step 3 what it did not use. It never takes the strokes of
+Close Window, Quit and the commands that `CommandWindow` names in `keptFromPages`, and while it does not answer it
+leaves Reload, Stop, Back and Forward too: the published document lists both (`kept` and `silent`, each stroke
+with the keys it may type and its modifiers, while its command can run). The rules are in
+[web-view.md](web-view.md#keys-over-a-page).
 
 **Matching.** A stroke matches when its modifiers match exactly (Shift on a letter must match;
 on a character typed with Shift, such as `?` or `{`, Shift is not counted), and its key matches
@@ -473,7 +519,11 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   key, the macOS entries apply, and Control is a key of its own, as on a Mac. A text field takes the
   Mac's set of keys. An app learns that it is on our desktop from `XDG_CURRENT_DESKTOP` (the value
   `Rouge`), read once by the native module, which tells the renderer and JavaScript
-  (`isCommandLogo`), and which is there before an app's modules load. An app written in Rust sets `WindowSpec::is_command_logo` from
+  (`isCommandLogo`), and which is there before an app's modules load.
+  An app that declares `kit.hasSettings` has its Settings command and Command-comma open its page in
+  the system's Settings where it handles neither and none of its modal scopes is open; the key is
+  there only where Command is the shortcut key (D578; `packages/apps/README.md`).
+  An app written in Rust sets `WindowSpec::is_command_logo` from
   `is_command_logo`; there is none yet. Option (Alt) with a letter types nothing, as there are no
   characters of Option's own here, and AltGr types as before. Elsewhere on Linux nothing changes. On every platform a letter pressed with the
   logo key types nothing. The shell's global menu bar (D80) draws the key window's menus. The desktop

@@ -561,7 +561,7 @@ impl Comp {
     }
 
     /// The person's input taken back from windows (the take-out; a client
-    /// marked not answering, state.rs): their popups dismissed, then the
+    /// marked not answering, not_answering.rs): their popups dismissed, then the
     /// pointer's and the keyboard's grabs ended: every grab (`client`
     /// None), or only those of that client (one it holds the keyboard's
     /// focus in, or a pointer grab started on one of its surfaces: a popup
@@ -1077,7 +1077,7 @@ impl Comp {
         self.dialogs_again(w);
         // (The dock does not offer to move one that is full screen.)
         self.dock_changed();
-        // What is under a still pointer may have changed (state.rs,
+        // What is under a still pointer may have changed (pointer.rs,
         // `pointer_follow`).
         self.pointer_moved = true;
         self.schedule_redraw();

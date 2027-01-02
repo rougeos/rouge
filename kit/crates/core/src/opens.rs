@@ -23,7 +23,9 @@
 //! the end, and `application/*` is not every file ([`counts_for_type`]). Kinds are compared without case, after the
 //! database's `aliases`.
 //!
-//! The database is always the image's, `/usr/share/mime`, whatever the environment says, read once, before
+//! The database of this check is always the image's, `/usr/share/mime`, whatever the environment says: the
+//! kinds that installed apps define (crate::app_kinds), which the opener and the file dialogs read
+//! too, are not read here. It is read once, before
 //! the first path of the first open is judged, and only for an app that declares a kind outside
 //! `inode/`: one that opens only folders (or other `inode/` kinds, taken as written) never reads
 //! it. So a request gets one decision whatever the order of its paths. A line of its files that
@@ -215,6 +217,15 @@ impl MimeDb {
         self.kinds.iter().map(|kind| self.canonical(kind))
     }
 
+    /// Whether the database has `kind` (lowercased) at all: by a glob, an alias or a subclass.
+    pub fn knows(&self, kind: &str) -> bool {
+        self.aliases.contains_key(kind)
+            || self.aliases.values().any(|k| &**k == kind)
+            || self.parents.contains_key(kind)
+            || self.parents.values().any(|all| all.iter().any(|k| &**k == kind))
+            || self.kinds.iter().any(|k| &**k == kind)
+    }
+
     /// The file that describes `kind` (canonical, lowercased), in the database's folder.
     pub fn file_of(&self, kind: &str) -> String {
         format!("{}.xml", self.capitals.get(kind).map_or(kind, |written| &**written))
@@ -393,6 +404,8 @@ pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
 /// The folder of the account that holds the person's own files, which they see as Files (`~/files`). Its
 /// name is here and nowhere else in Rust; the desktop's portal reads it too.
 pub const FILES_FOLDER: &str = "files";
+/// The account's Trash, beside it (`~/trash`).
+const TRASH_FOLDER: &str = "trash";
 
 /// The one place an app opens files and folders in (`kit.opensWithin`), as the environment names
 /// it: absolute, its links not followed.
@@ -407,6 +420,9 @@ pub const FILES_FOLDER: &str = "files";
 ///    there included.
 ///
 /// Where the place itself cannot be found, every path is refused.
+///
+/// The account's Trash, `~/trash` beside the place, is opened too: the folder itself, by its own
+/// name and no other, so that the Trash can be shown as any folder is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Within(Option<PathBuf>);
 
@@ -450,12 +466,22 @@ impl Within {
         let place = self.0.as_deref().ok_or(Refusal::NotInHome)?;
         let real_place = std::fs::canonicalize(place).map_err(|_| Refusal::NotInHome)?;
         let written = without_dots(path);
+        if is_the_trash(place, &real_place, &written, path) {
+            return Ok(());
+        }
         if !written.starts_with(place) && !written.starts_with(&real_place) {
             return Err(Refusal::NotInHome);
         }
         let real = std::fs::canonicalize(path).map_err(|_| Refusal::Unreadable { path: launch::shown(path) })?;
         if real.starts_with(&real_place) { Ok(()) } else { Err(Refusal::NotInHome) }
     }
+}
+
+/// Whether `path`, written as `written`, is the Trash beside the place, and leads where that does.
+fn is_the_trash(place: &Path, real_place: &Path, written: &Path, path: &Path) -> bool {
+    let beside = |place: &Path| place.parent().map(|account| account.join(TRASH_FOLDER));
+    let (Some(named), Some(real)) = (beside(place), beside(real_place)) else { return false };
+    (written == named || written == real) && std::fs::canonicalize(path).is_ok_and(|found| found == real)
 }
 
 /// An absolute path with its `.` and `..` parts worked out by its text alone.
@@ -1472,20 +1498,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// Nothing shows the Trash yet, so `~/trash` is outside as any other folder beside Files is: a
-    /// request for it is refused, never taken with nothing to show.
+    /// `~/trash` is opened as a folder, by its own name: nothing in it, and by no other way.
     #[cfg(unix)]
     #[test]
-    fn the_trash_beside_files_is_refused() {
+    fn the_trash_beside_files_is_opened_as_itself_alone() {
         let dir = account("within-trash");
-        for d in ["account/trash/files", "account/trash/info"] {
+        for d in ["account/trash/files/Old", "account/trash/info", "account/config"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
         std::os::unix::fs::symlink(dir.join("account/trash"), dir.join("account/files/bin")).unwrap();
+        std::os::unix::fs::symlink(dir.join("account/trash"), dir.join("outside/bin")).unwrap();
+        let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
         for home in ["account", "linked"] {
             let within = Within::parse("home", Some(&dir.join(home))).unwrap();
-            for p in [format!("{home}/trash"), "account/trash".into(), "account/trash/files".into(), "account/files/bin".into()] {
-                assert_eq!(within.judge(&dir.join(&p)), Err(Refusal::NotInHome), "{home}: {p}");
+            assert_eq!(within.judge(s(&format!("{home}/trash")).as_ref()), Ok(()), "{home}");
+            assert_eq!(within.judge(s("account/trash").as_ref()), Ok(()), "{home}");
+            for p in ["account/trash/files", "account/trash/files/Old", "account/trash/info", "account/config", "account/files/bin", "outside/bin"] {
+                assert_eq!(within.judge(s(p).as_ref()), Err(Refusal::NotInHome), "{home}: {p}");
             }
         }
         std::fs::remove_dir_all(&dir).unwrap();

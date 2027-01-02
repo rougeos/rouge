@@ -17,11 +17,15 @@
 //! | `b` | the bell |
 //! | `clear` | an empty screen, the cursor at the top |
 //!
-//! It draws no selection. It says that something is selected after Select All and after a drag.
+//! A key says `key ctrl+w\n`: the modifiers held (`ctrl`, `alt`, `shift`, in that order), then the key,
+//! so that a check sees which keys reach the program.
+//!
+//! A paste says `paste TEXT\n`. It draws no selection. It says that something is selected after Select
+//! All and after a drag, and what is copied of it is the word `selected`.
 
 use std::collections::VecDeque;
 
-use super::engine::{Button, CellStyle, CursorShape, CursorState, Effects, Engine, Ink, Modes, MouseEvent, Pointer, Row, Select, Size, Source, Underline};
+use super::engine::{Button, CellStyle, CursorShape, CursorState, Effects, Engine, Ink, KeyName, KeyPress, Modes, MouseEvent, Pointer, Row, Select, Size, Source, Underline};
 
 #[derive(Clone)]
 struct Cell {
@@ -412,6 +416,24 @@ impl Engine for StandIn {
         let row = usize::from(self.cursor.row) + self.scrolled;
         let is_visible = self.cursor.is_visible && row < usize::from(self.size.rows);
         CursorState { column: self.cursor.column.min(self.size.columns - 1), row: row as u16, is_visible, ..self.cursor }
+    }
+
+    fn key(&mut self, press: KeyPress) -> Vec<u8> {
+        let name = match press.key {
+            KeyName::Char(c) => c.to_ascii_lowercase().to_string(),
+            other => format!("{other:?}").to_ascii_lowercase(),
+        };
+        let mods = [(press.mods.ctrl, "ctrl+"), (press.mods.alt, "alt+"), (press.mods.shift, "shift+")];
+        let held: String = mods.into_iter().filter_map(|(is_held, word)| is_held.then_some(word)).collect();
+        format!("key {held}{name}\n").into_bytes()
+    }
+
+    fn paste(&mut self, text: &str) -> Vec<u8> {
+        format!("paste {text}\n").into_bytes()
+    }
+
+    fn selected_text(&mut self) -> Option<String> {
+        self.is_selected.then(|| "selected".to_owned())
     }
 
     fn mouse(&mut self, event: MouseEvent) -> Vec<u8> {

@@ -6,7 +6,7 @@ date: 2026-12-30
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D583]
 refines: [D165, D426]
 specs:
   - specs/04-state-model.md
@@ -17,7 +17,7 @@ specs:
 
 Rouge gets swap on the disk and hibernation of its own making, in the way macOS has them. Memory is compressed first. What does not fit goes to swap files on the main partition, made as they are needed. When the computer hibernates, its memory is saved to a file there too. Both are encrypted, and nothing is set aside.
 
-**Status:** decided on 2026-12-30 by the owner, on task T2670. It is the direction. Trials in virtual machines have begun (T2713, T2785), and nothing of it is in an image.
+**Status:** decided on 2026-12-30 by the owner, on task T2670. How much of the disk swap may take, and a small part kept ready for it, are decided in [D583](D583-how-much-disk-swap-may-take.md). It is the direction. Trials in virtual machines have begun (T2713, T2785), and nothing of it is in an image.
 
 ## The decision, in the owner's words
 

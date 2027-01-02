@@ -1,7 +1,7 @@
 //! Turning the screen reader on and off (T2603, D478): Command-F5 and Command-Option-S. reader.rs
 //! says which keys the reader then gets.
 //!
-//! - **The keys are the compositor's**, before any app and before any grab of the reader's (state.rs,
+//! - **The keys are the compositor's**, before any app and before any grab of the reader's (keys.rs,
 //!   `key_does`). No protocol here lets an app hold the system's keys back, and no shortcut of an app
 //!   or of the person's is looked at before them. While the screen is locked, and while a question
 //!   for an administrator stands, they work too.

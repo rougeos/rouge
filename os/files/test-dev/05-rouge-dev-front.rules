@@ -1,10 +1,11 @@
-// DEVELOPMENT IMAGE ONLY (task T1980): the account dev, at the screen in front,
-// may bring any terminal and any session forward, as Ctrl+Alt+Fn does, which
-// the compositor asks the login service for as that person. Read before
-// 10-rouge-front.rules, which refuses everybody else.
+// DEVELOPMENT IMAGE ONLY (tasks T1980, T3146): whoever is at the screen in
+// front may bring any terminal and any session forward, as Ctrl+Alt+Fn does,
+// which the compositor asks the login service for as that person: the text
+// console on terminal 3 is how a machine without a network is looked at. Only
+// on a machine that was given a developer key (rouge-dev). Read before
+// 10-rouge-front.rules, which refuses everybody.
 polkit.addRule(function(action, subject) {
-    if (action.id == "org.freedesktop.login1.chvt" && subject.user == "dev" &&
-        subject.local && subject.active)
+    if (action.id == "org.freedesktop.login1.chvt" && subject.local && subject.active)
         return polkit.Result.YES;
     return polkit.Result.NOT_HANDLED;
 });

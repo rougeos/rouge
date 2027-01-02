@@ -47,8 +47,9 @@ pub fn revision() -> u64 {
 }
 
 /// What layout and focus say of one element.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Place {
+    /// The window's, as the view that last built the element said.
     scale: f32,
     /// The element's own size, in points; zero until it is laid out.
     size: [f32; 2],
@@ -64,12 +65,6 @@ struct Place {
     /// The right button's press reached the program, as it went down: its answer may end the way to
     /// it before the button is let go.
     is_handed: bool,
-}
-
-impl Default for Place {
-    fn default() -> Self {
-        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, told: false, composing: String::new(), scrolled: 0.0, held: None, is_handed: false }
-    }
 }
 
 #[derive(Default)]
@@ -550,9 +545,9 @@ pub(crate) fn window_left(h: &Host) {
     });
 }
 
-/// The element of node `id`, showing the terminal that `source` names, in a window that has the
-/// keyboard or not.
-pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>, is_dark: bool, in_front: bool) -> El {
+/// The element of node `id`, showing the terminal that `source` names, in a window of `scale`
+/// pixels a point that has the keyboard or not.
+pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>, is_dark: bool, scale: f32, in_front: bool) -> El {
     let outer = el().fill(color(palette::background(is_dark))).clip_x().clip_y().focusable(true).autofocus().cursor(rune::Cursor::Text);
     let terminal = kit_core::terminal::get(source);
     DRAWN.with_borrow_mut(|all| {
@@ -561,7 +556,12 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
         if is_another {
             let_go(drawn);
         }
-        let place = drawn.place.lock().unwrap().clone();
+        // Before anything is fitted to it: a new element's first frame is drawn before its layout.
+        let place = {
+            let mut place = drawn.place.lock().unwrap();
+            place.scale = scale;
+            place.clone()
+        };
         let (kept, name, shown) = (drawn.place.clone(), source.to_owned(), terminal.as_ref().map(Arc::downgrade));
         let mut outer = outer.on_focus_change_any(move |on: bool, _tx: &mut Tx| {
             let is_left = {
@@ -804,6 +804,11 @@ mod tests {
 
     impl Window {
         fn open(source: &str) -> Window {
+            Window::at_scale(source, SCALE)
+        }
+
+        /// `open` in a window of `scale` pixels a point.
+        fn at_scale(source: &str, scale: f32) -> Window {
             choose_engine();
             let (send, heard) = channel();
             let send = Mutex::new(send);
@@ -813,7 +818,7 @@ mod tests {
             let batch = format!(r#"{{"ops":[["c",1,"view",{{"tw":{{"w":640,"h":400}}}}],["c",2,"terminal",{{"source":"{source}","tw":{{"w":640,"h":400}}}}],["a",1,2,0],["a",0,1,0]]}}"#);
             host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
             let spec = rune::AppSpec::<Host>::new("terminal", (640.0, 400.0), Host::default, crate::view::view);
-            let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((640.0, 400.0), rune::Env::new(false, SCALE));
+            let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((640.0, 400.0), rune::Env::new(false, scale));
             rt.update(move |s, _tx| *s = host);
             rt.frame(0.0);
             // A window that was never given the keyboard takes every press for the one that
@@ -1091,6 +1096,28 @@ mod tests {
             assert_eq!(copies(&w.terminal, &w.heard), Vec::<String>::new());
             w.draw();
             assert_eq!(copies(&second, &heard), ["hello"]);
+        });
+    }
+
+    /// A tab chosen makes the other terminal's element anew, and that one's first frame comes
+    /// before its layout (T3157). The size asked is one that the machine's monospace font is fitted to
+    /// otherwise at 1 than at the scale.
+    #[test]
+    fn a_new_element_s_first_frame_is_fitted_to_the_window_s_scale() {
+        rune::credentials::scoped_headless(|| {
+            for (scale, before, after) in [(2.0, "tab at 2", "next tab at 2"), (16.0 / 9.0, "tab shrunk", "next tab shrunk")] {
+                let mut w = Window::at_scale(before, scale);
+                kit_core::terminal::open(after, Arc::new(|_, _| {})).go_live();
+                let differs = |asked: &f32| metrics(scale, Some(*asked)).text.size != metrics(1.0, Some(*asked)).text.size;
+                let asked = (18..=48).map(|half| half as f32 / 2.0).find(differs).expect("a size that tells the scales apart");
+                let batch = format!(r#"{{"ops":[["d",1,2],["c",3,"terminal",{{"source":"{after}","text_size":{asked},"tw":{{"w":640,"h":400}}}}],["a",1,3,0]]}}"#);
+                w.rt.update(move |h, _tx| h.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops));
+                // One frame, and no other: what `draw` gives.
+                w.draw();
+                let drawn = DRAWN.with_borrow(|all| all[&3].last.as_ref().unwrap().m);
+                let own = metrics(scale, Some(asked));
+                assert_eq!((drawn.text.size, drawn.width, drawn.scale), (own.text.size, own.width, scale));
+            }
         });
     }
 

@@ -2,7 +2,7 @@ import { useContext, type FC, type ReactNode } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { IconGrid, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
-import { useDisplayScale } from "@rouge-kit/react";
+import { useDisplayScale, type Offer } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
 import { fileIcon } from "./fileIcon.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
@@ -37,11 +37,16 @@ export interface FilesIconsProps {
   readonly sort: TableSort;
   readonly edit: ItemEdit | undefined;
   readonly isBusy: boolean;
+  /** Rows are being selected by dragging: nothing is brought into view under the pointer. */
+  readonly isSweeping: boolean;
   readonly hasFileOpening: boolean;
   readonly canOpenSelection: boolean;
+  /** What a row carries out of the window. Only a folder of the account's own has it. */
+  readonly offer: ((entry: FolderEntry) => Offer | undefined) | undefined;
   readonly emptyContent: ReactNode;
   readonly testID: string;
-  readonly onSelect: (keys: string[]) => void;
+  /** `isFinal` is false while a drag over the rows goes on. */
+  readonly onSelect: (keys: string[], isFinal?: boolean) => void;
   readonly onOpen: (keys: readonly string[]) => void;
 }
 
@@ -51,8 +56,8 @@ export interface FilesIconsProps {
 
 export const FilesIcons: FC<FilesIconsProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, byName, selected, reveal, sort, edit, isBusy, hasFileOpening, canOpenSelection,
-    emptyContent, testID, onSelect, onOpen,
+    path, contentKey, title, snapshot, rows, byName, selected, reveal, sort, edit, isBusy, isSweeping, hasFileOpening,
+    canOpenSelection, offer, emptyContent, testID, onSelect, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(ICON_SIZE * useDisplayScale());
@@ -78,9 +83,10 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
       isOpenable={openable}
       iconSize={ICON_SIZE}
       selected={selected}
+      offer={offer}
       emptyContent={emptyContent}
       shouldAutoFocus
-      reveal={reveal ?? (selected.length === 1 ? selected[0] : undefined)}
+      reveal={reveal ?? (selected.length === 1 && !isSweeping ? selected[0] : undefined)}
       contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
       edit={edit}
       testID={testID}

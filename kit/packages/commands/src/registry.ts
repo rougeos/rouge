@@ -33,12 +33,15 @@
 //   (T3030); so too in an app that runs without a window (T2754), where it closes the app's windows and
 //   ends nothing. An app's own Quit, and its own use of the key, go first: a table that binds the key
 //   to another command, or Quit to other keys or to "none", keeps it.
+// - In an app that has settings, on our desktop, the Settings command and Command-comma open them where
+//   the app handles neither, by the same rule, and no modal scope is open (D578). An app without
+//   settings has no such stand-in.
 import type { Text } from "@rouge-kit/intl";
 import type { FieldEdit, FocusedField, KeyPress, NavigateTo, WindowActions } from "@rouge-kit/react";
 import { titleOf, type Command, type InputOf } from "./command.ts";
 import { inOrder, itemAt, itemNamer, ROLE_COMMANDS, submenu, type MenuBarMenu, type MenuItem, type PublishedMenuItem, type ResolvedMenuItem } from "./menu.ts";
 import { defineShortcuts, type Keymap } from "./shortcuts.ts";
-import { Back, CloseWindow, Copy, Cut, Forward, Hide, Minimize, Paste, Quit, Redo, SelectAll, STANDARD_SHORTCUTS, Undo, Zoom } from "./standard.ts";
+import { Back, CloseWindow, Copy, Cut, Forward, Hide, Minimize, Paste, Quit, Redo, Reload, SelectAll, Settings, STANDARD_SHORTCUTS, Undo, Zoom } from "./standard.ts";
 import { currentPlatform, strokeText, type Platform, type Modifier } from "./notation.ts";
 import { matches, keysOf } from "./stroke.ts";
 
@@ -46,10 +49,17 @@ import { matches, keysOf } from "./stroke.ts";
 // Types.
 //
 
-/** A handler's state: whether it can run now, and whether its item shows a check. */
+/** A handler's state: whether it can run now, whether its item shows a check, and how its items are
+ *  written now. */
 export interface HandlerState {
   readonly isEnabled: boolean;
   readonly isChecked?: boolean;
+  /** What its items are called now, where that follows a state ("Close Pane", "Close Tab"; Show
+   *  Sidebar, Hide Sidebar): in place of the command's title. */
+  readonly title?: Text;
+  /** Its items are left out of every menu, its keys still act: where another item says the same here.
+   *  An item that cannot run is disabled and stays (D63). */
+  readonly isHidden?: boolean;
 }
 
 /** What a command is from somewhere: whether it can run, whether something claims it, its check. */
@@ -57,6 +67,9 @@ export interface CommandState {
   readonly isEnabled: boolean;
   readonly isClaimed: boolean;
   readonly isChecked: boolean | undefined;
+  /** Left out where its handler names nothing of its own. */
+  readonly title?: Text;
+  readonly isHidden?: true;
 }
 
 export type CommandErrorKind = "conflict" | "key-conflict" | "unknown-command" | "missing-input";
@@ -112,9 +125,14 @@ interface Resolution {
 
 /** Command-Q, where the table names no Quit. */
 const QUIT_KEYMAP = defineShortcuts([Quit], { "app.quit": STANDARD_SHORTCUTS["app.quit"] });
+const SETTINGS_KEYMAP = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
 
 /** What is the app's or the window manager's and not what the window shows: a modal scope leaves these. */
 const PASSES_MODAL: ReadonlySet<string> = new Set([Quit.id, Hide.id, Minimize.id, Zoom.id]);
+
+// What a person asks of a page that has stopped answering (docs/web-view.md, "Keys over a page"). Stop
+// has no shared command: an app's own is known by its id.
+const SILENT_PAGE: readonly string[] = [Reload.id, "view.stop", Back.id, Forward.id];
 
 /** How many recent errors the registry keeps for the inspect interface. */
 const KEPT_ERRORS = 20;
@@ -194,6 +212,7 @@ export class CommandRegistry {
   private modalCount = 0;
   private actions: WindowActions | undefined;
   private field: FocusedField | undefined;
+  private keptFromPages: readonly string[] = [];
   /** Bumped on every change, for subscribers that compare snapshots (useSyncExternalStore). */
   version = 0;
   /** The menu bar's menus and everything in them, each before what is in it. The first has the
@@ -263,6 +282,17 @@ export class CommandRegistry {
     this.changed();
   }
 
+  /** The commands that a web page never takes, beside Close Window and Quit (CommandWindow). */
+  setKeptFromPages(commands: readonly Command[]) {
+    const ids = commands.map((c) => c.id);
+    if (ids.join() === this.keptFromPages.join()) {
+      return;
+    }
+    commands.forEach((c) => this.known(c));
+    this.keptFromPages = ids;
+    this.changed();
+  }
+
   /** The text field of the window that has the focus, and what it can do now (CommandWindow). */
   setField(field: FocusedField | undefined) {
     if (this.field === field) {
@@ -287,7 +317,8 @@ export class CommandRegistry {
   /** The platform's own action for a command nothing in the app handles. */
   private standIn(id: string): Handler | undefined {
     // A window with a dialog open is not closed from under it.
-    const run = id === Quit.id ? this.actions?.quit : id === CloseWindow.id && !this.topModal() ? this.actions?.close : undefined;
+    // (Nor are the desktop's Settings opened over one: an app's own Settings command waits there too.)
+    const run = id === Quit.id ? this.actions?.quit : this.topModal() ? undefined : id === Settings.id ? this.actions?.settings : id === CloseWindow.id ? this.actions?.close : undefined;
     if (!run || this.handlers.get(id)?.size) {
       return undefined;
     }
@@ -379,7 +410,8 @@ export class CommandRegistry {
     return {
       update: (next, s) => {
         h.run = next;
-        if (s.isEnabled !== h.state.isEnabled || s.isChecked !== h.state.isChecked) {
+        // A title is compared as written: a message is another object each time it is made.
+        if (s.isEnabled !== h.state.isEnabled || s.isChecked !== h.state.isChecked || String(s.title) !== String(h.state.title) || s.isHidden !== h.state.isHidden) {
           h.state = s;
           this.changed();
         }
@@ -527,7 +559,15 @@ export class CommandRegistry {
   stateOf(c: Command, from?: CommandScopeNode, isMenu = false): CommandState {
     const r = this.resolve(c.id, from, isMenu);
     const checkedBy = r.handler ?? r.conflict?.[0] ?? this.claimingHandler(c.id, from);
-    return { isEnabled: !!r.handler, isClaimed: r.isClaimed, isChecked: checkedBy?.state.isChecked };
+    // How its items are written stays with its one handler while that one is out of reach (behind a
+    // dialog, under a disabled scope): a menu does not change its rows for that.
+    const only = this.handlers.get(c.id)?.size === 1 ? [...this.handlers.get(c.id)!][0] : undefined;
+    const namedBy = checkedBy ?? only;
+    return {
+      isEnabled: !!r.handler, isClaimed: r.isClaimed, isChecked: checkedBy?.state.isChecked,
+      ...(namedBy?.state.title !== undefined ? { title: namedBy.state.title } : undefined),
+      ...(namedBy?.state.isHidden ? { isHidden: true as const } : undefined),
+    };
   }
 
   private claimingHandler(id: string, from: CommandScopeNode | undefined): Handler | undefined {
@@ -631,14 +671,17 @@ export class CommandRegistry {
       return false;
     }
     if (!live.length) {
-      return this.quitByKey(e);
+      return this.quitByKey(e) || this.settingsByKey(e);
     }
     const [id, r] = live[0]!;
     if (r.conflict) {
       this.report("conflict", id, this.conflictMessage(id, r.conflict, undefined));
       return false;
     }
-    r.handler!.run(undefined);
+    // (The desktop's Settings, asked for once for a key held down.)
+    if (!(e.repeat && id === Settings.id && !this.handlers.get(id)?.size)) {
+      r.handler!.run(undefined);
+    }
     return true;
   }
 
@@ -657,6 +700,32 @@ export class CommandRegistry {
       return false;
     }
     this.actions!.quit();
+    return true;
+  }
+
+  /** Command-comma that no command of the window took, in an app that has settings: they open, though
+   *  the window names no Settings command, as long as its table keeps the key for nothing else. */
+  private settingsByKey(e: KeyPress & { readonly repeat?: boolean }): boolean {
+    const settings = this.actions?.settings;
+    const press = { key: ",", cmd: true, ctrl: this.platform === "other", shift: false, alt: false, repeat: false };
+    const binds = (id: string) => this.keymap.strokes(id, this.platform).some((s) => matches(s, press, this.platform));
+    if (!settings || !SETTINGS_KEYMAP.strokes(Settings.id, this.platform).some((s) => matches(s, { ...e, repeat: false }, this.platform))) {
+      return false;
+    }
+    // A table that names Settings says which keys it has.
+    if ([...this.keymap.commands.keys()].some((id) => id !== Settings.id && binds(id)) || (this.keymap.commands.has(Settings.id) && !binds(Settings.id))) {
+      return false;
+    }
+    const { handler, conflict, isClaimed } = this.resolveHandlers(Settings.id);
+    // (Once for a key held down, which is taken all the same.)
+    if (handler) {
+      if (!e.repeat) handler.run(undefined);
+      return true;
+    }
+    if (conflict || isClaimed || this.handlers.get(Settings.id)?.size || this.topModal()) {
+      return false;
+    }
+    if (!e.repeat) settings();
     return true;
   }
 
@@ -706,12 +775,13 @@ export class CommandRegistry {
         kind: "command",
         value,
         id: c.id,
-        title: it.kind === "command" && it.title ? it.title : titleOf(c),
+        title: it.kind === "command" && it.title ? it.title : st.title ?? titleOf(c),
         shortcut: it.kind === "command" && it.input !== undefined ? undefined : this.shortcutOf(c),
         isEnabled: st.isEnabled,
         isChecked: st.isChecked,
         isRole: it.kind === "role" && !st.isClaimed,
         ...(it.kind === "command" && it.isDestructive ? { isDestructive: true } : {}),
+        ...(st.isHidden ? { isHidden: true } : {}),
       };
     });
   }
@@ -758,14 +828,15 @@ export class CommandRegistry {
     }
   }
 
-  /** The strokes that run Quit here and now: the table's where Quit can run, and else Command-Q where it
-   *  is left to Quit all the same. */
-  private quitStrokes(): PublishedStroke[] {
-    const named = this.keymap.commands.has(Quit.id) ? this.resolveOutside(Quit.id) : undefined;
-    const handled = this.handlers.get(Quit.id)?.size;
-    const strokes = named?.handler ? this.keymap.strokes(Quit.id, this.platform)
-      : !handled && this.takesQuitKey() ? QUIT_KEYMAP.strokes(Quit.id, this.platform) : [];
-    return strokes.filter((s) => s.on !== "up").map((s) => ({ keys: keysOf(s), modifiers: s.modifiers }));
+  /** The strokes that run one of these commands here and now: none for one that the app's table does
+   *  not name or that cannot run. For Quit, Command-Q too where it is left to Quit all the same. */
+  private strokesThatRun(ids: readonly string[]): PublishedStroke[] {
+    return ids.flatMap((id) => {
+      const named = this.keymap.commands.has(id) && this.resolveOutside(id).handler;
+      const strokes = named ? this.keymap.strokes(id, this.platform)
+        : id === Quit.id && !this.handlers.get(id)?.size && this.takesQuitKey() ? QUIT_KEYMAP.strokes(id, this.platform) : [];
+      return strokes.filter((s) => s.on !== "up").map((s) => ({ keys: keysOf(s), modifiers: s.modifiers }));
+    });
   }
 
   /** What the window publishes to the core, and the inspect interface reports, its titles
@@ -777,7 +848,7 @@ export class CommandRegistry {
       const st = this.stateOf(c);
       return {
         id: c.id,
-        title: String(titleOf(c)),
+        title: String(st.title ?? titleOf(c)),
         shortcuts: this.keymap.strokes(c.id, this.platform).map(strokeText),
         isEnabled: st.isEnabled,
         isClaimed: st.isClaimed,
@@ -788,10 +859,12 @@ export class CommandRegistry {
     });
     let number = this.firstNumber;
     const next = () => number++;
-    const quit = this.quitStrokes();
+    const kept = this.strokesThatRun([Quit.id, CloseWindow.id, ...this.keptFromPages]);
+    const silent = this.strokesThatRun(SILENT_PAGE);
     return {
       platform: this.platform,
-      ...(quit.length ? { quit } : undefined),
+      ...(kept.length ? { kept } : undefined),
+      ...(silent.length ? { silent } : undefined),
       focus: this.focusPath(),
       commands,
       menus: this.resolveMenuBar().map((m) => ({ number: next(), title: String(m.title), items: written(m.items, next) })),
@@ -809,9 +882,12 @@ export interface PublishedStroke {
 /** The publication: the commands, their state and shortcuts, the menus and recent errors. */
 export interface CommandsDocument {
   readonly platform: Platform;
-  /** The strokes that run Quit now, absent while none would: an element that takes every key (a web
-   *  page) leaves these to the window. */
-  readonly quit?: readonly PublishedStroke[];
+  /** The strokes that an element that takes every key (a web page) leaves to the window: those of
+   *  Close Window, Quit and the commands that the window keeps from pages. Absent while none would run. */
+  readonly kept?: readonly PublishedStroke[];
+  /** The strokes that it leaves to the window too while its page does not answer: Reload, Stop,
+   *  Back and Forward. */
+  readonly silent?: readonly PublishedStroke[];
   /** The current focus scopes from the window down, by name: the panel keys and the menu bar
    *  reach (empty before the focus has entered one). */
   readonly focus: readonly string[];
@@ -841,9 +917,17 @@ function describeKey(e: KeyPress): string {
 }
 
 /** The menu bar's items with their titles written as text, for the document, each with its number: the
- *  `next` one, taken before those of what is in it (`inOrder`). */
+ *  `next` one, taken before those of what is in it (`inOrder`). An item that is left out takes its
+ *  number all the same, so that every item keeps its own. */
 function written(items: readonly ResolvedMenuItem[], next: () => number): PublishedMenuItem[] {
-  return items.map((it) => (it.kind === "separator" ? { number: next(), ...it } : it.kind === "submenu"
-    ? { number: next(), ...it, title: String(it.title), items: written(it.items, next) }
-    : { number: next(), ...it, title: String(it.title) }));
+  return items.flatMap((it): PublishedMenuItem[] => {
+    const number = next();
+    if (it.kind === "separator") {
+      return [{ number, ...it }];
+    }
+    if (it.kind === "submenu") {
+      return [{ number, ...it, title: String(it.title), items: written(it.items, next) }];
+    }
+    return it.isHidden ? [] : [{ number, ...it, title: String(it.title) }];
+  });
 }

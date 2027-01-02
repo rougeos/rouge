@@ -13,7 +13,7 @@ import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "../../../
 import { WallpaperField } from "../../../../kit/apps/prototypes/materials/wallpaperField.tsx";
 import { WALLPAPERS, type WallpaperId } from "../../../../kit/apps/prototypes/materials/wallpaper-tint.ts";
 import { DockBar } from "./dockBar.tsx";
-import { DRAWN, EDGE, layoutDock, metricsFor, surfaceHeight, type DockSize } from "./dockGeometry.ts";
+import { DRAWN, EDGE, layoutDock, metricsFor, surfaceHeight } from "./dockGeometry.ts";
 import type { DockApp, DockWindow } from "./dockRow.ts";
 import { folderPlace } from "./openFolderItem.ts";
 import { useDockApps } from "./useDockApps.ts";
@@ -31,6 +31,7 @@ interface MadeUpFile {
 }
 
 type Amount = "few" | "many";
+type Size = "regular" | "small";
 
 //
 // Constants.
@@ -90,6 +91,9 @@ const STATES = [
   { key: "empty-held", isFull: false, isTarget: true }, { key: "full-held", isFull: true, isTarget: true },
 ] as const;
 
+/** The dock's size in points for each name of it here. */
+const POINTS: Readonly<Record<Size, number>> = { regular: 48, small: 40 };
+
 const nothing = () => {};
 
 //
@@ -97,7 +101,7 @@ const nothing = () => {};
 //
 
 interface TryItProps {
-  readonly size: DockSize;
+  readonly size: Size;
   readonly amount: Amount;
   readonly wallpaper: WallpaperId;
 }
@@ -230,6 +234,11 @@ const Title = tiwi.text`
   text-primary
 `;
 
+const Cell = tiwi(Column)`
+  gap-2
+  items-center
+`;
+
 const Tile = tiwi(Row)`
   items-center
   justify-center
@@ -280,9 +289,9 @@ const TryIt: FC<TryItProps> = props => {
 
   // Where the bar puts the Trash: its last item. The same sum as dockBar.tsx.
   const keys = ["launcher", "separator", ...apps.map(({ id }) => id), "end-separator", "folder", ...minimized.map(({ window }) => `window-${window}`), "trash"];
-  const metrics = metricsFor(size, keys, WIDTH);
+  const metrics = metricsFor(POINTS[size], keys, WIDTH);
   const layout = layoutDock(keys, metrics);
-  const height = surfaceHeight(size);
+  const height = surfaceHeight();
   const left = Math.floor((WIDTH - layout.width) / 2) + layout.starts.get("trash")!;
   const top = HEIGHT - height + (height - EDGE - layout.height) + metrics.inset;
 
@@ -346,7 +355,7 @@ const TryIt: FC<TryItProps> = props => {
           </Row>
         </Note>
         <Bottom role="none" style={{ abs: [0, HEIGHT - height], w: WIDTH, h: height }}>
-          <DockBar size={size} isHiding={false} testID="dock" onHide={nothing} />
+          <DockBar size={POINTS[size]} isHiding={false} testID="dock" onHide={nothing} onTile={nothing} />
         </Bottom>
         {FILES.map((file, i) => (gone.includes(file.name) ? undefined : (
           <Place key={file.name} role="none" $dragged={held?.name === file.name} style={{ abs: PLACES[i]!, w: GRID[0], h: GRID[1] }}>
@@ -402,10 +411,10 @@ const LargeRow: FC<LargeRowProps> = props => {
   return (
     <Line role="none" style={{ gap: LARGE_GAP }}>
       {icons.map(([key, caption, icon]) => (
-        <Column key={key} role="none" className="gap-2 items-center" style={{ w: LARGE }}>
+        <Cell key={key} role="none" style={{ w: LARGE }}>
           <Tile role="none" style={{ w: LARGE, h: LARGE }}>{icon}</Tile>
           <Caption role="none">{caption}</Caption>
-        </Column>
+        </Cell>
       ))}
     </Line>
   );
@@ -415,13 +424,13 @@ const LargeRow: FC<LargeRowProps> = props => {
 const SmallDock: FC<SmallDockProps> = props => {
   const { isFull, isTarget, wallpaper, tile } = props;
   const keys = ["launcher", "separator", ...FEW.map(({ id }) => id), "end-separator", "folder", "trash"];
-  const size: DockSize = tile === 40 ? "small" : "regular";
+  const size = tile === 40 ? POINTS.small : POINTS.regular;
   let w = 400;
   while (metricsFor(size, keys, w).tile > tile) {
     w -= 1;
   }
   const layout = layoutDock(keys, metricsFor(size, keys, w));
-  const surface = surfaceHeight(size), h = tile + 2 * Math.round(tile / 4) + 2 * EDGE;
+  const surface = surfaceHeight(), h = tile + 2 * Math.round(tile / 4) + 2 * EDGE;
   // The bar's end is a little inside the spot's.
   const x = SPOT - 10 - Math.floor((w - layout.width) / 2) - layout.width;
 
@@ -430,7 +439,7 @@ const SmallDock: FC<SmallDockProps> = props => {
       <Screen role="none" style={{ w: SPOT, h, radius: 10 }}>
         <Fill role="none" style={{ abs: [0, 0] }}><WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={SPOT} h={h} /></Fill>
         <Bottom role="none" style={{ abs: [x, h - surface], w, h: surface }}>
-          <DockBar size={size} isHiding={false} testID={`dock-${tile}-${isFull ? "full" : "empty"}${isTarget ? "-held" : ""}`} onHide={nothing} />
+          <DockBar size={size} isHiding={false} testID={`dock-${tile}-${isFull ? "full" : "empty"}${isTarget ? "-held" : ""}`} onHide={nothing} onTile={nothing} />
         </Bottom>
       </Screen>
     </Fakes>
@@ -443,7 +452,7 @@ const SmallDock: FC<SmallDockProps> = props => {
 
 export const Try = entry("Trash in the dock (T2884): try it", () => {
   const { size, items, wallpaper } = useKnobs({
-    size: knob<DockSize>("regular", ["regular", "small"]),
+    size: knob<Size>("regular", ["regular", "small"]),
     items: knob<Amount>("many", ["few", "many"]),
     wallpaper: knob<WallpaperId>("warm", ["warm", "bright", "vivid", "night"]),
   });

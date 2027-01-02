@@ -306,7 +306,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .child(list)
         }
         Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4]), h.program.overlays.borrow().is_any_open()),
-        Kind::Terminal => crate::terminal::element(id, &n.key, p.source.as_deref().unwrap_or(""), p.text_size, env.dark, h.window_in_use),
+        Kind::Terminal => crate::terminal::element(id, &n.key, p.source.as_deref().unwrap_or(""), p.text_size, env.dark, h.scale.get(), h.window_in_use),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, st.pl.unwrap_or(0.0) + st.pr.unwrap_or(0.0), &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
@@ -1317,6 +1317,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
+    h.scale.set(cx.env().scale);
     h.program.last_env.set(Some(env));
     // A maximized window of macOS's keeps its corners.
     crate::corners::begin(cx.is_full_screen() || (cx.is_maximized() && !cfg!(target_os = "macos")));
@@ -1388,6 +1389,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
     let env = Env { dark: h.program.dark_override.get().unwrap_or(false), inactive: h.window_inactive, translucent: false, material_filled: false, width, height };
+    h.scale.set(cx.env().scale);
     content(h, col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE), env)
 }
 

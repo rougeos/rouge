@@ -5,10 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T17:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-02T01:05Z
 preview: canvas kit/t3034-only93: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
+priority: high
 ---
 
 ## Goal
@@ -18,16 +17,6 @@ Seen on image 39: after an install, Software offers no way to open the app, neit
 Where Install stood, the page should offer Open. So should the app’s row in Library, if that fits.
 
 A design for the owner, over sample data, together with T2982 (checking for updates now), as both are on the same screens.
-
-## Choice
-
-May Open and Check for Updates look and work like this in Software? In Open Preview, press Install in “Open after install”, then look at “Library with Open” and “Check for updates: one found”.
-
-1. Yes, as shown
-2. Yes, but without Open in Library
-3. Something should change (say what)
-
-Lean: 1
 
 ## Thread
 
@@ -39,6 +28,7 @@ Lean: 1
 - 2027-01-01T17:07Z agent, iteration 2: The preview is now the version that would land. Two things differ from iteration 1.
   - Install, and Remove where it stands alone, begin at the top of the app’s icon. So nothing on the page moves while an app installs.
   - A button that comes to the place of another takes no press in its first second. A double click on Install no longer cancels the install, and does not open the app.
+- 2027-01-02T01:05Z agent, state: question withdrawn: Set aside for the larger rethink of Software. The work is kept on its branch; nothing to answer here.
 
 ## Done when
 
@@ -66,3 +56,7 @@ Lean: 1
 - 2027-01-01T16:57Z A join without the folder access of T2891 is ready: kit/t3034-only93 at 18c3700f41, not to be landed before your answer. Open and Update that come where another button was (after a job, or where Remove stood alone) take no press in their first second. Where nothing has stood above Remove, it is now at the top, with no empty place; once something has, the place stays while the page is open. Software 363 tests and the window check pass on both processors (runs 53168658895, 53168666599; the Command-key part unjudged), and the press on Open made at once opens it when the wait is taken out. Pictures beside the preview's are drawn for Install, Open with Update and Remove alone.
 - 2027-01-01T17:07Z kit/t3034-only93 is at 360ae4fd86: the buttons of an app's page stand in the icon's height again. Open with an update ready is the preview's to the pixel, as are Library, Updates and the Check for Updates entries; Install and a lone Remove stand at the icon's top. Open on a Library row that a job left waits a second too. Software 364 tests and the window check pass on both processors (runs 53169639479, 53169645516; the Command-key part unjudged). Software has no German yet: the German pictures used a temporary list of its header words, not committed.
 - 2027-01-01T17:07Z preview: canvas kit/t3034-only93: Apps/Software/Open after install; Apps/Software/Open with an update ready; Apps/Software/Open that fails; Apps/Software/Installed app with no window; Apps/Software/Library with Open; Apps/Software/Check for updates: one found; Apps/Software/Check for updates: up to date; Apps/Software/Check for updates: no network
+- 2027-01-01T19:30Z priority: high
+- 2027-01-02T01:05Z question withdrawn: Set aside for the larger rethink of Software. The work is kept on its branch; nothing to answer here.
+- 2027-01-02T01:05Z Set aside. The owner, as relayed by the lead, 2027-01-02T01:05Z: “The store need a big rethink anyway. But I have more important things to get to first.”
+  - The question is out of the owner’s inbox. The branch stays as it is and is read again when the rethink begins.

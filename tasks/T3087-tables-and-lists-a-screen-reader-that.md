@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T18:44Z
+updated: 2027-01-01T21:48Z
 parent: T3075
 ---
 
@@ -43,3 +43,4 @@ A screen reader may keep the order that it has read and not ask again. Whether o
   - Left: the renderer's pin moves with desktop 94. A box without a role is T3088
 - 2027-01-01T18:44Z The focused child is now found from the focused node up, not by walking every row (edfbb4c6f6). Check row-order run once more: 52 pass, 0 fail (x86_64, run 53180770841).
 - 2027-01-01T18:44Z The last change is read and taken: the focused row is found from the focus up. The repair is a commit of our renderer fork now, local, and is pushed with desktop 94's pin
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44

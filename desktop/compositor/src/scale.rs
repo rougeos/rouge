@@ -11,6 +11,8 @@
 //!   says why. The steps the default picks from are whole numbers (1, 2,
 //!   3), for now: the nudged quarter steps of D208 become its candidates
 //!   once the owner has compared the two ways below on a real panel.
+//!   One kind of panel starts at an exact size instead (D285; sizes.rs,
+//!   `default_size`), with nothing chosen (screen_size.rs).
 //! - **Set** at start (`--scale F`, or `auto` for the default) and at run
 //!   time through the control socket (`set_scale`). A scale is kept in
 //!   120ths (what `wp_fractional_scale_v1` speaks), from a quarter to eight,
@@ -226,7 +228,7 @@ fn whole_inside(at: Point<i32, Logical>, size: Size<i32, Logical>, bar: i32, are
 /// The window asked to take `size` (it has `now`), unless it has it and
 /// nothing else is asked, or it is already asked: the pending size until a
 /// configure carrying it is acknowledged, then the client's choice again
-/// (state.rs, `fit_acked`). A crop left by a restore no longer stands.
+/// (placing.rs, `fit_acked`). A crop left by a restore no longer stands.
 pub(crate) fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
     let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
     let mut d = d.borrow_mut();
@@ -483,24 +485,37 @@ pub struct Defaults {
     pub panel: Panel,
     pub default: f64,
     pub why: String,
+    /// An exact size in points that goes before `default`, which is then what is fallen back to
+    /// (sizes.rs, `default_size`).
+    pub size: Option<(i32, i32)>,
 }
 
-/// The default scale for a panel, and why (for the log and the control
-/// socket's `scale`).
-pub fn default_for(p: &Panel) -> (f64, String) {
+/// A screen's pixels an inch, from its pixels and its physical size; or why that is not
+/// known: no size, or one that cannot be a screen's.
+pub fn density(p: &Panel) -> Result<f64, String> {
     let Some((wmm, hmm)) = p.mm.filter(|(w, h)| *w > 0 && *h > 0) else {
-        return (1.0, "no physical size: 1".into());
+        return Err("no physical size".into());
     };
     let (wpx, hpx) = (p.px.0.max(1) as f64, p.px.1.max(1) as f64);
     let (win, hin) = (wmm as f64 / 25.4, hmm as f64 / 25.4);
     let (dx, dy) = (wpx / win, hpx / hin);
     if !(50.0..=700.0).contains(&dx) || !(50.0..=700.0).contains(&dy) {
-        return (1.0, format!("{wmm}x{hmm} mm gives {dx:.0}x{dy:.0} pixels an inch, not a screen's: 1"));
+        return Err(format!("{wmm}x{hmm} mm gives {dx:.0}x{dy:.0} pixels an inch, not a screen's"));
     }
     if dx.max(dy) / dx.min(dy) - 1.0 > 1.0 / 6.0 {
-        return (1.0, format!("{wmm}x{hmm} mm gives {dx:.0} pixels an inch across and {dy:.0} down: 1"));
+        return Err(format!("{wmm}x{hmm} mm gives {dx:.0} pixels an inch across and {dy:.0} down"));
     }
-    let ppi = (wpx.hypot(hpx)) / win.hypot(hin);
+    Ok(wpx.hypot(hpx) / win.hypot(hin))
+}
+
+/// The default scale for a panel, and why (for the log and the control
+/// socket's `scale`).
+pub fn default_for(p: &Panel) -> (f64, String) {
+    let ppi = match density(p) {
+        Ok(ppi) => ppi,
+        Err(why) => return (1.0, format!("{why}: 1")),
+    };
+    let (wmm, hmm) = p.mm.unwrap_or_default();
     let target = if p.internal { TARGET_INTERNAL } else { TARGET_EXTERNAL };
     let best = STEPS
         .iter()
@@ -560,10 +575,10 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
         let drawn = c.draw_scale(screen);
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
-    // The locked screen's, drawn in the output's own pixels as the cover is (lock_program.rs).
+    // The locked screen's, drawn over the cover in the output's own pass (lock_program.rs).
     for screen in c.screens.ids() {
         for l in c.lock_program.on(&c.screens[screen].output) {
-            l.with_surfaces(|s, d| f(s, d, c.scale(screen)));
+            l.with_surfaces(|s, d| f(s, d, c.lock_scale(screen)));
         }
     }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
@@ -614,6 +629,17 @@ impl Comp {
         match self.scale_way(screen) {
             Way::Shrink if s > 1.0 && s.fract() != 0.0 => s.ceil(),
             _ => s,
+        }
+    }
+
+    /// The scale that the surfaces of the program that draws the locked screen are told: the
+    /// output's; at an exact size, which no scale in 120ths need be, the whole number composed at,
+    /// so that their pictures are shrunk once to the screen, as the composed picture is. (They are
+    /// not in that picture: they are drawn over the cover, by themselves, at the same size.)
+    pub fn lock_scale(&self, screen: ScreenId) -> f64 {
+        match self.exact_size(screen) {
+            Some(_) => self.draw_scale(screen),
+            None => self.scale(screen),
         }
     }
 
@@ -713,14 +739,11 @@ impl Comp {
     /// subsurfaces), in the output's pass, at the output's scale; any other
     /// at `draw_scale` (in the shrink way, the whole number the picture is
     /// composed at), times its app's factor (app_scale.rs). The locked screen's
-    /// are the output's too (lock_program.rs). 9 of the outside reading of T352. The surface's
+    /// are `lock_scale`. 9 of the outside reading of T352. The surface's
     /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
     /// that is drawn: `render::cursor_surface_ok`).
     pub fn scale_for(&self, surface: &WlSurface) -> f64 {
         let screen = self.surface_screen(surface);
-        if surface.client().is_some_and(|c| crate::shell::draws_lock(&c)) {
-            return self.scale(screen);
-        }
         if let CursorImageStatus::Surface(c) = &self.cursor_status {
             let mut s = surface.clone();
             for _ in 0..=crate::render::CURSOR_NODES {
@@ -732,6 +755,9 @@ impl Comp {
                     None => break,
                 }
             }
+        }
+        if surface.client().is_some_and(|c| crate::shell::draws_lock(&c)) {
+            return self.lock_scale(screen);
         }
         self.draw_scale(screen) * crate::app_scale::of(surface)
     }

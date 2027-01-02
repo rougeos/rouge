@@ -1,19 +1,14 @@
 // Live engine trial (T503) using the tab positions and profiles from the T2058 preview.
-import { useContext, useState, type FC } from "react";
-import {
-  CommandWindow,
-  defineShortcuts,
-  Quit,
-  STANDARD_SHORTCUTS,
-  useCommandHandler,
-  useCommandRegistry,
-} from "@rouge-kit/commands";
+import { useRef, useState, type FC } from "react";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Button, Column, Icon, IconButton, JoinedButtons, Menu, Row, SegmentedControl, TextInput, Toolbar, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { briefcase, chevronLeft, chevronRight, globe, house, panelLeft, panelTop, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
-import { Window, WindowActionsContext } from "@rouge-kit/react";
+import { native, Window, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { WebView } from "@rouge-kit/web";
+import { BrowserCommands } from "./browserCommands.tsx";
+import { COSMOS_KEYMAP, COSMOS_MENUS, OpenLocation } from "./commands.ts";
 import { useBrowser, type Profile } from "./useBrowser.ts";
 
 //
@@ -22,7 +17,9 @@ import { useBrowser, type Profile } from "./useBrowser.ts";
 
 // The app ends with its only window.
 const onClose = () => {};
-const KEYMAP = defineShortcuts([Quit], { "app.quit": STANDARD_SHORTCUTS["app.quit"] });
+
+// What a page never takes, beside Close Window and Quit.
+const KEPT_FROM_PAGES = [OpenLocation] as const;
 
 //
 // Props.
@@ -102,16 +99,9 @@ const PageTitle = tiwi.text`
 // Component.
 //
 
-// The desktop supplies the menu item. The window's Quit action checks for unfinished work.
-const BrowserCommands: FC = () => {
-  const actions = useContext(WindowActionsContext);
-  useCommandHandler(Quit, () => actions?.quit(), { isEnabled: !!actions });
-  return undefined;
-};
-
 export const Browser: FC<BrowserProps> = props => {
   const { defaultAddress, testID } = props;
-  const registry = useCommandRegistry(KEYMAP);
+  const registry = useCommandRegistry(COSMOS_KEYMAP, COSMOS_MENUS);
   const [position, setPosition] = useState<"left" | "top">("top");
   const [selected, setSelected] = useState<Profile>("personal");
   const isTop = position === "top";
@@ -121,6 +111,13 @@ export const Browser: FC<BrowserProps> = props => {
   const [isInvalid, setInvalid] = useState(false);
   const name = t`Cosmos`;
   const pageTitle = title || name;
+  const address = useRef<HostNode>(null);
+  // As Find does in a search field: the address takes the keyboard with its words selected.
+  const openLocation = () => {
+    if (!address.current) return;
+    native.focus(address.current);
+    native.edit(address.current, "selectAll");
+  };
 
   const edit = (value: string | undefined) => {
     setDraft(value);
@@ -171,8 +168,17 @@ export const Browser: FC<BrowserProps> = props => {
 
   return (
     <Window title={pageTitle} isLoading={isLoading} onClose={onClose}>
-      <CommandWindow registry={registry}>
-        <BrowserCommands />
+      <CommandWindow registry={registry} keptFromPages={KEPT_FROM_PAGES}>
+        <BrowserCommands
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          isLoading={isLoading}
+          onOpenLocation={openLocation}
+          onBack={back}
+          onForward={forward}
+          onReload={reload}
+          onStop={stop}
+        />
         <WindowFrame
           title={pageTitle}
           isAppWindow
@@ -193,6 +199,7 @@ export const Browser: FC<BrowserProps> = props => {
               {isTop && switcher}
               <Address role="none" onFocusWithin={hasFocus => { if (!hasFocus) { edit(undefined); } }}>
                 <TextInput
+                  ref={address}
                   label={t`Address`}
                   value={draft ?? idleAddress}
                   placeholder={t`Enter a web address`}

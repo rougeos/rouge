@@ -6,19 +6,19 @@ rouge-sources 1
 # ours first, then by name. An installed app stays with its own source,
 # whatever is said here.
 #
+# The order is also where a runtime is taken from that is not here, for an app
+# of any source: from the first that has it (T3093). One of someone else's that
+# the image keeps and that stands before flathub is preferred by the `flatpak`
+# command too (rouge-flatpak-remotes).
+#
 # One a line: its name, then what is so of all that it gives:
 #
 #   confirmed   its apps count as confirmed (D443)
-#   apps-only   it gives its own apps and what belongs to them: no app its
-#               runtime, and nothing that another source's apps would use.
-#               rouge-apps holds to it at every install and update, and the
-#               sign-in has Flatpak look for no runtime there
-#               (rouge-flatpak-remotes)
 #
 # With any other word, a name twice or another first line none of the sources of
 # others' is used.
 
 # Ours. It has no address yet, and so no file in sources/.
 rouge
-flatport confirmed apps-only
+flatport confirmed
 flathub

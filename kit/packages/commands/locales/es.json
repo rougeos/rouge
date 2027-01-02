@@ -288,6 +288,62 @@
       ],
       "state": "draft",
       "translation": "Página siguiente"
+    },
+    "KujtjC5y": {
+      "source": "Find",
+      "where": [
+        "src/standard.ts:45"
+      ],
+      "state": "draft",
+      "translation": "Buscar"
+    },
+    "HpK_8ddU": {
+      "source": "Reload",
+      "where": [
+        "src/standard.ts:46"
+      ],
+      "state": "draft",
+      "translation": "Volver a cargar"
+    },
+    "Dz7fsqfD": {
+      "source": "Zoom In",
+      "where": [
+        "src/standard.ts:47"
+      ],
+      "state": "draft",
+      "translation": "Ampliar"
+    },
+    "bbJ-VR6E": {
+      "source": "Zoom Out",
+      "where": [
+        "src/standard.ts:48"
+      ],
+      "state": "draft",
+      "translation": "Reducir"
+    },
+    "FF7V5KxY": {
+      "source": "Actual Size",
+      "where": [
+        "src/standard.ts:49"
+      ],
+      "state": "draft",
+      "translation": "Tamaño real"
+    },
+    "5JIlU9YY": {
+      "source": "Zoom to Fit",
+      "where": [
+        "src/standard.ts:51"
+      ],
+      "state": "draft",
+      "translation": "Ajustar a la ventana"
+    },
+    "s008C6A3": {
+      "source": "Show Sidebar",
+      "where": [
+        "src/standard.ts:54"
+      ],
+      "state": "draft",
+      "translation": "Mostrar barra lateral"
     }
   }
 }

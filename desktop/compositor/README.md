@@ -286,6 +286,13 @@ shares no build with the renderer.
     from, and so does the control socket's `scale`.
   - `--scale F` sets it at start, `--scale auto` (the default) takes the default. The control
     socket's `set_scale` changes it at run time (below).
+  - **One kind of panel starts at an exact size** (D285; `sizes.rs`, `default_size`): the MacBook
+    Air M1's own panel, 13.3 inches and 2560x1600 (built in, 226 to 229 pixels an inch),
+    is 1440x900, drawn the shrink way, in every account and at the sign-in window. It is told by
+    those figures alone, so another laptop with a panel of the same pixels and size gets it too. A
+    size kept for the account, `--scale` and `--scale-way exact` go before it; `set_scale` with
+    `"scale":"default"` goes back to it, and nothing is then kept. Where the shrink picture cannot be
+    made, the screen is at the scale above.
   - A scale below 1 that would make the output larger than 8192 points a side (or the renderer's
     largest texture, if lower) is refused: by `set_scale`, with the reason, and at the start (the
     scale is then 1, and the log says why). At 0.25 a 4K screen would be 15360x8640 points, and a
@@ -372,17 +379,26 @@ shares no build with the renderer.
       ratios the same) and no larger than the screen is taken. In the exact way, after a failed
       shrink picture, or on a mode of another shape, the screen is at the nearest 120th and
       `way_note` says so; back in the shrink way it is the size again. A scale asked forgets it.
-      The cursor's and the locked screen's surfaces are told the nearest 120th. The size is kept in
+      The cursor's surface is told the nearest 120th. The locked screen's are told 2, as windows are
+      (T3204; `Comp::lock_scale`): their pictures are drawn over the cover, by themselves, and shrunk
+      once to the panel as the composed picture is. The lock's cover and what it hides are the same
+      at every size. The size is kept in
       `~/config/desktop/screen-size.json` while the screen is at it, and applied at the next start
       unless `--scale` is given (`screen_size.rs`).
+  - **The sizes a screen is offered** (D285, T3204; `src/sizes.rs`): resolutions that real screens
+    have, of the screen's own shape, no larger than its pixels, with 100 to 180 points an inch on a
+    laptop's own panel and 75 to 150 on another screen; six at the most, from larger text to more
+    space, the default marked. A 13 inch 2560x1600 laptop panel has 1280x800, 1440x900, 1680x1050 and
+    1920x1200. A screen of another shape (a panel with a notch) or of unknown physical size has none,
+    and its scale's steps alone. The control socket's `scale` lists them as `sizes`.
   - **Nudging** (D208, the proposal's (e1)): a step is moved to the nearest scale, in 120ths and
     within 8% of it, at which the screen is a whole number of points each way (on 2560x1600: 1.5
     becomes 1.6, 1600x1000 points; 1.25 stays, 2048x1280). The control socket's `scale` lists the
     25% steps from 1 to 3 nudged for the screen (`steps`); `set_scale` nudges when asked
     (`"nudge": true`). The default is picked among whole steps for now (an interim choice, kit
     coordinator, 2026-12-21): the nudged quarter steps of D208 become its candidates once the owner
-    has compared the exact way and the shrink way on a real panel. So a 13-inch 2560x1600 panel
-    starts at 2.
+    has compared the exact way and the shrink way on a real panel. So a 14-inch 2560x1600 panel
+    starts at 2 (a 13.3 inch one at the exact size above).
   - A change at run time is whole before the next frame, so no frame mixes scales, in this order:
     a move or resize held by the pointer ends, and popups are dismissed (each would otherwise be
     configured again at every change); the output's scale; every surface told its scale, before
@@ -481,6 +497,14 @@ shares no build with the renderer.
     app, so a middle click does not paste it. Nor is there a data-control protocol, which would
     give a client what is copied without its window having the keyboard. What is copied is given
     right after a press ("Security notes", T781).
+  - **Dragging into a sandboxed app** (T3147; `src/held.rs`). Over a window of another app's drag,
+    the drag is a copy, and what the window reads is answered at the drop, or closed with nothing
+    when the drag leaves or is cancelled; `held::HOLDS` (64) reads are held at once. A drag
+    that may only move is not offered to such a window. Of another app's copy it is not
+    told the types that hand over files (`held::FILE_TYPES`), so it pastes no files from it; text is
+    pasted as ever. Programs outside a sandbox, and an app's own drags and copies, are as before.
+    No sandboxed app of ours pastes another app's files today: Files runs outside a sandbox, and the
+    framework reads no files in one (`kit/crates/backend-rune/src/clipboard.rs`).
   - xdg-decoration answers server-side unless a client asks for client side: it gets our frame
     (below, "Server frames"), also when it names no mode (T1680). A client that asks client side,
     or never binds it, draws its own. Smithay at our pin sends the decoration's configure only
@@ -1974,7 +1998,7 @@ shares no build with the renderer.
   it is there only while the button is held. An app that destroys its data source has cancelled the
   drag (what a toolkit does at Escape), and the pointer's grab is ended; the screen's lock ends it
   too. Checked by `drag_picture`.
-- **A drag from inside an open menu** (T1551; `drag_asked` in `src/state.rs`). The library starts a
+- **A drag from inside an open menu** (T1551; `drag_asked` in `src/menus.rs`). The library starts a
   drag only for the serial of the pointer's current grab, and an open menu's grab has an earlier
   press's. So a later press, still down, on the surface the drag names, is given a grab of its own
   before the library sees the request. The menu keeps the keyboard and is not closed by us; when the
@@ -2605,7 +2629,7 @@ What a client can and cannot do today:
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
     own bar shows anyway.
-- **The system keys** (T555, `src/feed.rs` and `key_input` in `src/state.rs`) go to a piece whose
+- **The system keys** (T555, `src/feed.rs` and `key_input` in `src/keys.rs`) go to a piece whose
   file says `keys = system` as well as `feed = yes`, on that feed. The line is the piece file's, so
   a client cannot ask for it; in the image only a file of the two root-owned folders can say it.
   `--shell-folders`, a developer's option, replaces those folders and their ownership checks:
@@ -2668,7 +2692,7 @@ What a client can and cannot do today:
     left, the window under it got no release of that key, and the bar's Caps Lock is right), and
     a keyboard unplugged (hold a level key on an outside keyboard and unplug it: the repeat ends
     at once). The rule those releases share with the ordinary release is unit-tested
-    (`state.rs`, `release_decision`); the screen backend's two paths that call it are not.
+    (`keys.rs`, `release_decision`); the screen backend's two paths that call it are not.
   - For a piece that does not read, at most 32 key lines wait; past that the oldest goes, in one
     line of the log until the piece's queue empties again. A key pressed while no such piece runs
     (between its starts) is lost: nothing but the levels' own services owns them, so nothing
@@ -3027,7 +3051,7 @@ What a client can and cannot do today:
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
-  (`popup_refused`, state.rs; `popup_parents`).
+  (`popup_refused`, menus.rs; `popup_parents`).
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -3040,7 +3064,7 @@ What a client can and cannot do today:
   exclusively, while there is one: `give_keyboard`), and once no grabbing popup is left the
   pointer's grab ends too. A key and a click right after a menu closes then reach the window.
   Smithay's popup grabs, at the pin in `Cargo.toml`, look only at their next key or pointer event,
-  so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
+  so `popup_gone` (menus.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
   submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
   leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
   A button that was down as the grab began is followed as before it until it is let go, or its
@@ -3469,7 +3493,7 @@ What a client can and cannot do today:
 
 Not a feature, and not to be told to users (D202): until the reserved key exists, the only way to
 reach `mode::take_out` is a press with **Control and Command** held (Ctrl and Logo,
-`window_modifiers` in `src/state.rs`). Such a press goes to no client: it runs the way out, then
+`window_modifiers` in `src/pointer.rs`). Such a press goes to no client: it runs the way out, then
 moves the window under the pointer, or resizes it from an edge within 8 points (`EDGE_BAND`) if it
 was `Normal`. It exists only because the rule that an app can never trap the person needs a way
 out; when the reserved key comes, it calls `take_out` and this gesture is removed. The checks use

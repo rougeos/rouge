@@ -19,7 +19,7 @@
 //!   and what it is sent (positions, relative motion, scrolling, gestures)
 //!   is converted as it leaves (`Under`), grabs and drags included.
 //! - **Popups** stay in the app's points; the area they are kept in is
-//!   converted (state.rs, `unconstrain_popup`).
+//!   converted (menus.rs, `unconstrain_popup`).
 //!
 //! Why not Smithay's own client scale (`CompositorClientState::
 //! set_client_scale`): it leaves out xdg-shell (window sizes, popups) and the
@@ -536,7 +536,12 @@ impl DndFocus<Comp> for Under {
     ) -> Option<Self::OfferData<S>> {
         crate::behind::keep_more(&data.dh, &self.0);
         data.behind.left_or_entered(&self.0);
-        DndFocus::<Comp>::enter(&self.0, data, dh, source, seat, div(location, of(&self.0)), serial)
+        let is_programs = crate::held::over(&*source, &self.0);
+        let offer = DndFocus::<Comp>::enter(&self.0, data, dh, source, seat, div(location, of(&self.0)), serial);
+        // A window that a program's drag was not offered to (held.rs) is told neither that it moves,
+        // nor that it is dropped, nor that it leaves.
+        data.drag_unoffered = (is_programs && offer.is_none()).then(|| self.0.clone());
+        offer
     }
     fn motion<S: Source>(
         &self,
@@ -546,15 +551,31 @@ impl DndFocus<Comp> for Under {
         location: Point<f64, Logical>,
         time: InputTime,
     ) {
-        if data.behind.movement(&self.0, MOTION_BYTES, Some((location, time))) {
+        if data.drag_unoffered.as_ref() != Some(&self.0) && data.behind.movement(&self.0, MOTION_BYTES, Some((location, time))) {
             DndFocus::<Comp>::motion(&self.0, data, offer, seat, div(location, of(&self.0)), time)
         }
     }
     fn leave<S: Source>(&self, data: &mut Comp, offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
         data.behind.left_or_entered(&self.0);
+        if let Some(drag) = &data.drag {
+            drag.reads.close();
+        }
+        if data.drag_unoffered.take_if(|w| *w == self.0).is_some() {
+            return;
+        }
         DndFocus::<Comp>::leave(&self.0, data, offer, seat)
     }
     fn drop<S: Source>(&self, data: &mut Comp, mut offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
+        // A window that is gone gets no drop, and nothing is read for it.
+        if !self.0.alive()
+            && let Some(drag) = &data.drag
+        {
+            drag.reads.refuse();
+            return;
+        }
+        if data.drag_unoffered.as_ref() == Some(&self.0) {
+            return;
+        }
         if let Some((location, time)) = data.behind.untold_place(&self.0) {
             DndFocus::<Comp>::motion(&self.0, data, offer.as_deref_mut(), seat, div(location, of(&self.0)), time);
         }
