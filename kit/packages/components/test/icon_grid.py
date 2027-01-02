@@ -22,7 +22,9 @@ keyboard, in test/app/iconGrid.tsx. Command is the logo key there.
   mirror a window yet (Q86);
 - a screen reader hears a list of named options, each with its place among all of them, which are
   selected, shut and opened, over AT-SPI; the list says which is selected as it is entered and tells
-  that another one is at each arrow (T2607).
+  that another one is at each arrow (T2607). An item with a `description` (an app that is not
+  installed) has it as the option's description, which follows the item, and another has none
+  (T3248).
 
 Linux, in the shard's session:
 
@@ -781,6 +783,32 @@ def reader(p):
     p.reset("many")
     time.sleep(0.5)
     check("icon-grid.reader.a-list-of-many-says-them-all", *places(2, 10000))
+    described(p, c)
+
+
+def described(p, c):
+    """An app that is not installed: its words are the option's description, after its name (T3248)."""
+    p.app.inspect.act("do-apps")
+    p.settle()
+
+    def heard(name):
+        for _ in range(20):
+            found = [n for n in c.walk() if n["name"] == name]
+            if found:
+                return c.prop(found[0]["path"], "Accessible", "Description")
+            time.sleep(0.1)
+        return None
+
+    def both(name, writer, sketch):
+        wait_for(lambda: p.app.tree() and [heard("Writer"), heard("Sketch")] == [writer, sketch], 3)
+        said = {"Writer": heard("Writer"), "Sketch": heard("Sketch")}
+        check(f"icon-grid.reader.{name}", said == {"Writer": writer, "Sketch": sketch}, said)
+
+    # gdbus prints the property as a variant.
+    both("an-absent-app-is-described-and-no-other", "(<''>,)", "(<'Uninstalled, data kept'>,)")
+    p.app.inspect.act("do-install")
+    p.settle()
+    both("the-description-follows-the-item", "(<'Installing'>,)", "(<''>,)")
 
 
 def main():

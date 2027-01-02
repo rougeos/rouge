@@ -20,6 +20,10 @@
 // a drawing in colors (drawn-icons.ts: a folder) has neither, and is the ordinary one when it is
 // selected too, since the shape behind it is gray (T2386).
 //
+// Apps (T3248): an item with `app` has that app's icon in the place of its sign and of a picture, as a
+// table's row has (appIconPicture.tsx). What an item is beside its name, and that an app is not
+// installed, a screen reader hears only through `description`: nothing of it is drawn.
+//
 // A menu for the items: inside a ContextMenu whose entries are made for the rows, as around the table
 // (row-menu.ts); the outline of an item it alone is about goes around the item's own shape, as the
 // ring does. The space under an item, up to the next line, is no item's.
@@ -33,7 +37,10 @@ import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "r
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { Image, native, TemplateList, when, type DecodedImage, type KeyDownEvent, type Offer, type PressEvent } from "@rouge-kit/react";
+import type { AppIconFile } from "@rouge-kit/system";
 import { tiwi } from "@rouge-kit/style";
+import { iconShape } from "./app-icons.ts";
+import { AppIconPicture } from "./appIconPicture.tsx";
 import { Column } from "./column.tsx";
 import { CellField, EDITING_KEYS, type ItemEdit } from "./cellField.tsx";
 import { CutTextTooltip } from "./cutTextTooltip.tsx";
@@ -51,6 +58,7 @@ import type { SelectionMode } from "./selection.ts";
 import { useEditedRow } from "./useEditedRow.ts";
 import { useSweep, type SweepBox } from "./useSweep.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
+import { useRowAppIcons } from "./useRowAppIcons.ts";
 
 //
 // Types.
@@ -66,6 +74,10 @@ type Sel = (typeof SELS)[number];
 const INKS = ["secondary", "primary", "accent"] as const;
 type Ink = (typeof INKS)[number];
 
+// How an item that is not there now (`isAbsent`) is drawn, by what its name lies on.
+const PRESENCES = ["there", "absent", "absent-accent"] as const;
+type Presence = (typeof PRESENCES)[number];
+
 /** An item's record, as the template reads it. */
 interface Cell {
   readonly key: string;
@@ -75,6 +87,15 @@ interface Cell {
   readonly drawing: DecodedImage | undefined;
   readonly ink: Ink;
   readonly picture: DecodedImage | null;
+  /** The app's icon by how it is drawn, or its plate: left out of an item that names no app. */
+  readonly plate?: true;
+  readonly square?: DecodedImage;
+  readonly cut?: DecodedImage;
+  readonly whole?: DecodedImage;
+  /** Left out of a grid with no `isAbsent`. */
+  readonly presence?: Presence;
+  /** What a screen reader hears after the name (`description`). */
+  readonly description?: string;
   readonly sel: Sel;
   readonly isSelected: boolean;
   /** A disabled item fades whole, as a list's row does. */
@@ -94,6 +115,8 @@ interface CellValues {
   readonly ink: any;
   readonly sel: any;
   readonly hasNoPicture: any;
+  readonly presence: any;
+  readonly isDimmed: any;
 }
 
 //
@@ -140,6 +163,22 @@ export interface IconGridProps<T> {
   /** A picture in the place of an item's icon, for an item that has one, as the table's `picture`:
    *  fitted whole in the icon's box, so twice `iconSize` pixels a side are enough for any display. */
   readonly picture?: (item: T) => DecodedImage | undefined;
+  /** As the table's `app`: the app an item is, whose icon takes the place of the item's sign, in our
+   *  shape and with our shadow. Where an item has both `app` and `picture`, the app wins. Undefined
+   *  for an item that names no app, which keeps its own. `{ icon: undefined }` is an app with no icon:
+   *  it has the plate. `icon` is what `apps.names` gives. Read for every item when the grid renders,
+   *  as `picture` is. Given as the grid appears, or never. */
+  readonly app?: (item: T) => { readonly icon: AppIconFile | undefined } | undefined;
+  /** As the table's `isAbsent`: items whose thing is not there now, though the item is and answers as
+   *  any other (an app that was removed and whose data was kept): it is selected, opened and reached
+   *  with the keyboard. Its app icon and name are paler, at rest and selected. A paler item tells a
+   *  screen reader nothing: say what it is in `description`. An item that cannot be used is
+   *  `isDisabled`. Given as the grid appears, or never. */
+  readonly isAbsent?: (item: T) => boolean;
+  /** What more there is to say of an item ("Uninstalled, data kept"), as a Sidebar row's `tooltip`
+   *  is to a screen reader: the item's description, after its name and never part of it. Nothing of
+   *  it is drawn, and the grid has no words of its own for it. Given as the grid appears, or never. */
+  readonly description?: (item: T) => Text | undefined;
   /** Items that cannot be selected. */
   readonly isDisabled?: (item: T) => boolean;
   /** As the table's: the items `onOpen` can do something with; every item, when left out. A double
@@ -390,6 +429,17 @@ const Name = tiwi.text`
   whitespace-normal
   line-clamp-2
   truncate-middle
+
+  ${{
+    presence: {
+      there: "",
+      absent: "text-secondary",
+      "absent-accent": `
+        text-accent-ink/70
+        inactive:text-secondary
+      `,
+    },
+  }}
 `;
 
 // The edited name's place: as tall as the name's shape of one line.
@@ -425,7 +475,7 @@ const Empty = tiwi.text`
 
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
-    label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
+    label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, app, isAbsent, description, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
     selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, offer, reveal, contentKey,
     edit, forceState, forcedSweep, className, testID = "grid", onSelectionChange, onOfferStart, onOfferEnd, onOpen, onKeyDown, onItemsInView,
   } = props;
@@ -581,6 +631,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   }
   const pictures = kept.current;
   const offers = useMemo(() => offer && items.map(offer), [items, offer]);
+  const appIcons = useRowAppIcons(items, app, iconSize);
 
   // An item keeps its record while it, its picture and its selection are unchanged.
   const cache = useRef(new Map<string, { sources: readonly unknown[]; cell: Cell }>());
@@ -589,31 +640,40 @@ export function IconGrid<T>(props: IconGridProps<T>) {
     const out = items.map((item, i): Cell => {
       const k = order[i]!;
       const shape = icon(item);
-      const drawing = isDrawnIcon(shape) ? drawnOf(shape, false) : undefined;
-      const picture = pictures?.[i] ?? null;
+      const appImage = appIcons?.[i];
+      const drawing = isDrawnIcon(shape) && appImage === undefined ? drawnOf(shape, false) : undefined;
+      const picture = appImage === undefined ? pictures?.[i] ?? null : null;
+      const said = description?.(item);
       const isSelected = s.state.selected.has(k);
       const sel = disabled.has(k) ? "off" : isSelected ? family : "rest";
+      // A disabled item is drawn as that alone: it fades whole.
+      const presence: Presence | undefined = isAbsent && (sel === "off" || !isAbsent(item) ? "there" : sel === "a" ? "absent-accent" : "absent");
       // While a menu is open there is no ring but the one on the item it is about.
       const isCursor = s.state.cursor === k && !(isSelected && selectionShowsFocus(look)) && !menu?.isOpen;
       const isOutlined = menu?.outlined === k || undefined;
       const offered = offers?.[i] ?? null;
       const old = cache.current.get(k);
       const told = old && isSameOffer(old.cell.offer, offered) ? old.cell.offer : offered;
-      const sources = [item, picture, drawing, sel, isCursor, isOutlined, shut.has(k), told, language];
+      const sources = [item, picture, appImage, presence, said, drawing, sel, isCursor, isOutlined, shut.has(k), told, language];
       if (old?.sources.every((v, n) => v === sources[n])) {
         next.set(k, old);
         return old.cell;
       }
+      const appShape = appImage ? iconShape(appImage) : undefined;
       const cell: Cell = {
-        key: k, title: title(item), glyph: isDrawnIcon(shape) ? undefined : shape, drawing, ink: iconTone?.(item) ?? "secondary", picture,
+        key: k, title: title(item), glyph: isDrawnIcon(shape) || appImage !== undefined ? undefined : shape, drawing, ink: iconTone?.(item) ?? "secondary", picture,
         sel, isSelected, isFaded: sel === "off", isCursor, isOutlined, isShut: shut.has(k), offer: told,
+        ...(appImage === null && { plate: true }),
+        ...(appImage && { [appShape === "square" ? "square" : appShape === "tile" ? "cut" : "whole"]: appImage }),
+        ...(presence && { presence }),
+        ...(said !== undefined && { description: String(said) }),
       };
       next.set(k, { sources, cell });
       return cell;
     });
     cache.current = next;
     return out;
-  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, offers, drawnOf, shut, language]);
+  }, [items, order, s.state.selected, s.state.cursor, menu?.isOpen, menu?.outlined, disabled, family, look, title, icon, iconTone, pictures, appIcons, isAbsent, description, offers, drawnOf, shut, language]);
 
   const text = { size: m.text, lh: m.line };
   // Selected or not, so that a selection moves nothing.
@@ -630,6 +690,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
           <Item
             role={ROLES.item}
             aria-label={r.title}
+            aria-description={description ? r.description : undefined}
             aria-selected={r.isSelected}
             aria-disabled={r.isFaded}
             testID={`${testID}-${r.key}`}
@@ -669,12 +730,16 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               {when(v.hasNoPicture, when(r.glyph, <Glyph glyph={r.glyph!} filled={isIconFilled} stroke={1.25} style={box} />))}
               {when(v.hasNoPicture, when(r.drawing, <DrawnIconPicture picture={r.drawing!} size={iconSize} windows="all" testID={`${testID}-${r.key}-drawing`} />))}
               {when(r.picture, <Picture source={{ pixels: r.picture! }} $size={`${iconSize}`} testID={`${testID}-${r.key}-picture`} isDecorative />)}
+              {app ? when(r.plate, <AppIconPicture picture={undefined} size={iconSize} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+              {app ? when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={iconSize} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+              {app ? when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={iconSize} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+              {app ? when(r.whole, <AppIconPicture picture={{ image: r.whole!, shape: "other" }} size={iconSize} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
             </IconBox>
             {field ? (
               <NameEdit role="none" style={{ h: m.height }}>{field}</NameEdit>
             ) : (
               <NameBox role="none" $sel={v.sel} style={namePadding}>
-                <Name style={text}>{r.title}</Name>
+                <Name $presence={v.presence} style={text}>{r.title}</Name>
               </NameBox>
             )}
           </Item>
@@ -685,7 +750,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const edited = editing ? cells[editIndex] : undefined;
   const editedItem = editing && edited ? {
     key: editing.item,
-    content: drawItem(edited, { ink: edited.ink, sel: edited.sel, hasNoPicture: edited.picture === null }, (
+    content: drawItem(edited, { ink: edited.ink, sel: edited.sel, hasNoPicture: edited.picture === null, presence: edited.presence ?? "there", isDimmed: (edited.presence ?? "there") !== "there" }, (
       <CellField
         key={editing.item}
         label={editing.label}
@@ -758,7 +823,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
               onOfferEnd={onOfferEnd}
               testID={`${testID}-list`}
               reactRow={editedItem}
-              row={(r) => drawItem(r as unknown as Cell, { ink: r.ink.is(...INKS), sel: r.sel.is(...SELS), hasNoPicture: r.picture.not() })}
+              row={(r) => drawItem(r as unknown as Cell, { ink: r.ink.is(...INKS), sel: r.sel.is(...SELS), hasNoPicture: r.picture.not(), presence: isAbsent ? r.presence.is(...PRESENCES) : "there", isDimmed: isAbsent ? r.presence.eq("there").not() : false })}
             />
           </CutNames>
         )}

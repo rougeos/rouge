@@ -22,6 +22,13 @@ interface Item {
   readonly isFile?: boolean;
 }
 
+/** An app as an item: installed, being removed or installed, or uninstalled with its data kept. */
+interface AppItem {
+  readonly id: string;
+  readonly name: string;
+  readonly state?: "uninstalled" | "installing";
+}
+
 type Count = "few" | "base" | "many" | "narrow" | "edit";
 
 //
@@ -43,6 +50,8 @@ const files = (n: number): readonly Item[] => Array.from({ length: n }, (_, i) =
   id: `n${String(i + 1).padStart(5, "0")}`, icon: fileText, ...(SPECIAL[i + 1] ?? { name: `Item ${i + 1}` }),
 }));
 const SETS: Record<Count, readonly Item[]> = { few: files(6), base: files(38), many: files(10_000), narrow: files(6), edit: files(38) };
+const APPS: readonly AppItem[] = [{ id: "writer", name: "Writer" }, { id: "sketch", name: "Sketch", state: "uninstalled" }];
+const SAID = { uninstalled: "Uninstalled, data kept", installing: "Installing" } as const;
 /** Open from the grid's first frame, on an item the keyboard is not at. */
 const EDIT: ItemEdit = { item: "n00020", label: "Name", text: "Item 20", onCommit: () => {}, onCancel: () => {} };
 
@@ -51,6 +60,12 @@ const nameOf = (f: Item) => f.name;
 const iconOf = (f: Item) => f.icon;
 const isLocked = (f: Item) => !!f.isLocked;
 const isFolder = (f: Item) => !f.isFile;
+const appKey = (a: AppItem) => a.id;
+const appName = (a: AppItem) => a.name;
+const appSign = () => fileText;
+const appOf = () => ({ icon: undefined });
+const isGone = (a: AppItem) => !!a.state;
+const saidOf = (a: AppItem) => a.state && SAID[a.state];
 
 //
 // Props.
@@ -114,7 +129,8 @@ const QuickLooks: FC<QuickLooksProps> = props => {
 
 const App: FC = () => {
   const registry = useCommandRegistry(KEYMAP);
-  const [count, setCount] = useState<Count>("base");
+  const [count, setCount] = useState<Count | "apps">("base");
+  const [apps, setApps] = useState(APPS);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [opened, setOpened] = useState<readonly string[]>([]);
   const [looks, setLooks] = useState(0);
@@ -129,8 +145,9 @@ const App: FC = () => {
     return made.kind === "decoded" ? made.image : undefined;
   }, []);
   const picture = useCallback((f: Item): DecodedImage | undefined => (f.picture === "drawn" ? harbor : undefined), [harbor]);
-  const show = (next: Count) => {
+  const show = (next: Count | "apps") => {
     setCount(next);
+    setApps(APPS);
     setSelected([]);
     setOpened([]);
     setLooks(0);
@@ -147,6 +164,8 @@ const App: FC = () => {
           <Button testID="do-many" onPress={() => show("many")}>Many</Button>
           <Button testID="do-narrow" onPress={() => show("narrow")}>Narrow</Button>
           <Button testID="do-edit" onPress={() => show("edit")}>Edit</Button>
+          <Button testID="do-apps" onPress={() => show("apps")}>Apps</Button>
+          <Button testID="do-install" onPress={() => setApps([{ id: "writer", name: "Writer", state: "installing" }, { id: "sketch", name: "Sketch" }])}>Install</Button>
           <Out id="out-selected" value={selected.join(",")} />
           <Out id="out-opened" value={opened.join(",")} />
           <Out id="out-looks" value={String(looks)} />
@@ -155,18 +174,22 @@ const App: FC = () => {
           <Out id="out-view" value={`${inView.length}:${inView[0] ?? ""}`} />
         </Bar>
         <Room role="none" $narrow={count === "narrow"}>
-          <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
-            selected={selected} edit={count === "edit" ? EDIT : undefined} shouldAutoFocus testID="grid" onSelectionChange={(keys, isFinal) => {
-              setSelected(keys);
-              setTold(t => (t + (isFinal ? "F" : "s")).slice(-200));
-              ticks.current.push(performance.now());
-              if (isFinal) {
-                const gaps = ticks.current.slice(1).map((at, i) => at - ticks.current[i]!).sort((a, b) => a - b);
-                setPace(`${gaps[gaps.length >> 1]?.toFixed(1)} ${gaps[Math.floor(gaps.length * 0.95)]?.toFixed(1)} ${gaps.length}`);
-                ticks.current = [];
-              }
-            }}
-            onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
+          {count === "apps" ? (
+            <IconGrid label="Apps" items={apps} itemKey={appKey} title={appName} icon={appSign} app={appOf} isAbsent={isGone} description={saidOf} testID="apps" />
+          ) : (
+            <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
+              selected={selected} edit={count === "edit" ? EDIT : undefined} shouldAutoFocus testID="grid" onSelectionChange={(keys, isFinal) => {
+                setSelected(keys);
+                setTold(t => (t + (isFinal ? "F" : "s")).slice(-200));
+                ticks.current.push(performance.now());
+                if (isFinal) {
+                  const gaps = ticks.current.slice(1).map((at, i) => at - ticks.current[i]!).sort((a, b) => a - b);
+                  setPace(`${gaps[gaps.length >> 1]?.toFixed(1)} ${gaps[Math.floor(gaps.length * 0.95)]?.toFixed(1)} ${gaps.length}`);
+                  ticks.current = [];
+                }
+              }}
+              onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
+          )}
         </Room>
       </Page>
     </CommandWindow>

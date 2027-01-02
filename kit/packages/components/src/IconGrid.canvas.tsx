@@ -3,9 +3,11 @@
 import { useCallback, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { command, CommandWindow, defineShortcuts, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
-import { decodedImage, type DecodedImage } from "@rouge-kit/react";
+import { decodedImage, Fakes, type DecodedImage, type DecodedPixels } from "@rouge-kit/react";
+import type { AppIconFile } from "@rouge-kit/system";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, folderLock, folderOpen, searchX, type Icon as IconData } from "@rouge-kit/icons";
+import { approvedIconFakes, approvedIconFile } from "../canvas/approvedIcons.ts";
 import { Column } from "./column.tsx";
 import type { ItemEdit } from "./cellField.tsx";
 import { IconGrid, type IconGridSize } from "./iconGrid.tsx";
@@ -32,6 +34,14 @@ interface FileItem {
   readonly scene?: Scene;
   /** Still being copied here: it cannot be selected yet. */
   readonly isArriving?: boolean;
+}
+
+interface AppItem {
+  readonly id: string;
+  readonly name: string;
+  readonly app: { readonly icon: AppIconFile | undefined };
+  readonly isUninstalled?: boolean;
+  readonly isLocked?: boolean;
 }
 
 //
@@ -80,6 +90,22 @@ const MANY: readonly FileItem[] = Array.from({ length: 12_000 }, (_, i) => {
   const f = FILES[i % FILES.length]!, round = Math.floor(i / FILES.length);
   return round === 0 ? f : { ...f, id: `${f.id}-${round}`, name: `${round} ${f.name}` };
 });
+
+// Two made-up icons beside ours: a full square, and one that is round.
+const FLAT_SQUARE: DecodedPixels = { width: 32, height: 32, rgba: new Uint8Array(32 * 32 * 4).map((_, i) => [40, 120, 90, 255][i % 4]!) };
+const DISC: DecodedPixels = { width: 32, height: 32, rgba: new Uint8Array(32 * 32 * 4).map((_, i) => [190, 80, 50, Math.hypot((Math.floor(i / 4) % 32) - 15.5, Math.floor(i / 128) - 15.5) < 14 ? 255 : 0][i % 4]!) };
+const made = (file: string): AppIconFile => ({ folder: "made", file, stamp: "1" });
+const APPS: readonly AppItem[] = [
+  { id: "files", name: "Files", app: { icon: approvedIconFile("Files") } },
+  { id: "terminal", name: "Terminal", app: { icon: approvedIconFile("Terminal") } },
+  { id: "square", name: "Full Square", app: { icon: made("square") } },
+  { id: "disc", name: "Round", app: { icon: made("disc") } },
+  { id: "bare", name: "An App With No Icon", app: { icon: undefined } },
+  { id: "mail", name: "Mail", app: { icon: approvedIconFile("Mail") }, isUninstalled: true },
+  { id: "music", name: "Music", app: { icon: approvedIconFile("Music") }, isUninstalled: true },
+  { id: "removedBare", name: "Removed, No Icon", app: { icon: undefined }, isUninstalled: true },
+  { id: "locked", name: "Disabled", app: { icon: approvedIconFile("Files") }, isLocked: true },
+];
 
 const Rename = command("file.rename", { title: "Rename" });
 const KEYMAP = defineShortcuts([Rename], { "file.rename": "Enter" });
@@ -219,6 +245,13 @@ const titleOf = (f: FileItem) => f.name;
 const iconOf = (f: FileItem) => f.icon;
 const toneOf = (f: FileItem) => f.tone;
 const isArriving = (f: FileItem) => !!f.isArriving;
+
+const appOf = (a: AppItem) => a.app;
+const appName = (a: AppItem) => a.name;
+const appGlyph = () => appWindow;
+const isUninstalled = (a: AppItem) => !!a.isUninstalled;
+const appSaid = (a: AppItem) => (a.isUninstalled ? "Uninstalled, data kept" : undefined);
+const isLockedApp = (a: AppItem) => !!a.isLocked;
 
 const FileGrid: FC<FileGridProps> = props => {
   const { items = FILES, iconSize, defaultSelected, selected, edit, forceState, forcedSweep, testID, onSelectionChange, onOpen } = props;
@@ -445,3 +478,24 @@ export const Editing = entry("Icon grid: a name being edited", () => (
     </Preview>
   </Cases>
 ), { group: "Components/Icon Grid", size: "content", padding: 24 });
+
+// Installed apps as icons (T3248): the app's icon in our shape and shadow, the plate for one with
+// none, and paler for one that is uninstalled, selected or not. A screen reader hears the words of
+// `description`, which are not drawn.
+export const Apps = entry("Icon grid: apps", () => (
+  <Fakes fakes={approvedIconFakes({ square: FLAT_SQUARE, disc: DISC })}>
+    <Preview>
+      <Cases role="none">
+        {([64, 96] as const).map((iconSize) => (["light", "dark"] as const).map((appearance) => (
+          <Labeled key={`${iconSize}-${appearance}`} role="none">
+            <Caption>{`Icons of ${iconSize} pt, ${appearance}`}</Caption>
+            <Pane role="none" appearance={appearance} style={{ w: 590, h: iconSize === 64 ? 400 : 500 }}>
+              <IconGrid label="Apps" items={APPS} itemKey={(a) => a.id} title={appName} icon={appGlyph} app={appOf} isAbsent={isUninstalled} description={appSaid}
+                isDisabled={isLockedApp} iconSize={iconSize} defaultSelected={["terminal", "mail"]} forceState={["focus"]} testID={`iga-${iconSize}-${appearance}`} />
+            </Pane>
+          </Labeled>
+        )))}
+      </Cases>
+    </Preview>
+  </Fakes>
+), { group: "Components/Icon Grid", size: "content" });

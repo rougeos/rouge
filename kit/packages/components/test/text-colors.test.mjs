@@ -75,6 +75,7 @@ const UNNAMED = [
   ["shell-painter/src/spinnerPhase.tsx", "white", "the ring over a stuck window, on its dimming"],
   ["components/src/windowControl.tsx", "black/55", "the sign in a window's light, on the light's color"],
   ["components/src/table.tsx", "accent-ink/70", "a row that is not there now, selected: the accent's ink follows the accent, and no name is paler (T772)"],
+  ["components/src/iconGrid.tsx", "accent-ink/70", "an item that is not there now, selected: as the table's row (T3248)"],
 ];
 
 /** Views that hand the accent to the icon in them: [file, template]. Their words have a color of

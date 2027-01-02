@@ -1,4 +1,4 @@
-// The app icons of a Table's rows (table.tsx, `app`): which picture each row draws, read through the
+// The app icons of a Table's rows or an IconGrid's items (`app`): which picture each draws, read through the
 // store that `<AppIcon>` reads (useAppIcons.ts).
 import { controller, type DecodedImage } from "@rouge-kit/react";
 import type { AppIconFile } from "@rouge-kit/system";
@@ -10,7 +10,7 @@ import { useAppIcons } from "./useAppIcons.ts";
 // Constants.
 //
 
-/** The side of a row's icon, in points (table.tsx, `ICON_SIZE`). */
+/** The side of a table row's icon, in points (table.tsx, `ICON_SIZE`); a grid gives its own. */
 const SIZE = 16;
 
 //
@@ -18,10 +18,11 @@ const SIZE = 16;
 //
 
 /** A row's picture in each row's place: undefined for a row that names no app, null for one whose app
- *  has the plate. The same list while nothing in it changes; undefined for a table with no `app`. */
+ *  has the plate. The same list while nothing in it changes; undefined where there is no `app`. */
 export const useRowAppIcons = controller(function useRowAppIcons<T>(
   rows: readonly T[],
   appOf: ((row: T) => { readonly icon: AppIconFile | undefined } | undefined) | undefined,
+  size = SIZE,
 ): readonly (DecodedImage | null | undefined)[] | undefined {
   // Read at each render, as `app` promises.
   const apps = appOf && rows.map(row => appOf(row));
@@ -33,7 +34,7 @@ export const useRowAppIcons = controller(function useRowAppIcons<T>(
   if (files.size !== held.current.size || [...files].some(([id, file]) => held.current.get(id) !== file)) {
     held.current = files;
   }
-  const { pictures } = useAppIcons(ids, held.current, SIZE);
+  const { pictures } = useAppIcons(ids, held.current, size);
   const shown = apps?.map((app, i) => app && (keys![i] ? pictures.get(keys![i]!) ?? null : null));
   const last = useRef(shown);
   if (shown?.length !== last.current?.length || shown?.some((image, i) => image !== last.current![i])) {
