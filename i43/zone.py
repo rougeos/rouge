@@ -148,14 +148,24 @@ try:
     d.key("x")
     time.sleep(2)
     d.shot("ctrl-a-then-x")
-    search("reykjavik", "one")
-    d.key("ret")
-    stays, utc = on_zone("one-return")
-    verdict("T3089 one city found: the first Return picks it and stays", stays and not utc)
-    d.key("ret")
-    time.sleep(3)
-    d.shot("one-return-again")
-    print("after a second Return, the privacy panel:", says("heading privacy-page 10", 10), flush=True)
+    for n, words in ((1, "reykjavik"), (2, "ouagadougou")):
+        search(words, f"one{n}")
+        d.key("ret")
+        stays, utc = on_zone(f"one{n}-return")
+        verdict(f"T3089 one city found, round {n}: the first Return picks it and stays", stays and not utc)
+        for k in (2, 3):
+            d.key("ret")
+            time.sleep(4)
+            d.shot(f"one{n}-return-{k}")
+            went = says("heading privacy-page 5", 5) == "yes"
+            print(f"round {n}: after Return number {k}, on the next panel:", went, flush=True)
+            if went:
+                break
+        verdict(f"T3089 round {n}: a later Return presses the highlighted Continue", went)
+        if went:
+            need("Back is there", reaches("back"))
+            d.key("spc")
+            panel("zone-page")
 except Exception:  # noqa: BLE001
     traceback.print_exc()
     code = 1

@@ -50,7 +50,7 @@ NAMES = {
     "account-page": "Your first account", "full": "Full name", "account": "Account name", "password": "Password",
     "confirm": "Confirm password", "computer": "Computer name", "mismatch": "The passwords don’t match.",
     "recovery-page": "Save your recovery key", "kept": "I’ve saved my recovery key",
-    "search": "Search cities",
+    "search": "Search cities", "back": "Back",
 }
 # AT-SPI's numbers: the roles of a heading and of what is pressed (check box,
 # button, toggle button: a switch); states.
