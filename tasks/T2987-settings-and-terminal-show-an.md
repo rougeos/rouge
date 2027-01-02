@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T21:36Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-02T00:48Z
 parent: T2986
 preview: canvas kit/t2987-early: Apps/Settings/Downloads in the list; Apps/Settings/Download running; Apps/Settings/Download of unknown size; Apps/Settings/Download failed; Apps/Settings/Download on hold; Apps/Settings/Download waits for the network; Apps/Terminal/Download already running; Apps/Terminal/Running download of unknown size; Apps/Terminal/Failed before a press; Apps/Terminal/On hold before a press; Apps/Terminal/Download waits for the network
 priority: high
@@ -23,14 +21,6 @@ Read in desktop 88, not tried:
 
 - Settings shows nothing of a download in its list of environments or on an environment’s page.
 - Terminal shows progress only after the person pressed. Before that it says “The first shell needs a download.”, also while the download runs.
-
-## Choice
-
-Is it clear what a new environment is doing while it downloads, in Settings and in Terminal?
-
-In Open Preview, start with “Downloads in the list” in Settings. It shows one that downloads, one that failed and one on hold. Then open “Download already running” in Terminal and press Start and Open Shell.
-
-If you stop a download yourself, Settings shows nothing about it today. The next shell you open starts it again. Say so if you would rather have a Download button there.
 
 ## Thread
 
@@ -52,6 +42,7 @@ If you stop a download yourself, Settings shows nothing about it today. The next
   - Start with “Downloads in the list” in Settings, then “Download already running” in Terminal.
   - In the two entries called “Download waits for the network”, set network to back to see it go on.
   - The downloads are samples and finish by themselves. Open an entry again to start over.
+- 2027-01-02T00:48Z agent, state: question withdrawn: The Settings part is replaced by T3155, which shows a download on the whole page of an environment. Nothing to answer here.
 
 ## Done when
 
@@ -127,3 +118,6 @@ If you stop a download yourself, Settings shows nothing about it today. The next
 - 2027-01-01T19:29Z Seen on the M1 Air with image 42, after Developer Mode was turned off with a shell open: the shell’s last line is “[dev mode is off for this account]”, and under it Terminal says “Connection lost. Refresh to check whether the shell is still running.” with Refresh Sessions over the whole width. The first is true but not in our words (Developer Mode), and the second is not true. Both belong to this task’s words.
 - 2027-01-01T19:31Z Developer Mode off and on again on the M1 Air keeps the folder and the environment, with no new download.
 - 2027-01-01T21:36Z Open Preview failed for the owner for the same reason as in T2985, a moment before the repair was on main (85199e2de9). Asked again.
+- 2027-01-02T00:48Z question withdrawn: The Settings part is replaced by T3155, which shows a download on the whole page of an environment. Nothing to answer here.
+- 2027-01-02T00:48Z The question to the owner is withdrawn: the Settings part is in T3155’s round.
+  - Not in that round: what Terminal shows while an environment is already being downloaded. The owner has not judged it, and it is not settled by T3155’s answer.

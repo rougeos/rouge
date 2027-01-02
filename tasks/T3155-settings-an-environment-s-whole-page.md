@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T00:52Z
+updated: 2027-01-02T00:59Z
 waiting: the owner
 parent: T3153
 preview: canvas kit/t3155-environment-page: Apps/Settings/Environment: Try it; Apps/Settings/Environment: the list; Apps/Settings/Environment: an ordinary one; Apps/Settings/Environment: no folders; Apps/Settings/Environment: being downloaded; Apps/Settings/Environment: restart needed; Apps/Settings/Environment: the question of Rebuild; Apps/Settings/Environment: the question of Remove; Apps/Settings/Environment: a new one
@@ -79,3 +79,9 @@ Cosmetic changes to those pieces are asked here, and no longer in their own task
   - No folders (T3152) is in work, with a field that says the service accepts it.
   - The preview gets these as small corrections on the same branch.
 - 2027-01-02T00:52Z OS's answers are drawn (pushed): Cancel on a rebuild until its last moment, no size of the home, and the question of Restart says that the environment starts again at its next use. The walk of Cancel and Remove is under way.
+- 2027-01-02T00:59Z OS's answers are drawn: dfb72f1957 on kit/t3155-environment-page.
+  - A rebuild can be canceled while it downloads and builds, without a question; in its last moment Cancel is gone. Only the download has amounts.
+  - What runs is told as ended only at the exchange; a failure says 'The environment wasn't changed.'
+  - No size of the home anywhere. The question of Restart says what stops, then that the environment starts again the next time it is used.
+  - Walked with a real pointer and keys on a hosted runner (gh-53226054295): 9 checks of 9, 21 pictures. An earlier run (gh-53225568207) had not reached the build when it pressed Cancel there; the walk was corrected.
+  - Types clean; Settings tests 166 of 166; the library's checks that were run 43 of 43.

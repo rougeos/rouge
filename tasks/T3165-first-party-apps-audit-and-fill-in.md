@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T00:47Z
+updated: 2027-01-02T01:01Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -66,3 +66,9 @@ Lean: 1
 - 2027-01-02T00:45Z Files part (B) started on branch kit/t3165-files from joint-96
 - 2027-01-02T00:45Z asked: Three keys in our apps need your word. Everything that is plain is being built already. Terminal, Command-K: clears the screen and the history above it, at once and for good, as Terminal on a Mac does. Task Manager, with an app selected: Option-Command-Q quits it, and with Shift it forces it to quit, after a question. They would end an app other than the one in front. With a PC keyboard, where Control is the shortcut key: Terminal cannot use Control-W, since the shell needs it. Control-Shift-W would close step by step there, as Command-W does. Control-comma would open an app’s settings. Shall I build all three? (1: Yes, all three; 2: Yes, but not the keys in Task Manager; 3: Something else)
 - 2027-01-02T00:47Z Part A, first commit for Kit to read and for part B to join: fe96eeb2d24d6f793a56d511f76416c645baf36d on kit/t3165-shortcuts. Shared Find, Reload, Zoom In/Out, Actual Size, Zoom to Fit, Toggle Sidebar in @rouge-kit/commands, outside the standard tables (keys taken entry by entry from SHARED_SHORTCUTS; Zoom to Fit has no shared key); useCommandHandler takes a title. Commands tests 66 of 66, types and structure test pass on the Mac.
+- 2027-01-02T00:53Z Part A: Software's View menu (Reload, Show/Hide Sidebar) committed; the branch has kit/joint-96 merged in and the blank line is out. Kit's menu bar check is in Software's window check (the desktop's reader of menus under our compositor); tried first on a hosted runner.
+- 2027-01-02T00:58Z Part A: Notes, Preview and Cosmos menus committed with their unit tests; window checks with real keys next. Show Sidebar's key (Alt+Mod+S) did not reach the window in the first hosted run of Software's check, under both choices (the menu item works); looking at why.
+- 2027-01-02T00:59Z Files (kit/t3165-files): menus and keys built, joined Part A fe96eeb2; node tests pass on the Mac (one dialog test times out only under load). Next: window check with real keys, then the hosted run.
+- 2027-01-02T01:01Z Blocker for the sidebar's key: Alt+Mod+S is Command-Option-S with Command chosen, which the compositor takes for the screen reader switch (reader_switch.rs, D478); the app gets nothing. With Control chosen it works. Sent to the coordinator with the choices; code keeps the key until answered, and should not join desktop 97 with it.
+- 2027-01-02T01:01Z The key for Show/Hide Sidebar changes, decided by the coordinator: Option-Command-S is the desktop’s switch for the screen reader (T2603, D478), which the audit missed. With Command as the shortcut key it is Control-Command-S, a key the Mac uses for this too and which nothing of the desktop takes; with Control it stays Control-Alt-S.
+  - Every other new key is checked against what the desktop takes before any app, by reading and by a real press under the compositor.

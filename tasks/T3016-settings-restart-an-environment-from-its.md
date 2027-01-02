@@ -5,9 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T21:36Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-02T00:48Z
 parent: T2726
 preview: canvas kit/t3016-restart: Apps/Settings/Folder changes waiting; Apps/Settings/Question before stopping; Apps/Settings/Stopping; Apps/Settings/Environment stopped; Apps/Settings/Stopping failed; Apps/Settings/List with folder changes waiting
 priority: high
@@ -20,15 +18,6 @@ On image 38 Settings asks the person to restart an environment after its folders
 The note stays as long as it is true (T3015) and has a button that restarts. Restarting ends what runs in the environment, so it says what will end and asks first when something does.
 
 A design for the owner, with the present page as the base.
-
-## Choice
-
-Is it clear how to make changed folders take effect? In Open Preview, open “Folder changes waiting” and press Stop…, then Stop Environment. The system can stop an environment, and it starts again when you next use it. So the button says Stop.
-
-1. Yes, with Stop
-2. I want a Restart button that starts it again at once
-
-Lean: 1
 
 ## Thread
 
@@ -43,6 +32,7 @@ Lean: 1
   - Is it clear how to make changed folders take effect?
   - Open “Folder changes waiting” and press Stop…, then Stop Environment.
   - The button says Stop and not Restart: the environment starts again by itself when you next open a shell or a linked app runs a command.
+- 2027-01-02T00:48Z agent, state: question withdrawn: Replaced by T3155, which shows the whole page of an environment with Restart in its place. Nothing to answer here.
 
 ## Done when
 
@@ -73,3 +63,4 @@ Lean: 1
 - 2027-01-01T18:23Z Ready to land the day it is answered: kit/t3016-restart-on93 (903904d1f9), on desktop 93, the same as the preview. Tests pass on both processors. With T3041 or T2987 answered too, the joins are prepared.
 - 2027-01-01T19:30Z priority: high
 - 2027-01-01T21:36Z Open Preview failed for the owner for the same reason as in T2985, a moment before the repair was on main (85199e2de9). Asked again.
+- 2027-01-02T00:48Z question withdrawn: Replaced by T3155, which shows the whole page of an environment with Restart in its place. Nothing to answer here.
