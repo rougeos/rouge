@@ -26,4 +26,4 @@ render(<Settings saved={saved} output={sound.output} sleep={sleep}
   environmentsService={developmentEnvironmentsService} linksService={environmentLinksService}
   keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings}
   appearanceSettings={appearance.settings} wallpaperSettings={wallpaper.settings} wallpaperFolder={wallpaperFolder}
-  releaseStartupWatch={releaseStartupWatch} />);
+  localesFolder="/usr/lib/locale" session={process.env} releaseStartupWatch={releaseStartupWatch} />);

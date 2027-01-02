@@ -23,18 +23,21 @@ import { DeveloperMode } from "./developerMode.tsx";
 import { EnvironmentPage, type EnvironmentPageProps } from "./environmentPage.tsx";
 import { GeneralPage } from "./generalPage.tsx";
 import { KeyboardPage } from "./keyboardPage.tsx";
+import { LanguagePage } from "./languagePage.tsx";
 import { PageCommands } from "./pageCommands.tsx";
 import { PasswordPage } from "./passwordPage.tsx";
 import { PermissionsPage } from "./permissionsPage.tsx";
 import { PowerPage } from "./powerPage.tsx";
 import { SettingsPage } from "./settingsPage.tsx";
 import { SoundPage } from "./soundPage.tsx";
+import { TimePage } from "./timePage.tsx";
 import { useAccount } from "./useAccount.ts";
 import { useBatteryStatus } from "./useBatteryStatus.ts";
 import { useChangePassword } from "./useChangePassword.ts";
 import { useDeveloperMode } from "./useDeveloperMode.ts";
 import { useSettingsWindow, type WindowState } from "./useSettingsWindow.ts";
 import { useSleepTimes } from "./useSleepTimes.ts";
+import type { Session } from "./useLanguageSettings.ts";
 import type { Output } from "./useSoundOutput.ts";
 import { WallpaperPage } from "./wallpaperPage.tsx";
 import { WifiPage } from "./wifiPage.tsx";
@@ -84,7 +87,7 @@ export interface SettingsProps extends EnvironmentPageProps {
   readonly output: Output;
   readonly sleep: ServiceAddress;
   readonly accounts: Accounts;
-  readonly accountsService: Pick<AccountsService, "setPassword" | "turnOnDevMode" | "turnOffDevMode">;
+  readonly accountsService: Pick<AccountsService, "change" | "setPassword" | "turnOnDevMode" | "turnOffDevMode">;
   readonly answersService: Pick<AnswersService, "save">;
   readonly network: Network;
   readonly bluetooth: Bluetooth;
@@ -94,6 +97,8 @@ export interface SettingsProps extends EnvironmentPageProps {
   readonly wallpaperSettings: typeof wallpaper.settings;
   /** Where the system's wallpapers are. */
   readonly wallpaperFolder: string;
+  readonly localesFolder: string;
+  readonly session: Session;
   readonly releaseStartupWatch?: () => void;
 }
 
@@ -121,7 +126,7 @@ const NoResults = tiwi.text`
 export const Settings: FC<SettingsProps> = props => {
   const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth,
     keyboardSettings, reopeningSettings, environmentsService, linksService, appearanceSettings, wallpaperSettings, wallpaperFolder,
-    releaseStartupWatch } = props;
+    localesFolder, session, releaseStartupWatch } = props;
   const [query, setQuery] = useState("");
   const [environmentName, setEnvironmentName] = useState<string>();
   const clearSearch = useCallback(() => setQuery(""), []);
@@ -226,6 +231,11 @@ export const Settings: FC<SettingsProps> = props => {
                   {place.page === "wifi" && <WifiPage network={network} />}
                   {place.page === "bluetooth" && <BluetoothPage bluetooth={bluetooth} />}
                   {place.page === "keyboard" && <KeyboardPage accounts={accounts} keyboardSettings={keyboardSettings} />}
+                  {place.page === "language" && (
+                    <LanguagePage accounts={accounts} accountsService={accountsService} keyboardSettings={keyboardSettings}
+                      localesFolder={localesFolder} session={session} />
+                  )}
+                  {place.page === "time" && <TimePage />}
                   {place.page === "permissions" && <PermissionsPage answersService={answersService} />}
                   {place.page === "account" && (
                     <AccountPage isAdministrator={account.isAdministrator} isChecking={account.isChecking} onRetry={account.onRetry}

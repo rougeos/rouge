@@ -61,26 +61,29 @@ async function mount(t, usePage) {
 test("the areas are the approved ones that hold something that works, in the approved order and groups", () => {
   assert.deepEqual(AREA_GROUPS.map(group => group.map(area => String(area.title))), [
     ["Account"], ["Network", "Devices"], ["Appearance", "Sound", "Keyboard & Mouse"], ["Apps", "Privacy"], ["Battery"],
+    ["Language & Time"],
   ]);
   // Every page of the window as it was has its area; none is left out and none is listed twice.
   assert.deepEqual([...PAGES].sort(), [
-    "account", "appearance", "battery", "bluetooth", "environments", "general", "keyboard", "password", "permissions", "sound",
-    "wallpaper", "wifi",
+    "account", "appearance", "battery", "bluetooth", "environments", "general", "keyboard", "language", "password",
+    "permissions", "sound", "time", "wallpaper", "wifi",
   ]);
   assert.deepEqual(Object.fromEntries(PAGES.map(name => [name, areaOf(name).id])), {
     account: "account", environments: "account", password: "account", wifi: "network", bluetooth: "devices",
-    sound: "sound", keyboard: "input", general: "apps", permissions: "privacy", battery: "power", appearance: "appearance", wallpaper: "appearance",
+    sound: "sound", keyboard: "input", general: "apps", permissions: "privacy", battery: "power",
+    appearance: "appearance", wallpaper: "appearance", language: "language", time: "language",
   });
 });
 
 test("only an area of several parts has tabs, and only for parts that are there", () => {
-  for (const area of all.filter(area => !["account", "appearance", "power"].includes(area.id))) {
+  for (const area of all.filter(area => !["account", "appearance", "power", "language"].includes(area.id))) {
     assert.deepEqual(ids(area, ON_LAPTOP), [], area.id);
   }
   assert.deepEqual(ids(byId("appearance"), ON_LAPTOP), ["theme", "wallpaper"]);
   assert.deepEqual(ids(byId("account"), ON_LAPTOP), ["you", "environments"]);
   assert.deepEqual(ids(byId("account"), { ...ON_LAPTOP, hasDevMode: false }), []);
   assert.deepEqual(ids(byId("power"), ON_LAPTOP), ["usage", "health", "sleep"]);
+  assert.deepEqual(ids(byId("language"), ON_LAPTOP), ["language", "time"]);
   assert.deepEqual(ids(byId("power"), { ...ON_LAPTOP, hasBatteryHealth: false }), ["usage", "sleep"]);
   const desktop = { ...ON_LAPTOP, hasBattery: false };
   assert.deepEqual(ids(byId("power"), desktop), []);
@@ -113,6 +116,8 @@ test("search finds what it found, and leads to the new places", () => {
     ["microphone", { page: "permissions" }], ["app permissions", { page: "permissions" }],
     ["appearance", { page: "appearance" }], ["theme", { page: "appearance" }], ["dark mode", { page: "appearance" }],
     ["accent", { page: "appearance" }], ["wallpaper", { page: "appearance" }], ["background", { page: "wallpaper" }],
+    ["region", { page: "language" }], ["formats", { page: "language" }], ["other languages", { page: "language" }],
+    ["time zone", { page: "time" }], ["clock", { page: "time" }],
   ]) {
     const got = first(word);
     assert.deepEqual({ page: got.page, part: got.part }, { part: undefined, ...place }, word);
@@ -189,6 +194,9 @@ test("the tab is kept over a restart, and a step in has the page that holds it b
 test("Back and Forward go through the pages, and a tab is no step to come back from", async t => {
   await mount(t, () => useSettingsWindow(undefined, () => {}));
   assert.equal(page.canGoBack, false);
+  // With no saved place, the account.
+  assert.equal(page.place.page, "account");
+  await act(async () => page.show({ page: "battery" }));
   await act(async () => page.show({ page: "account" }));
   await act(async () => page.swap({ page: "environments" }));
   await act(async () => page.show({ page: "environments", environment: "tools" }));

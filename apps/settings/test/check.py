@@ -34,11 +34,24 @@ def reading(family, source, value):
     ], "then": "wait"}
 
 
+def computer_readings():
+    """A computer in English whose clock is Zurich's."""
+    def answered(value):
+        return {"state": "value", "value": {"inForce": value, "kept": {"kind": "answered", "value": value}}}
+
+    return {"lines": [
+        {"family": "computer", "protocol": 1},
+        {"source": "computer.keyboard", "state": "noService", "value": None},
+        {"source": "computer.language", **answered("en_US.UTF-8")},
+        {"source": "computer.timeZone", **answered("Europe/Zurich")},
+    ], "then": "wait"}
+
+
 def expect(app, name, item, label):
     def actual():
         words = node(app, "settings-" + item).get("label")
-        if item == "sound-device-detail" and words:
-            # Kit isolates a device's own name with two invisible direction marks.
+        if words and (item == "sound-device-detail" or item == "language-own-value"):
+            # Kit isolates a name put into a text with two invisible direction marks.
             return words.removeprefix("\u2068").removesuffix("\u2069")
         return words
 
@@ -60,7 +73,7 @@ def open_password(app):
     click(app, "settings-password-open")
 
 
-def launch(home, desktop, accounts_socket=None, *, device=None, language="en", page=None, battery=None):
+def launch(home, desktop, accounts_socket=None, *, device=None, language="en", page=None, battery=None, session=None):
     data = home / "apps" / "com.rougeos.Settings" / "data"
     reserved = data.parent / "reserved"
     for folder in (data, reserved):
@@ -72,7 +85,7 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en", p
         "keyboard": reading("keyboard", "keyboard.settings", {
             "methods": [{"typing": "korean"}, {"layout": "fr"}, {"typing": "pinyin"}],
         } if desktop else None),
-        "computer": reading("computer", "computer.keyboard", None),
+        "computer": computer_readings() if session else reading("computer", "computer.keyboard", None),
         "reopen": reading("reopen", "reopen.settings", {} if desktop else None),
         "appearance": reading("appearance", "appearance.settings", {} if desktop else None),
         "wallpaper": reading("wallpaper", "wallpaper.settings", {} if desktop else None),
@@ -92,6 +105,7 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en", p
         "FAKE_HELPER_PLAN": str(plan), "FAKE_HELPER_LOG": str(home / "readings.log"),
         "KIT_TEST_PASSWORD_SOCKET": accounts_socket,
         "XDG_CURRENT_DESKTOP": None,  # Standalone test session without the system accounts service.
+        **(session or {}),
     })
 
 
@@ -105,6 +119,9 @@ def exercise(home, desktop):
         if not desktop:
             rect = window_rect(app.p.pid)
             check("settings.size", rect and [rect["width"], rect["height"]] == [980, 680], rect)
+            # With no saved place the window opens on the account.
+            expect(app, "first-place", "header-title", "Account")
+            click(app, "settings-area-power")
             expect(app, "no-power", "battery-status-label", "Battery service unavailable")
             expect(app, "unknown-hardware", "header-title", "Battery")
             capture(app, "unavailable")
@@ -299,6 +316,68 @@ def sound_names(home):
             app.inspect.idle(5)
             click(app, "settings-area-sound")
             expect(app, "sound." + case, "sound-device-detail", label)
+        finally:
+            app.stop()
+
+
+def language_time(home, listener):
+    """Language & Time over a made-up account and image, with no service to save anything."""
+    home.mkdir(mode=0o700)
+    for name in ("de_CH.utf8", "en_US.utf8", "fr_FR.utf8", "ko_KR.utf8"):
+        (home / "locales" / name).mkdir(parents=True)
+        (home / "locales" / name / "LC_CTYPE").touch()
+    (home / "accounts.json").write_text(json.dumps({"version": 1, "complete": True, "accounts": [{
+        "account": "test-account", "name": "tester", "own": True, "signed_in": True, "revision": 3,
+        "display_name": "Tester", "administrator": False, "may": ["change"],
+        "language": "de_CH.UTF-8", "more_languages": ["ko_KR.UTF-8"],
+    }]}))
+    # What this made-up sign-in set.
+    session = {"LANG": "en_US.UTF-8", "LANGUAGE": None, "PANGO_LANGUAGE": None, "LC_TIME": None}
+    row = "settings-language-"
+    change, dialog = row + "region-change", row + "dialog"
+    for language in ("en", "de", "ko"):
+        app = launch(home, desktop=True, accounts_socket=listener.getsockname(), language=language, session=session)
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            app.inspect.idle(5)
+            click(app, "settings-area-language")
+            expect(app, language + ".saved", "language-own-value",
+                   {"en": "German (Switzerland)", "de": "Deutsch (Schweiz)", "ko": "독일어(스위스)"}[language])
+            capture(app, "language-" + language)
+            if language != "en":
+                app.inspect.call("resize", width=720, height=480)
+                check("settings.language.narrow." + language,
+                      wait_for(lambda: app.inspect.call("layout")["window"] == [720, 480]), "size")
+                capture(app, "language-small-" + language)
+                continue
+            expect(app, "language.waiting", "language-own-detail", "Waits until you sign in again")
+            for item in ("more-ko_KR.UTF-8-label", "formats", "date-value", "time-value", "number-value"):
+                check("settings.language." + item, wait_for(lambda: node(app, row + item), tries=40), item)
+            check("settings.language.typing", node(app, "settings-keyboards"), "the shared section")
+            # By keys alone: open the region's list, type a name, Return.
+            app.action(change, "focus")
+            key("space")
+            check("settings.language.dialog", wait_for(lambda: node(app, dialog + "-list")), "opened")
+            check("settings.language.search-focus",
+                  wait_for(lambda: "focused" in node(app, dialog + "-search").get("states", []), tries=40),
+                  node(app, dialog + "-search").get("states"))
+            typed("french")
+            capture(app, "language-choosing")
+            key("Return")
+            check("settings.language.chosen", wait_for(lambda: not node(app, dialog + "-list")), "closed")
+            # Nothing answers here: the choice is not shown as saved.
+            expect(app, "language.not-saved", "language-choice-label", "Region: French (France)")
+            expect(app, "language.kept", "language-region-value", "Follows the Language")
+            capture(app, "language-not-saved")
+            click(app, "settings-tabs-time")
+            expect(app, "language.zone", "time-zone-value", "Zurich")
+            check("settings.language.no-zone-control", not node(app, "settings-time-zone-change"), "read only")
+            capture(app, "time")
+            click(app, "settings-search")
+            typed("time zone")
+            check("settings.language.search", wait_for(lambda: node(app, "settings-area-language")
+                  and not node(app, "settings-area-sound")), node(app, "settings-search").get("value"))
         finally:
             app.stop()
 
@@ -668,17 +747,24 @@ def password(home, listener):
 
 
 if __name__ == "__main__":
+    # Two parts, side by side in the shards: `pages` (links, places, hardware states) and `account`
+    # (Developer Mode, the password, app permissions, Language & Time; the bundle of test/password.tsx).
+    part = sys.argv[1] if len(sys.argv) > 1 else None
+    if part not in ("pages", "account"):
+        sys.exit("usage: check.py pages|account")
     if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket",
                                           "/run/rouge/network", "/run/rouge-bluetooth/socket")):
         sys.exit("Settings check requires an isolated Linux session without system accounts or sleep services.")
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="settings-") as root:
-        exercise(Path(root), desktop=False)
-        exercise(Path(root), desktop=True)
-        status_menus(Path(root))
-        places(Path(root) / "places")
-        sound_names(Path(root))
-        appearance(Path(root))
+        if part == "pages":
+            exercise(Path(root), desktop=False)
+            exercise(Path(root), desktop=True)
+            status_menus(Path(root))
+            places(Path(root) / "places")
+            sound_names(Path(root))
+            appearance(Path(root))
+            sys.exit(len(failures))
         with tempfile.TemporaryDirectory(dir=run_folder()) as run, socket.socket(socket.AF_UNIX) as listener:
             listener.bind(str(Path(run) / "accounts"))
             listener.listen()
@@ -686,4 +772,5 @@ if __name__ == "__main__":
             developer_mode(Path(root) / "developer", listener)
             password(Path(root) / "account", listener)
             app_permissions(Path(root) / "permissions", listener)
+            language_time(Path(root) / "language", listener)
     sys.exit(len(failures))

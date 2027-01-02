@@ -12,11 +12,14 @@ import { useEnvironmentFolders } from "../src/useEnvironmentFolders.ts";
 import { useEnvironmentLinks } from "../src/useEnvironmentLinks.ts";
 import { useEnvironments } from "../src/useEnvironments.ts";
 import { useKeyboard } from "../src/useKeyboard.ts";
+import { useImageLocales } from "../src/useImageLocales.ts";
 import { useKeyboardLayouts } from "../src/useKeyboardLayouts.ts";
+import { useLanguageSettings } from "../src/useLanguageSettings.ts";
 import { useProjectsFolder } from "../src/useProjectsFolder.ts";
 import { useReopening } from "../src/useReopening.ts";
 import { useSleepTimes } from "../src/useSleepTimes.ts";
 import { useSoundOutput } from "../src/useSoundOutput.ts";
+import { useTime } from "../src/useTime.ts";
 import { useWallpaper } from "../src/useWallpaper.ts";
 import { useWifi } from "../src/useWifi.ts";
 
@@ -95,6 +98,13 @@ export const SAMPLE: readonly Fake[] = [
     onCancelForget: nothing, onConfirmForget: undefined,
   })),
   fake(useKeyboardLayouts, () => ({ own: { layout: "us", variant: "" }, layouts: LAYOUTS, available: LAYOUTS })),
+  fake(useLanguageSettings, () => ({
+    status: "ready" as const, revision: 1, language: "en_US.UTF-8", moreLanguages: ["fr_FR.UTF-8"], formats: undefined,
+    computerLanguage: "en_US.UTF-8", isLanguageWaiting: false, isMoreWaiting: false, isFormatsWaiting: false, canChange: true,
+    isPending: false, unsaved: undefined, onSave: done, onDiscard: nothing,
+  })),
+  fake(useImageLocales, () => ({ status: "listed" as const, locales: ["en_US.UTF-8", "fr_FR.UTF-8"] })),
+  fake(useTime, () => ({ status: "known" as const, now: new Date("2026-01-15T09:30:00Z"), zone: "Europe/Paris" })),
   fake(useReopening, () => ({ isOn: true, isUnavailable: false, refusal: undefined, onChange: nothing })),
   fake(useDeveloperMode, function useSampleDeveloperMode() {
     const password = usePassword();

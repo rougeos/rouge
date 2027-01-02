@@ -72,6 +72,6 @@ render(
       bluetooth={bluetoothAt({ file: join(home, "bluetooth.json"), socket: join(home, "bluetooth") })}
       keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings}
       appearanceSettings={appearance.settings} wallpaperSettings={wallpaper.settings}
-      wallpaperFolder={join(home, "wallpapers")} />
+      wallpaperFolder={join(home, "wallpapers")} localesFolder={join(home, "locales")} session={process.env} />
   </Fakes>,
 );
