@@ -25,6 +25,7 @@ import type { VisitHandler } from "./useNavigation.ts";
 import type { VolumeLocation } from "./useExternalDisks.ts";
 import { accountFolder } from "../../accountFolders.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
+import type { reportTrash } from "./trashReport.ts";
 import { TransferRequests } from "./transferRequests.ts";
 import { TrashRequest, TrashRequestContext } from "./trashRequest.ts";
 import { TrashStatus } from "./trashStatus.ts";
@@ -47,6 +48,7 @@ export async function startFiles(
   serveDialogs?: typeof serveFileRequests,
   disks?: Disks,
   keepFolder?: typeof keepInDock,
+  report?: (trash: TrashStatus) => ReturnType<typeof reportTrash>,
 ) {
   // Only the session queue owns Kit's work summary. Transfer commands need
   // a presenter for that queue's Quit question even after the last browser closes.
@@ -54,6 +56,7 @@ export async function startFiles(
     new TransferRequests(db), { isHome: true, store: thumbnails });
   // Read only while someone follows it.
   const trashState = new TrashStatus(process.platform === "linux" ? accountFolder() : undefined, cache);
+  let stopReporting = () => {};
   type Controller = ReturnType<FilesWindows["open"]>;
   type Answer = (window: string | false) => void;
   type Request = {
@@ -197,6 +200,7 @@ export async function startFiles(
     dialogs.clear();
     void thumbnails?.close();
     // Before the cache, whose end would be told as a Trash that can't be had.
+    stopReporting();
     trashState.close();
     cache.close();
     try {
@@ -1083,6 +1087,7 @@ export async function startFiles(
         await visit(browser, { paths }, restoreKey);
       }
     };
+    stopReporting = report?.(trashState) ?? stopReporting;
     return { cache, open, requestDialog, trashState };
   } catch (error) {
     finish("ended");

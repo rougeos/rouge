@@ -47,7 +47,7 @@ for (const [name, error, title] of [
               const nothing = () => {};
               export { nothing as startFiles, nothing as quit, nothing as Window, nothing as WindowFrame,
                 nothing as EmptyState, nothing as Button, nothing as Tr, nothing as keepInDock, nothing as disks,
-                nothing as filesFolder, nothing as thumbnailStore, nothing as serveFileRequests, nothing as noAnswer };
+                nothing as filesFolder, nothing as desktopPeer, nothing as reportTrash, nothing as thumbnailStore, nothing as serveFileRequests, nothing as noAnswer };
             `,
           }));
         },

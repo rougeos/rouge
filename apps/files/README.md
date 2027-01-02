@@ -201,6 +201,11 @@ a count from 1 to 1000, where 1000 means that many or more. It never holds a
 name, a path or a size. The folder is counted and watched only while something
 follows it.
 
+Files reports it to the dock over the dock's socket
+([trashReport.ts](src/trashReport.ts)), once the other end is the desktop's own
+program. A lost or refused connection is tried again after 1 s, doubling to
+30 s. A dock without the call is not asked again until Files starts anew.
+
 Two launch actions serve the dock. No menu or list of apps shows them.
 
 - `open-trash` brings forward a window that shows Trash, or opens one there.

@@ -2,6 +2,7 @@ import { serveFileRequests, serveShowRequests } from "@rouge-kit/apps";
 import { Button, EmptyState, WindowFrame } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import { onClosing, onLaunch, quit, render, Window } from "@rouge-kit/react";
+import { desktopPeer } from "@rouge-kit/react/socket-peer";
 import { keepInDock } from "@rouge-kit/system/dock-folders";
 import { disks } from "@rouge-kit/system/disks";
 import { filesFolder } from "../../accountFolders.ts";
@@ -9,6 +10,7 @@ import { NoRoomForFilesBackup, openFilesDb } from "./openFilesDb.ts";
 import { noAnswer } from "./showItem.ts";
 import { thumbnailStore } from "./thumbnailStore.ts";
 import { startFiles } from "./startFiles.tsx";
+import { reportTrash } from "./trashReport.ts";
 import { NewerFilesDatabase } from "./writeFilesDb.ts";
 
 // The focused canvas never loads this entry point. A development launch on a Mac
@@ -19,7 +21,10 @@ if (process.platform !== "linux") {
 
 // The launcher can also start Files without a window to warm its folder.
 try {
-  await startFiles(filesFolder(), await openFilesDb(), undefined, undefined, serveShowRequests, thumbnailStore(), serveFileRequests, disks, keepInDock);
+  await startFiles(
+    filesFolder(), await openFilesDb(), undefined, undefined, serveShowRequests, thumbnailStore(), serveFileRequests, disks, keepInDock,
+    trash => reportTrash(trash, desktopPeer),
+  );
 } catch (error) {
   const needsSpace = error instanceof NoRoomForFilesBackup;
   if (!needsSpace && !(error instanceof NewerFilesDatabase)) throw error;
