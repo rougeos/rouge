@@ -476,3 +476,19 @@ test("the list says which environment still needs its download", async t => {
   const listed = await listEnvironments();
   assert.deepEqual(listed.value.map(row => !!row.needsDownload), [true, true, true, false, false]);
 });
+
+const quiet = { id: "5f0c2a9d81be", environment: pair.environment };
+
+test("the list names the sessions that did not answer, where the service says (T3246)", async t => {
+  const environments = [undefined, null, [], [quiet]].map(unanswered => ({ ...environment, sessions: [], unanswered }));
+  await service(t, socket => socket.end(reply({ environments })));
+  const listed = await listEnvironments();
+  assert.deepEqual(listed.value.map(row => row.unanswered), [undefined, undefined, undefined, [quiet.id]]);
+});
+
+for (const unanswered of [quiet.id, [quiet.id], [{ environment: pair.environment }], [{ ...quiet, environment: "000000000000" }]]) {
+  test("a malformed unanswered is a reply that cannot be read: " + JSON.stringify(unanswered), async t => {
+    await service(t, socket => socket.end(reply({ environments: [{ ...environment, sessions: [], unanswered }] })));
+    assert.deepEqual(await listEnvironments(), { kind: "unknown", reason: "unreadable" });
+  });
+}

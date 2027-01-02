@@ -44,6 +44,9 @@ export interface Environment {
     readonly windows: number;
     readonly folder?: string;
   }[];
+  /** Sessions there may be: their holders did not answer in time. None of them is in `sessions`.
+   *  Left out where there is none, and by a service from before it said (T3216). */
+  readonly unanswered?: readonly string[];
   readonly ended: readonly Ended[];
 }
 
@@ -87,6 +90,11 @@ const list: ServiceMethod<Record<string, never>, {
       if (state !== "running" && state !== "stopped") throw new Error("Unknown environment state");
       const environmentId = id(environment.id);
       const setup = environment.setup == null ? undefined : text(record(environment.setup).state);
+      const unanswered = environment.unanswered == null ? [] : items(environment.unanswered).map(row => {
+        const entry = record(row);
+        if (entry.environment !== environmentId) throw new Error("Invalid session");
+        return id(entry.id);
+      });
       return {
         id: environmentId,
         name: text(environment.name),
@@ -100,6 +108,7 @@ const list: ServiceMethod<Record<string, never>, {
           }
           return { id: id(key), name: text(name), windows, folder: folder == null ? undefined : text(folder) };
         }),
+        ...(unanswered.length && { unanswered }),
         ended: items(environment.ended).map(row => {
           const entry = record(row);
           return { id: id(entry.id), name: text(entry.name), cause: text(entry.cause) };

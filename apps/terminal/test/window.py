@@ -22,6 +22,8 @@ that the logo key, Command, was pressed.
   digit shows that tab, and the Window menu has a row for each tab.
 - `.last`: with one pane in the last tab Command-W closes the window, though a session is left in the
   menu; `.at-once`: Shift-Command-W closes it with everything in it.
+- `.unanswered`: sessions that did not answer the first list are waited for and then shown, with no
+  shell started beside them (T3246).
 
 UNJUDGED without the compositor's binary (KIT_COMPOSITOR). Linux:
 
@@ -56,7 +58,7 @@ DIGITS = range(2, 11)
 class Terminal:
     """One start of the app under a compositor of its own, with several lines on the clipboard."""
 
-    def __init__(self, desktop="Rouge"):
+    def __init__(self, desktop="Rouge", **more):
         place = tempfile.mkdtemp(prefix="tk-")
         env = dict(os.environ, XDG_RUNTIME_DIR=place, ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
@@ -79,7 +81,7 @@ class Terminal:
         if "copied" not in said:
             raise RuntimeError(f"nothing was copied: {said}")
         self.app = App(bundle=BUNDLE, size="800x520", n=0, painter="cpu", cwd=str(APP),
-                       env={**screen, "XDG_CURRENT_DESKTOP": desktop})
+                       env={**screen, "XDG_CURRENT_DESKTOP": desktop, **more})
         self.app.wait_first_frame(30)
         self.app.wait_sockets()
         self.wait(lambda: self.has("terminal-screen-one"))
@@ -482,6 +484,12 @@ def at_once(t):
     check("terminal-keys.at-once", t.gone() and not [line for line in t.says() if line["session"] == "other"], t.app.p.poll())
 
 
+def unanswered(t):
+    # The first list named both sessions as unanswered: the next one, two seconds on, showed the shell.
+    made = [line for line in t.says() if "created" in line]
+    check("terminal-keys.unanswered.shown", t.screens() == ["one"] and not made, [t.screens(), made])
+
+
 def main():
     if not os.path.exists(COMPOSITOR):
         print(f"UNJUDGED terminal-keys: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
@@ -489,10 +497,10 @@ def main():
     if not os.path.exists(BUNDLE):
         check("terminal-keys.app", False, "no bundle (its part builds it)")
         return len(failures)
-    for run, desktop in ((steps, "Rouge"), (arrows, "Rouge"), (clipboard, "Rouge"), (control, None), (splits_and_tabs, "Rouge"), (at_once, "Rouge")):
+    for run, desktop in ((steps, "Rouge"), (arrows, "Rouge"), (clipboard, "Rouge"), (control, None), (splits_and_tabs, "Rouge"), (at_once, "Rouge"), (unanswered, "Rouge")):
         t = None
         try:
-            t = Terminal(desktop)
+            t = Terminal(desktop, **({"TK_UNANSWERED": "1"} if run is unanswered else {}))
             run(t)
         except Exception as error:
             check(f"terminal-keys.{run.__name__.replace('_', '-')}.ran-to-its-end", False, f"{type(error).__name__}: {error}")

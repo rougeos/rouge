@@ -15,11 +15,19 @@ const listed = (): readonly Environment[] => [{
   sessions: sessions.map(id => ({ id, name: "", windows: 0 })),
 }];
 let created = 0;
+// For `.unanswered`: the holders do not answer the first list (T3246).
+let isSilent = process.env.TK_UNANSWERED === "1";
 
 const service: Service = {
-  list: async () => ({ kind: "done", value: listed() }),
+  list: async () => {
+    const value = listed();
+    if (!isSilent) return { kind: "done", value };
+    isSilent = false;
+    return { kind: "done", value: value.map(host => ({ ...host, sessions: [], unanswered: sessions })) };
+  },
   create: async environment => {
     const session = `new${++created}`;
+    say({ session, created: true });
     sessions.push(session);
     return { kind: "done", value: { environment, session } };
   },

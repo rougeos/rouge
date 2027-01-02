@@ -5,7 +5,7 @@ import type { developmentEnvironmentsService, SetupFailure } from "@rouge-kit/sy
 import type {
   connectTerminal, followEnvironments, listEnvironments, newSession, Environment, News, Session,
 } from "./sessions.ts";
-import type { Layout } from "./layout.ts";
+import { panesOf, type Layout } from "./layout.ts";
 import type { WindowState } from "./windowState.ts";
 
 export interface Service {
@@ -28,6 +28,13 @@ type Failure = "network" | "disk" | "interrupted" | "unavailable" | "other";
 const FAILURES: Readonly<Record<SetupFailure, Failure>> = {
   noNetwork: "network", diskFull: "disk", notFound: "unavailable", broken: "other", failed: "other",
 };
+
+// How often the list is asked for again while a session in it has not answered, and how many times:
+// about ten seconds. A program in an environment can leave such an entry there for good (T3246).
+const ASK_AGAIN_MS = 2_000;
+const ASKS_AGAIN = 5;
+
+type List = Extract<Awaited<ReturnType<Service["list"]>>, { kind: "done" }>;
 
 interface Listing {
   readonly environments: readonly (Pick<Environment, "id" | "name" | "state">
@@ -99,13 +106,17 @@ export const useSessions = controller(function useSessions(
     }
     const isUncertain = previous.problem === "uncertainUnavailable" || previous.problem === "uncertain";
     if (result?.kind === "done") {
-      developerMode.current = result.isDeveloperModeOn;
       const isFirst = isFirstList.current && !isUncertain;
-      onList(result.value, isFirst);
+      const list = isFirst ? await answered(result, signal) : result;
+      if (signal.aborted || mine !== turn.current) {
+        return;
+      }
+      developerMode.current = list.isDeveloperModeOn;
+      onList(list.value, isFirst);
       isFirstList.current = false;
-      show(result.value, isUncertain ? "uncertain" : undefined);
+      show(list.value, isUncertain ? "uncertain" : undefined);
       if (isFirst) {
-        startFirst(result.value, signal);
+        startFirst(list.value, signal);
       }
     } else if (result?.kind === "failed" && result.parameters.reason === "not_in_dev_mode" && !isUncertain) {
       show(previous.environments, "developerMode");
@@ -162,7 +173,7 @@ export const useSessions = controller(function useSessions(
       return;
     }
     const mine = ++turn.current;
-    const result = await service?.list(signal).catch(() => undefined);
+    let result = await service?.list(signal).catch(() => undefined);
     if (signal.aborted || mine !== turn.current) {
       return;
     }
@@ -173,6 +184,14 @@ export const useSessions = controller(function useSessions(
     isOwed.current = false;
     if (result?.kind !== "done") {
       return;
+    }
+    if (isFirstList.current && isAwaited(result)) {
+      // As at the start: nothing to press on until the sessions have answered, or the wait is over.
+      consume({ environments: before.environments, isBusy: true });
+      result = await answered(result, signal);
+      if (signal.aborted || mine !== turn.current) {
+        return;
+      }
     }
     // What a press was refused for is still true of it. A list that could not be read is read now.
     const problem = before.problem === "failed" || before.problem === "missing" ? before.problem : undefined;
@@ -242,16 +261,58 @@ export const useSessions = controller(function useSessions(
     setListing(busy);
   }
 
+  // Where a first shell would be started: in the environment of the shell that was in front, else
+  // in the first. A download is large and waits for a press.
+  function firstHost(environments: readonly Environment[]) {
+    const front = saved?.layout?.sessions.find(session => session.id === saved.layout?.selected)?.environment;
+    return [environments.find(row => row.id === front), environments[0]].find(row => row && !row.needsDownload);
+  }
+
+  // A session that did not answer in time may be there (T3246). It is waited for where it matters:
+  // it was kept, so that its place would be lost, or a first shell would be started beside it. One
+  // that Terminal never had, in another environment, holds up nothing.
+  function isAwaited({ value: environments, isDeveloperModeOn }: List) {
+    if (!saved) {
+      return false;
+    }
+    const isKept = saved.layout?.sessions.flatMap(panesOf).some(pane =>
+      environments.find(row => row.id === pane.environment)?.unanswered?.includes(pane.session));
+    return !!isKept || (isDeveloperModeOn !== false && !environments.some(row => row.sessions.length)
+      && !!firstHost(environments)?.unanswered);
+  }
+
+  // The first list to go by: asked for again while a session is waited for. A list that could not be
+  // read leaves the one before. Closing the window ends the wait and its timer.
+  async function answered(first: List, signal: AbortSignal) {
+    let list = first;
+    for (let asked = 0; asked < ASKS_AGAIN && !signal.aborted && isAwaited(list); asked++) {
+      await new Promise<void>(resolve => {
+        const end = () => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", end);
+          resolve();
+        };
+        const timer = setTimeout(end, ASK_AGAIN_MS);
+        signal.addEventListener("abort", end);
+      });
+      const again = signal.aborted ? undefined : await service!.list(signal).catch(() => undefined);
+      if (again?.kind === "done") {
+        list = again;
+      }
+    }
+    return list;
+  }
+
   // With no shell in any environment there is nothing to restore, so the window opens on a new one,
   // as if an environment had been pressed, whatever was kept from before (T3210): in that of the shell
-  // that was in front, else in the first. A download is large and waits for a press. Nothing is
-  // started when the saved state could not be read, which is also what a second Terminal finds while
-  // the first has it.
+  // that was in front, else in the first. Nothing is started when the saved state could not be read,
+  // which is also what a second Terminal finds while the first has it, and nothing beside a session
+  // there that has still not answered.
   function startFirst(environments: readonly Environment[], signal: AbortSignal) {
-    const front = saved?.layout?.sessions.find(session => session.id === saved.layout?.selected)?.environment;
-    const host = [environments.find(row => row.id === front), environments[0]].find(row => row && !row.needsDownload);
+    const host = firstHost(environments);
     const current = ready.current;
-    if (!saved || developerMode.current === false || environments.some(row => row.sessions.length) || !host || !current) {
+    if (!saved || developerMode.current === false || environments.some(row => row.sessions.length)
+      || !host || host.unanswered || !current) {
       return;
     }
     consume({ ...current, isBusy: true, isStarting: true });
