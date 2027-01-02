@@ -1,4 +1,4 @@
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { Column } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { AppAbout } from "./appAbout.tsx";
@@ -112,6 +112,8 @@ const Card = tiwi(Column)`
 export const AppPage: FC<AppPageProps> = props => {
   const { app, pictures, siblings, state, stage, percent, hasFailed, isOffline, isCompact, hasColumns, onPublisher, onSelect, onEnlarge, onChange } = props;
   const { publisher, description } = app;
+  // What an update changes comes first, and stays there when the update is in: nothing moves then.
+  const [hadUpdate] = useState(state === "new");
   const releases = app.details?.releases ?? [];
   const hasMain = pictures.length > 0 || !!description || releases.length > 0 || siblings.length > 0;
   const column = hasColumns && hasMain ? "yes" : "no";
@@ -126,10 +128,9 @@ export const AppPage: FC<AppPageProps> = props => {
         {hasMain && (
           <Main $column={column}>
             {pictures.length > 0 && <AppPictures pictures={pictures} height={isCompact ? 160 : 240} onEnlarge={onEnlarge} />}
-            {/* What an update changes comes before what the app is. */}
-            {state === "new" && notes}
+            {hadUpdate && notes}
             {!!description && <AppAbout description={description} />}
-            {state !== "new" && notes}
+            {!hadUpdate && notes}
             {publisher && siblings.length > 0 && (
               <AppSiblings publisher={publisher} apps={siblings} onSelect={onSelect} onPublisher={onPublisher} />
             )}
