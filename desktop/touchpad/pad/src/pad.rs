@@ -7,7 +7,7 @@
 use crate::{
     Button, Description, Event, Fact, Frame, Hold, Pinch, Prop, SecondaryClick, Settings, Swipe, What,
     clock::Clock,
-    contacts::{Around, Finger, SAME_WAY, Standing, counts, follow, is_low},
+    contacts::{Around, Finger, Held, SAME_WAY, Standing, counts, follow, is_low},
     pointer,
     vector::{Vector, add, cross, dot, length, mean, sub, times, turn},
 };
@@ -64,6 +64,15 @@ const TAP_MM: f64 = 1.5;
 /// come back and drag (our choice, to be felt: the second touch of a double
 /// tap comes well within it, and a lone tap's release is late by it).
 const DRAG_WAIT_US: u64 = 250_000;
+/// After a key that writes, a built-in pad does nothing for this long. From
+/// published measurements of typing (Dhakal, Feit, Kristensson and Oulasvirta,
+/// "Observations on Typing from 136 Million Keystrokes", CHI 2018): between two
+/// keys lie 239 ms on average, with a standard deviation of 111. This is a
+/// little over the average and one and a half of those, so that a hand does
+/// not count between two keys of ordinary typing.
+const TYPING_US: u64 = 400_000;
+/// A finger that moved this lately when a key came was in use, and goes on.
+const MOVING_US: u64 = 100_000;
 
 #[derive(Clone, Copy, Debug)]
 enum Doing {
@@ -120,6 +129,9 @@ pub struct Pad {
     touch: Touch,
     tap_held: Option<TapHeld>,
     is_gliding: bool,
+    /// When the last key that writes was pressed, and whether the lid is shut.
+    key_at: Option<u64>,
+    is_shut: bool,
     clock: Clock,
     /// The last frame's arrival.
     got: u64,
@@ -148,6 +160,8 @@ impl Pad {
             touch: Touch { since: 0, fingers: 0, is_tap: false },
             tap_held: None,
             is_gliding: false,
+            key_at: None,
+            is_shut: false,
             clock,
             got: 0,
             t: 0,
@@ -161,9 +175,14 @@ impl Pad {
         if frame.t.saturating_add(STARTED_OVER_US) < self.got {
             self.end(self.got, out);
             (self.got, self.t, self.even) = (0, 0, 0);
+            self.key_at = None;
         }
         let got = frame.t.max(self.got);
         self.tick(got, out);
+        if self.is_shut {
+            (self.got, self.t) = (got, got.max(self.t));
+            return;
+        }
         let time = self.clock.read(got, frame.msc);
         // How long since the last frame: by either clock, the longer.
         let gap = (got - self.got).max(time.at.saturating_sub(self.even));
@@ -177,6 +196,7 @@ impl Pad {
         let around = Around {
             got,
             is_down: !frame.btn.is_empty(),
+            is_typing: self.key_at.is_some_and(|at| got < at.saturating_add(TYPING_US)),
             is_pressure_pad: self.description.header.props.contains(&Prop::Pressurepad),
             is_built_in: self.description.is_built_in,
             size: self.size,
@@ -218,7 +238,7 @@ impl Pad {
 
         let is_tap_drag = count > 0 && matches!(self.tap_held, Some(TapHeld::Dragging));
         if !frame.btn.is_empty() || is_let_go || is_tap_drag {
-            if is_pressing || (is_tap_drag && is_touch) {
+            if is_pressing || !matches!(self.doing, Doing::Drag { .. }) {
                 self.start_drag();
             }
             self.drag(out);
@@ -405,8 +425,49 @@ impl Pad {
                 }
             }
             Fact::Glide(is_gliding) => self.is_gliding = is_gliding,
-            // Disabling while typing and with the lid closed: T3197.
-            Fact::Key | Fact::Lid(_) => {}
+            Fact::Key { is_typing } => {
+                if is_typing && self.description.is_built_in && self.settings.disable_while_typing {
+                    self.typed(now_us, out);
+                }
+            }
+            Fact::Lid(is_shut) => {
+                if self.description.is_built_in {
+                    if is_shut {
+                        self.end(now_us, out);
+                    }
+                    self.is_shut = is_shut;
+                }
+            }
+        }
+    }
+
+    /// A key that writes: fingers that rest are held back, and one that is
+    /// moving, or drags, goes on.
+    fn typed(&mut self, now_us: u64, out: &mut Vec<Event>) {
+        self.key_at = Some(now_us);
+        self.touch.is_tap = false;
+        if matches!(self.tap_held, Some(TapHeld::Waiting { .. })) {
+            self.t = self.t.max(now_us);
+            self.release_tap(out);
+        }
+        if !self.pressed.is_empty() || self.tap_held.is_some() {
+            return;
+        }
+        let is_still = |f: &Finger| now_us.saturating_sub(f.moved_at) >= MOVING_US || length(sub(f.at, f.born)) < TAP_MM;
+        if !self.fingers.iter().any(is_still) {
+            return;
+        }
+        self.t = self.t.max(now_us);
+        self.close(true, out);
+        let (held, fingers): (Vec<Finger>, Vec<Finger>) = std::mem::take(&mut self.fingers).into_iter().partition(is_still);
+        self.fingers = fingers;
+        self.aside.extend(held.into_iter().map(|mut f| {
+            f.hold(Held::Typing);
+            f
+        }));
+        self.count = self.fingers.len() as u32;
+        if self.count > 0 {
+            self.open(0.0);
         }
     }
 

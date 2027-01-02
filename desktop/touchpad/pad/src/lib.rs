@@ -71,8 +71,11 @@ pub enum SecondaryClick {
 /// What is known from outside the pad.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fact {
-    /// A key of the keyboard was pressed.
-    Key,
+    /// A key of the computer's own keyboard was pressed. `is_typing`: one
+    /// that writes or edits text, with no Ctrl, Alt or Super held. It is
+    /// false for those keys themselves, Shift and the rest of a shortcut,
+    /// which leave the pad to be used beside them.
+    Key { is_typing: bool },
     /// The lid closed (true) or opened.
     Lid(bool),
     /// A glide that the caller makes from the last scroll began (true) or

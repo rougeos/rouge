@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use rouge_touchpad_pad::{Button, Contact, Description, Event, Fact, Frame, Hold, Pad, Pinch, Settings, Swipe, Tool, What};
+use rouge_touchpad_pad::{Button, Contact, Description, Event, Fact, Frame, Hold, Pad, Pinch, SecondaryClick, Settings, Swipe, Tool, What};
 use rouge_touchpad_trace::synth::{self, Finger, Step};
 
 fn one_stroke(fingers: u32) -> (rouge_touchpad_trace::Trace, Vec<Frame>) {
@@ -291,6 +291,105 @@ fn for_any_frames_every_begin_has_one_end() {
     assert!(events_seen[1] > 100_000, "{events_seen:?}");
 }
 
+/// Anything at all: any place, palms, buttons of either kind of pad, every
+/// fact and every setting. What is pressed is let go, every begin has one end,
+/// and a shut lid lets nothing through.
+#[test]
+fn for_anything_at_all_every_press_has_a_release() {
+    let mut told_in_all = 0;
+    for seed in 1..4000u64 {
+        let mut dice = Dice(seed.wrapping_mul(0xd129_0e3b_59a1_77c5) | 1);
+        let mut header = trace(&synth::Pad::invented(), &[]).header;
+        header.msc = dice.up_to(2) == 0;
+        let is_own_buttons = dice.up_to(4) == 0;
+        if is_own_buttons {
+            header.buttons = vec![Button::Left, Button::Right, Button::Middle];
+        }
+        let is_built_in = dice.up_to(4) != 0;
+        let mut pad = Pad::new(&Description { header, is_built_in }, Settings::default());
+        let (mut out, mut open) = (Vec::new(), Open::default());
+        let (mut t, mut told, mut is_shut) = (5_000_000u64, 0u64, false);
+        let mut fingers: Vec<Contact> = Vec::new();
+        let mut btn = Vec::new();
+        for _ in 0..300 {
+            t += match dice.up_to(100) {
+                0..4 => dice.up_to(500_000),
+                4..12 => dice.up_to(500),
+                _ => 4_000 + dice.up_to(14_000),
+            };
+            match dice.up_to(100) {
+                0..8 if fingers.len() < 5 => {
+                    let s = (0..5).find(|s| fingers.iter().all(|f| f.s != *s)).unwrap();
+                    let (x, y) = (dice.up_to(4000) as i32, dice.up_to(2400) as i32);
+                    fingers.push(Contact { s, id: dice.up_to(1000) as i32, x, y, p: None, maj: None, min: None, o: None, tool: Tool::Finger });
+                }
+                8..14 if !fingers.is_empty() => {
+                    fingers.remove(dice.up_to(fingers.len() as u64) as usize);
+                }
+                14..16 => fingers.clear(),
+                16..18 if !fingers.is_empty() => {
+                    let i = dice.up_to(fingers.len() as u64) as usize;
+                    fingers[i].tool = if dice.up_to(2) == 0 { Tool::Palm } else { Tool::Finger };
+                }
+                18..22 => {
+                    let all = [Button::Left, Button::Right, Button::Middle];
+                    let one = all[if is_own_buttons { dice.up_to(3) as usize } else { 0 }];
+                    if btn.contains(&one) {
+                        btn.retain(|b| *b != one);
+                    } else {
+                        btn.push(one);
+                    }
+                }
+                _ => {}
+            }
+            for f in &mut fingers {
+                // Half of them lie still.
+                if f.id % 2 == 0 {
+                    f.x += dice.up_to(61) as i32 - 30;
+                    f.y += dice.up_to(61) as i32 - 30;
+                }
+            }
+            if dice.up_to(40) == 0 {
+                let fact = match dice.up_to(5) {
+                    0 => Fact::Key { is_typing: dice.up_to(2) == 0 },
+                    1 => {
+                        is_shut = dice.up_to(3) == 0;
+                        Fact::Lid(is_shut)
+                    }
+                    2 => Fact::Glide(dice.up_to(2) == 0),
+                    _ => Fact::Settings(Settings {
+                        tap_to_click: dice.up_to(3) != 0,
+                        tap_and_drag: dice.up_to(2) == 0,
+                        disable_while_typing: dice.up_to(3) != 0,
+                        secondary_click: [SecondaryClick::TwoFingers, SecondaryClick::BottomRight, SecondaryClick::BottomLeft][dice.up_to(3) as usize],
+                        ..Settings::default()
+                    }),
+                };
+                pad.fact(fact, t, &mut out);
+            }
+            let before_frame = out.len();
+            match dice.up_to(100) {
+                0..3 => pad.tick(t, &mut out),
+                3 => pad.end(t, &mut out),
+                _ => {
+                    pad.frame(&Frame { t, msc: Some(t % 5_000_000), c: fingers.clone(), btn: btn.clone(), n: fingers.len() as u32 }, &mut out);
+                    assert!(!(is_built_in && is_shut) || out.len() == before_frame, "seed {seed}: told with the lid shut: {out:?}");
+                }
+            }
+            for e in out.drain(..) {
+                assert!(told <= e.t && e.t <= t, "seed {seed}: {} after {told}, at {t}", e.t);
+                told = e.t;
+                told_in_all += 1;
+                open.take(&e, seed);
+            }
+        }
+        pad.end(t, &mut out);
+        out.iter().for_each(|e| open.take(e, seed));
+        assert_eq!((open.gesture, open.down.len()), (None, 0), "seed {seed}");
+    }
+    assert!(told_in_all > 50_000, "{told_in_all}");
+}
+
 #[test]
 fn the_same_frames_give_the_same_events_on_every_machine() {
     let across = |x: f64, by: f64, from: u64| Finger::line((x, 40.0), (by, -17.0), from, from + 250);
@@ -301,6 +400,10 @@ fn the_same_frames_give_the_same_events_on_every_machine() {
         Step::Hand { fingers: vec![across(30.0, -7.0, 0), across(60.0, 9.0, 10)] },
         Step::Hand { fingers: vec![across(20.0, 11.0, 0), across(40.0, 11.0, 0), across(60.0, 11.0, 0)] },
         Step::Pinch { at: (50.0, 30.0), from: 20.0, to: 43.0, ms: 300 },
+        Step::Tap { fingers: 2, at: (50.0, 30.0), ms: 70 },
+        Step::Click { at: (80.0, 52.0), ms: 90 },
+        // A thumb at rest, and a finger that points.
+        Step::Hand { fingers: vec![Finger::line((45.0, 52.0), (0.0, 0.0), 0, 900), across(30.0, 13.0, 500)] },
         // One lifts, and the other goes on.
         Step::Hand { fingers: vec![across(30.0, 8.0, 0), Finger::line((60.0, 40.0), (3.0, -30.0), 0, 500)] },
     ]);
@@ -323,6 +426,9 @@ fn a_frame_takes_little_time() {
         ("two fingers", vec![Step::Stroke { fingers: 2, at: (30.0, 10.0), by: (20.0, 40.0), ms: 20_000 }]),
         ("a pinch", vec![Step::Pinch { at: (50.0, 30.0), from: 20.0, to: 80.0, ms: 20_000 }]),
         ("five", vec![Step::Hand { fingers: five(0) }]),
+        ("a thumb, a palm's place and two", vec![Step::Hand {
+            fingers: [(45.0, 55.0), (3.0, 30.0), (40.0, 10.0), (60.0, 10.0)].map(|at| Finger::line(at, (0.0, if at.1 < 20.0 { 30.0 } else { 0.0 }), 0, 20_000)).into(),
+        }]),
     ] {
         let t = invented(&steps);
         let mut took = Vec::new();

@@ -2,7 +2,8 @@
 //!
 //! Which contacts count is one stage in front (`counts`). A contact is one of
 //! three: a finger; held back, which may yet turn out to be a finger (begun at
-//! a side edge, or low beside a finger: a thumb at rest); or a palm, which
+//! a side edge, low beside a finger as a thumb at rest, or while somebody
+//! typed); or a palm, which
 //! stays out until it lifts. A held one that becomes a finger stays one. When
 //! in doubt a contact is a finger: a pointer that does not move is worse than
 //! a palm that gets through now and then. The places are judged by the pad's
@@ -86,6 +87,13 @@ pub const SAME_WAY: f64 = 0.5;
 /// stirred, it is a palm for good (our choice: a short stroke).
 const SURE_MM: f64 = 12.0;
 
+// Typing.
+
+/// A finger that was held back for typing is one once the typing is over and
+/// it has gone this far: a hand that settles after a word moves less (our
+/// choice, to be felt).
+const TYPING_WAKE_MM: f64 = 5.0;
+
 /// What a contact is taken for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
@@ -99,6 +107,7 @@ pub enum Standing {
 pub enum Held {
     Edge,
     Thumb,
+    Typing,
 }
 
 /// What the contacts of a frame are judged against.
@@ -106,6 +115,8 @@ pub struct Around {
     /// When the frame came.
     pub got: u64,
     pub is_down: bool,
+    /// Whether a key that writes was pressed just now.
+    pub is_typing: bool,
     pub is_pressure_pad: bool,
     pub is_built_in: bool,
     /// The pad's width and height, in millimeters.
@@ -168,7 +179,9 @@ pub fn counts(all: &mut [Finger], around: &Around) -> bool {
         if f.standing != Standing::Finger || f.was_held {
             continue;
         }
-        if f.is_new && around.is_built_in && is_at_edge(f.born, around.size) && !has_neighbour(all, i, around.size) {
+        if f.is_new && around.is_typing && !around.is_down {
+            leave(&mut all[i], Standing::Held(Held::Typing));
+        } else if f.is_new && around.is_built_in && is_at_edge(f.born, around.size) && !has_neighbour(all, i, around.size) {
             leave(&mut all[i], Standing::Held(Held::Edge));
         } else if !around.is_down && is_resting_thumb(all, i, around.size) {
             leave(&mut all[i], Standing::Held(Held::Thumb));
@@ -185,6 +198,18 @@ pub fn counts(all: &mut [Finger], around: &Around) -> bool {
         let Standing::Held(why) = all[i].standing else { continue };
         let is_neighbour = why == Held::Edge && has_neighbour(all, i, around.size);
         let f = &mut all[i];
+        if why == Held::Typing {
+            // A press is meant, whatever was typed before it.
+            if around.is_down {
+                f.standing = Standing::Finger;
+                continue;
+            }
+            // Measured from where it is when the typing is over.
+            if around.is_typing {
+                (f.rest, f.beside, f.passed) = (f.at, [0.0; 2], 0.0);
+                continue;
+            }
+        }
         f.beside = add(f.beside, lead);
         f.passed += length(lead);
         let own = sub(f.at, f.rest);
@@ -193,6 +218,7 @@ pub fn counts(all: &mut [Finger], around: &Around) -> bool {
         let has_moved = match why {
             Held::Edge => gone >= EDGE_GOES_MM || (gone >= HELD_MOVES_MM && !is_at_edge(f.at, around.size)),
             Held::Thumb => gone >= HELD_MOVES_MM,
+            Held::Typing => gone >= TYPING_WAKE_MM && (gone >= EDGE_GOES_MM || !(around.is_built_in && is_at_edge(f.at, around.size))),
         };
         if !around.is_down && (has_moved || is_along || is_neighbour) {
             (f.standing, f.was_held) = (Standing::Finger, true);
@@ -220,6 +246,8 @@ pub struct Finger {
     beside: Vector,
     passed: f64,
     born_t: u64,
+    /// When a frame last moved it.
+    pub moved_at: u64,
     /// Where it landed.
     pub born: Vector,
     /// Where it was when the fingers last began something new.
@@ -247,8 +275,15 @@ impl Finger {
             beside: [0.0; 2],
             passed: 0.0,
             born_t: got,
+            moved_at: 0,
             slot: c.s, id: c.id, born: at, anchor: at, at, step: [0.0; 2], is_new: true, speed: 0.0, travel: 0.0, recent: VecDeque::from([(t, 0.0)]),
         }
+    }
+
+    /// Held back from now on, measured from where it is.
+    pub fn hold(&mut self, why: Held) {
+        self.standing = Standing::Held(why);
+        (self.rest, self.beside, self.passed) = (self.at, [0.0; 2], 0.0);
     }
 
     fn moved(&mut self, to: Vector, t: u64, report_after_pause: Option<u64>) {
@@ -288,6 +323,9 @@ pub fn follow(before: &mut Vec<Finger>, contacts: &[Contact], pad: &Description,
             Some(i) => {
                 let mut f = before.swap_remove(i);
                 f.moved(at, t, time.report_after_pause);
+                if f.step != [0.0; 2] {
+                    f.moved_at = got;
+                }
                 f
             }
             None => Finger::new(c, at, t, got),

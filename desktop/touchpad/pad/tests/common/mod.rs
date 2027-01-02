@@ -3,7 +3,7 @@
 
 #![allow(dead_code)] // each test file uses its part
 
-use rouge_touchpad_pad::{Description, Event, Frame, Pad, Settings, What};
+use rouge_touchpad_pad::{Description, Event, Fact, Frame, Pad, Settings, What};
 use rouge_touchpad_trace::{
     Line, Trace,
     synth::{self, Finger, Step},
@@ -14,6 +14,12 @@ pub fn frames(trace: &Trace) -> Vec<Frame> {
 }
 
 pub fn play_frames(trace: &Trace, frames: &[Frame], settings: Settings) -> Vec<Event> {
+    play_with(trace, frames, settings, &[])
+}
+
+/// With facts, each given before the first frame that is not earlier.
+pub fn play_with(trace: &Trace, frames: &[Frame], settings: Settings, facts: &[(u64, Fact)]) -> Vec<Event> {
+    let mut facts = facts.iter().peekable();
     let mut pad = Pad::new(&Description { header: trace.header.clone(), is_built_in: true }, settings);
     let mut out = Vec::new();
     let (mut latest, mut told) = (0, 0);
@@ -25,6 +31,9 @@ pub fn play_frames(trace: &Trace, frames: &[Frame], settings: Settings) -> Vec<E
         }
         while let Some(due) = pad.wake_at().filter(|due| *due <= f.t) {
             pad.tick(due, &mut out);
+        }
+        while let Some((at, fact)) = facts.next_if(|(at, _)| *at <= f.t) {
+            pad.fact(*fact, *at, &mut out);
         }
         let before = out.len();
         pad.frame(f, &mut out);
