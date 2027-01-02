@@ -1182,7 +1182,7 @@ mod tests {
     fn someone() -> (PathBuf, Person, Record) {
         let top = std::env::temp_dir().join(format!("rouge-env-fetch-{}", new_id().unwrap()));
         let person = Person { uid: 0, home: top.join("home"), runtime: top.join("run") };
-        let record = Record { id: new_id().unwrap(), name: "n".into(), image: "a.io/b".into(), folders: Vec::new(), color: String::new() };
+        let record = Record { id: new_id().unwrap(), name: "n".into(), image: "a.io/b".into(), folders: Vec::new(), home: crate::record::root_home(), color: String::new() };
         std::fs::create_dir_all(person.folder_of(&record.id)).unwrap();
         std::fs::create_dir_all(person.run_of(&record.id).parent().unwrap()).unwrap();
         (top, person, record)

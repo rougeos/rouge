@@ -58,8 +58,10 @@ ACCOUNT = f"/run/rouge/accounts-list/{UID}.json"
 NETCONF = "/usr/share/rouge/person-net/containers.conf"
 UNITS = f"{HOME}/.config/systemd/user"
 TMP = "/run/t2353-test"
-BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln", "env", "getent", "nohup"]
+BINS = ["sh", "id", "cat", "ls", "sleep", "find", "touch", "readlink", "stat", "chmod", "ip", "socat", "sudo", "stty", "seq", "ln", "env", "getent", "nohup", "cp", "mkdir", "rm"]
 IMAGE = "localhost/env-test"
+# The same with no `cp`: nothing of it can be kept outside its container.
+NOCP = "localhost/env-nocp"
 # Where the image names the image of a new environment, and the test's registry.
 NAMED = "/usr/share/rouge-environments/image"
 PORT = 5353
@@ -225,8 +227,17 @@ def make_image(tar):
         os.chmod(f"{root}/{path}", mode)
     os.chmod(f"{root}/usr/bin/sudo", 0o4755)
     os.chmod(f"{root}/tmp", 0o1777)
+    # What the image has in the two folders that are kept outside containers.
+    os.makedirs(f"{root}/home/linuxbrew", exist_ok=True)
+    for path in ("root/.from-image", "home/linuxbrew/from-image"):
+        with open(f"{root}/{path}", "w") as f:
+            f.write("image\n")
+    os.symlink("/etc", f"{root}/root/link-of-image")
     subprocess.run(["tar", "-C", root, "--owner=0", "--group=0", "--numeric-owner", "-cf", tar, "."], check=True)
     os.chmod(tar, 0o644)
+    nocp = f"{os.path.dirname(tar)}/nocp.tar"
+    subprocess.run(["tar", "-C", root, "--owner=0", "--group=0", "--numeric-owner", "--exclude=./usr/bin/cp", "-cf", nocp, "."], check=True)
+    os.chmod(nocp, 0o644)
 
 
 def create(name, *folders):
@@ -3715,9 +3726,10 @@ def ee59():
     # Everything mounted, but what the kernel and Podman give every container.
     mounts = [line.split() for line in run("cat /proc/self/mountinfo").splitlines()]
     mounted = {m[4]: m[3] for m in mounts if len(m) > 4 and not m[4].startswith(("/proc", "/sys", "/dev")) and m[4] != "/"}
-    checks["mounted: the holder, the sessions' folder and Podman's own files"] = (
+    checks["mounted: the holder, the sessions' folder, the kept two and Podman's own files"] = (
         {"/run/rouge-session", "/run/rouge-sessions"} <= set(mounted)
-        and set(mounted) <= {"/run/rouge-session", "/run/rouge-sessions", "/run/.containerenv", "/run/podman-init", "/run/secrets",
+        and {"/root", "/home/linuxbrew"} <= set(mounted)
+        and set(mounted) <= {"/run/rouge-session", "/run/rouge-sessions", "/run/.containerenv", "/run/podman-init", "/run/secrets", "/root", "/home/linuxbrew",
                              "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"}
         and not [root for root in mounted.values() if "/files" in root or "MARK" in root])
     seen = run(f"find / -name 'MARK-*' -not -path '/proc/*' 2>/dev/null; ls -d {HOME} {USERDIR} {WORK} 2>/dev/null; echo looked")
@@ -3774,6 +3786,135 @@ def ee59():
     sh(["gpasswd", "-d", USER, "wheel"])
 
 
+# The home and Homebrew, kept outside the containers (T3153).
+
+def inside(env, script, timeout=180):
+    """The output of `sh -c script` in it, or why there is none."""
+    rc, out = env_cmd("run", env, "--", "sh", "-c", script, timeout=timeout)
+    return out if rc == 0 else f"exit {rc}: {out}"
+
+
+def of_env(env, *parts):
+    return os.path.join(HOME, "config/environments", env, *parts)
+
+
+def mark_of(env):
+    try:
+        return open(of_env(env, "home-kept")).read()
+    except OSError:
+        return None
+
+
+def subordinate():
+    return tuple(int(next(l for l in open(f) if l.startswith(f"{USER}:")).split(":")[1])
+                 for f in ("/etc/subuid", "/etc/subgid"))
+
+
+def ee60():
+    """A new environment keeps its home and Homebrew outside its container."""
+    env = create("kept", WORK)
+    engine_socket(env)
+    seen = inside(env, "cat /root/.from-image /home/linuxbrew/from-image; readlink /root/link-of-image;"
+                  " echo mine > /root/mine; echo brewed > /home/linuxbrew/brewed; cat /etc/passwd > /dev/null")
+    host = lambda *p: open(of_env(env, *p)).read() if os.path.isfile(of_env(env, *p)) else None
+    checks = {
+        "the image's files are there, its link a link": seen.splitlines()[-3:] == ["image", "image", "/etc"]
+        and os.path.islink(of_env(env, "home", "link-of-image")),
+        "marked": mark_of(env) == "yes",
+        "what is written is in the folders, the person's": host("home", "mine") == "mine\n" and host("brew", "brewed") == "brewed\n"
+        and os.stat(of_env(env, "home", "mine")).st_uid == UID,
+        "no folder of a copy is left": not [n for n in os.listdir(of_env(env)) if n.endswith(".new")],
+        "no container of the copy is left": podman(env, "ps", "-a", "--format", "{{.Names}}")[1] == "main",
+    }
+    # Made anew with other folders, and after an engine's start: the same files.
+    env_cmd("stop", env)
+    env_cmd("folders", env, "--folder", SECOND)
+    again = inside(env, "cat /root/mine /home/linuxbrew/brewed; rm /root/.from-image; ls MARK-second")
+    checks["after its container is made anew"] = again.splitlines()[-3:] == ["mine", "brewed", "MARK-second"]
+    env_cmd("stop", env)
+    checks["what was removed stays removed"] = "No such file" in inside(env, "cat /root/.from-image; true")
+    # Podman in the person's place: the folders are the environment's own in the view.
+    pid = engine_pid(env)
+    listing = sh(f"nsenter -t {pid} -m ls -A {of_env(env)}")[1].split()
+    checks["the engine's view has the store and the two, and no record"] = sorted(listing) == ["brew", "home", "store"]
+    check("EE60 a new environment keeps its home and Homebrew outside its container", checks,
+          {"seen": seen, "again": again, "view": listing, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee61():
+    """An image with no `cp` keeps all in its container, as before."""
+    rc, env = env_cmd("create", "--name", "nocp", "--image", NOCP, "--folder", WORK)
+    rc, out = env_cmd("socket", env)
+    podman(env, "import", f"{TMP}/nocp.tar", NOCP)
+    first = inside(env, "echo mine > /root/mine; cat /root/.from-image")
+    env_cmd("stop", env)
+    again = inside(env, "cat /root/mine")
+    check("EE61 an image with no cp keeps all in its container", {
+        "it runs": first.splitlines()[-1:] == ["image"],
+        "marked as one that cannot": mark_of(env) == "no",
+        "and it keeps its files": again.splitlines()[-1:] == ["mine"],
+        "nothing is mounted at the home": not inside(env, "cat /proc/self/mountinfo").count(" /root "),
+        "no folder of a copy is left": not [n for n in os.listdir(of_env(env)) if n.endswith(".new")],
+    }, {"first": first, "again": again, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def deep(path, levels, uid, gid):
+    """A chain of folders too long to be named by a path, owned by another ID."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    for _ in range(levels):
+        os.mkdir("d", dir_fd=fd)
+        os.chown("d", uid, gid, dir_fd=fd)
+        inner = os.open("d", os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
+        os.close(fd)
+        fd = inner
+    os.close(fd)
+
+
+def gone():
+    return glob.glob(f"{HOME}/config/environments/gone-*")
+
+
+def ee62():
+    """Remove, with what an environment may have made of its home."""
+    env = create("heavy", WORK)
+    engine_socket(env)
+    inside(env, "true")
+    env_cmd("stop", env)
+    first, group = subordinate()
+    home, brew = of_env(env, "home"), of_env(env, "brew")
+    deep(home, 100_000, first, group)
+    os.mkdir(f"{brew}/theirs")
+    write(f"{brew}/theirs/file", "x")
+    os.chown(f"{brew}/theirs/file", first, group)
+    os.chown(f"{brew}/theirs", first, group)
+    os.chmod(f"{brew}/theirs", 0o000)
+    for at in (f"{home}/out", f"{brew}/out"):
+        os.symlink(PRIVATE, at)
+    # A million small files, where asked for: it takes minutes to make them.
+    many = int(os.environ.get("BIG") or 0)
+    if many:
+        for n in range(1000):
+            os.mkdir(f"{home}/many{n}")
+            for m in range(many // 1000):
+                os.close(os.open(f"{home}/many{n}/{m}", os.O_CREAT | os.O_WRONLY, 0o600))
+    began = time.monotonic()
+    rc, out = env_cmd("remove", env)
+    took = time.monotonic() - began
+    listed_ = [r["id"] for r in json.loads(env_cmd("list")[1])]
+    left = len(gone())
+    done = waited(lambda: not gone(), 900)
+    swept = time.monotonic() - began
+    print(f"  EE62: removed in {took:.1f} s, deleted in {swept:.1f} s ({many} small files)", flush=True)
+    check("EE62 Remove is not held up by a home, and deletes all of it", {
+        "removed": rc == 0 and not os.path.lexists(of_env(env)) and env not in listed_,
+        "answered before it was all deleted": took < 30,
+        "and then deleted, a hundred thousand folders deep": bool(done),
+        "no link was followed": os.path.isfile(f"{PRIVATE}/MARK-private"),
+    }, {"out": out, "took": took, "swept": swept, "left": left, "journal": journal(env)})
+
+
 def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
@@ -3803,6 +3944,9 @@ def main():
         guard("EE57", ee57)
         guard("EE58", ee58)
         guard("EE59", ee59)
+        guard("EE60", ee60)
+        guard("EE61", ee61)
+        guard("EE62", ee62)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

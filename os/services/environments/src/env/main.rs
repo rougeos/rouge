@@ -13,7 +13,8 @@
 //!
 //! `first` makes the first environment where it is due (first.rs).
 //!
-//! `engine` and `wipe` are its own, run through `rouge-person-net podman`;
+//! `engine`, `wipe`, `empty` and `sweep` are its own, run through
+//! `rouge-person-net podman`;
 //! `ready` is the service's, before a linked app's command.
 
 #[path = "../frame.rs"]
@@ -25,6 +26,7 @@ mod command;
 mod commands;
 mod first;
 mod image;
+mod kept;
 mod life;
 #[path = "../link.rs"]
 #[allow(dead_code)]
@@ -34,7 +36,7 @@ mod sessions;
 mod view;
 mod watch;
 
-use record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
+use record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory, root_home};
 use std::io::{IsTerminal, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
@@ -402,6 +404,15 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     if kept {
         image = KEPT;
     }
+    // A new environment's home and Homebrew are kept outside it (kept.rs).
+    let mut keeps = kept::mark(person, &record.id)?;
+    if made.is_none() && !kept && keeps == kept::Kept::NotYet {
+        // Where it cannot be done now, all stays in the container as before.
+        if let Err(e) = kept::fill(person, record, image) {
+            rouge_peer::log!("rouge-env: {}: {e}", record.id);
+        }
+        keeps = kept::mark(person, &record.id)?;
+    }
     if made.is_some() {
         command.args(["start", MAIN]);
     } else {
@@ -430,6 +441,13 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
         for folder in &record.folders {
             let folder = folder.display();
             command.arg("-v").arg(format!("{folder}:{folder}"));
+        }
+        if keeps == kept::Kept::Yes {
+            command.arg("--label").arg(format!("{}=1", kept::LABEL));
+            let own = person.folder_of(&record.id);
+            for ((name, _), at) in kept::FOLDERS.iter().zip([record.home.as_path(), Path::new(kept::BREW)]) {
+                command.arg("-v").arg(format!("{}:{}", own.join(name).display(), at.display()));
+            }
         }
         // Ours, whatever the image says it runs.
         command.args(["--entrypoint", "sh", image, "-c", life::KEEP]);
@@ -648,6 +666,7 @@ fn add(person: &Person, name: String, image: String, folders: Vec<PathBuf>) -> R
         name,
         image,
         folders,
+        home: root_home(),
         color: person.new_color()?.into(),
     };
     person.save(&record)?;
@@ -723,11 +742,15 @@ fn halt_engine(person: &Person, id: &str) -> Res<()> {
     Ok(())
 }
 
-/// The store has files of the person's subordinate IDs, so it is deleted
-/// inside their user namespace.
+/// An environment has files of the person's subordinate IDs, and may have very
+/// many: its folder is renamed aside, which removes it, and deleted after that
+/// inside their user namespace (`sweep`).
 fn remove(person: &Person, id: &str) -> Res<()> {
     remove_environment(person, id).inspect_err(|_| link::changed(person))
 }
+
+/// The start of the name of a removed environment's folder, which is no id.
+const GONE: &str = "gone-";
 
 fn remove_environment(person: &Person, id: &str) -> Res<()> {
     let _lock = person.lock(id)?;
@@ -753,21 +776,66 @@ fn remove_environment(person: &Person, id: &str) -> Res<()> {
         .args(["wipe", id])
         .status();
     if !status.map_err(|e| format!("{PERSON_NET}: {e}"))?.success() {
-        return Err("the store could not be deleted: the environment is kept".into());
+        return Err("what ran it could not be deleted: the environment is kept".into());
     }
     let parent = open_directory(&person.environments()).map_err(|e| format!("{}: {e}", person.environments().display()))?;
-    let folder = by_fd(&parent).join(id);
-    let record = folder.join("environment.json");
-    std::fs::remove_file(&record).map_err(|e| format!("{}: {e}", record.display()))?;
+    let (folder, gone) = (by_fd(&parent).join(id), by_fd(&parent).join(format!("{GONE}{id}")));
+    std::fs::rename(&folder, &gone).map_err(|e| format!("{}: {e}", person.folder_of(id).display()))?;
     // It is gone: what fails from here on is no refusal.
-    if let Err(e) = std::fs::remove_dir_all(&folder) {
-        rouge_peer::log!("rouge-env: {}: {e}", folder.display());
-    }
     // Its links and what they gave go.
     if let Err(e) = link::follow(person, id) {
         rouge_peer::log!("rouge-env: the links of {id}: {e}");
     }
     link::changed(person);
+    sweep_later(person);
+    Ok(())
+}
+
+/// Starts `rouge-env sweep` where a removed environment's folder is there, and
+/// does not wait for it. One that is cut off is taken up by the next.
+fn sweep_later(person: &Person) {
+    if removed(person).is_empty() {
+        return;
+    }
+    let started = std::env::current_exe().and_then(|own| {
+        let mut sweep = Command::new(PERSON_NET);
+        sweep.arg("podman").arg(own).arg("sweep");
+        sweep.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
+    });
+    match started {
+        // Where this process stays, the child is not left as a dead one.
+        Ok(mut child) => drop(std::thread::Builder::new().spawn(move || child.wait())),
+        Err(e) => rouge_peer::log!("rouge-env: what was removed is not deleted yet: {e}"),
+    }
+}
+
+/// The folders of removed environments.
+fn removed(person: &Person) -> Vec<String> {
+    let entries = std::fs::read_dir(person.environments()).into_iter().flatten();
+    entries
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.strip_prefix(GONE).is_some_and(|id| check_id(id).is_ok()))
+        .collect()
+}
+
+/// Deletes the folders of removed environments, in the person's user
+/// namespace. No link is followed.
+fn sweep() -> Res<()> {
+    let person = Person::of(0)?;
+    let environments = person.environments();
+    let parent = open_directory(&environments).map_err(|e| format!("{}: {e}", environments.display()))?;
+    for name in removed(&person) {
+        let path = by_fd(&parent).join(&name);
+        // One at a time for each: another may be at it.
+        let Ok(held) = std::fs::File::open(&path) else { continue };
+        // SAFETY: a descriptor that is open.
+        if unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&held), libc::LOCK_EX | libc::LOCK_NB) } < 0 {
+            continue;
+        }
+        if let Err(e) = kept::remove_tree(&path) {
+            rouge_peer::log!("rouge-env: {}: {e}", environments.join(&name).display());
+        }
+    }
     Ok(())
 }
 
@@ -787,37 +855,18 @@ fn ready(person: &Person, id: &str) -> Res<()> {
     Ok(())
 }
 
-/// Deletes the store and the runtime folder. No symbolic link in it is followed.
+/// Deletes the runtime folder. No symbolic link in it is followed.
 fn wipe(id: &str) -> Res<()> {
     check_id(id)?;
-    let person = Person::of(0)?;
-    // The store is moved aside first: cut off, it is all there or not there,
-    // never half, and the next engine makes a new one.
-    // Through opened folders: no link in the way to them is followed.
-    let opened = |path: PathBuf| match open_directory(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        other => other.map(Some).map_err(|e| format!("{}: {e}", path.display())),
+    let run = Person::of(0)?.run_of(id);
+    // Through the opened folder: no link in the way to it is followed.
+    let parent = run.parent().ok_or("a path with no folder")?;
+    let runtime = match open_directory(parent) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        other => other.map_err(|e| format!("{}: {e}", parent.display()))?,
     };
-    let own = opened(person.folder_of(id))?;
-    let run = person.run_of(id);
-    let runtime = opened(run.parent().ok_or("a path with no folder")?.to_owned())?;
-    let removed = |folder: &PathBuf| match std::fs::remove_dir_all(folder) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", folder.display())),
-        _ => Ok(()),
-    };
-    if let Some(own) = &own {
-        let (store, aside) = (by_fd(own).join("store"), by_fd(own).join("store.gone"));
-        removed(&aside)?;
-        match std::fs::rename(&store, &aside) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("{}: {e}", store.display())),
-            _ => {}
-        }
-        removed(&aside)?;
-    }
-    if let Some(runtime) = &runtime {
-        removed(&by_fd(runtime).join(run.file_name().ok_or("a path with no name")?))?;
-    }
-    Ok(())
+    kept::remove_tree(&by_fd(&runtime).join(run.file_name().ok_or("a path with no name")?))
+        .map_err(|e| format!("{}: {e}", run.display()))
 }
 
 fn command() -> Res<i32> {
@@ -843,6 +892,10 @@ fn command() -> Res<i32> {
         sessions::serve(Person::of(uid())?)?;
         return Ok(0);
     }
+    if verb == "sweep" {
+        sweep()?;
+        return Ok(0);
+    }
     let id = words
         .next()
         .ok_or("usage: rouge-env create|images|run|socket|stop|list|remove|rename|folders")?;
@@ -850,6 +903,7 @@ fn command() -> Res<i32> {
     match verb.as_str() {
         "engine" => return view::engine(&id),
         "wipe" => wipe(&id)?,
+        "empty" => kept::empty(&Person::of(0)?, &id)?,
         "stop" => halt(&Person::of(uid())?, &id)?,
         "remove" => remove(&Person::of(uid())?, &id)?,
         "rename" => match (words.next(), words.next()) {
@@ -958,6 +1012,7 @@ mod tests {
             name: "n".into(),
             image: "a.io/b".into(),
             folders: vec!["/a".into()],
+            home: root_home(),
             color: String::new(),
         };
         std::fs::create_dir_all(person.view_of(&record.id).parent().unwrap()).unwrap();

@@ -152,7 +152,7 @@ fn someone(name: &str) -> (std::path::PathBuf, Person, String) {
     let person = Person { uid: 1000, home: dir.join("home"), runtime: dir.join("run") };
     let id = "0123456789ab".to_owned();
     std::fs::create_dir_all(person.environments()).unwrap();
-    let record = crate::record::Record { id: id.clone(), name: "one".into(), image: "x".into(), folders: vec![], color: String::new() };
+    let record = crate::record::Record { id: id.clone(), name: "one".into(), image: "x".into(), folders: vec![], home: crate::record::root_home(), color: String::new() };
     person.save(&record).unwrap();
     std::fs::create_dir_all(holders(&person, &id)).unwrap();
     (dir, person, id)

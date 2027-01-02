@@ -1096,6 +1096,8 @@ pub fn serve(person: Person) -> Res<()> {
     let (Some(listener), Some(commands)) = (sockets.next(), sockets.next()) else {
         return Err("two sockets are needed".into());
     };
+    // What a removal that was cut off left.
+    crate::sweep_later(&person);
     let person = Arc::new(person);
     let for_commands = Arc::clone(&person);
     std::thread::Builder::new()
