@@ -531,7 +531,8 @@ impl RuneSurface {
         let press = {
             let mut st = self.state.lock().unwrap();
             let Some(at) = st.pressed.iter().position(|p| p.number == number) else { return };
-            st.pressed.drain(..=at).next_back().filter(|p| !st.is_silent && p.at.elapsed() < ks::PAGE_ANSWER)
+            let is_silent = st.is_silent;
+            st.pressed.drain(..=at).next_back().filter(|p| !is_silent && p.at.elapsed() < ks::PAGE_ANSWER)
         };
         if let Some(press) = press {
             self.give_the_window(vec![press], false);

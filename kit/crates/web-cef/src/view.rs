@@ -139,7 +139,6 @@ impl CefView {
             KitFocus::new(self.clone()),
             KitLife::new(self.clone()),
             KitRequest::new(self.clone()),
-            KitKeys::new(self.clone()),
             self.clone(),
         )
     }
@@ -334,7 +333,6 @@ wrap_client! {
         focus: FocusHandler,
         life: LifeSpanHandler,
         request: RequestHandler,
-        keys: KeyboardHandler,
         view: Arc<CefView>,
     }
     impl Client {
@@ -344,7 +342,7 @@ wrap_client! {
         fn focus_handler(&self) -> Option<FocusHandler> { Some(self.focus.clone()) }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
         fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
-        fn keyboard_handler(&self) -> Option<KeyboardHandler> { Some(self.keys.clone()) }
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> { Some(KitKeys::new(self.view.clone())) }
         fn download_handler(&self) -> Option<DownloadHandler> { Some(crate::download::Handler::new(self.view.page())) }
         fn frame_handler(&self) -> Option<FrameHandler> { Some(KitFrames::new(self.view.clone())) }
         fn on_process_message_received(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _source: ProcessId, message: Option<&mut ProcessMessage>) -> ::std::os::raw::c_int {
