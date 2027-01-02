@@ -198,6 +198,7 @@ jobs:
             if [ -f "kit/target/$f" ]; then chmod +x "kit/target/$f"; fi
           done
           kit/tests/ci/box.sh start --card --rust
+          docker exec kit-box bash /src/kit/tests/trial-t3178/prepare.sh  # TRIAL, never to land (T3178)
           { echo "BOX=kit-box"; echo "BOX_USER=ci"; echo "BOX_DIR=/src/kit"; } >> "$GITHUB_ENV"
           # The workspace's packages, unless the command installs them itself.
           if [[ "$COMMAND" != *"yarn install"* ]]; then
