@@ -370,6 +370,11 @@ impl Comp {
 
     /// Move what there is, and have the loop watch the end that is waited for.
     fn transfer_turn(&mut self, id: u64) {
+        // Nothing is passed on for a drop that waits but over the window the person let go over.
+        let waited = self.let_go.waiting.as_ref().filter(|w| self.let_go.transfers.get(&id).is_some_and(|t| Arc::ptr_eq(&t.reads, &w.reads)));
+        if waited.is_some_and(|w| w.reads.is_ended() || !self.let_go_over(&w.target, w.at)) {
+            return self.let_go_none();
+        }
         let Some(t) = self.let_go.transfers.get_mut(&id) else { return };
         let Some(from) = t.from.as_ref() else { return };
         let mut moved = 0;
