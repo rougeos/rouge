@@ -3,7 +3,7 @@
 // check (split_view.py).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { drawnWidths, keptSize, otherSizes, partnerOf, restIndex, weights, widthLimits } from "../src/split-widths.ts";
+import { drawnWidths, evenSizes, keptSize, otherSizes, partnerOf, restIndex, weights, widthLimits } from "../src/split-widths.ts";
 
 // The owner's three cases (2026-12-28, T822), with a sidebar each.
 const sidebar = { width: 200, minWidth: 160 };
@@ -117,4 +117,18 @@ test("a divider between two shares changes those two, and beside the rest one", 
   const a = Math.round(narrow[0] - 40), sizes = { 0: keptSize(three, 0, 400, a), ...otherSizes(three, 0, 400, a) };
   const drawn = drawnWidths(given(three, sizes), 400);
   assert.ok(Math.abs(drawn[0] - a) < 1e-9 && Math.abs(drawn[2] - narrow[2]) < 1e-9 && Math.abs(sizes[0] + sizes[1] - 0.8) < 1e-9, `${drawn}`);
+});
+
+test("evened: each of the two beside the divider has half of what they had, and the others stay", () => {
+  const even = (panes, before, room) => drawnWidths(given(panes, evenSizes(panes, before, room)), room).map((w) => Math.round(w * 10) / 10);
+  close(evenSizes(three, 0, 1000), { 0: 0.4, 1: 0.4 });
+  assert.deepEqual(even(three, 0, 1000), [400, 400, 200]);
+  // Beside the rest, which counts as a pane by share.
+  assert.deepEqual(even(three, 1, 1000), [500, 250, 250]);
+  // A least width is as near as it gets.
+  assert.deepEqual(even([{ share: 0.6, minWidth: 400 }, { share: 0.2, minWidth: 100 }, { minWidth: 100 }], 0, 750), [400, 200, 150]);
+  // Beside a pane with a width nothing changes, and so where they are equal or none is shown after.
+  for (const [panes, before] of [[keeps, 0], [keeps, 1], [lastGrows, 1], [[{ share: 0.5, minWidth: 100 }, { minWidth: 100 }], 0], [[{ minWidth: 100 }, { share: 0.2, minWidth: 100, isCollapsed: true }], 0]]) {
+    assert.deepEqual(evenSizes(panes, before, 1000), {});
+  }
 });

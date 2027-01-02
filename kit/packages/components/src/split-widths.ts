@@ -141,3 +141,21 @@ export function otherSizes(panes: readonly PaneWidths[], index: number, room: nu
   const left = of[index] + of[from] - keptSize(panes, index, room, width);
   return changed(panes, of.map((share, i) => [i, i === from ? left : share] as const).filter(([i]) => i !== index));
 }
+
+/** What is kept when the pane at `before` and the next one shown, both panes by share (the one that
+ *  takes the rest among them), each get half of what the two have together, or as near as their
+ *  least widths allow; the others stay. Empty when that changes nothing, and beside a pane with a
+ *  width of its own. */
+export function evenSizes(panes: readonly PaneWidths[], before: number, room: number): KeptSizes {
+  const after = panes.findIndex((p, i) => i > before && !p.isCollapsed);
+  if (after < 0 || panes[before].width !== undefined || panes[after].width !== undefined) {
+    return {};
+  }
+  const drawn = drawnWidths(panes, room), total = drawn[before] + drawn[after];
+  const width = Math.min(total - panes[after].minWidth, Math.max(panes[before].minWidth, total / 2));
+  if (Math.abs(width - drawn[before]) < 0.5) {
+    return {};
+  }
+  const of = weights(panes), pair = of[before] + of[after];
+  return changed(panes, of.map((share, i) => [i, i === before ? (pair * width) / total : i === after ? (pair * (total - width)) / total : share] as const));
+}

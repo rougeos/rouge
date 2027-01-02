@@ -20,6 +20,10 @@
 // are drawn narrower (split-widths.ts), and what is kept stays.
 //
 //
+// A double press on a divider, or Return with it focused, hides its pane if it can be hidden.
+// Between two panes by share (the one that takes the rest among them) that cannot, it gives each
+// half of what the two have together (T3163). Beside a pane with a width it does nothing more.
+//
 // Every pane but a sidebar is on a panel, as `WindowContent` draws it: rounded, inset from the
 // window's edges. The 8 pt between two panels are the divider: it draws nothing but the focus's
 // ring. A sidebar lies on the window's material, and its divider is the 10 pt between its items and
@@ -44,7 +48,7 @@ import { Activity, createRef, useEffect, useId, useLayoutEffect, useRef, useStat
 import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
-import { drawnWidths, keptSize, otherSizes, partnerOf, restIndex, weights, widthLimits, type KeptSizes, type WidthLimits } from "./split-widths.ts";
+import { drawnWidths, evenSizes, keptSize, otherSizes, partnerOf, restIndex, weights, widthLimits, type KeptSizes, type WidthLimits } from "./split-widths.ts";
 import { PaneMarginContext, WindowAloneContext } from "./window-context.ts";
 import { WindowContent } from "./windowContent.tsx";
 
@@ -127,8 +131,8 @@ const GIVES_WAY = 1000;
  *  the room empty, as the rest's own does while the pane with the share is hidden or dragged. */
 const WHOLE = 1000;
 
-/** On a divider: hides its pane, if it can be hidden. */
-const HIDE_KEYS = ["Enter"];
+/** On a divider: hides its pane, or makes the two beside it equally wide. */
+const DIVIDER_KEYS = ["Enter"];
 
 /** After this a slide is at rest: 1.5 times the 0.3 s of Resize (docs/motion.md), and a little. Only
  *  then does a pane that left stop being drawn; later than needed is not seen. */
@@ -145,7 +149,7 @@ const hiddenOf = (panes: readonly SplitViewPane[]): Hidden => Object.fromEntries
 export interface SplitViewProps {
   readonly panes: readonly SplitViewPane[];
   readonly testID?: string;
-  /** The person gave a pane another size, once at the release, at each key: its
+  /** The person gave a pane another size, once at the release, at each key and at a double press: its
    *  `width` in whole points, or its `share`. `also`: where the same change gave other panes another
    *  size, theirs by their ids. */
   readonly onResize?: (pane: string, size: number, also?: Readonly<Record<string, number>>) => void;
@@ -292,6 +296,18 @@ export const SplitView: FC<SplitViewProps> = props => {
     const also = Object.entries(others).map(([i, s]) => [panes[Number(i)].id, s] as const);
     onResize?.(pane, size, also.length > 0 ? Object.fromEntries(also) : undefined);
   };
+  const even = (index: number, before: number) => {
+    const sizes = evenSizes(panes, before, roomNow());
+    const places = Object.keys(sizes).map(Number);
+    if (places.length === 0) {
+      return;
+    }
+    const first = places.includes(index) ? index : places[0];
+    const { [first]: size, ...others } = sizes;
+    // They move there as a hidden one does (motion-resize; at once under Reduce Motion).
+    setSliding(places.map((i) => panes[i].id));
+    tell(panes[first].id, size, others);
+  };
   const onDrag = (index: number, e: DragEvent) => {
     if (e.phase === "down") {
       const room = roomNow(), limits = widthLimits(panes, index, room);
@@ -370,6 +386,10 @@ export const SplitView: FC<SplitViewProps> = props => {
     const pane = panes[index], { label: title } = panes[before];
     const { v, min, max } = said(index, before, settledRoom);
     const hide = pane.isCollapsible ? () => onCollapsedChange?.(pane.id, true) : undefined;
+    // Two panes by share, the one that takes the rest among them.
+    const beside = panes.find((p, i) => i > before && isShown(p));
+    const isBetweenShares = panes[before].width === undefined && !!beside && beside.width === undefined;
+    const press = hide ?? (isBetweenShares ? () => even(index, before) : undefined);
     return (
       <Divider
         key={`${pane.id}-divider`}
@@ -379,13 +399,13 @@ export const SplitView: FC<SplitViewProps> = props => {
         $after={panes[before].isSidebar ? "sidebar" : "panel"}
         range={{ v: Math.round(v), min: Math.round(min), max: Math.round(max) }}
         onAdjust={(e: AdjustEvent) => onAdjust(index, before, e)}
-        keys={hide && HIDE_KEYS}
+        keys={press && DIVIDER_KEYS}
         onKeyDown={(e: KeyDownEvent) => {
           if (e.key === "Enter") {
-            hide?.();
+            press?.();
           }
         }}
-        onDoublePress={hide}
+        onDoublePress={press}
         onFocus={() => { focusedDivider.current = pane.id; }}
         onBlur={() => { focusedDivider.current = undefined; }}
         testID={testID && `${testID}-divider-${pane.id}`}

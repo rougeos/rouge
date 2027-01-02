@@ -25,6 +25,9 @@ read from what is drawn. A pane keeps a width or a share, and one takes what is 
   hold their least; a divider between the two shares changes those two in every frame and tells the
   app both, once; the other divider and the keys too, and what a divider says of itself; a window
   of the same width after a restart draws the same pixels.
+- `split.even.*` (T3163): a double press on a divider between two panes by share gives each half of
+  what the two had, and Return does the same; the other pane stays, the app is told once, nothing
+  moves at the first press, and beside a pane with a width nothing changes.
 - `split.pointer-shape`: the column-resize shape over both dividers, and not beside them.
 
 Linux, in the headless session: python3 split_view.py, with the names of the functions to run or all of
@@ -545,9 +548,44 @@ def shares_checks():
           {"kept": said, "before": seen, "after": again, "same picture": now == was})
 
 
+def even_checks():
+    with window("three") as a:
+        first = [r for _, r in frames(a, lambda: drag(a, "places", 0), wait=0.1)]
+        check("split.even.one-press-moves-nothing", first and all(near(r[i], first[0][i], 0.01) for r in first for i in range(3)) and told(a) == [],
+              [first[:1], first[-1:], told(a)])
+        rects = [r for _, r in frames(a, lambda: double_press(a, "places"))]
+        said = [sizes_told(t) for t in told(a)]
+        went = places_of([r[0][2] for r in rects])
+        check("split.even.two-of-three", near(widths(a), [400, 400, 200], 0.6) and len(said) == 1 and close(said[0], {"places": 0.4, "main": 0.4})
+              and all(q <= p for p, q in zip([500] + went, went)) and not apart(rects) and all(abs(r[2][2] - 200) < 0.6 for r in rects),
+              {"widths": widths(a), "told": said, "first pane": went, "apart": apart(rects)[:3]})
+        double_press(a, "places")
+        time.sleep(SLIDE_S)
+        check("split.even.again-says-nothing", near(widths(a), [400, 400, 200], 0.6) and len(told(a)) == 1, [widths(a), told(a)])
+        double_press(a, "main")
+        time.sleep(SLIDE_S)
+        said = [sizes_told(t) for t in told(a)[1:]]
+        check("split.even.beside-the-rest", near(widths(a), [400, 300, 300], 0.6) and len(said) == 1 and close(said[0], {"main": 0.3}), [widths(a), said])
+        a.action("s-divider-places", "focus")
+        was, before = node(a, "s-divider-places").get("value"), len(told(a))
+        key("Return")
+        time.sleep(SLIDE_S)
+        said = [sizes_told(t) for t in told(a)[before:]]
+        now = node(a, "s-divider-places").get("value")
+        check("split.even.return", near(widths(a), [350, 350, 300], 0.6) and len(said) == 1 and close(said[0], {"places": 0.35, "main": 0.35}) and was != now,
+              [widths(a), said, was, now])
+    with window("files", SPLIT_FIXED="1") as a:
+        double_press(a, "last")
+        time.sleep(SLIDE_S)
+        a.action("s-divider-last", "focus")
+        key("Return")
+        time.sleep(SLIDE_S)
+        check("split.even.a-width-stays", near(widths(a), [200, 500, 300], 0.1) and told(a) == [], [widths(a), told(a)])
+
+
 def main():
     only = sys.argv[1:]
-    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, focus_checks, sidebar_checks, shares_checks):
+    for run in (room_checks, drag_checks, kept_checks, slide_checks, keys_checks, focus_checks, sidebar_checks, shares_checks, even_checks):
         if not only or run.__name__ in only:
             t = time.time()
             run()

@@ -7,7 +7,7 @@
 // with a sidebar that is not the library's: one element of the app's, as large as it is let, that
 // takes the focus and so every press on it. `lists` is `files` with two lists side by side, and
 // SPLIT_TARGET says which element is named to get the focus of a pane that hides. SPLIT_KEPT gives back what an earlier run kept.
-// SPLIT_BUSY keeps the app's thread busy for 40 of every 50 ms.
+// SPLIT_FIXED makes the preview of `files` one that cannot be hidden. SPLIT_BUSY keeps the app's thread busy for 40 of every 50 ms.
 import { useRef, useState, type FC } from "react";
 import { render, type HostNode } from "@rouge-kit/react";
 import { fileText, panelLeft, panelRight } from "@rouge-kit/icons";
@@ -115,7 +115,7 @@ const App: FC = () => {
   ] : [
     places,
     { id: "main", label: "Files", minWidth: 260, content: items },
-    { id: "last", label: "Preview", width: sizes.last ?? 300, minWidth: 200, isCollapsible: true, isCollapsed: hidden.last, content: inside },
+    { id: "last", label: "Preview", width: sizes.last ?? 300, minWidth: 200, isCollapsible: !process.env.SPLIT_FIXED, isCollapsed: hidden.last, content: inside },
   ];
 
   const toolbar = (
