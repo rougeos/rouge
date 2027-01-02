@@ -2,7 +2,7 @@
 # T2621):
 # - the dedicated rouge-accel group (GID 846, zero static members) used by
 #   accelerator udev isolation rules and SupplementaryGroups=rouge-accel;
-# - the root-owned Ed25519 trust-anchor directory /usr/share/rouge/dictation/keys
+# - the root-owned trust-anchor directory /usr/share/rouge/dictation/keys
 #   (empty by default so the service fails closed with `no_keys` until a signed
 #   image trust-anchor element provisions production `.pub` keys).
 #

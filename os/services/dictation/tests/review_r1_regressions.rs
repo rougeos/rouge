@@ -2,6 +2,9 @@
 //! Red-before-fix regression tests for all Round 1 outside-review findings
 //! (rev1-codex #1-#10, rev1-agy-p1 #1-#22, rev1-agy-p2 #1-#13).
 
+#[path = "../src/test_signing.rs"]
+mod test_signing;
+
 use rouge_dictation::backends::apple_ane::anec::{
     pack_fp16_surface, parse_anec_header, unpack_fp16_surface, ANEC_HEADER_SIZE, ANEC_MAGIC,
     ANEC_VERSION, BAR_ROLE_INPUT, BAR_ROLE_OUTPUT,
@@ -9,7 +12,7 @@ use rouge_dictation::backends::apple_ane::anec::{
 use rouge_dictation::backends::apple_ane::uapi::{
     accelerator_matches_chip_family, DRM_ANE_CHIP_H13, DRM_ANE_CHIP_H14, DRM_ANE_CHIP_H16,
 };
-use rouge_dictation::crypto::sha256_hex;
+use rouge_dictation::crypto::{self, sha256_hex};
 use rouge_dictation::decoder::{DecoderModel, CAD2_MAGIC, CAD2_VERSION};
 use rouge_dictation::ipc::{
     parse_json_object, peer_has_left, read_exact_audio_fd, read_varlink_with_fds, refusal_frame,
@@ -169,16 +172,8 @@ fn r1_codex4_list_verified_models_rejects_incomplete_bundle() {
     fs::create_dir_all(&mdir).unwrap();
     fs::create_dir_all(&keys_dir).unwrap();
 
-    // Reuse an existing valid key+signature pair via integration helper? Generate a real
-    // RFC 8032 test vector pair? No, let's check using a self-contained Ed25519 sign or
-    // check via existing test: actually we can check directly by building a minimal Ed25519
-    // key + sig from RFC 8032? Even simpler: let's include a tiny 3-line check only for
-    // verifying missing files once signed — wait, let's check if crypto::test_signing is pub.
-    // It's cfg(test) inside lib crate, so let's test list_verified_models with a small
-    // manifest signed with a tiny local helper in this test!
-    let seed = [0x51u8; 32];
-    let pk = mini_sign::pk(&seed);
-    fs::write(keys_dir.join("k.pub"), pk).unwrap();
+    let key = test_signing::TestKey::new();
+    fs::write(keys_dir.join("k.pub"), key.key_file()).unwrap();
 
     let dummy = b"payload";
     let manifest = format!(
@@ -196,14 +191,14 @@ fn r1_codex4_list_verified_models_rejects_incomplete_bundle() {
     {{"path": "tokenizer.json", "sha256": "{}", "size": {}}}
   ]
 }}"#,
-        sha256_hex(dummy),
+        sha256_hex(dummy).unwrap(),
         dummy.len(),
-        sha256_hex(dummy),
+        sha256_hex(dummy).unwrap(),
         dummy.len(),
-        sha256_hex(dummy),
+        sha256_hex(dummy).unwrap(),
         dummy.len()
     );
-    let sig = mini_sign::sign(&seed, manifest.as_bytes());
+    let sig = key.signature_file(b"rouge/model-manifest/v1", manifest.as_bytes());
     fs::write(mdir.join("manifest.json"), manifest.as_bytes()).unwrap();
     fs::write(mdir.join("manifest.sig"), sig).unwrap();
     // Intentionally DO NOT write encoder.anec, decoder.cad2, tokenizer.json!
@@ -727,7 +722,7 @@ fn r1_static_hardening_checks() {
     let crypto_src = fs::read_to_string(manifest_dir.join("src/crypto.rs")).unwrap();
     assert!(crypto_src.contains("black_box(diff)"), "ct_eq must use black_box");
     assert!(crypto_src.contains(r#"#[link(name = "crypto")]"#), "crypto.rs must link OpenSSL libcrypto");
-    assert!(crypto_src.contains("EVP_DigestVerify"), "crypto.rs must verify Ed25519 via OpenSSL EVP");
+    assert!(crypto_src.contains("EVP_DigestVerify"), "crypto.rs must verify signatures via OpenSSL EVP");
 
     // agy P1 #14 & #15: systemd unit & udev symlink
     let service = fs::read_to_string(manifest_dir.join("units/rouge-dictation.service")).unwrap();
@@ -820,8 +815,8 @@ fn r1_surface_stride_pack_unpack_and_multisubgraph_bundle() {
     let mdir = models_root.join("cohere-multi");
     fs::create_dir_all(&mdir).unwrap();
     fs::create_dir_all(&keys_dir).unwrap();
-    let seed = [0x61u8; 32];
-    fs::write(keys_dir.join("k.pub"), mini_sign::pk(&seed)).unwrap();
+    let key = test_signing::TestKey::new();
+    fs::write(keys_dir.join("k.pub"), key.key_file()).unwrap();
 
     let cad2 = minimal_cad2_bytes(12, 4, 4);
     let tok = br#"{"added_tokens":[{"id":3,"content":"<|endoftext|>","special":true}],"model":{"vocab":{"a":4}}}"#;
@@ -854,19 +849,20 @@ fn r1_surface_stride_pack_unpack_and_multisubgraph_bundle() {
     {{"path": "tokenizer.json", "sha256": "{}", "size": {}}}
   ]
 }}"#,
-        sha256_hex(&buf),
+        sha256_hex(&buf).unwrap(),
         buf.len(),
-        sha256_hex(&buf),
+        sha256_hex(&buf).unwrap(),
         buf.len(),
-        sha256_hex(plan),
+        sha256_hex(plan).unwrap(),
         plan.len(),
-        sha256_hex(&cad2),
+        sha256_hex(&cad2).unwrap(),
         cad2.len(),
-        sha256_hex(tok),
+        sha256_hex(tok).unwrap(),
         tok.len(),
     );
     fs::write(mdir.join("manifest.json"), manifest.as_bytes()).unwrap();
-    fs::write(mdir.join("manifest.sig"), mini_sign::sign(&seed, manifest.as_bytes())).unwrap();
+    let sig = key.signature_file(b"rouge/model-manifest/v1", manifest.as_bytes());
+    fs::write(mdir.join("manifest.sig"), sig).unwrap();
 
     let keys = load_pinned_keys(&keys_dir);
     let dfd = open_model_dir(&models_root, "cohere-multi").unwrap();
@@ -903,212 +899,4 @@ fn r1_surface_stride_pack_unpack_and_multisubgraph_bundle() {
     assert!(tv.get("parameters").unwrap().as_object().unwrap().is_empty());
 
     let _ = fs::remove_dir_all(&base);
-}
-
-// Tiny test-only Ed25519 signer for r1_codex4 (lives strictly in tests/).
-mod mini_sign {
-    const SHA512_K: [u64; 80] = [
-        0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc,
-        0x3956c25bf348b538, 0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118,
-        0xd807aa98a3030242, 0x12835b0145706fbe, 0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2,
-        0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235, 0xc19bf174cf692694,
-        0xe49b69c19ef14ad2, 0xefbe4786384f25e3, 0x0fc19dc68b8cd5b5, 0x240ca1cc77ac9c65,
-        0x2de92c6f592b0275, 0x4a7484aa6ea6e483, 0x5cb0a9dcbd41fbd4, 0x76f988da831153b5,
-        0x983e5152ee66dfab, 0xa831c66d2db43210, 0xb00327c898fb213f, 0xbf597fc7beef0ee4,
-        0xc6e00bf33da88fc2, 0xd5a79147930aa725, 0x06ca6351e003826f, 0x142929670a0e6e70,
-        0x27b70a8546d22ffc, 0x2e1b21385c26c926, 0x4d2c6dfc5ac42aed, 0x53380d139d95b3df,
-        0x650a73548baf63de, 0x766a0abb3c77b2a8, 0x81c2c92e47edaee6, 0x92722c851482353b,
-        0xa2bfe8a14cf10364, 0xa81a664bbc423001, 0xc24b8b70d0f89791, 0xc76c51a30654be30,
-        0xd192e819d6ef5218, 0xd69906245565a910, 0xf40e35855771202a, 0x106aa07032bbd1b8,
-        0x19a4c116b8d2d0c8, 0x1e376c085141ab53, 0x2748774cdf8eeb99, 0x34b0bcb5e19b48a8,
-        0x391c0cb3c5c95a63, 0x4ed8aa4ae3418acb, 0x5b9cca4f7763e373, 0x682e6ff3d6b2b8a3,
-        0x748f82ee5defb2fc, 0x78a5636f43172f60, 0x84c87814a1f0ab72, 0x8cc702081a6439ec,
-        0x90befffa23631e28, 0xa4506cebde82bde9, 0xbef9a3f7b2c67915, 0xc67178f2e372532b,
-        0xca273eceea26619c, 0xd186b8c721c0c207, 0xeada7dd6cde0eb1e, 0xf57d4f7fee6ed178,
-        0x06f067aa72176fba, 0x0a637dc5a2c898a6, 0x113f9804bef90dae, 0x1b710b35131c471b,
-        0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc, 0x431d67c49c100d4c,
-        0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
-    ];
-    fn sha512(parts: &[&[u8]]) -> [u8; 64] {
-        let mut st = [
-            0x6a09e667f3bcc908u64, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
-            0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
-        ];
-        let mut all = Vec::new();
-        for p in parts { all.extend_from_slice(p); }
-        let bits = (all.len() as u128) * 8;
-        all.push(0x80);
-        while all.len() % 128 != 112 { all.push(0); }
-        all.extend_from_slice(&bits.to_be_bytes());
-        for blk in all.chunks_exact(128) {
-            let mut w = [0u64; 80];
-            for i in 0..16 { w[i] = u64::from_be_bytes(blk[8*i..8*i+8].try_into().unwrap()); }
-            for i in 16..80 {
-                let s0 = w[i-15].rotate_right(1) ^ w[i-15].rotate_right(8) ^ (w[i-15] >> 7);
-                let s1 = w[i-2].rotate_right(19) ^ w[i-2].rotate_right(61) ^ (w[i-2] >> 6);
-                w[i] = w[i-16].wrapping_add(s0).wrapping_add(w[i-7]).wrapping_add(s1);
-            }
-            let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = st;
-            for i in 0..80 {
-                let s1 = e.rotate_right(14) ^ e.rotate_right(18) ^ e.rotate_right(41);
-                let ch = (e & f) ^ ((!e) & g);
-                let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(SHA512_K[i]).wrapping_add(w[i]);
-                let s0 = a.rotate_right(28) ^ a.rotate_right(34) ^ a.rotate_right(39);
-                let maj = (a & b) ^ (a & c) ^ (b & c);
-                let t2 = s0.wrapping_add(maj);
-                h = g; g = f; f = e; e = d.wrapping_add(t1);
-                d = c; c = b; b = a; a = t1.wrapping_add(t2);
-            }
-            for (s, x) in st.iter_mut().zip([a, b, c, d, e, f, g, h]) { *s = s.wrapping_add(x); }
-        }
-        let mut out = [0u8; 64];
-        for i in 0..8 { out[8*i..8*i+8].copy_from_slice(&st[i].to_be_bytes()); }
-        out
-    }
-    const M51: u64 = (1u64 << 51) - 1;
-    #[derive(Clone, Copy)] struct Fe([u64; 5]);
-    impl Fe {
-        const ZERO: Fe = Fe([0; 5]);
-        const ONE: Fe = Fe([1, 0, 0, 0, 0]);
-        fn from_le(b: &[u8; 32]) -> Fe {
-            let l = |o: usize| u64::from_le_bytes(b[o..o+8].try_into().unwrap());
-            let (t0, t1, t2, t3) = (l(0), l(8), l(16), l(24));
-            Fe([t0 & M51, ((t0 >> 51) | (t1 << 13)) & M51, ((t1 >> 38) | (t2 << 26)) & M51, ((t2 >> 25) | (t3 << 39)) & M51, (t3 >> 12) & M51])
-        }
-        fn red(mut self) -> Fe {
-            for _ in 0..2 {
-                let mut c = self.0[0] >> 51; self.0[0] &= M51;
-                self.0[1] += c; c = self.0[1] >> 51; self.0[1] &= M51;
-                self.0[2] += c; c = self.0[2] >> 51; self.0[2] &= M51;
-                self.0[3] += c; c = self.0[3] >> 51; self.0[3] &= M51;
-                self.0[4] += c; c = self.0[4] >> 51; self.0[4] &= M51;
-                self.0[0] += c * 19;
-            }
-            self
-        }
-        fn to_bytes(self) -> [u8; 32] {
-            let mut h = self.red().0;
-            let mut q = (h[0] + 19) >> 51;
-            for i in 1..5 { q = (h[i] + q) >> 51; }
-            h[0] += 19 * q;
-            let mut c = 0;
-            for slot in &mut h { *slot += c; c = *slot >> 51; *slot &= M51; }
-            let mut out = [0u8; 32];
-            out[0..8].copy_from_slice(&(h[0] | (h[1] << 51)).to_le_bytes());
-            out[8..16].copy_from_slice(&((h[1] >> 13) | (h[2] << 38)).to_le_bytes());
-            out[16..24].copy_from_slice(&((h[2] >> 26) | (h[3] << 25)).to_le_bytes());
-            out[24..32].copy_from_slice(&((h[3] >> 39) | (h[4] << 12)).to_le_bytes());
-            out
-        }
-        fn add(self, o: Fe) -> Fe { Fe([self.0[0]+o.0[0], self.0[1]+o.0[1], self.0[2]+o.0[2], self.0[3]+o.0[3], self.0[4]+o.0[4]]).red() }
-        fn sub(self, o: Fe) -> Fe {
-            let (a, b) = (self.red().0, o.red().0);
-            Fe([a[0]+0x000f_ffff_ffff_ffda-b[0], a[1]+0x000f_ffff_ffff_fffe-b[1], a[2]+0x000f_ffff_ffff_fffe-b[2], a[3]+0x000f_ffff_ffff_fffe-b[3], a[4]+0x000f_ffff_ffff_fffe-b[4]]).red()
-        }
-        fn mul(self, o: Fe) -> Fe {
-            let (a, b) = (self.red().0.map(|x| x as u128), o.red().0.map(|x| x as u128));
-            let mut c0 = a[0]*b[0] + 19*(a[1]*b[4] + a[2]*b[3] + a[3]*b[2] + a[4]*b[1]);
-            let mut c1 = a[0]*b[1] + a[1]*b[0] + 19*(a[2]*b[4] + a[3]*b[3] + a[4]*b[2]);
-            let mut c2 = a[0]*b[2] + a[1]*b[1] + a[2]*b[0] + 19*(a[3]*b[4] + a[4]*b[3]);
-            let mut c3 = a[0]*b[3] + a[1]*b[2] + a[2]*b[1] + a[3]*b[0] + 19*(a[4]*b[4]);
-            let mut c4 = a[0]*b[4] + a[1]*b[3] + a[2]*b[2] + a[3]*b[1] + a[4]*b[0];
-            let m = M51 as u128;
-            c1 += c0 >> 51; c0 &= m; c2 += c1 >> 51; c1 &= m; c3 += c2 >> 51; c2 &= m;
-            c4 += c3 >> 51; c3 &= m; c0 += (c4 >> 51)*19; c4 &= m; c1 += c0 >> 51; c0 &= m;
-            Fe([c0 as u64, c1 as u64, c2 as u64, c3 as u64, c4 as u64]).red()
-        }
-        fn sq(self) -> Fe { self.mul(self) }
-        fn inv(self) -> Fe {
-            let x2 = self.sq(); let x3 = x2.mul(self); let x15 = x3.sq().sq().mul(x3);
-            let t0 = x15.sq().mul(self);
-            let mut t1 = t0; for _ in 0..5 { t1 = t1.sq(); } t1 = t1.mul(t0);
-            let mut t2 = t1; for _ in 0..10 { t2 = t2.sq(); } t2 = t2.mul(t1);
-            let mut t3 = t2; for _ in 0..20 { t3 = t3.sq(); } t3 = t3.mul(t2);
-            for _ in 0..10 { t3 = t3.sq(); }
-            let t50 = t3.mul(t1);
-            let mut t100 = t50; for _ in 0..50 { t100 = t100.sq(); } t100 = t100.mul(t50);
-            let mut t200 = t100; for _ in 0..100 { t200 = t200.sq(); } t200 = t200.mul(t100);
-            for _ in 0..50 { t200 = t200.sq(); }
-            t200.mul(t50).sq().sq().mul(self).sq().sq().sq().mul(x3)
-        }
-    }
-    #[derive(Clone, Copy)] struct Pt { x: Fe, y: Fe, z: Fe, t: Fe }
-    impl Pt {
-        const ID: Pt = Pt { x: Fe::ZERO, y: Fe::ONE, z: Fe::ONE, t: Fe::ZERO };
-        fn base() -> Pt {
-            let x = Fe::from_le(&[0x1a,0xd5,0x25,0x8f,0x60,0x2d,0x56,0xc9,0xb2,0xa7,0x25,0x95,0x60,0xc7,0x2c,0x69,0x5c,0xdc,0xd6,0xfd,0x31,0xe2,0xa4,0xc0,0xfe,0x53,0x6e,0xcd,0xd3,0x36,0x69,0x21]);
-            let y = Fe::from_le(&[0x58,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66]);
-            Pt { x, y, z: Fe::ONE, t: x.mul(y) }
-        }
-        fn add(self, o: Pt) -> Pt {
-            let d = Fe::from_le(&[0xa3,0x78,0x59,0x13,0xca,0x4d,0xeb,0x75,0xab,0xd8,0x41,0x41,0x4d,0x0a,0x70,0x00,0x98,0xe8,0x79,0x77,0x79,0x40,0xc7,0x8c,0x73,0xfe,0x6f,0x2b,0xee,0x6c,0x03,0x52]);
-            let a = self.y.sub(self.x).mul(o.y.sub(o.x));
-            let b = self.y.add(self.x).mul(o.y.add(o.x));
-            let c = self.t.mul(d.add(d)).mul(o.t);
-            let dd = self.z.add(self.z).mul(o.z);
-            let e = b.sub(a); let f = dd.sub(c); let g = dd.add(c); let h = b.add(a);
-            Pt { x: e.mul(f), y: g.mul(h), z: f.mul(g), t: e.mul(h) }
-        }
-        fn mul(self, s: &[u8; 32]) -> Pt {
-            let mut acc = Pt::ID; let mut base = self;
-            for &byte in s { for bit in 0..8 { if ((byte >> bit) & 1) == 1 { acc = acc.add(base); } base = base.add(base); } }
-            acc
-        }
-        fn to_bytes(self) -> [u8; 32] {
-            let zi = self.z.inv();
-            let mut out = self.y.mul(zi).to_bytes();
-            if (self.x.mul(zi).to_bytes()[0] & 1) == 1 { out[31] |= 0x80; }
-            out
-        }
-    }
-    const L: [u64; 4] = [0x5812_631a_5cf5_d3ed, 0x14de_f9de_a2f7_9cd6, 0, 0x1000_0000_0000_0000];
-    fn ge(a: [u64; 4], b: [u64; 4]) -> bool { for i in (0..4).rev() { if a[i] != b[i] { return a[i] > b[i]; } } true }
-    fn sub(a: [u64; 4], b: [u64; 4]) -> [u64; 4] {
-        let mut o = [0u64; 4]; let mut bw = 0;
-        for i in 0..4 { let (d1, b1) = a[i].overflowing_sub(b[i]); let (d2, b2) = d1.overflowing_sub(bw); o[i] = d2; bw = u64::from(b1 || b2); }
-        o
-    }
-    fn add_l(a: [u64; 4], b: [u64; 4]) -> [u64; 4] {
-        let mut o = [0u64; 4]; let mut c = 0;
-        for i in 0..4 { let (s1, c1) = a[i].overflowing_add(b[i]); let (s2, c2) = s1.overflowing_add(c); o[i] = s2; c = u64::from(c1 || c2); }
-        if c != 0 || ge(o, L) { o = sub(o, L); }
-        o
-    }
-    fn red512(b: &[u8; 64]) -> [u8; 32] {
-        let mut r = [0u64; 4];
-        for &byte in b.iter().rev() {
-            for bit in (0..8).rev() {
-                let mut c = u64::from((byte >> bit) & 1);
-                for s in &mut r { let nc = *s >> 63; *s = (*s << 1) | c; c = nc; }
-                if c != 0 || ge(r, L) { r = sub(r, L); }
-            }
-        }
-        let mut out = [0u8; 32];
-        for i in 0..4 { out[8*i..8*i+8].copy_from_slice(&r[i].to_le_bytes()); }
-        out
-    }
-    pub fn pk(seed: &[u8; 32]) -> [u8; 32] {
-        let d = sha512(&[seed]);
-        let mut s: [u8; 32] = d[0..32].try_into().unwrap();
-        s[0] &= 248; s[31] &= 127; s[31] |= 64;
-        Pt::base().mul(&s).to_bytes()
-    }
-    pub fn sign(seed: &[u8; 32], msg: &[u8]) -> [u8; 64] {
-        let d = sha512(&[seed]);
-        let mut s: [u8; 32] = d[0..32].try_into().unwrap();
-        s[0] &= 248; s[31] &= 127; s[31] |= 64;
-        let p = Pt::base().mul(&s).to_bytes();
-        let r = red512(&sha512(&[&d[32..64], msg]));
-        let rb = Pt::base().mul(&r).to_bytes();
-        let k = red512(&sha512(&[&rb, &p, msg]));
-        let to_u256 = |x: &[u8; 32]| [u64::from_le_bytes(x[0..8].try_into().unwrap()), u64::from_le_bytes(x[8..16].try_into().unwrap()), u64::from_le_bytes(x[16..24].try_into().unwrap()), u64::from_le_bytes(x[24..32].try_into().unwrap())];
-        let mut acc = [0u64; 4]; let mut addend = to_u256(&k);
-        while ge(addend, L) { addend = sub(addend, L); }
-        for &byte in &s { for bit in 0..8 { if ((byte >> bit) & 1) == 1 { acc = add_l(acc, addend); } addend = add_l(addend, addend); } }
-        let tot = add_l(to_u256(&r), acc);
-        let mut sig = [0u8; 64];
-        sig[0..32].copy_from_slice(&rb);
-        for i in 0..4 { sig[32+8*i..40+8*i].copy_from_slice(&tot[i].to_le_bytes()); }
-        sig
-    }
 }

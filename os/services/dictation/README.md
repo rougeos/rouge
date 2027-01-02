@@ -28,7 +28,7 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
     (`os/files/variants/apple/dictation/apple-ane.json`).
 - **Varlink interface** (`com.rougeos.Dictation.varlink`, `MIT OR Apache-2.0`):
   - `GetStatus()` returns accelerator availability and the IDs of installed
-    bundles whose Ed25519 manifests verify and whose referenced payload files
+    bundles whose signed manifests verify and whose referenced payload files
     are present with matching sizes (full SHA-256 verification runs on
     `Transcribe` to avoid hashing multi-hundred-MB weights on status polls).
   - `Transcribe(model_id, language, sample_rate, sample_count)` takes exactly
@@ -37,12 +37,16 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
     640..=1,920,000 bytes). FIFO callers should close their write end after
     writing `sample_count * 2` bytes. Log-mel framing uses a 10 ms hop
     (`160`-sample) centered STFT matching Cohere's feature extractor.
-- **Signed AOT bundles + streaming verification**: models under
+- **Signed AOT bundles, verified one file at a time**: models under
   `/var/lib/rouge/models/dictation/<model_id>/` are opened via
   `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)`. Every manifest must verify
-  against a pinned Ed25519 public key in `/usr/share/rouge/dictation/keys/`
-  using OpenSSL `libcrypto` (strict RFC 8032 with small-order public-key and
-  canonical-scalar enforcement; no signing symbols exist in the release binary).
+  against a pinned ML-DSA-65 public key in `/usr/share/rouge/dictation/keys/`
+  using OpenSSL `libcrypto` (see "Keys and signatures"; no signing symbols exist
+  in the release binary).
+  `manifest.json` is one JSON object, `format_version` 1, whose `files` list
+  names each payload with its `path`, `sha256` and `size`, and optionally
+  `fsverity` (64 lower-case hex digits: the file's fs-verity digest, SHA-256,
+  4096-byte blocks, no salt; checked for form only, nothing uses it yet).
   Every payload file's SHA-256 is verified over its already-opened file
   descriptor before use (zero TOCTOU). Encoder subgraphs (up to 128 subgraphs /
   256 manifest files) are streamed and verified one at a time, dropping each
@@ -58,6 +62,78 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
   accelerator buffer objects and model weights are released.
 - **Zero audio/transcript logging**: audio samples and decoded transcripts are
   never written to stdout, stderr, or the system journal.
+
+## Keys and signatures
+
+A manifest is signed with ML-DSA-65 (FIPS 204, pure, not pre-hashed), with the
+context string `rouge/model-manifest/v1`, over the exact bytes of
+`manifest.json`. The context string is the purpose: a signature made for another
+purpose under the same key is refused.
+
+A pinned key (`/usr/share/rouge/dictation/keys/NAME.pub`) and a signature
+(`manifest.sig`, beside the manifest) are both exactly two lines of ASCII, each
+ended by one line feed, with nothing after:
+
+```
+rouge-public-key 1 ml-dsa-65 KEYID
+BASE64
+```
+
+```
+rouge-signature 1 ml-dsa-65 KEYID
+BASE64
+```
+
+- The first line is four fields with one space between them: the word, the
+  format version (`1`), the kind of key, and the key id.
+- KEYID is the SHA-256 of the raw public key, 64 lower-case hex digits.
+- BASE64 is the raw public key (1952 bytes) or the raw signature (3309 bytes) in
+  standard base64 with padding, on one line.
+- `ml-dsa-65` is the only kind today. A later kind gets its own name.
+
+Several keys may be pinned; only the one whose id the signature names is tried. A
+key file that is not exactly this, or whose KEYID is not its own key's, is not
+trusted; with no trusted key nothing is (`no_keys`). The manifest may be at most
+64 KiB, a signature file 8 KiB, a key file 4 KiB.
+
+A refused signature is `ModelInvalid` with one of these in `code`:
+
+| `code` | Meaning |
+|---|---|
+| `signature_format` | not the two lines above (also an older kind of file) |
+| `signature_kind` | unknown kind of key |
+| `signature_key_unknown` | no pinned key has this id |
+| `signature_length` | the signature has the wrong length |
+| `signature_trailing` | something follows the second line |
+| `bad_signature` | the signature does not verify |
+
+Before the signature is looked at, `code` may be `no_keys`, `missing_manifest`,
+`missing_signature`, `file_too_large`, `not_regular_file`, `stat_failed`,
+`bad_file_size` or `read_failed`. After it, the manifest and its files have their
+own: `manifest_utf8`, `manifest_json`, `manifest_fields`, `manifest_version`,
+`manifest_model_id`, `manifest_accelerator`, `manifest_mel_frames`,
+`manifest_enc_frames`, `manifest_enc_dim`, `manifest_eos_token_id`,
+`manifest_languages`, `manifest_files`, `manifest_hash`, `manifest_size`,
+`unsafe_path`, `duplicate_file`, `missing_required_file`, `size_mismatch` and
+`hash_mismatch`. `hash_failed` says that OpenSSL could not compute a SHA-256.
+
+The models folder may hold at most 256 names and the key folder 64: with more,
+no model is listed and no key is trusted.
+
+With OpenSSL 3.5 or later (`private.pem` is the secret: where it is made and kept
+is not this file's matter; the key id and files are made from public parts):
+
+```sh
+# Once: the key pair and the file to pin.
+openssl genpkey -algorithm ML-DSA-65 -out private.pem
+openssl pkey -in private.pem -pubout -outform DER | tail -c 1952 > public.raw
+id=$(openssl dgst -sha256 -r public.raw | cut -c1-64)
+{ echo "rouge-public-key 1 ml-dsa-65 $id"; openssl base64 -A -in public.raw; echo; } > models.pub
+# For each manifest.
+openssl pkeyutl -sign -inkey private.pem -rawin -in manifest.json \
+    -pkeyopt context-string:rouge/model-manifest/v1 -out signature.raw
+{ echo "rouge-signature 1 ml-dsa-65 $id"; openssl base64 -A -in signature.raw; echo; } > manifest.sig
+```
 
 ## Threat list (`os/docs/service.md`)
 
@@ -82,7 +158,7 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
   - One `SCM_RIGHTS` audio descriptor (verified `S_ISREG` or `S_ISFIFO`,
     strictly bounded to `sample_count * 2 <= 1,920,000` bytes).
   - Model directory contents under read-only `/var/lib/rouge/models/dictation`
-    (untrusted until Ed25519 manifest signature and per-file SHA-256 pass).
+    (untrusted until the manifest signature and per-file SHA-256 pass).
 - **What it does when it cannot tell**: fails closed. Missing `rouge-peer`
   identity or unavailable `seat0` active-session state refuses non-root
   callers; missing/invalid keys or signatures refuse model loading; absent or

@@ -1,29 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Safe model bundle opening (`openat2` with `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH`),
-//! Ed25519 manifest signature verification against pinned keys, zero-TOCTOU
-//! `fdopendir` enumeration, and streaming per-file SHA-256 verification over
-//! already-opened file descriptors.
+//! manifest signature verification against pinned keys (`signed`), zero-TOCTOU
+//! `fdopendir` enumeration, and per-file SHA-256 verification over already-opened
+//! file descriptors (each file is read whole, then hashed).
 
-use crate::crypto::{ct_eq, ed25519_verify, hex_decode, sha256};
+use crate::crypto::{ct_eq, hex_decode, sha256};
 use crate::ipc::is_valid_model_id;
 use crate::json;
+pub(crate) use crate::safe_fs::read_dir_names_from_fd;
+use crate::safe_fs::{
+    fstat_regular_size, is_safe_filename, open_dir_root, openat_beneath, read_regular_fd_bounded,
+};
+use crate::signed::{verify, PublicKey, MAX_SIGNATURE_FILE_BYTES, MODEL_MANIFEST};
+pub use crate::signed::load_pinned_keys;
 use crate::tokenizer::is_safe_language_tag;
-use std::ffi::{CStr, CString};
-use std::fs::File;
-use std::io::{self, Read};
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::io;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const DEFAULT_MODELS_ROOT: &str = "/var/lib/rouge/models/dictation";
 pub const DEFAULT_KEYS_DIR: &str = "/usr/share/rouge/dictation/keys";
 
 const MAX_MANIFEST_BYTES: usize = 64 * 1024;
-const MAX_SIG_BYTES: usize = 256;
-const MAX_KEY_FILE_BYTES: usize = 256;
 const MAX_MODEL_FILE_BYTES: usize = 512 * 1024 * 1024;
 const MAX_MANIFEST_FILES: usize = 256;
 const MAX_ENCODER_SUBGRAPHS: usize = 128;
 const MAX_SUPPORTED_LANGUAGES: usize = 64;
+const MAX_MODELS: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelError {
@@ -36,6 +40,9 @@ pub struct ManifestFileEntry {
     pub path: String,
     pub sha256: [u8; 32],
     pub size: u64,
+    /// fs-verity digest (SHA-256, 4096-byte blocks, no salt). Not used yet: every file is still
+    /// hashed whole.
+    pub fsverity: Option<[u8; 32]>,
 }
 
 #[derive(Debug, Clone)]
@@ -74,201 +81,6 @@ pub struct VerifiedModel {
     pub tokenizer_json: Vec<u8>,
 }
 
-fn is_safe_filename(name: &str) -> bool {
-    if name.is_empty() || name.len() > 128 || name == "." || name == ".." || name.starts_with('.') {
-        return false;
-    }
-    name.bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-}
-
-#[cfg(target_os = "linux")]
-fn openat_beneath(dir: BorrowedFd<'_>, name: &str, is_dir: bool) -> io::Result<OwnedFd> {
-    if !is_safe_filename(name) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "unsafe filename"));
-    }
-    let cname = CString::new(name).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-    // SAFETY: zero-initialized open_how populated with strict flags.
-    let mut how: libc::open_how = unsafe { std::mem::zeroed() };
-    let mut flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    if is_dir {
-        flags |= libc::O_DIRECTORY;
-    } else {
-        // O_NONBLOCK prevents a FIFO in models_root or keys_dir from blocking
-        // openat2() before fstat_regular_size() rejects non-regular files.
-        flags |= libc::O_NONBLOCK;
-    }
-    how.flags = flags as u64;
-    how.resolve = libc::RESOLVE_NO_SYMLINKS | libc::RESOLVE_BENEATH | libc::RESOLVE_NO_MAGICLINKS;
-    // SAFETY: Linux openat2 syscall with valid CString and open_how size.
-    let fd = unsafe {
-        libc::syscall(
-            libc::SYS_openat2,
-            dir.as_raw_fd(),
-            cname.as_ptr(),
-            &how as *const libc::open_how,
-            std::mem::size_of::<libc::open_how>(),
-        )
-    };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: newly opened descriptor owned by us.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd as libc::c_int) })
-}
-
-#[cfg(not(target_os = "linux"))]
-fn openat_beneath(dir: BorrowedFd<'_>, name: &str, is_dir: bool) -> io::Result<OwnedFd> {
-    if !is_safe_filename(name) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "unsafe filename"));
-    }
-    let cname = CString::new(name).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-    let mut flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    if is_dir {
-        flags |= libc::O_DIRECTORY;
-    } else {
-        flags |= libc::O_NONBLOCK;
-    }
-    // SAFETY: POSIX openat with single non-slash component and O_NOFOLLOW.
-    let fd = unsafe { libc::openat(dir.as_raw_fd(), cname.as_ptr(), flags) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: newly opened descriptor owned by us.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-}
-
-fn open_dir_root(path: &Path) -> io::Result<OwnedFd> {
-    let raw = path
-        .to_str()
-        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-    let cpath = CString::new(raw).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-    let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    // SAFETY: POSIX open with valid CString.
-    let fd = unsafe { libc::open(cpath.as_ptr(), flags) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: newly opened descriptor owned by us.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-}
-
-#[cfg(target_os = "linux")]
-unsafe fn errno_ptr() -> *mut libc::c_int {
-    libc::__errno_location()
-}
-
-#[cfg(target_os = "macos")]
-unsafe fn errno_ptr() -> *mut libc::c_int {
-    libc::__error()
-}
-
-/// Enumerate entry names directly from an already-opened directory descriptor
-/// via `dup` + `fdopendir` + `rewinddir` + `readdir` (zero path TOCTOU).
-///
-/// Clears `errno` before every `readdir` call so I/O errors are never mistaken
-/// for end-of-directory. When `strict_utf8` is true, any non-UTF-8 entry fails
-/// closed with `ErrorKind::InvalidData`; when false, non-UTF-8 entries are
-/// skipped.
-pub(crate) fn read_dir_names_from_fd(
-    dir_fd: BorrowedFd<'_>,
-    strict_utf8: bool,
-) -> io::Result<Vec<String>> {
-    // SAFETY: dup creates an independent FD for fdopendir to own/close.
-    let dup_fd = unsafe { libc::fcntl(dir_fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
-    if dup_fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: dup_fd is a valid directory FD; fdopendir takes ownership on success.
-    let dirp = unsafe { libc::fdopendir(dup_fd) };
-    if dirp.is_null() {
-        let err = io::Error::last_os_error();
-        unsafe {
-            libc::close(dup_fd);
-        }
-        return Err(err);
-    }
-    // SAFETY: rewind ensures iteration starts from offset 0 even if the caller
-    // reused the directory descriptor.
-    unsafe {
-        libc::rewinddir(dirp);
-    }
-
-    let mut names = Vec::new();
-    let mut read_err: Option<io::Error> = None;
-    loop {
-        // SAFETY: zero thread-local errno before readdir so a NULL return can
-        // distinguish end-of-stream (errno == 0) from an I/O error (errno != 0).
-        unsafe {
-            *errno_ptr() = 0;
-        }
-        // SAFETY: dirp is a live DIR* owned exclusively by this call.
-        let ent = unsafe { libc::readdir(dirp) };
-        if ent.is_null() {
-            // SAFETY: inspect errno immediately before closedir can clobber it.
-            let err_no = unsafe { *errno_ptr() };
-            if err_no != 0 {
-                read_err = Some(io::Error::last_os_error());
-            }
-            break;
-        }
-        // SAFETY: d_name is NUL-terminated per POSIX.
-        let cstr = unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) };
-        match cstr.to_str() {
-            Ok(s) => {
-                if s != "." && s != ".." {
-                    names.push(s.to_string());
-                }
-            }
-            Err(_) if strict_utf8 => {
-                read_err = Some(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "non-UTF-8 directory entry",
-                ));
-                break;
-            }
-            Err(_) => {}
-        }
-    }
-    // SAFETY: closes dirp and its underlying dup_fd exactly once.
-    unsafe {
-        libc::closedir(dirp);
-    }
-    if let Some(err) = read_err {
-        return Err(err);
-    }
-    names.sort();
-    Ok(names)
-}
-
-fn fstat_regular_size(fd: BorrowedFd<'_>) -> Result<u64, ModelError> {
-    // SAFETY: zero-initialized stat populated by POSIX fstat.
-    let mut st: libc::stat = unsafe { std::mem::zeroed() };
-    if unsafe { libc::fstat(fd.as_raw_fd(), &mut st) } != 0 {
-        return Err(ModelError::Invalid("stat_failed"));
-    }
-    if (st.st_mode & libc::S_IFMT) != libc::S_IFREG {
-        return Err(ModelError::Invalid("not_regular_file"));
-    }
-    u64::try_from(st.st_size).map_err(|_| ModelError::Invalid("bad_file_size"))
-}
-
-fn read_regular_fd_bounded(fd: OwnedFd, max_bytes: usize) -> Result<Vec<u8>, ModelError> {
-    let sz = fstat_regular_size(fd.as_fd())?;
-    if sz > max_bytes as u64 {
-        return Err(ModelError::Invalid("file_too_large"));
-    }
-    let file = File::from(fd);
-    let mut buf = Vec::with_capacity(sz as usize);
-    file.take((max_bytes as u64) + 1)
-        .read_to_end(&mut buf)
-        .map_err(|_| ModelError::Invalid("read_failed"))?;
-    if buf.len() > max_bytes {
-        return Err(ModelError::Invalid("file_too_large"));
-    }
-    Ok(buf)
-}
-
 /// Safely open `<models_root>/<model_id>` using `openat2(RESOLVE_NO_SYMLINKS|RESOLVE_BENEATH)`.
 pub fn open_model_dir(models_root: &Path, model_id: &str) -> Result<OwnedFd, ModelError> {
     if !is_valid_model_id(model_id) {
@@ -285,69 +97,6 @@ pub fn open_model_dir(models_root: &Path, model_id: &str) -> Result<OwnedFd, Mod
             ModelError::Invalid("unsafe_path")
         }
     })
-}
-
-fn parse_ed25519_key(raw: &[u8]) -> Option<[u8; 32]> {
-    if raw.len() == 32 {
-        let mut out = [0u8; 32];
-        out.copy_from_slice(raw);
-        return Some(out);
-    }
-    let text = std::str::from_utf8(raw).ok()?.trim();
-    if text.len() == 64 {
-        let decoded = hex_decode(text).ok()?;
-        if decoded.len() == 32 {
-            let mut out = [0u8; 32];
-            out.copy_from_slice(&decoded);
-            return Some(out);
-        }
-    }
-    None
-}
-
-fn parse_ed25519_sig(raw: &[u8]) -> Option<[u8; 64]> {
-    if raw.len() == 64 {
-        let mut out = [0u8; 64];
-        out.copy_from_slice(raw);
-        return Some(out);
-    }
-    let text = std::str::from_utf8(raw).ok()?.trim();
-    if text.len() == 128 {
-        let decoded = hex_decode(text).ok()?;
-        if decoded.len() == 64 {
-            let mut out = [0u8; 64];
-            out.copy_from_slice(&decoded);
-            return Some(out);
-        }
-    }
-    None
-}
-
-/// Load pinned Ed25519 public keys (`*.pub`) from `keys_dir` without following
-/// symlinks, blocking on FIFOs, or re-traversing paths.
-pub fn load_pinned_keys(keys_dir: &Path) -> Vec<[u8; 32]> {
-    let Ok(dir_fd) = open_dir_root(keys_dir) else {
-        return Vec::new();
-    };
-    let Ok(names) = read_dir_names_from_fd(dir_fd.as_fd(), false) else {
-        return Vec::new();
-    };
-    let mut keys = Vec::new();
-    for name in names {
-        if !name.ends_with(".pub") || !is_safe_filename(&name) {
-            continue;
-        }
-        let Ok(fd) = openat_beneath(dir_fd.as_fd(), &name, false) else {
-            continue;
-        };
-        let Ok(bytes) = read_regular_fd_bounded(fd, MAX_KEY_FILE_BYTES) else {
-            continue;
-        };
-        if let Some(pk) = parse_ed25519_key(&bytes) {
-            keys.push(pk);
-        }
-    }
-    keys
 }
 
 fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest, ModelError> {
@@ -569,7 +318,7 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
 
     let mut files = Vec::with_capacity(arr.len());
     for item in arr {
-        item.require_known_fields(&["path", "sha256", "size"], "manifest.files[]")
+        item.require_known_fields(&["path", "sha256", "size", "fsverity"], "manifest.files[]")
             .map_err(|_| ModelError::Invalid("manifest_files"))?;
         let path = item
             .get_str("path")
@@ -595,10 +344,25 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
         if size == 0 || size > MAX_MODEL_FILE_BYTES as u64 {
             return Err(ModelError::Invalid("manifest_size"));
         }
+        let fsverity = match item
+            .get_opt("fsverity")
+            .map_err(|_| ModelError::Invalid("manifest_files"))?
+        {
+            Some(v) => Some(
+                v.as_str()
+                    .ok()
+                    .filter(|s| s.len() == 64 && !s.bytes().any(|b| b.is_ascii_uppercase()))
+                    .and_then(|s| hex_decode(s).ok())
+                    .and_then(|d| <[u8; 32]>::try_from(d).ok())
+                    .ok_or(ModelError::Invalid("manifest_hash"))?,
+            ),
+            None => None,
+        };
         files.push(ManifestFileEntry {
             path: path.to_string(),
             sha256: digest,
             size,
+            fsverity,
         });
     }
 
@@ -645,7 +409,7 @@ fn parse_manifest(bytes: &[u8], expected_model_id: &str) -> Result<ModelManifest
 pub fn verify_manifest_in_dir(
     model_dir_fd: BorrowedFd<'_>,
     expected_model_id: &str,
-    keys: &[[u8; 32]],
+    keys: &[PublicKey],
 ) -> Result<ModelManifest, ModelError> {
     if keys.is_empty() {
         return Err(ModelError::Invalid("no_keys"));
@@ -655,16 +419,13 @@ pub fn verify_manifest_in_dir(
     let sig_fd = openat_beneath(model_dir_fd, "manifest.sig", false)
         .map_err(|_| ModelError::Invalid("missing_signature"))?;
 
-    let manifest_bytes = read_regular_fd_bounded(manifest_fd, MAX_MANIFEST_BYTES)?;
-    let sig_bytes = read_regular_fd_bounded(sig_fd, MAX_SIG_BYTES)?;
-    let sig = parse_ed25519_sig(&sig_bytes).ok_or(ModelError::Invalid("bad_signature"))?;
-
-    let sig_ok = keys
-        .iter()
-        .any(|pk| ed25519_verify(pk, &manifest_bytes, &sig));
-    if !sig_ok {
-        return Err(ModelError::Invalid("bad_signature"));
-    }
+    // A manifest over its limit is refused before anything is checked; the signature is checked
+    // over exactly the bytes read here, before they are parsed.
+    let manifest_bytes = read_regular_fd_bounded(manifest_fd, MAX_MANIFEST_BYTES)
+        .map_err(ModelError::Invalid)?;
+    let sig_bytes = read_regular_fd_bounded(sig_fd, MAX_SIGNATURE_FILE_BYTES)
+        .map_err(ModelError::Invalid)?;
+    verify(keys, MODEL_MANIFEST, &manifest_bytes, &sig_bytes).map_err(ModelError::Invalid)?;
 
     parse_manifest(&manifest_bytes, expected_model_id)
 }
@@ -683,15 +444,15 @@ pub fn open_and_verify_model_file(
         .ok_or(ModelError::Invalid("missing_required_file"))?;
     let fd = openat_beneath(model_dir_fd, &entry.path, false)
         .map_err(|_| ModelError::Invalid("unsafe_path"))?;
-    let actual_size = fstat_regular_size(fd.as_fd())?;
+    let actual_size = fstat_regular_size(fd.as_fd()).map_err(ModelError::Invalid)?;
     if actual_size != entry.size {
         return Err(ModelError::Invalid("size_mismatch"));
     }
-    let data = read_regular_fd_bounded(fd, entry.size as usize)?;
+    let data = read_regular_fd_bounded(fd, entry.size as usize).map_err(ModelError::Invalid)?;
     if data.len() as u64 != entry.size {
         return Err(ModelError::Invalid("size_mismatch"));
     }
-    let digest = sha256(&data);
+    let digest = sha256(&data).ok_or(ModelError::Invalid("hash_failed"))?;
     if !ct_eq(&digest, &entry.sha256) {
         return Err(ModelError::Invalid("hash_mismatch"));
     }
@@ -716,7 +477,7 @@ pub fn check_manifest_files_present(
     for entry in &manifest.files {
         let fd = openat_beneath(model_dir_fd, &entry.path, false)
             .map_err(|_| ModelError::Invalid("missing_required_file"))?;
-        let actual_size = fstat_regular_size(fd.as_fd())?;
+        let actual_size = fstat_regular_size(fd.as_fd()).map_err(ModelError::Invalid)?;
         if actual_size != entry.size {
             return Err(ModelError::Invalid("size_mismatch"));
         }
@@ -724,12 +485,12 @@ pub fn check_manifest_files_present(
     Ok(())
 }
 
-/// Zero-TOCTOU full bundle load: verifies the Ed25519 manifest signature, then
+/// Zero-TOCTOU full bundle load: verifies the manifest signature, then
 /// opens, reads, and SHA-256-verifies every listed payload file from `model_dir_fd`.
 pub fn verify_and_load_model_from_dir_fd(
     model_dir_fd: BorrowedFd<'_>,
     expected_model_id: &str,
-    keys: &[[u8; 32]],
+    keys: &[PublicKey],
 ) -> Result<VerifiedModel, ModelError> {
     let manifest = verify_manifest_in_dir(model_dir_fd, expected_model_id, keys)?;
 
@@ -770,7 +531,7 @@ pub fn verify_and_load_model_from_dir_fd(
     })
 }
 
-/// List model IDs under `models_root` whose Ed25519 manifests verify against
+/// List model IDs under `models_root` whose signed manifests verify against
 /// `keys_dir` AND whose referenced payload files are present with matching
 /// regular-file sizes.
 pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> {
@@ -781,8 +542,15 @@ pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> 
     let Ok(root_fd) = open_dir_root(models_root) else {
         return Vec::new();
     };
-    let Ok(names) = read_dir_names_from_fd(root_fd.as_fd(), false) else {
-        return Vec::new();
+    let names = match read_dir_names_from_fd(root_fd.as_fd(), false, MAX_MODELS) {
+        Ok(names) => names,
+        Err(e) => {
+            static SAID: AtomicBool = AtomicBool::new(false);
+            if e.kind() == io::ErrorKind::FileTooLarge && !SAID.swap(true, Ordering::Relaxed) {
+                crate::log!("dictation: more than {MAX_MODELS} names in the models folder; none listed");
+            }
+            return Vec::new();
+        }
     };
     let mut found = Vec::new();
     for name in names {
@@ -806,7 +574,7 @@ pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> 
 mod tests {
     use super::*;
     use crate::crypto::sha256_hex;
-    use crate::crypto::test_signing::{ed25519_public_key, ed25519_sign};
+    use crate::test_signing::TestKey;
     use std::fs;
 
     #[test]
@@ -822,9 +590,8 @@ mod tests {
         fs::create_dir_all(&model_dir).unwrap();
         fs::create_dir_all(&keys_dir).unwrap();
 
-        let seed = [0x77u8; 32];
-        let pk = ed25519_public_key(&seed);
-        fs::write(keys_dir.join("test.pub"), pk).unwrap();
+        let key = TestKey::new();
+        fs::write(keys_dir.join("test.pub"), key.key_file()).unwrap();
 
         let mut sg_names = Vec::new();
         let mut file_entries = Vec::new();
@@ -834,7 +601,7 @@ mod tests {
             fs::write(model_dir.join(&name), &data).unwrap();
             file_entries.push(format!(
                 r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
-                sha256_hex(&data),
+                sha256_hex(&data).unwrap(),
                 data.len()
             ));
             sg_names.push(format!("\"{name}\""));
@@ -848,7 +615,7 @@ mod tests {
             fs::write(model_dir.join(name), content).unwrap();
             file_entries.push(format!(
                 r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
-                sha256_hex(content),
+                sha256_hex(content).unwrap(),
                 content.len()
             ));
         }
@@ -869,7 +636,7 @@ mod tests {
             sg_names.join(", "),
             file_entries.join(", ")
         );
-        let sig = ed25519_sign(&seed, manifest_json.as_bytes());
+        let sig = key.signature_file(b"rouge/model-manifest/v1", manifest_json.as_bytes());
         fs::write(model_dir.join("manifest.json"), manifest_json.as_bytes()).unwrap();
         fs::write(model_dir.join("manifest.sig"), sig).unwrap();
 
@@ -913,10 +680,10 @@ mod tests {
     {{"path": "tokenizer.json", "sha256": "{}", "size": 2}}
   ]
 }}"#,
-                sha256_hex(b"anec"),
-                sha256_hex(b"{}"),
-                sha256_hex(b"cad2"),
-                sha256_hex(b"{}"),
+                sha256_hex(b"anec").unwrap(),
+                sha256_hex(b"{}").unwrap(),
+                sha256_hex(b"cad2").unwrap(),
+                sha256_hex(b"{}").unwrap(),
             )
         };
         assert_eq!(
@@ -927,6 +694,68 @@ mod tests {
             parse_manifest(base_json("host_consts.bin").as_bytes(), "m1").unwrap_err(),
             ModelError::Invalid("missing_required_file")
         );
+    }
+
+    #[test]
+    fn fsverity_is_optional_and_strictly_formed() {
+        let manifest = |extra: &str| {
+            format!(
+                r#"{{"format_version": 1, "model_id": "m1", "accelerator": "apple-h13",
+"mel_frames": 16, "encoder_anec": "a", "decoder_cad2": "a", "tokenizer_json": "a",
+"files": [{{"path": "a", "sha256": "{}", "size": 4{extra}}}]}}"#,
+                sha256_hex(b"anec").unwrap()
+            )
+        };
+        let parsed = |extra: &str| {
+            parse_manifest(manifest(extra).as_bytes(), "m1").map(|m| m.files[0].fsverity)
+        };
+        let field = |v: &str| format!(r#", "fsverity": "{v}""#);
+        let good = "0a".repeat(32);
+        assert_eq!(parsed(""), Ok(None));
+        assert_eq!(parsed(&field(&good)), Ok(Some([0x0a; 32])));
+        for bad in [&good[1..], &format!("{good}0"), &good.to_uppercase(), &"zz".repeat(32)] {
+            assert_eq!(
+                parsed(&field(bad)),
+                Err(ModelError::Invalid("manifest_hash")),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            parsed(r#", "fsverity": null"#),
+            Err(ModelError::Invalid("manifest_hash"))
+        );
+        assert_eq!(
+            parsed(&field(&good).repeat(2)),
+            Err(ModelError::Invalid("manifest_json"))
+        );
+    }
+
+    #[test]
+    fn a_folder_with_more_names_than_allowed_is_refused_and_lists_nothing() {
+        let base = std::env::temp_dir().join(format!("rouge-dictation-most-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (root, keys_dir) = (base.join("models"), base.join("keys"));
+        fs::create_dir_all(root.join("m1")).unwrap();
+        fs::create_dir_all(&keys_dir).unwrap();
+        let key = TestKey::new();
+        fs::write(keys_dir.join("k.pub"), key.key_file()).unwrap();
+        let manifest = format!(
+            r#"{{"format_version": 1, "model_id": "m1", "accelerator": "apple-h13",
+"mel_frames": 16, "encoder_anec": "a", "decoder_cad2": "a", "tokenizer_json": "a",
+"files": [{{"path": "a", "sha256": "{}", "size": 4}}]}}"#,
+            sha256_hex(b"anec").unwrap()
+        );
+        fs::write(root.join("m1/a"), b"anec").unwrap();
+        let sig = key.signature_file(b"rouge/model-manifest/v1", manifest.as_bytes());
+        fs::write(root.join("m1/manifest.sig"), sig).unwrap();
+        fs::write(root.join("m1/manifest.json"), manifest).unwrap();
+        for i in 1..MAX_MODELS {
+            fs::write(root.join(format!("x{i}")), b"").unwrap();
+        }
+        assert_eq!(list_verified_models(&root, &keys_dir), vec!["m1"]);
+        fs::write(root.join("one-more"), b"").unwrap();
+        assert!(list_verified_models(&root, &keys_dir).is_empty());
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -942,8 +771,8 @@ mod tests {
 
         let dir_fd = open_dir_root(&base).unwrap();
         // Calling twice on the same directory descriptor must rewind and return identical entries.
-        let first = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap();
-        let second = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap();
+        let first = read_dir_names_from_fd(dir_fd.as_fd(), true, 64).unwrap();
+        let second = read_dir_names_from_fd(dir_fd.as_fd(), true, 64).unwrap();
         assert_eq!(first, vec!["a.txt".to_string(), "b.txt".to_string()]);
         assert_eq!(second, first);
 
@@ -952,9 +781,9 @@ mod tests {
             use std::ffi::OsStr;
             use std::os::unix::ffi::OsStrExt;
             fs::write(base.join(OsStr::from_bytes(b"bad_\xff.txt")), b"x").unwrap();
-            let err = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap_err();
+            let err = read_dir_names_from_fd(dir_fd.as_fd(), true, 64).unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-            let non_strict = read_dir_names_from_fd(dir_fd.as_fd(), false).unwrap();
+            let non_strict = read_dir_names_from_fd(dir_fd.as_fd(), false, 64).unwrap();
             assert_eq!(non_strict, vec!["a.txt".to_string(), "b.txt".to_string()]);
         }
 

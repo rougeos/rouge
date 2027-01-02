@@ -7,7 +7,6 @@ use rouge_dictation::backends::apple_ane::anec::{
     BAR_ROLE_OUTPUT, BAR_ROLE_SCRATCH,
 };
 use rouge_dictation::backends::apple_ane::plan::parse_bundle_plan;
-use rouge_dictation::crypto::ed25519_verify;
 use rouge_dictation::ipc::{
     parse_json_object, read_varlink_with_fds, send_varlink_with_fds, MESSAGE_MAX,
 };
@@ -65,85 +64,21 @@ fn dummy_plan_manifest() -> ModelManifest {
                 path: "sg_000.anec".into(),
                 sha256: [0u8; 32],
                 size: 4160,
+                fsverity: None,
             },
             ManifestFileEntry {
                 path: "plan.json".into(),
                 sha256: [0u8; 32],
                 size: 512,
+                fsverity: None,
             },
             ManifestFileEntry {
                 path: "host_consts.bin".into(),
                 sha256: [0u8; 32],
                 size: 64,
+                fsverity: None,
             },
         ],
-    }
-}
-
-// ============================================================================
-// Finding #1: Non-canonical Ed25519 point encodings (y >= p and x=0 sign-bit-1)
-// ============================================================================
-#[test]
-fn r3_crypto_rejects_non_canonical_y_ge_p_public_keys_and_r() {
-    // Non-canonical encodings with y = p + 1 (0xee, 0xff..0xff, 0x7f / 0xff) reduce
-    // mod p to y = 1 (identity point (0, 1)) if passed unchecked into a non-strict verifier.
-    let mut y_p_plus_1_s0 = [0xffu8; 32];
-    y_p_plus_1_s0[0] = 0xee;
-    y_p_plus_1_s0[31] = 0x7f;
-
-    let mut y_p_plus_1_s1 = [0xffu8; 32];
-    y_p_plus_1_s1[0] = 0xee;
-    y_p_plus_1_s1[31] = 0xff;
-
-    // Non-canonical encodings with y = p (0xed, 0xff..0xff, 0x7f / 0xff) reduce
-    // mod p to y = 0 (order-4 points (+/-i, 0)).
-    let mut y_p_s0 = [0xffu8; 32];
-    y_p_s0[0] = 0xed;
-    y_p_s0[31] = 0x7f;
-
-    let mut y_p_s1 = [0xffu8; 32];
-    y_p_s1[0] = 0xed;
-    y_p_s1[31] = 0xff;
-
-    // Forged signature (R = identity (0, 1), S = 0).
-    let mut sig_id_zero = [0u8; 64];
-    sig_id_zero[0] = 0x01;
-
-    // Forged signature with non-canonical R = y_p_plus_1_s0, S = 0.
-    let mut sig_noncanon_r = [0u8; 64];
-    sig_noncanon_r[0..32].copy_from_slice(&y_p_plus_1_s0);
-
-    for pk in [y_p_plus_1_s0, y_p_plus_1_s1, y_p_s0, y_p_s1] {
-        for b in 0u8..16 {
-            let msg = [b];
-            assert!(
-                !ed25519_verify(&pk, &msg, &sig_id_zero),
-                "non-canonical y>=p public key {pk:02x?} must be rejected (msg={b})"
-            );
-            assert!(
-                !ed25519_verify(&pk, &msg, &sig_noncanon_r),
-                "non-canonical y>=p public key & R must be rejected (msg={b})"
-            );
-        }
-    }
-
-    // Also verify non-canonical x=0 sign-bit-1 encodings in R are rejected.
-    let mut x0_pos_s1 = [0u8; 32];
-    x0_pos_s1[0] = 0x01;
-    x0_pos_s1[31] = 0x80;
-    let mut x0_neg_s1 = [0xffu8; 32];
-    x0_neg_s1[0] = 0xec;
-    x0_neg_s1[31] = 0xff;
-    for r in [x0_pos_s1, x0_neg_s1, y_p_plus_1_s0, y_p_plus_1_s1, y_p_s0, y_p_s1] {
-        let mut sig = [0u8; 64];
-        sig[0..32].copy_from_slice(&r);
-        // Valid RFC 8032 test 1 public key
-        let pk1: [u8; 32] = [
-            0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64,
-            0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68,
-            0xf7, 0x07, 0x51, 0x1a,
-        ];
-        assert!(!ed25519_verify(&pk1, b"", &sig));
     }
 }
 

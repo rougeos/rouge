@@ -4,7 +4,7 @@
 # rouge-peer before any payload is processed).
 interface com.rougeos.Dictation
 
-# Return accelerator availability and the IDs of installed models whose Ed25519
+# Return accelerator availability and the IDs of installed models whose
 # manifest signature verifies and whose referenced payload files are present
 # with matching sizes (full SHA-256 verification runs on Transcribe to avoid
 # hashing multi-hundred-MB weights during status polls).

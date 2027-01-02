@@ -1,5 +1,5 @@
 # Confined on-device dictation service (T2621; os/services/dictation/README.md).
-# Executes only Ed25519-signed AOT model bundles via /dev/accel/accel0 inside a
+# Executes only ML-DSA-65-signed AOT model bundles via /dev/accel/accel0 inside a
 # 1-shot worker subprocess per job.
 [Unit]
 Description=Rouge dictation service
