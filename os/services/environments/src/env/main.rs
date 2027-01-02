@@ -393,7 +393,7 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     let mut image = record.image.as_str();
     let mut command = client(person, &record.id);
     // What a rebuild that was cut off left, before anything is decided.
-    if !rebuild::is_going(person, &record.id) && containers(person, &record.id)?.iter().any(|n| rebuild::is_leftover(n)) {
+    if containers(person, &record.id)?.iter().any(|n| rebuild::is_leftover(n)) {
         rebuild::leftovers(person, &record.id)?;
     }
     let mut made = main_state(person, &record.id)?;
@@ -417,6 +417,10 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
         let had = folders_of_main(person, &record.id)?;
         let is_without = keeps == kept::Kept::Yes && label(person, &record.id, kept::LABEL)? != "1";
         if had.as_ref() != Some(&record.folders) || !holds_sessions(person, &record.id)? || is_without {
+            // It goes because `kept` is the truth: its name is on the disk first.
+            if keeps == kept::Kept::Yes {
+                kept::settle(person, &record.id)?;
+            }
             if !(is_committed && keeps == kept::Kept::Yes) {
                 commit_main(person, &record.id)?;
             }
@@ -507,6 +511,8 @@ fn commit_main(person: &Person, id: &str) -> Res<()> {
 fn move_out(person: &Person, record: &Record, has_main: bool) -> Res<()> {
     let mut exists = client(person, &record.id);
     exists.args(["image", "exists", KEPT]);
+    // What an earlier try copied makes room for what is committed.
+    kept::clear(person, &record.id)?;
     let image = if has_main {
         commit_main(person, &record.id)?;
         KEPT
@@ -521,8 +527,8 @@ fn move_out(person: &Person, record: &Record, has_main: bool) -> Res<()> {
     // committed is only room taken.
     if has_main && kept::state(person, &record.id)? != kept::Kept::Yes {
         let mut done_with = client(person, &record.id);
-        done_with.args(["untag", KEPT]);
-        ask(done_with, "podman untag")?;
+        done_with.args(["rmi", KEPT]);
+        ask(done_with, "podman rmi")?;
     }
     kept::cut("marked");
     filled
@@ -814,7 +820,7 @@ fn remove(person: &Person, id: &str) -> Res<()> {
 const GONE: &str = "gone-";
 
 fn remove_environment(person: &Person, id: &str) -> Res<()> {
-    let _lock = person.lock(id)?;
+    let lock = person.lock(id)?;
     person.load(id)?;
     // There was one: no first one is made once it is gone. The environment's
     // lock, then the folder's; who holds the folder's takes no other. On a full
@@ -849,6 +855,8 @@ fn remove_environment(person: &Person, id: &str) -> Res<()> {
         rouge_peer::log!("rouge-env: the links of {id}: {e}");
     }
     link::changed(person);
+    // The lock is on the very folder that the sweep takes.
+    drop(lock);
     sweep_later(person);
     Ok(())
 }
@@ -860,8 +868,9 @@ fn sweep_later(person: &Person) {
         return;
     }
     let started = std::env::current_exe().and_then(|own| {
-        let mut sweep = Command::new(PERSON_NET);
-        sweep.arg("podman").arg(own).arg("sweep");
+        // What it says goes to the journal, whoever asked for the removal.
+        let mut sweep = Command::new("systemd-cat");
+        sweep.args(["--identifier=rouge-env", PERSON_NET, "podman"]).arg(own).arg("sweep");
         sweep.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
     });
     match started {
@@ -889,7 +898,13 @@ fn sweep() -> Res<()> {
     for name in removed(&person) {
         let path = by_fd(&parent).join(&name);
         // One at a time for each: another may be at it.
-        let Ok(held) = std::fs::File::open(&path) else { continue };
+        let held = match kept::open_here(&environments.join(&name)) {
+            Ok(held) => std::fs::File::from(held),
+            Err(e) => {
+                rouge_peer::log!("rouge-env: {}: {e}", environments.join(&name).display());
+                continue;
+            }
+        };
         // SAFETY: a descriptor that is open.
         if unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&held), libc::LOCK_EX | libc::LOCK_NB) } < 0 {
             continue;

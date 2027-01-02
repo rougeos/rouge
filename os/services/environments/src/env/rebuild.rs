@@ -2,14 +2,13 @@
 //! environment's image. The home and Homebrew are outside it (kept.rs), and
 //! the containers that the person started are left alone.
 //!
-//! A thread of `serve` does it: the download, then a second container
-//! `main-next`, started, which shows that it runs, and then the exchange, the
-//! only part that holds the environment's lock. The old one is usable until
-//! then. The file `rebuild-<id>` of the runtime folder says how far it is, and
-//! that it is wanted: whoever removes it (`CancelRebuild`, `Stop`, `Remove`)
-//! ends it at its next look. It names the process that does it, so that one
-//! that ended counts for nothing. What an end at any step left is put right by
-//! the next one that makes or starts the main container (`leftovers`).
+//! A thread of `serve` does it: the download, without the environment's lock,
+//! and then in one hold of it a second container, started, which shows that it
+//! runs, and the exchange. So whoever holds the lock knows that a container of
+//! either of the two names below is a leftover, of a rebuild that failed or was
+//! cut off, and puts it right (`leftovers`). The file `rebuild-<id>` of the
+//! runtime folder says how far it is, and that it is wanted: whoever removes it
+//! (`CancelRebuild`, `Stop`, `Remove`) ends it at its next look.
 
 use crate::record::{Person, Record, Res, dev_mode_of, new_id};
 use crate::{MAIN, image, kept, link, sessions};
@@ -17,8 +16,9 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-const NEXT: &str = "main-next";
-const OLD: &str = "main-old";
+// Names that no container of the person's own has.
+const NEXT: &str = "rouge-main-next";
+const OLD: &str = "rouge-main-old";
 const FAILED: &str = "failed";
 /// How often how far it is, is written down.
 const EVERY: Duration = Duration::from_secs(1);
@@ -104,7 +104,7 @@ pub fn ended(person: &Person, id: &str) -> Value {
 
 /// `can_rebuild` of `List`: by the record and `kept` alone.
 pub fn can(person: &Person, record: &Record) -> bool {
-    kept::state(person, &record.id) == Ok(kept::Kept::Yes) && image::has_registry(&record.image)
+    kept::state(person, &record.id) == Ok(kept::Kept::Yes) && image::has_registry(&record.image) && !record.image.contains('@')
 }
 
 /// Starts one, where none goes on. With the environment's lock; `Err`: the word
@@ -134,21 +134,33 @@ pub fn start(person: &Person, record: &Record) -> Result<(), &'static str> {
     })
 }
 
-/// With the environment's lock. `Err`: the exchange has begun.
+/// Cancels one that downloads. Looked at first without the lock, which the
+/// rest of a rebuild holds: what is past the download, or ends by itself while
+/// the lock is waited for, is too late.
 pub fn cancel(person: &Person, id: &str) -> Result<(), &'static str> {
-    match read(person, id).filter(State::is_going) {
-        Some(state) if state.phase == "exchanging" => Err("too_late"),
-        Some(_) => {
-            forget(person, id);
-            Ok(())
-        }
-        None => Ok(()),
+    let going = || read(person, id).filter(State::is_going).map(|s| s.phase);
+    let seen = going();
+    if seen.as_deref().is_some_and(|phase| phase != "fetching") {
+        return Err("too_late");
     }
+    let _lock = person.lock(id).map_err(|_| "failed")?;
+    match going().as_deref() {
+        Some("fetching") => forget(person, id),
+        None if seen.is_none() => {}
+        _ => return Err("too_late"),
+    }
+    Ok(())
 }
 
-/// `true` from the start of the exchange on, without the lock, which it holds.
-pub fn is_exchanging(person: &Person, id: &str) -> bool {
-    read(person, id).is_some_and(|s| s.phase == "exchanging" && s.is_going())
+/// What a `serve` before this one left: only `serve` rebuilds. At its start.
+pub fn clear(person: &Person) {
+    let runtime = state_of(person, "x");
+    let entries = runtime.parent().and_then(|folder| std::fs::read_dir(folder).ok());
+    for entry in entries.into_iter().flatten().flatten() {
+        if entry.file_name().as_encoded_bytes().starts_with(b"rebuild-") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// A client's word to the engine, its answer.
@@ -221,14 +233,12 @@ impl Rebuild {
 
     fn run(self) {
         let (person, id) = (&self.person, &self.record.id);
-        let done = self.fetch_and_make().and_then(|old| self.exchange(old));
-        let Err(error) = done else { return };
+        let fetched = self.fetch();
         // Removed since: nothing is left to say or to tidy.
         let Ok(_lock) = person.lock(id) else { return };
-        // Not where another one is at it, which replaces what this one made;
-        // and an engine that does not run is not started to tidy.
-        let is_other = read(person, id).is_some_and(|s| s.token != self.token && s.is_going());
-        if !is_other && crate::state(person, id).is_ok_and(|s| s == "running")
+        let Err(error) = fetched.and_then(|before| self.replace(before)) else { return };
+        // An engine that does not run is not started to tidy.
+        if crate::state(person, id).is_ok_and(|s| s == "running")
             && let Err(e) = leftovers(person, id)
         {
             rouge_peer::log!("rouge-env: {id}: {e}");
@@ -237,25 +247,27 @@ impl Rebuild {
             rouge_peer::log!("rouge-env: {id} is not rebuilt: {}", image::short(&error));
             if let Err(e) = self.say(FAILED, Some(image::reason(&error)), (None, None)) {
                 rouge_peer::log!("rouge-env: {e}");
+                // Nothing rather than "going on".
+                let _ = std::fs::remove_file(state_of(person, id));
+                link::changed(person);
             }
         } else if dev_mode_of(person.uid) == Some(false) {
             forget(person, id);
         }
     }
 
-    /// The first two steps, with the old one usable. Gives the image that the
-    /// name had before.
-    fn fetch_and_make(&self) -> Res<String> {
+    /// The download, with the old one usable. Gives the image that the name
+    /// had before.
+    fn fetch(&self) -> Res<String> {
         let (person, record) = (&self.person, &self.record);
         let id = &record.id;
-        let engine = || -> Res<()> {
+        {
             let _lock = person.lock(id)?;
             if !self.is_wanted() {
                 return Err("cancelled".into());
             }
-            crate::start(person, record)
-        };
-        engine()?;
+            crate::start(person, record)?;
+        }
         let of_name = || podman(person, id, &["image", "inspect", "--format", "{{.Id}}", &record.image]);
         // None where the name has no image here.
         let before = of_name().unwrap_or_default();
@@ -271,33 +283,39 @@ impl Rebuild {
             kept::cut("fetching");
             self.is_wanted()
         })?;
-        let folders = {
-            let _lock = person.lock(id)?;
-            self.say("making", None, (None, None))?;
-            // The engine may have ended meanwhile, and what it was started
-            // with is what it can mount.
-            crate::start(person, record)?;
-            let view = std::fs::read(person.view_of(id)).ok();
-            view.and_then(|v| serde_json::from_slice::<Vec<PathBuf>>(&v).ok()).unwrap_or_else(|| record.folders.clone())
-        };
-        // What one that was cancelled may have left.
-        podman(person, id, &["rm", "--force", "--ignore", "--time=0", NEXT])?;
+        Ok(before)
+    }
+
+    /// The new container made beside the old one, and then the exchange: a few
+    /// seconds, with the environment's lock.
+    fn replace(&self, before: String) -> Res<()> {
+        let (person, record) = (&self.person, &self.record);
+        let id = &record.id;
+        self.say("making", None, (None, None))?;
+        // The engine may have ended meanwhile, and what it was started with is
+        // what it can mount.
+        crate::start(person, record)?;
+        let view = std::fs::read(person.view_of(id)).ok();
+        let folders = view.and_then(|v| serde_json::from_slice::<Vec<PathBuf>>(&v).ok()).unwrap_or_else(|| record.folders.clone());
+        leftovers(person, id)?;
         let mut next = crate::main_run(person, record, NEXT, &record.image, &folders, true)?;
         let done = next.output().map_err(|e| format!("podman: {e}"))?;
         if !done.status.success() {
             return Err(format!("the new container did not start: {}", String::from_utf8_lossy(&done.stderr).trim()));
         }
         kept::cut("making");
-        Ok(before)
-    }
-
-    /// About a second, with the environment's lock.
-    fn exchange(&self, before: String) -> Res<()> {
-        let (person, id) = (&self.person, &self.record.id);
-        let _lock = person.lock(id)?;
         self.say("exchanging", None, (None, None))?;
         kept::cut("exchanging");
-        let has_main = crate::main_state(person, id)?.is_some();
+        if podman(person, id, &["container", "inspect", "--format", "{{.State.Status}}", NEXT])? != "running" {
+            return Err("the new container did not go on running".into());
+        }
+        self.exchange(before)
+    }
+
+    fn exchange(&self, before: String) -> Res<()> {
+        let (person, id) = (&self.person, &self.record.id);
+        let state = crate::main_state(person, id)?;
+        let has_main = state.is_some();
         // Its image: a commit of before, perhaps, with no name.
         let of_main = if has_main { podman(person, id, &["container", "inspect", "--format", "{{.Image}}", MAIN])? } else { String::new() };
         let ended = sessions::end_all(person, id, "rebuilt");
@@ -314,9 +332,12 @@ impl Rebuild {
             Ok(())
         };
         if let Err(e) = renamed() {
-            // The old one back, as it was; its sessions are gone.
-            leftovers(person, id)?;
-            if has_main {
+            // The old one back, as it was; its sessions are gone. Started
+            // where it ran, whatever became of the tidying.
+            if let Err(e) = leftovers(person, id) {
+                rouge_peer::log!("rouge-env: {id}: {e}");
+            }
+            if state.as_deref() == Some("running") {
                 podman(person, id, &["start", MAIN])?;
             }
             return Err(e);

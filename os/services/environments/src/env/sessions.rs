@@ -400,7 +400,8 @@ pub fn end_all(person: &Person, id: &str, cause: &str) -> Vec<Value> {
     for session in sessions_of(person, id) {
         let Some(name) = session["id"].as_str() else { continue };
         let Ok(mut holder) = connect(&holders(person, id), name) else { continue };
-        if holder.write_all(&call).is_ok() {
+        let left = until.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+        if holder.set_write_timeout(Some(left)).is_ok() && holder.write_all(&call).is_ok() {
             ended.push(json!({"id": name, "name": session["name"], "cause": cause}));
             holders_of.push(holder);
         }
@@ -628,7 +629,8 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
             if rebuild::is_going(person, id) {
                 return Err(refused("rebuilding"));
             }
-            let running = set_folders(person, id, folders).map_err(failed)?;
+            let running = set_folders(person, id, folders)
+                .map_err(|e| if e == "rebuilding" { refused("rebuilding") } else { failed(e) })?;
             return Ok(json!({ "restart_needed": running }));
         }
         "Stop" => halt(person, id).map_err(failed)?,
@@ -637,14 +639,7 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
             let record = person.load(id).map_err(failed)?;
             rebuild::start(person, &record).map_err(refused)?;
         }
-        "CancelRebuild" => {
-            // The exchange holds the lock: not waited for to say so.
-            if rebuild::is_exchanging(person, id) {
-                return Err(refused("too_late"));
-            }
-            let _lock = person.lock(id).map_err(failed)?;
-            rebuild::cancel(person, id).map_err(refused)?;
-        }
+        "CancelRebuild" => rebuild::cancel(person, id).map_err(refused)?,
         "Remove" => remove(person, id).map_err(failed)?,
         _ => {
             let lock = person.lock(id).map_err(failed)?;
@@ -1147,7 +1142,8 @@ pub fn serve(person: Person) -> Res<()> {
     let (Some(listener), Some(commands)) = (sockets.next(), sockets.next()) else {
         return Err("two sockets are needed".into());
     };
-    // What a removal that was cut off left.
+    // What a rebuild and a removal that were cut off left.
+    crate::rebuild::clear(&person);
     crate::sweep_later(&person);
     let person = Arc::new(person);
     let for_commands = Arc::clone(&person);

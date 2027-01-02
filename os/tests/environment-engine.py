@@ -4277,7 +4277,7 @@ def ee67():
         one = watcher()
         checks["Watch tells of the making"] = told(one, lambda: answered("Rebuild", environment=env),
                                                   lambda: (rebuild_of(env) or {}).get("phase") == "making", 60)
-        checks["held in the making"] = bool(waited(lambda: "main-next" in containers(env), 60)) \
+        checks["held in the making"] = bool(waited(lambda: "rouge-main-next" in containers(env), 60)) \
             and rebuild_of(env)["phase"] == "making" and build_of(env) == OLD_BUILD
         answered("CancelRebuild", environment=env)
         release()
@@ -4294,7 +4294,7 @@ def ee67():
         waits.join(2)
         checks["a command waits during the exchange"] = waits.is_alive()
         # The second container goes: the exchange fails at its name.
-        podman(env, "rm", "--force", "--time=0", "main-next")
+        podman(env, "rm", "--force", "--time=0", "rouge-main-next")
         checks["Watch tells of the failure"] = told(one, release, lambda: (rebuild_of(env) or {}).get("phase") == "failed", 60)
         one.close()
         seen["exchange"] = rebuilt(env)
