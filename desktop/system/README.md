@@ -88,8 +88,9 @@ a file that cannot be taken are as in `appearance` below.
 One source, `display.settings`: the screens connected now, with the sizes each has (T3209, D285). It
 is not `screen.settings`, above, which is the time until the screen locks.
 
-- **The value** is the compositor's file, `$XDG_RUNTIME_DIR/rouge-compositor/displays.json`, as it is:
-  `{"screens": [{"id", "name"?, "isBuiltIn", "sizes", "default", "now", "chosen"?, "problem"?}]}`.
+- **The value** is the screens in the compositor's file, `$XDG_RUNTIME_DIR/rouge-compositor/displays.json`:
+  `{"screens": [{"id", "name"?, "isBuiltIn", "sizes", "default", "now", "chosen"?, "problem"?}]}`
+  (the file's `answers`, for the writes, are not passed on).
   Sizes are `{"width", "height"}` in points. What each says:
   [the compositor's displays.rs](../compositor/src/displays.rs).
 - **`unknown`** is no such file, or one that cannot be taken: the compositor has not written it, or is
@@ -97,10 +98,17 @@ is not `screen.settings`, above, which is the time until the screen locks.
 - **A write** is `{"screen": ID, "size": {"width": 1680, "height": 1050}}`, or
   `{"screen": ID, "isDefault": true}`, which keeps nothing. It goes to
   `~/config/desktop/screen-size.json`, the size under the monitor's id; this program alone writes
-  that file, and the compositor reads it. `done` is that the choice is kept. Whether the screen has
-  it is what the value says next (`now`, and `problem` where it will not). A screen that is not there
-  is no error. A size kept under a connector's name, as before, is the built-in screen's, and goes
-  with the first choice made for that screen.
+  that file, and the compositor reads it.
+- **Shown first, kept second.** For a screen that is there, the helper asks the compositor for the size
+  (`$XDG_RUNTIME_DIR/rouge-compositor/wish.json`, [wish.rs](../compositor/src/wish.rs)) and writes the
+  choice only once the answer in `displays.json` says `applied`: so the desktop never starts at a size
+  that was never shown. `not_offered`, `too_large` and `failed` end `refused` with that word as the
+  detail; `superseded` ends so; no answer within five seconds ends `unknown`; no `displays.json` to be
+  read ends `unavailable`. None of these keeps anything. A screen that is not there has its choice
+  kept unshown, and is no error. A helper that ends while it waits keeps nothing, and a screen that
+  had taken the size keeps it until the next start.
+- A size kept under a connector's name, as before, is the built-in screen's, and goes with the first
+  choice made for that screen.
 - **Who has it.** A program in a sandbox has neither folder, so it has no such value and can write
   nothing. The sign-in window's compositor reads no account's file.
 

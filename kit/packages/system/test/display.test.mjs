@@ -42,7 +42,10 @@ test("a size is chosen and taken back", async (t) => {
   assert.deepEqual(await write(display.settings, { screen: built().id, isDefault: true }), { kind: "done" });
   await until(() => built().chosen === undefined);
   assert.deepEqual(built().now, built().default);
+  // One that the screen is not offered: refused with the word, and nothing is kept.
+  assert.deepEqual(await write(display.settings, { screen: built().id, size: { width: 1470, height: 956 } }), { kind: "refused", detail: "not_offered" });
+  assert.equal(built().chosen, undefined);
   // A screen that is not there is no error.
   assert.deepEqual(await write(display.settings, { screen: "ffffffffffffffff", size }), { kind: "done" });
-  assert.deepEqual(fake.writes().map((w) => w.question), ["display", "display", "display"]);
+  assert.deepEqual(fake.writes().map((w) => w.question), ["display", "display", "display", "display"]);
 });

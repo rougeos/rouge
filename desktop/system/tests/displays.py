@@ -4,9 +4,10 @@ the writes of the person's chosen sizes.
     python3 tests/displays.py TARGET_DIR
 
 TARGET_DIR holds kit-system (cargo's release folder). Prints one PASS or FAIL line a case, and
-exits non-zero on any FAIL. The compositor is stood in for by its file.
+exits non-zero on any FAIL. The compositor is stood in for by its file, and by a thread that
+answers the wishes beside it.
 """
-import json, os, select, subprocess, sys, tempfile, time
+import json, os, select, subprocess, sys, tempfile, threading, time
 
 HELPER = os.path.join(sys.argv[1], "kit-system")
 SOURCE = "display.settings"
@@ -41,7 +42,40 @@ class Account:
         if not os.path.exists(self.kept):
             return None
         with open(self.kept) as f:
-            return json.load(f)
+            text = f.read()
+        try:
+            return json.loads(text)
+        except ValueError:
+            return text
+
+
+class Compositor(threading.Thread):
+    """Answers each new wish as `say` has it (None: nothing), and notes what the choice file
+    held as it was asked."""
+
+    def __init__(self, account):
+        super().__init__(daemon=True)
+        self.account, self.say, self.wishes, self.seen = account, "applied", [], None
+        self.start()
+
+    def run(self):
+        path = os.path.join(self.account.runtime, "rouge-compositor", "wish.json")
+        while True:
+            time.sleep(0.01)
+            try:
+                with open(path) as f:
+                    wish = json.load(f)
+                if wish["wish"] == self.seen:
+                    continue
+                self.seen = wish["wish"]
+                self.wishes.append((wish["screen"], wish["size"], self.account.file()))
+                if self.say is not None:
+                    with open(self.account.told) as f:
+                        told = json.load(f)
+                    told["answers"] = [{"wish": wish["wish"], "result": self.say}]
+                    put(self.account.told, told)
+            except (OSError, ValueError, KeyError):
+                pass
 
 
 class Helper:
@@ -76,14 +110,17 @@ class Helper:
                 return False
         return True
 
-    def write(self, value):
+    def write(self, value, before_end=None):
         self.ids += 1
         self.proc.stdin.write((json.dumps({"write": SOURCE, "id": self.ids, "value": value}) + "\n").encode())
         self.proc.stdin.flush()
-        end = time.monotonic() + 5
+        if before_end is not None:
+            before_end()
+        end = time.monotonic() + 8
         while True:
             line = self.next(max(0, end - time.monotonic()))
             if line is None or line.get("write") == self.ids:
+                self.detail = (line or {}).get("detail")
                 return (line or {}).get("result")
 
     def stop(self):
@@ -120,13 +157,62 @@ put(account.told, screens)
 helper.told("value", screens)
 
 report(account.file() is None, "nothing-is-written-unasked", account.file())
+compositor = Compositor(account)
 result = helper.write({"screen": THEIRS, "size": size(1920, 1080)})
 report((result, account.file()) == ("done", {THEIRS: [1920, 1080]}), "a-size-is-kept", (result, account.file()))
+report(compositor.wishes == [(THEIRS, [1920, 1080], None)], "it-is-asked-of-the-compositor-before-it-is-kept", compositor.wishes)
 absent = "ffffffffffffffff"
 result = helper.write({"screen": absent + "-2", "size": size(1600, 900)})
 report((result, account.file()) == ("done", {THEIRS: [1920, 1080], absent: [1600, 900]}), "a-screen-that-is-not-there-is-no-error", (result, account.file()))
 result = helper.write({"screen": THEIRS, "isDefault": True})
 report((result, account.file()) == ("done", {absent: [1600, 900]}), "the-default-keeps-nothing", (result, account.file()))
+report([w[:2] for w in compositor.wishes[1:]] == [(THEIRS, None)], "the-default-is-shown-first-too-and-an-absent-screen-is-not-asked", compositor.wishes)
+
+kept = {absent: [1600, 900]}
+for word in ("not_offered", "too_large", "failed"):
+    compositor.say = word
+    result = helper.write({"screen": THEIRS, "size": size(1920, 1080)})
+    report((result, helper.detail, account.file()) == ("refused", word, kept), f"{word}-is-told-and-not-kept", (result, helper.detail, account.file()))
+compositor.say = "superseded"
+result = helper.write({"screen": THEIRS, "size": size(1920, 1080)})
+report((result, account.file()) == ("superseded", kept), "one-overtaken-is-not-kept", (result, account.file()))
+compositor.say = "gone"
+result = helper.write({"screen": THEIRS, "size": size(1920, 1080)})
+report((result, account.file()) == ("unknown", kept), "a-screen-unplugged-while-tried-is-not-kept", (result, account.file()))
+compositor.say = None
+started = time.monotonic()
+result = helper.write({"screen": THEIRS, "size": size(1920, 1080)})
+report((result, account.file()) == ("unknown", kept) and time.monotonic() - started < 7, "no-word-in-time-is-not-known-and-not-kept", (result, account.file()))
+
+
+def replaced():
+    time.sleep(0.5)
+    put(os.path.join(account.runtime, "rouge-compositor", "wish.json"), {"wish": "another", "screen": MINE, "size": None})
+
+
+result = helper.write({"screen": THEIRS, "size": size(1920, 1080)}, replaced)
+report((result, account.file()) == ("superseded", kept), "one-whose-wish-another-replaced-is-superseded", (result, account.file()))
+compositor.say = "applied"
+told = account.told
+os.remove(told)
+result = helper.write({"screen": THEIRS, "size": size(1920, 1080)})
+report((result, account.file()) == ("unavailable", kept), "with-the-screens-not-known-nothing-is-kept", (result, account.file()))
+put(told, screens)
+
+# The helper ended while it waits.
+compositor.say = None
+asked = len(compositor.wishes)
+other = Helper(account)
+other.proc.stdin.write((json.dumps({"write": SOURCE, "id": 1, "value": {"screen": THEIRS, "size": size(1920, 1080)}}) + "\n").encode())
+other.proc.stdin.flush()
+end = time.monotonic() + 5
+while len(compositor.wishes) == asked and time.monotonic() < end:
+    time.sleep(0.01)
+other.proc.kill()
+other.proc.wait()
+time.sleep(0.3)
+report(len(compositor.wishes) == asked + 1 and account.file() == kept, "a-helper-ended-in-between-keeps-nothing", account.file())
+compositor.say = "applied"
 for value in ({"screen": "eDP-1", "size": size(1440, 900)}, {"screen": MINE, "size": size(0, 900)}, {"screen": MINE},
               {"screen": MINE, "size": size(1440, 900), "isDefault": True}, {"screen": "../x", "isDefault": True}):
     result = helper.write(value)
@@ -151,6 +237,8 @@ bare = Account()
 env = {"PATH": os.environ["PATH"], "HOME": bare.home}
 helper = Helper(bare, env)
 report(helper.told("noService"), "with-no-runtime-folder-there-is-no-service", helper.value)
+result = helper.write({"screen": THEIRS, "size": size(1920, 1080)})
+report((result, bare.file()) == ("unavailable", None), "and-nothing-can-be-chosen", (result, bare.file()))
 helper.stop()
 
 sys.exit(1 if failed else 0)

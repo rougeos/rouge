@@ -29,23 +29,22 @@ function match(look) {
   if (color !== undefined) look.appearance.accentColor = color;
 }
 
-/** As the helper and the desktop after it: the choice is kept, and the screen has it where it is
- *  offered. A screen that is not there changes nothing that is told. */
+/** As the helper and the desktop after it: a size is kept once the screen has it, and one that it
+ *  is not offered is refused and changes nothing. A screen that is not there changes nothing that is
+ *  told. Returns why it is refused. */
 function choose(look, { screen, size, isDefault }) {
   const at = look.display?.screens.find((s) => s.id === screen);
-  if (at === undefined) return;
+  if (at === undefined) return undefined;
+  if (isDefault !== true && !at.sizes.some((s) => s.width === size.width && s.height === size.height)) return "not_offered";
   delete at.problem;
   if (isDefault === true) {
     delete at.chosen;
     at.now = at.default;
-    return;
+  } else {
+    at.chosen = size;
+    at.now = size;
   }
-  at.chosen = size;
-  if (at.sizes.some((s) => s.width === size.width && s.height === size.height)) at.now = size;
-  else {
-    at.now = at.default;
-    at.problem = "not_offered";
-  }
+  return undefined;
 }
 
 function change(look, value) {
@@ -77,14 +76,15 @@ process.stdin.on("data", (chunk) => {
     rest = rest.slice(at + 1);
     const result = JSON.parse(readFileSync(process.env.KIT_FAKE_COMPUTER_PLAN, "utf8")).result ?? "done";
     appendFileSync(`${process.env.KIT_FAKE_COMPUTER_PLAN}.writes`, `${JSON.stringify({ question: family, value })}\n`);
+    let detail;
     if (result === "done") {
       const look = read();
-      change(look, value);
+      detail = change(look, value);
       writeFileSync(`${file}.${process.pid}`, JSON.stringify(look));
       renameSync(`${file}.${process.pid}`, file);
       tell();
     }
-    say({ source, write: id, result });
+    say({ source, write: id, ...(detail === undefined ? { result } : { result: "refused", detail }) });
   }
 });
 process.stdin.on("end", () => process.exit(0));

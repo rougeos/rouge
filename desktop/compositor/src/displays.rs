@@ -14,6 +14,7 @@
 //!   are not themselves in the file. Two that say the same (no serial number) share what is chosen:
 //!   the second's id ends in `-2`.
 //! - **`sizes`** are those offered (sizes.rs), in points; none where there is one alone.
+//! - **`answers`**, beside `screens`: what came of the last sizes asked (wish.rs).
 //! - **`now`** is what the screen is at. **`chosen`** is what the person chose
 //!   (screen_size.rs), left out where nothing is; `problem` says why `now` is not that:
 //!   `too_large` (it cannot be composed on this card), `not_offered` or `failed`.
@@ -127,8 +128,29 @@ impl Comp {
         // SAFETY: it cannot fail.
         let file = crate::record::own(runtime, unsafe { libc::getuid() })?.join(NAME);
         let _ = std::fs::remove_file(&file);
+        let wish = file.with_file_name(crate::wish::NAME);
+        let _ = std::fs::remove_file(&wish);
+        if let Some(folder) = file.parent()
+            && let Err(e) = crate::wish::follow(self, folder)
+        {
+            tracing::warn!("no size can be tried: {e}");
+        }
         self.displays.file = Some(file);
         Ok(())
+    }
+
+    /// The screens that are told, each with its id: the lit ones, the main one first.
+    pub fn listed_screens(&self) -> Vec<(ScreenId, String)> {
+        let mut list: Vec<(ScreenId, String)> = Vec::new();
+        // How many of each monitor there are so far.
+        let mut seen: Vec<&str> = Vec::new();
+        for screen in self.screens.ids().filter(|s| !self.screens[*s].is_dark) {
+            let Some(d) = self.screens[screen].output.user_data().get::<Defaults>() else { continue };
+            seen.push(&d.monitor.id);
+            let n = seen.iter().filter(|id| **id == d.monitor.id).count();
+            list.push((screen, if n == 1 { d.monitor.id.clone() } else { format!("{}-{n}", d.monitor.id) }));
+        }
+        list
     }
 
     /// Writes the screens anew where something of them has changed.
@@ -148,27 +170,24 @@ impl Comp {
         }
         (self.displays.marks, self.displays.choices) = (marks, choices);
         let mut list: Vec<Display> = Vec::new();
-        // How many of each id there are so far.
-        let mut seen: Vec<String> = Vec::new();
-        for mark in marks.into_iter().flatten().filter(|m| !m.is_dark) {
-            let Some(d) = self.screens[mark.screen].output.user_data().get::<Defaults>() else { continue };
-            let Some((default, offered)) = self.offered_sizes(mark.screen) else { continue };
-            seen.push(d.monitor.id.clone());
-            let n = seen.iter().filter(|id| **id == d.monitor.id).count();
-            let chosen = self.chosen_size(mark.screen);
+        for (screen, id) in self.listed_screens() {
+            let Some(d) = self.screens[screen].output.user_data().get::<Defaults>() else { continue };
+            let Some((default, offered)) = self.offered_sizes(screen) else { continue };
+            let Some(mark) = marks.into_iter().flatten().find(|m| m.screen == screen) else { continue };
+            let chosen = self.chosen_size(screen);
             list.push(Display {
-                id: if n == 1 { d.monitor.id.clone() } else { format!("{}-{n}", d.monitor.id) },
+                id,
                 name: d.monitor.name.clone(),
                 is_built_in: d.panel.internal,
                 sizes: if offered.len() < 2 { Vec::new() } else { offered.iter().map(|o| o.size.into()).collect() },
                 default: default.into(),
                 now: mark.now.into(),
                 chosen: chosen.map(Size::from),
-                problem: chosen.and_then(|c| self.size_problem(mark.screen, c)),
+                problem: chosen.and_then(|c| self.size_problem(screen, c)),
             });
         }
         let Some(file) = &self.displays.file else { return };
-        if let Ok(text) = serde_json::to_string(&serde_json::json!({ "screens": list }))
+        if let Ok(text) = serde_json::to_string(&serde_json::json!({ "screens": list, "answers": self.screen_sizes.wishes.answers }))
             && let Err(e) = write(file, &text)
         {
             tracing::warn!("{NAME} is not written: {e}");

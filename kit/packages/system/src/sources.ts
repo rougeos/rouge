@@ -881,7 +881,9 @@ export interface DisplaySettings {
 }
 
 /** Chooses a screen's size, or takes the choice back so that the screen has its default. The
- *  screen need not be connected. */
+ *  screen need not be connected. For one that is, the choice is kept only once it is shown: `done`
+ *  is both, `refused` has the `DisplayProblem` as its detail, and neither then nor at `unknown` is
+ *  anything kept. */
 export type DisplayWrite =
   | { readonly screen: string; readonly size: DisplaySize }
   | { readonly screen: string; readonly isDefault: true };

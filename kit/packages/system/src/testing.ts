@@ -728,8 +728,8 @@ export interface FakeComputerStart {
   readonly appearance?: Partial<AppearanceSettings>;
   /** `wallpaper.settings`; nobody has chosen where it is left out. */
   readonly wallpaper?: Partial<WallpaperSettings>;
-  /** `display.settings`; not known where it is left out. A write changes `chosen`, and `now` with it
-   *  where the screen is offered that size. */
+  /** `display.settings`; not known where it is left out. A write changes `chosen` and `now`; one of a
+   *  size the screen is not offered ends `refused`, `not_offered`. */
   readonly displays?: DisplaySettings;
   /** The color, `#rrggbb`, of each picture by the path that is written; one that is not here has
    *  none that is clear. */

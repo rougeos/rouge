@@ -205,6 +205,28 @@ def sizes_of_the_screens(hc, say, began, ended, out, q, said, is_at, rt, kept, e
             os.remove(told_file)
         return start(*also)
 
+    wish_file = os.path.join(rt, "rouge-compositor", "wish.json")
+    asked = []
+
+    def wish(screen, size, token=None):
+        """What the helper asks before it keeps a size."""
+        asked.append(token or f"check-{len(asked)}")
+        with open(wish_file + ".new", "w") as f:
+            json.dump({"wish": asked[-1], "screen": screen, "size": size}, f)
+        os.rename(wish_file + ".new", wish_file)
+        return asked[-1]
+
+    def answers():
+        try:
+            with open(told_file) as f:
+                return {a["wish"]: a["result"] for a in json.load(f)["answers"]}
+        except (OSError, ValueError, KeyError):
+            return {}
+
+    def answered(token, within=5):
+        hc.wait_for(lambda: token in answers(), within)
+        return answers().get(token)
+
     default, chosen = [1440, 900], [1680, 1050]
     ctl, _ = began(*air)
     say(is_at(ctl, (1440, 900)) and out(ctl)["default_size"] == default, f"with nothing chosen a 13.3 inch panel is 1440x900, drawn the shrink way: {said(ctl)}")
@@ -228,8 +250,30 @@ def sizes_of_the_screens(hc, say, began, ended, out, q, said, is_at, rt, kept, e
     time.sleep(0.6)
     say(is_at(ctl, (1680, 1050)) and first()[3] == chosen, f"a file that cannot be taken changes nothing: {said(ctl)}")
     choose({mine: [1470, 956]})
-    say(comes((default, default, [1470, 956], "not_offered")) and is_at(ctl, (1440, 900)) and json.load(open(kept)) == {mine: [1470, 956]},
-        f"a size that the screen is not offered: the default, the word beside it, the file as it was: {said(ctl)}, {first()[1:]}")
+    say(comes((default, chosen, [1470, 956], "not_offered")) and is_at(ctl, (1680, 1050)) and json.load(open(kept)) == {mine: [1470, 956]},
+        f"a size that the screen is not offered, while running: it stays at what it is, the word beside the size, the file as it was: {said(ctl)}, {first()[1:]}")
+
+    # A size tried before it is kept.
+    choose({})
+    comes((default, default, None, None))
+    got = answered(wish(mine, chosen))
+    say(got == "applied" and is_at(ctl, (1680, 1050)) and first()[1:] == (default, chosen, None, None) and json.load(open(kept)) == {},
+        f"a size asked for is taken and answered for, and nothing is kept by the compositor: {got}, {said(ctl)}, {first()[1:]}")
+    choose({mine: chosen})
+    say(comes((default, chosen, chosen, None)) and is_at(ctl, (1680, 1050)), f"kept after that, it is told as chosen: {first()[1:]}")
+    got = answered(wish(mine, [1470, 956]))
+    say(got == "not_offered" and is_at(ctl, (1680, 1050)) and first()[1:] == (default, chosen, chosen, None),
+        f"one that the screen is not offered is refused, and nothing changes: {got}, {said(ctl)}, {first()[1:]}")
+    got = answered(wish("ffffffffffffffff", default))
+    say(got == "gone" and is_at(ctl, (1680, 1050)), f"one for a screen that is not there: {got}")
+    got = answered(wish(mine, None))
+    say(got == "applied" and is_at(ctl, (1440, 900)), f"the default is asked the same way: {got}, {said(ctl)}")
+    one, two = wish(mine, [1280, 800]), wish(mine, [1920, 1200])
+    got = answered(two)
+    say(got == "applied" and answers().get(one) in (None, "applied", "superseded") and is_at(ctl, (1920, 1200)),
+        f"two wishes one after the other: the second holds: {answers()}, {said(ctl)}")
+    choose({mine: chosen})
+    comes((default, chosen, chosen, None))
     got = q(ctl, cmd="set_scale", logical=[1280, 800])
     say(got.get("ok") and json.load(open(kept)) == {mine: [1470, 956]}, f"the control socket's set_scale writes nothing: {open(kept).read()!r}")
 
@@ -282,6 +326,68 @@ def sizes_of_the_screens(hc, say, began, ended, out, q, said, is_at, rt, kept, e
         ended()
     finally:
         del env["ROUGE_COMPOSITOR_TEST_FAULT"]
+
+    # A change while running whose picture fails, by a wish and by the file: the screen stays.
+    env["ROUGE_COMPOSITOR_TEST_FAULT"] = "shrink-1680"
+    try:
+        choose({})
+        ctl, _ = began(*air)
+        hc.wait_for(told, 5)
+        answered(wish(mine, [1920, 1200]))
+        got = answered(wish(mine, chosen))
+        say(got == "failed" and is_at(ctl, (1920, 1200)) and first()[2:] == ([1920, 1200], None, None),
+            f"a wish whose picture fails: the screen goes back to the size it had: {got}, {said(ctl)}, {first()[1:]}")
+        choose({mine: chosen})
+        say(comes((default, [1920, 1200], chosen, "failed")) and is_at(ctl, (1920, 1200)),
+            f"a file's change whose picture fails: the same, with the word beside the size: {said(ctl)}, {first()[1:]}")
+        ended()
+    finally:
+        del env["ROUGE_COMPOSITOR_TEST_FAULT"]
+
+    # The same size asked again after a failure is tried again.
+    env["ROUGE_COMPOSITOR_TEST_FAULT"] = "shrink-1680-once"
+    try:
+        choose({})
+        ctl, _ = began(*air)
+        hc.wait_for(told, 5)
+        one = answered(wish(mine, chosen))
+        two = answered(wish(mine, chosen))
+        say((one, two) == ("failed", "applied") and is_at(ctl, (1680, 1050)), f"a size asked again after it failed is tried again: {one}, {two}, {said(ctl)}")
+        ended()
+    finally:
+        del env["ROUGE_COMPOSITOR_TEST_FAULT"]
+
+    # A screen that shows no frame, and a wish overtaken while it is tried.
+    env["ROUGE_COMPOSITOR_TEST_FAULT"] = "held-1680"
+    try:
+        ctl, _ = began(*air)
+        hc.wait_for(told, 5)
+        got = answered(wish(mine, chosen), 8)
+        say(got == "failed" and is_at(ctl, (1440, 900)), f"with no frame of it in time, a wish fails and the screen goes back: {got}, {said(ctl)}")
+        one = wish(mine, chosen)
+        hc.wait_for(lambda: is_at(ctl, (1680, 1050)), 2)
+        two = wish(mine, [1920, 1200])
+        say(answered(two) == "applied" and answers().get(one) == "superseded" and is_at(ctl, (1920, 1200)),
+            f"one overtaken before it is shown is superseded: {answers()}, {said(ctl)}")
+        ended()
+    finally:
+        del env["ROUGE_COMPOSITOR_TEST_FAULT"]
+
+    # A wish left from before this compositor.
+    os.makedirs(os.path.dirname(wish_file), exist_ok=True)
+    left = wish(mine, chosen, "left-over")
+    ctl, _ = began(*air)
+    hc.wait_for(told, 5)
+    time.sleep(0.6)
+    say(is_at(ctl, (1440, 900)) and left not in answers() and not os.path.exists(wish_file), f"a wish left from before is taken away and not acted on: {answers()}, {said(ctl)}")
+    ended()
+
+    # A size not offered, at a start: the default.
+    choose({mine: [1470, 956]})
+    ctl, _ = began(*air)
+    say(is_at(ctl, (1440, 900)) and comes((default, default, [1470, 956], "not_offered")),
+        f"a size not offered at a start: the default, and the word beside it: {said(ctl)}, {first()[1:]}")
+    ended()
 
     # Which monitor it is.
     other = ("--physical-size", "600x340", "--size", "3840x2160")

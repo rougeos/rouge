@@ -691,10 +691,12 @@ impl Comp {
     pub fn shrink_failed(&mut self, screen: ScreenId, why: String) {
         tracing::warn!("the shrink way's picture: {why}; drawn the exact way from now on");
         let note = format!("the shrink way failed when drawing: {why}");
+        let is_on_trial = self.is_trial_failed(screen);
         if let Some(w) = self.screens[screen].output.user_data().get::<WayCell>() {
             w.set(Way::Exact, Some(note.clone()));
             // An exact size is only the shrink way's: on to the nearest 120th, after this frame.
-            if w.exact.take().is_some() {
+            // (One on trial goes back to what was before: wish.rs.)
+            if w.exact.take().is_some() && !is_on_trial {
                 self.handle.insert_idle(move |state| {
                     if state.screens.ids().any(|s| s == screen) && state.scale_way(screen) == Way::Exact {
                         match state.change_screen(screen, Target::Kept, None, None) {

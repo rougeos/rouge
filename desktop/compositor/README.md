@@ -386,9 +386,11 @@ shares no build with the renderer.
   - **The size a person chose** (T3209; `src/screen_size.rs`) is in
     `~/config/desktop/screen-size.json`, by the monitor's id. The system helper alone writes it
     (desktop/system, `display.settings`); the compositor reads it at the start and at each change,
-    takes a size only where the screen is offered it, and else the default, leaving the file as it
-    is. `--scale` at the start goes before what is there then. A size kept by a connector's name, as
-    before, is read for a built-in screen.
+    takes a size only where the screen is offered it, and else, at a screen's start, the default,
+    leaving the file as it is. While running, a size that cannot be taken leaves the screen as it is.
+    The helper asks for a size before it keeps it (`src/wish.rs`, `wish.json` beside `displays.json`),
+    answered there once a frame has been drawn with it. `--scale` at the start goes before what is
+    there then. A size kept by a connector's name, as before, is read for a built-in screen.
   - **What Settings is told** (`src/displays.rs`): `$XDG_RUNTIME_DIR/rouge-compositor/displays.json`,
     each screen's id, name, sizes, default, size now, size chosen and why those differ. In a session,
     and in the check.

@@ -8,8 +8,10 @@
 //! - **Read** once before the loop runs, so that the first frame is at it, and again at each change:
 //!   a screen whose choice changed takes it at once, and one whose choice is taken away goes back
 //!   to its default. `--scale` at the start goes before what is there then.
-//! - **Taken** only where the screen is offered that size now (sizes.rs). Anything else: the
-//!   default, and the file stays as it is.
+//! - **While running** a change is on trial, and a size that fails leaves the screen as it is
+//!   (wish.rs).
+//! - **Taken** only where the screen is offered that size now (sizes.rs). Anything else: at a
+//!   screen's start the default, later what it is at; the file stays as it is.
 //! - **By connector** is how it was kept before (`{"eDP-1": [1440, 900]}`): that is read for a
 //!   built-in screen that has nothing under its id. The helper takes it out at the next choice.
 //! - **With none kept** a screen that has a default size is made that (D285), in every account and
@@ -44,13 +46,39 @@ pub struct Kept {
     acted: Vec<(ScreenId, Option<(i32, i32)>)>,
     /// The screens that would not take their choice.
     failed: Vec<ScreenId>,
-    /// Goes up as `sizes` or `failed` change (displays.rs).
+    /// The sizes tried before they are kept (wish.rs).
+    pub wishes: crate::wish::Wishes,
+    /// Goes up as `sizes`, `failed` or the answers change (displays.rs).
     count: u64,
 }
 
 impl Kept {
     pub fn count(&self) -> u64 {
         self.count
+    }
+
+    pub fn count_up(&mut self) {
+        self.count += 1;
+    }
+
+    /// Not where the way asked at the start has no size by default.
+    pub fn default_size_applies(&self) -> bool {
+        self.is_default_applied
+    }
+
+    /// The way asked at the start.
+    pub fn way(&self) -> Way {
+        self.way
+    }
+
+    pub fn clear_failed(&mut self, screen: ScreenId) {
+        self.failed.retain(|s| *s != screen);
+        self.count += 1;
+    }
+
+    pub fn set_failed(&mut self, screen: ScreenId) {
+        self.clear_failed(screen);
+        self.failed.push(screen);
     }
 
     fn note(&mut self, screen: ScreenId, choice: Option<(i32, i32)>) {
@@ -169,9 +197,8 @@ impl Comp {
         if now == chosen {
             return None;
         }
-        if !self.is_offered(screen, chosen) {
-            let px = crate::scale::mode_px(&self.screens[screen].output)?;
-            return Some(why_not_offered(px, chosen, i64::from(self.max_texture).min(crate::scale::SHRINK_MAX_SIDE)));
+        if let Some(why) = self.why_not_offered(screen, chosen) {
+            return Some(why);
         }
         // Asked of the screen and not what it is at: the picture could not be made. (One asked of
         // another way at the start is no fault.)
@@ -227,21 +254,27 @@ impl Comp {
         }
     }
 
-    /// Where the choice for the screen is another than the one last acted on, it is taken now.
+    /// Why the screen is not offered `size` now, if it is not.
+    pub fn why_not_offered(&self, screen: ScreenId, size: (i32, i32)) -> Option<&'static str> {
+        if self.is_offered(screen, size) {
+            return None;
+        }
+        let px = crate::scale::mode_px(&self.screens[screen].output)?;
+        Some(why_not_offered(px, size, i64::from(self.max_texture).min(crate::scale::SHRINK_MAX_SIDE)))
+    }
+
+    /// Where the choice for the screen is another than the one last acted on, it is taken now: on
+    /// trial (wish.rs), so that one that fails leaves the screen as it is.
     pub fn follow_choice(&mut self, screen: ScreenId) {
         let chosen = self.chosen_size(screen);
         if self.screen_sizes.acted.contains(&(screen, chosen)) {
             return;
         }
         self.screen_sizes.note(screen, chosen);
-        if chosen.is_some_and(|size| self.take_size(screen, size)) || self.take_default_size(screen) {
+        if chosen.is_some_and(|size| self.why_not_offered(screen, size).is_some()) {
             return;
         }
-        let Some(default) = self.screens[screen].output.user_data().get::<Defaults>().map(|d| d.default) else { return };
-        let scale = if self.logical_refusal(screen, default).is_some() { 1.0 } else { default };
-        if let Err(e) = self.set_scale(screen, scale, Some(self.screen_sizes.way)) {
-            tracing::warn!("the default scale is not taken: {e}");
-        }
+        self.try_size(screen, chosen, None);
     }
 
     /// The file says something new. (A dark screen is looked at as it is lit again.)

@@ -34,6 +34,7 @@ mod cursor;
 mod damage;
 mod decorations;
 mod displays;
+mod wish;
 mod desktops;
 mod devices;
 mod dialogs;
@@ -969,6 +970,7 @@ fn run(args: Args, start: Instant, notify: Option<String>, credentials: Option<P
                 state.spoken_turn();
                 state.sleep_turn();
                 state.early_turn();
+                state.trial_turn();
                 state.displays_turn();
                 state.between_turn();
                 state.switcher_row_turn();

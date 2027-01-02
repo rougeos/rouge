@@ -113,8 +113,15 @@ set({ screen: screen.id, isDefault: true }); // nothing is kept
 | `chosen` | what the person chose; `undefined` is nothing, which is not the same as the default chosen |
 | `problem` | why `now` is not `chosen`: `too_large`, `not_offered` or `failed` |
 
-Show the size from `now`, which changes only when the desktop says that the screen has. `done` from a
-write says that the choice is kept. `unknown` is a desktop that has told nothing of its screens: show
+Show the size from `now`, which changes only when the desktop says that the screen has.
+
+A size chosen for a screen that is there is shown first and kept second, so `isPending` lasts until the
+screen has it (a few seconds at most). One that fails leaves the screen and the choice as they were:
+`refusal` is `{ kind: "refused", detail }`, the detail one of the words above. With no word from the
+desktop in time it is `{ kind: "unknown" }`, and nothing is kept. Choosing the same size again tries
+again. A screen that is not there has its choice kept, to be used when it comes.
+
+An `unknown` source is a desktop that has told nothing of its screens: show
 the sizes as not known and offer none. `noService`: no helper (in a sandbox, and on a Mac). The
 stand-in is `startFakeComputer`'s `displays`, and `fakeDisplays` is a value for a canvas entry, both
 from `@rouge-kit/system/testing`.

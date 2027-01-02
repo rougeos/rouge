@@ -1157,9 +1157,14 @@ impl Comp {
             }
             _ => Err("the buffer is not the renderer's".to_string()),
         } };
-        // (The check's: the shrink picture of one size is said to fail.)
-        if self.test_fault.as_deref() == Some("shrink-1680") && self.screens[screen].output.user_data().get::<crate::scale::WayCell>().and_then(|w| w.exact()) == Some((1680, 1050)) {
+        // (The check's: the shrink picture of one size is said to fail, each time or once; or the
+        // frames of that size are not counted as drawn, as on a screen that shows none.)
+        let is_1680 = self.screens[screen].output.user_data().get::<crate::scale::WayCell>().and_then(|w| w.exact()) == Some((1680, 1050));
+        let fault = self.test_fault.as_deref().filter(|_| is_1680);
+        let is_held = fault == Some("held-1680");
+        if matches!(fault, Some("shrink-1680" | "shrink-1680-once")) {
             failed = Some("injected failure (test)".to_string());
+            self.test_fault.take_if(|f| f == "shrink-1680-once");
         }
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         head.age = if result.is_ok() { 1 } else { 0 };
@@ -1201,7 +1206,9 @@ impl Comp {
                 if drawn {
                     let mut fb = self.take_feedback(screen, &states);
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
-                    self.screens[screen].frames.drawn(ms, t.elapsed(), hw);
+                    if !is_held {
+                        self.screens[screen].frames.drawn(ms, t.elapsed(), hw);
+                    }
                     self.note_seen(screen, &states);
                     #[cfg(feature = "test-hooks")]
                     crate::control::frame_watched(self, screen);
