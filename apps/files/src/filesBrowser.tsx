@@ -20,6 +20,7 @@ import { folderIndex, renameTarget, searchMatch } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { RemovalDialog } from "./removalDialog.tsx";
+import { ListingHoldContext } from "./listingHold.ts";
 import { OpenProblemDialog } from "./openProblemDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import { TransferFooter } from "./transfers.tsx";
@@ -40,6 +41,7 @@ import { useTrashSelection, type TrashSelectionController } from "./useTrashSele
 import { useVolumeWindow } from "./useVolumeWindow.ts";
 import type { ExternalVolume } from "./useExternalDisks.ts";
 import { useSettledPlace } from "./useSettledPlace.ts";
+import { useSweptSelection } from "./useSweptSelection.ts";
 import { useWindowState } from "./useWindowState.ts";
 import { TRASH_PATH, visibleSelection } from "./windowState.ts";
 
@@ -212,11 +214,9 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   // A view brings a single selected row into view. What Undo put back is shown from its first row.
   const returned = trash.returned;
   const reveal = returned && rows.find(row => returned.has(row.name))?.name;
-  const discarded = useTrash(isInTrash, state.selected.length === 1 ? state.selected[0] : undefined,
-    (target, restored) => go(target, [restored]), trash.forget);
+  const discarded = useTrash(isInTrash, state.selected, go, trash.forget);
   const matches = search ? searchMatch(search) : undefined;
   const discardedRows = discarded.items.filter(item => !matches || matches(item.label ?? item.name));
-  const chosen = state.selected.length === 1 ? discardedRows.find(item => item.id === state.selected[0]) : undefined;
   const trashFailure = trashProblem(trash.answer);
   const isRestoreAsking = !!discarded.question || !!discarded.problem;
   const isTrashAsking = isRestoreAsking || !!removal.question || !!removal.problem;
@@ -234,19 +234,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const isTrashWaiting = removal.isRemoving || removal.isPending || discarded.isPending || trash.isPending;
   const canUndo = !isTrashBusy && !isTrashWaiting && trash.canUndo;
   const [hasListFocus, setListFocus] = useState(false);
-  const clipboardActions = pasteWriter && !isTrashDisabled ? {
-    selection: state.selected,
-    canPaste: clipboard.canPaste,
-    canCopy: clipboard.canCopy,
-    onCopy: clipboard.copy,
-    onPaste: clipboard.paste,
-  } : undefined;
-  const trashActions = writer && !isTrashDisabled && !isTrashBusy && !removal.isRemoving && !removal.isPending ? {
-    selection: state.selected,
-    canMove: isPlaceSettled && trash.canMove,
-    canMoveItems: trash.canMoveItems,
-    onMove: trash.move,
-  } : undefined;
+  const [listingHolds, setListingHolds] = useState(0);
   // While a drive is opening Files is still usable. A new edit, search or
   // visit there takes precedence over a late answer from the drive.
   const lastHome = useRef({ path, search, editing });
@@ -306,7 +294,6 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     }
   };
   const menuRename = edits.canCreate && !isTrashBusy ? beginRename : undefined;
-  const renameSelection = edits.canRename && !isTrashBusy ? () => beginRename(state.selected) : undefined;
   const saveName = (name: string) => {
     if (isConfirming || editing === "newFolder") {
       pendingFocus.current = { visit: contentKey, name };
@@ -374,9 +361,29 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       preload(path ? `${path}/${keys[0]}` : keys[0]);
     }
   };
+  // A drag over the rows is drawn as it goes and saved at its end. Until then the saved selection is
+  // not the one on screen, and nothing acts on it.
+  const sweep = useSweptSelection(state.selected, holdEdit ? undefined : `${view}/${contentKey}/${search}`, selectRows);
+  const drawnRows = sweep.drawn.filter(name => byName.has(name));
+  const chosenKeys = new Set(isInTrash ? sweep.drawn : []);
+  const chosen = discardedRows.filter(item => chosenKeys.has(item.id));
+  const clipboardActions = pasteWriter && !isTrashDisabled && !sweep.isSweeping ? {
+    selection: state.selected,
+    canPaste: clipboard.canPaste,
+    canCopy: clipboard.canCopy,
+    onCopy: clipboard.copy,
+    onPaste: clipboard.paste,
+  } : undefined;
+  const trashActions = writer && !isTrashDisabled && !isTrashBusy && !sweep.isSweeping && !removal.isRemoving && !removal.isPending ? {
+    selection: state.selected,
+    canMove: isPlaceSettled && trash.canMove,
+    canMoveItems: trash.canMoveItems,
+    onMove: trash.move,
+  } : undefined;
+  const renameSelection = edits.canRename && !isTrashBusy && !sweep.isSweeping ? () => beginRename(state.selected) : undefined;
   // A folder is visited, a file goes to its app. Several are opened only when all of them are files.
   const canOpen = (keys: readonly string[]) => {
-    if (holdEdit) { return false; }
+    if (holdEdit || sweep.isSweeping) { return false; }
     if (keys.length === 1) {
       const kind = byName.get(keys[0])?.kind;
       return kind === "directory" || kind === "file" && hasFileOpening;
@@ -409,20 +416,21 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       onRetry={retry}
     />
   );
-  const selectedCount = shown.length;
+  const selectedCount = isInTrash ? chosen.length : drawnRows.length;
   const count = isInTrash ? discardedRows.length : rows.length;
+  const tally = selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
+    : t`${plural(count, { one: "# item", other: "# items" })}`;
   const counts = isInTrash && discarded.status !== "ready"
     ? discarded.status === "loading" ? t`Opening…` : t`Unavailable`
     : isInTrash && removal.isRemoving ? t`Deleting…`
-    : isInTrash ? t`${plural(count, { one: "# item", other: "# items" })}`
+    : isInTrash ? tally
     : snapshot === undefined || opening.isOpening ? t`Opening…`
     : snapshot.error ? t`Unavailable`
     : status === "size" ? t`Sorting by size…`
     : status === "modified" ? t`Sorting by date…`
     : status === "stopped" ? t`Sort stopped. Showing name order.`
     : status === "partial" ? t`Some details unavailable`
-    : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
-    : t`${plural(count, { one: "# item", other: "# items" })}`;
+    : tally;
 
   const subtitle = volume?.isReadOnly ? t`Read Only · ${counts}` : counts;
   const selectedVolume = volume && `disk-${volume.id}`;
@@ -434,6 +442,16 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const emptyTrash = discarded.status === "ready" && discarded.items.length && !isTrashWaiting
     ? () => removal.askToEmpty(discarded.items) : undefined;
   const ejectDisk = !holdEdit && selectedVolume && ejectLabel ? () => onEject(selectedVolume) : undefined;
+  // With the keyboard outside the list (the sidebar), Select All takes it there, so that the keys
+  // pressed next act on what is selected. In the list, the list's own comes first.
+  const selectable = isInTrash ? discardedRows.map(item => item.id) : rows.map(row => row.name);
+  const selectShown = !holdEdit && !editing && !listingHolds && selectable.length && !(isInTrash && isTrashWaiting) ? () => {
+    selectRows(selectable);
+    const list = !isInTrash && view === "columns" ? column.current : pane.current;
+    if (list) {
+      void native.focusFirst(list);
+    }
+  } : undefined;
   const goTo = (target: string) => {
     onLeaveVolume?.();
     if (volume) home.update({ path: target, selected: [] });
@@ -504,13 +522,14 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 selected={chosen}
                 status={discarded.status}
                 isSearching={!!search}
-                isBusy={isTrashWaiting}
+                isBusy={isTrashWaiting || sweep.isSweeping}
+                isSweeping={sweep.isSweeping}
                 hasListFocus={hasListFocus}
                 isPlaceSettled={isPlaceSettled}
                 testID={`${testID}-trash`}
-                onSelect={selectRows}
+                onSelect={sweep.change}
                 onPutBack={discarded.putBack}
-                onDelete={item => removal.askToDelete(item, discarded.items)}
+                onDelete={items => removal.askToDelete(items, discarded.items)}
                 onEmpty={emptyTrash}
                 onRetry={discarded.retry}
               />
@@ -532,17 +551,18 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   snapshot={snapshot}
                   rows={rows}
                   byName={byName}
-                  selected={shown}
+                  selected={drawnRows}
                   reveal={reveal}
                   sort={sort}
                   edit={edit}
                   isBusy={holdEdit}
+                  isSweeping={sweep.isSweeping}
                   hasFileOpening={hasFileOpening}
                   canOpenSelection={opening.canOpenSelection}
                   offer={offer}
                   emptyContent={emptyContent}
                   testID={listingID}
-                  onSelect={selectRows}
+                  onSelect={sweep.change}
                   onOpen={open}
                 />
               </FilesMenu>
@@ -566,7 +586,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 trash={trashActions}
                 clipboard={clipboardActions}
                 testID={`${testID}-columns`}
-                onSelect={selectRows}
+                onSelect={sweep.change}
                 canOpen={canOpen}
                 onOpen={open}
                 onOpenIn={(keys, visited) => {
@@ -605,17 +625,18 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   rows={rows}
                   details={details}
                   byName={byName}
-                  selected={shown}
+                  selected={drawnRows}
                   reveal={reveal}
                   sort={sort}
                   edit={edit && { ...edit, row: edit.item, column: "name" }}
                   isBusy={holdEdit}
+                  isSweeping={sweep.isSweeping}
                   hasFileOpening={hasFileOpening}
                   canOpenSelection={opening.canOpenSelection}
                   offer={offer}
                   emptyContent={emptyContent}
                   testID={listingID}
-                  onSelect={selectRows}
+                  onSelect={sweep.change}
                   onSort={next => {
                     if (!holdEdit) {
                       changeSort(next);
@@ -649,7 +670,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             hasParent={!isInTrash && !holdEdit && hasParent}
             diskAction={ejectDisk && ejectLabel ? { label: ejectLabel, onPress: ejectDisk } : undefined}
             trashActions={isInTrash ? {
-              onPutBack: chosen?.folder !== undefined && !isTrashWaiting
+              onPutBack: chosen.length && chosen.every(item => item.folder !== undefined) && !isTrashWaiting && !sweep.isSweeping
                 ? () => discarded.putBack(chosen) : undefined,
               onEmpty: emptyTrash,
             } : undefined}
@@ -687,13 +708,17 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
           onChangeView={isInTrash || editing || holdEdit ? undefined : changeView}
           onGoFiles={!holdEdit && (volume || path) ? () => goTo("") : undefined}
           onEject={ejectDisk}
+          onPaste={clipboardActions?.canPaste && !listingHolds ? clipboardActions.onPaste : undefined}
+          onSelectAll={selectShown}
         />
-        <SplitView
-          panes={panes}
-          testID={`${testID}-split`}
-          onResize={(_, next) => onResizeSidebar(next)}
-          onCollapsedChange={(_, isCollapsed) => onCollapseSidebar(isCollapsed)}
-        />
+        <ListingHoldContext.Provider value={setListingHolds}>
+          <SplitView
+            panes={panes}
+            testID={`${testID}-split`}
+            onResize={(_, next) => onResizeSidebar(next)}
+            onCollapsedChange={(_, isCollapsed) => onCollapseSidebar(isCollapsed)}
+          />
+        </ListingHoldContext.Provider>
         {isConfirming && renaming ? (
           <CommandScope name="extension" isModal>
             <Dialog

@@ -758,6 +758,82 @@ async function returnPreview(t, view, count = 4) {
   return { names, identities, present, ui, browser, trash, shown, select, focus, undoItem, move, undo };
 }
 
+for (const view of ["list", "icons"]) {
+  const sweep = (shown, keys, isFinal) => act(() => shown().onSelectionChange(keys, isFinal));
+
+  test(`a drag over the rows is drawn as it goes and saved once, at its end (${view})`, async t => {
+    const { names, shown, select, ui, browser } = await returnPreview(t, view);
+    await select(names[3]);
+    const saves = [];
+    t.after(browser.subscribe(() => saves.push(browser.get().selected)));
+    await sweep(shown, [], false);
+    assert.deepEqual(shown().selected, []);
+    await sweep(shown, [names[0]], false);
+    assert.deepEqual(shown().selected, [names[0]]);
+    // The one row touched so far is not scrolled to: it would move under the pointer.
+    assert.equal(shown().reveal, undefined);
+    await sweep(shown, [names[0], names[1]], false);
+    assert.equal(String(ui.toolbar().subtitle), "2 items selected");
+    assert.deepEqual(browser.get().selected, [names[3]]);
+    assert.equal(saves.length, 0);
+    await sweep(shown, [names[0], names[1]], true);
+    assert.deepEqual(saves, [[names[0], names[1]]]);
+    assert.deepEqual(shown().selected, [names[0], names[1]]);
+  });
+
+  test(`no command acts on the saved selection while a drag shows another (${view})`, async t => {
+    const { names, shown, select, focus, ui, trash } = await returnPreview(t, view);
+    await select(names[3]);
+    await focus();
+    const { registry } = ui;
+    const isEnabled = id => registry.snapshot().menus.flatMap(menu => menu.items).find(item => item.id === id).isEnabled;
+    const before = ["file.moveToTrash", "file.rename"].map(isEnabled);
+    assert.deepEqual(before, [true, true]);
+    await sweep(shown, [names[0]], false);
+    assert.deepEqual(["file.moveToTrash", "file.rename"].map(isEnabled), [false, false]);
+    await ui.rename();
+    assert.equal(ui.hasHost(view === "list" ? "files-table-edit" : "files-icons-edit"), false);
+    await act(async () => { ui.menu().onAction("moveToTrash", [names[3]]); });
+    assert.equal(trash.moveToTrash.mock.callCount(), 0);
+    // Escape ends it with what was selected before.
+    await sweep(shown, [names[3]], true);
+    assert.deepEqual(["file.moveToTrash", "file.rename"].map(isEnabled), [true, true]);
+  });
+
+  test(`a list replaced under the drag leaves the saved selection and its commands (${view})`, async t => {
+    const { names, shown, select, focus, ui, browser } = await returnPreview(t, view);
+    await select(names[3]);
+    await focus();
+    await sweep(shown, [names[0]], false);
+    const other = view === "list" ? "icons" : "list";
+    await ui.switchTo(other);
+    const now = () => other === "icons" ? ui.icons() : ui.table();
+    assert.deepEqual(now().selected, [names[3]]);
+    assert.equal(now().reveal, names[3]);
+    // And coming back does not bring the drag back.
+    await ui.switchTo(view);
+    assert.deepEqual(shown().selected, [names[3]]);
+    await ui.rename();
+    assert.equal(ui.hasHost(view === "list" ? "files-table-edit" : "files-icons-edit"), true);
+    assert.deepEqual(browser.get().selected, [names[3]]);
+  });
+
+  test(`a selection that cannot be saved at the end of a drag is not shown as if it were (${view})`, async t => {
+    const { names, shown, select, browser } = await returnPreview(t, view);
+    await select(names[3]);
+    const { update } = browser;
+    let isFull = true;
+    browser.update = change => {
+      if (isFull) throw new Error("disk full");
+      return update(change);
+    };
+    await sweep(shown, [names[0]], false);
+    await act(() => assert.throws(() => shown().onSelectionChange([names[0]], true), /disk full/));
+    isFull = false;
+    assert.deepEqual(shown().selected, [names[3]]);
+  });
+}
+
 for (const view of ["list", "icons", "columns"]) {
   test(`Undo selects the one item it put back and brings it into view (${view})`, async t => {
     const { names, shown, move, undo } = await returnPreview(t, view);

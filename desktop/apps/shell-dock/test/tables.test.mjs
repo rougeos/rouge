@@ -2,7 +2,7 @@
 // one in memory, with the words of the desktop's (@rouge-kit/shell-db, store.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIRST_KEPT, foldersOf, isHidingOf, keptOf, MAX_FOLDERS, setFolderKept, setFolderView, setHiding, setKept, sizeOf } from "../src/tables.ts";
+import { FIRST_KEPT, foldersOf, isHidingOf, keptOf, MAX_FOLDERS, setFolderKept, setFolderView, setHiding, setKept, setSize, sizeOf } from "../src/tables.ts";
 
 function plainStore() {
   const tables = { dockApps: new Map(), dockFolders: new Map(), dockSettings: new Map() };
@@ -67,10 +67,14 @@ test("it hides once the person chose that, until they choose again; the rest sta
   assert.equal(isHidingOf([{ id: "isHiding", value: "sometimes" }]), false);
 });
 
-test("the size is the regular one but for the word small", () => {
-  assert.equal(sizeOf([]), "regular");
-  assert.equal(sizeOf([{ id: "size", value: "small" }]), "small");
-  assert.equal(sizeOf([{ id: "size", value: "huge" }]), "regular");
+test("the size is whole points from 32 to 72, 48 at first, and the words of an earlier dock go on meaning 48 and 40", () => {
+  const of = value => sizeOf([{ id: "size", value }]);
+  assert.equal(sizeOf([]), 48);
+  assert.deepEqual(["regular", "small", "huge", "", "44.5"].map(of), [48, 40, 48, 48, 48]);
+  assert.deepEqual(["32", "57", "72", "8", "900"].map(of), [32, 57, 72, 32, 72]);
+  const store = plainStore();
+  setSize(store, 57);
+  assert.equal(sizeOf(store.all("dockSettings")), 57);
 });
 
 test("Downloads is in the dock until the person takes it away, and no row says so", () => {

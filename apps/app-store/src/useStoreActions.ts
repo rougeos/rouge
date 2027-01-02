@@ -176,6 +176,9 @@ export function storeRequests() {
 // What says that the person has a copy already: List shows it, and no offer would help.
 const HAS_COPY: readonly string[] = ["AlreadyInstalled", "OtherSource", "InImage"];
 
+// What says only that the network or the source was not reached: asking it again would fail too.
+const UNREACHED: readonly string[] = ["Offline", "SourceDown"];
+
 export const useStoreActions = controller(function useStoreActions(
   store: StoreInventoryController, source: StoreJobsSource, call: typeof callService,
 ): StoreActionsController {
@@ -254,9 +257,14 @@ export const useStoreActions = controller(function useStoreActions(
       requests.revise(request, { isPending: false });
       // The person's own install that ended without the app, or their removal: the
       // source is asked again, so that Install follows from permissions read anew
-      // (T3051, T3074, T3094).
+      // (T3051, T3074, T3094). One that did not reach it keeps the offer read before,
+      // and looks at what is installed (T3188). The service refuses another build.
+      const isUnreached = request.kind === "install" && job.step === "failed" && UNREACHED.includes(job.error);
       const lacksApp = job.step === "cancelled" || (job.step === "failed" && !HAS_COPY.includes(job.error));
-      if (request.kind === "install" ? lacksApp : request.kind === "remove" && job.step === "done") {
+      if (isUnreached) {
+        affected.current = new Set();
+        recheckLocal();
+      } else if (request.kind === "install" ? lacksApp : request.kind === "remove" && job.step === "done") {
         affected.current = new Set();
         lookAgain();
       } else reconcile();

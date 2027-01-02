@@ -2,7 +2,7 @@
 // NSTableView (macOS 27, the test VM): each step's expected selection is what AppKit showed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EMPTY, hold, key, press, prune, take, tell, typeSelect } from "../src/selection.ts";
+import { EMPTY, hold, key, press, prune, take, swept, tell, typeSelect } from "../src/selection.ts";
 
 const rows = { order: Array.from({ length: 20 }, (_, i) => String(i)) };
 const sel = (st) => [...st.selected].map(Number).sort((a, b) => a - b);
@@ -185,4 +185,14 @@ test("typing goes to a name that comes inside isolates, as an app's does", () =>
   const r = { order: ["a", "b", "c"] };
   assert.equal(typeSelect(r, (k) => names[k], null, "br"), "b");
   assert.equal(typeSelect(r, (k) => names[k], "a", "p"), "c");
+});
+
+test("a sweep takes its hits alone, Shift adds them, Command turns them, and the cursor is at its end", () => {
+  const rows = { order: ["a", "b", "c", "d"] };
+  const before = { selected: new Set(["a", "c"]), anchor: "a", cursor: "c" };
+  const of = (s) => [[...s.selected].sort().join(""), s.anchor, s.cursor];
+  assert.deepEqual(of(swept(before, rows, ["b", "c"], {}, false)), ["bc", "b", "c"]);
+  assert.deepEqual(of(swept(before, rows, ["b", "c"], { shift: true }, false)), ["abc", "b", "c"]);
+  assert.deepEqual(of(swept(before, rows, ["c", "d"], { cmd: true }, true)), ["ad", "d", "c"]);
+  assert.deepEqual(of(swept(before, rows, [], {}, false)), ["", "a", "c"]);
 });

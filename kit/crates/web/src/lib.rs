@@ -14,6 +14,7 @@ pub mod folder;
 pub mod line;
 pub mod pace;
 pub mod physical;
+pub mod press;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod program;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

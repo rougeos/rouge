@@ -93,10 +93,10 @@ async function recordDialogs(t, scenario) {
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
   const identified = byte => ({ kind: "identified", identity: Buffer.of(byte) });
-  const identify = async (_, names) => ({
+  const identify = t.mock.fn(async (_, names) => ({
     directory: identified(1),
     entries: names.map(name => name === "what?.txt" || name === "con.txt" ? { kind: "missing" } : identified(2)),
-  });
+  }));
   const { cache } = await startFiles(home, db, undefined, identify, undefined, undefined, adapter => {
     assert.equal(ops.length, 0);
     server = adapter;
@@ -393,6 +393,30 @@ async function recordDialogs(t, scenario) {
   await until(() => removed(firstPanel));
   assert.equal(property(control("cancel"), "cancel_action"), true);
   assert.deepEqual(server.active(), [{ id: "two", isWaitingForPerson: true }]);
+  // A drag from below the rows over the two files is only drawn: no file is looked at, and nothing
+  // can be opened until it ends. Escape gives back the two that were selected.
+  const ground = ops.findLast(op => op[0] === "c" && op[3].claims_drag === "x")[1];
+  const track = (phase, y, canceled = false) => send({
+    t: "track", root: openRoot, id: ground, phase, x: 300, y, w: 700, h: 440, dx: 0, dy: y - 430, shift: false, cmd: false, canceled,
+  });
+  const looks = identify.mock.callCount();
+  const began = ops.length;
+  track("down", 430);
+  await until(() => text("Choose a file", began));
+  // The last row, then the one above it.
+  const files = row("other.txt")[4].length;
+  // Kit's table: 8 points above the first row, each 24 high.
+  const middle = index => 8 + (index + 0.5) * 24;
+  track("move", middle(files - 1));
+  await until(() => text("other.txt", began));
+  track("move", middle(files - 2));
+  await until(() => text("2 items selected", began));
+  assert.ok(!enabled("open"));
+  press(openRoot, control("open"));
+  assert.equal(identify.mock.callCount(), looks);
+  track("up", middle(files - 2), true);
+  await until(() => enabled("open"));
+  assert.equal(pins.length, 1);
   press(openRoot, control("open"));
   assert.deepEqual(await open, { kind: "chosen", choice, filter: undefined });
   assert.deepEqual(pins[1].items.map(item => Buffer.from(item.name).toString()), ["note.txt", "other.txt"]);

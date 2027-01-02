@@ -96,6 +96,7 @@ export type TransferProducer = (request: TransferAttempt, options: {
     readonly completedBytes: number;
     readonly totalBytes?: number;
     readonly items?: FolderCopyProgress["items"];
+    readonly byItems?: FolderCopyProgress["byItems"];
     readonly item?: string;
   }) => void;
 }) => Promise<AttemptResult>;
@@ -369,6 +370,7 @@ export class TransferQueue {
         completedBytes: progress?.completedBytes ?? job.committedBytes ?? 0,
         totalBytes: progress?.totalBytes,
         items: job.items,
+        byItems: progress?.byItems,
         fraction: progress?.fraction,
         bytesPerSecond: progress?.bytesPerSecond,
         isQueued: !controller && !result,
@@ -852,7 +854,7 @@ export class TransferQueue {
       result = await this.produce({ ...job.request }, {
         binding: copyBinding(job.binding!),
         signal: controller.signal,
-        onProgress: ({ phase, completedBytes, totalBytes, items, item }) => {
+        onProgress: ({ phase, completedBytes, totalBytes, items, byItems, item }) => {
           if (job.controller !== controller || controller.signal.aborted || operation !== "copy") {
             return;
           }
@@ -862,7 +864,7 @@ export class TransferQueue {
           if (this.requests) {
             this.isSavingSample = true;
             try {
-              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes, items, item })) return;
+              if (!this.requests.progress(job.request, { phase, completedBytes, totalBytes, items, byItems, item })) return;
             } catch {
               // Skip a missed sample without interrupting the copy. The next
               // committed count is cumulative and will catch up the meter.
@@ -872,7 +874,7 @@ export class TransferQueue {
             }
           }
           job.items = items;
-          this.meter.observe({ id, phase, completedBytes, totalBytes }, this.now());
+          this.meter.observe({ id, phase, completedBytes, totalBytes, byItems }, this.now());
           this.notify();
         },
       });

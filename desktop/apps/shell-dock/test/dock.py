@@ -3,8 +3,15 @@
 
 - the piece's file names it among the surfaces that keep room, which it asks for with the menu bar's and
   not after the first frame (T2434), and the windows' area ends 81 points over the screen's bottom, 69
-  with the small size, a point over the dock's drawn edge (T2892), also with a maximized window at the scales 1,
+  at 40 points (the small size of an earlier dock), a point over the dock's drawn edge (T2892), also with a maximized window at the scales 1,
   1.75 and 2; its tiles, gaps and place are the settled ones, on whole points;
+- another program sets the size, as a slider does (T3183): the dock follows each step, the windows' area
+  once, after the last; 32 and 72 are the ends, and what is set is kept over a restart, from the first
+  picture on; the settings are told with it;
+- with more items than fit (T3183), all are on the screen, drawn smaller; the room kept is that of the
+  size they are drawn at, changed once as an item comes or a window is minimized; the dock says that it
+  is full; the names at both ends and a folder's card are on the screen, the card 8 from its sides;
+- one that hides takes a size set meanwhile, keeps no room all through, and comes at it;
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
@@ -56,13 +63,13 @@ there: without one all of it is UNJUDGED, except where the workflow requires one
     python3 ../desktop/apps/shell-dock/test/dock.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import glob, json, math, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, time
+import glob, json, math, os, re, shutil, signal, sqlite3, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
-from kitapp import App, find  # noqa: E402
+from kitapp import NODE, App, find  # noqa: E402
 from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
@@ -77,10 +84,9 @@ KEPT = [FILES, MAIL, NOTES, SETTINGS]
 RIGHT = 0x111
 # In the title of a window here: no log may have it.
 PRIVATE = "Quarterly"
-# How far the surface goes over what the dock keeps: the room for a name, less the point over a window's edge.
-OVER = 36 - 1
-# What the dock keeps, and how tall its surface is, at 48.
-KEEPS, TALL = 81, 116
+ASK = os.path.join(KIT, "..", "desktop", "apps", "shell-dock", "test", "askDock.mjs")
+# What the dock keeps at 48, and how tall its surface is at every size: that of 72, with the room for a name.
+KEEPS, TALL = 81, 152
 # AT-SPI's states, and a role, by number.
 SHOWING, VISIBLE = 25, 30
 TOOL_BAR = "63"
@@ -121,13 +127,15 @@ class Dock(Desktop):
     """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is. With
     `downloads`, the person has that folder, and the function is given this to fill it before the start."""
 
-    def __init__(self, rows=None, file=None, downloads=None, bundle=BUNDLE, **more):
+    def __init__(self, rows=None, file=None, downloads=None, bundle=BUNDLE, extra=(), **more):
         def prepare(desktop):
             for id in KEPT:
                 command, _ = desktop.marks(id)
                 desktop.install(id, id.split(".")[-1], command, image=True)
             with open(desktop.at("image", "share", "applications", SETTINGS + ".desktop"), "a") as f:
                 f.write("DBusActivatable=true\n")
+            for id in extra:
+                desktop.install(id, id.split(".")[-1], image=True)
             # As the image has it: an app of its own that the bus reaches has a unit. None runs in one here.
             os.makedirs(desktop.at("units"))
             open(desktop.at("units", f"app-{SETTINGS}.service"), "w").close()
@@ -147,6 +155,9 @@ class Dock(Desktop):
                     db.executescript("CREATE TABLE dockApps (id TEXT PRIMARY KEY, position INTEGER NOT NULL);"
                                      "CREATE TABLE dockSettings (id TEXT PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version = 1;")
                     db.executemany("INSERT INTO dockSettings VALUES (?, ?)", rows)
+                    if extra:
+                        db.executemany("INSERT INTO dockApps VALUES (?, ?)", [(id, at) for at, id in enumerate([*KEPT, *extra])])
+                        db.execute("INSERT INTO dockSettings VALUES ('isArranged', 'yes')")
             with open(desktop.at("relay.py"), "w") as f:
                 f.write(RELAY)
             more["through"][:] = [sys.executable, desktop.at("relay.py"), desktop.at("cut")]
@@ -155,8 +166,8 @@ class Dock(Desktop):
         more["compositor_env"] = {"ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_LATE_MS": "1200", **more.get("compositor_env", {})}
         super().__init__(bundle, prepare=prepare, **more)
         self.windows = []
-        # How tall its surface is, where that cannot be told from the room it keeps; and where its sign is.
-        self.height = self.sign = None
+        # How tall its surface is; and where its sign is, where that cannot be asked.
+        self.height, self.sign = TALL, None
 
     def file(self):
         return self.at("home", "config", "desktop", "desktop.db")
@@ -227,7 +238,7 @@ class Dock(Desktop):
         node = find(wait_for(self.tree, 5, 0.02) or {}, f"dock-{id}")
         assert node, f"{id} is not in the dock: {self.row()}"
         x, y, w, h = node["bounds"]
-        surface = self.height or self.usable() + OVER
+        surface = self.height
         # A dock button includes the 8 points under the bar. Menu rows are wider than tall.
         return x + w / 2, SCREEN[1] - surface + y + (h - 8 if h > w else h) / 2
 
@@ -346,7 +357,7 @@ def as_it_ships():
         bar = d.bar()["bounds"]
         tiles = [d.node(f"dock-{id}")["bounds"] for id in ("launcher", *KEPT)]
         lefts = [round(t[0] - bar[0], 1) for t in tiles]
-        under = d.usable() + OVER - (bar[1] + bar[3])
+        under = TALL - (bar[1] + bar[3])
         check("dock.settled-sizes", lefts == [12, 85, 145, 205, 265] and all(t[1:4] == [bar[1], 48, bar[3] + 8] for t in tiles) and bar[3] == 72 and round(under, 1) == 8
               and abs(bar[0] + bar[2] / 2 - SCREEN[0] / 2) <= 0.5 and bar[0] == int(bar[0]), {"bar": bar, "tiles_from_its_edge": lefts, "buttons": tiles, "under_it": under})
         rows = d.picture()
@@ -689,7 +700,6 @@ def hides():
         d = Dock(compositor_env={"DBUS_SESSION_BUS_ADDRESS": manager.address})
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
-        d.height = d.usable() + OVER
         notes = d.open(NOTES)
         notes.say("maximize")
         notes.say("frame 500")
@@ -740,7 +750,7 @@ def hides():
         d.stop("hides")
         assistive(True)
         d = Dock(file=file, env={"KIT_SHELL_TRACE": "1"})
-        d.height, d.sign = TALL, (x, y)
+        d.sign = x, y
         wait_for(lambda: d.row() == KEPT, 30)
         areas = re.findall(r"the usable area is now \S+ \d+x(\d+)", d.text())
         seen = d.is_seen()
@@ -872,7 +882,6 @@ def strip():
     try:
         d.is_there()
         wait_for(lambda: d.row() == KEPT, 10)
-        d.height = d.usable() + OVER
         running = {}
         for id in (NOTES, SETTINGS):
             d.open(id)
@@ -1423,6 +1432,189 @@ def forces():
         manager.stop()
 
 
+def sizes():
+    """The size set by another program, as Settings does (T3183)."""
+    d = Dock()
+    try:
+        d.is_there()
+        wait_for(lambda: d.row() == KEPT, 10)
+        notes = d.open(NOTES)
+        notes.say("maximize")
+        notes.say("frame 500")
+        ends = lambda: next(SCREEN[1] - w["y"] - w["height"] for w in ask(d.ctl, {"cmd": "windows"})["windows"] if w["app_id"] == NOTES)  # noqa: E731
+        tile = lambda: round((d.node(f"dock-{MAIL}") or {"bounds": [0, 0, 0, 0]})["bounds"][2])  # noqa: E731
+        program = lambda *what: subprocess.Popen([NODE, ASK, *what], cwd=KIT, env={**os.environ, **d.ours}, stdout=subprocess.PIPE, text=True)  # noqa: E731
+        says = lambda *what: program(*what).communicate(timeout=20)[0].strip()  # noqa: E731
+        told, follower = [], program("settings")
+        threading.Thread(target=lambda: told.extend(json.loads(line) for line in follower.stdout if line.startswith("{")), daemon=True).start()
+        wait_for(lambda: told, 10, 0.02)
+        first = told[:1] == [{"size": 48, "isHiding": False, "isFull": False}]
+
+        # Sixteen steps, 100 ms apart: shorter than it takes the size to be still.
+        steps = program("steps", "49", "64", "100")
+        kept, tiles = [d.usable()], [tile()]
+        while steps.poll() is None:
+            for seen, now in ((kept, d.usable()), (tiles, tile())):
+                if now and seen[-1] != now:
+                    seen.append(now)
+        meanwhile = list(kept)
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            for seen, now in ((kept, d.usable()), (tiles, tile())):
+                if now and seen[-1] != now:
+                    seen.append(now)
+        said = steps.stdout.read().strip()
+        check("dock.size-follows-each-step", said == "set" and len(tiles) > 4 and tiles == sorted(tiles) and tiles[-1] == 64, {"said": said, "tiles": tiles})
+        check("dock.room-follows-once-the-size-is-still", meanwhile == [KEEPS] and kept == [KEEPS, 105], {"during_the_steps": meanwhile, "in_all": kept})
+        whole = wait_for(lambda: notes.say("frame 100") and ends() == 105, 5, 0.02)
+        check("dock.a-window-follows-the-size", bool(whole), {"ends": ends()})
+        check("dock.tells-the-settings", first and bool(told) and told[-1] == {"size": 64, "isHiding": False, "isFull": False}, {"first": told[:1], "last": told[-1:]})
+
+        got = {}
+        for size in ("32", "72"):
+            says("size", size)
+            wait_for(lambda: tile() == int(size), 3, 0.02)
+            time.sleep(1)
+            got[size] = tile(), d.usable()
+        check("dock.the-smallest-and-the-largest", got == {"32": (32, 57), "72": (72, 117)}, {"tile_and_room": got})
+        says("size", "57")
+        wait_for(lambda: d.usable() == 94, 3, 0.02)
+        follower.kill()
+        file = d.kept_file()
+        notes.close()
+        d.stop("sizes")
+        d = Dock(file=file, env={"KIT_SHELL_TRACE": "1"})
+        seen = set()
+        end = time.monotonic() + 30
+        while time.monotonic() < end and d.node("dock") is None:
+            seen.add(d.usable())
+            time.sleep(0.01)
+        wait_for(lambda: d.row() == KEPT, 10)
+        seen.add(d.usable())
+        check("dock.a-size-is-kept-from-the-first-picture", seen <= {0, 94} and 94 in seen and "dock" in (d.asked_together() or []), {"rooms_seen": sorted(seen), "tile": tile()})
+    finally:
+        d.stop("sizes-again")
+
+
+def hidden_size():
+    """One that hides, and its size set meanwhile (T3183): no room before, during or after, and it comes at
+    the new size."""
+    d = Dock(rows=[("isHiding", "yes")])
+    try:
+        wait_for(lambda: d.row() == KEPT, 30)
+        window = d.open(NOTES)
+        window.say("maximize")
+        away = bool(wait_for(lambda: d.usable() == 0 and not d.is_seen(), 5, 0.05))
+        tile = lambda: round((d.node(f"dock-{MAIL}") or {"bounds": [0, 0, 0, 0]})["bounds"][2])  # noqa: E731
+        rooms, before = {d.usable()}, tile()
+        steps = subprocess.Popen([NODE, ASK, "steps", "49", "64", "100"], cwd=KIT, env={**os.environ, **d.ours}, stdout=subprocess.PIPE, text=True)
+        while steps.poll() is None:
+            rooms.add(d.usable())
+        end = time.monotonic() + 1.5
+        while time.monotonic() < end:
+            rooms.add(d.usable())
+        said, unseen = steps.stdout.read().strip(), not d.is_seen()
+        x = d.place("launcher")[0]
+        d.over(x, SCREEN[1] - 1)
+        came = d.has_come()
+        rooms.add(d.usable())
+        save = os.environ.get("KIT_JOB_FILES")
+        if save:
+            with open(os.path.join(save, "dock-hidden-size.png"), "wb") as f:
+                f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+        bar = d.bar()["bounds"]
+        check("dock.a-hidden-one-takes-a-new-size-and-keeps-no-room", away and said == "set" and rooms == {0} and unseen and came and (before, tile(), bar[3]) == (48, 64, 96),
+              {"away": away, "said": said, "rooms": sorted(rooms), "unseen_after": unseen, "came": came, "tile": [before, tile()], "bar": bar})
+        window.close()
+    finally:
+        d.stop("hidden-size")
+
+
+def crowd():
+    """More items than fit at the chosen size (T3183): all on the screen, and the room is that of the
+    size they are drawn at, changed once with each change of the row."""
+    extra = [f"org.example.App{i:02}" for i in range(30)]
+    def fill(desktop):
+        for i in range(5):
+            with open(os.path.join(desktop.downloads(), f"{i}.txt"), "w") as f:
+                f.write("x")
+
+    d = Dock(rows=[], extra=extra, downloads=fill)
+    follower = None
+    try:
+        d.is_there()
+        wait_for(lambda: len(d.row()) == len(KEPT) + len(extra), 15)
+        tile = lambda: round((d.node(f"dock-{MAIL}") or {"bounds": [0, 0, 0, 0]})["bounds"][2])  # noqa: E731
+        keeps = lambda: 8 + tile() + 2 * int(tile() / 4 + 0.5) + 1  # noqa: E731
+        whole = lambda: d.bar()["bounds"]  # noqa: E731
+        inside = lambda b: b[0] >= 8 and b[0] + b[2] <= SCREEN[0] - 8  # noqa: E731
+
+        def folder(name):
+            save = os.environ.get("KIT_JOB_FILES")
+            if save:
+                with open(os.path.join(save, f"dock-crowd-{name}.png"), "wb") as f:
+                    f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+
+        def rooms(do, there):
+            """What is kept, each value once as it comes, while `do` changes the row."""
+            seen = [d.usable()]
+            do()
+            end = time.monotonic() + 30
+            rest = None
+            while time.monotonic() < end and (rest is None or time.monotonic() < rest):
+                now = d.usable()
+                if now != seen[-1]:
+                    seen.append(now)
+                if rest is None and there():
+                    rest = time.monotonic() + 1.5
+            return seen
+
+        wait_for(lambda: d.usable() == keeps(), 5)
+        check("dock.a-full-dock-is-on-the-screen", tile() < 48 and inside(whole()), {"tile": tile(), "bar": whole()})
+        check("dock.a-full-dock-keeps-the-room-of-its-drawn-size", d.usable() == keeps(), {"kept": d.usable(), "tile": tile()})
+        says = subprocess.Popen([NODE, ASK, "settings"], cwd=KIT, env={**os.environ, **d.ours}, stdout=subprocess.PIPE, text=True)
+        follower = says
+        told = says.stdout.readline().strip()
+        check("dock.says-that-it-is-full", told.startswith("{") and json.loads(told) == {"size": 48, "isHiding": False, "isFull": True}, {"told": told})
+        folder("at-rest")
+
+        before, many = tile(), len(d.row())
+        window = []
+        seen = rooms(lambda: window.append(d.open(OTHER)), lambda: len(d.row()) == many + 1)
+        check("dock.the-room-changes-once-as-an-item-comes", len(seen) <= 2 and seen[-1] == keeps() and tile() <= before and inside(whole()), {"kept": seen, "tile": [before, tile()], "bar": whole()})
+        before = tile()
+        seen = rooms(lambda: window[0].say("minimize"), lambda: any((n.get("id") or "").startswith("dock-window-") for n in within(d.bar() or {})))
+        check("dock.the-room-changes-once-as-a-window-is-minimized", len(seen) <= 2 and seen[-1] == keeps() and inside(whole()), {"kept": seen, "tile": [before, tile()], "bar": whole()})
+
+        # The names at both ends, and a folder's card, are on the screen.
+        for id in ("launcher", "folder-downloads"):
+            d.over(*d.place(id))
+            name = wait_for(lambda: d.node(f"dock-{id}-name-tip"), 3, 0.02) or {"bounds": [-1, 0, 0, 0]}
+            left = name["bounds"][0]
+            check(f"dock.a-full-dock-names-{id}", left >= 0 and left + name["bounds"][2] <= SCREEN[0], {"name": name["bounds"]})
+            folder(f"name-{id}")
+        # Its folder is near the end of the bar: the card keeps the dock's margin from the screen's sides,
+        # a wide one and a narrow one.
+        for kind, files in (("wide", 5), ("narrow", 0)):
+            for i in range(files, 5):
+                if os.path.exists(os.path.join(d.downloads(), f"{i}.txt")):
+                    os.remove(os.path.join(d.downloads(), f"{i}.txt"))
+            d.over(600, 200)
+            d.press("folder-downloads")
+            card = wait_for(lambda: d.node("dock-folder-downloads-card"), 5, 0.02)
+            time.sleep(1.5)
+            card = d.node("dock-folder-downloads-card")
+            left, _, wide, _ = card["bounds"] if card else (-1, 0, 0, 0)
+            check(f"dock.a-full-dock-s-{kind}-card-keeps-its-margin", left >= 8 and left + wide <= SCREEN[0] - 8 and (wide > 400) == (files > 0), {"card": card and card["bounds"]})
+            folder(f"card-{kind}")
+            d.key(1)
+            wait_for(lambda: d.node("dock-folder-downloads-card") is None, 5, 0.02)
+    finally:
+        if follower:
+            follower.kill()
+        d.stop("crowd")
+
+
 def meets():
     """A maximized window ends where a dragged one lines up: a point over the dock's drawn edge, not over the
     room for its shadow (T2892). Both sizes, both renderers, the scales 1, 1.75 and 2."""
@@ -1478,7 +1670,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces, meets):
+    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces, sizes, hidden_size, crowd, meets):
         part()
     return len(failures)
 

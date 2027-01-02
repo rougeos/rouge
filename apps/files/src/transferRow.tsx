@@ -8,7 +8,7 @@ import { fileKind } from "./fileIcon.ts";
 import type { TransferAction } from "./useTransferWindow.ts";
 import type { TransferEvidence } from "./useTransfers.ts";
 import { isConfirmed, type QueuedTransfer } from "./transferQueue.ts";
-import { activeTransferTitle, displayName, formatRate, location, missingText, moreMissingText, notKeptText, outcome, transferred, transferTitle } from "./transferText.ts";
+import { activeTransferTitle, copiedItems, displayName, formatRate, location, missingText, moreMissingText, notKeptText, outcome, transferred, transferTitle } from "./transferText.ts";
 
 //
 // Props.
@@ -197,6 +197,7 @@ export const TransferRow: FC<TransferRowProps> = props => {
     : row?.phase === "finalizing" ? t`Finishing…`
     : row?.phase === "discovering" ? t`Preparing…`
     : row?.phase === "renaming" ? t`Renaming…`
+    : row?.byItems && row.items ? copiedItems(row.items.copied, row.items.total)
     : row ? transferred(row.completedBytes, row.totalBytes) : undefined;
   const canStop = !result && (row?.isQueued || operation === "copy");
 

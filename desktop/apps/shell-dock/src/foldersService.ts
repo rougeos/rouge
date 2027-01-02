@@ -1,5 +1,5 @@
 // The dock's own service, for the person's programs: which folders are kept in the dock, and a folder
-// kept there or let go (T780, T2417). A Unix socket in the person's runtime folder, spoken to as our
+// kept there or let go (T780, T2417), and the dock's size and whether it hides, read and set (T3183). A Unix socket in the person's runtime folder, spoken to as our
 // other services are (packages/system, serviceCall.ts): one JSON object and a zero byte each way.
 //
 // It is in the desktop's one program because that one alone writes the dock's table. All parts of the
@@ -7,7 +7,9 @@
 //
 // - A thread of its own has the socket, reads the calls and looks at the paths. A caller that floods it,
 //   or a disk that does not answer, holds that thread and nothing else. The dock's own thread gets a
-//   change once it is known to be sound, one at a time, `APART_MS` from the one before.
+//   change once it is known to be sound, one at a time, `APART_MS` from the one before. A setting, which
+//   a slider sends at each step, is `SET_APART_MS` from the one before; those that wait are one, the last
+//   of each value.
 // - A few connections at once, one call on each, `MAX_CALL` bytes long at most, held to while it is
 //   read. A call that is not whole after `WHOLE_MS` is dropped with its connection. A change whose caller
 //   closes its end is dropped where it still waits; one that the dock has been given is done all the same.
@@ -21,6 +23,7 @@
 import type { Socket } from "node:net";
 import type { MessagePort, Worker } from "node:worker_threads";
 import type { FolderPath } from "@rouge-kit/system";
+import { DOCK_LARGEST, DOCK_SMALLEST } from "@rouge-kit/system/dock-settings";
 import type { KeepOutcome } from "./tables.ts";
 
 //
@@ -29,6 +32,18 @@ import type { KeepOutcome } from "./tables.ts";
 
 /** A folder in the list that is told: a standard folder's word, or a path from Files. */
 export type ToldFolder = { readonly word: string } | { readonly path: FolderPath };
+
+/** What is told of the dock. `isFull`: its icons are drawn smaller than `size`, as it is full. */
+export interface ToldSettings {
+  readonly size: number;
+  readonly isHiding: boolean;
+  readonly isFull: boolean;
+}
+
+export interface DockChange {
+  readonly size?: number;
+  readonly isHiding?: boolean;
+}
 
 export interface FoldersServiceOptions {
   /** Where the socket is. */
@@ -40,12 +55,16 @@ export interface FoldersServiceOptions {
   /** A folder is to be kept, which was there a moment ago, or let go. As it ends, `folders` has it so.
    *  Undefined where that cannot be done now. */
   readonly onKeep: (path: Uint8Array, isKept: boolean) => KeepOutcome | undefined | Promise<KeepOutcome | undefined>;
+  /** The settings at the moment it is called. */
+  readonly settings: () => ToldSettings;
+  /** As it ends, `settings` has the change. */
+  readonly onSet: (change: DockChange) => Promise<void>;
   /** It is over by itself: why, for the log. */
   readonly onEnded: (why: string) => void;
 }
 
 export interface FoldersService {
-  /** `folders` may have others now. */
+  /** `folders` or `settings` may have others now. */
   readonly tell: () => void;
   readonly end: () => void;
 }
@@ -57,19 +76,24 @@ interface Bounds {
   readonly maxDepth: number;
   readonly wholeMs: number;
   readonly apartMs: number;
+  readonly setApartMs: number;
+  readonly smallest: number;
+  readonly largest: number;
   readonly maxWaiting: number;
 }
 
 /** From the dock's own thread. */
 type Order =
-  | { readonly kind: "list"; readonly folders: readonly unknown[] }
+  | { readonly kind: "list"; readonly folders: readonly unknown[]; readonly settings: ToldSettings }
   /** With the folders as they are after it, so that whoever has the answer finds it so. */
-  | { readonly kind: "outcome"; readonly turn: number; readonly outcome: KeepOutcome | undefined; readonly folders: readonly unknown[] }
+  | { readonly kind: "outcome"; readonly turn: number; readonly outcome: KeepOutcome | undefined; readonly folders: readonly unknown[]; readonly settings: ToldSettings }
+  | { readonly kind: "set"; readonly isDone: boolean; readonly folders: readonly unknown[]; readonly settings: ToldSettings }
   | { readonly kind: "end" };
 
 /** To it. */
 type Said =
   | { readonly kind: "keep"; readonly turn: number; readonly path: Uint8Array; readonly isKept: boolean }
+  | { readonly kind: "set"; readonly change: DockChange }
   | { readonly kind: "ended"; readonly why: string };
 
 //
@@ -88,6 +112,9 @@ export const BOUNDS: Bounds = {
   maxDepth: 64,
   wholeMs: 2000,
   apartMs: 250,
+  setApartMs: 30,
+  smallest: DOCK_SMALLEST,
+  largest: DOCK_LARGEST,
   // The bytes that a follower may leave unread.
   maxWaiting: 512 * 1024,
 };
@@ -99,11 +126,11 @@ const MAX_HEAP_MB = 32;
 // Functions.
 //
 
-export function serveFolders({ socket, home, folders, onKeep, onEnded }: FoldersServiceOptions, bounds: Bounds = BOUNDS): FoldersService {
+export function serveFolders({ socket, home, folders, onKeep, settings, onSet, onEnded }: FoldersServiceOptions, bounds: Bounds = BOUNDS): FoldersService {
   const { Worker } = process.getBuiltinModule("node:worker_threads");
   const listNow = () => folders().map(folder => ("word" in folder ? { word: folder.word } : { path: Buffer.from(folder.path).toString("base64") }));
   // From its text, as the folders' reader is (folderItems.ts): an app is one file, with none beside it to name.
-  const thread: Worker = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${JSON.stringify({ socket, home, first: listNow(), bounds, name: DOCK_INTERFACE })})`, {
+  const thread: Worker = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${JSON.stringify({ socket, home, first: listNow(), firstSettings: settings(), bounds, name: DOCK_INTERFACE })})`, {
     eval: true, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: MAX_HEAP_MB },
   });
   thread.unref();
@@ -116,9 +143,10 @@ export function serveFolders({ socket, home, folders, onKeep, onEnded }: Folders
     }
   };
 
-  const order = (what: { readonly kind: "list" } | { readonly kind: "outcome"; readonly turn: number; readonly outcome: KeepOutcome | undefined }) => {
+  type Told = { readonly kind: "list" } | { readonly kind: "outcome"; readonly turn: number; readonly outcome: KeepOutcome | undefined } | { readonly kind: "set"; readonly isDone: boolean };
+  const order = (what: Told) => {
     try {
-      thread.postMessage({ ...what, folders: listNow() } satisfies Order);
+      thread.postMessage({ ...what, folders: listNow(), settings: settings() } satisfies Order);
     } catch (error) {
       // Nobody is to go by an old list, nor to wait for an answer that does not come.
       ended(`it has no list (${(error as Error).name})`);
@@ -135,11 +163,22 @@ export function serveFolders({ socket, home, folders, onKeep, onEnded }: Folders
     order({ kind: "outcome", turn, outcome });
   };
 
+  const set = async (change: DockChange) => {
+    let isDone = false;
+    try {
+      await onSet(change);
+      isDone = true;
+    } catch (error) {
+      console.error(`[dock] a setting's change failed: ${(error as Error).name}`);
+    }
+    order({ kind: "set", isDone });
+  };
+
   thread.on("message", (said: Said) => {
     if (said.kind === "ended") {
       ended(said.why);
     } else if (!isOver) {
-      void keep(said.turn, said.path, said.isKept);
+      void (said.kind === "keep" ? keep(said.turn, said.path, said.isKept) : set(said.change));
     }
   });
   thread.on("error", (error: NodeJS.ErrnoException) => ended(error.code ?? error.name));
@@ -159,7 +198,7 @@ export function serveFolders({ socket, home, folders, onKeep, onEnded }: Folders
 }
 
 /** The thread itself. It runs from its own text, so it names nothing of this file. */
-function serve(port: MessagePort, { socket: place, home, first, bounds, name }: { readonly socket: string; readonly home: string; readonly first: readonly unknown[]; readonly bounds: Bounds; readonly name: string }): void {
+function serve(port: MessagePort, { socket: place, home, first, firstSettings, bounds, name }: { readonly socket: string; readonly home: string; readonly first: readonly unknown[]; readonly firstSettings: ToldSettings; readonly bounds: Bounds; readonly name: string }): void {
   const { createServer } = process.getBuiltinModule("node:net");
   const { isUtf8 } = process.getBuiltinModule("node:buffer");
   const { chmodSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync } = process.getBuiltinModule("node:fs");
@@ -180,6 +219,12 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
   let current: { readonly from: Socket; readonly turn: number } | undefined;
   let lastTurn = 0, lastAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const settingsFollowers = new Set<Socket>();
+  let settings = firstSettings;
+  // The settings that wait for their turn, as one, with who asked; and who asked for the one that is with the dock.
+  let waiting: DockChange = {}, asked: Socket[] = [], askedNow: Socket[] = [];
+  let setAt = -Infinity, isSetting = false;
+  let setTimer: ReturnType<typeof setTimeout> | undefined;
 
   const write = (to: Socket, message: object, isLast: boolean) => {
     if (to.destroyed) {
@@ -308,6 +353,48 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
     next();
   };
 
+  const tellSettings = (to: Socket, isFollowing: boolean) => {
+    if (isFollowing) {
+      settingsFollowers.add(to);
+      write(to, { parameters: settings, continues: true }, false);
+    } else {
+      answer(to, settings);
+    }
+  };
+
+  const nextSet = () => {
+    if (isSetting || setTimer !== undefined || asked.length === 0) {
+      return;
+    }
+    const wait = setAt + bounds.setApartMs - performance.now();
+    if (wait > 0) {
+      setTimer = setTimeout(() => {
+        setTimer = undefined;
+        nextSet();
+      }, wait);
+      return;
+    }
+    isSetting = true;
+    askedNow = asked;
+    asked = [];
+    port.postMessage({ kind: "set", change: waiting });
+    waiting = {};
+  };
+
+  const settleSet = (isDone: boolean) => {
+    for (const to of askedNow) {
+      if (isDone) {
+        answer(to, {});
+      } else {
+        refuse(to, `${name}.Failed`);
+      }
+    }
+    askedNow = [];
+    isSetting = false;
+    setAt = performance.now();
+    nextSet();
+  };
+
   //
   // Calls.
   //
@@ -335,6 +422,20 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
       } else {
         changes = [...changes, { from, path, isKept: given.isKept }];
         next();
+      }
+    } else if (said.method === `${name}.GetSettings`) {
+      tellSettings(from, said.more === true);
+    } else if (said.method === `${name}.SetSettings`) {
+      const { size, isHiding } = given;
+      const isSize = typeof size === "number" && Number.isInteger(size) && size >= bounds.smallest && size <= bounds.largest;
+      if (size !== undefined && !isSize) {
+        invalid(from, "size");
+      } else if (isHiding !== undefined && typeof isHiding !== "boolean") {
+        invalid(from, "isHiding");
+      } else {
+        waiting = { ...waiting, ...(isSize ? { size } : {}), ...(typeof isHiding === "boolean" ? { isHiding } : {}) };
+        asked = [...asked, from];
+        nextSet();
       }
     } else {
       refuse(from, "org.varlink.service.MethodNotFound", { method: said.method.slice(0, 200) });
@@ -371,7 +472,12 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
       clearTimeout(patience);
       open.delete(from);
       followers.delete(from);
+      settingsFollowers.delete(from);
       changes = changes.filter(change => change.from !== from);
+      asked = asked.filter(other => other !== from);
+      if (asked.length === 0) {
+        waiting = {};
+      }
     });
   });
 
@@ -409,8 +515,14 @@ function serve(port: MessagePort, { socket: place, home, first, bounds, name }: 
       list = order.folders;
       followers.forEach(to => write(to, { parameters: { folders: list }, continues: true }, false));
     }
+    if (JSON.stringify(order.settings) !== JSON.stringify(settings)) {
+      settings = order.settings;
+      settingsFollowers.forEach(to => write(to, { parameters: settings, continues: true }, false));
+    }
     if (order.kind === "outcome") {
       settle(order.turn, order.outcome);
+    } else if (order.kind === "set") {
+      settleSet(order.isDone);
     }
   });
 }
