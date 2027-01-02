@@ -65,7 +65,7 @@ def shown(c):
 
 def run(entry):
     work = tempfile.mkdtemp(prefix="kit-canvas-pinch-")
-    flick.OUTPUT, flick.SCALE = (1600, 1000), float(os.environ.get("PINCH_SCALE", "2"))
+    flick.OUTPUT, flick.SCALE = (1600, 1000), int(os.environ.get("PINCH_SCALE", "2"))
     comp, log, log_path, rt, ctl = flick.start(work, "pz", os.environ.get("PINCH_RENDERER", "pixman"))
     c = None
     try:
