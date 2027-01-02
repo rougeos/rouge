@@ -16,11 +16,23 @@ pub fn frames(trace: &Trace) -> Vec<Frame> {
 pub fn play_frames(trace: &Trace, frames: &[Frame], settings: Settings) -> Vec<Event> {
     let mut pad = Pad::new(&Description { header: trace.header.clone(), is_built_in: true }, settings);
     let mut out = Vec::new();
+    let (mut latest, mut told) = (0, 0);
     for f in frames {
+        // A clock that starts over does so for the events too.
+        if f.t + 1_000_000 < latest {
+            latest = 0;
+        }
         while let Some(due) = pad.wake_at().filter(|due| *due <= f.t) {
             pad.tick(due, &mut out);
         }
+        let before = out.len();
         pad.frame(f, &mut out);
+        latest = latest.max(f.t);
+        // An event is never ahead of what made it, and time never goes back.
+        for e in &out[before..] {
+            assert!(e.t <= latest && (e.t >= told || latest == f.t), "an event at {} after {told}, by a frame at {}", e.t, f.t);
+            told = e.t;
+        }
     }
     out
 }

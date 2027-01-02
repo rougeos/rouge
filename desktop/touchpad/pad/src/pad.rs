@@ -68,31 +68,34 @@ pub struct Pad {
     doing: Doing,
     is_down: bool,
     clock: Clock,
-    /// The last frame's arrival, and the latest time given to anything.
+    /// The last frame's arrival.
     got: u64,
+    /// The times of whatever is told now (`Event`).
     t: u64,
+    even: u64,
 }
 
 impl Pad {
     pub fn new(description: &Description, settings: Settings) -> Pad {
         let clock = Clock::new(description.header.msc);
-        Pad { description: description.clone(), settings, fingers: Vec::new(), count: 0, doing: Doing::Nothing, is_down: false, clock, got: 0, t: 0 }
+        Pad { description: description.clone(), settings, fingers: Vec::new(), count: 0, doing: Doing::Nothing, is_down: false, clock, got: 0, t: 0, even: 0 }
     }
 
     /// One whole frame, its own time in microseconds; what it made is added
     /// to `out`.
     pub fn frame(&mut self, frame: &Frame, out: &mut Vec<Event>) {
         if frame.t.saturating_add(STARTED_OVER_US) < self.got {
-            self.end(self.t, out);
+            self.end(self.got, out);
+            (self.got, self.t, self.even) = (0, 0, 0);
         }
         let got = frame.t.max(self.got);
         self.tick(got, out);
         let time = self.clock.read(got, frame.msc);
         // How long since the last frame: by either clock, the longer.
-        let gap = (got - self.got).max(time.at.saturating_sub(self.t));
+        let gap = (got - self.got).max(time.at.saturating_sub(self.even));
         self.got = got;
-        let t = time.at.max(self.t);
-        self.t = t;
+        self.t = got.max(self.t);
+        self.even = time.at.max(self.even);
 
         let (fingers, left_out) = follow(&mut self.fingers, &frame.c, &self.description, &time, gap);
         self.fingers = fingers;
@@ -104,24 +107,24 @@ impl Pad {
         let is_touch = before == 0 || (count == tracked && self.fingers.iter().all(|f| f.is_new));
 
         if count == 0 {
-            self.close(t, false, out);
+            self.close(false, out);
         } else if is_touch {
-            self.close(t, false, out);
-            out.push(Event { t, what: What::Touched });
-            self.open(t, is_down);
+            self.close(false, out);
+            self.tell(What::Touched, out);
+            self.open(is_down);
         } else if count > before {
-            self.close(t, true, out);
-            self.open(t, is_down);
+            self.close(true, out);
+            self.open(is_down);
         } else if count < before {
             let is_left_over = matches!(self.doing, Doing::Scroll { .. } | Doing::Swipe { .. } | Doing::Pinch { .. } | Doing::Spent);
-            self.close(t, false, out);
+            self.close(false, out);
             if is_left_over {
                 self.doing = Doing::Spent;
             } else {
-                self.open(t, is_down);
+                self.open(is_down);
             }
         } else {
-            self.moved(t, out);
+            self.moved(out);
         }
 
         if is_down != self.is_down {
@@ -131,11 +134,11 @@ impl Pad {
             {
                 // A press is no rest.
                 if is_held {
-                    out.push(Event { t, what: What::Hold(Hold::End { is_cancelled: true }) });
+                    self.tell(What::Hold(Hold::End { is_cancelled: true }), out);
                 }
                 self.doing = Doing::Open { since, may_hold: false, is_held: false };
             }
-            out.push(Event { t, what: What::Button { which: Button::Left, is_down } });
+            self.tell(What::Button { which: Button::Left, is_down }, out);
         }
     }
 
@@ -144,8 +147,10 @@ impl Pad {
         let Some(due) = self.wake_at().filter(|due| *due <= now_us) else { return };
         let Doing::Open { since, may_hold, .. } = self.doing else { return };
         self.doing = Doing::Open { since, may_hold, is_held: true };
+        // Due before now, and never before what was told last.
         self.t = self.t.max(due);
-        out.push(Event { t: due, what: What::Hold(Hold::Begin { fingers: self.count }) });
+        self.even = self.even.max(self.even + due.saturating_sub(self.got));
+        self.tell(What::Hold(Hold::Begin { fingers: self.count }), out);
     }
 
     /// When it wants a tick, if nothing comes before.
@@ -167,19 +172,23 @@ impl Pad {
     /// A pause, sleep or a hand-over: everything in progress is ended, and
     /// the state is empty.
     pub fn end(&mut self, now_us: u64, out: &mut Vec<Event>) {
-        let t = now_us.max(self.t);
-        self.close(t, true, out);
+        self.t = now_us.max(self.t);
+        self.even += now_us.saturating_sub(self.got);
+        self.close(true, out);
         if std::mem::take(&mut self.is_down) {
-            out.push(Event { t, what: What::Button { which: Button::Left, is_down: false } });
+            self.tell(What::Button { which: Button::Left, is_down: false }, out);
         }
         self.fingers.clear();
         self.count = 0;
         self.clock.forget();
-        (self.got, self.t) = (0, 0);
+    }
+
+    fn tell(&self, what: What, out: &mut Vec<Event>) {
+        out.push(Event { t: self.t, even: self.even, what });
     }
 
     /// What is going on ends.
-    fn close(&mut self, t: u64, is_cancelled: bool, out: &mut Vec<Event>) {
+    fn close(&mut self, is_cancelled: bool, out: &mut Vec<Event>) {
         let what = match std::mem::replace(&mut self.doing, Doing::Nothing) {
             Doing::Open { is_held: true, .. } => What::Hold(Hold::End { is_cancelled }),
             Doing::Scroll { .. } => What::ScrollLifted,
@@ -187,19 +196,19 @@ impl Pad {
             Doing::Pinch { .. } => What::Pinch(Pinch::End { is_cancelled }),
             _ => return,
         };
-        out.push(Event { t, what });
+        self.tell(what, out);
     }
 
     /// The fingers begin something new, from where they are.
-    fn open(&mut self, t: u64, is_down: bool) {
+    fn open(&mut self, is_down: bool) {
         for f in &mut self.fingers {
             f.anchor = f.at;
         }
-        self.doing = Doing::Open { since: t, may_hold: !is_down, is_held: false };
+        self.doing = Doing::Open { since: self.t, may_hold: !is_down, is_held: false };
     }
 
     /// The same fingers as a frame ago.
-    fn moved(&mut self, t: u64, out: &mut Vec<Event>) {
+    fn moved(&mut self, out: &mut Vec<Event>) {
         if self.fingers.iter().all(|f| f.step == [0.0; 2]) {
             return;
         }
@@ -209,12 +218,12 @@ impl Pad {
             // leave their middle where it is.
             let Some(doing) = self.decide().filter(|d| step != [0.0; 2] || !matches!(d, Doing::Scroll { .. })) else { return };
             if is_held {
-                out.push(Event { t, what: What::Hold(Hold::End { is_cancelled: true }) });
+                self.tell(What::Hold(Hold::End { is_cancelled: true }), out);
             }
             self.doing = doing;
             match doing {
-                Doing::Swipe { .. } => out.push(Event { t, what: What::Swipe(Swipe::Begin { fingers: self.count }) }),
-                Doing::Pinch { .. } => out.push(Event { t, what: What::Pinch(Pinch::Begin) }),
+                Doing::Swipe { .. } => self.tell(What::Swipe(Swipe::Begin { fingers: self.count }), out),
+                Doing::Pinch { .. } => self.tell(What::Pinch(Pinch::Begin), out),
                 _ => {}
             }
         }
@@ -241,7 +250,7 @@ impl Pad {
             }
             _ => return,
         };
-        out.push(Event { t, what });
+        self.tell(what, out);
     }
 
     /// What open fingers are doing, if they have gone far enough to tell.

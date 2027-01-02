@@ -146,8 +146,8 @@ fn frames_that_come_in_bunches_give_no_jumps_of_speed() {
             let even = play(&t);
             let uneven = play_frames(&t, &bunched(&t, every), Settings::default());
             assert_eq!(story(&even), story(&uneven));
-            // The times of the events, which a scroll's speed is taken from.
-            let times: Vec<u64> = uneven.iter().filter(|e| matches!(e.what, What::Scroll { .. } | What::Motion { .. })).map(|e| e.t).collect();
+            // The even times, which a scroll's speed is taken from.
+            let times: Vec<u64> = uneven.iter().filter(|e| matches!(e.what, What::Scroll { .. } | What::Motion { .. })).map(|e| e.even).collect();
             let gaps: Vec<u64> = times.windows(2).skip(20).map(|w| w[1] - w[0]).collect();
             let (least, most) = (*gaps.iter().min().unwrap(), *gaps.iter().max().unwrap());
             // Points of the pointer for a millimeter, after the start.
@@ -161,6 +161,39 @@ fn frames_that_come_in_bunches_give_no_jumps_of_speed() {
             assert!(least >= gap.0 && most <= gap.1, "{least}..{most}");
             assert!(worst <= gain, "{worst}");
             assert!((ratio - 1.0).abs() <= path, "{ratio}");
+        }
+    }
+}
+
+#[test]
+fn a_first_frame_that_comes_late_changes_no_speed() {
+    for has_clock in [true, false] {
+        for fingers in [1, 2] {
+            let mut t = invented(&[stroke(fingers, [0.8, 0.6], 60.0, 800)]);
+            t.header.msc = has_clock;
+            let mut all = frames(&t);
+            // Held up until just before the second.
+            all[0].t = all[1].t - 300;
+            let (even, late) = (play(&t), play_frames(&t, &all, Settings::default()));
+            assert_eq!(story(&even), story(&late));
+            // The speed of each step, as it is taken from the events: millimeters over the even time.
+            let speeds = |events: &[rouge_touchpad_pad::Event]| -> Vec<f64> {
+                let moved: Vec<(u64, f64)> = events
+                    .iter()
+                    .filter_map(|e| match e.what {
+                        What::Scroll { mm } => Some((e.even, length(mm))),
+                        What::Motion { raw_mm, .. } => Some((e.even, length(raw_mm))),
+                        _ => None,
+                    })
+                    .collect();
+                moved.windows(2).map(|w| w[1].1 / (w[1].0 - w[0].0) as f64).collect()
+            };
+            let gains = |events| motions(events).into_iter().map(|m| length(m.0) / length(m.1)).collect::<Vec<f64>>();
+            let off = |a: Vec<f64>, b: Vec<f64>| a.iter().zip(&b).map(|(a, b)| (a / b - 1.0).abs()).fold(0.0, f64::max);
+            let (speed, gain) = (off(speeds(&late), speeds(&even)), off(gains(&late), gains(&even)));
+            println!("late first frame: clock {has_clock}, {fingers} fingers: speed off {speed:.3}, gain off {gain:.3}");
+            let within = if has_clock { 1e-9 } else { 0.15 };
+            assert!(speed <= within && gain <= within, "{speed} {gain}");
         }
     }
 }

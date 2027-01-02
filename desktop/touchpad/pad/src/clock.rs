@@ -1,11 +1,11 @@
-//! When the fingers were where a frame says.
+//! When the fingers were where a frame says, for speed.
 //!
 //! A frame's time is when the computer got it. Over a radio frames come
 //! unevenly and in bunches (two at almost one time, then a gap), and a speed
 //! taken from such times jumps. A pad with a clock of its own
 //! (`MSC_TIMESTAMP`, kernel documentation, input/event-codes) says when it
 //! took each; for one without, the frames are spaced as they come on the
-//! whole. This time is the one of the events.
+//! whole. Only the differences of these times mean anything.
 
 /// A pad says nothing while its fingers are still: a frame that comes this long
 /// after the last starts anew (our choice: longer than a radio holds frames
@@ -13,14 +13,14 @@
 pub const STILL_US: u64 = 80_000;
 /// A report's length before any is seen: 100 a second.
 const REPORT_US: f64 = 10_000.0;
-/// How far the times given may run ahead of the frames' arrival, and fall
-/// behind it (our choice).
-const AHEAD_US: u64 = 50_000;
-const BEHIND_US: u64 = 200_000;
 /// Without the pad's own clock, each frame's time is drawn this much of the
 /// way to its arrival, and the length of a report is averaged over this many.
+/// The first gap taken for a report's length lies between these: less is two
+/// frames of one bunch, more is the wait between two (pads report 40 to 300
+/// times a second).
 const DRAWN: f64 = 0.1;
-const AVERAGED: u32 = 16;
+const AVERAGED: f64 = 16.0;
+const FIRST_REPORT_US: std::ops::RangeInclusive<u64> = 3_000..=25_000;
 
 #[derive(Clone, Debug)]
 pub struct Clock {
@@ -29,7 +29,7 @@ pub struct Clock {
     last: Option<(u64, Option<u64>, f64)>,
     /// The usual time from one report to the next.
     report: f64,
-    gaps: u32,
+    has_seen_report: bool,
 }
 
 /// A frame's time.
@@ -41,7 +41,7 @@ pub struct Reading {
 
 impl Clock {
     pub fn new(has_own: bool) -> Clock {
-        Clock { has_own, last: None, report: REPORT_US, gaps: 4 }
+        Clock { has_own, last: None, report: REPORT_US, has_seen_report: false }
     }
 
     /// A frame got at `t`, whose own time is `own`.
@@ -67,14 +67,17 @@ impl Clock {
             let due = at_then + self.report;
             due + (t as f64 - due) * DRAWN
         };
-        let at = at.clamp(t.saturating_sub(BEHIND_US) as f64, (t + AHEAD_US) as f64).max(at_then);
+        let at = at.max(at_then);
         self.last = Some((t, own, at));
         Reading { at: at as u64, report_after_pause: after_pause }
     }
 
     fn average(&mut self, gap: u64) {
-        self.gaps = (self.gaps + 1).min(AVERAGED);
-        self.report += (gap as f64 - self.report) / f64::from(self.gaps);
+        if self.has_seen_report {
+            self.report += (gap as f64 - self.report) / AVERAGED;
+        } else if FIRST_REPORT_US.contains(&gap) {
+            (self.report, self.has_seen_report) = (gap as f64, true);
+        }
     }
 
     /// The pad was left: the next frame is the first.

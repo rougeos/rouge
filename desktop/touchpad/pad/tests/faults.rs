@@ -142,6 +142,8 @@ fn for_any_frames_every_begin_has_one_end() {
         let mut fingers: Vec<Contact> = Vec::new();
         let mut way = (0i32, 0i32);
         let mut btn = Vec::new();
+        // The latest time given to the pad, and the last one it told.
+        let (mut latest, mut told) = (0u64, 0u64);
         for _ in 0..300 {
             match dice.up_to(100) {
                 // Time: uneven, now and then a pause, now and then back.
@@ -179,9 +181,25 @@ fn for_any_frames_every_begin_has_one_end() {
             match dice.up_to(100) {
                 0 => pad.tick(t, &mut out),
                 1 if dice.up_to(4) == 0 => pad.end(t, &mut out),
-                _ => pad.frame(&Frame { t, msc: Some(t % 5_000_000), c: fingers.clone(), btn: btn.clone(), n }, &mut out),
+                _ => {
+                    // Far back: the clock started over, and so do the events' times.
+                    if t + 1_000_000 < latest {
+                        pad.frame(&Frame { t, msc: Some(t % 5_000_000), c: fingers.clone(), btn: btn.clone(), n }, &mut out);
+                        // The end of what was going on is still of the old time.
+                        for e in out.drain(..) {
+                            events_seen[1] += 1;
+                            open.take(&e, seed);
+                        }
+                        (latest, told) = (t, 0);
+                        continue;
+                    }
+                    pad.frame(&Frame { t, msc: Some(t % 5_000_000), c: fingers.clone(), btn: btn.clone(), n }, &mut out);
+                }
             }
+            latest = latest.max(t);
             for e in out.drain(..) {
+                assert!(told <= e.t && e.t <= latest, "seed {seed}: {} after {told}, latest {latest}", e.t);
+                told = e.t;
                 events_seen[usize::from(!matches!(e.what, What::Touched))] += 1;
                 open.take(&e, seed);
             }

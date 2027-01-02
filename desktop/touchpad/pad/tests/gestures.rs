@@ -162,6 +162,6 @@ fn a_hold_with_no_frames_comes_by_the_tick() {
     pad.tick(1_179_999, &mut out);
     assert_eq!(out.len(), 1);
     pad.tick(1_250_000, &mut out);
-    assert_eq!(out[1], Event { t: 1_180_000, what: What::Hold(Hold::Begin { fingers: 2 }) });
+    assert_eq!(out[1], Event { t: 1_180_000, even: 1_180_000, what: What::Hold(Hold::Begin { fingers: 2 }) });
     assert_eq!(pad.wake_at(), None);
 }

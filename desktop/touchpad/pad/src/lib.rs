@@ -64,12 +64,18 @@ pub enum Fact {
     Settings(Settings),
 }
 
-/// Something the fingers did, at its time in microseconds: when the fingers
-/// were there, as well as the pad can tell, which for frames that come unevenly
-/// is not when each came (up to 50 ms either side, ordinarily a few).
+/// Something the fingers did, and when, in microseconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Event {
+    /// When the frame that made it came (or when a hold was due), on the
+    /// caller's clock: never decreasing, and never later than the frame or
+    /// tick that made it. The one for apps and for a glide's start.
     pub t: u64,
+    /// When the fingers were there, evenly spaced, for speed alone (the
+    /// pointer's curve, a scroll's factor, a glide's launch): frames that come
+    /// in bunches do not bunch here. Only the difference of two of them means
+    /// anything; it is on no clock.
+    pub even: u64,
     pub what: What,
 }
 
