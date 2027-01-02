@@ -163,10 +163,17 @@ NETWORK = "/run/rouge/network/state.json"
 NETWORK_SERVICE = "/run/rouge-network/socket"
 
 
-def typed_in_the_log(said, work):
+# The end of a temporary folder's name as it stands in the log: eight of a-z, 0-9 and _, made up anew by each run.
+MADE_UP = re.compile(r"(/tmp/[a-z-]+-)[a-z0-9_]{8}")
+
+
+def typed_in_the_log(log_path, work):
     """What the log holds of the password (all of it, its first six letters, its first three), with the lines
-    around the first of those places; empty where it holds none. Every run of three or more typed letters is
-    masked, there and in the whole log, which then goes to the run's saved files."""
+    around the first of those places; empty where it holds none. Where it holds one, every run of three or more
+    typed letters is masked, there and in the whole log, which is what goes to the run's saved files. The made-up
+    names are taken out first: any three letters can stand in one by chance (in about one run in 4,000)."""
+    with open(log_path, errors="replace") as f:
+        said = MADE_UP.sub(r"\1~", f.read())
     names = {PASSWORD: "all of it", PASSWORD[:6]: "its first six", PASSWORD[:3]: "its first three"}
     places = list(re.finditer("|".join(map(re.escape, names)), said))
     if not places:
@@ -174,10 +181,12 @@ def typed_in_the_log(said, work):
     typed = {PASSWORD[a:b] for a in range(len(PASSWORD)) for b in range(a + 3, len(PASSWORD) + 1)} | {"abc"}
     hidden = {at for run in typed for m in re.finditer(f"(?={re.escape(run)})", said) for at in range(m.start(), m.start() + len(run))}
     masked = "".join("*" if at in hidden else c for at, c in enumerate(said))
-    for folder in (work, os.environ.get("KIT_CI_LOGS")):
-        if folder:
-            with open(os.path.join(folder, "lock-password-masked.log"), "w") as f:
-                f.write(masked)
+    copies = [log_path]
+    if os.environ.get("KIT_CI_LOGS"):
+        copies.append(os.path.join(os.environ["KIT_CI_LOGS"], "lock-password-masked.log"))
+    for path in copies:
+        with open(path, "w") as f:
+            f.write(masked)
     lines = masked.split("\n")
     around = []
     for place in places[:5]:
@@ -939,9 +948,10 @@ def run(work, built):
               {"while one records": recording, "2 s after the service went": held, "later, gray": gray, "with nothing recording": over, "the sign stays": stays})
 
         # Nothing of the lock is in the log but that it was locked and opened.
-        said = open(log_path, errors="replace").read()
-        found = typed_in_the_log(said, work)
-        check("lock.no-password-in-the-log", not found, {"lines": said.count("\n"), **found})
+        with open(log_path, errors="replace") as f:
+            lines = f.read().count("\n")
+        found = typed_in_the_log(log_path, work)
+        check("lock.no-password-in-the-log", not found, {"lines": lines, **found})
     finally:
         comp.send_signal(signal.SIGTERM)
         try:
