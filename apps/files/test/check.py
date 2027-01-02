@@ -834,10 +834,9 @@ def back_into_view(app, home, trash, view, prefix, ids, names):
 def menu_keys(account, bundle):
     """T3165. The keys of the menu bar by real presses, with Control as the shortcut key."""
     home = account / "files"
-    (home / "Documents").mkdir(parents=True)
-    (home / "Documents" / "Guide.md").write_bytes(b"guide")
-    (home / "Z.txt").write_bytes(b"last")
     with trash_account(account) as env:
+        (home / "Documents" / "Guide.md").write_bytes(b"guide")
+        (home / "Z.txt").write_bytes(b"last")
         app = App(bundle=bundle, cwd=APP, size=None, env=env)
         try:
             app.wait_first_frame()

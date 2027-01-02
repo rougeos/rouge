@@ -150,16 +150,15 @@ def eject_key(name, app, desktop):
 
 
 def run(root, bundle, account_env):
-    """`account_env(account)` makes a generated account folder and gives the environment in it."""
+    """`account_env(account)` makes a generated account folder, with Documents, and gives its environment."""
     disks = str(root / "disks-keys.mjs")
     subprocess.run([NODE, CLI, "build", "--entry", "test/disks.tsx", "--css", "src/app.css", "--out", disks],
                    cwd=APP, check=True, timeout=60)
     for name, desktop in (("command", "Rouge"), ("control", "other")):
         account = root / name
-        (account / "files" / "Documents").mkdir(parents=True)
-        (account / "files" / "Documents" / "Guide.md").write_bytes(b"guide")
-        (account / "files" / "Z.txt").write_bytes(b"last")
         with account_env(account) as env:
+            (account / "files" / "Documents" / "Guide.md").write_bytes(b"guide")
+            (account / "files" / "Z.txt").write_bytes(b"last")
             session(root, desktop, env, bundle, lambda app, keys: browser_keys(name, account, app, keys))
         with account_env(root / f"{name}-disks") as env:
             session(root, desktop, {**env, "FILES_DISK_SCENE": "browse"}, disks,
