@@ -61,7 +61,8 @@ pub struct AppKinds {
 #[derive(Deserialize)]
 struct Answer {
     error: Option<String>,
-    parameters: Option<Parameters>,
+    /// Read only without an error: an error has parameters of its own.
+    parameters: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -106,7 +107,7 @@ impl AppKinds {
     }
 
     fn ask_at(socket: &Path, locale: &Locale, system: &MimeDb, within: Duration) -> AppKinds {
-        let languages = tags(locale);
+        let languages = tags(locale.tags());
         let call = serde_json::json!({ "method": "com.rougeos.Apps.FileKinds", "parameters": { "languages": languages } }).to_string();
         let socket = socket.to_path_buf();
         // On a thread of its own, so that the time holds for the connection too; one that is left
@@ -134,7 +135,8 @@ impl AppKinds {
         if let Some(error) = answer.error {
             return Err(entries::clean(&error));
         }
-        let mut all = answer.parameters.ok_or("its answer is empty")?.kinds;
+        let parameters = answer.parameters.ok_or("its answer is empty")?;
+        let mut all = Parameters::deserialize(parameters).map_err(|_| "its answer cannot be read".to_string())?.kinds;
         all.sort_by(|a, b| a.app.cmp(&b.app));
         let mut out = AppKinds::default();
         let mut of_apps: HashMap<String, usize> = HashMap::new();
@@ -187,15 +189,17 @@ impl AppKinds {
     /// What `kind` is called: in the first of the person's languages that it has, else in English.
     pub fn name(&self, kind: &str, locale: &Locale) -> Option<Text> {
         let names = &self.kinds.get(kind)?.names;
-        let (language, name) = tags(locale).iter().map(String::as_str).chain(["en"]).find_map(|tag| names.get_key_value(tag))?;
+        let (language, name) = tags(locale.tags()).iter().map(String::as_str).chain(["en"]).find_map(|tag| names.get_key_value(tag))?;
         Some(Text { text: name.clone(), language: entries::language_tag(language) })
     }
 }
 
-/// The person's languages as the service takes them: BCP 47 tags, the best first.
-fn tags(locale: &Locale) -> Vec<String> {
+/// Languages as a locale writes them (`fr_FR.UTF-8`), the best first, as the service takes them: BCP 47
+/// tags, each once, [`LANGUAGES`] at the most. What is no language (`C`, `POSIX`) is left out: one tag that
+/// is none would make the whole call malformed.
+fn tags<'a>(written: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut tags: Vec<String> = Vec::new();
-    for tag in locale.tags().filter_map(entries::language_tag) {
+    for tag in written.filter_map(entries::language_tag) {
         if !tags.contains(&tag) && tags.len() < LANGUAGES {
             tags.push(tag);
         }
@@ -227,5 +231,55 @@ fn exchange(socket: &Path, call: &[u8], within: Duration) -> Result<Vec<u8>, Str
             return Ok(answer);
         }
         answer.extend_from_slice(&block[..n]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asked(locale: &str) -> Vec<String> {
+        tags(Locale::new(locale).tags())
+    }
+
+    #[test]
+    fn a_locales_name_is_asked_as_a_tag() {
+        assert_eq!(asked("fr_FR.UTF-8"), ["fr-FR", "fr"]);
+        assert_eq!(asked("sr_RS.UTF-8@latin"), ["sr-Latn-RS", "sr-RS", "sr-Latn", "sr"]);
+    }
+
+    #[test]
+    fn c_and_posix_are_never_asked() {
+        for none in ["C", "C.UTF-8", "POSIX", ""] {
+            assert!(asked(none).is_empty(), "{none:?}");
+        }
+        assert!(tags(["C", "POSIX"].into_iter()).is_empty());
+    }
+
+    #[test]
+    fn what_is_no_tag_is_left_out() {
+        assert_eq!(tags(["english", "f", "fr_FR_x_y", "12", "de"].into_iter()), ["de"]);
+    }
+
+    #[test]
+    fn eight_tags_are_asked_at_the_most() {
+        let many = ["aa", "ab", "ac", "ad", "ae", "af", "ag", "ah", "ai", "aj"];
+        assert_eq!(tags(many.into_iter()), many[..8]);
+    }
+
+    #[test]
+    fn an_error_with_parameters_of_its_own_is_told_as_the_error() {
+        for error in ["org.varlink.service.MethodNotFound", "com.rougeos.Apps.NotAllowed"] {
+            let answer = format!(r#"{{"error":"{error}","parameters":{{"method":"com.rougeos.Apps.FileKinds"}}}}"#);
+            assert_eq!(AppKinds::parse(answer.as_bytes(), &MimeDb::default()).err().as_deref(), Some(error));
+        }
+    }
+
+    #[test]
+    fn a_kind_with_no_name_is_taken() {
+        let answer = br#"{"parameters":{"kinds":[{"app":"org.a","kind":"a/own","extensions":["own"]}]}}"#;
+        let kinds = AppKinds::parse(answer, &MimeDb::default()).unwrap();
+        assert_eq!(kinds.of_name("x.own"), ["a/own"]);
+        assert_eq!(kinds.name("a/own", &Locale::new("fr_FR")), None);
     }
 }
