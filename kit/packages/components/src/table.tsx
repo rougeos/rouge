@@ -972,8 +972,10 @@ const CellTextWithEnds = tiwi(CellText)`
   truncate-middle
 `;
 
-// A row's icon and name, which drag it where the rest of the row sweeps: as wide as they are.
+// A row's icon and name, which drag it where the rest of the row sweeps: as wide as they are, and no
+// wider than the cell, so that a long name is cut as before.
 const Grip = tiwi(Row)`
+  min-w-0
   items-center
   h-full
 `;
@@ -1472,7 +1474,7 @@ export function Table<T>(props: TableProps<T>) {
                         ))}
                       </ChevronSlot>
                     )) : undefined}
-                    {i === 0 && isSweepable && !field ? (
+                    {i === 0 && isSweepable && !field && !c.isNumeric ? (
                       <Grip role="none" focusable={false} offer={r.offer} onContextMenu={onContextMenu} onPress={onPress}>{content}</Grip>
                     ) : content}
                   </Cell>
