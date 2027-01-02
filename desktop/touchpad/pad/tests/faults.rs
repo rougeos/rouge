@@ -260,7 +260,7 @@ fn for_any_frames_every_begin_has_one_end() {
                 }
             }
             latest = latest.max(t);
-            let told_now: Vec<Event> = out.drain(..).collect();
+            let told_now = std::mem::take(&mut out);
             for e in &told_now {
                 assert!(told <= e.t && e.t <= latest, "seed {seed}: {} after {told}, latest {latest}", e.t);
                 told = e.t;
