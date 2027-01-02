@@ -4,7 +4,7 @@
 // minimize and zoom each deeper by turning toward a neighboring color so they can be told apart; a
 // fine rim inside the top edge and a soft shadow in place of a border; the glyph while the pointer
 // is over the group; see-through grey when the window is inactive and the pointer is not over the
-// group; darker and sunk while pressed, the grey one unchanged. One that is disabled (a window that
+// group; darker and flat while pressed. One that is disabled (a window that
 // stays, T858) is the grey one, on an active window too, with no glyph and no press, as the
 // compositor draws minimize until there is a dock (D202). Zoom's glyph is the plus, as classic
 // macOS drew zoom. The colors and edges are the theme's, made from the accent (design/accent.md).
@@ -122,13 +122,21 @@ const Lit = tiwi.view`
   }}
 `;
 
-// What a press puts in the light's place on a colored one.
+// What a press puts in the light's place.
 const Sunk = tiwi.view`
   absolute
   inset-0
   rounded-full
-  bg-black/16
-  shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.3)]
+
+  ${{
+    look: {
+      colored: `
+        bg-black/16
+        shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.3)]
+      `,
+      off: "bg-fill-3",
+    },
+  }}
 `;
 
 //
@@ -139,15 +147,14 @@ export const WindowControl: FC<WindowControlProps> = props => {
   const { kind, isDisabled, isOff, hasGlyph, isPressed, label, testID, onPress } = props;
   const look = isOff || isDisabled ? "off" : kind;
   const [isTracked, setIsTracked] = useState(false);
-  // Only a colored one sinks: the grey one looks the same under a press.
-  const isHeld = (isPressed || isTracked) && look !== "off";
+  const isHeld = (isPressed || isTracked) && !isDisabled;
 
   return (
     <Hit role="button" aria-label={label} disabled={isDisabled} focusable={false} onPress={isDisabled ? undefined : onPress} testID={testID}
       onTrack={isDisabled ? undefined : e => setIsTracked(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h)}>
       <Light $look={look} $pressed={isHeld}>
         <Lit $look={look} $pressed={isHeld} />
-        {isHeld ? <Sunk /> : undefined}
+        {isHeld ? <Sunk $look={look === "off" ? "off" : "colored"} /> : undefined}
         {hasGlyph && !isDisabled ? <Icon icon={GLYPHS[kind]} size={8} stroke={3.5} /> : undefined}
       </Light>
     </Hit>
