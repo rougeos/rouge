@@ -41,6 +41,10 @@ function webAddress(input: string): string | undefined {
   return url && !url.username && !url.password ? url.href : undefined;
 }
 
+function isPort(digits: string): boolean {
+  return /^\d+$/.test(digits) && Number(digits) >= 1 && Number(digits) <= 65535;
+}
+
 // What a person types may leave out the scheme, when it can only be a host. The other addresses keep
 // to `webAddress`.
 export function typedAddress(input: string): string | undefined {
@@ -50,7 +54,7 @@ export function typedAddress(input: string): string | undefined {
   }
   // A host, in brackets if it is IPv6, then a port in digits: no other scheme and no name or password.
   const authority = address.split(/[/?#]/, 1)[0] ?? "";
-  const host = /^(\[[^\]]*\]|[^:@\\%[\]]+)(:\d+)?$/.exec(authority)?.[1];
+  const [, host, port] = /^(\[[^\]]*\]|[^:@\\%[\]]+)(?::(\d+))?$/.exec(authority) ?? [];
   const url = host && !/\s/.test(address) ? URL.parse(`https://${address}`) : null;
   if (!host || !url) {
     return undefined;
@@ -62,10 +66,15 @@ export function typedAddress(input: string): string | undefined {
     return undefined;
   }
   const isLocal = name === "localhost" || name.endsWith(".localhost") || name === "[::1]" || (isAddress && name.startsWith("127."));
-  if (!isLocal && !name.startsWith("[") && !/^[\w-]+(\.[\w-]+)+$/.test(name)) {
+  // A computer on the person's own network: one name with a letter, then a port or a slash. An "@"
+  // after a port may end a password that has a slash in it.
+  const isNetworkName = /^[\w-]+$/.test(name) && /\p{L}/u.test(host) && !SCHEMES.test(address)
+    && (port ? isPort(port) && !address.includes("@") : address[authority.length] === "/");
+  if (!isLocal && !isNetworkName && !name.startsWith("[") && !/^[\w-]+(\.[\w-]+)+$/.test(name)) {
     return undefined;
   }
-  return isLocal ? new URL(`http://${address}`).href : url.href;
+  // No public certificate exists for a name on the person's own network.
+  return isLocal || isNetworkName ? new URL(`http://${address}`).href : url.href;
 }
 
 // What must not leave the computer: a name or a password, a file's path, a link of another kind.
@@ -88,6 +97,18 @@ function isPrivate(text: string, isForced: boolean): boolean {
   return text.split(/\s+/).some(word => /:\/\/[^/?#]*@/.test(word) || /^[^/?#:@]+:(?!\/\/)[^@]*@/.test(word));
 }
 
+// One word that is meant as an address, but for its port. It may name a computer on the person's own
+// network, so it is not searched for. "define:cat" and "std::vector" are not meant as one.
+function hasWrongPort(text: string): boolean {
+  const [, host = "", port = ""] = /^(\[[^\]]*\]|[^\s/?#:@[\]]+):([^/?#]*)(?=$|[/?#])/.exec(text) ?? [];
+  if (!host || /\s/.test(text) || port.startsWith(":") || isPort(port)) {
+    return false;
+  }
+  // A host that can be nothing else takes any such port. One name takes only one written as a number.
+  const isHost = /^(localhost|\[.*\]|\d+(\.\d+){3}|[\w-]+(\.[\w-]+)*\.[a-z][\w-]*)$/i.test(host);
+  return isHost || (/\p{L}/u.test(host) && /^\d/.test(port));
+}
+
 export function resolveTyped(input: string): Typed {
   const typed = input.trim();
   const isForced = typed.startsWith("?");
@@ -96,7 +117,7 @@ export function resolveTyped(input: string): Typed {
   if (address) {
     return { kind: "address", address };
   }
-  if (!text || text.length > LONGEST_SEARCH || isPrivate(text, isForced)) {
+  if (!text || text.length > LONGEST_SEARCH || isPrivate(text, isForced) || (!isForced && hasWrongPort(text))) {
     return { kind: "refusal" };
   }
   const url = new URL(SEARCH);

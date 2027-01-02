@@ -100,13 +100,13 @@
       "state": "draft",
       "translation": "검색하거나 주소 입력"
     },
-    "KwDtih8O": {
-      "source": "Enter a web address or words to search for. File paths, other kinds of links, very long text and addresses with a username or password are never sent.",
+    "jpoTmSUj": {
+      "source": "Enter a web address without a password, or words to search for.",
       "where": [
         "src/browser.tsx:207"
       ],
       "state": "draft",
-      "translation": "웹 주소나 검색어를 입력하세요. 파일 경로, 다른 종류의 링크, 매우 긴 텍스트, 사용자 이름이나 암호가 포함된 주소는 전송되지 않습니다."
+      "translation": "암호가 없는 웹 주소나 검색어를 입력하세요."
     },
     "P-6RCE6e": {
       "source": "Tab Position",

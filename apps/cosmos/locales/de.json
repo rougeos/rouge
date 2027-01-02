@@ -100,13 +100,13 @@
       "state": "draft",
       "translation": "Suchen oder Adresse eingeben"
     },
-    "KwDtih8O": {
-      "source": "Enter a web address or words to search for. File paths, other kinds of links, very long text and addresses with a username or password are never sent.",
+    "jpoTmSUj": {
+      "source": "Enter a web address without a password, or words to search for.",
       "where": [
         "src/browser.tsx:207"
       ],
       "state": "draft",
-      "translation": "Gib eine Webadresse oder Suchbegriffe ein. Dateipfade, andere Arten von Links, sehr lange Texte und Adressen mit Benutzernamen oder Passwort werden nie gesendet."
+      "translation": "Gib eine Webadresse ohne Passwort oder Suchbegriffe ein."
     },
     "P-6RCE6e": {
       "source": "Tab Position",
