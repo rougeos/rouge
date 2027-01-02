@@ -21,7 +21,7 @@ KEY = {"[": 26, "]": 27, "-": 12, "=": 13, ".": 52, "/": 53, ",": 51, ";": 39, "
 
 
 @contextmanager
-def app_on_desktop(chosen, bundle, cwd, size, n, env=None, args=(), screen="1280x800"):
+def app_on_desktop(chosen, bundle, cwd, size, n, env=None, args=(), painter="cpu", screen="1280x800"):
     """Yields the app, a `press` and the portal, whose bus is the app's. `chosen`: "command" or
     "control". `press(key, *held)`: held of "mod" (the chosen key), "ctrl", "shift", "alt"; `key` is a name of
     KEY, or a character of an address. `args`: after the app's own, `--files PATH` last."""
@@ -59,7 +59,7 @@ def app_on_desktop(chosen, bundle, cwd, size, n, env=None, args=(), screen="1280
                 raise RuntimeError(f"the compositor did not start (exit {compositor.poll()}): {said}")
             portal = Portal(rt, chosen)
             token = ask(control, {"cmd": "test_token"})["token"]
-            app = App(bundle=bundle, cwd=cwd, size=size, n=n, args=("--title-bar", "hidden", *args), env={
+            app = App(bundle=bundle, cwd=cwd, size=size, n=n, painter=painter, args=("--title-bar", "hidden", *args), env={
                 "KIT_LANG": "en", "XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "XDG_ACTIVATION_TOKEN": token,
                 "XDG_CURRENT_DESKTOP": "Rouge", **portal.env, **(env or {})})
             try:

@@ -1,6 +1,8 @@
 """Preview's new keys, pressed on our desktop under our compositor, with either choice of shortcut key
 (T3165): Actual Size (with 0) and Zoom to Fit (with 9), over a picture of the check's own that is
-larger than the window. Build the app first (`yarn run build`). UNJUDGED without the compositor."""
+larger than the window. The windows are the app's own; the picture is drawn by test/window.tsx, as
+the base's picture helper is not here. Build that first (kit-react build --entry test/window.tsx
+--out ../../build/preview-window/app.mjs). UNJUDGED without the compositor."""
 import json
 import os
 from pathlib import Path
@@ -11,6 +13,7 @@ import zlib
 
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
+BUNDLE = KIT.parent / "build/preview-window/app.mjs"
 sys.path.insert(0, str(KIT / "tests/lib"))
 from checks import check, failures, not_judged  # noqa: E402
 from compositor import COMPOSITOR  # noqa: E402
@@ -32,7 +35,7 @@ def run(chosen, n, work):
     file = Path(work) / "wide.png"
     picture(file)
     name = "preview." + chosen
-    with app_on_desktop(chosen, str(APP / "dist/app.mjs"), APP, "920x620", n, args=("--files", str(file))) as (app, press, _):
+    with app_on_desktop(chosen, str(BUNDLE), APP, "920x620", n, args=("--files", str(file))) as (app, press, _):
         said = lambda: json.dumps(app.tree(), ensure_ascii=False)
         # A fitted picture says its size alone; any other zoom says its percentage too.
         is_fitted = lambda: f"{WIDTH} × {HEIGHT} pixels" in (tree := said()) and "pixels · " not in tree

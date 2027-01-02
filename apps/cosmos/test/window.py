@@ -28,7 +28,7 @@ SLOW = "http://slow.example/,refuses"
 def run(chosen, n):
     name = "cosmos." + chosen
     env = {"KIT_WEB_ENGINE": ENGINE, "KIT_WEB_DATA": None, "COSMOS_START_URL": FIRST}
-    with app_on_desktop(chosen, str(APP / "dist/app.mjs"), APP, "1080x700", n, env=env) as (app, press, _):
+    with app_on_desktop(chosen, str(APP / "dist/app.mjs"), APP, "1080x700", n, env=env, painter="shipped") as (app, press, _):
         address = lambda: node(app, "cosmos-address").get("value")
         is_loading = lambda: bool(node(app, "cosmos-stop"))
         check(name + ".open", wait_for(lambda: address() == FIRST, tries=100), node(app, "cosmos-address"))
