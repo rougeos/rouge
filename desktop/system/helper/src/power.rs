@@ -101,7 +101,9 @@ pub async fn run() {
                         None
                     };
                     match future::or(line, over).await {
-                        Some(Some(line)) => asked.take(&line, &mut said),
+                        Some(Some(line)) => {
+                            asked.take(&line, &mut said);
+                        }
                         Some(None) => return,
                         None => continue 'connected,
                     }
@@ -137,8 +139,10 @@ pub async fn run() {
                 pause = Some(tries.failed(failure));
             }
         }
+        // A source that was first watched while this was read is to be told now.
+        let mut is_newly_watched = false;
         while let Ok(line) = input.try_recv() {
-            asked.take(&line, &mut said);
+            is_newly_watched |= asked.take(&line, &mut said);
         }
         if !asked.writes.is_empty() {
             while let Some((id, is_on)) = asked.writes.pop_front() {
@@ -150,6 +154,9 @@ pub async fn run() {
                     _ => {}
                 }
             }
+            continue;
+        }
+        if is_newly_watched {
             continue;
         }
         let next = match came {
@@ -220,14 +227,17 @@ struct Asked {
 }
 
 impl Asked {
-    fn take(&mut self, line: &[u8], said: &mut Said) {
-        let Ok(line) = serde_json::from_slice::<Json>(line) else { return };
+    /// True if a source is watched that was not: it is to be read and told.
+    fn take(&mut self, line: &[u8], said: &mut Said) -> bool {
+        let Ok(line) = serde_json::from_slice::<Json>(line) else { return false };
+        let mut is_newly_watched = false;
         if let Some(watched) = line["watch"].as_array() {
             let mut take = |source: &'static str, is_watched: &mut bool| {
                 let is_asked = watched.iter().any(|name| name == source);
                 if is_asked && !*is_watched {
                     // The app has forgotten what it held.
                     said.0.remove(source);
+                    is_newly_watched = true;
                 }
                 *is_watched = is_asked;
             };
@@ -239,6 +249,7 @@ impl Asked {
                 None => lines::send(&json!({ "source": LIMIT_SOURCE, "write": line["id"], "result": "invalid" })),
             }
         }
+        is_newly_watched
     }
 
     /// There is no bus to write on.
