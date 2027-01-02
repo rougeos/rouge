@@ -7,8 +7,6 @@ import { Button, Column, Dialog, drawnIcons, FileIcon, FolderIcon, IconGrid, Pre
 import { fake, Fakes, Image, type TrackEvent } from "@rouge-kit/react";
 import { drawOwnSvg } from "@rouge-kit/react/own-svg";
 import { tiwi } from "@rouge-kit/style";
-import type { TrashGlass } from "../../../../kit/packages/components/src/trash-drawing.ts";
-import { TrashGlassContext } from "../../../../kit/packages/components/src/trashIcon.tsx";
 import photosDrawing from "../../../../kit/design/app-icons/com.rougeos.Photos.svg?raw";
 import settingsDrawing from "../../../../kit/design/app-icons/com.rougeos.Settings.svg?raw";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "../../../../kit/packages/components/canvas/approvedIcons.ts";
@@ -83,10 +81,6 @@ const downloads: DockFolder = {
 const LARGE = 144, LARGE_GAP = 20;
 /** The made-up pictures of apps are too small for it, so here they are drawn from their own files. */
 const largeApp = (drawing: string) => ({ pixels: drawOwnSvg(drawing, Math.round(LARGE * DRAWN * 2)) });
-/** How much the bin's wall lets through, as the switch names it. */
-const GLASSES: { readonly value: TrashGlass; readonly label: string }[] = [
-  { value: "solid", label: "As it was" }, { value: "slight", label: "Slight" }, { value: "more", label: "A little more" },
-];
 /** Of the page with the large ones: a light, a dark and a colorful wallpaper. */
 const BEHIND: readonly (readonly [WallpaperId, string])[] = [["bright", "A light wallpaper"], ["night", "A dark one"], ["vivid", "A colorful one"]];
 /** The room of a row of large ones. */
@@ -123,11 +117,6 @@ interface FileViewProps {
 
 interface LargeRowProps {
   readonly wallpaper: WallpaperId;
-}
-
-interface GlassSwitchProps {
-  readonly glass: TrashGlass;
-  readonly onChange: (glass: TrashGlass) => void;
 }
 
 interface SmallDockProps {
@@ -287,7 +276,6 @@ const FileView: FC<FileViewProps> = props => {
 
 const TryIt: FC<TryItProps> = props => {
   const { size, amount, wallpaper } = props;
-  const [glass, setGlass] = useState<TrashGlass>("slight");
   const [count, setCount] = useState(0);
   const [gone, setGone] = useState<readonly string[]>([]);
   const [selected, setSelected] = useState<string>();
@@ -364,16 +352,13 @@ const TryIt: FC<TryItProps> = props => {
         <Note role="none" style={{ abs: [600, 40], w: 300 }}>
           <Words role="status">{note ?? "Drag a file onto the Trash. Press the Trash to open it. Right-click it to empty it."}</Words>
           <SegmentedControl label="What is in the Trash" options={[{ value: "empty", label: "Empty" }, { value: "full", label: "Full" }]} value={count > 0 ? "full" : "empty"} testID="amount" onChange={value => setCount(value === "full" ? 3 : 0)} />
-          <GlassSwitch glass={glass} onChange={setGlass} />
           <Row role="none" className="gap-controls">
             <Button size="small" testID="keyboard" onPress={() => setTimes((times ?? 0) + 1)}>Use the Keyboard (Control-F3)</Button>
             <Button size="small" testID="start-over" onPress={startOver}>Start Over</Button>
           </Row>
         </Note>
         <Bottom role="none" style={{ abs: [0, HEIGHT - height], w: WIDTH, h: height }}>
-          <TrashGlassContext.Provider value={glass}>
-            <DockBar size={POINTS[size]} isHiding={false} testID="dock" onHide={nothing} onTile={nothing} />
-          </TrashGlassContext.Provider>
+          <DockBar size={POINTS[size]} isHiding={false} testID="dock" onHide={nothing} onTile={nothing} />
         </Bottom>
         {FILES.map((file, i) => (gone.includes(file.name) ? undefined : (
           <Place key={file.name} role="none" $dragged={held?.name === file.name} style={{ abs: PLACES[i]!, w: GRID[0], h: GRID[1] }}>
@@ -411,11 +396,6 @@ const TryIt: FC<TryItProps> = props => {
       </Screen>
     </Fakes>
   );
-};
-
-const GlassSwitch: FC<GlassSwitchProps> = props => {
-  const { glass, onChange } = props;
-  return <SegmentedControl label="How much the bin lets through" options={GLASSES} value={glass} testID="glass" onChange={onChange} />;
 };
 
 /** An app, a folder, the Trash empty and full, and another app, each in a large tile on the dock's
@@ -484,24 +464,18 @@ export const Try = entry("Trash in the dock (T2884): try it", () => {
   );
 }, { group: GROUP, size: "content" });
 
-const LargePage: FC = () => {
-  const [glass, setGlass] = useState<TrashGlass>("slight");
-  return (
+export const Large = entry("Trash in the dock (T2884): large", () => (
+  <Around>
     <Sheet role="none">
-      <GlassSwitch glass={glass} onChange={setGlass} />
-      <TrashGlassContext.Provider value={glass}>
-        {BEHIND.map(([wallpaper, title]) => (
-          <Column key={wallpaper} role="none" className="gap-2">
-            <Title role="heading">{title}</Title>
-            <LargeRow wallpaper={wallpaper} />
-          </Column>
-        ))}
-      </TrashGlassContext.Provider>
+      {BEHIND.map(([wallpaper, title]) => (
+        <Column key={wallpaper} role="none" className="gap-2">
+          <Title role="heading">{title}</Title>
+          <LargeRow wallpaper={wallpaper} />
+        </Column>
+      ))}
     </Sheet>
-  );
-};
-
-export const Large = entry("Trash in the dock (T2884): large", () => <Around><LargePage /></Around>, { group: GROUP, size: "content" });
+  </Around>
+), { group: GROUP, size: "content" });
 
 export const Sizes = entry("Trash in the dock (T2884): every size", () => {
   const { wallpaper } = useKnobs({ wallpaper: knob<WallpaperId>("warm", ["warm", "bright", "vivid", "night"]) });

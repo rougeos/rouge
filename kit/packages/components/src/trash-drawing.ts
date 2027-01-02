@@ -12,33 +12,13 @@ import { blur, CELL, clip, corner, E, END, gradient, mask, MIDDLE, N, picture, S
 // Types.
 //
 
-/** How much its wall lets through: as it was, slightly more, or a little more than that. */
-export type TrashGlass = "solid" | "slight" | "more";
-
 export interface TrashDrawing {
-  /** Until the owner has chosen one. */
-  readonly glass: TrashGlass;
   readonly isFull: boolean;
   /** For a tile up to `SMALL_TILE`: it is redrawn on whole pixels. */
   readonly isSmall: boolean;
 }
 
 type Point = readonly [x: number, y: number];
-
-/** How much of each part of a wall is there. */
-interface Wall {
-  /** Down the middle of the front, and at its sides; the rest is what is behind. */
-  readonly middle: number;
-  readonly sides: number;
-  /** The paper in it, seen through the front. */
-  readonly paper: number;
-  /** The shade of its floor and its back corners, seen through the front. */
-  readonly hollow: number;
-  /** The light that runs down its front. */
-  readonly gloss: number;
-  /** The front at 16. */
-  readonly small: number;
-}
 
 /** A crease in paper: where it runs, how far its shade reaches to its right as one goes along it (to its
  *  left where that is negative), and how deep the shade is. */
@@ -69,11 +49,12 @@ const SPREAD = 14 / 13, GROWTH = 1.04, SINK = (5 * CELL) / 6;
 const MOUTH = 74, SOLE = 62;
 /** The side below the front, the rim's own side, and how wide the rim is at its sides and its front. */
 const SIDE = 26, LIP = 16, RIM = 24, RIM_FRONT = 17;
-const WALLS: Readonly<Record<TrashGlass, Wall>> = {
-  solid: { middle: 0.93, sides: 0.93, paper: 0.37, hollow: 0, gloss: 0, small: 1 },
-  slight: { middle: 0.7, sides: 0.93, paper: 0.52, hollow: 0.09, gloss: 0.5, small: 0.8 },
-  more: { middle: 0.5, sides: 0.9, paper: 0.62, hollow: 0.12, gloss: 0.6, small: 0.64 },
-};
+/** How much of the wall is there down the middle of the front, and at its sides; the rest is what is
+ *  behind it. */
+const MIDDLE_WALL = 0.7, SIDE_WALL = 0.93;
+/** The paper seen through the front, the shade of the floor and back corners seen through it, the light
+ *  that runs down it, and how much of the front is there at 16. */
+const PAPER_SEEN = 0.52, HOLLOW = 0.09, GLOSS = 0.5, SMALL_FRONT = 0.8;
 
 /** A shade and no color, as on a file's sheet: as soft on light as on dark. */
 const SHADE = "#1c2430", EDGE = 0.21;
@@ -157,14 +138,13 @@ function crumpled(id: string, { x, y, radius, turn, isMirrored }: Ball): readonl
   ];
 }
 
-function smallTrashSvg({ glass, isFull }: TrashDrawing): string {
-  const { small } = WALLS[glass];
+function smallTrashSvg({ isFull }: TrashDrawing): string {
   const part = (d: string, fill: string) => `<path d="${d}" transform="translate(${START} ${START}) scale(${CELL})" ${fill}/>`;
   return picture([gradient("body", START, END, [[0, tone(0.97)], [1, tone(0.87)]])], [
     isFull ? part(SMALL.paper, `fill="none" stroke="${SHADE}" stroke-opacity="0.4" stroke-width="1"`) : "",
     // Round the front only, where something is to come through it.
-    small < 1 ? part(SMALL.outline + SMALL.front, `fill="${tone(0.66)}" fill-rule="evenodd"`) : part(SMALL.outline, `fill="${tone(0.66)}"`),
-    part(SMALL.front, `fill="url(#body)" fill-opacity="${small}"`),
+    part(SMALL.outline + SMALL.front, `fill="${tone(0.66)}" fill-rule="evenodd"`),
+    part(SMALL.front, `fill="url(#body)" fill-opacity="${SMALL_FRONT}"`),
     part(SMALL.rim, `fill="#ffffff"`),
     part(SMALL.mouth, `fill="${tone(0.52)}"`),
     isFull ? part(SMALL.paper, `fill="#ffffff"`) + part(SMALL.gaps, `fill="${tone(0.62)}"`) + part(SMALL.folds, `fill="${tone(0.8)}"`) : "",
@@ -172,8 +152,7 @@ function smallTrashSvg({ glass, isFull }: TrashDrawing): string {
 }
 
 export function trashSvg(drawing: TrashDrawing): string {
-  const { glass, isFull, isSmall } = drawing;
-  const wall = WALLS[glass];
+  const { isFull, isSmall } = drawing;
   const top = START + CELL - LIFT, foot = END - LIFT;
   if (isSmall) {
     return smallTrashSvg(drawing);
@@ -192,9 +171,9 @@ export function trashSvg(drawing: TrashDrawing): string {
 
   // Seen through the front: the floor, and where the back wall turns toward the front.
   const floor = sole - SIDE - 12, back = RIM_HALF - 3 * RIM, base = FOOT_HALF - 2 * RIM;
-  const hollow = wall.hollow === 0 ? "" : `<g clip-path="url(#in-body)"><path d="${loop(floor, base, SOLE - RIM_FRONT)}" fill="${SHADE}" fill-opacity="${wall.hollow}" filter="url(#soft-blur)"/>`
-    + `<g filter="url(#soft-blur)" fill="none" stroke="${SHADE}" stroke-opacity="${wall.hollow * 1.6}" stroke-width="30" stroke-linecap="round"><path d="M${MIDDLE - back} ${mouth + MOUTH}L${MIDDLE - base} ${floor}M${MIDDLE + back} ${mouth + MOUTH}L${MIDDLE + base} ${floor}"/></g></g>`;
-  const gloss = wall.gloss === 0 ? "" : `<g clip-path="url(#in-body)"><path d="M${MIDDLE - RIM_HALF + 2 * RIM} ${mouth + MOUTH}L${MIDDLE - FOOT_HALF + 1.6 * RIM} ${sole - SIDE}" fill="none" stroke="#ffffff" stroke-opacity="${wall.gloss}" stroke-width="46" stroke-linecap="round" filter="url(#soft-blur)"/></g>`;
+  const hollow = `<g clip-path="url(#in-body)"><path d="${loop(floor, base, SOLE - RIM_FRONT)}" fill="${SHADE}" fill-opacity="${HOLLOW}" filter="url(#soft-blur)"/>`
+    + `<g filter="url(#soft-blur)" fill="none" stroke="${SHADE}" stroke-opacity="${HOLLOW * 1.6}" stroke-width="30" stroke-linecap="round"><path d="M${MIDDLE - back} ${mouth + MOUTH}L${MIDDLE - base} ${floor}M${MIDDLE + back} ${mouth + MOUTH}L${MIDDLE + base} ${floor}"/></g></g>`;
+  const gloss = `<g clip-path="url(#in-body)"><path d="M${MIDDLE - RIM_HALF + 2 * RIM} ${mouth + MOUTH}L${MIDDLE - FOOT_HALF + 1.6 * RIM} ${sole - SIDE}" fill="none" stroke="#ffffff" stroke-opacity="${GLOSS}" stroke-width="46" stroke-linecap="round" filter="url(#soft-blur)"/></g>`;
 
   return picture([
     blur("ground-blur", 10, 12), blur("rim-blur", 20, 14), blur("paper-blur", 8, 10), blur("soft-blur", 0, 15),
@@ -206,7 +185,7 @@ export function trashSvg(drawing: TrashDrawing): string {
     `<linearGradient id="turn" gradientUnits="userSpaceOnUse" x1="${MIDDLE - RIM_HALF}" x2="${MIDDLE + RIM_HALF}" y1="0" y2="0">${[[0, 0.17], [0.1, 0.07], [0.24, 0], [0.76, 0], [0.9, 0.07], [1, 0.17]].map(([offset, opacity]) => `<stop offset="${offset}" stop-color="${SHADE}" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`,
     clip("in-whole", whole), clip("over-rim", over),
     // How much of the wall is there, across it.
-    `<linearGradient id="across" gradientUnits="userSpaceOnUse" x1="${MIDDLE - RIM_HALF}" x2="${MIDDLE + RIM_HALF}" y1="0" y2="0">${[[0, wall.sides], [0.1, (wall.sides + wall.middle) / 2], [0.25, wall.middle], [0.75, wall.middle], [0.9, (wall.sides + wall.middle) / 2], [1, wall.sides]].map(([offset, opacity]) => `<stop offset="${offset}" stop-color="#ffffff" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`,
+    `<linearGradient id="across" gradientUnits="userSpaceOnUse" x1="${MIDDLE - RIM_HALF}" x2="${MIDDLE + RIM_HALF}" y1="0" y2="0">${[[0, SIDE_WALL], [0.1, (SIDE_WALL + MIDDLE_WALL) / 2], [0.25, MIDDLE_WALL], [0.75, MIDDLE_WALL], [0.9, (SIDE_WALL + MIDDLE_WALL) / 2], [1, SIDE_WALL]].map(([offset, opacity]) => `<stop offset="${offset}" stop-color="#ffffff" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`,
     mask("frosted", `<rect ${WHOLE} fill="url(#across)"/>`),
     // The bin lets through what is behind it, and that is not its own shadow.
     mask("beside", `<rect ${WHOLE} fill="#fff"/><path d="${whole}" fill="#000"/>`),
@@ -215,7 +194,7 @@ export function trashSvg(drawing: TrashDrawing): string {
     `<g mask="url(#beside)"><path d="${whole}" fill="#000" fill-opacity="0.34" filter="url(#ground-blur)"/><path d="${whole}" fill="none" stroke="${SHADE}" stroke-opacity="${EDGE}" stroke-width="13"/></g>`,
     `<g mask="url(#frosted)"><path d="${whole}" fill="url(#side)"/><path d="${body}" fill="url(#body)"/></g>`,
     hollow,
-    below.length > 0 ? `<g clip-path="url(#in-body)"><g mask="url(#fading)" opacity="${wall.paper}"><g filter="url(#below-blur)">${[...below, ...papers.slice(1)].map(([, part]) => part).join("")}</g></g></g>` : "",
+    below.length > 0 ? `<g clip-path="url(#in-body)"><g mask="url(#fading)" opacity="${PAPER_SEEN}"><g filter="url(#below-blur)">${[...below, ...papers.slice(1)].map(([, part]) => part).join("")}</g></g></g>` : "",
     `<g clip-path="url(#in-whole)"><rect ${WHOLE} fill="url(#turn)"/><path d="${rim}" fill="${SHADE}" fill-opacity="0.3" filter="url(#rim-blur)"/></g>`,
     gloss,
     `<path d="${rim}" transform="translate(0 ${LIP})" fill="${tone(0.79)}"/><path d="${rim}" fill="url(#rim)"/><path d="${inside}" fill="url(#inside)"/>`,
