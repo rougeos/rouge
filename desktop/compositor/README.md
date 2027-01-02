@@ -503,6 +503,7 @@ shares no build with the renderer.
     that may only move is not offered to such a window. Of another app's copy it is not
     told the types that hand over files (`held::FILE_TYPES`), so it pastes no files from it; text is
     pasted as ever. Programs outside a sandbox, and an app's own drags and copies, are as before.
+    An X11 app is held too: our translator keeps its reads until the drop (T3164).
     No sandboxed app of ours pastes another app's files today: Files runs outside a sandbox, and the
     framework reads no files in one (`kit/crates/backend-rune/src/clipboard.rs`).
   - xdg-decoration answers server-side unless a client asks for client side: it gets our frame

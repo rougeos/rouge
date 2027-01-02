@@ -67,6 +67,7 @@ mod grips;
 mod grips_show;
 mod held;
 mod held_screens;
+mod late_drop;
 mod hiding;
 mod idle;
 mod kept;

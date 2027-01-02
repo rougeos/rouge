@@ -368,6 +368,7 @@ impl Comp {
             // (Before a menu of the bar's is ended by it.)
             self.bar_pressed(pos);
         } else {
+            self.drag_released_at = Some(pos);
             self.buttons_down.retain(|b| *b != button);
             self.pointer_recheck |= self.hiding.hides();
         }

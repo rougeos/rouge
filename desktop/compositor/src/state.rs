@@ -344,6 +344,9 @@ pub struct Comp {
     /// The drag in progress, if there is one (drag.rs).
     pub drag: Option<crate::drag::Drag>,
     /// The window under a program's drag that was not offered it (app_scale.rs). It outlives `drag`.
+    pub late: Option<crate::late_drop::Late>,
+    pub drag_released_at: Option<Point<f64, Logical>>,
+    pub drag_place: Point<f64, Logical>,
     pub drag_unoffered: Option<WlSurface>,
     /// The file that says whose apps are drawn smaller (app_scale.rs).
     pub scale_switch: Option<std::path::PathBuf>,
@@ -775,6 +778,9 @@ impl Comp {
             pictures: crate::recognize::Pictures::off(),
             drag: None,
             drag_unoffered: None,
+            late: None,
+            drag_released_at: None,
+            drag_place: Default::default(),
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             backend,
@@ -2763,6 +2769,7 @@ impl WaylandDndGrabHandler for Comp {
                     source.cancel();
                     return;
                 }
+                self.late_finish();
                 let data_source = (&source as &dyn std::any::Any).downcast_ref::<WlDataSource>().cloned();
                 let (source, reads) = crate::held::Held::new(source, crate::held::From::new(&self.dh, Some(client.clone())));
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);

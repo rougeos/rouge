@@ -97,11 +97,15 @@ struct State {
     /// Nothing is answered any more: the drop was on a window that is gone.
     is_refused: bool,
     held: Vec<(String, OwnedFd)>,
+    /// (Trial, T3212.) What is held goes through pipes of ours (late_drop.rs).
+    is_late: bool,
+    pipes: Vec<crate::late_drop::Pipe>,
+    has_action: bool,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { is_held: true, is_dropped: false, is_refused: false, held: Vec::new() }
+        State { is_held: true, is_dropped: false, is_refused: false, held: Vec::new(), is_late: false, pipes: Vec::new(), has_action: false }
     }
 }
 
@@ -164,6 +168,22 @@ impl Reads {
         }
         state.is_dropped = true;
         Some(std::mem::take(&mut state.held))
+    }
+
+    pub fn has_held(&self) -> bool {
+        !self.state().held.is_empty()
+    }
+
+    pub fn set_late(&self) {
+        self.state().is_late = true;
+    }
+
+    pub fn take_pipes(&self) -> Vec<crate::late_drop::Pipe> {
+        std::mem::take(&mut self.state().pipes)
+    }
+
+    pub fn has_action(&self) -> bool {
+        self.state().has_action
     }
 
     fn is_dropped(&self) -> bool {
@@ -240,6 +260,7 @@ impl<S: Source> Source for Held<S> {
     }
 
     fn choose_action(&self, action: DndAction) {
+        self.reads.state().has_action = action != DndAction::None;
         self.source.choose_action(action);
     }
 
@@ -252,8 +273,15 @@ impl<S: Source> Source for Held<S> {
     fn drop_performed(&self) {
         let Some(held) = self.reads.drop_made() else { return self.source.cancel() };
         self.source.drop_performed();
+        let is_late = self.reads.state().is_late;
         for (mime, fd) in held {
-            self.source.send(&mime, fd);
+            match is_late.then(std::io::pipe).and_then(Result::ok) {
+                Some((read, write)) => {
+                    self.source.send(&mime, write.into());
+                    self.reads.state().pipes.push(crate::late_drop::Pipe::new(read, fd));
+                }
+                None => self.source.send(&mime, fd),
+            }
         }
     }
 
