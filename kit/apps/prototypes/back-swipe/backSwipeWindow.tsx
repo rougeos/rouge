@@ -5,8 +5,8 @@
 // - `follow` (B): the page follows the fingers over the page behind it, which is darker the more of
 //   it is covered. The page on top stays as it is, with the corners of the window's card, so that they
 //   show only while it moves.
-import { useEffect, useState, type FC } from "react";
-import { instantly, tapOnSwipeArm } from "@rouge-kit/react";
+import { useEffect, useRef, useState, type FC } from "react";
+import { instantly, tapOnSwipeArm, type HostNode } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";
 import { chevronLeft, chevronRight } from "@rouge-kit/icons";
 import { IconButton, JoinedButtons, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
@@ -125,7 +125,10 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
       setHistory({ stack, at: at + way });
     }
   };
-  const { swipe: followed, result, onSwipe } = useSwipe(values, end, look === "arrow" ? tapOnSwipeArm : undefined);
+  // Where the swipes are heard: the tap is for its window.
+  const area = useRef<HostNode>(null);
+  const tap = () => area.current && tapOnSwipeArm(area.current);
+  const { swipe: followed, result, onSwipe } = useSwipe(values, end, look === "arrow" ? tap : undefined);
   const swipe = held ?? followed;
 
   useEffect(() => {
@@ -182,6 +185,7 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
     >
       <WindowContent isAlone>
         <Area
+          ref={area}
           role="none"
           swipe={canGoBack && canGoForward ? "both" : canGoBack ? "back" : canGoForward ? "forward" : undefined}
           onSwipe={held ? undefined : onSwipe}

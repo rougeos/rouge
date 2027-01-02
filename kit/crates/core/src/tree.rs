@@ -118,7 +118,7 @@ pub enum Effect {
     /// Answer the ask once each shell surface has given the display server its picture as it is now.
     Handed(u64),
     /// Tap the trackpad once ([`Op::Haptic`]).
-    Haptic,
+    Haptic(NodeId),
     /// Land what the batch changed, and all that moves already ([`Op::Rest`]).
     Rest,
     /// The records of a template list that follows its end changed: if it was at its end, the
@@ -732,8 +732,10 @@ impl Tree {
                 self.effects.push((About::Program, Effect::Handed(ask)));
                 Ok(false)
             }
-            Op::Haptic => {
-                self.effects.push((About::Program, Effect::Haptic));
+            Op::Haptic { id } => {
+                if self.nodes.contains_key(&id) {
+                    self.effects.push((About::Node(id), Effect::Haptic(id)))
+                }
                 Ok(false)
             }
             Op::Rest => {

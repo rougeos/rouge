@@ -271,10 +271,10 @@ export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
 let committed = false;
 let instantDepth = 0;
 
-/** PROTOTYPE (T973): one tap of the trackpad, for a swipe that has just armed (macOS only, so
- *  far). Called from a layout effect, it travels with the commit that shows it armed. */
-export function tapOnSwipeArm() {
-  ops.push(["hp"]);
+/** PROTOTYPE (T973): one tap of the trackpad, for a swipe over `n` that has just armed (macOS
+ *  only, so far). Called from a layout effect, it travels with the commit that shows it armed. */
+export function tapOnSwipeArm(n: HostNode) {
+  ops.push(["hp", n.id]);
   scheduleFlush();
 }
 

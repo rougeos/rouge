@@ -38,12 +38,13 @@ const { render, useSwipe, tapOnSwipeArm } = await import(pathToFileURL(join(dir,
 
 const VALUES = { distance: 120, quickDistance: 40, quickSpeed: 600 };
 let swiped;
+const pill = { current: null };
 const ends = [];
 
 function Page() {
-  swiped = useSwipe(VALUES, (way, hasCounted) => ends.push(hasCounted), tapOnSwipeArm);
+  swiped = useSwipe(VALUES, (way, hasCounted) => ends.push(hasCounted), () => tapOnSwipeArm(pill.current));
   // The pill's color stands here as a width.
-  return h("view", { style: { w: swiped.swipe.isArmed ? 2 : 1, h: 1 } });
+  return h("view", { ref: pill, style: { w: swiped.swipe.isArmed ? 2 : 1, h: 1 } });
 }
 
 const rest = () => new Promise((resolve) => setTimeout(resolve, 20));

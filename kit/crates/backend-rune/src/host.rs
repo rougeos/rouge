@@ -939,7 +939,7 @@ impl Host {
             Effect::AutoFocusCreated(_) => {}
             // Asked once each surface has its share (`apply_batch`).
             Effect::Handed(_) => {}
-            Effect::Haptic => crate::haptic::tap(),
+            Effect::Haptic(_) => crate::haptic::tap(tx),
             // Of the whole frame that draws it. A list stays where it was scrolled to.
             Effect::Rest => {
                 tx.settle_keep_scroll();
@@ -998,9 +998,9 @@ mod tests {
         assert_eq!(came_to(r#"[["c",1,"input",{}],["a",0,1,0]]"#), (vec![], vec![(Place::Root(ROOT), Effect::InputCreated(1))], vec![ROOT]));
         // What was in it is gone for the whole program.
         assert_eq!(came_to(r#"[["d",0,1]]"#).0, vec![Effect::Deleted(vec![1])]);
-        // The tap of a swipe that armed is the program's own, in no window.
-        assert_eq!(came_to(r#"[["hp"]]"#).0, vec![Effect::Haptic]);
         assert_eq!(came_to(TWO), (vec![], vec![(Place::Root(1), Effect::InputCreated(2)), (Place::Root(3), Effect::InputCreated(4))], vec![1, 3]));
+        // The tap of a swipe that armed is for the window that draws the node it names.
+        assert_eq!(came_to(r#"[["hp",3]]"#).1, vec![(Place::Root(3), Effect::Haptic(3))]);
     }
 
     #[test]

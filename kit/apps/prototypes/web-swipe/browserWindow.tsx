@@ -3,7 +3,7 @@
 // back-swipe/). The stroke goes to the page first: what it has no use for reaches the area around the
 // view (`hasFreeStrokes`, docs/web-view.md), as a stroke beside the page does.
 import { useRef, useState, type FC } from "react";
-import { tapOnSwipeArm } from "@rouge-kit/react";
+import { tapOnSwipeArm, type HostNode } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";
 import { chevronLeft, chevronRight, rotateCw } from "@rouge-kit/icons";
 import { IconButton, JoinedButtons, TextInput, Toolbar, WindowContent, WindowFrame } from "@rouge-kit/components";
@@ -83,11 +83,13 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
   const address = typed?.at === url ? typed.text : shownAddress(url);
 
   const step = (way: SwipeWay) => (way < 0 ? page.current?.back() : page.current?.forward());
+  // Where the swipes are heard: the tap is for its window.
+  const area = useRef<HostNode>(null);
   const { swipe, onSwipe } = useSwipe(VALUES, (way, hasCounted) => {
     if (hasCounted) {
       step(way);
     }
-  }, tapOnSwipeArm);
+  }, () => area.current && tapOnSwipeArm(area.current));
 
   return (
     <WindowFrame
@@ -122,6 +124,7 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
     >
       <WindowContent isAlone>
         <Area
+          ref={area}
           role="none"
           swipe={canGoBack && canGoForward ? "both" : canGoBack ? "back" : canGoForward ? "forward" : undefined}
           onSwipe={onSwipe}
