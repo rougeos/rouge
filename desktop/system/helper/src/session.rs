@@ -49,11 +49,6 @@ pub async fn run(group_of: fn(i32) -> Option<String>) {
     let mut is_watched = false;
     let mut said = String::new();
     let mut next = Instant::now();
-    let t = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
-    if std::path::Path::new("/tmp/t3192-early").exists() {
-        connected(&mut conn).await;
-        eprintln!("[t3192] helper connected-early {}", t());
-    }
     loop {
         let line = if is_watched { timeout_at(next, heard.recv()).await.ok() } else { Some(heard.recv().await) };
         match line {
@@ -67,7 +62,6 @@ pub async fn run(group_of: fn(i32) -> Option<String>) {
                         said.clear();
                     }
                     is_watched = is_asked;
-                    eprintln!("[t3192] helper watch {is_asked} {}", t());
                 } else if line["write"] == SLEEP {
                     let conn = connected(&mut conn).await;
                     let (result, detail) = sleep(conn).await;
@@ -86,10 +80,7 @@ pub async fn run(group_of: fn(i32) -> Option<String>) {
             None => {}
         }
         if is_watched && Instant::now() >= next {
-            let had = conn.is_some();
-            let got = connected(&mut conn).await;
-            eprintln!("[t3192] helper bus {} {}", if had { "had" } else { "made" }, t());
-            let told = match got {
+            let told = match connected(&mut conn).await {
                 Some(conn) => read(conn, group_of, is_work).await,
                 None => Err("noService"),
             };
@@ -98,7 +89,6 @@ pub async fn run(group_of: fn(i32) -> Option<String>) {
                 Err(state) => json!({ "source": WORK, "state": state }),
             };
             let line = told.to_string();
-            eprintln!("[t3192] helper read {}", t());
             if line != said {
                 lines::send(&told);
                 said = line;
