@@ -358,13 +358,13 @@ pub(crate) static ASSISTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::
 /// `ScrollPhysics::default()`), for the scroll replay example and its checks
 /// (examples/scroll_trace.rs, tests/conformance/run.py `scroll-replay` and `mac-list`).
 #[doc(hidden)]
-pub fn scroll_physics(p: kit_core::backend::ScrollPhysics) -> rune::ScrollPhysics {
+pub fn scroll_physics(p: kit_core::backend::ScrollPhysics) -> rune::ScrollFeel {
     platform::scroll_physics(p)
 }
 
 /// The same physics with a flick's glide launched as `launch` says (examples/scroll_trace.rs).
 #[doc(hidden)]
-pub fn with_launch(p: rune::ScrollPhysics, launch: kit_core::backend::GlideLaunch) -> rune::ScrollPhysics {
+pub fn with_launch(p: rune::ScrollFeel, launch: kit_core::backend::GlideLaunch) -> rune::ScrollFeel {
     platform::with_launch(p, launch)
 }
 
@@ -566,8 +566,12 @@ fn run_loop(w: WindowSpec) {
     }
     // The application's own name for a screen reader, which else is the program file's: node, for
     // every app of ours (T981).
+    // Only the first name given is kept.
     #[cfg(target_os = "linux")]
-    rune::rune_a11y::linux::set_app_name(w.title.clone());
+    {
+        static NAMED: std::sync::Once = std::sync::Once::new();
+        NAMED.call_once(|| rune::rune_a11y::linux::set_application_name(&w.title));
+    }
     window::app_is_called(leak(w.title.clone()));
     min_size::start(w.min_size, (w.width, w.height));
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens

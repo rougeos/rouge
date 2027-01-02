@@ -143,7 +143,7 @@ pub(crate) fn popup_settings() -> rune::popup::PopupSettings {
 /// window (`apply`), and the macOS flick check's (examples/mac_flick.rs), which adds
 /// `on_scroll_event` as `apply` does on macOS.
 pub(crate) fn scrolling<S: 'static>(mut app: App<S>, physics: ScrollPhysics) -> App<S> {
-    rune::set_scroll_physics(scroll_physics(physics));
+    rune::set_scroll_feel(scroll_physics(physics));
     MAC_LIST.store(physics == ScrollPhysics::MacList, Ordering::Relaxed);
     app = app.trackpad_momentum(true);
     if cfg!(target_os = "macos") && physics == ScrollPhysics::MacList {
@@ -373,10 +373,10 @@ pub(crate) mod macos {
 /// Motion the motion a person's own gesture gives (the stretch, the glide, the return, a settle
 /// onto a snap point) runs as usual (`with_glide_under_reduced_motion`; the owner, 2026-12-22:
 /// "Glide as usual: the glide is the person's own gesture, not an animation we start"; T469).
-pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
+pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollFeel {
     let physics = match p {
-        ScrollPhysics::MacList => with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()),
-        ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
+        ScrollPhysics::MacList => with_launch(rune::ScrollFeel::APPKIT_NATIVE, GlideLaunch::default()),
+        ScrollPhysics::Renderer => rune::ScrollFeel::RUNE,
     };
     physics.with_own_glide(true).with_glide_under_reduced_motion(true).with_snap_on_glide(true)
 }
@@ -392,7 +392,7 @@ static MAC_LIST: AtomicBool = AtomicBool::new(false);
 ///   native Mac list");
 /// - 0.8 (`Chosen`): the renderer's preset, as the system's code was first read, and what the
 ///   owner first felt when choosing this scrolling (T020); kept as the canvas's switch.
-pub(crate) fn with_launch(mut p: rune::ScrollPhysics, launch: GlideLaunch) -> rune::ScrollPhysics {
+pub(crate) fn with_launch(mut p: rune::ScrollFeel, launch: GlideLaunch) -> rune::ScrollFeel {
     let weight = match launch {
         GlideLaunch::Chosen => 0.8,
         GlideLaunch::Native => 0.2,
@@ -405,7 +405,7 @@ pub(crate) fn with_launch(mut p: rune::ScrollPhysics, launch: GlideLaunch) -> ru
 /// changes under the renderer's own physics.
 pub(crate) fn set_launch(launch: GlideLaunch) {
     if MAC_LIST.load(Ordering::Relaxed) {
-        rune::set_scroll_physics(with_launch(rune::scroll_physics(), launch));
+        rune::set_scroll_feel(with_launch(rune::scroll_feel(), launch));
     }
 }
 

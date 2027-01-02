@@ -4074,3 +4074,56 @@ of them has a check of its own here. The renderer's tests that came with them ar
 - **Check**: part `row-order` (packages/components/test/row_order.py), with libatspi's cache on.
   Without the patch 32 of its checks fail; with it all 52 pass (hosted arm64 and x86_64,
   2027-01-01).
+
+## The move to upstream's `9f9132181e` (T3121)
+
+The patches as they stood at `pin-2027-01-01d` were carried to upstream's `dev` at `9f9132181e`
+(2027-01-01), on the fork's branch `patched-2027-01-02`. The notes above name the commits of the old
+base; the new commits keep their subjects.
+
+**Changed in form:**
+
+- The scroll patches are two commits. Upstream has a trait `ScrollPhysics` of its own, for a law an
+  app or one viewport brings, so ours, the tuning of the built-in paths, is now `ScrollFeel`
+  (`set_scroll_feel`, `scroll_feel`).
+- A text's balanced or pretty lines are upstream's `El::text_wrap`; only the fix for pretty lines of
+  right-to-left text is still ours.
+- An application's name for assistive clients is upstream's `set_application_name`, which renames a
+  live name; ours kept the first, so kit now calls it once.
+- A soft hyphen is found into the shaper's builder; appended text that holds one is shaped whole.
+- A backdrop blur behind a fading layer goes with upstream's new preparation, and a frame that has
+  one does not reuse the last blurred picture.
+- Upstream holds a first present in its own way too. Both holds stand side by side; joining them is
+  left for later.
+
+**Dropped, upstream having it now**, and what of ours goes red if it did not:
+
+| Patch | What of ours notices |
+| --- | --- |
+| popup painted on the CPU without a GPU | behaviour `overlay-surfaces` (`os.surface.*`) |
+| gradient segment quads | behaviour `gpu-pictures.gradients` holds the pixels; nothing holds the cost |
+| see-through window opens on the CPU painter (all but `CpuFirst::Only`, still ours) | behaviour `see-through-start` |
+| press under a text area's last line | behaviour `text-foot` |
+| popups from a layer surface | nothing until the bar opens its menus so: open |
+| emoji of Unicode 18.0 | behaviour `new-emoji` |
+| application name on Linux | behaviour `description.window-name`, `assistive` |
+| Control-Tab on macOS | `os.mac.control-tab` |
+| native popups read on macOS | `os.mac.reader.menu` |
+| failed Wayland connection ends the loop | behaviour `compositor-gone`, case `starting` |
+| font limits (upstream's allow 256 axes, ours 64) | unit tests `renderer_limits` |
+| signals from a rule's sender only | unit tests `renderer_signals` |
+| a surface's late frame | by hand, `surface-late-frame.check.rs` |
+| a new font asks for one frame | unit test `renderer_faults` |
+| clipboard in popups | behaviour `wifi-question`, `paste-surfaces` |
+| balanced lines, and their debug check | behaviour `wrap-style`, unit test `wrap_style` |
+| a frame that paints nothing keeps what is shown | behaviour `rest-pictures` |
+| four picks of upstream's small repairs (T3027) | they are in the base; unit tests `renderer_limits` |
+
+**New with this move:**
+
+- A scroll chrome driver is asked in each frame (`ScrollChromeDriver::poll_frame`): upstream removed
+  the call kit's zoomed views kept their bars with. Behaviour `zoom-pages`, `zoom-pixels`,
+  `zoom-jump`. Without it kit does not build (`zoom_view.rs`).
+- A popup's scale is read from its layer surface again at each open, as our dropped patch had it;
+  upstream reads it when the host is bound. It is part of "a fitted popup is measured at the
+  overlay's current scale".

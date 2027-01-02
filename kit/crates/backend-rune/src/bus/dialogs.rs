@@ -202,30 +202,33 @@ fn chosen(choice: Choice, filter: Option<u32>, access: Option<Access>) -> VarDic
 
 /// A value of a request's table, for the core.
 fn field(value: Value) -> Field {
-    match value.into_unwrapped() {
-        Value::Str(text) => Field::Text(text),
-        Value::Bytes(bytes) => Field::Bytes(bytes),
-        Value::Bool(flag) => Field::Flag(flag),
-        Value::U32(number) => Field::Number(number),
-        Value::Array(of, items) if of.as_str() == "(sa(us))" => items.into_iter().map(filter).collect::<Option<_>>().map_or(Field::Other, Field::Filters),
+    // A value takes its own drop apart, so its contents are taken, not moved out.
+    match &mut value.into_unwrapped() {
+        Value::Str(text) => Field::Text(std::mem::take(text)),
+        Value::Bytes(bytes) => Field::Bytes(std::mem::take(bytes)),
+        Value::Bool(flag) => Field::Flag(*flag),
+        Value::U32(number) => Field::Number(*number),
+        Value::Array(of, items) if of.as_str() == "(sa(us))" => std::mem::take(items).into_iter().map(filter).collect::<Option<_>>().map_or(Field::Other, Field::Filters),
         Value::Array(of, items) if of.as_str() == "ay" => {
-            let bytes = |item| if let Value::Bytes(bytes) = item { Some(bytes) } else { None };
-            items.into_iter().map(bytes).collect::<Option<_>>().map_or(Field::Other, Field::Names)
+            let bytes = |mut item| if let Value::Bytes(bytes) = &mut item { Some(std::mem::take(bytes)) } else { None };
+            std::mem::take(items).into_iter().map(bytes).collect::<Option<_>>().map_or(Field::Other, Field::Names)
         }
         _ => Field::Other,
     }
 }
 
 /// A filter as the portal has it: `(sa(us))`.
-fn filter(value: Value) -> Option<(String, Vec<(u32, String)>)> {
-    let Value::Struct(filter) = value else { return None };
-    let Ok([Value::Str(name), Value::Array(_, entries)]) = <[Value; 2]>::try_from(filter) else { return None };
-    let entry = |entry| {
-        let Value::Struct(entry) = entry else { return None };
-        let Ok([Value::U32(what), Value::Str(text)]) = <[Value; 2]>::try_from(entry) else { return None };
-        Some((what, text))
+fn filter(mut value: Value) -> Option<(String, Vec<(u32, String)>)> {
+    let Value::Struct(filter) = &mut value else { return None };
+    let Ok(mut parts) = <[Value; 2]>::try_from(std::mem::take(filter)) else { return None };
+    let [Value::Str(name), Value::Array(_, entries)] = &mut parts else { return None };
+    let entry = |mut entry| {
+        let Value::Struct(entry) = &mut entry else { return None };
+        let Ok(mut pair) = <[Value; 2]>::try_from(std::mem::take(entry)) else { return None };
+        let [Value::U32(what), Value::Str(text)] = &mut pair else { return None };
+        Some((*what, std::mem::take(text)))
     };
-    Some((name, entries.into_iter().map(entry).collect::<Option<_>>()?))
+    Some((std::mem::take(name), std::mem::take(entries).into_iter().map(entry).collect::<Option<_>>()?))
 }
 
 #[cfg(test)]

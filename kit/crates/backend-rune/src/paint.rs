@@ -637,8 +637,8 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         e = e.wrap_anywhere()
     }
     e = match s.wrap_style {
-        Some(WrapStyle::Balance) => e.wrap_balanced(),
-        Some(WrapStyle::Pretty) => e.wrap_pretty(),
+        Some(WrapStyle::Balance) => e.text_wrap(rune::TextWrap::Balance),
+        Some(WrapStyle::Pretty) => e.text_wrap(rune::TextWrap::Pretty),
         Some(WrapStyle::Auto) | None => e,
     };
     if let Some(n) = s.lines.filter(|n| *n > 0) {

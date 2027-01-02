@@ -91,8 +91,8 @@ fn main() {
     // model)|rune, then optional overrides of single values.
     let ours = !matches!(std::env::var("SCROLL_PHYSICS").as_deref(), Ok("appkit") | Ok("rune"));
     let mut p = match std::env::var("SCROLL_PHYSICS").as_deref() {
-        Ok("appkit") => rune::ScrollPhysics::APPKIT,
-        Ok("rune") => rune::ScrollPhysics::RUNE,
+        Ok("appkit") => rune::ScrollFeel::APPKIT,
+        Ok("rune") => rune::ScrollFeel::RUNE,
         _ => kit_backend_rune::scroll_physics(kit_core::backend::ScrollPhysics::default()),
     };
     // SCROLL_LAUNCH=chosen|native: how a flick's glide starts under our physics (unset: the
@@ -115,7 +115,7 @@ fn main() {
     if let Some(w) = num("RELEASE_AVERAGE") {
         p.release = if w > 0.0 { rune::Release::Average { weight: w as f32, min_gap: 0.002, reset: 0.2 } } else { rune::Release::LeastSquares };
     }
-    rune::set_scroll_physics(p);
+    rune::set_scroll_feel(p);
 
     let mut rt = Runtime::new(grid, view, size, Env::new(true, 2.0));
     rt.set_trackpad_momentum(true);

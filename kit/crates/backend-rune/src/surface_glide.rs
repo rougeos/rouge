@@ -15,7 +15,7 @@ use kit_core::protocol::Kind;
 use kit_core::surface::{self as ks, Input};
 use rune::{GesturePhase, Tx, WheelEvent};
 use rune_runtime::runtime::scroll::trackpad::VelocityTrack;
-use rune_runtime::scroll_physics::{glide_step, scroll_physics};
+use rune_runtime::scroll_feel::{glide_step, scroll_feel};
 
 use crate::host::Slot;
 use crate::surface::{RuneSurface, mods};
@@ -119,7 +119,7 @@ pub(crate) fn stroked(surface: &Arc<RuneSurface>, slot: Slot, w: &WheelEvent, is
             return None;
         }
         let speed = fingers.take()?.speed?;
-        Some(speed.map(|track| track.release_for(now, scroll_physics().release)))
+        Some(speed.map(|track| track.release_for(now, scroll_feel().release)))
     });
     let Some(speed) = lifts else { return };
     if !is_kept || w.cancelled || speed.iter().all(|v| v.abs() < STOPS) {

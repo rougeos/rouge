@@ -80,7 +80,7 @@ fn a_collection_has_a_limit_on_its_faces() {
 #[test]
 fn a_font_has_a_limit_on_its_axes() {
     assert!(Fvar::parse(&axes(4)).is_ok());
-    assert!(Fvar::parse(&axes(100)).is_err());
+    assert!(Fvar::parse(&axes(300)).is_err());
 }
 
 #[test]
@@ -157,4 +157,19 @@ fn a_color_glyph_has_a_limit_on_its_layers() {
     };
     assert!(drawn(2));
     assert!(!drawn(30));
+}
+
+#[test]
+fn an_edge_too_flat_for_a_float_does_not_blank_the_lines_it_crosses() {
+    use rune_svg::{Command, Mask, Point};
+    let path = [
+        Command::MoveTo(Point::new(2e38, 0.0)),
+        Command::LineTo(Point::new(-2e38, 0.5)),
+        Command::LineTo(Point::new(-2e38, 8.0)),
+        Command::LineTo(Point::new(2e38, 8.0)),
+        Command::Close,
+    ];
+    let (pixels, _) = Mask::new(&path).size(8, 8).render();
+    assert!(pixels[32..40].iter().all(|&v| v == 255));
+    assert!(pixels[0..8].iter().all(|&v| v > 0), "the first line was blanked: {:?}", &pixels[0..8]);
 }

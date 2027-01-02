@@ -2722,8 +2722,8 @@ impl Interface for Application {
                 launch::find_action(&name, &self.actions).map_err(refuse)?;
                 let parameter: Vec<Param> = Vec::<Value>::decode(args)?
                     .into_iter()
-                    .map(|v| match v.into_unwrapped() {
-                        Value::Str(s) => Param::Text(s),
+                    .map(|v| match &mut v.into_unwrapped() {
+                        Value::Str(s) => Param::Text(std::mem::take(s)),
                         _ => Param::Other,
                     })
                     .collect();
@@ -2793,7 +2793,7 @@ fn is_without_press(platform_data: &VarDict) -> bool {
 /// The activation token in a call's platform data, when it is one.
 fn token(platform_data: &VarDict) -> Option<String> {
     launch::TOKENS_IN_CALL.into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
-        Some(Value::Str(s)) => launch::token(&s).map(str::to_string),
+        Some(Value::Str(ref s)) => launch::token(s).map(str::to_string),
         _ => None,
     })
 }
@@ -2819,7 +2819,7 @@ fn process_of(conn: &Connection, unique: &str, within: Duration) -> Result<(u32,
     };
     let uid = creds.get("UnixUserID").cloned().map(Value::into_unwrapped).and_then(|v| v.as_u32()).ok_or(Read::Unreadable)?;
     match creds.get("ProcessFD").cloned().map(Value::into_unwrapped) {
-        Some(Value::Fd(fd)) => Ok((uid, fd)),
+        Some(Value::Fd(ref fd)) => Ok((uid, fd.clone())),
         _ => Err(Read::Unreadable),
     }
 }

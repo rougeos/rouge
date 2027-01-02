@@ -52,7 +52,7 @@ impl Numbers {
 
 fn lay(ts: &mut TextSystem, text: &str, way: Way, scale: f32, width: f32) -> Rc<BrokenParagraph> {
     let style = TextStyle::new(13.0, 400.0).lh(18.0);
-    let input = TextInput { pretty: way == Way::Pretty, balanced: way == Way::Balanced, wrap_anywhere: true, ..TextInput::plain(text, &[], style) };
+    let input = TextInput { pretty: way == Way::Pretty, balance: way == Way::Balanced, wrap_anywhere: true, ..TextInput::plain(text, &[], style) };
     ts.layout_for_spec(&input, scale, Some(width * scale), Alignment::Start)
 }
 

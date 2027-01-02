@@ -36,7 +36,7 @@ use kit_core::NodeId;
 use kit_core::protocol::Event;
 use kit_core::tree::Node;
 use kit_core::zoom_view::{By, Scrolled, Telling, View, Zoom, Zoomable};
-use rune::present::{ScrollChromeDriver, VerticalNativeBarSnapshot};
+use rune::present::ScrollChromeDriver;
 use rune::{El, GesturePhase, Live, MagnifyEvent, OverscrollBehavior, ScrollPos, ScrollSource, Spring, Tx, WindowEvent, col, el};
 use rune_el::runtime::scroll_watch::SCROLL_WATCH_STATE;
 use serde_json::{Value, json};
@@ -613,26 +613,13 @@ impl ScrollChromeDriver for Bars {
         self.bars.on_gesture_end(now);
     }
 
-    fn snapshot_vertical_native(&self, _: f64) -> Option<VerticalNativeBarSnapshot> {
-        None
-    }
-
     fn vertical_thumb_metrics(&self, now: f64) -> Option<(f32, f32, f32)> {
         self.bars.vertical_thumb_metrics(now)
     }
 
-    fn commit_pose_scroll(&self, at: ScrollPos, slot: [f32; 4], thumb: [f32; 4], overlay: bool, now: f64) {
-        self.bars.commit_pose_scroll(at, slot, thumb, overlay, now);
-    }
-
-    fn post_pose_hold_wake_at(&self, now: f64) -> Option<f64> {
-        self.bars.post_pose_hold_wake_at(now)
-    }
-
     /// Called in each frame, before it is drawn.
-    fn poll_expired_pose_hold(&self, now: f64) -> bool {
-        let has_followed = self.follow(None, now);
-        self.bars.poll_expired_pose_hold(now) || has_followed
+    fn poll_frame(&self, now: f64) -> bool {
+        self.follow(None, now)
     }
 }
 

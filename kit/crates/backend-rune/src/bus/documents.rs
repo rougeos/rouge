@@ -60,10 +60,10 @@ fn add(conn: &Connection, app: &str, file: File, is_folder: bool, within: std::t
 }
 
 /// The bytes of an `ay`, which ends with the zero that the portal puts there.
-fn bytes(value: Value) -> Option<Vec<u8>> {
-    let mut bytes = match value {
-        Value::Bytes(bytes) => bytes,
-        Value::Array(_, items) => items.into_iter().map(|item| if let Value::U8(byte) = item { Some(byte) } else { None }).collect::<Option<_>>()?,
+fn bytes(mut value: Value) -> Option<Vec<u8>> {
+    let mut bytes = match &mut value {
+        Value::Bytes(bytes) => std::mem::take(bytes),
+        Value::Array(_, items) => std::mem::take(items).into_iter().map(|item| if let Value::U8(byte) = item { Some(byte) } else { None }).collect::<Option<_>>()?,
         _ => return None,
     };
     if bytes.last() == Some(&0) {
