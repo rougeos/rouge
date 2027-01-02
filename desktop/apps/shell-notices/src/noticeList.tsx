@@ -3,8 +3,8 @@
 // keyboard goes to a neighbor as that one leaves: an element that is removed takes the focus with it.
 //
 // The list stays while it is empty, so that the last group, and all of them at Clear All, have
-// something to leave from. A group that the clearing of its newest takes elsewhere is drawn anew
-// there (rules.ts, placesAfter).
+// something to leave from. A group that a new notice, or the clearing of its newest, takes elsewhere
+// is drawn anew there (rules.ts, placesAfter).
 import { useEffect, useRef, useState, type FC, type RefObject } from "react";
 import { native, type HostNode } from "@rouge-kit/react";
 import { Button, Column, Row } from "@rouge-kit/components";

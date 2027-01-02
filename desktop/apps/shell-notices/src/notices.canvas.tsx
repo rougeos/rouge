@@ -180,6 +180,7 @@ const ComingAndGoing: FC = () => {
       <Presses ref={presses} role="none">
         <Button testID="demo-message" onPress={() => add({ app: "com.example.Chat", title: "Mia", body: `Message ${next - 99}: are you there?` })}>New message from Chat</Button>
         <Button testID="demo-disk" onPress={() => add({ kind: "changesLost" })}>New notice from System</Button>
+        <Button testID="demo-sketch" onPress={() => add({ kind: "appQuit", app: "com.example.Sketch" })}>New notice from Sketch, lower down</Button>
         <Button testID="demo-first" onPress={() => clear((groupsOf(views)[0] ?? []).slice(0, 1).map(view => view.id))}>Clear the first one</Button>
         <Button testID="demo-group" onPress={() => clear(views.filter(view => view.app === "com.example.Chat").map(view => view.id))}>Clear all of Chat's</Button>
         <Button testID="demo-many" onPress={() => { setViews([...many(50, next), ...views]); setNext(next + 50); }}>Add 50</Button>

@@ -1043,10 +1043,15 @@ test("a group whose newest goes and that belongs lower is drawn anew", () => {
   assert.deepEqual(turns(placesAfter(first, [[app(2, "b")], [app(1, "a")]])), ["app b 0", "app a 1"]);
 });
 
-test("a group that stays, or that moves for a new notice, keeps its turn", () => {
+test("a group that a new notice brings up is drawn anew, and the ones it passes are not", () => {
+  const first = placesAfter([], [[app(3, "a")], [app(2, "b")], [app(1, "c")]]);
+  assert.deepEqual(turns(placesAfter(first, [[app(4, "c"), app(1, "c")], [app(3, "a")], [app(2, "b")]])), ["app c 1", "app a 0", "app b 0"]);
+});
+
+test("a group that stays at its place keeps its turn", () => {
   const first = placesAfter([], [[app(4, "a"), app(3, "a")], [app(2, "b")]]);
   assert.deepEqual(turns(placesAfter(first, [[app(3, "a")], [app(2, "b")]])), ["app a 0", "app b 0"]);
-  assert.deepEqual(turns(placesAfter(first, [[app(5, "b"), app(2, "b")], [app(4, "a"), app(3, "a")]])), ["app b 0", "app a 0"]);
+  assert.deepEqual(turns(placesAfter(first, [[app(5, "a"), app(4, "a")], [app(2, "b")]])), ["app a 0", "app b 0"]);
 });
 
 test("the places are the same object while nothing differs", () => {

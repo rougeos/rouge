@@ -676,10 +676,10 @@ export interface GroupPlace {
   readonly turn: number;
 }
 
-/** The places of the groups `now`, after those drawn `before`. A group whose newest notice went, and
- *  whose next one belongs elsewhere among the others, takes a new turn: it leaves where it was and
- *  comes in where it belongs, and does not travel across the others. `before` itself where nothing
- *  differs. */
+/** The places of the groups `now`, after those drawn `before`. A group whose newest notice is another
+ *  than it was, one having come or gone, and that belongs elsewhere among the others for it, takes a
+ *  new turn: it leaves where it was and comes in where it belongs, and does not travel across the
+ *  others. `before` itself where nothing differs. */
 export function placesAfter(before: readonly GroupPlace[], groups: readonly (readonly Pick<Grouped, "id" | "app" | "kind">[])[]): readonly GroupPlace[] {
   const keys = groups.map(group => groupKeyOf(group[0]!));
   const was = before.map(place => place.key);
@@ -689,7 +689,7 @@ export function placesAfter(before: readonly GroupPlace[], groups: readonly (rea
   const next = groups.map((group, i): GroupPlace => {
     const key = keys[i]!;
     const old = before[was.indexOf(key)];
-    const isMoved = !!old && !group.some(notice => notice.id === old.newest) && over(was, key, common) !== over(keys, key, common);
+    const isMoved = !!old && group[0]!.id !== old.newest && over(was, key, common) !== over(keys, key, common);
     return { key, newest: group[0]!.id, turn: (old?.turn ?? 0) + (isMoved ? 1 : 0) };
   });
   const isSame = next.length === before.length && next.every((place, i) => place.key === was[i] && place.newest === before[i]!.newest && place.turn === before[i]!.turn);
