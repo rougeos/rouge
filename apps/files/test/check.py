@@ -855,6 +855,11 @@ def through_the_clipboard(account, bundle):
         (home / "Locked").chmod(0o755)
 
 
+def in_sight():
+    """A question about Trash takes a press once it has been in sight for half a second."""
+    time.sleep(0.8)
+
+
 def closed_during_copy(account, bundle):
     """T3072. The last window closed while a folder is being copied. Quit has no way to it here: its
     key is the logo key, on our desktop alone, which this session does not deliver (the queue's own
@@ -1096,6 +1101,7 @@ def menu_key_checks(app, account, home):
     key("shift+ctrl+BackSpace")
     question = wait_for(lambda: node(app, "files-removal"), 40)
     check("files-home.menu-empty-asks", bool(question) and trashed() == ["Z.txt"], [question.get("label"), trashed()])
+    in_sight()
     key("Escape")
     check("files-home.menu-empty-cancelled", wait_for(lambda: not node(app, "files-removal")) and trashed() == ["Z.txt"],
           trashed())
@@ -1196,6 +1202,7 @@ def put_back_checks(env, bundle, home, trash):
         check("files-home.trash-keep-both", problem.get("label") == "Keep Both Files?", problem.get("label"))
         if problem:
             capture(app, "trash-keep-both")
+            in_sight()
             click(app, "files-restore-confirm")
         check("files-home.trash-kept-both", wait_for(lambda: (home / "Z 2.txt").is_file())
               and (home / "Z 2.txt").read_bytes() == b"last" and (home / "Z.txt").read_bytes() == b"occupant"
@@ -1392,7 +1399,9 @@ def selected_together(env, bundle, home, trash):
             click(app, "files-trash-A.txt")
             modclick(app, "files-trash-B.txt", "ctrl")
             click(app, "files-toolbar-put-back")
-            return wait_for(lambda: node(app, "files-restore"))
+            found = wait_for(lambda: node(app, "files-restore"))
+            in_sight()
+            return found
 
         question = taken()
         check("files-home.trash-several-taken-asks", question.get("label") == "Keep Both Files?"
@@ -1449,6 +1458,7 @@ def selected_together(env, bundle, home, trash):
         def asked():
             option_command_delete()
             found = wait_for(lambda: node(app, "files-removal"))
+            in_sight()
             said = " ".join(filter(None, (n.get("label") for n in walk(found) if n.get("role") == "text")))
             return found.get("label"), said
 
@@ -1524,6 +1534,7 @@ def removal(env, bundle, account):
         said = [n.get("label") for n in walk(found) if n.get("role") == "text"]
         check(f"files-home.{label}", found.get("label") == title and all(w in " ".join(filter(None, said)) for w in words),
               [found.get("label"), said])
+        in_sight()
         return found
 
     def closed():
@@ -1553,6 +1564,7 @@ def removal(env, bundle, account):
         check("files-home.delete-escape", closed() and "A.txt" in held(), held())
         option_command_delete()
         wait_for(lambda: node(app, "files-removal"))
+        in_sight()
         key("Return")
         check("files-home.delete-return", closed() and wait_for(lambda: held() == ["B.txt", "C.txt", "Photos", "Z.txt"]
               and records() == held() and not node(app, "files-trash-A.txt")), [held(), records(), focused(app)])
@@ -1577,6 +1589,7 @@ def removal(env, bundle, account):
         click(app, "files-trash-B.txt")
         option_command_delete()
         wait_for(lambda: node(app, "files-removal"))
+        in_sight()
         (files / "other").write_bytes(b"another")
         (files / "other").rename(files / "B.txt")
         key("Return")
@@ -1603,6 +1616,7 @@ def removal(env, bundle, account):
         check("files-home.empty-escape", closed() and held() == ["B.txt", "Z.txt"], held())
         click(app, "files-toolbar-empty-trash")
         wait_for(lambda: node(app, "files-removal"))
+        in_sight()
         (files / "Arrival.txt").write_bytes(b"later")
         key("Return")
         check("files-home.empty-return", closed() and wait_for(lambda: held() == ["Arrival.txt"] and records() == []
@@ -2329,6 +2343,7 @@ def keys_in_browser(chosen, account, app, press, click_node):
     in_trash()
     press("backspace", "shift", "mod")
     says("empty-trash-asks", has("files-removal") and trashed() == ["Z.txt"])
+    in_sight()
     press("esc")
     gone("files-removal")
     click_node("files-trash-Z.txt")

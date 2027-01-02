@@ -1,4 +1,4 @@
-import type { FC } from "react";
+import { useRef, type FC } from "react";
 import { SelectAll, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import {
   Button, ContextMenu, EmptyState, Table, type ContextMenuProps, type MenuEntry, type TableColumn,
@@ -89,8 +89,15 @@ export const TrashTable: FC<TrashTableProps> = props => {
   useCommandHandler(SelectAll, () => onSelect(rows.map(rowKey)), { isEnabled: !isBusy && rows.length > 0 });
   useCommandHandler(EmptyTrash, () => onEmpty?.(), { isEnabled: hasListFocus && !!onEmpty });
   const remove = useCommand(DeleteImmediately);
+  // A menu acts on what it was opened for: by the choice, another item can have taken a name (D517).
+  const opened = useRef<ReadonlyMap<string, Uint8Array | undefined>>(undefined);
+  const isAsOpened = ({ id, identity }: DiscardedItem) => {
+    if (!opened.current) return true;
+    const had = opened.current.get(id);
+    return opened.current.has(id) && Buffer.from(had ?? []).equals(identity ?? new Uint8Array());
+  };
   // The menu's rows: the selection for a press on one of it, else the pressed row alone.
-  const targets = (keys: readonly string[]) => rows.filter(item => keys.includes(item.id));
+  const targets = (keys: readonly string[]) => rows.filter(item => keys.includes(item.id) && isAsOpened(item));
   const unplaced = selected.filter(item => !isPlaced(item)).length;
   const partial = selected.filter(item => item.isPartial).length;
 
@@ -120,6 +127,9 @@ export const TrashTable: FC<TrashTableProps> = props => {
         } else if (value === "delete" && items.length) {
           onDelete(items);
         }
+      }}
+      onOpenChange={isOpen => {
+        opened.current = isOpen ? new Map(rows.map(item => [item.id, item.identity])) : undefined;
       }}
     >
       <Table

@@ -1,7 +1,7 @@
 // Delete Immediately and Empty Trash: the question, and what came of it
 // (kit/docs/app-structure.md). It belongs to the window, whatever the window shows.
 import { useContext, useRef, useState, useSyncExternalStore } from "react";
-import { controller } from "@rouge-kit/react";
+import { controller, mayConfirm } from "@rouge-kit/react";
 import type { ConfirmedTrash, RemovalReason, TrashRemoval } from "./folderCache.ts";
 import type { TrashItem } from "./homeTrash.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -48,7 +48,7 @@ function asShown({ id, name, label, kind, identity }: DiscardedItem) {
 
 // What tells a row from the others of its shown name: the folder it came from where that differs,
 // else when it was trashed, else both.
-function twinOf(item: DiscardedItem, listed: readonly DiscardedItem[]): ConfirmedTrash["twin"] {
+export function twinOf(item: DiscardedItem, listed: readonly DiscardedItem[]): ConfirmedTrash["twin"] {
   const twins = listed.filter(other => other.id !== item.id && (other.label ?? other.name) === (item.label ?? item.name));
   if (!twins.length) return;
   const { folder, trashedAt } = item;
@@ -138,7 +138,10 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
     problem,
     askToDelete: (items, listed) => { void ask("delete", items, listed); },
     askToEmpty: items => { void ask("empty", items); },
-    confirm: onRemoved => { void remove(onRemoved); },
+    confirm: onRemoved => {
+      if (!mayConfirm()) return;
+      void remove(onRemoved);
+    },
     cancel: () => {
       setProblem(undefined);
       if (asked.current) {

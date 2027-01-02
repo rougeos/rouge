@@ -112,18 +112,18 @@
       "source": "Files",
       "where": [
         "src/commands.ts:18",
+        "src/dialogText.ts:19",
         "src/fileDialog.tsx:213",
         "src/filesBrowser.tsx:53",
         "src/filesBrowser.tsx:508",
         "src/filesColumn.tsx:64",
         "src/main.tsx:35",
         "src/places.ts:9",
-        "src/removalDialog.tsx:30",
         "src/saveFields.tsx:89",
         "src/startFiles.tsx:541",
         "src/transferRow.tsx:136",
         "src/transferText.ts:16",
-        "src/trashDialog.tsx:88",
+        "src/trashDialog.tsx:94",
         "src/trashTable.tsx:23"
       ],
       "state": "draft",
@@ -134,7 +134,7 @@
       "where": [
         "src/commands.ts:19",
         "src/filesToolbar.tsx:101",
-        "src/trashTable.tsx:106"
+        "src/trashTable.tsx:113"
       ],
       "state": "draft",
       "translation": "Zurücklegen"
@@ -229,18 +229,56 @@
     "WakjrXtk": {
       "source": "{$text} {$next}",
       "where": [
-        "src/dialogText.ts:9"
+        "src/dialogText.ts:14"
       ],
       "state": "draft",
       "translation": "{$text} {$next}"
     },
+    "Ef7StMIK": {
+      "source": "Unknown",
+      "where": [
+        "src/dialogText.ts:19",
+        "src/dialogText.ts:23",
+        "src/filesTable.tsx:45",
+        "src/filesTable.tsx:59",
+        "src/filesTable.tsx:69",
+        "src/trashTable.tsx:22",
+        "src/trashTable.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "Unbekannt"
+    },
+    "xQ7eft7d": {
+      "source": "Original folder: {$folder}.",
+      "where": [
+        "src/dialogText.ts:31"
+      ],
+      "state": "draft",
+      "translation": "Ursprünglicher Ordner: {$folder}."
+    },
+    "KLdtnQmV": {
+      "source": "Date trashed: {$date}.",
+      "where": [
+        "src/dialogText.ts:32"
+      ],
+      "state": "draft",
+      "translation": "Im Papierkorb seit: {$date}."
+    },
     "Rjmefj-f": {
       "source": "“{$name}”",
       "where": [
-        "src/dialogText.ts:14"
+        "src/dialogText.ts:36"
       ],
       "state": "draft",
       "translation": "„{$name}“"
+    },
+    "w66m3kPE": {
+      "source": "{$quoted} ({$mark})",
+      "where": [
+        "src/dialogText.ts:39"
+      ],
+      "state": "draft",
+      "translation": "{$quoted} ({$mark})"
     },
     "_nZHYqd8": {
       "source": {
@@ -251,7 +289,7 @@
         "other": "{$rest} more items"
       },
       "where": [
-        "src/dialogText.ts:16"
+        "src/dialogText.ts:46"
       ],
       "state": "draft",
       "translation": {
@@ -878,7 +916,7 @@
       "source": "You don’t have permission to make this change.",
       "where": [
         "src/filesBrowser.tsx:61",
-        "src/removalDialog.tsx:19",
+        "src/removalDialog.tsx:17",
         "src/trashDialog.tsx:21"
       ],
       "state": "draft",
@@ -938,9 +976,9 @@
       "source": "Files can’t access Trash for this account. Try signing out and back in.",
       "where": [
         "src/filesBrowser.tsx:83",
-        "src/removalDialog.tsx:21",
+        "src/removalDialog.tsx:19",
         "src/trashDialog.tsx:14",
-        "src/trashTable.tsx:137"
+        "src/trashTable.tsx:147"
       ],
       "state": "draft",
       "translation": "Dateien kann für dieses Konto nicht auf den Papierkorb zugreifen. Melde dich ab und wieder an."
@@ -999,7 +1037,7 @@
       "source": "You left the folder before it finished.",
       "where": [
         "src/filesBrowser.tsx:103",
-        "src/trashDialog.tsx:65"
+        "src/trashDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "Du hast den Ordner verlassen, bevor der Vorgang fertig war."
@@ -1008,7 +1046,7 @@
       "source": "Put back {$done} of {$total} items.",
       "where": [
         "src/filesBrowser.tsx:117",
-        "src/trashDialog.tsx:47"
+        "src/trashDialog.tsx:49"
       ],
       "state": "draft",
       "translation": "{$done} von {$total} Objekten zurückgelegt."
@@ -1017,7 +1055,7 @@
       "source": "Nothing was put back.",
       "where": [
         "src/filesBrowser.tsx:117",
-        "src/trashDialog.tsx:49"
+        "src/trashDialog.tsx:51"
       ],
       "state": "draft",
       "translation": "Es wurde nichts zurückgelegt."
@@ -1042,7 +1080,7 @@
       "source": "“{$name}” is still in Trash.",
       "where": [
         "src/filesBrowser.tsx:119",
-        "src/removalDialog.tsx:82"
+        "src/removalDialog.tsx:70"
       ],
       "state": "draft",
       "translation": "„{$name}“ liegt noch im Papierkorb."
@@ -1069,8 +1107,8 @@
         "src/filesBrowser.tsx:199",
         "src/filesBrowser.tsx:481",
         "src/filesBrowser.tsx:787",
-        "src/trashDialog.tsx:108",
-        "src/trashTable.tsx:126"
+        "src/trashDialog.tsx:115",
+        "src/trashTable.tsx:136"
       ],
       "state": "draft",
       "translation": "Papierkorb"
@@ -1303,9 +1341,9 @@
       "source": "Trash Unavailable",
       "where": [
         "src/filesBrowser.tsx:787",
-        "src/removalDialog.tsx:157",
-        "src/trashDialog.tsx:108",
-        "src/trashTable.tsx:133"
+        "src/removalDialog.tsx:151",
+        "src/trashDialog.tsx:115",
+        "src/trashTable.tsx:143"
       ],
       "state": "draft",
       "translation": "Papierkorb nicht verfügbar"
@@ -1349,20 +1387,6 @@
       ],
       "state": "draft",
       "translation": "Dateiaktionen"
-    },
-    "Ef7StMIK": {
-      "source": "Unknown",
-      "where": [
-        "src/filesTable.tsx:45",
-        "src/filesTable.tsx:59",
-        "src/filesTable.tsx:69",
-        "src/removalDialog.tsx:29",
-        "src/removalDialog.tsx:31",
-        "src/trashTable.tsx:22",
-        "src/trashTable.tsx:27"
-      ],
-      "state": "draft",
-      "translation": "Unbekannt"
     },
     "6YtxFjtz": {
       "source": "Name",
@@ -1630,7 +1654,7 @@
       "source": "No Matching Items",
       "where": [
         "src/folderStatus.tsx:35",
-        "src/trashTable.tsx:135"
+        "src/trashTable.tsx:145"
       ],
       "state": "draft",
       "translation": "Keine Treffer"
@@ -1648,7 +1672,7 @@
       "where": [
         "src/folderStatus.tsx:44",
         "src/transferRow.tsx:291",
-        "src/trashTable.tsx:143",
+        "src/trashTable.tsx:153",
         "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
@@ -1948,7 +1972,7 @@
     "XO5V5vv9": {
       "source": "The item in Trash has changed. Check Trash and try again.",
       "where": [
-        "src/removalDialog.tsx:17",
+        "src/removalDialog.tsx:15",
         "src/trashDialog.tsx:15"
       ],
       "state": "draft",
@@ -1957,7 +1981,7 @@
     "IMtUcF94": {
       "source": "It was changed while Files was deleting it, and what is new was kept.",
       "where": [
-        "src/removalDialog.tsx:18"
+        "src/removalDialog.tsx:16"
       ],
       "state": "draft",
       "translation": "Es wurde beim Löschen geändert. Das Neue wurde behalten."
@@ -1965,7 +1989,7 @@
     "kwbnBzLH": {
       "source": "Part of it is on another disk.",
       "where": [
-        "src/removalDialog.tsx:20"
+        "src/removalDialog.tsx:18"
       ],
       "state": "draft",
       "translation": "Ein Teil davon liegt auf einem anderen Laufwerk."
@@ -1973,31 +1997,15 @@
     "4MLgd8k2": {
       "source": "Check Trash and try again.",
       "where": [
-        "src/removalDialog.tsx:22"
+        "src/removalDialog.tsx:20"
       ],
       "state": "draft",
       "translation": "Prüfe den Papierkorb und versuche es erneut."
     },
-    "xQ7eft7d": {
-      "source": "Original folder: {$folder}.",
-      "where": [
-        "src/removalDialog.tsx:32"
-      ],
-      "state": "draft",
-      "translation": "Ursprünglicher Ordner: {$folder}."
-    },
-    "KLdtnQmV": {
-      "source": "Date trashed: {$date}.",
-      "where": [
-        "src/removalDialog.tsx:33"
-      ],
-      "state": "draft",
-      "translation": "Im Papierkorb seit: {$date}."
-    },
     "S7Nvts9p": {
       "source": "Files couldn’t finish deleting {$names}.",
       "where": [
-        "src/removalDialog.tsx:43"
+        "src/removalDialog.tsx:31"
       ],
       "state": "draft",
       "translation": "Dateien konnte das Löschen nicht abschließen: {$names}."
@@ -2005,8 +2013,8 @@
     "__vV9SJH": {
       "source": "Some items may be gone or missing contents.",
       "where": [
-        "src/removalDialog.tsx:43",
-        "src/removalDialog.tsx:63"
+        "src/removalDialog.tsx:31",
+        "src/removalDialog.tsx:51"
       ],
       "state": "draft",
       "translation": "Manche Objekte sind vielleicht weg oder unvollständig."
@@ -2014,11 +2022,11 @@
     "RcmN-wOl": {
       "source": "Check Trash.",
       "where": [
-        "src/removalDialog.tsx:44",
-        "src/removalDialog.tsx:46",
-        "src/removalDialog.tsx:64",
-        "src/removalDialog.tsx:73",
-        "src/removalDialog.tsx:79",
+        "src/removalDialog.tsx:32",
+        "src/removalDialog.tsx:34",
+        "src/removalDialog.tsx:52",
+        "src/removalDialog.tsx:61",
+        "src/removalDialog.tsx:67",
         "src/trashDialog.tsx:34",
         "src/trashDialog.tsx:36"
       ],
@@ -2028,7 +2036,7 @@
     "sWxemwp_": {
       "source": "Files didn’t delete {$names}.",
       "where": [
-        "src/removalDialog.tsx:46"
+        "src/removalDialog.tsx:34"
       ],
       "state": "draft",
       "translation": "Dateien hat nicht gelöscht: {$names}."
@@ -2036,7 +2044,7 @@
     "nWngMANA": {
       "source": "No longer in Trash: {$absent}.",
       "where": [
-        "src/removalDialog.tsx:49"
+        "src/removalDialog.tsx:37"
       ],
       "state": "draft",
       "translation": "Nicht mehr im Papierkorb: {$absent}."
@@ -2044,7 +2052,7 @@
     "5_ybNt42": {
       "source": "Files couldn’t delete everything.",
       "where": [
-        "src/removalDialog.tsx:63"
+        "src/removalDialog.tsx:51"
       ],
       "state": "draft",
       "translation": "Dateien konnte nicht alles löschen."
@@ -2058,7 +2066,7 @@
         "other": "Files didn’t delete {$count} items."
       },
       "where": [
-        "src/removalDialog.tsx:72"
+        "src/removalDialog.tsx:60"
       ],
       "state": "draft",
       "translation": {
@@ -2072,7 +2080,7 @@
     "D8wNjl9o": {
       "source": "Files couldn’t confirm whether “{$name}” was deleted.",
       "where": [
-        "src/removalDialog.tsx:79"
+        "src/removalDialog.tsx:67"
       ],
       "state": "draft",
       "translation": "Dateien konnte nicht bestätigen, ob „{$name}“ gelöscht wurde."
@@ -2080,7 +2088,7 @@
     "ctQHSvQd": {
       "source": "Files didn’t delete “{$name}”.",
       "where": [
-        "src/removalDialog.tsx:82"
+        "src/removalDialog.tsx:70"
       ],
       "state": "draft",
       "translation": "Dateien hat „{$name}“ nicht gelöscht."
@@ -2088,7 +2096,7 @@
     "xdcWEQz8": {
       "source": "Some of its contents may already be deleted.",
       "where": [
-        "src/removalDialog.tsx:83"
+        "src/removalDialog.tsx:71"
       ],
       "state": "draft",
       "translation": "Ein Teil des Inhalts ist möglicherweise schon gelöscht."
@@ -2096,7 +2104,7 @@
     "wgPc-Zn6": {
       "source": "“{$name}” was no longer in Trash.",
       "where": [
-        "src/removalDialog.tsx:87"
+        "src/removalDialog.tsx:75"
       ],
       "state": "draft",
       "translation": "„{$name}“ war nicht mehr im Papierkorb."
@@ -2104,7 +2112,7 @@
     "6QXTBeM_": {
       "source": "Files didn’t delete it.",
       "where": [
-        "src/removalDialog.tsx:87"
+        "src/removalDialog.tsx:75"
       ],
       "state": "draft",
       "translation": "Dateien hat es nicht gelöscht."
@@ -2118,7 +2126,7 @@
         "other": "{$count} items were no longer in Trash."
       },
       "where": [
-        "src/removalDialog.tsx:91"
+        "src/removalDialog.tsx:79"
       ],
       "state": "draft",
       "translation": {
@@ -2132,7 +2140,7 @@
     "bxSRLVQu": {
       "source": "Files didn’t delete them.",
       "where": [
-        "src/removalDialog.tsx:92"
+        "src/removalDialog.tsx:80"
       ],
       "state": "draft",
       "translation": "Dateien hat sie nicht gelöscht."
@@ -2140,7 +2148,7 @@
     "nyzCq0Ys": {
       "source": "The first is “{$name}”.",
       "where": [
-        "src/removalDialog.tsx:93"
+        "src/removalDialog.tsx:81"
       ],
       "state": "draft",
       "translation": "Das erste ist „{$name}“."
@@ -2148,7 +2156,7 @@
     "9-m25_0g": {
       "source": "Empty Trash?",
       "where": [
-        "src/removalDialog.tsx:123"
+        "src/removalDialog.tsx:115"
       ],
       "state": "draft",
       "translation": "Papierkorb leeren?"
@@ -2162,7 +2170,7 @@
         "other": "All {$count} items in Trash will be permanently deleted, including everything in each folder when deletion starts. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:124"
+        "src/removalDialog.tsx:116"
       ],
       "state": "draft",
       "translation": {
@@ -2182,7 +2190,7 @@
         "other": "All {$count} items in Trash will be permanently deleted. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:127"
+        "src/removalDialog.tsx:119"
       ],
       "state": "draft",
       "translation": {
@@ -2196,7 +2204,7 @@
     "cHYx4EKX": {
       "source": "Empty Trash",
       "where": [
-        "src/removalDialog.tsx:131"
+        "src/removalDialog.tsx:123"
       ],
       "state": "draft",
       "translation": "Papierkorb leeren"
@@ -2204,7 +2212,7 @@
     "tlCUdTkG": {
       "source": "Delete Immediately?",
       "where": [
-        "src/removalDialog.tsx:139"
+        "src/removalDialog.tsx:132"
       ],
       "state": "draft",
       "translation": "Sofort löschen?"
@@ -2218,7 +2226,7 @@
         "other": "{$count} items will be permanently deleted, including everything in each folder when deletion starts."
       },
       "where": [
-        "src/removalDialog.tsx:141"
+        "src/removalDialog.tsx:134"
       ],
       "state": "draft",
       "translation": {
@@ -2238,7 +2246,7 @@
         "other": "{$count} items will be permanently deleted."
       },
       "where": [
-        "src/removalDialog.tsx:145"
+        "src/removalDialog.tsx:138"
       ],
       "state": "draft",
       "translation": {
@@ -2252,7 +2260,7 @@
     "y9XNQqEu": {
       "source": "The folder “{$name}” will be permanently deleted, including everything in it when deletion starts.",
       "where": [
-        "src/removalDialog.tsx:147"
+        "src/removalDialog.tsx:140"
       ],
       "state": "draft",
       "translation": "Der Ordner „{$name}“ wird endgültig gelöscht, mit allem, was beim Start des Löschens darin ist."
@@ -2260,7 +2268,7 @@
     "arQcDKhp": {
       "source": "“{$name}” will be permanently deleted.",
       "where": [
-        "src/removalDialog.tsx:148"
+        "src/removalDialog.tsx:141"
       ],
       "state": "draft",
       "translation": "„{$name}“ wird endgültig gelöscht."
@@ -2268,7 +2276,7 @@
     "ty19s6R4": {
       "source": "You can’t undo this.",
       "where": [
-        "src/removalDialog.tsx:148"
+        "src/removalDialog.tsx:141"
       ],
       "state": "draft",
       "translation": "Das kann nicht widerrufen werden."
@@ -2276,7 +2284,7 @@
     "ibndNM3C": {
       "source": "Delete Immediately",
       "where": [
-        "src/removalDialog.tsx:149"
+        "src/removalDialog.tsx:142"
       ],
       "state": "draft",
       "translation": "Sofort löschen"
@@ -2284,7 +2292,7 @@
     "gCeeYJYR": {
       "source": "Couldn’t Delete",
       "where": [
-        "src/removalDialog.tsx:157"
+        "src/removalDialog.tsx:151"
       ],
       "state": "draft",
       "translation": "Löschen nicht möglich"
@@ -2604,7 +2612,7 @@
       "source": "Keep Both",
       "where": [
         "src/transferRow.tsx:271",
-        "src/trashDialog.tsx:101"
+        "src/trashDialog.tsx:107"
       ],
       "state": "draft",
       "translation": "Beide behalten"
@@ -3050,7 +3058,7 @@
     "PJhxRD3Q": {
       "source": "Files moved {$names} out of Trash but couldn’t verify the original folder.",
       "where": [
-        "src/trashDialog.tsx:53"
+        "src/trashDialog.tsx:55"
       ],
       "state": "draft",
       "translation": "Dateien hat {$names} aus dem Papierkorb bewegt, konnte den ursprünglichen Ordner aber nicht bestätigen."
@@ -3058,7 +3066,7 @@
     "bDsbf4XW": {
       "source": "Files couldn’t confirm whether {$names} was put back.",
       "where": [
-        "src/trashDialog.tsx:57"
+        "src/trashDialog.tsx:59"
       ],
       "state": "draft",
       "translation": "Dateien konnte nicht bestätigen, ob {$names} zurückgelegt wurde."
@@ -3066,15 +3074,23 @@
     "r-5WgApS": {
       "source": "Files didn’t put back {$names}.",
       "where": [
-        "src/trashDialog.tsx:61"
+        "src/trashDialog.tsx:63"
       ],
       "state": "draft",
       "translation": "Dateien hat nicht zurückgelegt: {$names}."
     },
+    "qAJesW81": {
+      "source": "Not tried: {$names}.",
+      "where": [
+        "src/trashDialog.tsx:69"
+      ],
+      "state": "draft",
+      "translation": "Nicht versucht: {$names}."
+    },
     "kH3Plp7R": {
       "source": "Keep Both Items?",
       "where": [
-        "src/trashDialog.tsx:97"
+        "src/trashDialog.tsx:103"
       ],
       "state": "draft",
       "translation": "Beide Objekte behalten?"
@@ -3082,7 +3098,7 @@
     "mf2VGjJD": {
       "source": "Keep Both Files?",
       "where": [
-        "src/trashDialog.tsx:97"
+        "src/trashDialog.tsx:103"
       ],
       "state": "draft",
       "translation": "Beide Dateien behalten?"
@@ -3090,7 +3106,7 @@
     "UiLxLcES": {
       "source": "“{$name}” already exists in {$folder}. Put back the folder from Trash as “{$otherName}”?",
       "where": [
-        "src/trashDialog.tsx:99"
+        "src/trashDialog.tsx:105"
       ],
       "state": "draft",
       "translation": "„{$name}“ ist in {$folder} bereits vorhanden. Den Ordner aus dem Papierkorb als „{$otherName}“ zurücklegen?"
@@ -3098,7 +3114,7 @@
     "7yZucKMh": {
       "source": "“{$name}” already exists in {$folder}. Put back the file from Trash as “{$otherName}”?",
       "where": [
-        "src/trashDialog.tsx:100"
+        "src/trashDialog.tsx:106"
       ],
       "state": "draft",
       "translation": "„{$name}“ ist in {$folder} bereits vorhanden. Die Datei aus dem Papierkorb als „{$otherName}“ zurücklegen?"
@@ -3122,7 +3138,7 @@
     "ZkDTp2B2": {
       "source": "Trash Actions",
       "where": [
-        "src/trashTable.tsx:99"
+        "src/trashTable.tsx:106"
       ],
       "state": "draft",
       "translation": "Papierkorbaktionen"
@@ -3130,7 +3146,7 @@
     "VE209HjT": {
       "source": "Can’t Open Trash",
       "where": [
-        "src/trashTable.tsx:134"
+        "src/trashTable.tsx:144"
       ],
       "state": "draft",
       "translation": "Papierkorb kann nicht geöffnet werden"
@@ -3138,7 +3154,7 @@
     "InHkJyeD": {
       "source": "Trash Is Empty",
       "where": [
-        "src/trashTable.tsx:135"
+        "src/trashTable.tsx:145"
       ],
       "state": "draft",
       "translation": "Der Papierkorb ist leer"
@@ -3146,7 +3162,7 @@
     "QWfD_y36": {
       "source": "Files can’t put this item back because its original folder is unknown.",
       "where": [
-        "src/trashTable.tsx:156"
+        "src/trashTable.tsx:166"
       ],
       "state": "draft",
       "translation": "Dateien kann dieses Objekt nicht zurücklegen, weil der ursprüngliche Ordner unbekannt ist."
@@ -3160,7 +3176,7 @@
         "other": "Can’t put these back: {$unplaced} have unknown original folders."
       },
       "where": [
-        "src/trashTable.tsx:157"
+        "src/trashTable.tsx:167"
       ],
       "state": "draft",
       "translation": {
@@ -3174,7 +3190,7 @@
     "PW3pFSUW": {
       "source": "Some of its contents may be missing. Deleting it was interrupted.",
       "where": [
-        "src/trashTable.tsx:166"
+        "src/trashTable.tsx:176"
       ],
       "state": "draft",
       "translation": "Ein Teil des Inhalts fehlt möglicherweise. Das Löschen wurde unterbrochen."
@@ -3188,7 +3204,7 @@
         "other": "{$partial} folders may be missing contents. Deleting them was interrupted."
       },
       "where": [
-        "src/trashTable.tsx:167"
+        "src/trashTable.tsx:177"
       ],
       "state": "draft",
       "translation": {
