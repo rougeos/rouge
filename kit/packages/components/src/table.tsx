@@ -975,6 +975,7 @@ const CellTextWithEnds = tiwi(CellText)`
 // A row's icon and name, which drag it where the rest of the row sweeps: as wide as they are, and no
 // wider than the cell, so that a long name is cut as before.
 const Grip = tiwi(Row)`
+  shrink
   min-w-0
   items-center
   h-full
