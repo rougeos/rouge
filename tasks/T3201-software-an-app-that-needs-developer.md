@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T07:55Z
+updated: 2027-01-02T07:58Z
 blocked: Waiting for the owner's word on the design, then for the image with OS's half (T3202)
 waiting: the owner
 parent: T2980
@@ -73,3 +73,4 @@ It is drawn for the owner first. The page of an app is being rethought (T3124), 
   - Types pass. Software's 375 tests passed before that one sentence was changed.
   - For the wiring: a link to the Account page of Settings is missing in the framework. Whether the person is an administrator comes from the account service, as in Settings.
   - Not tried: a colorful icon in gray (it is drawn paler, not without color), a real pointer, a screen reader. Discover's tiles are not grayed yet.
+- 2027-01-02T07:58Z The link to the Account page of Settings is being added by Kit with T3203, and Settings follows it in the same change. So Open Settings will lead to the switch of Developer Mode.
