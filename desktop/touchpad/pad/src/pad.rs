@@ -57,10 +57,16 @@ const CORNER_SHARE: f64 = 0.4;
 /// A tap is fingers that all lift within this of the first landing: the time
 /// after which they are a hold instead, so that no touch is both,
 const TAP_US: u64 = HOLD_US;
-/// none having gone farther than this from where it landed (a tip flattens and
-/// rolls as it strikes; our choice, to be felt). While a touch can still be a
-/// tap, nothing moves within this, so that a tap never moves the pointer.
+/// none having gone as far as this from where it landed (a tip flattens and
+/// rolls as it strikes; our choice, to be felt). One finger does not wait for
+/// it: a small nudge with a fresh touch is the commonest thing done on a pad,
+/// so the pointer starts at `POINTER_MM`, and a tap may move it by less than
+/// its wobble.
 const TAP_MM: f64 = 1.5;
+/// Two and three fingers do wait, while their touch can still be a tap: they
+/// go this far before anything, so that a click with two does not scroll
+/// first (our choice, to be felt).
+const TAP_WAIT_MM: f64 = 1.5;
 /// With tap and drag on, a tap's button stays down this long for a finger to
 /// come back and drag (our choice, to be felt: the second touch of a double
 /// tap comes well within it, and a lone tap's release is late by it).
@@ -526,6 +532,8 @@ impl Pad {
                 self.tell(What::Hold(Hold::End { is_cancelled: true }), out);
             }
             self.doing = doing;
+            // Only the pointer may have moved before a tap's click.
+            self.touch.is_tap &= matches!(doing, Doing::Pointer { .. });
             match doing {
                 Doing::Swipe { .. } => self.tell(What::Swipe(Swipe::Begin { fingers: self.count }), out),
                 Doing::Pinch { .. } => self.tell(What::Pinch(Pinch::Begin), out),
@@ -561,7 +569,7 @@ impl Pad {
     /// What open fingers are doing, if they have gone far enough to tell.
     fn decide(&self) -> Option<Doing> {
         let Doing::Open { least_mm, .. } = self.doing else { return None };
-        let least_mm = if self.touch.is_tap { least_mm.max(TAP_MM) } else { least_mm };
+        let least_mm = if self.touch.is_tap && self.touch.fingers >= 2 { least_mm.max(TAP_WAIT_MM) } else { least_mm };
         let gone = |f: &Finger| sub(f.at, f.anchor);
         let middle = mean(self.fingers.iter().map(gone));
         // Owed: the way up to the frame before this one, whose own step is

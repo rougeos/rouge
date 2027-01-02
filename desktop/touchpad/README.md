@@ -33,7 +33,7 @@ folder changes anything for a person using the desktop yet.
 
 The workspace is its own: its own `Cargo.toml` and lock file, a member of neither the
 compositor's workspace nor kit's. So it shares no build with the compositor or the renderer, and
-it is built and tested alone. It is MIT, as the whole repository is (D122).
+it is built and tested alone. It is GPL-3.0-only, the repository's default (D477).
 
 ## What a person's touch means
 
