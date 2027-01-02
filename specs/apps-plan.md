@@ -2,7 +2,7 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 2, 00:40 UTC).** Desktop 95 is on main at `238692235e`. Desktop 96 is closed and in its whole run. Image 43, with desktop 93, was checked in virtual machines: nothing loses data. Image 45, with desktops 94 and 95, takes the place of 44 and is expected about 02:30 UTC. Image 46 takes desktop 96, image 47 desktop 97. Image 42 is on the M1 Air. The test PC gets its turn with image 45, after OS.
+**Now (January 2, 02:50 UTC).** Desktop 96 is on main at `042263a54c`. Desktop 97 is closed and in its whole run (53237510002). Image 43, with desktop 93, was checked in virtual machines: nothing loses data. Image 45, with desktops 94 and 95, takes the place of 44 and is expected about 02:30 UTC. Image 46 takes desktop 96, image 47 desktop 97. Image 42 is on the M1 Air. The test PC gets its turn with image 45, after OS.
 
 **In place, and seen on an installed image:**
 
@@ -57,11 +57,10 @@
 4. From Kit: the text no longer starts larger when the tab changes (T3157), the page of an app’s own settings (T3107).
 5. Dragging files out of Files (T3143), only together with Kit’s T3147 and OS’s part, in image 47.
 6. The shortcuts that the first-party apps lacked, and menus for them (T3165): Files, Software, Notes, Preview and Cosmos. Terminal’s own come after Command-W. Three keys wait for the owner.
-7. Paste in Files after a folder is chosen in the sidebar (T3185), found on an installed image.
 
 Our pieces are joined on `kit/apps-97`, which Kit takes as one head.
 
-**For desktop 98:** selecting several files by dragging, in the icon view with a rectangle and in the list without one (T3182, the owner, January 1). The library’s part is Kit’s (T3181). Ours comes first where it can: Trash selects one item at a time today, so Put Back and Delete Immediately take several.
+**For desktop 98:** Paste and Select All in Files after a folder is chosen in the sidebar (T3185), found on an installed image; Terminal’s other shortcuts, for splitting and for a tab by its number (T3165); and selecting several files by dragging, in the icon view with a rectangle and in the list without one (T3182, the owner, January 1). The library’s part is Kit’s (T3181). Ours comes first where it can: Trash selects one item at a time today, so Put Back and Delete Immediately take several.
 
 **The Dock’s size in Settings (T3184, the owner, January 1).** Kit first makes the size a number with a range, and the Dock good with many items (T3183). We then draw a page for the Dock in the whole Settings window, with its size and hiding it.
 
