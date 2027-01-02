@@ -339,6 +339,8 @@ pub struct Host {
     pub(crate) awaits_parent: Cell<bool>,
     /// The environment of the last view run, for the review requests.
     pub env: Cell<Option<Env>>,
+    /// The pixels a point of the view being built, or built last.
+    pub(crate) scale: Cell<f32>,
 }
 
 /// What a state keeps of its text inputs.
