@@ -339,8 +339,14 @@ const Stage: FC<StageProps> = props => {
             <Button size="small" testID="terminal-keep" onPress={() => keep("Terminal", !isKept)}>{isKept ? "Take Terminal out of the Dock" : "Keep Terminal in the Dock"}</Button>
             <Words role="none">Or press an icon to open it, and right-click for Keep in Dock and Quit.</Words>
           </Controls>
-          <SegmentedControl label="A minimized window stands" options={PLACEMENTS} value={placement} testID="placement" onChange={setPlacement} />
-          <SegmentedControl label="The Apps button stands" options={LAUNCHERS} value={launcher} testID="launcher" onChange={setLauncher} />
+          <Controls role="none">
+            <Words role="none">A minimized window:</Words>
+            <SegmentedControl label="A minimized window stands" options={PLACEMENTS} value={placement} testID="placement" onChange={setPlacement} />
+          </Controls>
+          <Controls role="none">
+            <Words role="none">The Apps button:</Words>
+            <SegmentedControl label="The Apps button stands" options={LAUNCHERS} value={launcher} testID="launcher" onChange={setLauncher} />
+          </Controls>
           <Controls role="none">
             <SegmentedControl label="What is in the row" options={ITEMS} value={items} testID="items" onChange={value => { setItems(value); setApps(AMOUNTS[value]); }} />
             <SegmentedControl label="Icon size" options={SIZES} value={size} testID="size" onChange={setSize} />
