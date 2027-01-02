@@ -1,5 +1,6 @@
 """Terminal: T3156 (closing by steps), T3158 (keys between panes and tabs), T3162 (shares kept), T3163 (double press)."""
 import os
+import re
 import sys
 import time
 
@@ -12,7 +13,7 @@ p = boot(d)
 
 def screens():
     p.ui()
-    return sorted(((str(n[0])[16:], n[3]) for n in nodes(p, TERM) if str(n[0]).startswith("terminal-screen-") and n[3]), key=lambda s: (s[1][0], s[1][1]))
+    return sorted(((str(n[0])[16:], n[3]) for n in nodes(p, TERM) if re.fullmatch(r"terminal-screen-[0-9a-f]+", str(n[0])) and n[3]), key=lambda s: (s[1][0], s[1][1]))
 
 
 def sizes():
@@ -96,7 +97,9 @@ def control_keys():
     """As the machine starts: a PC keyboard, Control is the shortcut key."""
     global NEWTAB
     NEWTAB = "ctrl+shift+t"
-    launch(p, "terminal", TERM, settle=12)
+    launch(p, "terminal", TERM, settle=15)
+    look(p, "first-ever-open", TERM, 30)
+    verdict("T507 the first open ever, Developer Mode on: a shell without a press", bool(screens()), says=texts(p, TERM)[:20])
     new_shell_if_none()
     menus("control")
     mark("a")

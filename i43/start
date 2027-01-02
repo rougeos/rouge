@@ -1,3 +1,3 @@
 # `sh i43/start SCENARIO.py TASK [HEIGHT]`, from the worktree: one job on the image named in i43/image.
 . ./i43/image
-exec os/tools/hosted start --setup vm --image "$IMAGE" --task "$2" --as apps-i43 kit/i43-check -- "I43_H=${3:-800} bash i43/x86.sh $1"
+exec os/tools/hosted start --setup vm --image "$IMAGE" --task "$2" --as apps-i43 kit/i43-check -- "I43_H=${3:-800} I43_W=${4:-1280} bash i43/x86.sh $1"

@@ -1,5 +1,6 @@
 """T507 (Terminal from a clean install) and T3128 (environments changed with Terminal beside)."""
 import os
+import re
 import sys
 import time
 
@@ -12,7 +13,7 @@ p = boot(d)
 
 def screens():
     p.ui()
-    return [str(n[0]) for n in nodes(p, TERM) if str(n[0]).startswith("terminal-screen-")]
+    return [str(n[0]) for n in nodes(p, TERM) if re.fullmatch(r"terminal-screen-[0-9a-f]+", str(n[0]))]
 
 
 def term(tag):
@@ -109,7 +110,7 @@ def rename(new):
 def create(name):
     front(p, SETTINGS)
     p.to_list()
-    p.add_environment(name, [])
+    p.add_environment(name, ["Projects"])
 
 
 def env_id(name):
@@ -119,7 +120,7 @@ def env_id(name):
 def t3128():
     front(p, SETTINGS)
     p.open_environment(env_id("Development"))
-    move(p, TERM, 465)
+    move(p, TERM, 1100)
     move(p, SETTINGS, 5)
     say("placed:", brief(p))
     shells = screens()
@@ -153,7 +154,7 @@ def picker():
     if not wins(p, TERM):
         launch(p, "terminal", TERM, settle=10)
         t, x = term("picker-again")
-    move(p, TERM, 465)
+    move(p, TERM, 1100)
     front(p, SETTINGS)
     p.to_list()
     p.open_environment(env_id("Harbor"))

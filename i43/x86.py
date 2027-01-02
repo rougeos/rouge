@@ -19,9 +19,10 @@ lib.A = SimpleNamespace(work=str(guest_dir), out=str(guest_dir), disk=str(tmp / 
                         enrolled_vars=lib.vmtest.enrolled_vars(str(tmp / "keys"), str(tmp / "enrolled.fd")))
 q = str(tmp / "qmp")
 H = int(os.environ.get("I43_H", "800"))
+W = int(os.environ.get("I43_W", "1280"))
 # The network is open: the environment's image and the editors are downloaded.
 v = lib.vm(lib.overlay("t"), "t", memory=9216, extra_args=[
-    "-vga", "none", "-device", f"virtio-vga,xres=1280,yres={H}",
+    "-vga", "none", "-device", f"virtio-vga,xres={W},yres={H}",
     "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
     "-qmp", f"unix:{q},server=on,wait=off"])
 
@@ -60,7 +61,7 @@ try:
     except Exception:  # noqa: BLE001
         raise RuntimeError("the guest did not take the password file") from None
     D = Desk(guest, q, str(out))
-    D.size = (1280, H)
+    D.size = (W, H)
     D.password = password
     D.pin = os.environ.get("I43_PIN", "28792d7962")
     runpy.run_path(f"{HERE}/{scenario}", init_globals={"D": D, "OUT": str(out)}, run_name="scenario")
