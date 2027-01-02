@@ -15,14 +15,16 @@ from kitapp import App  # noqa: E402
 
 # The kernel's numbers of the keys.
 LOGO, CTRL, SHIFT, ALT = 125, 29, 42, 56
-KEY = {"[": 26, "]": 27, "-": 12, "=": 13, "0": 11, "9": 10, ".": 52, "enter": 28, "tab": 15, "pageup": 104, "pagedown": 109,
-       "f": 33, "l": 38, "q": 16, "r": 19, "s": 31, "w": 17}
+KEY = {"[": 26, "]": 27, "-": 12, "=": 13, ".": 52, "/": 53, ",": 51, ";": 39, "enter": 28,
+       **{c: 2 + i for i, c in enumerate("1234567890")},
+       **{c: base + i for base, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, c in enumerate(row)}}
 
 
 @contextmanager
-def app_on_desktop(chosen, bundle, cwd, size, n, env=None, screen="1280x800"):
+def app_on_desktop(chosen, bundle, cwd, size, n, env=None, args=(), screen="1280x800"):
     """Yields the app, a `press` and the portal, whose bus is the app's. `chosen`: "command" or
-    "control". `press(key, *held)`: held of "mod" (the chosen key), "ctrl", "shift", "alt"."""
+    "control". `press(key, *held)`: held of "mod" (the chosen key), "ctrl", "shift", "alt"; `key` is a name of
+    KEY, or a character of an address. `args`: after the app's own, `--files PATH` last."""
     with tempfile.TemporaryDirectory(prefix="dk-") as rt:
         os.chmod(rt, 0o700)
         name = f"desk-{n}"
@@ -45,13 +47,19 @@ def app_on_desktop(chosen, bundle, cwd, size, n, env=None, screen="1280x800"):
             for code in reversed(codes):
                 ask(control, {"cmd": "test_key", "code": code, "state": "release"})
 
+        def write(text):
+            """An address, typed a key at a time (US layout)."""
+            for char in text:
+                press(";", "shift") if char == ":" else press(char)
+
+        press.write = write
         try:
             if not wait_for(lambda: os.path.exists(control)):
                 said = Path(rt, "compositor.log").read_text(errors="replace")[-1500:]
                 raise RuntimeError(f"the compositor did not start (exit {compositor.poll()}): {said}")
             portal = Portal(rt, chosen)
             token = ask(control, {"cmd": "test_token"})["token"]
-            app = App(bundle=bundle, cwd=cwd, size=size, n=n, args=("--title-bar", "hidden"), env={
+            app = App(bundle=bundle, cwd=cwd, size=size, n=n, args=("--title-bar", "hidden", *args), env={
                 "KIT_LANG": "en", "XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "XDG_ACTIVATION_TOKEN": token,
                 "XDG_CURRENT_DESKTOP": "Rouge", **portal.env, **(env or {})})
             app.wait_first_frame(30)
