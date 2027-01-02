@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T09:04Z
+updated: 2027-01-02T09:51Z
 parent: T3142
 ---
 
@@ -41,3 +41,12 @@ A guess, not verified: Chromium reads the data as the drag comes over it and tel
   - Chromium itself is repaired by its next version, 160, without a change of ours. An app in a sandbox is still told nothing of a drag's content before the button is let go.
   - Apps built on Electron stay broken with that alone, so a short trial: once the file is let go over an app that accepts it, the app gets the content first and then the word that it was dropped.
   - Nothing of the trial lands before the base system's coordinator and both outside readings have judged it.
+- 2027-01-02T09:49Z Trial of answering at the release, on kit/t3212-chromium-drop (not for landing). It works.
+  - A page got the file 5 of 5 in each: Chromium 159 (Flathub and upstream), Electron 45, Electron 46 beta, Chromium 160. Added at the drop: 71 to 124 ms.
+  - Electron 46's lost drop was the same matter: it gets the file too.
+  - A window that asked for nothing has its drop at once. Closed or covered after the release: no content, no drop. A source or a window that stalls delays only that drop, by 0.7 s at most.
+  - One wait is a fixed 20 ms, twice: with none the drop was lost. Existing drop_reads step: 0 failed. To be judged by the base system's coordinator and both outside readers.
+- 2027-01-02T09:51Z The base system's coordinator and Kit's agree: the real version is being built. The rule: nothing of a drag is given before the person lets go over this window.
+  - It must lose nothing that arrives today, large pictures included: the trial dropped what is over 1 MB.
+  - If the screen locks or a question comes up before the drop, what has not gone yet does not go.
+  - Both outside readers look at it before it lands.

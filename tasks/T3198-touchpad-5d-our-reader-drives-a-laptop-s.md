@@ -1,11 +1,11 @@
 ---
 id: T3198
 title: Touchpad 5d: our reader drives a laptop's touchpad, compared with the stock one and tried by the owner
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T07:27Z
+updated: 2027-01-02T09:59Z
 parent: T3194
 ---
 
@@ -28,3 +28,5 @@ Design: desktop/compositor/docs/proposals/touchpad.md, section 10.2.
 
 - 2027-01-02T07:23Z Coordinator: recording what the fingers did during a session, started by the person and off otherwise, belongs to this piece too (T3194's second point).
 - 2027-01-02T07:27Z Coordinator: the owner's trial is on a laptop's touchpad and on an external one (D284).
+- 2027-01-02T09:59Z started
+- 2027-01-02T09:59Z Started. The reader (T3195) and the library (T3196, T3197) are merged on kit/t3198-pad-join. It stays off for everybody until the owner has tried it.

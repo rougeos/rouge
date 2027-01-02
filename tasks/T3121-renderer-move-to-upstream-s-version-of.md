@@ -5,7 +5,7 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T09:01Z
+updated: 2027-01-02T09:33Z
 parent: T385
 ---
 
@@ -84,3 +84,8 @@ The desktop stays on today's version until all of it is green and measured (D215
   - With that drop switched off it passes 3 of 3, with and without the fallback; with it on and no fallback it fails 3 of 3. Not repaired yet.
   - Desktop 98's parts on the merged head: icon-grid, table-sweep, slider and the gliding-value parts, zoom, drag and table parts pass on both processors. The web view, dock and menu-key parts lacked built programs in my job and are running again with the full build.
 - 2027-01-02T09:01Z view-size on macOS: repaired on the renderer's fork (7416b130, in the branch's pin, kit 75f284fa40): an action whose frame draws nothing new is answered, and the reply says 'unchanged', not 'presented'; the off-screen fallback keeps a frame that still shows. Runs going: macOS view-size three times, the macOS parts that wait for a frame, and the Linux parts with actions.
+- 2027-01-02T09:33Z On the branch (kit 411e1e3cce, renderer pin 65b29115, tag pin-2027-01-02g):
+  - view-size on macOS 3 of 3 with unchanged frames dropped; an action that changes nothing is answered within 25 ms.
+  - The macOS parts that wait for a frame passed (first content, present, kept size, view size, several windows, row menu, reader rows, first click, first size, scroll into view), on the pin before the wheel call.
+  - Linux parts with actions: 65/0. Web view 160/0 on both processors; dock and menu keys 161/0 on both.
+  - The wheel call the back swipe needs is carried (wheel-declined-but-heard); the swipe's own 12 tests pass against it.

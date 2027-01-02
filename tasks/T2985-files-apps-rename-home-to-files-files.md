@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T08:03Z
+updated: 2027-01-02T10:11Z
 waiting: the owner
 parent: T2983
-preview: canvas kit/t2985-places: Apps/Files/Places
+preview: canvas kit/t2985-places: Apps/Files/Places/The sign of Files; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps; Apps/Files/Places/Folder signs
 priority: high
 ---
 
@@ -75,6 +75,25 @@ Lean: 1
   - Folder signs, the last entry, shows all signs side by side, small and large.
   - The apps are samples, and nothing is removed. The headings Installed and Uninstalled from the earlier preview are not in this one yet: the list of today cannot draw them, they come with T1960.
   - Are the three signs right? And one question is still open: inside Apps and Config, only look, or change things like in any folder? I would keep them for looking only. The switch appsAndConfigReadOnly shows both.
+- 2027-01-02T09:53Z owner: For the casing: Documents/Downloads are actually uppercase though right?
+  - And the preview is broken.
+- 2027-01-02T09:55Z agent, state: I’m looking at why the preview is broken, and checking the folder names on the disk. I’ll write here with both.
+- 2027-01-02T09:57Z agent, iteration 4: The preview was empty, and that was my mistake: I had given it a wrong name to open. It is repaired, please press Open Preview again.
+  - It has three pages: Home and Apps, Apps, and Folder signs.
+  - You’re right about the casing: on the disk, Documents, Downloads and Projects are uppercase. Only the four above them are lower case: apps, config, files and trash. My last answer left that out.
+  - I would keep it so. The four are fixed places of the system, which you meet by name only in Terminal. What is inside files is yours, and is named as you read it. In the Files app all of them are uppercase.
+  - Making the four uppercase too is possible, but it changes the home folder of every account and every path the system uses.
+  - Still open from before: are the three signs right, and is it only looking inside Apps and Config? I would say only looking.
+- 2027-01-02T10:06Z owner: What's the difference between locations and favorites? I guess locations can't be changed? Then I would have Apps as first item in locations.
+  - Almost everything is good. Last problem: the sidebar icon for "Files". What other options do we have?
+- 2027-01-02T10:08Z agent, state: You guessed right: locations can’t be changed, favorites are yours. Apps moves to the top of Locations. I’m drawing several icons for Files in the sidebar, side by side.
+- 2027-01-02T10:11Z agent, iteration 5: Which icon should Files have? The first page of the preview shows eight, each in the whole sidebar.
+  - I would take 3, Two folders: Files is the folder that holds the others. The plain folder of today looks almost like Projects.
+  - 5 and 6, the sheets, fit the name but sit right above Documents, which is a sheet too. 2, 4, 7 and 8 are there to compare.
+  - In “Home and Apps” the switch filesIcon puts each one in the real window.
+  - Apps is the first item in Locations now, above Trash.
+  - The difference: Locations are fixed places of the computer. Favorites are shortcuts that you choose. Adding, removing and reordering them is designed (T1690) but not in the app yet, so today both lists are fixed.
+  - Still open: inside Apps and Config, only look? I would say yes, and take it so if you don’t object.
 
 ## Done when
 
@@ -163,3 +182,11 @@ Lean: 1
   - Types pass. Two tests of Files fail on this branch, because they still expect the old Go menu; they are brought up to date when it is wired.
   - For Kit to agree to after the owner's yes: three new folder signs, the Trash drawing (from T2884, with its final width), and app icons in the grid of icons.
   - Known: in the smallest window the line under the title is cut. Columns shows apps as plain folders. No real pointer was tried.
+- 2027-01-02T09:55Z preview: canvas kit/t2985-places: Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps; Apps/Files/Places/Folder signs
+- 2027-01-02T09:57Z The owner, 2027-01-02: “For the casing: Documents/Downloads are actually uppercase though right? And the preview is broken.”
+  - Broken: the preview named the group Apps/Files/Places and no entry, so the window had nothing to show. It names the three entries now; each is found and drawn off-screen. The window itself was not opened by an agent.
+  - Casing: the system makes files/Documents, files/Downloads and files/Projects with capitals (os/accounts/src/folder.rs); apps, config, files and trash are lower case. Advice given: leave it.
+- 2027-01-02T10:08Z The owner, 2027-01-02T10:06Z: “What's the difference between locations and favorites? I guess locations can't be changed? Then I would have Apps as first item in locations. Almost everything is good. Last problem: the sidebar icon for "Files". What other options do we have?”
+  - Taken as settled by “Almost everything is good”: the signs on the folders, Home one level up, the apps inside Apps. Looking only inside Apps and Config was not answered in words.
+- 2027-01-02T10:11Z preview: canvas kit/t2985-places: Apps/Files/Places/The sign of Files; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps; Apps/Files/Places/Folder signs
+- 2027-01-02T10:11Z Fifth design pushed on kit/t2985-places: Apps first in Locations, eight signs for Files side by side and as a switch in the window. Types pass; Files' tests 1122 pass, the two known ones for the old Go menu fail. Pictures looked at in light.

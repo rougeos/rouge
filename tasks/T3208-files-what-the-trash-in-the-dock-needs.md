@@ -1,12 +1,12 @@
 ---
 id: T3208
 title: Files: what the Trash in the dock needs, its state, opening, emptying and a drop
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T09:02Z
-blocked: Waiting for Kit's channel between the dock and Files (T2884)
+updated: 2027-01-02T10:02Z
+blocked: Waiting for Kit's page on how the dock and Files talk (T2884)
 parent: T2884
 ---
 
@@ -40,3 +40,17 @@ The form is in the Files spec, under "Proposed desktop interface". It waits for 
 - 2027-01-02T08:12Z Kit agreed to the whole form, the word about the drag included. When the state is not known or the Trash not reachable, the dock keeps the last picture, gives no count and offers no Empty Trash.
   - Opening and emptying come first, dropping after. Kit sends its branch when the channel is on it.
 - 2027-01-02T09:02Z From Kit: the owner settled on 2027-01-02 that the Trash has no open drawing. Under a held file only the gray square lights up. What was agreed for Files stays as it is; the channel's branch follows when the drawing is right.
+- 2027-01-02T09:16Z The owner approved the Trash's drawing (T2884, 2027-01-02). Kit writes a page on how Files and the dock talk; sent to Kit what Files needs in it.
+  - Files runs without a window already, but watching the Trash and the question before emptying belong to a window today. The watching moves to the process.
+  - Emptying from the dock opens the Trash in a window and asks there. Two presses give one question.
+  - Proposed: opening and emptying are launches of Files, and the channel carries the state alone. Less to review, and it works when Files has just crashed.
+- 2027-01-02T09:16Z blocked: Waiting for Kit's page on how the dock and Files talk (T2884)
+- 2027-01-02T09:16Z Kit agreed to all of it: opening and emptying are launch actions of Files, and the channel carries the state alone. The state is settled as unknown, unavailable, empty or full, with a count up to 1000.
+  - Files' half starts now: the watching in its process, and the two actions. Sending the state waits for Kit's page.
+- 2027-01-02T09:17Z started
+- 2027-01-02T09:17Z Started: Files' half without the channel (state of Trash, open-trash and empty-trash actions), branch kit/t3208-trash-state
+- 2027-01-02T09:25Z Kit's page on how Files and the dock talk is read and agreed: Files connects to the dock's own socket and reports the state alone; each checks by the system who the other is. A question that came from the dock has no default button, so that Return answers nothing. Until Files has reported once, the dock shows no Trash. Both outside reviews read the two halves together before it lands.
+- 2027-01-02T09:25Z Settled with Kit: if the dock is an older one that does not know the report, Files stops asking until Files itself starts again. When kit/t3208-trash-state is complete, Kit gets the commit and starts both outside readings on the two halves joined.
+- 2027-01-02T09:34Z Kit's two parts exist (kit/t2884-dock-trash, not yet proven on Linux): the check of who is at the other end, and the dock's way to ask Files for an action. The reporting to the dock is built on them as the third step.
+- 2027-01-02T09:36Z State of Trash and the two launch actions committed on kit/t3208-trash-state; hosted checks started. Next: the sender, on Kit's branch (T2884)
+- 2027-01-02T10:02Z Sender written on Kit's branch (merged twice, its last 26f28b9f93); Files unit tests and types pass hosted on arm64 and x86_64; real-window checks running

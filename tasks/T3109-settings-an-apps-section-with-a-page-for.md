@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T21:20Z
+updated: 2027-01-02T00:42Z
 waiting: the owner
 parent: T3098
 preview: canvas kit/t3109-app-settings: Prototypes/Settings/App settings: Try it; Prototypes/Settings/App settings: Terminal’s page; Prototypes/Settings/App settings: an app without any; Prototypes/Settings/App settings: before the value is known; Prototypes/Settings/App settings: cannot be read; Prototypes/Settings/App settings: search for “text size”
@@ -47,3 +47,18 @@ The rows are drawn by Settings from what the app describes. The spec is 18-setti
   - Not tried: a press on a search result, and Try Again.
   - This branch is for the design only. Its merge with main dropped two details of the back swipe of T372, so it is never merged back into that branch.
 - 2027-01-01T21:20Z The form of an app's description of its settings is agreed with OS (T3108). Each app's page has the same command name. Rows are switches, choices, status rows and buttons. A row that an older image does not know is left out there, and the others stay. Apps writes the build step that makes the description from the app's translated texts.
+- 2027-01-01T22:33Z Kit’s way for an app to open its own page in Settings is built and not landed yet (T3107). When the design here is approved and Terminal’s page exists, Terminal declares kit.hasSettings in its package.json; the Settings command and Command-comma then appear. OS adds two lines to Terminal’s rights in the same change as its pin.
+- 2027-01-01T22:59Z The system’s part for apps’ own settings is built and read by OS, and comes with image 45 (T3108). What our part has to keep to:
+  - the call is SettingsPages(); all descriptions together are at most 900 KiB, and one that does not fit is “too_large”
+  - while an app’s page is open in Settings, the apps service lists that app as running. Software, Settings and Task Manager must not take that for an open window
+  - a page writes its settings file only at the first change, so that an app that was never opened does not count as having data
+  - /app/bin/settings-page is checked in our own build step, as the system’s build does not check it
+- 2027-01-01T23:17Z More from OS for our packages (T3108):
+  - /app/bin/settings-page is a regular file that can be run, never a link, also not to another file in /app/bin. Our build step checks both
+  - a page never ends with a status from 64 to 69, as those are the starter’s own
+  - a description with no group, or a group with no row, stops the image’s build
+- 2027-01-02T00:26Z The owner, 2027-01-01, on Terminal (T507): “ALso, let's try 12pt for the in terminal font size.” So 12 points is the default of Terminal’s text size here.
+- 2027-01-02T00:42Z Kit’s call to an app’s own page is built (T3107, kit/t3107-own-settings, for desktop 97) and read by the coordinator.
+  - An app says `hasSettings` in its package and then has Command-comma and the Settings item in its menu.
+  - Until this task’s page is there, such a call opens App Permissions. The lines for that in useSettingsWindow.ts (14dd8db1e0) go out again with the page.
+  - Terminal says it only with its page, and on an image with the settings service (46 or later).
