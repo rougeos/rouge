@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from check import APP, KIT, account_folder, capture
+from check import APP, KIT, account_folder, capture, make_trash
 from kitapp import App, centre, pointer
 from checks import check, failures
 from driving import click, key, wait_for
@@ -129,6 +129,8 @@ def run(root, bundle):
     data.mkdir(parents=True)
     (data / "saved.txt").write_text("kept words")
     env = account_folder(account)
+    # The sidebar's Locations, and with them Apps, come with the account's Trash.
+    make_trash(account)
     answers = root / "answers.json"
     answers.write_text(listing())
     service = subprocess.Popen([NODE, str(APP / "test" / "apps_window_service.mjs"), str(answers)],
@@ -283,6 +285,7 @@ def run(root, bundle):
         app.stop()
         service.terminate()
         account.chmod(0o755)
+        (account / "trash").chmod(0o755)
         if failures:
             print(Path(app.err_path).read_text()[-4000:], flush=True)
 
