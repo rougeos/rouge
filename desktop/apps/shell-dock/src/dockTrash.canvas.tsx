@@ -44,6 +44,8 @@ const WINDOW = [40, 40, 520, 230] as const;
 const GRID = [160, 164] as const;
 /** Inside the grid: its inset, and an item with an icon of 96 points and a name of one line. */
 const INSET = 8, ITEM = [144, 132] as const;
+/** The grid's icon is a tile of 96 points; `FileIcon`'s size is of the box round that tile. */
+const ICON = 96, ICON_BOX = (ICON * 1024) / 832, ICON_OUT = (ICON - ICON_BOX) / 2;
 const PLACES: readonly (readonly [number, number])[] = [[60, 88], [220, 88], [380, 88]];
 /** A press that travels less than this is a press and no drag. */
 const TRAVEL = 4;
@@ -151,16 +153,42 @@ const Heading = tiwi.text`
   text-primary
 `;
 
-// One file as Files shows it; and, while it is dragged, the picture of it under the pointer.
+// One file as Files shows it, paler while its picture is dragged.
 const Place = tiwi.view`
+  absolute
+
+  ${{
+    dragged: `opacity-50`,
+  }}
+`;
+
+// The drag's picture: the icon and its name as they lie in Files' item, see-through, with nothing round them.
+const Picture = tiwi(Column)`
+  absolute
+  items-center
+  pt-2
+  gap-1.5
+  opacity-[0.75]
+`;
+
+const IconRoom = tiwi.view`
+  relative
+`;
+
+const IconPlace = tiwi.view`
   absolute
 `;
 
-// A drag's picture is the item's rectangle cut out of its window, the window's background with it.
-const Cut = tiwi.view`
-  absolute
-  bg-[#f4f5f8]
-  dark:bg-[#16171b]
+const Pill = tiwi.view`
+  rounded-md
+  corner-continuous
+  px-1.5
+  bg-[#dcdde1]
+  dark:bg-[#3a3b40]
+`;
+
+const Name = tiwi.text`
+  text-primary
 `;
 
 // Where a press on a file is followed: over its item.
@@ -314,16 +342,18 @@ const TryIt: FC<TryItProps> = props => {
           <DockBar size={size} isHiding={false} testID="dock" onHide={nothing} />
         </Bottom>
         {FILES.map((file, i) => (gone.includes(file.name) ? undefined : (
-          <Place key={file.name} role="none" style={{ abs: PLACES[i]!, w: GRID[0], h: GRID[1] }}>
+          <Place key={file.name} role="none" $dragged={held?.name === file.name} style={{ abs: PLACES[i]!, w: GRID[0], h: GRID[1] }}>
             <FileView file={file} isSelected={selected === file.name} testID={`files-${file.kind}`} />
             <Grip role="none" testID={`file-${file.kind}`} style={{ abs: [INSET, INSET], w: ITEM[0], h: ITEM[1] }} onTrack={track(file, PLACES[i]!)} />
           </Place>
         )))}
         {FILES.map((file, i) => (held?.name !== file.name ? undefined : (
-          <Place key={file.name} role="none" style={{ abs: [PLACES[i]![0] + held.dx, PLACES[i]![1] + held.dy], w: GRID[0], h: GRID[1] }}>
-            <Cut role="none" style={{ abs: [INSET, INSET], w: ITEM[0], h: ITEM[1] }} />
-            <FileView file={file} isSelected testID="held" />
-          </Place>
+          <Picture key={file.name} role="none" style={{ abs: [PLACES[i]![0] + INSET + held.dx, PLACES[i]![1] + INSET + held.dy], w: ITEM[0], h: ITEM[1] }}>
+            <IconRoom role="none" style={{ w: ICON, h: ICON }}>
+              <IconPlace role="none" style={{ abs: [ICON_OUT, ICON_OUT] }}><FileIcon kind={file.kind} size={ICON_BOX} /></IconPlace>
+            </IconRoom>
+            <Pill role="none"><Name role="none">{file.name}</Name></Pill>
+          </Picture>
         )))}
         {isAsking ? (
           <Fill role="none" style={{ abs: [0, 0], w: WIDTH, h: HEIGHT }}>
