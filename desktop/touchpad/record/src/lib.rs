@@ -10,8 +10,14 @@
 //! `SYN_DROPPED` every event up to and including the next `SYN_REPORT` is
 //! ignored, and the state is read back from the device. No other reader's
 //! code was used.
+//!
+//! The compositor builds this library too, for its own reading of a touchpad
+//! (T3195; `desktop/compositor/src/pad_reader.rs`).
 
 use rouge_touchpad_trace::{Button, Contact, Frame, Tool};
+
+#[cfg(target_os = "linux")]
+pub mod device;
 
 /// The kernel's event types and codes used here (its public interface,
 /// `linux/input-event-codes.h`).
