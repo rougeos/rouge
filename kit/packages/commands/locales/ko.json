@@ -279,6 +279,62 @@
       ],
       "state": "draft",
       "translation": "다음 페이지"
+    },
+    "KujtjC5y": {
+      "source": "Find",
+      "where": [
+        "src/standard.ts:45"
+      ],
+      "state": "draft",
+      "translation": "찾기"
+    },
+    "HpK_8ddU": {
+      "source": "Reload",
+      "where": [
+        "src/standard.ts:46"
+      ],
+      "state": "draft",
+      "translation": "새로고침"
+    },
+    "Dz7fsqfD": {
+      "source": "Zoom In",
+      "where": [
+        "src/standard.ts:47"
+      ],
+      "state": "draft",
+      "translation": "확대"
+    },
+    "bbJ-VR6E": {
+      "source": "Zoom Out",
+      "where": [
+        "src/standard.ts:48"
+      ],
+      "state": "draft",
+      "translation": "축소"
+    },
+    "FF7V5KxY": {
+      "source": "Actual Size",
+      "where": [
+        "src/standard.ts:49"
+      ],
+      "state": "draft",
+      "translation": "실제 크기"
+    },
+    "5JIlU9YY": {
+      "source": "Zoom to Fit",
+      "where": [
+        "src/standard.ts:51"
+      ],
+      "state": "draft",
+      "translation": "화면에 맞추기"
+    },
+    "s008C6A3": {
+      "source": "Show Sidebar",
+      "where": [
+        "src/standard.ts:54"
+      ],
+      "state": "draft",
+      "translation": "사이드바 보기"
     }
   }
 }
