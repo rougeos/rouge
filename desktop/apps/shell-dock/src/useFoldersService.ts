@@ -1,8 +1,8 @@
-// The dock's service for its folders while the dock is there (T780, foldersService.ts): it tells which
-// folders are kept, and has the changes that a program of the person asks for written.
+// The dock's service while the dock is there (T780, foldersService.ts): it tells which folders are kept
+// and what is set for the dock (T3183), and has the changes that a program of the person asks for written.
 import { useEffect, useRef } from "react";
 import { controller, log } from "@rouge-kit/react";
-import { DOCK_INTERFACE, serveFolders, type FoldersService } from "./foldersService.ts";
+import { DOCK_INTERFACE, serveFolders, type DockChange, type FoldersService } from "./foldersService.ts";
 import { filesFolder } from "./openFolderItem.ts";
 import type { KeepOutcome, KeptFolder } from "./tables.ts";
 
@@ -16,6 +16,12 @@ export interface FoldersServiceInput {
   /** As they are when it is called. What is told comes from here, so that an older list is never told last. */
   readonly foldersNow: () => readonly KeptFolder[];
   readonly onKeep: (path: Uint8Array, isKept: boolean) => Promise<KeepOutcome>;
+  readonly size: number | undefined;
+  readonly isHiding: boolean;
+  readonly isFull: boolean;
+  /** The size and whether it hides, as they are when it is called. */
+  readonly settingsNow: () => { readonly size: number; readonly isHiding: boolean };
+  readonly onSet: (change: DockChange) => Promise<void>;
 }
 
 //
@@ -29,10 +35,11 @@ const AGAIN_MS = 5000;
 // Controller.
 //
 
-export const useFoldersService = controller(function useFoldersService({ folders, foldersNow, onKeep }: FoldersServiceInput): void {
+export const useFoldersService = controller(function useFoldersService(input: FoldersServiceInput): void {
+  const { folders, foldersNow, onKeep, size, isHiding, isFull, settingsNow, onSet } = input;
   const isKnown = folders !== undefined;
-  const latest = useRef({ isKnown, foldersNow, onKeep });
-  latest.current = { isKnown, foldersNow, onKeep };
+  const latest = useRef({ isKnown, foldersNow, onKeep, isFull, settingsNow, onSet });
+  latest.current = { isKnown, foldersNow, onKeep, isFull, settingsNow, onSet };
   const service = useRef<FoldersService | undefined>(undefined);
 
   useEffect(() => {
@@ -42,7 +49,7 @@ export const useFoldersService = controller(function useFoldersService({ folders
     }
     let again: ReturnType<typeof setTimeout> | undefined;
     const onEnded = (why: string) => {
-      log(`[dock] the folders' service ended: ${why}`);
+      log(`[dock] its service ended: ${why}`);
       service.current = undefined;
       again = setTimeout(start, AGAIN_MS);
     };
@@ -54,6 +61,8 @@ export const useFoldersService = controller(function useFoldersService({ folders
           folders: () => latest.current.foldersNow(),
           // It is not known where the folders are from the drawing on, and the service ends a moment later.
           onKeep: (path, isKept) => (latest.current.isKnown ? latest.current.onKeep(path, isKept) : undefined),
+          settings: () => ({ ...latest.current.settingsNow(), isFull: latest.current.isFull }),
+          onSet: change => latest.current.onSet(change),
           onEnded,
         });
       } catch (error) {
@@ -70,5 +79,5 @@ export const useFoldersService = controller(function useFoldersService({ folders
 
   useEffect(() => {
     service.current?.tell();
-  }, [folders]);
+  }, [folders, size, isHiding, isFull]);
 });

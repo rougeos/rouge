@@ -121,9 +121,9 @@ export const CurrentDesktop: FC = () => {
               <DesktopApp id={id} />
             </DesktopWindow>
           ))}
-          <DockPlace role="none" style={{ h: surfaceHeight("regular") }}>
+          <DockPlace role="none" style={{ h: surfaceHeight() }}>
             <Fakes fakes={dockFakes(desktop)}>
-              <DockBar size="regular" isHiding={false} testID="dock" onHide={() => {}} />
+              <DockBar size={48} isHiding={false} testID="dock" onHide={() => {}} />
             </Fakes>
           </DockPlace>
           {isColumnOpen ? <Away role="button" aria-label={t`Close Controls and Notifications`} focusable={false} testID="column-away" onPress={() => setColumnOpen(false)} /> : null}
