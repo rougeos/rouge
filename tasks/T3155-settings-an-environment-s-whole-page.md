@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T01:06Z
+updated: 2027-01-02T07:35Z
 waiting: the owner
 parent: T3153
 preview: canvas kit/t3155-environment-page: Apps/Settings/Environment: Try it; Apps/Settings/Environment: the list; Apps/Settings/Environment: an ordinary one; Apps/Settings/Environment: no folders; Apps/Settings/Environment: a new one; Apps/Settings/Environment: being downloaded; Apps/Settings/Environment: restart needed; Apps/Settings/Environment: the question of Restart; Apps/Settings/Environment: being stopped for a restart; Apps/Settings/Environment: the question of Rebuild; Apps/Settings/Environment: being rebuilt, the download; Apps/Settings/Environment: being rebuilt, no numbers; Apps/Settings/Environment: being rebuilt, the last moment; Apps/Settings/Environment: the rebuild failed; Apps/Settings/Environment: the question of Remove
@@ -95,3 +95,6 @@ Cosmetic changes to those pieces are asked here, and no longer in their own task
   - 'Try it' has a control for it above the window: Terminals, Open or Closed.
   - Walked on a hosted runner (gh-53226678485): 10 checks of 10, 12 pictures. Settings tests 170 of 170, four of them new; types clean.
 - 2027-01-02T01:06Z preview: canvas kit/t3155-environment-page: Apps/Settings/Environment: Try it; Apps/Settings/Environment: the list; Apps/Settings/Environment: an ordinary one; Apps/Settings/Environment: no folders; Apps/Settings/Environment: a new one; Apps/Settings/Environment: being downloaded; Apps/Settings/Environment: restart needed; Apps/Settings/Environment: the question of Restart; Apps/Settings/Environment: being stopped for a restart; Apps/Settings/Environment: the question of Rebuild; Apps/Settings/Environment: being rebuilt, the download; Apps/Settings/Environment: being rebuilt, no numbers; Apps/Settings/Environment: being rebuilt, the last moment; Apps/Settings/Environment: the rebuild failed; Apps/Settings/Environment: the question of Remove
+- 2027-01-02T07:35Z The owner decided that an environment is closed to the computer's programs and to other environments (D584, T2939). The page gets no switch and no list of ports for it.
+  - Nothing drawn or shipped in Settings or Terminal says otherwise; looked through on main and on this task's branch.
+  - Later the service says when a port is not reached because another environment has it (T3199). OS sends the form first.
