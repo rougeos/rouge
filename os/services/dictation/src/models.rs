@@ -501,7 +501,8 @@ pub fn check_manifest_files_present(
 }
 
 /// Zero-TOCTOU full bundle load: verifies the manifest signature, then
-/// opens, reads, and SHA-256-verifies every listed payload file from `model_dir_fd`.
+/// opens, reads, and verifies every listed payload file from `model_dir_fd`
+/// (`open_and_verify_model_file`).
 pub fn verify_and_load_model_from_dir_fd(
     model_dir_fd: BorrowedFd<'_>,
     expected_model_id: &str,

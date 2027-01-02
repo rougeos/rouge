@@ -8,7 +8,8 @@
 # - the folders on the machine's subvolume where the computer keeps its
 #   dictation models, made at each boot (root's until the part that puts models
 #   in place has a user of its own). Where that subvolume is not mounted they
-#   are made in memory and stay empty.
+#   are made in /var, which is in memory: what puts models there has to check
+#   for the mount first.
 #
 # Hardware-specific accelerator udev rules (e.g. 72-accel-rouge-apple.rules in
 # variants/apple/config.bst) intentionally live in each hardware variant rather

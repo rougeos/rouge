@@ -20,8 +20,8 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
 # Strict read-only filesystem. The models are kept on the machine's subvolume
-# and bound read-only where the service reads them; where that folder is not
-# there, nothing is bound and no model is listed.
+# and bound read-only where the service reads them. tmpfiles makes the folder at
+# each boot, after the mount; where there is no such mount it is an empty one.
 ProtectSystem=strict
 ReadOnlyPaths=/run
 BindReadOnlyPaths=-/var/lib/rouge/machine/models/dictation:/var/lib/rouge/models/dictation
