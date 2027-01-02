@@ -2,6 +2,7 @@
 import { useLayoutEffect, type FC } from "react";
 import { useHasTerminalSelection } from "@rouge-kit/components";
 import type { connectTerminal, Session } from "./sessions.ts";
+import { useIsBusy } from "./useIsBusy.ts";
 import { useShell, type ShellData } from "./useShell.ts";
 
 //
@@ -10,6 +11,7 @@ import { useShell, type ShellData } from "./useShell.ts";
 
 export interface OpenShell extends ShellData {
   readonly hasSelection: boolean;
+  readonly isBusy: boolean;
 }
 
 //
@@ -28,11 +30,12 @@ interface ConnectionProps {
 
 export const Connection: FC<ConnectionProps> = props => {
   const { pair, connect, onChange } = props;
-  const { status, isLive, terminal, onResize } = useShell(pair, connect);
+  const { status, isLive, isActive, terminal, onResize } = useShell(pair, connect);
+  const isBusy = useIsBusy(!!isActive && !status);
   const hasSelection = useHasTerminalSelection(terminal);
   useLayoutEffect(() => {
-    onChange(pair, { status, isLive, hasSelection, terminal, onResize });
+    onChange(pair, { status, isLive, isBusy, hasSelection, terminal, onResize });
     return () => onChange(pair, undefined);
-  }, [pair, status, isLive, hasSelection, terminal, onResize, onChange]);
+  }, [pair, status, isLive, isBusy, hasSelection, terminal, onResize, onChange]);
   return undefined;
 };

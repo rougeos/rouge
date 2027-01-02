@@ -7,6 +7,8 @@ export interface ShellData extends Pick<TerminalViewProps, "terminal" | "onResiz
   readonly status: "ended" | "lost" | "missing" | "refused" | undefined;
   /** The history is drawn and the shell takes input. */
   readonly isLive: boolean;
+  /** A command runs, or an agent works: not one that waits for the person. Nothing says it yet (T3161). */
+  readonly isActive?: boolean;
 }
 
 export const useShell = controller(function useShell(

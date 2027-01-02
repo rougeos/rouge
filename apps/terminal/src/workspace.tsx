@@ -9,6 +9,7 @@ import { chevronDown, columns2, plus, rows2, server, terminal, x } from "@rouge-
 import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
+import { BusyMark } from "./busyMark.tsx";
 import { ClearHistory, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
 import { Connection, type OpenShell } from "./connection.tsx";
 import { keyOf, keepPanes, newTab, panesOf, reconcile, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
@@ -466,7 +467,11 @@ export const Workspace: FC<WorkspaceProps> = props => {
                   label={t`Tabs`}
                   tabs={session.tabs.map((item, i) => {
                     const number = i + 1;
-                    return { id: item.id, title: item.title ?? (i ? t`Shell ${number}` : t`Shell`), icon: terminal };
+                    const hasBusyPane = item.columns.some(column => column.panes.some(pair => shells.get(keyOf(pair))?.isBusy));
+                    return {
+                      id: item.id, title: item.title ?? (i ? t`Shell ${number}` : t`Shell`), icon: terminal,
+                      ...(hasBusyPane && { trailing: <BusyMark testID={`terminal-busy-${item.id}`} />, description: t`Busy` }),
+                    };
                   })}
                   selected={tab.id}
                   testID="terminal-tabs"
