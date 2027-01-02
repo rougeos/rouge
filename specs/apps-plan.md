@@ -57,6 +57,7 @@
 4. From Kit: the text no longer starts larger when the tab changes (T3157), the page of an app’s own settings (T3107).
 5. Dragging files out of Files (T3143), only together with Kit’s T3147 and OS’s part, in image 47.
 6. The shortcuts that the first-party apps lacked, and menus for them (T3165): Files, Software, Notes, Preview and Cosmos. Terminal’s own come after Command-W. Three keys wait for the owner.
+7. Paste in Files after a folder is chosen in the sidebar (T3185), found on an installed image.
 
 Our pieces are joined on `kit/apps-97`, which Kit takes as one head.
 
