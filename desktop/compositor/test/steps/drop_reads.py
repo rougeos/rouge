@@ -23,11 +23,14 @@ def step(hc, renderer, target, work):
     probes, boxes = [], []
     say = lambda ok, what: hc.check(bool(ok), f"{renderer}: a sandboxed app's drags and copies: {what} (T3147)")
 
-    def probe(app=None):
+    def sandbox(**said):
+        boxes.append(hc.Sandbox(rt, f"box-{len(boxes)}", path, engine="org.flatpak", **said))
+        return boxes[-1]
+
+    def probe(app=None, box=None):
         env = cenv
-        if app:
-            box = hc.Sandbox(rt, f"box-{len(boxes)}", path, engine="org.flatpak", app=app)
-            boxes.append(box)
+        if app or box:
+            box = box or sandbox(app=app)
             env = dict(cenv, WAYLAND_DISPLAY=box.path)
         p = hc.Probe(target, env)
         probes.append(p)
@@ -208,6 +211,21 @@ def step(hc, renderer, target, work):
             actions = receiver("actions")
             button(on_b, "release")
             say(r == "waiting 0 empty 0 given 1" and actions == "actions 3", f"{what} is answered at once, and may move: {r}, {actions}")
+
+        # A sandbox that gives no app id.
+        nameless = sandbox()
+        for what, source, receiver in (("of one sandbox with no app id, one to the other", {"box": nameless}, {"box": nameless}),
+                                       ("from outside to a sandbox with no app id", {}, {"box": nameless}),
+                                       ("from a sandbox with no app id to an app", {"box": nameless}, {"app": APP})):
+            source, receiver = probe(**source), probe(**receiver)
+            on_a, on_b, desk = pair(source, receiver)
+            begin(source, receiver, on_a, on_b)
+            receiver("asks 1 text/uri-list")
+            r = receiver("answers")
+            button(on_b, "release")
+            source("frame 100")
+            after = answers(receiver, "waiting 0 empty 0 given 1")
+            say(r == "waiting 1 empty 0 given 0" and after == "waiting 0 empty 0 given 1", f"{what}: the read waits for the drop: {r}, {after}")
 
         # Another app's drag, and the one that drags gone before the drop.
         a, b = probe(OTHER), probe(APP)

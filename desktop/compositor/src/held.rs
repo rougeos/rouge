@@ -9,7 +9,8 @@
 //! **A copy.** The types that hand over files (`FILE_TYPES`) are not among those such an app is told of.
 //!
 //! "Another app" is any program but the client that drags or copies, and the other clients of the same
-//! app. A program outside a sandbox is given all as before.
+//! app id. A sandbox that gives no app id makes each of its clients another app to every other. A
+//! program outside a sandbox is given all as before.
 
 use std::{
     os::fd::OwnedFd,
@@ -52,14 +53,20 @@ pub struct From {
 impl From {
     pub fn new(dh: &DisplayHandle, client: Option<ClientId>) -> Self {
         let data = client.clone().and_then(|id| dh.backend_handle().get_client_data(id).ok());
-        let app = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()).and_then(clients::key_of);
+        let app = data.as_ref().and_then(|d| d.downcast_ref::<ClientState>()).and_then(app_of);
         From { client, app }
     }
 
     /// Whether `reader` is in a sandbox and this is another app's.
     fn is_anothers(&self, reader: &ClientId, data: &ClientState) -> bool {
-        data.app.is_some() && self.client.as_ref() != Some(reader) && (self.app.is_none() || self.app != clients::key_of(data))
+        data.app.is_some() && self.client.as_ref() != Some(reader) && (self.app.is_none() || self.app != app_of(data))
     }
+}
+
+/// The app id a client's sandbox gave. Two clients under one id are one app (`clients::Key`): they
+/// share its data folder already.
+fn app_of(client: &ClientState) -> Option<clients::Key> {
+    clients::key_of(client).filter(|key| matches!(key, clients::Key::App(..)))
 }
 
 /// The types of a copy by `from` that `reader` is told of. What it is not told of it cannot ask for:
@@ -73,16 +80,24 @@ pub fn copy_types(dh: &DisplayHandle, from: Option<ClientId>, reader: &ClientId,
     types
 }
 
+/// Whatever parameters come after the type.
 fn is_file_type(mime: &str) -> bool {
-    FILE_TYPES.iter().any(|t| t.eq_ignore_ascii_case(mime))
+    let kind = mime.split(';').next().unwrap_or_default().trim();
+    FILE_TYPES.iter().any(|t| t.eq_ignore_ascii_case(kind))
 }
 
-#[derive(Default)]
 struct State {
-    /// The window under the drag is held to the drop.
+    /// What is asked now waits for the drop: so from the start and from a leave on, until the drag
+    /// is over a window that is answered at once.
     is_held: bool,
     is_dropped: bool,
     held: Vec<(String, OwnedFd)>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State { is_held: true, is_dropped: false, held: Vec::new() }
+    }
 }
 
 /// The reads of one drag.
@@ -101,9 +116,12 @@ impl Reads {
         state.held.clear();
     }
 
-    /// The drag left the window, or was cancelled: what was held is closed with nothing written.
+    /// The drag left the window, or was cancelled: what was held is closed with nothing written, and
+    /// what is asked from here on waits again. (After a drop nothing changes: it is answered.)
     pub fn close(&self) {
-        self.over(false);
+        let mut state = self.state();
+        state.is_held |= !state.is_dropped;
+        state.held.clear();
     }
 
     /// The descriptor back if it is to be answered now; else it is kept, or closed here.
@@ -148,7 +166,8 @@ impl<S> Held<S> {
 
     /// The drag comes over a window of `reader`: said before the library offers it anything.
     pub fn over(&self, reader: Option<Client>) {
-        self.reads.over(reader.is_some_and(|r| r.get_data::<ClientState>().is_some_and(|data| self.from.is_anothers(&r.id(), data))));
+        // (A surface whose client is gone is held.)
+        self.reads.over(reader.is_none_or(|r| r.get_data::<ClientState>().is_none_or(|data| self.from.is_anothers(&r.id(), data))));
     }
 }
 
@@ -284,6 +303,28 @@ mod tests {
     }
 
     #[test]
+    fn a_read_after_leaving_gets_nothing() {
+        for is_held in [false, true] {
+            let drag = drag();
+            drag.reads.over(is_held);
+            drag.reads.close();
+            let read = ask(&drag);
+            assert_eq!(asked(&drag), 0);
+            drag.cancel();
+            assert_eq!(all(read), "");
+        }
+    }
+
+    #[test]
+    fn a_read_before_any_window_waits() {
+        let drag = drag();
+        let read = ask(&drag);
+        assert_eq!(asked(&drag), 0);
+        drag.reads.over(false);
+        assert_eq!(all(read), "");
+    }
+
+    #[test]
     fn a_window_that_is_not_held_is_answered_at_once() {
         let drag = drag();
         drag.reads.over(false);
@@ -316,6 +357,7 @@ mod tests {
         for t in FILE_TYPES {
             assert!(is_file_type(t) && is_file_type(&t.to_uppercase()), "{t}");
         }
+        assert!(is_file_type("text/uri-list;charset=utf-8") && is_file_type(" Application/Vnd.Portal.Files ; x=y"));
         for t in ["text/plain", "text/plain;charset=utf-8", "UTF8_STRING", "image/png", "text/html"] {
             assert!(!is_file_type(t), "{t}");
         }

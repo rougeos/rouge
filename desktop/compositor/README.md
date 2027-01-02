@@ -486,6 +486,8 @@ shares no build with the renderer.
     when the drag leaves or is cancelled; 8 reads are held at once. Of another app's copy it is not
     told the types that hand over files (`held::FILE_TYPES`), so it pastes no files from it; text is
     pasted as ever. Programs outside a sandbox, and an app's own drags and copies, are as before.
+    No sandboxed app of ours pastes another app's files today: Files runs outside a sandbox, and the
+    framework reads no files in one (`kit/crates/backend-rune/src/clipboard.rs`).
   - xdg-decoration answers server-side unless a client asks for client side: it gets our frame
     (below, "Server frames"), also when it names no mode (T1680). A client that asks client side,
     or never binds it, draws its own. Smithay at our pin sends the decoration's configure only
