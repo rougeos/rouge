@@ -39,11 +39,12 @@ const EXTERNAL: (f64, f64) = (75.0, 150.0);
 const MOST: usize = 6;
 
 /// The size in points that a screen starts at with nothing chosen, where that is not its scale's
-/// default (D285): a laptop's own 2560x1600 panel of 13.3 inches (227 pixels an inch; a 13.4 inch
-/// one has 225) is 1440x900. A 13 inch panel (232) and a 14 inch one (216) are not meant.
+/// default (D285): the M1 Air's own panel, 13.3 inches and 2560x1600 (227 pixels an inch), is
+/// 1440x900. It is told by those figures alone, so another laptop with a panel of the same pixels
+/// and size gets it too. Any other screen keeps its default, a 13.4 inch panel (225) also.
 pub fn default_size(panel: &Panel) -> Option<(i32, i32)> {
     let ppi = density(panel).ok()?;
-    (panel.internal && panel.px == (2560, 1600) && (224.0..=230.0).contains(&ppi)).then_some((1440, 900))
+    (panel.internal && panel.px == (2560, 1600) && (226.0..=229.0).contains(&ppi)).then_some((1440, 900))
 }
 
 /// A size offered, in points.
@@ -114,7 +115,8 @@ mod tests {
     fn the_default_size_of_a_panel() {
         let is_met = |p| default_size(&p) == Some((1440, 900));
         assert!(is_met(panel(2560, 1600, (286, 179), true)), "13.3 inches");
-        assert!(is_met(panel(2560, 1600, (289, 180), true)), "13.4 inches");
+        // 13.4 inches is another screen.
+        assert_eq!(default_size(&panel(2560, 1600, (289, 180), true)), None);
         // Not built in, another density, other pixels, no physical size.
         assert_eq!(default_size(&panel(2560, 1600, (286, 179), false)), None);
         assert_eq!(default_size(&panel(2560, 1600, (280, 175), true)), None);
