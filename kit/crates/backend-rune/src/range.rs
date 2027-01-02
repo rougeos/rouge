@@ -3,7 +3,7 @@
 //! renderer's range semantics, step keys and drag gesture.
 
 use kit_core::NodeId;
-use kit_core::props::Props;
+use kit_core::props::{Axis, Props};
 use kit_core::protocol::{Event, listen};
 use rune::{Drag, El, Phase, Tx};
 
@@ -78,6 +78,9 @@ pub(crate) fn range_control(mut e: El, id: NodeId, p: &Props) -> El {
             }
             tx.live_only();
         });
+        if let Some(axis) = p.claims_drag {
+            e = e.claims_drag_axis(axis == Axis::X).drag_threshold(crate::reorder::THRESHOLD);
+        }
     }
     e
 }

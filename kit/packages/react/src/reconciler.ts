@@ -938,6 +938,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.overlay) w.overlay = p.overlay;
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
+  if (p.claimsDrag) w.claims_drag = p.claimsDrag;
   if (p.takesPointer) w.takes_pointer = true;
   if (p.isFloatingPanel) w.floating_panel = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;

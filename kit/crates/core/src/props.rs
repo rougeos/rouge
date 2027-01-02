@@ -616,6 +616,10 @@ pub struct Props {
     /// fields inside it keep their presses, and a double press does what the platform does on a
     /// title bar.
     pub moves_window: bool,
+    /// An element that listens for `track` takes the press of what is in it once the pointer has
+    /// travelled along this axis (`x` or `y`): a sweep that begins on a list's row. What drags out
+    /// by itself (`offer`) keeps its press.
+    pub claims_drag: Option<Axis>,
     /// In a shell surface whose pointer is by regions (`shell::Pointer::Regions`): this
     /// element's box takes presses and hovering; elsewhere they go through to what is under the
     /// surface. Elsewhere it does nothing (T555).
