@@ -17,6 +17,11 @@ the one in use and offers the gradient and the pictures that come with
 first-start setup, from `../onboarding/wallpapers` beside this app. Where
 that folder is absent only the gradient is offered.
 
+**Language & Time** has two tabs. **Language** sets your language, the
+others you read and the region whose dates and numbers you use. **Time**
+shows the date, the time and the time zone; the system cannot change
+them yet, so it has no control. What cannot be read says so.
+
 Open **Account** to see your account type. Administrators can turn on
 **Developer Mode** for their own account when the system offers it.
 Read the warning and enter your password in the protected field.
