@@ -1,6 +1,7 @@
 // The Trash view over real folders. The Kit replies are controlled, so that
 // these run on any system; the last one uses Kit itself.
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -228,9 +229,9 @@ async function screen(t, cache, windows, key) {
   };
 }
 
-async function trashScreen(t, account) {
+async function trashScreen(t, account, cache = account.openCache()) {
   const windows = new FilesWindows(await database(t));
-  const ui = await screen(t, account.openCache(), windows);
+  const ui = await screen(t, cache, windows);
   await until(() => ui.hasTrash());
   await ui.openTrash();
   await until(() => ui.table().rows.length > 0);
@@ -583,15 +584,32 @@ async function movingScreen(t, names) {
   const ui = await screen(t, cache, new FilesWindows(await database(t)));
   const listed = () => ui.table().rows.map(row => row.name);
   await until(() => ui.hasTrash() && listed().includes("Two.txt"));
-  // A press on a listing that is still being read again is refused.
-  await act(() => new Promise(resolve => setTimeout(resolve, 300)));
-  await ui.select(...names);
-  await ui.listFocus();
-  await ui.key("Delete");
-  await until(() => !!ui.toolbar().actions.onUndo && !listed().includes(names.at(-1)));
+  // A press on a listing that is being read again is refused, and Files says so: press again, as a
+  // person would.
+  for (let press = 1; ; press++) {
+    await ui.select(...names);
+    await ui.listFocus();
+    await ui.key("Delete");
+    await until(() => ui.dialogs().length || !!ui.toolbar().actions.onUndo && !listed().includes(names.at(-1)));
+    if (!ui.dialogs().length) break;
+    assert.ok(press < 10 && account.fs.moveToTrash.mock.callCount() === 0, String(ui.dialog().description));
+    await act(() => ui.dialog().onConfirm());
+  }
   await ui.openTrash();
   await until(() => names.every(name => ui.ids().includes(name)));
   return { account, ui, undo: () => act(() => ui.toolbar().actions.onUndo()) };
+}
+
+// macOS has one stream for all of a process's watches, and starts it anew when any is added or
+// closed, as Files' watch of its folder is during an Undo: what changes meanwhile is never told. So
+// there, another change follows until the list has caught up. Linux's watches stand alone, and there
+// the Undo's own change has to do.
+async function followed(account, check) {
+  await until(() => {
+    if (check()) return true;
+    if (process.platform === "darwin") writeFileSync(join(account.trash, "later"), String(Math.random()));
+    return false;
+  });
 }
 
 const inFiles = async account => (await readdir(account.files)).filter(name => name.endsWith(".txt")).sort();
@@ -619,7 +637,7 @@ test("putting back the only item of the last move leaves nothing to Undo", async
 test("the Trash list follows an Undo made while it is shown", async t => {
   const { account, ui, undo } = await movingScreen(t, ["One.txt", "Two.txt"]);
   await undo();
-  await until(() => !ui.ids().includes("One.txt") && !ui.ids().includes("Two.txt"));
+  await followed(account, () => !ui.ids().includes("One.txt") && !ui.ids().includes("Two.txt"));
   assert.equal(ui.browser.get().path, "/trash");
   assert.equal(ui.dialogs().length, 0);
   assert.deepEqual(await inFiles(account), ["One.txt", "Two.txt"]);
@@ -1109,10 +1127,15 @@ test("every pair of answers says what is true of it, in two sentences or so", { 
       if (ANSWERS[kind] instanceof Error) throw ANSWERS[kind];
       return ANSWERS[kind] ?? real();
     });
-    const ui = await trashScreen(t, account);
+    const cache = account.openCache();
+    const remove = cache.trashReader.removeTrashed;
+    let removal;
+    cache.trashReader.removeTrashed = (...args) => removal = remove(...args);
+    const ui = await trashScreen(t, account, cache);
     await question(ui, () => ui.toolbar().trashActions.onEmpty());
     await act(() => ui.dialog().onConfirm());
-    await act(() => new Promise(resolve => setTimeout(resolve, 60)));
+    // The removal itself. The window has taken its answer once this has been waited for.
+    await act(() => removal);
     const pair = `${one} + ${two}`;
     const went = tried.filter(kind => kind === "removed" || kind === "missing").length;
     const left = names.length - went;
