@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from check import APP, App, check, failures, key, launch_env, wait_for
-from save_return import browse, closed, events, press
+from file_dialog import browse, closed, events, press
 from kitapp import find
 
 MAIL, CODE, OTHER, PHOTOS = "org.example.Mail", "org.example.Code", "org.example.Other", "org.example.Photos"

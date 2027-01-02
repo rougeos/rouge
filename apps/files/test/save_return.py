@@ -1,47 +1,19 @@
 """Return in the Save dialog after Browse (T3071), with real keys in Kit's headless Linux session:
 with nothing picked it saves under the name shown; on a picked folder it goes into it; on a picked file
 it saves under the name shown, as with nothing picked; a name that is refused, or none, saves nothing."""
-import json
 import os
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 from check import APP, App, check, click, failures, key, launch_env, typed, wait_for
+from file_dialog import browse, closed, events, press
 from kitapp import find
 from reading import focused
 
 
-def events(root):
-    path = Path(root) / "events"
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-
-
 def chosen(root):
     return [(e["folder"], e["names"]) for e in events(root) if "folder" in e]
-
-
-def browse(app, root, turn):
-    """The dialog of this turn, compact, opened out with Browse: the keyboard is on the list."""
-    wait_for(lambda: {"asked": turn} in events(root), tries=20)
-    wait_for(lambda: find(app.tree(), "file-dialog-browse"), tries=20)
-    app.inspect.idle(5)
-    click(app, "file-dialog-browse")
-    wait_for(lambda: focused(app) == ["file-dialog-table"], tries=20)
-    app.inspect.idle(5)
-    # A press that confirms is refused in a window's first half second on the screen.
-    time.sleep(0.8)
-
-
-def press(app, name):
-    key(name)
-    app.inspect.idle(5)
-
-
-def closed(root, turn):
-    wait_for(lambda: len([e for e in events(root) if "result" in e]) > turn, tries=20)
-    return len([e for e in events(root) if "result" in e]) > turn
 
 
 def main():
