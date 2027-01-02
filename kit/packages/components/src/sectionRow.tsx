@@ -137,7 +137,7 @@ const Start = tiwi(Row)`
 
 const Labels = tiwi(Column)`
   flex-1
-  gap-px
+  gap-0.5
 
   ${{
     // Beside a field, which takes the rest of the row, the label keeps its own width.
