@@ -1050,8 +1050,8 @@ test("with the shortcuts on Control, Control-Shift-W stays Close Window's and cl
 
 const arrow = (ui, key, more) => closeKey(ui, { key: `Arrow${key}`, ...more });
 const windowRows = ui => {
-  const [panes, , ...tabs] = ui.registry().snapshot().menus.find(menu => menu.title === "Window").items;
-  return [...panes.items, ...tabs].map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
+  const [panes, , previous, next] = ui.registry().snapshot().menus.find(menu => menu.title === "Window").items;
+  return [...panes.items, previous, next].map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
 };
 const ALL_OFF = [
   "Select Pane Above Mod+Up (off)", "Select Pane Below Mod+Down (off)", "Select Pane to the Left Mod+Left (off)",
@@ -1139,6 +1139,102 @@ test("where the language is read from the right, left is still left on the scree
   const { ui, walk } = await twoTabs(t);
   // The screen's left column is the last one, so "right" from the first column leaves the tab.
   assert.deepEqual(await walk(["Left", "Left", "Right"]), ["one", "new1", "one"]);
-  const rows = ui.registry().snapshot().menus.at(-1).items.slice(2);
+  const rows = ui.registry().snapshot().menus.at(-1).items.slice(2, 4);
   assert.deepEqual(rows.map(row => row.shortcut), ["Shift+Mod+Left", "Shift+Mod+Right"]);
 });
+
+// The rows of a menu that have these ids; one that its handler leaves out is not in the menu bar.
+const menuRows = (ui, title, match) => ui.registry().snapshot().menus.find(menu => menu.title === title).items
+  .filter(row => row.kind === "command" && match.test(row.id) && !row.isHidden)
+  .map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
+const tabRows = ui => menuRows(ui, "Window", /^window\.showTab/);
+const splitRows = ui => menuRows(ui, "File", /^file\.split/);
+const digit = (ui, number, more) => closeKey(ui, { key: String(number), ...more });
+
+test("Command-D splits to the right, with Shift below, once for a held key", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
+  assert.deepEqual(splitRows(ui), ["Split Right Mod+D", "Split Below Shift+Mod+D"]);
+  await closeKey(ui, { key: "d" });
+  assert.deepEqual(ui.screens(), ["terminal-screen-one", "terminal-screen-new1"]);
+  assert.equal(ui.props(SplitView).panes.length, 2);
+  await closeKey(ui, { key: "d", shift: true });
+  assert.equal(ui.props(SplitView).panes.length, 2);
+  assert.equal(ui.screens().length, 3);
+  await closeKey(ui, { key: "d", repeat: true });
+  await closeKey(ui, { key: "d", shift: true, repeat: true });
+  assert.equal(ui.service.create.mock.callCount(), 2);
+});
+
+test("splitting is off where its buttons are off, and with nothing to split", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  ui.service.create.mock.mockImplementationOnce(() => Promise.withResolvers().promise);
+  await closeKey(ui, { key: "d" });
+  assert.equal(ui.control(IconButton, "terminal-split-right").isDisabled, true);
+  assert.deepEqual(splitRows(ui), ["Split Right Mod+D (off)", "Split Below Shift+Mod+D (off)"]);
+  await closeKey(ui, { key: "d" });
+  assert.equal(ui.service.create.mock.callCount(), 1);
+  await ui.stop();
+  const empty = await mount(t, []);
+  assert.deepEqual(splitRows(empty), ["Split Right Mod+D (off)", "Split Below Shift+Mod+D (off)"]);
+  assert.deepEqual(tabRows(empty), ["Show Tab 1 Mod+1 (off)"]);
+});
+
+test("Command with a digit shows that tab, and the menu has a row for each tab there is", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
+  assert.deepEqual(tabRows(ui), ["Show Tab 1 Mod+1"]);
+  await ui.add();
+  await ui.add();
+  assert.deepEqual(tabRows(ui), ["Show Tab 1 Mod+1", "Show Tab 2 Mod+2", "Show Tab 3 Mod+3"]);
+  await digit(ui, 1);
+  assert.equal(ui.props(Tabs).selected, "one");
+  await digit(ui, 3);
+  assert.equal(ui.props(Tabs).selected, "new2");
+  await digit(ui, 2);
+  assert.equal(ui.props(Tabs).selected, "new1");
+  await digit(ui, 9);
+  assert.equal(ui.props(Tabs).selected, "new1");
+  await closeKey(ui, {});
+  assert.deepEqual(tabRows(ui), ["Show Tab 1 Mod+1", "Show Tab 2 Mod+2"]);
+});
+
+test("more than nine tabs have nine rows, and the ninth is the ninth", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
+  for (let i = 0; i < 10; i++) {
+    await ui.add();
+  }
+  assert.equal(tabRows(ui).length, 9);
+  await digit(ui, 9);
+  assert.equal(ui.props(Tabs).selected, "new8");
+});
+
+for (const [choice, isCommandLogo, held, shortcuts] of [
+  ["Command", true, {}, ["Copy Mod+C", "Paste Mod+V"]],
+  ["Control", false, { cmd: true, ctrl: true, shift: true }, ["Copy Shift+Mod+C", "Paste Shift+Mod+V"]],
+]) {
+  test(`Edit shows the shell's own keys for Copy and Paste, with ${choice}, and each acts once`, async t => {
+    const platform = process.platform;
+    if (!isCommandLogo) {
+      Object.defineProperty(process, "platform", { value: "linux" });
+      t.after(() => Object.defineProperty(process, "platform", { value: platform }));
+    }
+    const ui = await mount(t, [host("web", ["one"])], undefined, { isCommandLogo });
+    const edit = () => menuRows(ui, "Edit", /^edit\.(copy|paste)$/);
+    assert.deepEqual(edit(), [`${shortcuts[0]} (off)`, shortcuts[1]]);
+    // Nothing selected: the key copies nothing.
+    await closeKey(ui, { key: "c", ...held });
+    await closeKey(ui, { key: "v", ...held });
+    assert.deepEqual(ui.actions, [[1, "paste"]]);
+    await ui.tell(1, { is: "selection", isSelected: true });
+    await closeKey(ui, { key: "c", ...held });
+    await closeKey(ui, { key: "v", repeat: true, ...held });
+    assert.deepEqual(ui.actions, [[1, "paste"], [1, "copy"]]);
+    if (!isCommandLogo) {
+      assert.deepEqual(splitRows(ui), ["Split Right -", "Split Below -"]);
+      assert.deepEqual(tabRows(ui), ["Show Tab 1 -"]);
+      for (const key of ["d", "1"]) {
+        assert.equal(ui.registry().key({ ...PRESS, ...held, key }), false);
+        assert.equal(ui.registry().key({ ...PRESS, key, ctrl: true }), false);
+      }
+    }
+  });
+}
