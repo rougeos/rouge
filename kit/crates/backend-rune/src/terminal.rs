@@ -1100,20 +1100,22 @@ mod tests {
     }
 
     /// A tab chosen makes the other terminal's element anew, and that one's first frame comes
-    /// before its layout (T3157). 11 points are fitted to another size at 1 than at these scales.
+    /// before its layout (T3157). The size asked is one that the machine's monospace font is fitted to
+    /// otherwise at 1 than at the scale.
     #[test]
     fn a_new_element_s_first_frame_is_fitted_to_the_window_s_scale() {
         rune::credentials::scoped_headless(|| {
             for (scale, before, after) in [(2.0, "tab at 2", "next tab at 2"), (16.0 / 9.0, "tab shrunk", "next tab shrunk")] {
                 let mut w = Window::at_scale(before, scale);
                 kit_core::terminal::open(after, Arc::new(|_, _| {})).go_live();
-                let batch = format!(r#"{{"ops":[["d",1,2],["c",3,"terminal",{{"source":"{after}","textSize":11,"tw":{{"w":640,"h":400}}}}],["a",1,3,0]]}}"#);
+                let differs = |asked: &f32| metrics(scale, Some(*asked)).text.size != metrics(1.0, Some(*asked)).text.size;
+                let asked = (18..=48).map(|half| half as f32 / 2.0).find(differs).expect("a size that tells the scales apart");
+                let batch = format!(r#"{{"ops":[["d",1,2],["c",3,"terminal",{{"source":"{after}","textSize":{asked},"tw":{{"w":640,"h":400}}}}],["a",1,3,0]]}}"#);
                 w.rt.update(move |h, _tx| h.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops));
                 // One frame, and no other: what `draw` gives.
                 w.draw();
                 let drawn = DRAWN.with_borrow(|all| all[&3].last.as_ref().unwrap().m);
-                let (own, ordinary) = (metrics(scale, Some(11.0)), metrics(1.0, Some(11.0)));
-                assert_ne!(own.text.size, ordinary.text.size, "the sizes that this check tells apart");
+                let own = metrics(scale, Some(asked));
                 assert_eq!((drawn.text.size, drawn.width, drawn.scale), (own.text.size, own.width, scale));
             }
         });
