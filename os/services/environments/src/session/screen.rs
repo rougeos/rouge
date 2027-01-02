@@ -546,6 +546,11 @@ struct Status {
     progress: Option<(Vec<u8>, bool)>,
     /// The output is on the full screen.
     is_full: bool,
+    /// Bracketed paste was on and then switched off, and no prompt or end came
+    /// after: a command runs.
+    is_paste_off: bool,
+    /// The mark that began a command (133;C), if no other mark came after.
+    begun: Option<Vec<u8>>,
 }
 
 impl Status {
@@ -580,6 +585,13 @@ impl Status {
             self.records.retain(|r| !r.2);
             self.progress.take_if(|p| p.1);
         }
+    }
+
+    /// What says again that a command runs, where its start is gone. Only for
+    /// the head of a replay, before what was said since.
+    fn running(&self) -> impl Iterator<Item = &[u8]> {
+        let paste: &[&[u8]] = if self.is_paste_off { &[b"\x1b[?2004h", b"\x1b[?2004l"] } else { &[] };
+        paste.iter().copied().chain(self.begun.as_deref())
     }
 
     fn again(&self) -> impl Iterator<Item = &[u8]> {
@@ -617,8 +629,14 @@ impl Set {
             _ => {}
         }
         self.status.take(token);
-        if matches!(token.strip_prefix(b"\x1b]133;"), Some([b'A' | b'N' | b'D', ..])) {
-            self.status.over();
+        if let Some([mark, ..]) = token.strip_prefix(b"\x1b]133;") {
+            if matches!(mark, b'A' | b'N' | b'C' | b'D') {
+                self.status.over();
+            }
+            if matches!(mark, b'A' | b'N' | b'D') {
+                self.status.is_paste_off = false;
+            }
+            self.status.begun = (*mark == b'C').then(|| token.to_vec());
         }
         if let Some((mode, on)) = private_mode(token) {
             if is_screen(mode) {
@@ -627,6 +645,9 @@ impl Set {
             // Bracketed paste switched off: a command begins.
             if mode == 2004 && !on && self.modes.get(&mode) != Some(&false) {
                 self.status.over();
+            }
+            if mode == 2004 {
+                self.status.is_paste_off = !on && (self.status.is_paste_off || self.modes.get(&mode) == Some(&true));
             }
             // A screen is not entered or left again where output was cut, and
             // 1048 saves or restores the cursor once: it is nothing that holds.
@@ -670,7 +691,7 @@ impl Set {
         for part in [&self.colours, &self.lines, &self.keypad] {
             out.extend_from_slice(part);
         }
-        for status in self.status.again() {
+        for status in self.status.running().chain(self.status.again()) {
             out.extend_from_slice(status);
         }
     }
@@ -692,12 +713,14 @@ struct Kept {
     /// The status commands that the output ends with: what each speaks of,
     /// whether it clears, and its length.
     run: Vec<(Vec<u8>, bool, usize)>,
+    /// This is the full screen's output.
+    is_full_screen: bool,
 }
 
 impl Kept {
     fn new(most: usize, first: Size) -> Kept {
         let bytes = VecDeque::new();
-        Kept { bytes, most, cut: Set::default(), is_cut: false, gone: 0, first, marks: VecDeque::new(), run: Vec::new() }
+        Kept { bytes, most, cut: Set::default(), is_cut: false, gone: 0, first, marks: VecDeque::new(), run: Vec::new(), is_full_screen: false }
     }
 
     /// The size at the last byte, and at what comes next.
@@ -760,7 +783,8 @@ impl Kept {
         let mut at = 0;
         // A full screen that was left is cut whole, so that what was said on it
         // is not said again on the normal one.
-        while at < goal || self.cut.status.is_full && at < bytes.len() {
+        // (On the full screen another entry is no such thing: no leave follows.)
+        while at < goal || !self.is_full_screen && self.cut.status.is_full && at < bytes.len() {
             let mut length = length(&bytes[at..]);
             // Text may be cut between any two letters, and text with no
             // control in it is one long run.
@@ -847,7 +871,7 @@ impl Screen {
     fn keep(&mut self, token: &[u8]) {
         match private_mode(token) {
             Some((mode, true)) if is_screen(mode) && self.other.is_none() => {
-                let kept = Kept::new(self.full, self.size);
+                let kept = Kept { is_full_screen: true, ..Kept::new(self.full, self.size) };
                 self.other = Some(Full { entered: token.to_vec(), kept, set: Set::default() });
                 return;
             }

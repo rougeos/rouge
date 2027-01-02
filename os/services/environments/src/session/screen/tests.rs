@@ -605,6 +605,7 @@ fn of_too_many_sizes_the_oldest_go() {
 struct Heard {
     records: BTreeMap<String, (String, bool)>,
     progress: Option<(String, bool)>,
+    is_running: bool,
 }
 
 /// Reads well formed output, whole or cut at its end.
@@ -622,8 +623,9 @@ fn heard(output: &[u8]) -> Heard {
             if !is_ended {
                 continue;
             }
-            if body.starts_with("133;A") || body.starts_with("133;D") {
+            if body.starts_with("133;A") || body.starts_with("133;C") || body.starts_with("133;D") {
                 over(&mut heard);
+                heard.is_running = body.starts_with("133;C");
             } else if let Some(progress) = body.strip_prefix("9;4;") {
                 let state = progress.split(';').next().unwrap().to_owned();
                 heard.progress = (state != "0").then_some((state, is_full));
@@ -647,9 +649,10 @@ fn heard(output: &[u8]) -> Heard {
             heard.records.retain(|_, record| !record.1);
             heard.progress.take_if(|p| p.1);
         } else if sequence.starts_with("[?2004h") {
-            has_paste = true;
+            (has_paste, heard.is_running) = (true, false);
         } else if sequence.starts_with("[?2004l") && std::mem::take(&mut has_paste) {
             over(&mut heard);
+            heard.is_running = true;
         }
     }
     heard
@@ -671,6 +674,8 @@ fn a_window_that_attaches_hears_the_status_of_one_that_was_there() {
         // A later prompt, a command's end, the next command, a reset.
         format!("{W}{P}\x1b]133;A\x07$ "),
         format!("{W}\x1b]133;D;0\x07"),
+        format!("\x1b]133;A\x07$ \x1b]133;B\x07ls{W}\x1b]133;C\x07out"),
+        format!("\x1b]133;C\x07{W}{P}"),
         format!("\x1b[?2004h$ \x1b[?2004l{W}\x1b[?2004h$ \x1b[?2004l"),
         format!("\x1b[?2004h$ \x1b[?2004lrun{W}{P}"),
         format!("{W}{P}\x1bcnew"),
@@ -791,4 +796,35 @@ fn a_full_screen_that_was_left_is_cut_whole() {
         screen.push(b"ab\x1b[H");
         assert_eq!(heard(&screen.replay()), Heard::default(), "after {i}");
     }
+}
+
+#[test]
+fn a_command_that_began_before_the_cut_still_runs() {
+    let rows = "a row of output\r\n".repeat(700_000);
+    for (start, is_running) in [
+        ("\x1b[?2004h$ make\r\n\x1b[?2004l", true),
+        ("\x1b]133;A\x07$ \x1b]133;B\x07make\x1b]133;C\x07", true),
+        ("\x1b[?2004h$ make\x1b[?2004l\x1b]133;D\x07", false),
+        ("\x1b[?2004h$ \x1b[?2004l\x1b[?2004h$ ", false),
+        // Never on: nothing began.
+        ("\x1b[?2004l", false),
+    ] {
+        let output = format!("{start}{W}{rows}");
+        let mut screen = Screen::new(HISTORY, FULL, (24, 80));
+        screen.push(output.as_bytes());
+        let replayed = heard(&screen.replay());
+        assert_eq!(replayed.is_running, is_running, "{start:?}");
+        assert_eq!(replayed, heard(output.as_bytes()), "{start:?}");
+    }
+}
+
+#[test]
+fn a_full_screen_entered_again_on_itself_is_cut_as_ever() {
+    let mut screen = Screen::new(1_000, 100, (24, 80));
+    screen.push(b"\x1b[?1049h\x1b[?1049h");
+    for _ in 0..200 {
+        screen.push(b"ab\x1b[H");
+    }
+    let replay = screen.replay();
+    assert!(replay.len() > 100 && replay.ends_with(b"ab\x1b[H"), "{:?}", String::from_utf8_lossy(&replay));
 }
