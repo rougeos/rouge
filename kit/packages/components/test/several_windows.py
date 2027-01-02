@@ -129,7 +129,7 @@ from checks import check, failures  # noqa: E402
 from kitapp import App, InspectError, find, line_call, pointer, send_input  # noqa: E402
 from overlay_surfaces import assistive  # noqa: E402
 from lifetime import activate, folder  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pixels import png_rows  # noqa: E402
 from reading import walk  # noqa: E402
 from threads import of_threads  # noqa: E402

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { FolderCache } from "../src/folderCache.ts";
-import { folderIndex, folderRows } from "../src/folderRows.ts";
+import { folderIndex, folderRows, shortenedRows } from "../src/folderRows.ts";
+import { setLanguage } from "@rouge-kit/intl";
 
 test("unfiltered rows share only the last matching snapshot, direction and collator", t => {
   const entries = Object.freeze([
@@ -134,4 +135,29 @@ test("an evicted folder returns a fresh index for a replacement under the same n
   const next = folderRows(cache.get("Photos"), "ascending", "");
   assert.equal(next.byName.get(key).kind, "directory");
   assert.equal(previous.byName.get(key).kind, "file");
+});
+
+test("names are sorted, searched and shortened in the app's language, as it is now", async t => {
+  const catalogs = await mkdtemp(fileURLToPath(new URL("../../../build/files-order-", import.meta.url)));
+  t.after(async () => {
+    setLanguage("en");
+    await rm(catalogs, { recursive: true, force: true });
+  });
+  for (const language of ["sv", "tr"]) {
+    await writeFile(join(catalogs, `${language}.json`), JSON.stringify({ language, isDeclared: true, messages: {} }));
+  }
+  const file = name => ({ name, kind: "file" });
+  const snapshot = { entries: [file("Zebra"), file("\u00d6l"), file("IRIS.txt"), file("iris")] };
+  const names = () => folderRows(snapshot, "ascending", "").rows.map(row => row.name);
+  const short = () => [...shortenedRows(snapshot).values()].map(row => row.label);
+  assert.deepEqual(names().slice(-2), ["\u00d6l", "Zebra"]);
+  assert.deepEqual(short(), []);
+
+  assert.equal(setLanguage("sv", catalogs), "sv");
+  assert.deepEqual(names().slice(-2), ["Zebra", "\u00d6l"]);
+
+  // In Turkish "IRIS" is not "iris": the file can be shown without its ending.
+  assert.equal(setLanguage("tr", catalogs), "tr");
+  assert.deepEqual(short(), ["IRIS"]);
+  assert.deepEqual(folderRows(snapshot, "ascending", "\u0131r\u0131s").rows.map(row => row.name), ["IRIS.txt"]);
 });

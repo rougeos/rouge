@@ -1,11 +1,11 @@
 ---
 id: T3113
 title: Keyboard: Tab stops at a disabled button that took the place of a pressed one
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T22:16Z
+updated: 2027-01-01T23:22Z
 parent: T3089
 ---
 
@@ -35,3 +35,8 @@ Likely cause, to be proved: the rule that a button which turns disabled keeps th
 - 2027-01-01T22:04Z checked: The control that had the keyboard and turns disabled itself keeps it, as settled in T1886
 - 2027-01-01T22:16Z checked: A check that is red before, on both processors, and the setup's walk green in 60 repeats under load
 - 2027-01-01T22:16Z x86_64 too: the new test is red with the repair taken out and green with it (gh-53207436800). All three done-when items are shown. Waiting for review.
+- 2027-01-01T23:22Z done
+
+## Result
+
+On main with desktop 95 (238692235e); its whole run was green on both processors (53209731947)

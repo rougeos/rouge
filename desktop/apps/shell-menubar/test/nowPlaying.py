@@ -32,7 +32,7 @@ import json, os, shutil, signal, socket, subprocess, sys, tempfile, time, traceb
 import menubar as m
 from kitapp import App, find, pointer
 from checks import check, failures
-from shell import output_size, pixels, shown_surface
+from sway import output_size, pixels, shown_surface
 
 PLAYERS = [p for p in (os.path.join(m.KIT, "target", "addon", "kit-system-fake-player"),
                        os.path.join(m.SYSTEM, "target", "release", "kit-system-fake-player")) if os.access(p, os.X_OK)]

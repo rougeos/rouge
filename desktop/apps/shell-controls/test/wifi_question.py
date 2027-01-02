@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 import column  # noqa: E402 (it sets the paths to the rest)
 from column import BAR_HEIGHT, SCREEN_WIDTH, WIDTH, Column, ask, ask_ok, check, failures, find_words, wait_for  # noqa: E402
 from kitapp import find  # noqa: E402
-from launcher import A, BACKSPACE, C, CTRL, LOGO, RIGHT, TAB, V  # noqa: E402
+from desktop import A, BACKSPACE, C, CTRL, LOGO, RIGHT, TAB, V  # noqa: E402
 
 
 class Traced(column.Desktop):

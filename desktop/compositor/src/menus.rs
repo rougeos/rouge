@@ -1,5 +1,8 @@
 //! Menus, which are popups: their parents, where they are kept, the grab that gives one the
 //! keyboard and the pointer, and the end of that grab (a drag begun from inside one too).
+//!
+//! How a popup is kept on the screen follows Smithay's `smallvil` example (MIT, Copyright (c) 2017
+//! Victor Berger and Smithay contributors), as state.rs, where this came from, says.
 
 use std::time::{Duration, Instant};
 

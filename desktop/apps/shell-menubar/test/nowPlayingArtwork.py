@@ -16,7 +16,7 @@ import menubar as m
 import nowPlaying as n
 from kitapp import find, pointer, pss_kb
 from checks import check, failures
-from shell import output_size, pixels, shown_surface, sway
+from sway import output_size, pixels, shown_surface, sway
 
 ARTWORKS = [p for p in (os.path.join(m.KIT, "target", "addon", "kit-system-fake-artwork"),
                         os.path.join(m.SYSTEM, "target", "release", "kit-system-fake-artwork")) if os.access(p, os.X_OK)]

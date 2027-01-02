@@ -36,7 +36,7 @@ from may_confirm import ESCAPE, HALF_MS, RETURN, SETTLED_S, Y, Person  # noqa: E
 from several_windows import COMPOSITOR, KIT, Client, InspectError, assistive, check, failures, find, judge, line_call, wait_for  # noqa: E402
 import compositor  # noqa: E402
 from kitapp import CLI, NODE, App, Inspect  # noqa: E402
-from shell import sway  # noqa: E402
+from sway import sway  # noqa: E402
 
 BUNDLE = os.path.join(KIT, "packages", "components", "test", "app", "dist", "confirmSurfaces.mjs")
 # The React commit comes before the frame: a loaded runner may show it this much later.

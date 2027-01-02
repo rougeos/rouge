@@ -21,7 +21,7 @@ import kitapp  # noqa: E402
 import commands  # noqa: E402
 import app_menus  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import ask, wait_for  # noqa: E402
+from compositor import ask, wait_for  # noqa: E402
 
 WORK = os.path.join(REPO, "build", "menus-real")
 NODE = os.path.join(REPO, "build", "node", "bin", "node")

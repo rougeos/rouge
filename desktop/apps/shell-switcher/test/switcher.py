@@ -12,7 +12,7 @@ client as the piece); here is the program:
 - a screen reader is told that its apps are showing while it is seen (T2524), that the row opened and the
   app at each Tab, and of Tabs pressed quickly only where they end (T2611).
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py), so the compositor's binary as
+The desktop is the one of kit/tests/lib/desktop.py, so the compositor's binary as
 there: without one all of it is UNJUDGED, except where the workflow requires one. Linux:
 
     python3 ../desktop/apps/shell-switcher/test/switcher.py
@@ -26,34 +26,16 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "des
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from launcher import BUNDLE, SHOWING, Desktop, assistive, blur_behind, find  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from kitapp import find  # noqa: E402
+from desktop import BUNDLE, SHOWING, Desktop, blur_behind, assistive, Window  # noqa: E402
 
 META, TAB = 125, 15
 TIMES = 20
 # The surface's height and the screen's, as the desktop has them: the compositor puts it in the middle.
 SCREEN_HEIGHT, SURFACE = 800, 340
-PROBE = os.path.join(os.path.dirname(COMPOSITOR), "probe-client")
-if not os.path.exists(PROBE):
-    PROBE = os.path.join(os.path.dirname(COMPOSITOR), "examples", "probe-client")
 
 
-class Window:
-    """The compositor's test client with one window of the app `name`."""
-
-    def __init__(self, desktop, name, size=(300, 200), color="3355aa"):
-        self.p = subprocess.Popen([PROBE], env=dict(os.environ, **desktop.ours, PROBE_CONTROL=desktop.ctl),
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-        self.say(f"toplevel {size[0]} {size[1]} {color} app={name}")
-
-    def say(self, line):
-        self.p.stdin.write(line + "\n")
-        self.p.stdin.flush()
-        return self.p.stdout.readline().strip()
-
-    def close(self):
-        self.p.kill()
-        self.p.wait()
 
 
 def run(desktop):
