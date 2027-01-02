@@ -675,6 +675,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       >
         <FilesCommands
           view={view}
+          isSidebarVisible={!isSidebarCollapsed}
+          onToggleSidebar={() => onCollapseSidebar(!isSidebarCollapsed)}
           onChangeView={isInTrash || editing || holdEdit ? undefined : changeView}
           onGoFiles={!holdEdit && (volume || path) ? () => goTo("") : undefined}
           onEject={ejectDisk}

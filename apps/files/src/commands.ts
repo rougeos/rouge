@@ -1,6 +1,6 @@
 import {
-  Back, CloseQuickLook, CloseWindow, command, Copy, Cut, defineShortcuts, Paste, Forward, item, NextPage, PreviousPage, role, SelectAll,
-  separator, ShowQuickLook, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, type MenuBarMenu,
+  Back, CloseQuickLook, CloseWindow, command, Copy, Cut, defineShortcuts, Find, Paste, Forward, item, NextPage, PreviousPage, role, SelectAll,
+  separator, SHARED_SHORTCUTS, ShowQuickLook, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, ToggleSidebar, Undo, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
@@ -11,7 +11,6 @@ import { t } from "@rouge-kit/intl";
 export const Open = command("file.open", { title: t`Open` });
 export const NewWindow = command("file.newWindow", { title: t`New Window` });
 export const NewFolder = command("file.newFolder", { title: t`New Folder` });
-export const Find = command("edit.find", { title: t`Find` });
 export const Rename = command("file.rename", { title: t`Rename` });
 export const MoveToTrash = command("file.moveToTrash", { title: t`Move to Trash` });
 export const DeleteImmediately = command("file.deleteImmediately", { title: t`Delete Immediately…` });
@@ -33,7 +32,7 @@ const SHORTCUTS = {
   "file.open": "Mod+O",
   "file.newWindow": { key: "n", modifiers: ["mod"], doesRepeat: false },
   "file.newFolder": "Mod+Shift+N",
-  "edit.find": "Mod+F",
+  "edit.find": SHARED_SHORTCUTS["edit.find"],
   "file.rename": "Enter",
   "file.moveToTrash": [
     { key: "Backspace", modifiers: ["mod"], doesRepeat: false },
@@ -65,10 +64,11 @@ export const FILES_KEYMAP = defineShortcuts(COMMANDS, SHORTCUTS, ALTERNATES);
 
 /** The browser window's own keys as well. A key that deletes or moves acts once a press. */
 export const BROWSER_KEYMAP = defineShortcuts([
-  ...COMMANDS, Cut, GoFiles, PutBack, EmptyTrash, Eject, ViewAsIcons, ViewAsList, ViewAsColumns,
+  ...COMMANDS, Cut, ToggleSidebar, GoFiles, PutBack, EmptyTrash, Eject, ViewAsIcons, ViewAsList, ViewAsColumns,
 ], {
   ...SHORTCUTS,
   "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
+  "view.toggleSidebar": SHARED_SHORTCUTS["view.toggleSidebar"],
   "go.files": "Mod+Shift+H",
   "file.putBack": { key: "Backspace", modifiers: ["mod"], doesRepeat: false },
   "file.emptyTrash": { key: "Backspace", modifiers: ["shift", "mod"], doesRepeat: false },
@@ -93,7 +93,7 @@ export const BROWSER_MENUS: readonly MenuBarMenu[] = [
     title: t({ context: "menu title" })`Edit`,
     items: [role("undo"), separator, role("cut"), role("copy"), role("paste"), role("selectAll"), separator, item(Find)],
   },
-  { title: t({ context: "menu title" })`View`, items: [item(ViewAsIcons), item(ViewAsList), item(ViewAsColumns)] },
+  { title: t({ context: "menu title" })`View`, items: [item(ViewAsIcons), item(ViewAsList), item(ViewAsColumns), separator, item(ToggleSidebar)] },
   {
     title: t({ context: "menu title" })`Go`,
     items: [item(Back), item(Forward), item(EnclosingFolder), separator, item(GoFiles)],
