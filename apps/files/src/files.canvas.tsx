@@ -1,6 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { CommandScope } from "@rouge-kit/commands";
+import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
+import { BROWSER_KEYMAP } from "./commands.ts";
 import { Column, CutTextTooltip, Dialog, Preview, WindowFrame } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import type { OpenWithFile } from "@rouge-kit/open-with/asked";
@@ -1022,24 +1023,34 @@ export const DeleteSeveral = entry("Delete several Immediately", () => (
 export const SeveralSelected = entry("Several selected in Trash", () => (
   <SampleFiles initial={{ ...IN_TRASH, selected: [DISCARDED[0].id, DISCARDED[2].id, DISCARDED[3].id] }} trashStage="list" />
 ), TRASH_STAGE);
+const SeveralMenuPreview: FC = () => {
+  const registry = useCommandRegistry(BROWSER_KEYMAP);
+  return (
+    <CommandWindow registry={registry} isActive={false}>
+      <TrashTable
+        rows={DISCARDED}
+        selected={SEVERAL}
+        status="ready"
+        isSearching={false}
+        isBusy={false}
+        hasListFocus
+        isPlaceSettled
+        testID="files-trash"
+        defaultAt={[200, 70]}
+        defaultRows={SEVERAL.map(item => item.id)}
+        onSelect={() => {}}
+        onPutBack={() => {}}
+        onDelete={() => {}}
+        onEmpty={undefined}
+        onRetry={() => {}}
+      />
+    </CommandWindow>
+  );
+};
 export const SeveralMenu = entry("Menu for several in Trash", () => (
-  <TrashTable
-    rows={DISCARDED}
-    selected={SEVERAL}
-    status="ready"
-    isSearching={false}
-    isBusy={false}
-    hasListFocus
-    isPlaceSettled
-    testID="files-trash"
-    defaultAt={[200, 70]}
-    defaultRows={SEVERAL.map(item => item.id)}
-    onSelect={() => {}}
-    onPutBack={() => {}}
-    onDelete={() => {}}
-    onEmpty={undefined}
-    onRetry={() => {}}
-  />
+  <Preview>
+    <SeveralMenuPreview />
+  </Preview>
 ), TRASH_STAGE);
 export const SeveralStayed = entry("Several could not be deleted", () => (
   <Preview>
