@@ -220,8 +220,9 @@ def step(hc, renderer, target, work):
             button(on_b, "release")
             a("frame 100")
             hc.wait_for(lambda: number(a, "drag-cancelled") > cancelled, 3)
-            say(b("dragged") == over and b("drag-left") == left and number(a, "drag-cancelled") == cancelled + 1 and number(a, "sent") == sent,
-                f"version {version}: a drag that may only move is not offered to it, and the drop is cancelled: {b('dragged')}, {a('drag-cancelled')}")
+            told, leaves = b("dragged"), b("drag-left")
+            say(told == over and leaves == left and number(a, "drag-cancelled") == cancelled + 1 and number(a, "sent") == sent,
+                f"version {version}: a drag that may only move is not offered to it, and the drop is cancelled: {told}, {leaves}, {a('drag-cancelled')}, {a('sent')}")
 
         # An older receiver and a copy.
         a, b = probe(), probe(APP)
@@ -245,6 +246,9 @@ def step(hc, renderer, target, work):
         button(on_b, "release")
         r = answers(b, "waiting 0 empty 1 given 0")
         say(r == "waiting 0 empty 1 given 0" and number(a, "sent") == sent, f"the window under the drag is gone at the release: nothing is read for it: {r}, {a('sent')}")
+
+        a, b = probe(), probe(APP)
+        on_a, on_b, desk = pair(a, b)
 
         # A second drag while the first's reads wait.
         begin(a, b, on_a, on_b)

@@ -5637,7 +5637,9 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
                 if let Some(offer) = id.filter(|_| st.accepts) {
                     offer.accept(serial, Some("text/plain".into()));
                     let copy = wayland_client::protocol::wl_data_device_manager::DndAction::Copy;
-                    offer.set_actions(copy, copy);
+                    if wayland_client::Proxy::version(&offer) >= 3 {
+                        offer.set_actions(copy, copy);
+                    }
                 }
             }
             wayland_client::protocol::wl_data_device::Event::Motion { x, y, .. } => st.drag_at = (x, y),

@@ -179,11 +179,13 @@ fn is_unread(fd: &OwnedFd) -> bool {
 }
 
 /// The drag comes over `surface`: said before the library offers its client anything. A drag with no
-/// source of another program's (within one app) is not one of ours.
-pub fn over<S: Source>(source: &S, surface: &WlSurface) {
-    if let Some(drag) = (source as &dyn std::any::Any).downcast_ref::<Held<WlDataSource>>() {
+/// source of another program's (within one app) is not one of ours: false for it.
+pub fn over<S: Source>(source: &S, surface: &WlSurface) -> bool {
+    let drag = (source as &dyn std::any::Any).downcast_ref::<Held<WlDataSource>>();
+    if let Some(drag) = drag {
         drag.over(surface.client());
     }
+    drag.is_some()
 }
 
 /// A drag's source, as the library is given it.

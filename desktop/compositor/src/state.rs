@@ -343,6 +343,8 @@ pub struct Comp {
     pub pictures: crate::recognize::Pictures,
     /// The drag in progress, if there is one (drag.rs).
     pub drag: Option<crate::drag::Drag>,
+    /// The window under a program's drag that was not offered it (app_scale.rs). It outlives `drag`.
+    pub drag_unoffered: Option<WlSurface>,
     /// The file that says whose apps are drawn smaller (app_scale.rs).
     pub scale_switch: Option<std::path::PathBuf>,
     /// The renderer's largest texture side (the shrink way's bound; set
@@ -772,6 +774,7 @@ impl Comp {
             cursor_mark: Default::default(),
             pictures: crate::recognize::Pictures::off(),
             drag: None,
+            drag_unoffered: None,
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             backend,
