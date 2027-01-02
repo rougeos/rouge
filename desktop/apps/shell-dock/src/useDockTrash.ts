@@ -9,8 +9,10 @@ import { controller } from "@rouge-kit/react";
 //
 
 export interface DockTrash {
-  /** The width it had, for the round's comparison: until the owner has said yes to the new one. */
-  readonly isNarrow?: boolean;
+  /** How it stood before, for the round's comparison: until the owner has said yes to the new place. */
+  readonly isBefore?: boolean;
+  /** It keeps its angle under a held file, with the plate alone: until the owner has chosen. */
+  readonly isStillUnderFile?: boolean;
   readonly isFull: boolean;
   /** How many items are in it, where that is told. */
   readonly count: number | undefined;

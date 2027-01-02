@@ -12,8 +12,8 @@ import { blur, CELL, clip, corner, E, END, gradient, mask, MIDDLE, N, picture, S
 //
 
 export interface TrashDrawing {
-  /** As it was before it was made a little wider: until the owner has said yes to the width. */
-  readonly isNarrow: boolean;
+  /** As it stood before the bin was lifted and its paper lowered: until the owner has said yes. */
+  readonly isBefore: boolean;
   readonly isFull: boolean;
   /** A file is held over it: its mouth is wider. */
   readonly isOpen: boolean;
@@ -40,12 +40,14 @@ interface Ball {
 // Constants.
 //
 
-/** It stands where an app's tile ends. */
-const TOP = START + CELL, FOOT = END;
-/** Half the width of the rim and of the foot: the rim is 14 of the tile's 16 columns wide, and was 13. */
-const WIDE = { rim: 7 * CELL, foot: 5.4 * CELL }, NARROW = { rim: 6.5 * CELL, foot: 5 * CELL };
-/** What is in it is drawn for the narrow one, and is spread and grown by these in the wide one. */
-const SPREAD = WIDE.rim / NARROW.rim, GROWTH = 1.04;
+/** It is lifted a point at 48 from where an app's tile ends, so that its middle is about a folder's: it
+ *  is wider above than below, and looked low. */
+const LIFT = CELL / 3;
+/** Half the width of the rim and of the foot: the rim is 14 of the tile's 16 columns wide. */
+const RIM_HALF = 7 * CELL, FOOT_HALF = 5.4 * CELL;
+/** The paper is placed for a rim 13 columns wide and a bin that stands on the tile's end: it is spread
+ *  and grown to fill the wider one, and lies 1.5 points at 48 lower in it. */
+const SPREAD = 14 / 13, GROWTH = 1.04, SINK = CELL / 2;
 /** Half the height of the mouth and of the foot, which lie down. */
 const MOUTH = 74, OPEN_MOUTH = 98, SOLE = 62;
 /** The side below the front, the rim's own side, and how wide the rim is at its sides and its front. */
@@ -83,23 +85,25 @@ const BELOW: readonly Ball[] = [
   { x: 690, y: 470, radius: 190, turn: -32 },
 ];
 
-/** At 16, in cells from the tile's upper left corner. */
+/** At 16, in cells from the tile's upper left corner. It is lifted by half a cell, a whole pixel at a
+ *  scale of 2; the paper stays where it was, and so lies lower in it. */
 const SMALL = {
+  outline: "M2.5 .5H13.5Q14.5 .5 14.5 1.5V3.5L13.1 14.5Q13 15.5 12 15.5H4Q3 15.5 2.9 14.5L1.5 3.5V1.5Q1.5 .5 2.5 .5Z",
+  front: "M2.1 3.5H13.9L12.5 14.5H3.5Z",
+  rim: "M2.5 .5H13.5V1.5H14.5V3.5H1.5V1.5H2.5Z",
+  mouth: "M2.5 1.5H13.5V2.5H2.5Z",
+  paper: "M3.5 2.5V1H5V0H8V1H9V0H11V1H12.5V2.5Z",
+  gaps: "M5 2H6V2.5H5ZM8 2H9V2.5H8ZM10 2H11V2.5H10Z",
+  folds: "M7 1H8V2H7ZM10 1H11V2H10Z",
+};
+const SMALL_BEFORE: typeof SMALL = {
   outline: "M2.5 1H13.5Q14.5 1 14.5 2V4L13.1 15Q13 16 12 16H4Q3 16 2.9 15L1.5 4V2Q1.5 1 2.5 1Z",
   front: "M2.1 4H13.9L12.5 15H3.5Z",
   rim: "M2.5 1H13.5V2H14.5V4H1.5V2H2.5Z",
   mouth: "M2.5 2H13.5V3H2.5Z",
   paper: "M3.5 3V1H5V0H8V1H9V0H11V1H12.5V3Z",
   gaps: "M5 2H6V3H5ZM8 2H9V3H8ZM10 2H11V3H10Z",
-  folds: "M7 1H8V2H7ZM10 1H11V2H10Z",
-};
-const SMALL_NARROW: typeof SMALL = {
-  ...SMALL,
-  outline: "M3 1H13Q14 1 14 2V4L12.6 15Q12.5 16 11.5 16H4.5Q3.5 16 3.4 15L2 4V2Q2 1 3 1Z",
-  front: "M2.6 4H13.4L12 15H4Z",
-  rim: "M3 1H13V2H14V4H2V2H3Z",
-  mouth: "M3 2H13V3H3Z",
-  paper: "M4 3V1H5V0H8V1H9V0H11V1H12V3Z",
+  folds: SMALL.folds,
 };
 
 //
@@ -142,8 +146,8 @@ function crumpled(id: string, { x, y, radius, turn, isMirrored }: Ball): readonl
   ];
 }
 
-function smallTrashSvg({ isNarrow, isFull, isOpen }: TrashDrawing): string {
-  const shape = isNarrow ? SMALL_NARROW : SMALL;
+function smallTrashSvg({ isBefore, isFull, isOpen }: TrashDrawing): string {
+  const shape = isBefore ? SMALL_BEFORE : SMALL;
   const part = (d: string, fill: string) => `<path d="${d}" transform="translate(${START} ${START}) scale(${CELL})" ${fill}/>`;
   return picture([gradient("body", START, END, [[0, tone(0.97)], [1, tone(0.87)]])], [
     isFull ? part(shape.paper, `fill="none" stroke="${SHADE}" stroke-opacity="0.4" stroke-width="1"`) : "",
@@ -156,35 +160,35 @@ function smallTrashSvg({ isNarrow, isFull, isOpen }: TrashDrawing): string {
 }
 
 export function trashSvg(drawing: TrashDrawing): string {
-  const { isNarrow, isFull, isOpen, isSmall } = drawing;
-  const { rim: rimHalf, foot: footHalf } = isNarrow ? NARROW : WIDE;
+  const { isBefore, isFull, isOpen, isSmall } = drawing;
+  const lift = isBefore ? 0 : LIFT, top = START + CELL - lift, foot = END - lift;
   if (isSmall) {
     return smallTrashSvg(drawing);
   }
 
-  const depth = isOpen ? OPEN_MOUTH : MOUTH, mouth = TOP + depth, sole = FOOT - SOLE;
-  const bin = (foot: number) => `M${MIDDLE - rimHalf} ${mouth}${upper(MIDDLE, mouth, rimHalf, depth)}L${MIDDLE + footHalf} ${foot}${lower(MIDDLE, foot, footHalf, SOLE)}Z`;
+  const depth = isOpen ? OPEN_MOUTH : MOUTH, mouth = top + depth, sole = foot - SOLE;
+  const bin = (base: number) => `M${MIDDLE - RIM_HALF} ${mouth}${upper(MIDDLE, mouth, RIM_HALF, depth)}L${MIDDLE + FOOT_HALF} ${base}${lower(MIDDLE, base, FOOT_HALF, SOLE)}Z`;
   const whole = bin(sole), body = bin(sole - SIDE);
-  const rim = loop(mouth, rimHalf, depth), hole = [mouth + 1, rimHalf - RIM, depth - RIM_FRONT] as const, inside = loop(...hole);
+  const rim = loop(mouth, RIM_HALF, depth), hole = [mouth + 1, RIM_HALF - RIM, depth - RIM_FRONT] as const, inside = loop(...hole);
   // What is in it is seen over the back of the rim, and not through its front.
   const over = `M0 -8H1024V${hole[0]}H${MIDDLE + hole[1]}${lower(MIDDLE, ...hole)}H0Z`;
 
-  const fit = (ball: Ball): Ball => (isNarrow ? ball : { ...ball, x: MIDDLE + (ball.x - MIDDLE) * SPREAD, radius: ball.radius * GROWTH });
+  const fit = (ball: Ball): Ball => ({ ...ball, x: MIDDLE + (ball.x - MIDDLE) * SPREAD, y: ball.y - lift + (isBefore ? 0 : SINK), radius: ball.radius * GROWTH });
   const papers = isFull ? BALLS.map((ball, i) => crumpled(`paper-${i}`, fit(ball))) : [];
   const below = isFull ? BELOW.map((ball, i) => crumpled(`below-${i}`, fit(ball))) : [];
 
   return picture([
     blur("ground-blur", 10, 12), blur("rim-blur", 20, 14), blur("paper-blur", 8, 10),
-    gradient("body", mouth, FOOT, [[0, tone(0.985)], [0.5, tone(0.965)], [1, tone(0.905)]]),
-    gradient("side", FOOT - 2 * CELL, FOOT, [[0, tone(0.8)], [1, tone(0.68)]]),
-    gradient("rim", TOP, mouth + depth, [[0, tone(0.94)], [0.5, tone(0.985)], [1, "#ffffff"]]),
-    gradient("inside", TOP, mouth + depth, [[0, tone(0.76)], [1, tone(0.54)]]),
+    gradient("body", mouth, foot, [[0, tone(0.985)], [0.5, tone(0.965)], [1, tone(0.905)]]),
+    gradient("side", foot - 2 * CELL, foot, [[0, tone(0.8)], [1, tone(0.68)]]),
+    gradient("rim", top, mouth + depth, [[0, tone(0.94)], [0.5, tone(0.985)], [1, "#ffffff"]]),
+    gradient("inside", top, mouth + depth, [[0, tone(0.76)], [1, tone(0.54)]]),
     // Round its corners the front turns away from the light.
-    `<linearGradient id="turn" gradientUnits="userSpaceOnUse" x1="${MIDDLE - rimHalf}" x2="${MIDDLE + rimHalf}" y1="0" y2="0">${[[0, 0.17], [0.1, 0.07], [0.24, 0], [0.76, 0], [0.9, 0.07], [1, 0.17]].map(([offset, opacity]) => `<stop offset="${offset}" stop-color="${SHADE}" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`,
+    `<linearGradient id="turn" gradientUnits="userSpaceOnUse" x1="${MIDDLE - RIM_HALF}" x2="${MIDDLE + RIM_HALF}" y1="0" y2="0">${[[0, 0.17], [0.1, 0.07], [0.24, 0], [0.76, 0], [0.9, 0.07], [1, 0.17]].map(([offset, opacity]) => `<stop offset="${offset}" stop-color="${SHADE}" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`,
     clip("in-whole", whole), clip("over-rim", over),
     // The bin lets through what is behind it, and that is not its own shadow.
     mask("beside", `<rect ${WHOLE} fill="#fff"/><path d="${whole}" fill="#000"/>`),
-    ...[...papers, ...below].map(([definitions]) => definitions), blur("below-blur", 0, 6), gradient("fade", mouth + depth, FOOT - 2 * CELL, [[0, "#ffffff"], [0.45, "#a0a0a0"], [1, "#000000"]]), mask("fading", `<rect ${WHOLE} fill="url(#fade)"/>`), clip("in-body", body),
+    ...[...papers, ...below].map(([definitions]) => definitions), blur("below-blur", 0, 6), gradient("fade", mouth + depth, foot - 2 * CELL, [[0, "#ffffff"], [0.45, "#a0a0a0"], [1, "#000000"]]), mask("fading", `<rect ${WHOLE} fill="url(#fade)"/>`), clip("in-body", body),
   ], [
     `<g mask="url(#beside)"><path d="${whole}" fill="#000" fill-opacity="0.34" filter="url(#ground-blur)"/><path d="${whole}" fill="none" stroke="${SHADE}" stroke-opacity="${EDGE}" stroke-width="13"/></g>`,
     `<g opacity="${BODY}"><path d="${whole}" fill="url(#side)"/><path d="${body}" fill="url(#body)"/>`,

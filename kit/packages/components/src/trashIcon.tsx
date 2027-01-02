@@ -17,8 +17,8 @@ import { useDrawnIcons } from "./useDrawnIcons.ts";
 //
 
 export interface TrashIconProps {
-  /** As it was before it was made a little wider: until the owner has said yes to the width. */
-  readonly isNarrow?: boolean;
+  /** As it stood before it was lifted and its paper lowered: until the owner has said yes. */
+  readonly isBefore?: boolean;
   /** Each side, in points. */
   readonly size: number;
   readonly isFull: boolean;
@@ -53,18 +53,18 @@ const Picture = tiwi(Image)`
 //
 
 export const TrashIcon: FC<TrashIconProps> = props => {
-  const { isNarrow = false, size, isFull, isOpen = false, label, testID } = props;
+  const { isBefore = false, size, isFull, isOpen = false, label, testID } = props;
   const tile = (size * 832) / 1024, side = tile * PICTURE, over = (size - side) / 2;
   const state = isFull ? (isOpen ? "fullOpen" : "full") : isOpen ? "emptyOpen" : "empty";
-  const width = isNarrow ? "narrow" : "wide";
-  const picture = useDrawnIcons(tile)(trashIcons[width][state], false);
+  const drawing = isBefore ? "before" : "now";
+  const picture = useDrawnIcons(tile)(trashIcons[drawing][state], false);
   const isStill = useIsMotionReduced();
   const drawn = <Picture source={{ pixels: picture }} isDecorative style={{ abs: [over, over], w: side, h: side }} />;
 
   return (
     <Place role={label ? "image" : "none"} aria-label={label} style={{ w: size, h: size }} testID={testID}>
       {isStill ? drawn : (
-        <CrossFade contentKey={`${width}-${state}`} duration={200} blurFade="none" resize="instant" testID={testID && `${testID}-fade`}>
+        <CrossFade contentKey={`${drawing}-${state}`} duration={200} blurFade="none" resize="instant" testID={testID && `${testID}-fade`}>
           <Box role="none" style={{ w: size, h: size }}>{drawn}</Box>
         </CrossFade>
       )}
