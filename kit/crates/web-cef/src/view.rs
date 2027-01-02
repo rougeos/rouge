@@ -55,6 +55,9 @@ thread_local! {
 /// Composed text goes where the caret is. With no range at all the Embedded Framework drops the text.
 const AT_THE_CARET: Range = Range { from: u32::MAX, to: u32::MAX };
 
+/// The developer tools' message that ends the script a page is running. Its number is none that stroke.rs sends.
+const END_SCRIPT: &[u8] = br#"{"id":2000000000,"method":"Runtime.terminateExecution"}"#;
+
 /// The app writes and reads the clipboard, at the person's press: a page's script has none of its own,
 /// whether the app opened the page or another page did.
 const NO_CLIPBOARD: State = State::DISABLED;
@@ -1029,6 +1032,10 @@ impl CefView {
     }
 
     pub fn command(&self, what: Do) {
+        // A page that does not answer takes no new document either while its script runs: the script is ended.
+        if what != Do::Stop && self.presses.lock().unwrap().is_silent() {
+            self.with_host(|h| _ = h.send_dev_tools_message(Some(END_SCRIPT)));
+        }
         self.with(|b| match what {
             Do::Back => b.go_back(),
             Do::Forward => b.go_forward(),

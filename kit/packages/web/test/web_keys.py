@@ -17,7 +17,8 @@ kernel's numbers. With the command key at Control and at the logo key:
 
 The engine is the stand-in (crates/web/src/bin/kit-web-stand-in.rs), which says what reached it. With
 `--real` it is the engine that KIT_WEB_ENGINE names (crates/web-cef), and what is judged is what a page's
-own script hears, `event.code` for each key; no run of the workflow has that engine.
+own script hears, `event.code` for each key; no run of the workflow has that engine. Where the
+system lets it make no namespaces (a job's container) it shows pages only with `KIT_WEB_FLAGS=--no-sandbox`.
 
     python3 packages/web/test/web_keys.py [--real]   # Linux, after building test/app/webKeys.tsx
 

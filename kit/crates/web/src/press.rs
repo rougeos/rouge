@@ -72,6 +72,11 @@ impl Presses {
         (!std::mem::replace(&mut self.is_silent, true)).then_some(press)
     }
 
+    /// Whether the page is taken not to answer.
+    pub fn is_silent(&self) -> bool {
+        self.is_silent
+    }
+
     /// The page's process answered, whichever question. True when it had been taken not to.
     pub fn answered(&mut self) -> bool {
         self.asked = None;

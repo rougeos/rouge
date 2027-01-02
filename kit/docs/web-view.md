@@ -148,6 +148,8 @@ A page that listens and does neither has not used it, as in a browser.
 **A page that does not answer.** A page whose scripts have not let it answer for two seconds after a press is taken
 not to answer. Until it does, or has another document, Reload (`view.reload`), Stop (`view.stop`), Back and Forward
 go to the app at once, and those pressed in the two seconds before run then. The other keys are still the page's.
+A page whose script does not end takes no new document either, so Reload, Back and Forward of such a page, by a
+key or a button, end the running script first.
 
 The window knows all this from the published commands (`kept` and `silent`, [commands.md](commands.md#keys)). The
 engine's program knows which keys a page did not use (`on_key_event`), and asks the page's process beside each
