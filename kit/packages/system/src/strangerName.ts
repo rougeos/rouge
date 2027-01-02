@@ -46,15 +46,15 @@ function tamed(cluster: string): string {
   return [...cluster].filter(one => !MARK.test(one) || ++marks <= MARKS_MAX).slice(0, CLUSTER_MAX).join("");
 }
 
-/** A name that is not ours (an app's, a network's, a device's) as one short line, set apart from what stands around
+/** A name that is not ours (an app's, a network's, a device's) as one short line, or one of `most` characters, set apart from what stands around
  *  it, that cannot close our quotes; undefined where nothing of it is seen. */
-export function foreignName(said: string | undefined): string | undefined {
+export function foreignName(said: string | undefined, most = NAME_MAX): string | undefined {
   const text = cleaned(said ?? "").replace(UNSEEN, "").replace(/\s+/g, " ").trim();
   if (text.replace(/[\u200C\u200D\s]/g, "") === "") {
     return undefined;
   }
   const seen = [...characters.segment(text)].map(one => tamed(one.segment));
-  const kept = seen.length > NAME_MAX ? `${seen.slice(0, NAME_MAX).join("").trimEnd()}…` : seen.join("");
+  const kept = seen.length > most ? `${seen.slice(0, most).join("").trimEnd()}…` : seen.join("");
   return isolated(unquoted(kept));
 }
 

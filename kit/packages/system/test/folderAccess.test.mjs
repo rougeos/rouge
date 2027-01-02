@@ -79,6 +79,9 @@ test("a folder's own row says what the app may do, or that the folder is made", 
   assert.equal(row(read("xdg-videos/Clips")[0]), "Only read files in “Videos/Clips”");
   assert.equal(row({ name: "xdg-videos", level: "write", willBeMade: true }), "Create folder Videos");
   assert.equal(row({ name: "xdg-videos/Photos", level: "write", willBeMade: true }), "Create folder “Videos/Photos”");
+  // Whole, however long: what is drawn of it is cut by the row, and the rest can be read.
+  const long = `${"n".repeat(120)}/the end`;
+  assert.equal(row(write(`xdg-documents/${long}`)[0]), `Read and write files in “Documents/${long}”`);
 });
 
 test("in every language a row's folder comes last, so that a cut takes the name's end", () => {

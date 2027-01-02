@@ -29,9 +29,13 @@ function standardName(base: string): Msg | undefined {
   }
 }
 
+/** How much of a path a folder's own row holds: all of any real one. The row draws what fits; the
+ *  tooltip and a screen reader have the rest, for the end can be the part that matters. */
+const ROW_MAX = 1000;
+
 /** A name that is the app's own text. */
-function appText(text: string): string {
-  const inner = foreignName(text) ?? "…";
+function appText(text: string, most: number | undefined): string {
+  const inner = foreignName(text, most) ?? "…";
   return t.string`“${inner}”`;
 }
 
@@ -42,24 +46,24 @@ const held = (text: string): string => `${LTR}${text}${LTR}`;
 
 /** A folder in one of the person's, as a path: where it is comes first, so that a long name cut at its
  *  end still says it. */
-function folderInside(folder: string, below: string): string {
-  return held(appText(`${folder}/${foreignName(below) === undefined ? "…" : below}`));
+function folderInside(folder: string, below: string, most: number | undefined): string {
+  return held(appText(`${folder}/${foreignName(below) === undefined ? "…" : below}`, most));
 }
 
-function folderName(name: string): string {
+function folderName(name: string, most?: number): string {
   const parts = name.split("/").filter(part => part !== "");
   const isOwn = parts.length > 2 && parts[0] === "~" && parts[1] === "files";
   const depth = isOwn ? 3 : 1;
   const standard = standardName(parts.slice(0, depth).join("/"));
   const below = parts.slice(depth).join("/");
   if (standard !== undefined) {
-    return below === "" ? String(standard) : folderInside(String(standard), below);
+    return below === "" ? String(standard) : folderInside(String(standard), below, most);
   }
   // A folder of the person's that is no standard one is said without `~/files`; anything else as it is.
   if (!isOwn) {
-    return held(appText(name));
+    return held(appText(name, most));
   }
-  return below === "" ? held(appText(parts[2]!)) : folderInside(parts[2]!, below);
+  return below === "" ? held(appText(parts[2]!, most)) : folderInside(parts[2]!, below, most);
 }
 
 /** Whether the question is about all of the person's folders. */
@@ -70,7 +74,7 @@ export const isEveryFolder = (folders: readonly AskedFolder[] | undefined): bool
  *  folder comes last, so that what is cut of a long name is its end and never what the app may do. A
  *  folder that is made is for the app to read and write. */
 export function folderRowWords({ name, level, willBeMade }: AskedFolder): Msg {
-  const changeable = folderName(name);
+  const changeable = folderName(name, ROW_MAX);
   const visible = changeable;
   if (willBeMade) {
     return t({ note: "A switch: the app gets a new folder. The folder's name comes last, for a long one is cut at its end" })`Create folder ${changeable}`;

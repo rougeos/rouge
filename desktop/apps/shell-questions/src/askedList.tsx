@@ -76,7 +76,7 @@ export const AskedList: FC<AskedListProps> = props => {
   return (
     <Section title={t`App permissions:`} testID="question-list">
       {rows.map(({ word, id, label, icon, detail, isFolder }) => (
-        <SectionRow key={word} label={label} isLabelOfControl isLabelCut={isFolder} detail={detail} isDetailClamped
+        <SectionRow key={word} label={label} isLabelOfControl isLabelClamped={isFolder} detail={detail} isDetailClamped
           picture={<Glyph role="none"><Icon icon={icon} size={16} stroke={1.75} /></Glyph>} testID={`question-${id}`}>
           <Switch label={label} isChecked={allowed.has(word)} testID={`question-${id}-switch`} onChange={isAllowed => onChange(word, isAllowed)} />
         </SectionRow>
