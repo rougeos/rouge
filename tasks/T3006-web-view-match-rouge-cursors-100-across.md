@@ -5,7 +5,7 @@ status: in-progress
 owner: t3006-web-cursors
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T00:38Z
+updated: 2027-01-02T01:17Z
 ---
 
 ## Goal
@@ -86,3 +86,6 @@ This applies to our current web view and is a hard requirement for the from-sour
 - 2027-01-02T00:38Z Image 43, x86_64 VM, page typed into Cosmos from the person's own loopback: over a real page 34 CSS cursor values show Rouge's own shapes and none shows nothing (gh-53221474413).
   - The page's own picture (cursor: url) showed the arrow at the one look taken. Being repeated before it is called a fault.
   - Correction: my earlier white view was from a server at the guest's own address, which Cosmos did not reach in 4 of 4 tries. It is not the image: image 40's Cosmos check passes 13 of 13 on 43 (gh-53219723131), and the page painted 12 of 12 from the loopback.
+- 2027-01-02T00:54Z Image 43, x86_64 VM: a page's own picture (cursor: url) showed our arrow at every look, 17 of 17, the picture inside the page and as a file of the server (gh-53221474413, gh-53224146376). The desktop commit of the image holds the feature. Cause not known.
+- 2027-01-02T01:12Z Image 43, x86_64 VM: Cosmos reaches another machine on a private network (ports 80 and 8000). It does not reach this computer's own address, as the person's network is designed: white and loading for over 150 s, then the error page (gh-53225950226).
+- 2027-01-02T01:17Z Image 43, x86_64 VM: why the page's own picture shows our arrow: it does so only while the window is framed (rim drawn), 4 of 4; with the window filling the screen the picture shows, 4 of 4 (gh-53227074519). Task T3177 (kit).
