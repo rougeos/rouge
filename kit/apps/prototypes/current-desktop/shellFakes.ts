@@ -19,6 +19,7 @@ import { useDesktopEdge } from "../../../../desktop/apps/shell-controls/src/useD
 import type { DockApp } from "../../../../desktop/apps/shell-dock/src/dockRow.ts";
 import { useDockApps } from "../../../../desktop/apps/shell-dock/src/useDockApps.ts";
 import { useDockFolders } from "../../../../desktop/apps/shell-dock/src/useDockFolders.ts";
+import { useDockTrash } from "../../../../desktop/apps/shell-dock/src/useDockTrash.ts";
 import { useAppCommands } from "../../../../desktop/apps/shell-launcher/src/useAppCommands.ts";
 import { useIconsAhead } from "../../../../desktop/apps/shell-launcher/src/useIconsAhead.ts";
 import { useLauncherApps } from "../../../../desktop/apps/shell-launcher/src/useLauncherApps.ts";
@@ -156,6 +157,7 @@ export const dockFakes = (desktop: CurrentDesktopController): readonly Fake[] =>
       onForceQuit: app => close(app.id as DesktopAppId),
     })),
     fake(useDockFolders, () => ({ folders: [], onOpenItem: NOTHING, onOpenFolder: NOTHING, onView: NOTHING, onRemove: NOTHING })),
+    fake(useDockTrash, () => ({ trash: undefined, onOpenTrash: NOTHING, onEmptyTrash: NOTHING })),
   ];
 };
 

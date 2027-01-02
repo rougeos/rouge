@@ -15,6 +15,7 @@
     "./password-call": "./src/passwordCall.ts",
     "./quit-copies": "./src/quitCopies.ts",
     "./recovery-key": "./src/recoveryKey.ts",
+    "./socket-peer": "./src/socketPeer.ts",
     "./window-picture": "./src/windowPicture.ts",
     "./pictures-asked": "./src/picturesAsked.ts",
     "./addon": "./node/addon.mjs",

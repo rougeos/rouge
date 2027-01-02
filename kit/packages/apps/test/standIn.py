@@ -23,7 +23,8 @@
 - `closing`: an app that was started by the bus and closes before it is loaded. It prints "asked" as a launch
   comes, and once FILE is there answers that it did not start.
 - `taking`: an app that takes every launch. Each is a line of FILE, as JSON: its files' addresses (null
-  when it is only asked to come forward) and the token it carries.
+  when it is only asked to come forward) and the token it carries; one that asks for an action has its
+  name as `action`.
 - `leaving`: an app whose first thread ends once it owns its name, while another goes on and holds the
   name. A crashed or killed program is so for a moment; this one stays until it is killed.
 - `busy`: the same, but it answers every one that it is judging another open.
@@ -90,6 +91,7 @@ DOCUMENTS = """<node><interface name="org.freedesktop.portal.Documents">
 APPLICATION = """<node><interface name="org.freedesktop.Application">
 <method name="Activate"><arg type="a{sv}" direction="in"/></method>
 <method name="Open"><arg type="as" direction="in"/><arg type="a{sv}" direction="in"/></method>
+<method name="ActivateAction"><arg type="s" direction="in"/><arg type="av" direction="in"/><arg type="a{sv}" direction="in"/></method>
 </interface></node>"""
 
 Method = ctypes.CFUNCTYPE(None, P, S, S, S, S, P, P, P)
@@ -224,11 +226,14 @@ def closing(name, file):
 def taking(name, file, is_busy=False):
     def open_file(_conn, params, invocation):
         *files, data = value(params)
+        # An action's name and its input come before its data; addresses come alone.
+        action = {"action": files[0]} if len(files) == 2 else {}
+        files = [] if action else files
         # Under both of its names, or each when they differ (T1296).
         new, old = (dict(data).get(name) for name in ("activation-token", "desktop-startup-id"))
         with open(file, "a") as f:
             is_new = {"isInNewWindow": True} if dict(data).get("x-rouge-new-window") is True else {}
-            f.write(json.dumps({"files": files[0] if files else None, "token": new if new == old else [new, old], **is_new}) + "\n")
+            f.write(json.dumps({"files": files[0] if files else None, "token": new if new == old else [new, old], **is_new, **action}) + "\n")
         if is_busy:
             refuse(invocation, b"com.rougeos.Launch.Busy", b"it judges another")
         else:

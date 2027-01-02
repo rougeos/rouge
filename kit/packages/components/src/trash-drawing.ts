@@ -1,25 +1,19 @@
 // The drawing of the Trash (T2884), as an SVG on the folder's grid and of its parts (folder-drawing.ts):
 // a light open bin, seen from the front and a little from above, so that one looks into it. Full, white
-// paper is crumpled in it and stands a little over its rim. It is neutral in light and in dark, and lets
-// a little of what is behind it through.
+// paper is crumpled in it and stands a little over its rim. Its wall is frosted plastic: what is behind it
+// comes through a little, most down the middle, so that its sides still draw its shape; so do the paper
+// in it and its own inside. It is neutral in light and in dark: what color it takes is what is behind it.
 //
 // Its mouth and its foot have the outline of an app's tile, lying down: the same continuous corner.
 import { toHex } from "./folder-colors.ts";
-import { blur, CELL, clip, corner, E, END, GLINT, gradient, mask, MIDDLE, N, picture, S, START, W, WALL, WHOLE } from "./folder-drawing.ts";
+import { blur, CELL, clip, corner, E, END, gradient, mask, MIDDLE, N, picture, S, START, W, WHOLE } from "./folder-drawing.ts";
 
 //
 // Types.
 //
 
-/** Until the owner has chosen: frosted, so that the paper in it shows through softly, or solid with three
- *  grooves pressed into it, as a folder's sign is. */
-export type TrashFront = "frosted" | "grooved";
-
 export interface TrashDrawing {
-  readonly front: TrashFront;
   readonly isFull: boolean;
-  /** A file is held over it: its mouth is wider. */
-  readonly isOpen: boolean;
   /** For a tile up to `SMALL_TILE`: it is redrawn on whole pixels. */
   readonly isSmall: boolean;
 }
@@ -43,15 +37,24 @@ interface Ball {
 // Constants.
 //
 
-/** The rim is 13 of the tile's 16 columns wide and the foot 10; it stands where an app's tile ends. */
-const TOP = START + CELL, FOOT = END;
-const RIM_HALF = 6.5 * CELL, FOOT_HALF = 5 * CELL;
+/** It is lifted a point at 48 from where an app's tile ends, so that its middle is about a folder's: it
+ *  is wider above than below, and looked low. */
+const LIFT = CELL / 3;
+/** Half the width of the rim and of the foot: the rim is 14 of the tile's 16 columns wide. */
+const RIM_HALF = 7 * CELL, FOOT_HALF = 5.4 * CELL;
+/** The paper is placed for a rim 13 columns wide and a bin that stands on the tile's end: it is spread
+ *  and grown to fill the wider one, and lies 2.5 points at 48 lower in it. */
+const SPREAD = 14 / 13, GROWTH = 1.04, SINK = (5 * CELL) / 6;
 /** Half the height of the mouth and of the foot, which lie down. */
-const MOUTH = 74, OPEN_MOUTH = 98, SOLE = 62;
+const MOUTH = 74, SOLE = 62;
 /** The side below the front, the rim's own side, and how wide the rim is at its sides and its front. */
 const SIDE = 26, LIP = 16, RIM = 24, RIM_FRONT = 17;
-/** How much of it is there: the rest is what is behind it. */
-const BODY = 0.93;
+/** How much of the wall is there down the middle of the front, and at its sides; the rest is what is
+ *  behind it. */
+const MIDDLE_WALL = 0.7, SIDE_WALL = 0.93;
+/** The paper seen through the front, the shade of the floor and back corners seen through it, the light
+ *  that runs down it, and how much of the front is there at 16. */
+const PAPER_SEEN = 0.52, HOLLOW = 0.09, GLOSS = 0.5, SMALL_FRONT = 0.8;
 
 /** A shade and no color, as on a file's sheet: as soft on light as on dark. */
 const SHADE = "#1c2430", EDGE = 0.21;
@@ -83,15 +86,15 @@ const BELOW: readonly Ball[] = [
   { x: 690, y: 470, radius: 190, turn: -32 },
 ];
 
-/** At 16, in cells from the tile's upper left corner. */
+/** At 16, in cells from the tile's upper left corner. It is lifted by half a cell, a whole pixel at a
+ *  scale of 2. The paper stands half a cell over the rim, and no lower, or it would not be read. */
 const SMALL = {
-  outline: "M3 1H13Q14 1 14 2V4L12.6 15Q12.5 16 11.5 16H4.5Q3.5 16 3.4 15L2 4V2Q2 1 3 1Z",
-  front: "M2.6 4H13.4L12 15H4Z",
-  rim: "M3 1H13V2H14V4H2V2H3Z",
-  mouth: "M3 2H13V3H3Z",
-  grooves: "M6 6H7V13H6ZM9 6H10V13H9Z",
-  paper: "M4 3V1H5V0H8V1H9V0H11V1H12V3Z",
-  gaps: "M5 2H6V3H5ZM8 2H9V3H8ZM10 2H11V3H10Z",
+  outline: "M2.5 .5H13.5Q14.5 .5 14.5 1.5V3.5L13.1 14.5Q13 15.5 12 15.5H4Q3 15.5 2.9 14.5L1.5 3.5V1.5Q1.5 .5 2.5 .5Z",
+  front: "M2.1 3.5H13.9L12.5 14.5H3.5Z",
+  rim: "M2.5 .5H13.5V1.5H14.5V3.5H1.5V1.5H2.5Z",
+  mouth: "M2.5 1.5H13.5V2.5H2.5Z",
+  paper: "M3.5 2.5V1H5V0H8V1H9V0H11V1H12.5V2.5Z",
+  gaps: "M5 2H6V2.5H5ZM8 2H9V2.5H8ZM10 2H11V2.5H10Z",
   folds: "M7 1H8V2H7ZM10 1H11V2H10Z",
 };
 
@@ -135,58 +138,65 @@ function crumpled(id: string, { x, y, radius, turn, isMirrored }: Ball): readonl
   ];
 }
 
-function smallTrashSvg({ front, isFull, isOpen }: TrashDrawing): string {
+function smallTrashSvg({ isFull }: TrashDrawing): string {
   const part = (d: string, fill: string) => `<path d="${d}" transform="translate(${START} ${START}) scale(${CELL})" ${fill}/>`;
   return picture([gradient("body", START, END, [[0, tone(0.97)], [1, tone(0.87)]])], [
     isFull ? part(SMALL.paper, `fill="none" stroke="${SHADE}" stroke-opacity="0.4" stroke-width="1"`) : "",
-    part(SMALL.outline, `fill="${tone(0.66)}"`),
-    part(SMALL.front, `fill="url(#body)"`),
-    front === "grooved" ? part(SMALL.grooves, `fill="${tone(0.72)}"`) : "",
+    // Round the front only, where something is to come through it.
+    part(SMALL.outline + SMALL.front, `fill="${tone(0.66)}" fill-rule="evenodd"`),
+    part(SMALL.front, `fill="url(#body)" fill-opacity="${SMALL_FRONT}"`),
     part(SMALL.rim, `fill="#ffffff"`),
-    part(SMALL.mouth, `fill="${tone(isOpen ? 0.4 : 0.52)}"`),
+    part(SMALL.mouth, `fill="${tone(0.52)}"`),
     isFull ? part(SMALL.paper, `fill="#ffffff"`) + part(SMALL.gaps, `fill="${tone(0.62)}"`) + part(SMALL.folds, `fill="${tone(0.8)}"`) : "",
   ]);
 }
 
 export function trashSvg(drawing: TrashDrawing): string {
-  const { front, isFull, isOpen, isSmall } = drawing;
+  const { isFull, isSmall } = drawing;
+  const top = START + CELL - LIFT, foot = END - LIFT;
   if (isSmall) {
     return smallTrashSvg(drawing);
   }
 
-  const depth = isOpen ? OPEN_MOUTH : MOUTH, mouth = TOP + depth, sole = FOOT - SOLE;
-  const bin = (foot: number) => `M${MIDDLE - RIM_HALF} ${mouth}${upper(MIDDLE, mouth, RIM_HALF, depth)}L${MIDDLE + FOOT_HALF} ${foot}${lower(MIDDLE, foot, FOOT_HALF, SOLE)}Z`;
+  const mouth = top + MOUTH, sole = foot - SOLE;
+  const bin = (base: number) => `M${MIDDLE - RIM_HALF} ${mouth}${upper(MIDDLE, mouth, RIM_HALF, MOUTH)}L${MIDDLE + FOOT_HALF} ${base}${lower(MIDDLE, base, FOOT_HALF, SOLE)}Z`;
   const whole = bin(sole), body = bin(sole - SIDE);
-  const rim = loop(mouth, RIM_HALF, depth), hole = [mouth + 1, RIM_HALF - RIM, depth - RIM_FRONT] as const, inside = loop(...hole);
+  const rim = loop(mouth, RIM_HALF, MOUTH), hole = [mouth + 1, RIM_HALF - RIM, MOUTH - RIM_FRONT] as const, inside = loop(...hole);
   // What is in it is seen over the back of the rim, and not through its front.
   const over = `M0 -8H1024V${hole[0]}H${MIDDLE + hole[1]}${lower(MIDDLE, ...hole)}H0Z`;
 
-  // The grooves run as the front does: nearer to one another at its foot, and the middle one lower.
-  const grooves = (down: number, color: string) =>
-    `<path d="${[-1, 0, 1].map(i => `M${MIDDLE + i * 2.3 * CELL} ${404 - Math.abs(i) * 8 + down}L${MIDDLE + i * 1.86 * CELL} ${764 - Math.abs(i) * 6 + down}`).join("")}" fill="none" stroke="${color}" stroke-width="46" stroke-linecap="round"/>`;
-  const isGrooved = front === "grooved";
-  const papers = isFull ? BALLS.map((ball, i) => crumpled(`paper-${i}`, ball)) : [];
-  const below = isFull && !isGrooved ? BELOW.map((ball, i) => crumpled(`below-${i}`, ball)) : [];
+  const fit = (ball: Ball): Ball => ({ ...ball, x: MIDDLE + (ball.x - MIDDLE) * SPREAD, y: ball.y - LIFT + SINK, radius: ball.radius * GROWTH });
+  const papers = isFull ? BALLS.map((ball, i) => crumpled(`paper-${i}`, fit(ball))) : [];
+  const below = isFull ? BELOW.map((ball, i) => crumpled(`below-${i}`, fit(ball))) : [];
+
+  // Seen through the front: the floor, and where the back wall turns toward the front.
+  const floor = sole - SIDE - 12, back = RIM_HALF - 3 * RIM, base = FOOT_HALF - 2 * RIM;
+  const hollow = `<g clip-path="url(#in-body)"><path d="${loop(floor, base, SOLE - RIM_FRONT)}" fill="${SHADE}" fill-opacity="${HOLLOW}" filter="url(#soft-blur)"/>`
+    + `<g filter="url(#soft-blur)" fill="none" stroke="${SHADE}" stroke-opacity="${HOLLOW * 1.6}" stroke-width="30" stroke-linecap="round"><path d="M${MIDDLE - back} ${mouth + MOUTH}L${MIDDLE - base} ${floor}M${MIDDLE + back} ${mouth + MOUTH}L${MIDDLE + base} ${floor}"/></g></g>`;
+  const gloss = `<g clip-path="url(#in-body)"><path d="M${MIDDLE - RIM_HALF + 2 * RIM} ${mouth + MOUTH}L${MIDDLE - FOOT_HALF + 1.6 * RIM} ${sole - SIDE}" fill="none" stroke="#ffffff" stroke-opacity="${GLOSS}" stroke-width="46" stroke-linecap="round" filter="url(#soft-blur)"/></g>`;
 
   return picture([
-    blur("ground-blur", 10, 12), blur("rim-blur", 20, 14), blur("paper-blur", 8, 10),
-    gradient("body", mouth, FOOT, [[0, tone(0.985)], [0.5, tone(0.965)], [1, tone(0.905)]]),
-    gradient("side", FOOT - 2 * CELL, FOOT, [[0, tone(0.8)], [1, tone(0.68)]]),
-    gradient("rim", TOP, mouth + depth, [[0, tone(0.94)], [0.5, tone(0.985)], [1, "#ffffff"]]),
-    gradient("inside", TOP, mouth + depth, [[0, tone(0.76)], [1, tone(0.54)]]),
+    blur("ground-blur", 10, 12), blur("rim-blur", 20, 14), blur("paper-blur", 8, 10), blur("soft-blur", 0, 15),
+    gradient("body", mouth, foot, [[0, tone(0.985)], [0.5, tone(0.965)], [1, tone(0.905)]]),
+    gradient("side", foot - 2 * CELL, foot, [[0, tone(0.8)], [1, tone(0.68)]]),
+    gradient("rim", top, mouth + MOUTH, [[0, tone(0.94)], [0.5, tone(0.985)], [1, "#ffffff"]]),
+    gradient("inside", top, mouth + MOUTH, [[0, tone(0.76)], [1, tone(0.54)]]),
     // Round its corners the front turns away from the light.
     `<linearGradient id="turn" gradientUnits="userSpaceOnUse" x1="${MIDDLE - RIM_HALF}" x2="${MIDDLE + RIM_HALF}" y1="0" y2="0">${[[0, 0.17], [0.1, 0.07], [0.24, 0], [0.76, 0], [0.9, 0.07], [1, 0.17]].map(([offset, opacity]) => `<stop offset="${offset}" stop-color="${SHADE}" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`,
     clip("in-whole", whole), clip("over-rim", over),
+    // How much of the wall is there, across it.
+    `<linearGradient id="across" gradientUnits="userSpaceOnUse" x1="${MIDDLE - RIM_HALF}" x2="${MIDDLE + RIM_HALF}" y1="0" y2="0">${[[0, SIDE_WALL], [0.1, (SIDE_WALL + MIDDLE_WALL) / 2], [0.25, MIDDLE_WALL], [0.75, MIDDLE_WALL], [0.9, (SIDE_WALL + MIDDLE_WALL) / 2], [1, SIDE_WALL]].map(([offset, opacity]) => `<stop offset="${offset}" stop-color="#ffffff" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`,
+    mask("frosted", `<rect ${WHOLE} fill="url(#across)"/>`),
     // The bin lets through what is behind it, and that is not its own shadow.
     mask("beside", `<rect ${WHOLE} fill="#fff"/><path d="${whole}" fill="#000"/>`),
-    isGrooved ? mask("in-grooves", grooves(0, "#fff")) + mask("in-walls", grooves(0, "#fff") + grooves(WALL, "#000")) + gradient("floor", 380, 790, [[0, tone(0.8)], [1, tone(0.835)]]) : "",
-    ...[...papers, ...below].map(([definitions]) => definitions), blur("below-blur", 0, 6), gradient("fade", mouth + depth, FOOT - 2 * CELL, [[0, "#ffffff"], [0.45, "#a0a0a0"], [1, "#000000"]]), mask("fading", `<rect ${WHOLE} fill="url(#fade)"/>`), clip("in-body", body),
+    ...[...papers, ...below].map(([definitions]) => definitions), blur("below-blur", 0, 6), gradient("fade", mouth + MOUTH, foot - 2 * CELL, [[0, "#ffffff"], [0.45, "#a0a0a0"], [1, "#000000"]]), mask("fading", `<rect ${WHOLE} fill="url(#fade)"/>`), clip("in-body", body),
   ], [
     `<g mask="url(#beside)"><path d="${whole}" fill="#000" fill-opacity="0.34" filter="url(#ground-blur)"/><path d="${whole}" fill="none" stroke="${SHADE}" stroke-opacity="${EDGE}" stroke-width="13"/></g>`,
-    `<g opacity="${BODY}"><path d="${whole}" fill="url(#side)"/><path d="${body}" fill="url(#body)"/>`,
-    below.length > 0 ? `<g clip-path="url(#in-body)"><g mask="url(#fading)" opacity="0.4"><g filter="url(#below-blur)">${[...below, ...papers.slice(1)].map(([, part]) => part).join("")}</g></g></g>` : "",
-    isGrooved ? `${grooves(GLINT, "#ffffff")}<rect ${WHOLE} fill="url(#floor)" mask="url(#in-grooves)"/><rect ${WHOLE} fill="${tone(0.67)}" mask="url(#in-walls)"/>` : "",
-    `<g clip-path="url(#in-whole)"><rect ${WHOLE} fill="url(#turn)"/><path d="${rim}" fill="${SHADE}" fill-opacity="0.3" filter="url(#rim-blur)"/></g></g>`,
+    `<g mask="url(#frosted)"><path d="${whole}" fill="url(#side)"/><path d="${body}" fill="url(#body)"/></g>`,
+    hollow,
+    below.length > 0 ? `<g clip-path="url(#in-body)"><g mask="url(#fading)" opacity="${PAPER_SEEN}"><g filter="url(#below-blur)">${[...below, ...papers.slice(1)].map(([, part]) => part).join("")}</g></g></g>` : "",
+    `<g clip-path="url(#in-whole)"><rect ${WHOLE} fill="url(#turn)"/><path d="${rim}" fill="${SHADE}" fill-opacity="0.3" filter="url(#rim-blur)"/></g>`,
+    gloss,
     `<path d="${rim}" transform="translate(0 ${LIP})" fill="${tone(0.79)}"/><path d="${rim}" fill="url(#rim)"/><path d="${inside}" fill="url(#inside)"/>`,
     papers.length > 0 ? `<g clip-path="url(#over-rim)">${papers.map(([, part]) => part).join("")}</g>` : "",
   ]);

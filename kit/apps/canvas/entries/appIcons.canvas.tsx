@@ -15,6 +15,7 @@ import { surfaceHeight } from "../../../../desktop/apps/shell-dock/src/dockGeome
 import type { DockApp } from "../../../../desktop/apps/shell-dock/src/dockRow.ts";
 import { useDockApps } from "../../../../desktop/apps/shell-dock/src/useDockApps.ts";
 import { useDockFolders } from "../../../../desktop/apps/shell-dock/src/useDockFolders.ts";
+import { useDockTrash } from "../../../../desktop/apps/shell-dock/src/useDockTrash.ts";
 import { LauncherPanel } from "../../../../desktop/apps/shell-launcher/src/launcherPanel.tsx";
 import { useAppCommands } from "../../../../desktop/apps/shell-launcher/src/useAppCommands.ts";
 import { useIconsAhead } from "../../../../desktop/apps/shell-launcher/src/useIconsAhead.ts";
@@ -67,6 +68,7 @@ const FAKES = [
   fake(useIconsAhead, nothing),
   fake(useDockApps, () => ({ apps: DOCK_APPS, minimized: [], movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
   fake(useDockFolders, () => ({ folders: [], onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
+  fake(useDockTrash, () => ({ trash: undefined, onOpenTrash: nothing, onEmptyTrash: nothing })),
   fake(useQuestionIcon, id => ({ icon: ICONS.get(id) })),
 ];
 

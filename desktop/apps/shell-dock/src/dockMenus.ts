@@ -5,7 +5,7 @@
 // Option is held (T2541). With no window there is
 // none for a part of the system: such a one goes on unseen by design (D85, D225).
 // One that is slow to open, does not answer or ended by a fault says so in its menu's first line. And
-// what a folder offers, and lists where it is shown as a menu (T774); and the dock's own menu.
+// what a folder offers, and lists where it is shown as a menu (T774); and the Trash's and the dock's own menus.
 import { plural, t, type Text } from "@rouge-kit/intl";
 import type { MenuEntry, MenuItem } from "@rouge-kit/components";
 import type { ToldWindow } from "@rouge-kit/shell-feed";
@@ -62,6 +62,13 @@ export function forceQuitItem(packageName: string | undefined): MenuItem {
 /** The dock's own, on the Apps button. */
 export const dockMenu = (isHiding: boolean): MenuEntry[] => [{ value: "hide", label: t`Hide the Dock Automatically`, isChecked: isHiding }];
 
+/** On the Trash: its values are `open` and `empty`. Files asks before it empties. While what is in it is
+ *  not known, it only opens. */
+export const trashMenu = (isFull: boolean, isUnknown: boolean): MenuEntry[] => [
+  { value: "open", label: t`Open` },
+  ...(isUnknown ? [] : [{ value: "empty", label: t`Empty Trash…`, isDisabled: !isFull }]),
+];
+
 /** Of a minimized window: a press on it does the same. */
 export const windowMenu = (): MenuEntry[] => [{ value: "bring", label: t`Bring Back` }];
 
@@ -96,6 +103,8 @@ export function folderList(folder: ShownFolder<unknown>, iconOf: (kind: ShownIte
 }
 
 export const itemCount = (count: number): Text => t`${plural(count, { one: "# item", other: "# items" })}`;
+
+export const itemCountOrMore = (count: number): Text => t`${plural(count, { one: "# item or more", other: "# items or more" })}`;
 
 /** What stands in the place of a folder's items when none can be shown; nothing until it is read. */
 export function folderNote({ kind, ...folder }: ShownFolder<unknown>): Text | undefined {

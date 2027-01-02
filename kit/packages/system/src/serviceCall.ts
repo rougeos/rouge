@@ -20,6 +20,7 @@
 // alone has the text (D248). It gives the connection, and from there on all is the same.
 import type { Socket } from "node:net";
 import type { PasswordCalls } from "@rouge-kit/react/password-call";
+import type { PeerCheck } from "@rouge-kit/react/socket-peer";
 
 /** Where a service listens, as its page says. */
 export type ServiceSocket =
@@ -35,6 +36,10 @@ export interface ServiceAddress {
    *  when it does not know the other, and has done nothing. */
   readonly formerInterface?: string;
   readonly socket: ServiceSocket;
+  /** Who has to hold the other end, for a call that says what no other program may hear, or whose
+   *  answer is acted on: `desktopPeer`, of `@rouge-kit/react/socket-peer`. Asked of each connection
+   *  before a byte is written; where it says no, nothing is sent: `notAllowed`. Not with `passwords`. */
+  readonly peer?: PeerCheck;
 }
 
 /** One method of a service, taking `P` and answering `R`. */
@@ -278,6 +283,8 @@ function exchange<P extends object, R>(
   const call = Buffer.from(passwords ? "" : JSON.stringify({ method: name, parameters, ...(onProgress && { more: true }), ...(kept?.isUpgraded && { upgrade: true }) }) + "\0");
   if (call.length - 1 > MAX_CALL_BYTES) return Promise.resolve({ kind: "notSent", reason: "tooLong" });
   if (signal?.aborted) return Promise.resolve({ kind: "notSent", reason: "stopped" });
+  // (The native part writes such a call, before this side has the connection.)
+  if (passwords && service.peer) throw new Error(`${method.method} takes a password: it cannot check who listens`);
   if (path === undefined) return Promise.resolve({ kind: "notSent", reason: "noService" });
 
   const { Socket, createConnection } = process.getBuiltinModule("node:net");
@@ -434,6 +441,7 @@ function exchange<P extends object, R>(
       const s = createConnection(path);
       socket = s;
       s.on("connect", () => {
+        if (service.peer && !service.peer(s)) return finish({ kind: "notSent", reason: "notAllowed" });
         isSent = true;
         s.write(call, (error) => {
           if (error && !isOver) readWhatLies(s);

@@ -74,6 +74,21 @@ pub fn accent() -> String {
     format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
 }
 
+/// Keeps who the compositor is, so that a later [`is_socket_peer`] of the desktop goes by it: called by
+/// the launcher before any of the app's code runs, and before a handed-in display is taken.
+#[napi]
+pub fn keep_compositor() {
+    kit_backend_rune::keep_compositor();
+}
+
+/// JavaScript thread: whether the other end of the connected Unix socket `fd` is the program expected,
+/// as the system says it (T2884): `app`, the image's app of that id; without one, the desktop. No
+/// wherever that cannot be told, and off Linux. It blocks for at most the look under a process's root.
+#[napi]
+pub fn is_socket_peer(fd: i32, app: Option<String>) -> bool {
+    kit_backend_rune::is_socket_peer(fd, app.as_deref())
+}
+
 /// Whether this is a desktop that has a key for shortcuts of the person's choice
 /// (`kit_core::backend::is_command_logo`). The environment is read once, for the window and for the
 /// app's code.

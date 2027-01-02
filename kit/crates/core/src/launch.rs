@@ -587,6 +587,13 @@ pub fn check_caller(caller: Option<&Caller>, own_uid: u32) -> Result<(), Refusal
     Ok(())
 }
 
+/// Whether the process at the other end of a socket is the one that was expected (T2884): of this user
+/// and in no sandbox (rules 1 to 3 of this file), and in exactly the control group `group`. `group` is None
+/// where the expected one's is not known, and then no process is it.
+pub fn is_peer(read: &Read, own_uid: u32, group: Option<&str>) -> bool {
+    check_read(read, own_uid).is_ok() && matches!((read.caller(), group), (Some(caller), Some(group)) if caller.cgroup == group)
+}
+
 /// Whether a control group's path is in a sandbox's group: any of its parts names a Flatpak
 /// app's scope (`app-flatpak-<id>-<n>.scope`, or an older Flatpak's `flatpak-<id>-<n>.scope`). A
 /// part only, never a substring of a part: a host app's own group can't hide behind a name that
@@ -1389,6 +1396,27 @@ mod tests {
 
     const TERMINAL: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.gnome.Terminal-1234.scope";
     const FLATPAK: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-org.example.App-5678.scope";
+
+    #[test]
+    fn a_peer_is_the_expected_one_only_by_user_sandbox_and_exact_group() {
+        let files = unit_cgroup(1000, &unit_name("com.rougeos.Files"));
+        let read = |uid, cgroup: &str, has_flatpak_info| Read::Known(Caller { uid, cgroup: cgroup.into(), has_flatpak_info });
+        assert!(is_peer(&read(1000, &files, false), 1000, Some(&files)));
+        // Another user, a sandbox by its root, and any other group: a part of it, one below it, another app's.
+        assert!(!is_peer(&read(1001, &files, false), 1000, Some(&files)));
+        assert!(!is_peer(&read(1000, &files, true), 1000, Some(&files)));
+        for other in [format!("{files}/below"), unit_cgroup(1000, &unit_name("com.rougeos.Settings")), "/".to_string()] {
+            assert!(!is_peer(&read(1000, &other, false), 1000, Some(&files)), "{other}");
+        }
+        // A Flatpak's group is not taken, even where it is the group expected.
+        let sandbox = "/user.slice/app-flatpak-org.example.A-1.scope";
+        assert!(!is_peer(&read(1000, sandbox, false), 1000, Some(sandbox)));
+        // Not known, on either side.
+        assert!(!is_peer(&read(1000, &files, false), 1000, None));
+        for unknown in [Read::Unreadable, Read::Ended, Read::Gone, Read::Transport, Read::Stalled, Read::Copy, Read::NotListed] {
+            assert!(!is_peer(&unknown, 1000, Some(&files)), "{}", unknown.kind());
+        }
+    }
 
     #[test]
     fn a_caller_is_refused_unless_known_the_same_user_and_unsandboxed() {
