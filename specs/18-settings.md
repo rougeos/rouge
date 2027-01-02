@@ -113,7 +113,15 @@ Use the results to judge whether the row vocabulary is sufficient. The architect
 - They are rows of the same kind as an account’s page. A way for an app to draw more than rows waits until an app needs it.
 - The command for settings in an app, Command-comma, brings the one Settings window forward at that app’s page.
 
-**Everything below is a proposal (T3098).** Kit and OS have read it, and their answers are in the text (2027-01-01). Nothing of it is built or tried.
+**Everything below was proposed in T3098.** Kit and OS have read it, and their answers are in the text (2027-01-01).
+
+**Built since (2027-01-02):** the system's side, which reads the descriptions and starts a page (T3108), and the call that opens an app’s own page (T3107). As built:
+
+- `SettingsPages()` of the service for apps gives all descriptions in one call, with no app started.
+- A page sees the app’s `data` folder alone, as `XDG_DATA_HOME`. For an app that has never run, the folder is made first, by a start that runs nothing of the app and asks nothing.
+- One page of an app is open at a time, and while it is open the app counts as running.
+
+The exact form is in [the apps service’s document](../os/docs/apps-service.md#settings-of-our-own-apps).
 
 ### What a person sees
 
