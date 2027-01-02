@@ -648,7 +648,8 @@ pub struct Udev {
     /// `SCREENS` is `all`: every screen has a compositor of its own.
     own: bool,
     pub renderer: ScreenRenderer,
-    pub libinput: Libinput,
+    /// The seat's input devices, as the input library has them (seat_input.rs).
+    pub seat_input: SeatInput,
     /// The keyboards that are open, for their lights (Caps Lock, Num Lock).
     pub keyboards: Vec<smithay::reexports::input::Device>,
     /// Shift was held on one of the input devices as it was opened (devices.rs).
