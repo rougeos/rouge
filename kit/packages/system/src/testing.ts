@@ -30,7 +30,7 @@ import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 import type { ChooseFolderOptions, ChooseFolderResult, FolderChooser } from "./folderChooser.ts";
 import type { BatteryHistory, ChargeLimit } from "./batteryValues.ts";
-import type { SleepRecord } from "./sleepHistory.ts";
+import { sleepRecord, type SleepRecord } from "./sleepHistory.ts";
 import type { AppearanceSettings, Battery, SystemValue, ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList, WallpaperSettings } from "./sources.ts";
 
 export { testClock, type TestClock } from "./testClock.ts";
@@ -1767,10 +1767,11 @@ export async function startFakeBattery(start: FakeBatteryStart = {}): Promise<Fa
     result: "done",
     ...start,
   });
-  const before = [process.env.KIT_SYSTEM_HELPER, process.env.KIT_FAKE_BATTERY_PLAN, process.env.KIT_SYSTEM_SLEEPS] as const;
+  const before = [process.env.KIT_SYSTEM_HELPER, process.env.KIT_FAKE_BATTERY_PLAN] as const;
+  const record = sleepRecord.file;
   process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeBatteryHelper.mjs", import.meta.url));
   process.env.KIT_FAKE_BATTERY_PLAN = plan;
-  process.env.KIT_SYSTEM_SLEEPS = sleeps;
+  sleepRecord.file = sleeps;
   return {
     writes: () => {
       let text = "";
@@ -1781,7 +1782,8 @@ export async function startFakeBattery(start: FakeBatteryStart = {}): Promise<Fa
     },
     set: put,
     stop: async () => {
-      for (const [name, value] of [["KIT_SYSTEM_HELPER", before[0]], ["KIT_FAKE_BATTERY_PLAN", before[1]], ["KIT_SYSTEM_SLEEPS", before[2]]] as const) {
+      sleepRecord.file = record;
+      for (const [name, value] of [["KIT_SYSTEM_HELPER", before[0]], ["KIT_FAKE_BATTERY_PLAN", before[1]]] as const) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }

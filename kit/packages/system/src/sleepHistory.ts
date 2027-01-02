@@ -8,7 +8,8 @@
 // a line that cannot be read is left out, and the others stand.
 import { followStateFile } from "./stateFile.ts";
 
-const FILE = "/run/rouge/sleep/history";
+/** Where the record is; the testing stand-in names another file here. */
+export const sleepRecord = { file: "/run/rouge/sleep/history" };
 /** The record keeps 100 lines of well under 200 bytes. */
 const MAX_BYTES = 64 * 1024;
 /** A clock that moves back by no more than this is the usual correction. */
@@ -77,10 +78,9 @@ export function readSleepHistory(text: string, now: number): readonly SleepRecor
   return sleeps.reverse();
 }
 
-/** `KIT_SYSTEM_SLEEPS` names another file, for the testing stand-in. */
 export function observeSleeps(onValue: (sleeps: readonly SleepRecord[]) => void, onNoService: () => void, onUnknown: () => void): () => void {
   const followed = followStateFile<readonly SleepRecord[]>(
-    { file: process.env.KIT_SYSTEM_SLEEPS || FILE, maxBytes: MAX_BYTES, read: (text) => readSleepHistory(text, Date.now()), whenAbsent: [] },
+    { file: sleepRecord.file, maxBytes: MAX_BYTES, read: (text) => readSleepHistory(text, Date.now()), whenAbsent: [] },
     onValue, onNoService, onUnknown,
   );
   return followed.end;

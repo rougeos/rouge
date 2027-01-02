@@ -34,6 +34,7 @@ export const REPLACED = {};
 export const NOT_THE_INTERFACE = {
   KIT_DEBUG: "a trace",
   KIT_DEBUG_DB: "a trace",
+  KIT_FAKE_BATTERY_PLAN: "a test's: what startFakeBattery's stand-in says",
   KIT_FAKE_COMPUTER_PLAN: "a test's: what startFakeComputer's stand-in begins with",
   KIT_SYSTEM_HELPER: "a checkout's own helper; the start scripts clear it",
   KIT_TRACE: "a trace",
