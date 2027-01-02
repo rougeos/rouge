@@ -226,7 +226,7 @@ Which space goes where, and the set it is taken from, is in [spacing.md](../docs
 | `rounded-md` | 8 | Tiny and small icon buttons; drop frame; list rows in pickers |
 | `rounded-lg` | 10 | Buttons, icon buttons, fields, tooltips, menu rows |
 | `rounded-xl` | 12 | Popups, cards, preview images, the drop veil's lower corners |
-| `rounded-2xl` | 14 | Floating panels (outside the core) |
+| `rounded-2xl` | 14 | A section's panel (settings and forms); floating panels (outside the core) |
 | `rounded-3xl` | 16 | (defined; unused by the core) |
 | `rounded-4xl` | 20 | Dialogs |
 | `rounded-window` | 18 | A window's corners (the window frame) |

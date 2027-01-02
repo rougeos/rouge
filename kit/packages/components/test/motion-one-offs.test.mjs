@@ -91,6 +91,10 @@ const KEPT = {
   "desktop/apps/shell-menubar/src/nowPlayingNewSong.tsx": ["blur-fade", "duration-200", "ease-out", "enter-fade", "exit-fade", "spring-smooth", "spring-smooth", "transition", "transition"],
 
   // The now-playing panel and its notch version, settled in T313, with the choices its entries offer.
+  // A wallpaper that changes: the new picture fades in whole over the old, which stays under it, on
+  // State's curve, as the lock screen's blur fades (owner, 2026-12-31, T372). The standard entrance
+  // also grows, which a picture that fills its frame must not.
+  "kit/apps/prototypes/settings/fadingWallpaper.tsx": ["enter-fade"],
   "kit/apps/prototypes/desktop/nowPlaying.ts": ["bounce: 0", "bounce: 0", "bounce: 0.15"],
   "kit/apps/prototypes/desktop/nowPlayingMover.tsx": [
     "duration-150",
