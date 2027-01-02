@@ -82,6 +82,13 @@ const FOLDERS = folderRows([...ROWS, {
   result: { kind: "copied", completedBytes: 0, isShared: false, notKept: ["accessList"] },
 }]);
 
+// A folder copied on one disk, which shares its data: it goes by items (T3189).
+const SHARED: QueuedTransfer = {
+  ...BASE, id: "shared", name: "Photographs", targetName: "Photographs", isFolder: true, phase: "copying", result: undefined,
+  completedBytes: 0, totalBytes: 12_000_000, items: { copied: 41_500, total: 120_000 },
+  byItems: { fraction: 41_500 / 120_000 }, fraction: 41_500 / 120_000,
+};
+
 const MENU = { group: "Apps/Files", size: [460, 300], padding: 24, background: "sunken" } as const;
 
 //
@@ -97,6 +104,10 @@ const Listing = tiwi(Column)`
 const Dock = tiwi(Column)`
   w-[200px]
   gap-3
+`;
+
+const Comparison = tiwi(Column)`
+  gap-4
 `;
 
 const Body = tiwi(Column)`
@@ -190,6 +201,17 @@ export const FolderRows = entry("A folder stopped, incomplete and out of space",
     <Fakes fakes={[FOLDERS]}><Pasted height={360} /></Fakes>
   </Preview>
 ), { group: "Apps/Files", size: [492, 424], padding: 32, background: "sunken" });
+
+export const SharedFolder = entry("A large folder copied on one disk", () => (
+  <Preview>
+    <Comparison role="none">
+      <Fakes fakes={[folderRows([SHARED])]}><Pasted height={108} /></Fakes>
+      <Dock role="none">
+        <TransferSidebar transfers={[SHARED]} notices={[]} bytesPerSecond={undefined} testID="dock-shared" onShow={() => {}} />
+      </Dock>
+    </Comparison>
+  </Preview>
+), { group: "Apps/Files", size: [492, 250], padding: 32, background: "sunken" });
 
 export const FolderSidebar = entry("The sidebar’s summary of a folder that is not whole", () => (
   <Preview>

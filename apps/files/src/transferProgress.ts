@@ -1,5 +1,12 @@
 // Files transfer measurements (T798). Each observation describes the whole
 // operation, regardless of how many windows show it.
+
+/** A copy that shares data goes by its items: bytes that are not written measure nothing. */
+export interface ByItems {
+  /** Never goes back. Omitted where the items could not all be counted. */
+  readonly fraction?: number;
+}
+
 export interface TransferObservation {
   readonly id: string;
   readonly phase: "discovering" | "copying" | "renaming" | "finalizing" | "conflict" | "completed" | "canceled" | "failed";
@@ -7,10 +14,12 @@ export interface TransferObservation {
   readonly completedBytes: number;
   /** Omit until known, and throughout a same-volume rename. */
   readonly totalBytes?: number;
+  /** Set where the progress is by items. There is no rate then (D518). */
+  readonly byItems?: ByItems;
 }
 
 export interface TransferProgress extends TransferObservation {
-  /** Byte fraction only. The last write can still be followed by a failed commit. */
+  /** Of the bytes, or of `byItems`. The last write can still be followed by a failed commit. */
   readonly fraction: number | undefined;
   /** Zero after a full window without progress. Undefined when unmeasured. */
   readonly bytesPerSecond: number | undefined;
@@ -91,21 +100,22 @@ function recentRate(samples: readonly Sample[], now: number): number | undefined
 }
 
 function progress({ observation, samples }: Transfer, now: number): TransferProgress {
-  const { phase, completedBytes, totalBytes } = observation;
-  const fraction = (phase === "copying" || phase === "completed") && totalBytes !== undefined && totalBytes > 0
-    ? completedBytes / totalBytes : undefined;
-  const bytesPerSecond = phase === "copying" && totalBytes !== 0 ? recentRate(samples, now) : undefined;
+  const { phase, completedBytes, totalBytes, byItems } = observation;
+  const fraction = phase !== "copying" && phase !== "completed" ? undefined
+    : byItems ? byItems.fraction
+      : totalBytes !== undefined && totalBytes > 0 ? completedBytes / totalBytes : undefined;
+  const bytesPerSecond = phase === "copying" && totalBytes !== 0 && !byItems ? recentRate(samples, now) : undefined;
   return { ...observation, fraction, bytesPerSecond };
 }
 
 export function isMeasuringRate(row: TransferProgress) {
-  return row.phase === "copying" && row.totalBytes !== 0 && row.bytesPerSecond === undefined;
+  return row.phase === "copying" && row.totalBytes !== 0 && !row.byItems && row.bytesPerSecond === undefined;
 }
 
 export function combinedRate(transfers: readonly TransferProgress[]) {
   let sum: number | undefined;
   for (const row of transfers) {
-    if (row.phase !== "copying" || row.totalBytes === 0) continue;
+    if (row.phase !== "copying" || row.totalBytes === 0 || row.byItems) continue;
     if (row.bytesPerSecond === undefined) return undefined;
     sum = (sum ?? 0) + row.bytesPerSecond;
   }
@@ -118,7 +128,7 @@ export class TransferMeter {
   private readonly transfers = new Map<string, Transfer>();
 
   observe(observation: TransferObservation, at = performance.now()) {
-    const { id, phase, completedBytes, totalBytes } = observation;
+    const { id, phase, completedBytes, totalBytes, byItems } = observation;
     const previous = this.transfers.get(id);
     const before = previous?.observation;
     if (!Number.isFinite(at) || at < 0 || (previous && at < previous.at)
@@ -140,7 +150,8 @@ export class TransferMeter {
     const total = totalBytes !== undefined && Number.isSafeInteger(totalBytes) && totalBytes >= completedBytes
       && phase !== "renaming" && (phase !== "completed" || totalBytes === completedBytes)
       ? totalBytes : undefined;
-    this.transfers.set(id, { observation: { id, phase, completedBytes, totalBytes: total }, at, samples });
+    const measured = { id, phase, completedBytes, totalBytes: total, ...(byItems && { byItems }) };
+    this.transfers.set(id, { observation: measured, at, samples });
   }
 
   get(id: string, now: number) {
