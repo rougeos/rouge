@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T08:42Z
+updated: 2027-01-02T10:20Z
 parent: T3191
 ---
 
@@ -43,3 +43,12 @@ It matters at every sign-in, on a slow computer most.
   - The Settings checks that fail under load fail the same way on the old code: older than this.
   - A late menu left marked open is a fault of its own: after the keyboard is gone the popup opens without a grab, so nothing refuses it; not repaired here.
   - Now running the desktop's behaviour parts (runs 53273732143, 53273737993).
+- 2027-01-02T09:15Z All 43 behaviour parts of the desktop pass on arm64 at e39ac494e2 (runs 53273732143, 53273737993), no FAIL or UNJUDGED line. Ready for the coordinator's review; no whole kit run.
+- 2027-01-02T09:15Z From the base system's test on an image with desktop 98 (run 53264900123): right after Settings opened for the first time the menu's key did nothing, twice in a row, and later it worked. Being checked against this task's cause and repair.
+- 2027-01-02T09:17Z Coordinator's question about the base test's run 53264900123: read its report. One missed press followed by the stuck-open menu explains the two presses that did nothing (the Escape between them went to Settings). The work list is not changed by an app opening; it is read anew at every opening. The run keeps no compositor log, so why that first press missed is not shown. Adding the moment to menu_key.py and running old against repair.
+- 2027-01-02T09:37Z menu_key.py now presses the key as an app has just opened its first window, and a second later. It passes on the old code and on the repair, unloaded and with 16 busy processes, both processors (runs 53277270151, 53277277957): a hosted runner does not bring that miss out, so the base test's miss is consistent with the cause but not shown by it. Branch head is the repair and its checks; ready for review.
+- 2027-01-02T09:38Z Read by the coordinator at 510bffd4b2: accepted for desktop 99, as one commit. The menu draws the last list at once and then the fresh one.
+  - First press on a busy computer, half of them within: 200 to 137 ms (arm64), 230 to 173 ms (x86_64). Misses: 1 and 3 of 14 before, none of 14 after.
+  - Added by the coordinator: the reading at the start is given up after 30 seconds, so that a login service that only fails is not asked every second all day.
+  - Still to be seen on an image: the base system's test of the key (G43).
+- 2027-01-02T10:20Z On main with desktop 99 (8cc0762e0b). Open until the base system's test of the key (G43) has seen it on an image.

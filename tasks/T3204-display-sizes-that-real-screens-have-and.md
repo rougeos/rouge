@@ -5,7 +5,7 @@ status: in-progress
 owner: t3204-real-sizes
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T09:10Z
+updated: 2027-01-02T10:50Z
 parent: T2901
 ---
 
@@ -47,3 +47,4 @@ The page in Settings itself is designed in T372. Recorded as D285.
   - Left: main's own run, which has x86_64 too, and a look on the M1 Air with the image that has it: the size with nothing chosen, the sign-in window, and the locked screen.
 - 2027-01-02T08:48Z Main's run (53272871239): every part passes on both processors but for one check of 32,000, on arm64, which has nothing to do with sizes: an app asks which of its windows may still come back, and the check's program read before the answer was there. Green on x86_64 and in the branch's run. The program now reads to the answer's last word (eed1859d63), being repeated.
 - 2027-01-02T09:10Z Correction: that repair of the check's program was wrong and is not used. The check itself now waits for the whole answer (9138772aab, T426): ten repeats, 1330 pass, none fail.
+- 2027-01-02T10:50Z Nobody is at work on it: it is on main (73774101c9), and the repair of the check that had read too early is on main with desktop 99 (T426). What is left is one look at the M1 Air: 1440x900, sharp, in every account and at the sign-in window. It is made together with the try of desktop 100's input devices.

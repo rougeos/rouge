@@ -5,6 +5,8 @@ import { current, useSystemValue, watch, type Accounts } from "@rouge-kit/system
 export interface AccountController {
   readonly isAdministrator: boolean | undefined;
   readonly hasDevMode: boolean;
+  /** Of the person's name, for the disc beside their account; undefined while it is not known. */
+  readonly initials: string | undefined;
   readonly isChecking: boolean;
   readonly onRetry: () => void;
 }
@@ -38,6 +40,15 @@ export async function waitForAccount(accounts: Accounts, desktop: string | undef
   return stop;
 }
 
+const firstOf = (word: string) => [...new Intl.Segmenter().segment(word)][0]!.segment;
+
+// The first and the last word's first letters, as a person's initials are written.
+export function initialsOf(name: string | undefined): string | undefined {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  const ends = words.length > 1 ? [words[0]!, words.at(-1)!] : words;
+  return ends.map(firstOf).join("").toLocaleUpperCase() || undefined;
+}
+
 export const useAccount = controller(function useAccount(
   accounts: Accounts, releaseStartupWatch: (() => void) | undefined,
 ): AccountController {
@@ -61,5 +72,6 @@ export const useAccount = controller(function useAccount(
     isAdministrator: own?.isSignedIn === true ? own.isAdministrator : undefined,
     hasDevMode: own?.isSignedIn === true && own.isAdministrator && own.hasDevMode === true,
     isChecking, onRetry,
+    initials: own?.isSignedIn === true ? initialsOf(own.displayName ?? own.signInName) : undefined,
   };
 });

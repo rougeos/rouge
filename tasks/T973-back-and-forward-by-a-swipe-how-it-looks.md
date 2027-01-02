@@ -5,9 +5,9 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2027-01-02T09:08Z
+updated: 2027-01-02T09:50Z
 waiting: the owner
-preview: canvas kit/t2691-web-swipe: Back by a swipe: the page on top slides; Back by a swipe: the page on top, held; Back by a swipe: to try; Back by a swipe: the arrow, held
+preview: canvas kit/t973-tap: Back by a swipe: to try; Back by a swipe: the arrow, held
 ---
 
 ## Goal
@@ -94,6 +94,13 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - Scripted strokes that begin down or on the slant go back and forward now, on a Mac; before, about 1 in 15 scrolled instead.
   - Scrolling up and down was compared over your 3,047 recorded strokes: 9 are not the same at every moment. 4 of them now count as swipes; the other 5 end where they did.
   - The questions of iteration 6 stay the same. Real fingers have not tried it yet.
+- 2027-01-02T09:50Z agent, iteration 7: The tap you asked for is ready to feel. Open Preview, “to try”, and swipe sideways with two fingers over the window. It opens on the round button.
+  - Swipe slowly: the trackpad taps once, just as the button turns yellow. From then on, letting go takes you back or forward.
+  - Swipe quickly and let go early: it still goes back or forward, as today, without a tap.
+  - Go back before you let go: nothing happens. If the button turns yellow again, it taps again.
+  - Nobody has felt it yet: tests count the taps, but only your fingers can judge them.
+  - This is for Macs for now. On Rouge itself it comes with the new touchpad work.
+  - Your turn: does it tap at the right moment, and is it strong enough? And should it also tap when you go back and the yellow goes away? (my pick: no, one tap that means “now it counts”)
 
 ## Done when
 
@@ -236,3 +243,12 @@ Three looks to compare, on a page that really goes back and forward: an arrow th
   - 2. On a slow swipe where the pill crosses the arming threshold and turns yellow: fire a crisp haptic detent tap on the trackpad's Taptic Engine (and optionally on disarm if pulled back, tuned by feel).
   - On macOS: NSHapticFeedbackManager (alignment/generic detent) works immediately so the owner can feel it live in Open Preview.
   - On the desktop itself: after the touchpad work (T3194 / Stage 7 haptic feedback).
+- 2027-01-02T09:11Z Tap piece (delegated): the moment the swipe arms is decided in the app (useSwipe.ts), not in the backend's swipe.rs. So the tap goes from there to the backend as one prototype operation in the same batch as the pill's color.
+- 2027-01-02T09:13Z The owner settled the look, in T372's thread, 2027-01-02 09:12Z: "Left version with the circle coming out for the gestures is good." That is the arrow. The covering page is dropped.
+  - The swipe lands together with Settings' design (T372). The tap in the trackpad comes on top of it. Over web pages it is T2691, not settled here.
+- 2027-01-02T09:15Z The owner's word of 09:12Z names the circle: of the arrow's two forms it is the round button, and the edge tab is dropped.
+- 2027-01-02T09:18Z The swipe lands in two steps. With Settings' design comes the swipe as the owner tried it there. The better one (a stroke judged after 4 points, strokes on the slant) needs one call more in the renderer and comes with the renderer's update (T3121).
+- 2027-01-02T09:19Z Tap built and pushed (kit/t973-tap). The hosted Mac build of the branch fails: the branch needs the proposed renderer call, which the pinned renderer lacks. Building the Mac module here with a patched copy of the renderer under the worktree's build/.
+- 2027-01-02T09:49Z Tap: head 042f87cab6 on kit/t973-tap. The renderer's own haptic call is used (alignment pattern, played right after the frame). Tap tests 8/8; backend 174 and core tests pass on a hosted runner, but for two interface-list tests that were red before this change (the prototype's swipe event). Mac module built here with a patched renderer copy and stamped, so Open Preview takes it without a build. Not felt by anyone: only a finger can tell.
+- 2027-01-02T09:49Z Tap: the branch's head is now one commit on, restoring kit/Cargo.lock, which a commit had taken from a local build in progress. The stamped Mac module matches the head.
+- 2027-01-02T09:49Z preview: canvas kit/t973-tap: Back by a swipe: to try; Back by a swipe: the arrow, held

@@ -106,21 +106,22 @@ def run(work, tag, size, n):
         check(tag + ".shaped", bool(shaped) and not window.get("decorated"),
               {"size": [window.get("width"), window.get("height")], "drag": shaped})
 
-        # A page with no Back button, and the sidebar under the bar.
-        click(ctl, app, "settings-area-general")
-        moves(ctl, tag + ".general.title-moves", centre(bounds(app, "settings-title")))
+        # A page with nothing under the bar but its title, and the sidebar under it.
+        click(ctl, app, "settings-area-apps")
+        moves(ctl, tag + ".apps.title-moves", centre(bounds(app, "settings-header-title")))
         search = bounds(app, "settings-search")
         covered = cells([tuple(r) for r in region(ctl)])
         inside = cells([("add", *search)]) & covered
         check(tag + ".search-outside-region", not inside, {"search": search, "cells in the region": len(inside)})
         stays(ctl, tag + ".search-does-not-move", centre(search))
 
-        click(ctl, app, "settings-area-environments")
+        click(ctl, app, "settings-area-account")
+        click(ctl, app, "settings-tabs-environments")
         click(ctl, app, "settings-environments-tools")
-        back = wait_for(lambda: bounds(app, "settings-back"), 10)
-        title = bounds(app, "settings-title")
-        check(tag + ".environment-opened", bool(back) and label(app, "settings-title") is not None,
-              {"back": back, "title": title, "name": label(app, "settings-title"), "drag": region(ctl)})
+        back = wait_for(lambda: bounds(app, "settings-nav-back"), 10)
+        title = bounds(app, "settings-header-title")
+        check(tag + ".environment-opened", bool(back) and label(app, "settings-header-title") is not None,
+              {"back": back, "title": title, "name": label(app, "settings-header-title"), "drag": region(ctl)})
         if not back or not title:
             return
         app.inspect.idle(5)
@@ -131,7 +132,7 @@ def run(work, tag, size, n):
         # The room after the title, to the page's right edge.
         moves(ctl, tag + ".beside-title-moves", (title[0] + title[2] + 60, title[1] + title[3] / 2))
         stays(ctl, tag + ".drag-on-back-stays", centre(back))
-        check(tag + ".drag-on-back-keeps-page", bool(bounds(app, "settings-back")), "released outside it")
+        check(tag + ".drag-on-back-keeps-page", bool(bounds(app, "settings-environments-rename")), "released outside it")
 
         # A dialog lies over the bar too: its own button takes its press.
         click(ctl, app, "settings-environments-rename")
@@ -140,11 +141,11 @@ def run(work, tag, size, n):
         click(ctl, app, "settings-environments-edit-cancel")
         check(tag + ".dialog-cancel", bool(wait_for(lambda: not bounds(app, "settings-environments-edit-cancel"), 10)), cancel)
 
-        click(ctl, app, "settings-back")
-        went = wait_for(lambda: not bounds(app, "settings-back") and bounds(app, "settings-environments-tools"), 10)
-        check(tag + ".back-click-goes-back", bool(went), {"title": label(app, "settings-title")})
+        click(ctl, app, "settings-nav-back")
+        went = wait_for(lambda: bounds(app, "settings-environments-tools"), 10)
+        check(tag + ".back-click-goes-back", bool(went), {"title": label(app, "settings-header-title")})
         if went:
-            moves(ctl, tag + ".list.title-moves", centre(bounds(app, "settings-title")))
+            moves(ctl, tag + ".list.title-moves", centre(bounds(app, "settings-header-title")))
     except Exception as e:  # noqa: BLE001
         check(tag + ".ran", False, repr(e))
     finally:

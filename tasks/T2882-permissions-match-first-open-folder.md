@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2027-01-02T08:01Z
+updated: 2027-01-02T10:07Z
 parent: T2540
 preview: canvas kit/t2882-folder-permission: App’s first dialog: folders; App’s first dialog: every folder case
 priority: high
@@ -135,3 +135,10 @@ Lean: 1
 - 2027-01-02T08:01Z Who makes the folder is settled: the program that starts the app, which runs as the person and waits for the answer anyway. No service gets a wider right for it.
 - 2027-01-02T08:01Z New form from the coordinator: Flatpak makes the folder, no unit gets a wider right. Building it.
 - 2027-01-02T08:01Z started
+- 2027-01-02T08:27Z A folder that an app names is made after the person's yes: built on the work branch (local, not pushed). Flatpak makes it; no service gets a new right. Checked with a built Flatpak and the real permissions service; the image test row is written, not yet run.
+- 2027-01-02T08:27Z The system's piece is built and read by the coordinator: the folder is made after a yes, and one that the person deletes stays deleted. One case is being repaired, an app that got a yes to all files before folders were asked about one by one. Then it goes into the image after 48, where the whole way is tested.
+- 2027-01-02T08:37Z After the reading: a test that an old yes to all files makes no folder. Still local; the image row runs with a later image.
+- 2027-01-02T08:37Z After the reading: a test that an old yes to all files makes no folder. Still local; the image row runs with a later image.
+- 2027-01-02T08:37Z The system's piece is accepted. The case that was to be repaired cannot happen; a test now shows that an old yes to all files makes no folder. Left: a reading by two outside reviewers together with T3202, which changes the same service, and the whole way on image 49.
+- 2027-01-02T09:54Z Joined with T3202 for image 49. Two readers from outside read it now.
+- 2027-01-02T10:07Z the readings are done

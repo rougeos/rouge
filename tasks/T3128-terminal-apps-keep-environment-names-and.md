@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T09:06Z
+updated: 2027-01-02T10:21Z
 parent: T3127
 ---
 
@@ -56,3 +56,4 @@ Once T3127 lands (and Kit exposes it in @rouge-kit/system/environments if shared
 - 2027-01-02T08:46Z checked: Terminal subscribes to the live environments change stream (T3127) and immediately updates its title bar, switcher menu, and picker when an environment is renamed, created, started/stopped, or removed in Settings
 - 2027-01-02T08:46Z Second step ready for the coordinator at e20d9c7ea8 on kit/t3210-terminal-first-shell, checks on both processors in T3210's log. Left: both apps side by side on an installed image.
 - 2027-01-02T09:06Z The second step is done and on kit/apps-99: names, state, new and removed environments show at once, with Terminal's window not in front. Settings follows the same list already. Left: both windows side by side on an installed image.
+- 2027-01-02T10:21Z On main with desktop 99, 8cc0762e0b. Left: seen on an installed image that has it.

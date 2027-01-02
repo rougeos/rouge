@@ -16,7 +16,7 @@ import {
 } from "./commands.ts";
 import { Connection, type OpenShell } from "./connection.tsx";
 import {
-  defaultWidth, fromWidths, keyOf, keepPanes, leastWidth, newTab, paneAcross, paneAlong, paneAtEdge, panesOf, reconcile, resized,
+  fromWidths, keyOf, keepPanes, leastWidth, newTab, paneAcross, paneAlong, paneAtEdge, panesOf, reconcile, resized, savedWidth,
   sharesOf, single, split, type Layout, type Tab, type WorkspaceSession,
 } from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
@@ -33,6 +33,8 @@ const CLOSE_PANE = t`Close Pane`;
 const CLOSE_TAB = t`Close Tab`;
 const PREVIOUS_TAB = t`Show Previous Tab`;
 const NEXT_TAB = t`Show Next Tab`;
+// What split columns leave at the window's sides, in points: `ps-2 pe-0.5` of Columns.
+const COLUMNS_INSET = 10;
 
 //
 // Props.
@@ -49,11 +51,16 @@ interface WorkspaceProps {
 // Style.
 //
 
-// Around the columns, to know their room.
+// Around the columns, to know their room. Split, the window's insets are here (COLUMNS_INSET) and in
+// no column, so that columns of equal shares have equal cards (T3163).
 const Columns = tiwi(Column)`
   w-full
   h-full
   min-h-0
+
+  ${{
+    split: "ps-2 pe-0.5",
+  }}
 `;
 
 const Reopen = tiwi(Column)`
@@ -106,9 +113,7 @@ const Stack = tiwi(Column)`
   gap-2
 
   ${{
-    split: "pb-2",
-    beforeDivider: "-me-0.5",
-    first: "ps-2",
+    split: "pb-2 -me-0.5",
   }}
 `;
 
@@ -167,7 +172,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
   // The shell whose context menu is open.
   const menuPane = useRef<string | undefined>(undefined);
   const metrics = useMetrics("large");
-  const { environments, download, problem, isBusy, isDeveloperModeOn, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
+  const { environments, download, problem, isBusy, isStarting, isDeveloperModeOn, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
     const previous = latest.current;
     const next = reconcile(previous, hosts, canSelectFirst);
     const old = previous.sessions.find(item => item.id === previous.selected);
@@ -184,6 +189,10 @@ export const Workspace: FC<WorkspaceProps> = props => {
       return after;
     });
     change(next);
+  }, () => {
+    // What was kept has ended, all of it: the new shell takes its place, and nothing is amiss.
+    setMissing(false);
+    return expectSession();
   });
   const { sessions, selected } = layout;
   const isDownloading = download?.state === "fetching";
@@ -302,16 +311,21 @@ export const Workspace: FC<WorkspaceProps> = props => {
     }
   }
 
+  // What a press for a new session does before it asks. Returns what takes the shell.
+  function expectSession() {
+    // Closing the window before NewSession answers can also leave an unnamed shell.
+    if (!latest.current.selected) {
+      const pending = { ...latest.current, needsChoice: true };
+      latest.current = pending;
+      save(pending);
+    }
+    lookAway(false);
+    return addSession;
+  }
+
   function start(id: string) {
     if (canCreate) {
-      // Closing the window before NewSession answers can also leave an unnamed shell.
-      if (!latest.current.selected) {
-        const pending = { ...latest.current, needsChoice: true };
-        latest.current = pending;
-        save(pending);
-      }
-      lookAway(false);
-      create(id, addSession);
+      create(id, expectSession());
     }
   }
 
@@ -502,7 +516,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const isInPoints = !!tab && tab.columns.some(column => column.width !== undefined);
   useLayoutEffect(() => {
     if (isInPoints && room) {
-      updateTab(fromWidths(tab, room));
+      // Columns with widths are two or more, or their shares are not kept: the insets are there.
+      updateTab(fromWidths(tab, room - COLUMNS_INSET));
     }
   }, [isInPoints, room]);
 
@@ -510,11 +525,12 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const panes: SplitViewPane[] = tab && host ? tab.columns.map((column, i) => {
     const number = i + 1;
     // Each split pane draws its own rounded edge directly on the material.
-    // SplitView reserves 10 pt for a sidebar divider. Keep the visible gap at 8 pt.
+    // SplitView reserves 10 pt for a sidebar divider, in the last column too. Each takes 2 back, which
+    // keeps the visible gap at 8 pt.
     const panel = {
       id: column.id, label: t`Column ${number}`, minWidth: leastWidth(tab.columns.length), isSidebar: hasSplit,
       content: (
-        <Stack role="none" $split={hasSplit} $beforeDivider={number < tab.columns.length} $first={hasSplit && i === 0}>
+        <Stack role="none" $split={hasSplit}>
           {column.panes.map(pair => {
             const shell = shells.get(keyOf(pair));
             const isSelected = pair.session === tab.activePane;
@@ -534,7 +550,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
               return EDIT_ITEMS;
             };
             return (
-              <Pane key={keyOf(pair)} role="none" $selected={hasSplit && isSelected}
+              <Pane key={keyOf(pair)} role="none" $selected={hasSplit && isSelected} testID={`terminal-pane-${pair.session}`}
                 onFocusWithin={hasFocus => {
                   if (hasFocus) {
                     keyboardAt.current = "shell";
@@ -566,7 +582,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
     if (number === tab.columns.length) {
       return panel;
     }
-    return isInPoints ? { ...panel, width: column.width ?? defaultWidth(tab.columns.length) } : { ...panel, share: shares[i] };
+    return isInPoints ? { ...panel, width: savedWidth(tab, i) } : { ...panel, share: shares[i] };
   }) : [];
 
   return (
@@ -645,13 +661,13 @@ export const Workspace: FC<WorkspaceProps> = props => {
           </Warning>
         )}
         {tab && host ? (
-          <Columns ref={area} role="none">
+          <Columns ref={area} role="none" $split={hasSplit}>
             <SplitView key={`${host.id}:${tab.id}`} panes={panes} testID="terminal-panes"
               onResize={(id, share, also) => updateTab(resized(tab, { [id]: share, ...also }))} />
           </Columns>
         ) : (
           <WindowContent isAlone>
-            <SessionPicker environments={environments} download={download} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
+            <SessionPicker environments={isStarting ? [] : environments} download={download} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
               hasSessions={sessions.some(item => environments.some(environment => environment.id === item.environment))} isDeveloperModeOn={isDeveloperModeOn} onRefresh={refresh} onStart={start} />
           </WindowContent>
         )}

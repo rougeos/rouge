@@ -11,7 +11,7 @@
 use crate::frame;
 use crate::link::{self, Link};
 use crate::record::{COLORS, Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
-use crate::{LOOK, add, checked_folders, checked_name, client, first, halt, image, keeps_other_folders, main_container, remove, rename, set_color,
+use crate::{LOOK, rebuild, add, checked_folders, checked_name, client, first, halt, image, keeps_other_folders, main_container, remove, rename, set_color,
             set_folders, start, state, watch};
 use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
@@ -55,6 +55,8 @@ const EACH: Duration = Duration::from_millis(500);
 const INFO: usize = 4 << 10;
 /// How long Podman has to start a holder.
 pub(crate) const EXEC: Duration = Duration::from_secs(60);
+/// How long the sessions of one environment have to end, all together.
+const ENDING: Duration = Duration::from_secs(5);
 /// What waits for one side of a window before the other is no longer read.
 const ROOM: usize = 256 << 10;
 /// How long what is left has to be taken once a side has gone.
@@ -386,6 +388,35 @@ fn end_session(person: &Person, parameters: &Value) -> Value {
     }
 }
 
+/// Ends every session of it, as `EndSession` does each, and all at once: which
+/// they were, with why, as `Ended` of the interface has them. One time limit
+/// for them all, as the environment's lock is held.
+pub fn end_all(person: &Person, id: &str, cause: &str) -> Vec<Value> {
+    let until = Instant::now() + ENDING;
+    let mut ended = Vec::new();
+    let mut holders_of = Vec::new();
+    let mut call = Vec::new();
+    frame::put(&mut call, frame::END, &[]);
+    for session in sessions_of(person, id) {
+        let Some(name) = session["id"].as_str() else { continue };
+        let Ok(mut holder) = connect(&holders(person, id), name) else { continue };
+        let left = until.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+        if holder.set_write_timeout(Some(left)).is_ok() && holder.write_all(&call).is_ok() {
+            ended.push(json!({"id": name, "name": session["name"], "cause": cause}));
+            holders_of.push(holder);
+        }
+    }
+    // A holder closes once its program has ended.
+    for mut holder in holders_of {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() || holder.set_read_timeout(Some(left)).is_err() {
+            break;
+        }
+        let _ = holder.read(&mut [0; 64]);
+    }
+    ended
+}
+
 /// The app's link, if it is of the install that is there now.
 fn current(person: &Person, app: &str, install: &str) -> Link {
     link::load(person, app)
@@ -558,7 +589,8 @@ fn image_of(list: Res<Vec<image::Image>>, parameters: &Value) -> Result<Res<Stri
     }
 }
 
-/// `Create`, `Rename`, `SetColor`, `SetFolders`, `Stop`, `Remove` and `Fetch`.
+/// `Create`, `Rename`, `SetColor`, `SetFolders`, `Stop`, `Remove`, `Fetch`,
+/// `Rebuild` and `CancelRebuild`.
 fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Value> {
     // The words go to the log: the caller gets a code.
     let failed = |e: String| {
@@ -579,7 +611,7 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
         image::by_itself(person, false);
         return Ok(json!({ "environment": id }));
     }
-    if matches!(method, "Rename" | "SetColor" | "SetFolders" | "Fetch") {
+    if matches!(method, "Rename" | "SetColor" | "SetFolders" | "Fetch" | "Rebuild") {
         needs_dev_mode(person)?;
     }
     let id = environment_of(person, parameters)?;
@@ -594,10 +626,20 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
         }
         "SetFolders" => {
             let folders = folders_of(person, parameters)?;
-            let running = set_folders(person, id, folders).map_err(failed)?;
+            if rebuild::is_going(person, id) {
+                return Err(refused("rebuilding"));
+            }
+            let running = set_folders(person, id, folders)
+                .map_err(|e| if e == "rebuilding" { refused("rebuilding") } else { failed(e) })?;
             return Ok(json!({ "restart_needed": running }));
         }
         "Stop" => halt(person, id).map_err(failed)?,
+        "Rebuild" => {
+            let _lock = person.lock(id).map_err(failed)?;
+            let record = person.load(id).map_err(failed)?;
+            rebuild::start(person, &record).map_err(refused)?;
+        }
+        "CancelRebuild" => rebuild::cancel(person, id).map_err(refused)?,
         "Remove" => remove(person, id).map_err(failed)?,
         _ => {
             let lock = person.lock(id).map_err(failed)?;
@@ -629,7 +671,7 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
         return ok(json!({ "description": DESCRIPTION }));
     }
     match method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')) {
-        Some(name @ ("Create" | "Rename" | "SetColor" | "SetFolders" | "Stop" | "Remove" | "Fetch")) => {
+        Some(name @ ("Create" | "Rename" | "SetColor" | "SetFolders" | "Stop" | "Remove" | "Fetch" | "Rebuild" | "CancelRebuild")) => {
             change(person, name, parameters).map_or_else(|refusal| refusal, ok)
         }
         Some("Link") => match (text(parameters, "app"), text(parameters, "environment")) {
@@ -686,11 +728,15 @@ fn call(person: &Person, method: &str, parameters: &Value) -> Value {
                     let running = state(person, &r.id).is_ok_and(|s| s == "running");
                     let apps: Vec<&String> =
                         linked.iter().filter(|(_, l)| l.environments.contains(&r.id)).map(|(a, _)| a).collect();
-                    json!({"id": r.id, "name": r.name, "color": r.color(), "folders": r.folders, "image": r.image,
-                           "setup": image::setup(person, &r),
+                    let mut row = json!({"id": r.id, "name": r.name, "color": r.color(), "folders": r.folders, "image": r.image,
+                           "setup": image::setup(person, &r), "can_rebuild": rebuild::can(person, &r),
                            "state": if running { "running" } else { "stopped" }, "apps": apps,
                            "restart_needed": keeps_other_folders(person, &r, running, LOOK),
-                           "sessions": sessions_of(person, &r.id), "ended": []})
+                           "sessions": sessions_of(person, &r.id), "ended": rebuild::ended(person, &r.id)});
+                    if let Some(said) = rebuild::of_list(person, &r.id) {
+                        row["rebuild"] = said;
+                    }
+                    row
                 })
                 .collect();
             list_answer(rows, dev_mode_of(person.uid))
@@ -1096,6 +1142,9 @@ pub fn serve(person: Person) -> Res<()> {
     let (Some(listener), Some(commands)) = (sockets.next(), sockets.next()) else {
         return Err("two sockets are needed".into());
     };
+    // What a rebuild and a removal that were cut off left.
+    crate::rebuild::clear(&person);
+    crate::sweep_later(&person);
     let person = Arc::new(person);
     let for_commands = Arc::clone(&person);
     std::thread::Builder::new()

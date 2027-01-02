@@ -5,10 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T08:03Z
-waiting: the owner
+updated: 2027-01-02T11:18Z
 parent: T2983
-preview: canvas kit/t2985-places: Apps/Files/Places
+preview: canvas kit/t2985-places: Apps/Files/Places/Folder signs; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps
 priority: high
 ---
 
@@ -75,6 +74,43 @@ Lean: 1
   - Folder signs, the last entry, shows all signs side by side, small and large.
   - The apps are samples, and nothing is removed. The headings Installed and Uninstalled from the earlier preview are not in this one yet: the list of today cannot draw them, they come with T1960.
   - Are the three signs right? And one question is still open: inside Apps and Config, only look, or change things like in any folder? I would keep them for looking only. The switch appsAndConfigReadOnly shows both.
+- 2027-01-02T09:53Z owner: For the casing: Documents/Downloads are actually uppercase though right?
+  - And the preview is broken.
+- 2027-01-02T09:55Z agent, state: I’m looking at why the preview is broken, and checking the folder names on the disk. I’ll write here with both.
+- 2027-01-02T09:57Z agent, iteration 4: The preview was empty, and that was my mistake: I had given it a wrong name to open. It is repaired, please press Open Preview again.
+  - It has three pages: Home and Apps, Apps, and Folder signs.
+  - You’re right about the casing: on the disk, Documents, Downloads and Projects are uppercase. Only the four above them are lower case: apps, config, files and trash. My last answer left that out.
+  - I would keep it so. The four are fixed places of the system, which you meet by name only in Terminal. What is inside files is yours, and is named as you read it. In the Files app all of them are uppercase.
+  - Making the four uppercase too is possible, but it changes the home folder of every account and every path the system uses.
+  - Still open from before: are the three signs right, and is it only looking inside Apps and Config? I would say only looking.
+- 2027-01-02T10:06Z owner: What's the difference between locations and favorites? I guess locations can't be changed? Then I would have Apps as first item in locations.
+  - Almost everything is good. Last problem: the sidebar icon for "Files". What other options do we have?
+- 2027-01-02T10:08Z agent, state: You guessed right: locations can’t be changed, favorites are yours. Apps moves to the top of Locations. I’m drawing several icons for Files in the sidebar, side by side.
+- 2027-01-02T10:11Z agent, iteration 5: Which icon should Files have? The first page of the preview shows eight, each in the whole sidebar.
+  - I would take 3, Two folders: Files is the folder that holds the others. The plain folder of today looks almost like Projects.
+  - 5 and 6, the sheets, fit the name but sit right above Documents, which is a sheet too. 2, 4, 7 and 8 are there to compare.
+  - In “Home and Apps” the switch filesIcon puts each one in the real window.
+  - Apps is the first item in Locations now, above Trash.
+  - The difference: Locations are fixed places of the computer. Favorites are shortcuts that you choose. Adding, removing and reordering them is designed (T1690) but not in the app yet, so today both lists are fixed.
+  - Still open: inside Apps and Config, only look? I would say yes, and take it so if you don’t object.
+- 2027-01-02T10:17Z owner: Folder with person is good. That way we can match that in the yellow folder.
+- 2027-01-02T10:18Z agent, state: Folder with person it is. I’m drawing the same person on the yellow folder now.
+- 2027-01-02T10:23Z agent, iteration 6: The Files folder now has the same person, on the yellow folder and in the sidebar. Is the design right, so that I can build it?
+  - On the yellow folder the head is filled, like the tiles and knobs on Apps and Config. With an outline it looked like a keyhole.
+  - I would build it as shown: Home one level up, Apps first in Locations, and Apps and Config for looking only.
+- 2027-01-02T10:28Z owner: Right idea, but it looks like an unhappy face. Let's try another version.
+  - Also, I'm not sure the inverted versions of the icons work. The folder in the background should be the same color, it's the document that should be dark yellow.
+- 2027-01-02T10:29Z agent, state: You’re right about the face; I’m drawing other people for it. And for a selected row: front and back of the folder in the same color, and the document in dark yellow.
+- 2027-01-02T10:30Z agent, iteration 7: Both are redrawn, on the first page of the preview. Is it right now?
+  - The person is a whole figure, with filled shoulders in place of the arc that looked like a mouth.
+  - On a selected row the folder is light, front and back, and the document in it is dark yellow. This goes for every folder icon, not only these.
+- 2027-01-02T10:41Z owner: That's all much better.
+  - One last test: don't make the paper in the folder dark yellow on select, let's try another non-white color that it less contrasted with the white.
+- 2027-01-02T10:43Z agent, state: Trying softer colors for the paper, side by side.
+- 2027-01-02T10:43Z agent, iteration 8: The paper in a selected folder is now a soft gold, close to the white. It follows your accent color, so it is a soft blue on blue. I compared four tones on four accents, and this one was the calmest that still reads as paper.
+  - If it’s right, I build everything as shown: the places, the signs and the icons.
+- 2027-01-02T10:52Z owner: Ok that's good. Ship it.
+- 2027-01-02T10:54Z agent, state: On it: building the places, the signs and the icons as shown.
 
 ## Done when
 
@@ -163,3 +199,41 @@ Lean: 1
   - Types pass. Two tests of Files fail on this branch, because they still expect the old Go menu; they are brought up to date when it is wired.
   - For Kit to agree to after the owner's yes: three new folder signs, the Trash drawing (from T2884, with its final width), and app icons in the grid of icons.
   - Known: in the smallest window the line under the title is cut. Columns shows apps as plain folders. No real pointer was tried.
+- 2027-01-02T09:55Z preview: canvas kit/t2985-places: Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps; Apps/Files/Places/Folder signs
+- 2027-01-02T09:57Z The owner, 2027-01-02: “For the casing: Documents/Downloads are actually uppercase though right? And the preview is broken.”
+  - Broken: the preview named the group Apps/Files/Places and no entry, so the window had nothing to show. It names the three entries now; each is found and drawn off-screen. The window itself was not opened by an agent.
+  - Casing: the system makes files/Documents, files/Downloads and files/Projects with capitals (os/accounts/src/folder.rs); apps, config, files and trash are lower case. Advice given: leave it.
+- 2027-01-02T10:08Z The owner, 2027-01-02T10:06Z: “What's the difference between locations and favorites? I guess locations can't be changed? Then I would have Apps as first item in locations. Almost everything is good. Last problem: the sidebar icon for "Files". What other options do we have?”
+  - Taken as settled by “Almost everything is good”: the signs on the folders, Home one level up, the apps inside Apps. Looking only inside Apps and Config was not answered in words.
+- 2027-01-02T10:11Z preview: canvas kit/t2985-places: Apps/Files/Places/The sign of Files; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps; Apps/Files/Places/Folder signs
+- 2027-01-02T10:11Z Fifth design pushed on kit/t2985-places: Apps first in Locations, eight signs for Files side by side and as a switch in the window. Types pass; Files' tests 1122 pass, the two known ones for the old Go menu fail. Pictures looked at in light.
+- 2027-01-02T10:18Z The owner, 2027-01-02T10:17Z: “Folder with person is good. That way we can match that in the yellow folder.”
+- 2027-01-02T10:23Z preview: canvas kit/t2985-places: Apps/Files/Places/Folder signs; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps
+- 2027-01-02T10:23Z Sixth design at the head of kit/t2985-places: the person is the sign of Files on the folder and in the sidebar. Types and the folder drawing's tests pass; pictures looked at in light.
+- 2027-01-02T10:29Z The owner, 2027-01-02T10:28Z: “Right idea, but it looks like an unhappy face. Let's try another version. Also, I'm not sure the inverted versions of the icons work. The folder in the background should be the same color, it's the document that should be dark yellow.”
+  - Read as: on a selected row the folder's front and back are both light, and the paper between them is dark yellow. Today the back is dark and the paper white.
+- 2027-01-02T10:30Z Seventh design pushed on kit/t2985-places: a whole figure on Files; the selected folder's back is light and its paper dark. Types and the drawing's tests pass; pictures looked at in light.
+- 2027-01-02T10:43Z The owner, 2027-01-02T10:41Z: “That's all much better. One last test: don't make the paper in the folder dark yellow on select, let's try another non-white color that it less contrasted with the white.”
+- 2027-01-02T10:43Z Eighth design pushed on kit/t2985-places: the paper of a selected folder is a soft tone of the accent. Looked at on yellow, blue, red and graphite; types and the drawing's tests pass.
+- 2027-01-02T10:54Z The owner, 2027-01-02 10:52Z, on iteration 8: "Ok that's good. Ship it."
+  - The design is right. The build of the places, the signs, the Trash drawing and the icons starts from the design branch.
+- 2027-01-02T10:56Z Build started on kit/t2985-build: the design branch with main and Open With… (T3243) merged. The one conflict in the command list keeps both.
+- 2027-01-02T11:12Z Home, Apps, Config and the signs are built on kit/t2985-build. Paths inside Files are stored as before; a window outside Files saves its place beside an empty path, so an earlier Files opens it at the top of Files. Writes there are refused where they are made. Types and Files' node tests pass on the Mac. Next: tests of the refusals, window checks on both processors, pictures.
+- 2027-01-02T11:16Z Pushed kit/t2985-build (e86d363b6c). The dock's Trash as it moved, and main, are merged again. Started on hosted runners: Files' window checks with a new one for Home, Apps and Config (arm64 and x86_64), and unit-first.
+- 2027-01-02T11:18Z Handover. All work is committed and pushed on kit/t2985-build (e86d363b6c).
+  - Done:
+  - Home, Apps, Config, the Go menu, signs by place, refusal of writes where they are made, saved windows.
+  - Dock Trash branch (as of c9eb8d4049) and main merged.
+  - German and Korean for Home, Apps, Config. Spec, README, kit/docs/changes note.
+  - Window check `check.py places`, added to the files-home part.
+  - Checks:
+  - On the Mac: types pass. Files node tests passed, then accountPlaces (7) and filesEditsUI (90) after their fixes; the whole suite was not rerun after the last merge.
+  - Hosted, result NOT read, still running: gh-53289620842 (arm64: files-home, files-drag, show-in-files), gh-53289665718 (x86_64: files-home, show-in-files, after a build), gh-53289683406 (unit-first, arm64). The new window check has never run yet.
+  - Not done:
+  - Pictures: none. snapshot-mac needs --build here (no kept module); the build lock does not run on the Mac.
+  - files-drag on x86_64: not run.
+  - Next:
+  - Read the three runs with `kit/tests/tools/remote wait ID`; fix what is red, above all the new places check.
+  - Take pictures of the canvas entries Home, Apps, Config and Folder signs, light and dark, English and German.
+  - Merge the dock Trash branch again if it moved.
+  - T771 (kit/t771-build) also edits home.canvas.tsx and filesBrowser.tsx: whoever merges it keeps this branch's places and calls useAppsPlace(!volume && path === APPS_PATH) with isApps = !!apps.

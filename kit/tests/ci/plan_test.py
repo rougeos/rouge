@@ -262,6 +262,14 @@ class AppsReaders(unittest.TestCase):
         self.assertIn("--only files-home,settings", screens)
         self.assertIn("--only clean-install", screens)
 
+    def test_the_short_path_runs_every_part_listed_for_it(self):
+        screens = re.search(r"^apps-screens\)\n.*?;;", text_of("suite.sh"), re.M | re.S).group(0)
+        run = set(re.search(r"behaviour\.sh --only ([\w,-]+)", screens).group(1).split(","))
+        listed = [f for f, job in self.listed().items() if job == "apps-screens" and "/test/parts/" in f]
+        self.assertGreater(len(listed), 10)
+        names = {re.search(r"^part ([\w-]+)", text_of(os.path.join("../../..", f)), re.M).group(1) for f in listed}
+        self.assertEqual(sorted(names - run), [], "listed for apps-screens, and not in its --only")
+
 
 if __name__ == "__main__":
     unittest.main()

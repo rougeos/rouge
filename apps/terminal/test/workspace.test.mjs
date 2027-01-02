@@ -305,7 +305,7 @@ test("a lost connection cancels its paste, and a new connection can ask again in
   assert.deepEqual(ui.answers, [[2, 1, false], [3, 1, true]]);
 });
 
-test("a stopped environment needs one explicit press, including a delayed double press", async t => {
+test("a press for a stopped environment starts one shell, also when pressed twice before it is drawn", async t => {
   const ui = await mount(t, [host("web", [], "stopped")]);
   assert.equal(ui.service.create.mock.callCount(), 0);
   assert.deepEqual(ui.screens(), []);
@@ -392,8 +392,9 @@ test("a failed pane can reattach after List without replaying its healthy neighb
 });
 
 test("a lost start still needs a choice after refresh or restart", async t => {
-  const saved = { save(layout) { this.layout = layout; } };
-  const environments = [host("web")];
+  // A shell elsewhere and a choice owed: nothing starts or is chosen by itself.
+  const saved = { layout: { sessions: [], needsChoice: true }, save(layout) { this.layout = layout; } };
+  const environments = [host("web"), host("zsh", ["other"])];
   const ui = await mount(t, environments, saved);
   ui.service.create.mock.mockImplementationOnce(async () => ({
     kind: "uncertain", refreshed: { kind: "notSent" },
@@ -817,12 +818,13 @@ test("a column keeps its part of the window: a new one takes an equal part, a cl
 });
 
 test("an older Terminal's widths become shares that draw the same, and what cannot be used gives equal parts", () => {
-  // It drew 396 | the rest in any window; with widths saved, those and the rest.
-  near(fromWidths(tab({ width: 300 }, { width: 200 }, {}), 1000).columns.map(column => column.share), [0.3, 0.2, 0.5]);
-  near(fromWidths(tab({ width: 500 }, {}, {}), 1000).columns.map(column => column.share), [0.5, 0.264, 0.236]);
+  // It drew 396 | the rest in any window; with widths saved, those and the rest. The first held the
+  // window's 8 pt.
+  near(fromWidths(tab({ width: 308 }, { width: 200 }, {}), 1000).columns.map(column => column.share), [0.3, 0.2, 0.5]);
+  near(fromWidths(tab({ width: 508 }, {}, {}), 1000).columns.map(column => column.share), [0.5, 0.264, 0.236]);
   // Too narrow for them: the later ones gave way first, down to 120.
-  near(fromWidths(tab({ width: 400 }, { width: 300 }, {}), 600).columns.map(column => column.share), [360 / 600, 120 / 600, 120 / 600]);
-  assert.deepEqual(fromWidths(tab({ width: 400 }, { width: 300 }, {}), 300).columns.map(column => [column.share, column.width]), [[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+  near(fromWidths(tab({ width: 408 }, { width: 300 }, {}), 600).columns.map(column => column.share), [360 / 600, 120 / 600, 120 / 600]);
+  assert.deepEqual(fromWidths(tab({ width: 408 }, { width: 300 }, {}), 300).columns.map(column => [column.share, column.width]), [[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
   assert.deepEqual(fromWidths(tab({ width: 400 }), 800).columns.map(column => Object.keys(column)), [["id", "panes"]]);
 
   const row = sizes => JSON.stringify({ selected: "web:c0", sessions: [{ id: "web:c0", environment: "web", activeTab: "c0", tabs: [tab(...sizes)] }] });
@@ -840,7 +842,7 @@ test("an older Terminal's widths become shares that draw the same, and what cann
 test("saved widths are drawn as they were until the window's first layout, then kept as shares of it", async t => {
   const pairs = ["a", "b", "c"].map(session => ({ environment: "web", session }));
   const layout = { selected: "web:a", sessions: [{ id: "web:a", environment: "web", activeTab: "a", tabs: [{
-    id: "a", activePane: "a", columns: [{ id: "a", width: 300, panes: [pairs[0]] }, { id: "b", panes: [pairs[1]] }, { id: "c", panes: [pairs[2]] }],
+    id: "a", activePane: "a", columns: [{ id: "a", width: 308, panes: [pairs[0]] }, { id: "b", panes: [pairs[1]] }, { id: "c", panes: [pairs[2]] }],
   }] }] };
   const saved = [];
   let size;
@@ -853,7 +855,7 @@ test("saved widths are drawn as they were until the window's first layout, then 
   await act(() => { root = create(draw()); });
   const panes = () => root.root.findByType(SplitView).props.panes.map(pane => [pane.width, pane.share]);
   assert.deepEqual(panes(), [[300, undefined], [264, undefined], [undefined, undefined]]);
-  size = { width: 1200, height: 700 };
+  size = { width: 1210, height: 700 };
   await act(() => root.update(draw()));
   assert.deepEqual(panes(), [[undefined, 0.25], [undefined, 0.22], [undefined, undefined]]);
   near(saved.at(-1).sessions[0].tabs[0].columns.map(column => column.share), [0.25, 0.22, 0.53]);

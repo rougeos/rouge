@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { useState } from "react";
 import { fake, Fakes, log, realOf, render } from "@rouge-kit/react";
 import { loadHost } from "@rouge-kit/react/platform";
-import { accountsAt, accountsService, appReopening, keyboard, networkAt, sound } from "@rouge-kit/system";
+import { accountsAt, accountsService, appReopening, keyboard, networkAt, sound, appearance, wallpaper } from "@rouge-kit/system";
 import { bluetoothAt } from "@rouge-kit/system/bluetooth";
 import { Settings } from "../src/settings.tsx";
 import { useChangePassword } from "../src/useChangePassword.ts";
@@ -70,6 +70,8 @@ render(
       answersService={answersService} environmentsService={environmentsService} linksService={linksService}
       network={networkAt({ file: join(home, "network.json"), socket: join(home, "network") })}
       bluetooth={bluetoothAt({ file: join(home, "bluetooth.json"), socket: join(home, "bluetooth") })}
-      keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings} />
+      keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings}
+      appearanceSettings={appearance.settings} wallpaperSettings={wallpaper.settings}
+      wallpaperFolder={join(home, "wallpapers")} localesFolder={join(home, "locales")} session={process.env} />
   </Fakes>,
 );

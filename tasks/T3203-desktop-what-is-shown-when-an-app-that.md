@@ -5,7 +5,7 @@ status: in-progress
 owner: t3203-needs-link
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T09:02Z
+updated: 2027-01-02T11:13Z
 waiting: the owner
 parent: T2980
 preview: canvas kit/t3203-needs-link: Desktop/Questions/An app that needs an environment; Desktop/Questions/An app that needs an environment, more states
@@ -32,6 +32,12 @@ Waits for the form of the answer, which the base system sends first.
   - Don't Open keeps nothing: the next time you open the app, it asks again.
   - The first entry has the four main cards, the second the rarer ones. The app and the environments are made up, and the buttons do nothing here.
   - Your turn: are the words and the cards right?
+- 2027-01-02T10:22Z agent, iteration 2: The card now also offers an environment that is not downloaded yet, so nobody is sent to Settings for it. Close the preview and open it again, second entry, “more states”.
+  - Press Link and the app opens right away. The download starts by itself, and the app's commands wait for it.
+  - The card says so before you press: not downloaded yet, still downloading, or the last try failed and is made again.
+  - On a metered connection it also says that the download uses data.
+  - The card “None is ready yet” is gone. All others are as before.
+  - Your turn: are the words and the cards right? And is it too much text? (my pick: on these longer cards, leave out “It opens once it is linked to one.”)
 
 ## Done when
 
@@ -59,3 +65,23 @@ Waits for the form of the answer, which the base system sends first.
 - 2027-01-02T08:07Z Head 09237fcf9a: the desktop check part needs-link and draft translations are pushed. The preview's macOS module is in place. Waiting for the hosted run.
 - 2027-01-02T08:43Z Hosted run 53269551801 on head 09237fcf9a passed on arm64 (all jobs; needs-link 10 of 10, link-question 25 of 25). Without the desktop change the same parts fail on a hosted runner, and 16 new unit tests fail. Starting the x86_64 run.
 - 2027-01-02T09:02Z The owner asked on 2027-01-02, for the dialog of T2891: "Dialog could be a bit bigger, so that it doesn't feel too cramped." The card for linking is its sister: it takes the same width and padding once Apps has them, for the next round here.
+- 2027-01-02T09:29Z x86_64: a short hosted job passed but judged nothing (no compositor on that runner without a CI run). Waiting for the x86_64 jobs of run 53273810043, which build the compositor.
+- 2027-01-02T10:05Z Delegated part finished at 09237fcf9a.
+  - Run 53273810043, both processors: needs-link 10 of 10, link-question 23 of 23, questions 73 of 73 on x86_64 (arm64 passed in runs 53269551801 and 53273810043).
+  - One x86_64 job failed, behaviour-10: apps/terminal terminal-keys, the app exited while a window closed. The change does not touch the terminal; T3165 logs the same kind of failure on another run.
+  - Waiting: the owner's look at the cards, and the base system's examples.
+- 2027-01-02T10:07Z The cards are built and pass on both processors (needs-link 10 of 10, link-question, questions; runs 53269551801 and 53273810043), head 09237fcf9a. Not landed.
+  - The owner has the design: nothing of the cards lands before the answer.
+  - The links to Settings' Account and Environments pages stand alone and go into desktop 100.
+  - One repair goes with it: a press that is still being judged when a question's content changes is dropped. Our service never changes a question once it stands, so nobody can meet this today.
+  - Asked Apps: whether an environment that still waits for its image can leave a person stuck.
+  - To come from the base system: the service's two new questions. Not tried on an image.
+- 2027-01-02T10:08Z Commit ca51ea7654: an answer is made from the card as it was pressed, and a press that the compositor has not judged is dropped when the question's content changes (the service does not do that today). New unit test seen to fail before; 141 unit tests and tsc pass. No hosted run: it comes with the join.
+- 2027-01-02T10:08Z Read by the coordinator: ca51ea7654 drops a press that was not judged yet when the question changes, and makes the answer from what the card showed when it was pressed. 141 unit tests pass; the run on Linux comes with the join.
+- 2027-01-02T10:12Z Settled with Apps: an environment that is not downloaded yet can be linked, and the app's first command downloads it. So the card offers it and says that it is downloaded first, instead of sending the person to Settings, where there is nothing to press. Being built; the owner sees the added words. Asked of the base system: whether one whose download failed is tried again.
+- 2027-01-02T10:12Z From the base system, read in its code: a link holds at once, and the app opens while its commands wait for the download. One that failed is tried again. So every environment is offered, and the card starts the download itself after the link, so that Settings can show how far it is.
+- 2027-01-02T10:22Z Commit 41d729aed3, after the base system's answer: every environment is offered, a ready one chosen at first; the card says when the chosen one is not there yet; after the link its download is started (Fetch).
+  - Unit tests 158 pass, tsc clean; the new ones fail on the code before. Hosted arm64: needs-link 14 of 14, link-question and questions pass; needs-link fails with the sources before. x86_64 waits for the join.
+  - Stills of the changed cards are for the owner to see.
+- 2027-01-02T10:22Z Correction to the last entry: needs-link is 13 of 13, not 14.
+- 2027-01-02T11:13Z On the virtual Mac (arm64, keys image): a linked app's first host command with its environment's image not there. While the command's own download goes on, List keeps saying waiting (metered line, 30 s) or failed (no_network, after the registry was unreachable then back, 20 s), then ready; from fetching it follows fetching to ready. Blocked registry: the command ends 126 after 8 s, setup failed no_network.

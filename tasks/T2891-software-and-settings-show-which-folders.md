@@ -5,9 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-02T09:03Z
+updated: 2027-01-02T11:23Z
 parent: T2882
-preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders
+preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: new folders and long names; Prototypes/Settings/Folder access: eight folders, the list scrolls; Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
 priority: high
 ---
 
@@ -43,6 +43,37 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - For the folders in the dialog, I think we could have one row per folder.
   - For the settings, I don't think the dropdown is the correct interaction. Let's try something where we can add/remove, like for the Dev Env folders.
 - 2027-01-02T09:01Z agent, state: Understood, working on all four: a roomier dialog in the standard window material, one row for each folder, and in Settings a list where you add and remove folders, as for development environments.
+- 2027-01-02T09:14Z agent, iteration 3: All four are in. Is this right, and may you give an app a folder it never asked for?
+  - The dialog is wider, with more space, and shown on the see-through window material over a wallpaper. On the real desktop the material also takes the wallpaper’s tint.
+  - Each folder has its own row and switch. A folder you don’t have yet says “This folder will be created”.
+  - In Settings, folders are a list: remove with the button at the right, add with “Add…”. What opens there is only a stand-in for the system’s folder dialog.
+  - To go the whole way, start with “Try it” and press Photos in the dock.
+  - Your choice: “Add offers” above the preview shows both ways. “Any Folder” lets you give an app any folder inside your files, also one it never asked for. No app can get that today; it is about one system image of work. “Only Removed Ones” just brings back what you took away, and needs nothing new. I would go with Any Folder, as it works like the environments’ folders. Some apps won’t notice such a folder until you go to it in their Open dialog.
+- 2027-01-02T09:50Z owner: I'm not the biggest fan of the language, I think read and write would be the standard here.
+  - Settings work.
+  - Since we made the dialog wider, let's also make it just a little bit taller: a little more space above/under the app details (after title, before permissions).
+- 2027-01-02T09:52Z agent, state: Settings stays as it is. Changing the words to read and write, and giving the app’s details a little more room. A few minutes.
+- 2027-01-02T09:53Z agent, iteration 4: Both changes are in. Is the dialog right now?
+  - The words are “Read and write files in Downloads” and “Only read files in Documents”, in the other languages too.
+  - There is a little more space above and below the app’s details.
+  - Settings is unchanged, as you said it works.
+  - One thing I’d rather not guess: may you give an app a folder it never asked for (“Any Folder” above the preview)? Yes means about one system image of work. No means that “Add…” only brings back folders you removed. I would say yes.
+- 2027-01-02T09:56Z owner: - Let's make sure the list can scroll after a certain number of folders.
+  - We need the case where instead of Video it's going to be Video/AppName, and what happens if that name is long (it can't go 2nd line if you're already taking it, so ellipsis probably). Do we need the 2nd line? The permission could just be "Create folder X" (and implying read/write).
+- 2027-01-02T09:58Z agent, state: All three make sense. I’m drawing: a list that scrolls after a certain number of folders, “Create folder Videos/…” on one line, and the same with a long name.
+- 2027-01-02T10:01Z agent, iteration 5: You were right, the second line isn’t needed. All three are in; is the dialog right now?
+  - A new folder is one line: Create folder “Videos/Photos”. It means read and write.
+  - A long name ends in an ellipsis, and the place always comes first: “Videos/Photos and recordings…”. Resting the pointer on it should show more of the name; I have not tried that with a real pointer. Every folder row works like this now, not only new ones.
+  - Six rows are shown whole. From the seventh on the list scrolls, and half a row at the edge shows that there is more.
+  - The quotation marks stay around any name the app made up, so that it can’t pass for our own words. Videos alone has none.
+  - The first two pages of the preview show these cases.
+  - Still open: may you give an app a folder it never asked for (“Any Folder” in Try it)? I would say yes; it is about one system image of work.
+- 2027-01-02T10:03Z owner: We don't need "Only read". Just Read.
+- 2027-01-02T10:06Z agent, state: Right, just Read. Changing it everywhere the words appear.
+- 2027-01-02T10:08Z agent, iteration 6: It says “Read files in Documents” now, everywhere. Anything else on the dialog, or is the design right?
+  - Still open: may you give an app a folder it never asked for (“Any Folder” in Try it)? I would say yes.
+- 2027-01-02T10:26Z owner: Yes. And design is good. Ship it!
+- 2027-01-02T10:29Z agent, state: The design is settled, and you may give an app any folder. I’m building it: the dialog and the app’s page first; a folder that the app never asked for needs a change in the system, about one image more.
 
 ## Done when
 
@@ -151,3 +182,37 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - The app is not told of the folder, so some apps will not notice it by themselves.
   - A switch for each folder in the first dialog needs a small change in the question's answer; at most eight folders.
   - For the owner, as a choice of its own, with the next round: may a person give an app a folder it never asked for?
+- 2027-01-02T09:09Z Third round built on kit/t2891-first-run at 72ea3d37f8: roomier dialog over a wallpaper, one row and switch per folder, and a Folders section with add and remove. Pictures drawn off screen in light and dark, English and German. Next: press the whole way on a hosted runner.
+- 2027-01-02T09:13Z Third round is ready for the coordinator to look at: pictures in light and dark, en and de; the whole way pressed with a real pointer on a hosted runner (gh-53276517190, passed). Preview only: the per-folder switches are not wired to the service.
+- 2027-01-02T09:14Z preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
+- 2027-01-02T09:52Z The owner on the third round, 2027-01-02T09:50Z: “I'm not the biggest fan of the language, I think read and write would be the standard here. Settings work. Since we made the dialog wider, let's also make it just a little bit taller: a little more space above/under the app details (after title, before permissions).”
+- 2027-01-02T09:53Z Fourth round on kit/t2891-first-run: read and write in the words, in all seven languages; 8 points more above and below the app's details. Tests of the words, the questions and the card pass. Settings is settled by the owner (“Settings work.”). Open: the dialog's last look, and whether an app may get a folder it never asked for.
+- 2027-01-02T09:58Z The owner, 2027-01-02T09:56Z: “Let's make sure the list can scroll after a certain number of folders. We need the case where instead of Video it's going to be Video/AppName, and what happens if that name is long (it can't go 2nd line if you're already taking it, so ellipsis probably). Do we need the 2nd line? The permission could just be "Create folder X" (and implying read/write).”
+- 2027-01-02T10:01Z preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: new folders and long names; Prototypes/Settings/Folder access: eight folders, the list scrolls; Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
+- 2027-01-02T10:01Z Fifth round on kit/t2891-first-run at 7269ccc1ac.
+  - A folder that will be made is one line, “Create folder X”, in place of the second line. A folder inside another is a quoted path, cut at its end; the folder comes last in all seven languages, and a test holds that.
+  - The list is at most 296 points high: six rows, then it scrolls.
+  - The library's SectionRow has isLabelCut, for a label on one line. To be agreed with Kit when this lands.
+  - 34 tests of the words and 125 of the questions pass, and the types. Pictures looked at in English and German, light and dark. Not tried: the tooltip with a real pointer, and the questions' Python checks.
+- 2027-01-02T10:06Z The owner, 2027-01-02T10:03Z: “We don't need "Only read". Just Read.”
+- 2027-01-02T10:29Z The owner, 2027-01-02T10:26Z: “Yes. And design is good. Ship it!”
+  - The yes answers the question above it: a person may give an app a folder that it never asked for (“Any Folder”).
+  - The design of the dialog, of the app's page and of its folder rows is settled as on kit/t2891-first-run at c4be085141.
+  - Next: the checks (the tooltip, the whole name for a screen reader, the scrolling list), then landing after T372's library parts. The system's half for a folder never asked for, and for each folder's switch at the first start, is with OS.
+- 2027-01-02T10:34Z The form of the system's calls is agreed with OS (T3235, a choice for each folder; T3236, a folder never asked for).
+  - The dialog draws a switch for each folder only where the service says that it takes one; on an older image the rows stand as designed, with one switch for all.
+  - Settings offers Add Folder only once the app was opened, and only where the system says it can.
+  - Asked of OS: to leave out a folder that another asked folder already covers, so that no switch changes nothing.
+- 2027-01-02T10:35Z OS agreed: a folder that another asked folder already covers gets no row of its own, and takes that folder's answer. T3235 is being built.
+- 2027-01-02T10:38Z Built kit/t2891-build (approved dialog on T372's parts and T3203's card): a switch per folder only with takes_each_folder, else one for all. Node tests and types pass here; hosted runs on both processors next.
+- 2027-01-02T11:21Z Done: kit/t2891-build at 7f42653424 (one signed commit on the merge of kit/t372-merge and kit/t3203-needs-link), pushed, not landed.
+  - Each folder has its own switch only with takes_each_folder; else one switch for all, at the end of the first folder row, and no folders in the answer.
+  - Hosted arm64 gh-53288684185 passed: types, unit tests, parts questions and needs-link. Same tree as the head.
+  - Hosted x86_64 gh-53288729285: types, unit tests and questions pass; needs-link.the-starts-card-goes-first fails (also in gh-53287136460, and once on arm64 in gh-53285840168). It passed on x86_64 for kit/t3203-needs-link alone (gh-53288753093). Cause not found.
+  - The permissionQuestions test passed: it refused nothing for takes_each_folder, folders in the answer or will_be_made. It holds only its examples and the stand-in to the interface file, and none has these fields.
+  - No run is still going.
+  - Not done: the cause of that needs-link failure; a whole kit workflow run; a trial against a real service.
+  - Next: find the needs-link cause (repeat on x86_64 with and without this commit), show the owner's coordinator the one-switch picture (it reads as the first folder's alone), then a whole kit run.
+- 2027-01-02T11:23Z Looked at by the coordinator, in the English light pictures: a switch for each folder is right, as approved.
+  - Not right: with an older system, one switch stands in the first folder's row and the second has none. It looks as if it were for the first folder only. Lean: one row that names all the folders, with its one switch.
+  - Open before it goes to Kit: that row; why the check "needs-link.the-starts-card-goes-first" fails on x86_64; Tab through eight folders with one switch; unit-first.

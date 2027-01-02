@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T07:50Z
+updated: 2027-01-02T10:43Z
 parent: T2939
 ---
 
@@ -28,3 +28,10 @@ The trial showed how (T2939): a network for each environment, made when its engi
 ## Log
 
 - 2027-01-02T07:50Z started
+- 2027-01-02T08:40Z Built on the branch, not pushed: each environment has its own network. Network tests pass on arm64 and fail on today's code; the rest of the environments tests are running.
+- 2027-01-02T09:29Z On the branch, not pushed: code and tests done on arm64; the environments tests EE1 to EE80 passed in groups on a build machine (EE39 skipped), with the new ones failing on today's code. Left: review, the List field, x86_64, a run on the Rouge image, the two outside readings.
+- 2027-01-02T09:31Z The code is read and accepted. Each environment has a network of its own; where it cannot be made, the environment does not start and says why. Left: a field that names the ports which are taken by another program, a try on an installed image, and two outside readings.
+- 2027-01-02T10:04Z On the branch, not pushed: the list of environments also says which ports another program has (ports_taken), and a watch tells when that changes. Tests pass on arm64. A script for a run on an installed image is written and not yet run.
+- 2027-01-02T10:04Z An environment now says which of its ports another program on the computer already holds, so that a page can tell it. Read and accepted. Two readers from outside read the whole change next; the try on a real system follows when the virtual machine is free.
+- 2027-01-02T10:43Z the readings are done
+- 2027-01-02T10:43Z Both readings from outside are done, and review points are being repaired.

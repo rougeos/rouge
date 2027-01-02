@@ -5,10 +5,9 @@ status: in-progress
 owner: t2884-dock-trash
 area: kit
 created: 2026-12-31
-updated: 2027-01-02T09:05Z
-waiting: the owner
+updated: 2027-01-02T11:08Z
 parent: T780
-preview: canvas kit/t2884-dock-trash: Trash in the dock (T2884): large; Trash in the dock (T2884): try it; Trash in the dock (T2884): every size
+preview: canvas kit/t2884-trash-glass: Trash in the dock (T2884): large; Trash in the dock (T2884): try it; Trash in the dock (T2884): every size
 priority: high
 ---
 
@@ -75,6 +74,17 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - While you hold a file over it, only the gray square lights up. The file covers most of it, so in light mode it is faint. "Try it" shows it.
   - Emptying the Trash from its menu works in the demo too.
   - Your turn: is this the one? With your yes I build it into the real dock, together with what Files has to do for it. The width stays as it is now unless you say otherwise.
+- 2027-01-02T09:14Z owner: Yes perfect, Ship it!
+- 2027-01-02T09:15Z agent, state: seen: settled. The real Trash in the dock is being built
+- 2027-01-02T09:33Z agent, state: trying the bin in a slightly translucent material; the real Trash goes on being built meanwhile
+- 2027-01-02T09:42Z agent, iteration 5: The Trash is now slightly see-through, like frosted plastic. Close the preview and open it again.
+  - “Large” shows it empty and full over a light, a dark and a colorful wallpaper. The switch at the top goes between “As it was”, “Slight” and “A little more”.
+  - A little of the dock's color comes through the front, and when it is full you can see the paper inside, softly.
+  - The difference shows most in dark mode and over colorful wallpapers. On a light dock it is subtle.
+  - Shape, place, and the height of the paper are as you approved them.
+  - Your turn: is “Slight” the one? That is my pick. With “A little more”, the empty Trash starts to look like clear glass.
+- 2027-01-02T09:45Z owner: Slight is good. Ship it! Also, there's a slight canvas bug when there are images like that (or maybe because of blur). Zooming is very choppy and continues even after letting go of trackpad. Get another agent on that.
+- 2027-01-02T09:46Z agent, state: seen: “Slight” is settled and goes into the real Trash; the choppy zoom gets a task and an agent of its own
 
 ## Done when
 
@@ -149,3 +159,38 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - Checked: types pass; stills of the 3 entries light and dark; a scripted drag onto the empty and the full bin, light and dark; Empty Trash from the menu in the demo, by script, light and dark: it asks, then the bin is empty.
 - 2027-01-02T09:05Z Round 5 is with the owner (4734e10725), looked at by the coordinator at every size, in light and dark, and with a file held over the full bin.
   - At 16 points the paper was not lowered: it would vanish behind the rim.
+- 2027-01-02T09:15Z The owner, in the thread, 2027-01-02 09:14Z, on round 5 (4734e10725): "Yes perfect, Ship it!"
+  - Settled: the look of the Trash, its width, its height, the paper, and one look under a held file.
+  - Now the real one: the drawing onto today's main, a channel between Files and the dock for what the Trash holds, for opening and for emptying it, and the drop.
+- 2027-01-02T09:16Z Agreed with Apps: a press on the Trash, and Empty Trash in its menu, start Files with that request, as any app is started; they work also when Files is not running. The dock learns from Files only whether the Trash is empty or full, and how many items it holds.
+- 2027-01-02T09:22Z The Trash's branch has today's main (merge 3e7d285706, pushed).
+  - Types, the component tests and the dock's unit tests pass; the three entries' stills are the same pixels as before the merge.
+  - Not run: the dock's behaviour checks on Linux, and no workflow run.
+  - Next: a one-page note on how Files and the dock talk, for the coordinator.
+- 2027-01-02T09:24Z The one-page note on how Files and the dock talk is written and with the coordinator. Nothing of the channel is built.
+  - Opening and emptying: two launch actions of Files, asked by the dock.
+  - The state: Files reports it over the dock's own socket, each end checking the other.
+  - The drop comes later on the same connection.
+- 2027-01-02T09:25Z The drawing is on today's main (3e7d285706), its pictures the same to the pixel. The page on how Files and the dock talk is approved; the dock's half is being built.
+  - Files reports over the dock's existing connection; each side checks through the system that the other is ours.
+  - Until Files has reported once for an account, the dock shows no Trash, as today. So the dock's half can land first.
+  - Both outside readers look at it before it lands.
+- 2027-01-02T09:32Z Owner 2027-01-02: "One detail for the trash can icon: let's try drawing it with transparency, as if it was made of a slightly transculent material."
+- 2027-01-02T09:33Z The translucent look is being drawn on a branch of its own (kit/t2884-trash-glass), solid beside slight beside a little more, empty and full, over light, dark and colorful wallpapers. Shape, place and everything else settled at 09:14Z stay. The building of the real Trash does not wait for it.
+- 2027-01-02T09:40Z A translucent Trash is drawn on branch kit/t2884-trash-glass, for the owner to look at: the wall as it was, slight, or a little more, as a switch on the "large" and "try it" pages.
+  - Checked: types pass; off-screen stills light and dark over a light, a dark and a colorful wallpaper. No workflow run.
+- 2027-01-02T09:42Z preview: canvas kit/t2884-trash-glass: Trash in the dock (T2884): large; Trash in the dock (T2884): try it; Trash in the dock (T2884): every size
+- 2027-01-02T09:46Z The owner, in the thread, 2027-01-02 09:45Z, on iteration 5 (03827f3534): "Slight is good. Ship it! Also, there's a slight canvas bug when there are images like that (or maybe because of blur). Zooming is very choppy and continues even after letting go of trackpad. Get another agent on that."
+  - The bin is slightly translucent. The other two amounts and the switch come out.
+  - The zoom is a task of its own.
+- 2027-01-02T09:47Z Step 3: the dock's half is wired on the branch: Files's reports over the dock's service, what is kept over a sign-in, the description and menu of each state, and the two actions asked with the press. Node tests and types pass on the Mac. Still to do: the checks on Linux with a stand-in for Files, the specs' text.
+- 2027-01-02T09:48Z Owner, 2027-01-02T09:45Z: "Slight is good. Ship it!"
+  - On kit/t2884-trash-glass the switch and the other two amounts are gone; the drawing is the same as the one approved.
+  - Checked: types and the components unit tests pass (452, 1 skipped); the drawings as text are identical before and after; stills light and dark match apart from where the switch was.
+- 2027-01-02T10:02Z The branch has the settled look merged (the slightly translucent bin), a check of the dock's Trash with a stand-in for Files, and the text of what is built. The checks run on the branch.
+- 2027-01-02T11:04Z Desktop 99 merged into the branch, and what the first runs found is repaired: the canvas entries that draw the whole dock show no Trash, one test no longer imports another, and two picture checks of the dock's Trash now wait for the picture to rest.
+  - The dock's Trash check passes on Linux; broken on purpose in eight ways it failed each time. Runs of the kit and desktop checks on both processors are started. The join with Files' half waits for its commit.
+- 2027-01-02T11:08Z The dock's half is done, on main's desktop 99 (c9eb8d4049). Its full runs on both processors have started.
+  - The dock's own checks pass on Linux; broken on purpose in eight ways, each was caught.
+  - Faults of the first full run were the work's own and are repaired: canvas entries with the whole dock opened a database, and two pictures were compared while they still changed.
+  - It waits for Files' half (T3208): then the check with the real Files runs, and both outside readers see the whole.

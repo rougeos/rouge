@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T21:52Z
-waiting: the owner
+updated: 2027-01-01T22:13Z
 parent: T118
 preview: canvas kit/t508-catalog-states: Apps/Software/Featured app; Apps/Software/Default access; Apps/Software/Narrow featured app; Apps/Software/Metered connection; Apps/Software/Saved catalog offline; Apps/Software/Source unavailable; Apps/Software/Disk full; Apps/Software/App catalog; Apps/Software/Education; Apps/Software/Narrow app catalog; Apps/Software/Large app catalog; Apps/Software/Library; Apps/Software/Updates; Apps/Software/Automatic update
 ---
@@ -101,6 +100,7 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Star Atlas can use the network and graphics hardware right away. It asks about your Home folder when you first open it. App info shows who made the app and where it comes from. These are sample listings.
   - Does the Permissions card make it clear which access you can decide on?
 - 2027-01-01T21:52Z agent, state: No answer needed here any more: the page of an app gets a design of its own in T3124, as you asked today.
+- 2027-01-01T22:13Z agent, state: no answer needed: The page of an app is designed anew in T3124, as you asked; how it looks is asked there.
 
 ## Done when
 
@@ -609,3 +609,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-31T22:31Z priority: high
 - 2027-01-01T19:30Z priority: cleared
 - 2027-01-01T21:52Z unblocked: The question is withdrawn. The owner, 2027-01-01, wants Software’s page for an app redesigned in a task of its own: T3124. How this page looks is asked there.
+- 2027-01-01T22:13Z no answer needed: The page of an app is designed anew in T3124, as you asked; how it looks is asked there.
