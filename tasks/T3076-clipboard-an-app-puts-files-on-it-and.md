@@ -1,11 +1,11 @@
 ---
 id: T3076
 title: Clipboard: an app puts files on it and reads what is there
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T21:32Z
+updated: 2027-01-01T23:23Z
 ---
 
 ## Goal
@@ -42,3 +42,8 @@ By reading: the renderer has `text/uri-list` both ways, and the compositor lets 
 - 2027-01-01T20:49Z Main merged into the branch; the whole run on both processors is going at 2f85d623e4 (53197513995)
 - 2027-01-01T21:31Z The whole run passed on both processors at 2f85d623e4 (53197513995), the clipboard part 17 of 17 on each. Ready for the coordinator
 - 2027-01-01T21:32Z Read by the coordinator and taken for desktop 95 at 2f85d623e4. The whole run passed on both processors (53197513995), the clipboard's part 17 of 17 on each
+- 2027-01-01T23:23Z done
+
+## Result
+
+On main with desktop 95 (238692235e); its whole run was green on both processors (53209731947). That a copy or a read waits for the app's first window to be drawn is repaired in T3135

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T21:59Z
+updated: 2027-01-01T23:23Z
 parent: T1781
 ---
 
@@ -25,8 +25,8 @@ Kit does the notice, Apps the page (T802 has its design with the owner).
 
 ## Done when
 
-- [ ] The notice under 10 GB says what follows from it, and a press opens Storage
-- [ ] Storage shows a notice of its own under 10 GB, by the same figure, and it goes when there is room again
+- [x] The notice under 10 GB says what follows from it, and a press opens Storage
+- [x] Storage shows a notice of its own under 10 GB, by the same figure, and it goes when there is room again
 - [ ] The owner has seen both designs
 - [ ] The sentence about fewer open apps comes with the image that has swap files
 
@@ -46,3 +46,6 @@ Kit does the notice, Apps the page (T802 has its design with the owner).
   - Under our compositor on a hosted runner, part notices: 65 PASS, 0 FAIL (gh-53204453389). The notice is no button while Settings has no Storage page.
   - With 'storage' put in the list of built pages for that one job: 65 PASS, 0 FAIL, and a press on the notice asked Settings for rouge-settings:storage and the notice went (gh-53204471421).
   - Left: Apps adds 'storage' to BUILT_SETTINGS_PAGES with the page; the sentence about fewer open apps waits for the image with swap files.
+- 2027-01-01T23:23Z checked: The notice under 10 GB says what follows from it, and a press opens Storage
+- 2027-01-01T23:23Z checked: Storage shows a notice of its own under 10 GB, by the same figure, and it goes when there is room again
+- 2027-01-01T23:23Z On main with desktop 95 (238692235e); its whole run was green on both processors (53209731947). The designs are with the owner in T802; the sentence about fewer open apps waits for the image with swap files

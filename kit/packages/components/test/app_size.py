@@ -26,7 +26,7 @@ from verdicts import not_judged  # noqa: E402
 from kitapp import App  # noqa: E402
 if not IS_MAC:
     from content_size import COMPOSITOR, Session  # noqa: E402
-    from painter import ask, wait_for  # noqa: E402
+    from compositor import ask, wait_for  # noqa: E402
     from shape import Proxy  # noqa: E402
     from window_parent import Asker  # noqa: E402
 
