@@ -225,18 +225,25 @@ impl Comp {
     /// From the loop's pass, and as the drag's grab ends: what was asked since goes on its way, and a
     /// wait that may not go on ends.
     pub fn let_go_follow(&mut self) {
-        let Some(w) = &self.let_go.waiting else { return };
-        if w.reads.is_ended() || !w.source.alive() || !self.let_go_over(&w.target, w.at) {
-            return self.let_go_none();
-        }
-        let asked = w.reads.take_asked();
-        if !asked.is_empty() || w.timer.is_none() {
-            let (reads, source) = (w.reads.clone(), w.source.clone());
-            for (mime, to) in asked {
-                self.transfer_start(&reads, &source, mime, to);
-            }
+        let is_new = self.let_go_pass();
+        if is_new || self.let_go.waiting.as_ref().is_some_and(|w| w.timer.is_none()) {
             self.let_go_step();
         }
+    }
+
+    /// The same without a look at the drop itself. True: something was passed on.
+    fn let_go_pass(&mut self) -> bool {
+        let Some(w) = &self.let_go.waiting else { return false };
+        if w.reads.is_ended() || !w.source.alive() || !self.let_go_over(&w.target, w.at) {
+            self.let_go_none();
+            return false;
+        }
+        let asked = w.reads.take_asked();
+        let (is_new, reads, source) = (!asked.is_empty(), w.reads.clone(), w.source.clone());
+        for (mime, to) in asked {
+            self.transfer_start(&reads, &source, mime, to);
+        }
+        is_new
     }
 
     /// No drop, and nothing more of the drag for its window.
@@ -262,7 +269,7 @@ impl Comp {
 
     /// The drop, now: to the window, and to the program that drags.
     pub fn let_go_now(&mut self) {
-        self.let_go_follow();
+        self.let_go_pass();
         let Some(w) = self.let_go.waiting.as_ref() else { return };
         if !w.reads.may_drop() {
             return self.let_go_none();
