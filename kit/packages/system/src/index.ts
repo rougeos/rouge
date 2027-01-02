@@ -52,7 +52,7 @@ export type { ServiceStream, StreamEnd, StreamRead, StreamResult, StreamWrite } 
 export { permissionQuestions } from "./permissionQuestions.ts";
 export { deviceUses } from "./deviceUses.ts";
 export type { DeviceUse } from "./deviceUses.ts";
-export { folderAccessWords, isEveryFolder, type FolderAccessWords } from "./folderAccess.ts";
+export { folderAccessWords, folderRowWords, isEveryFolder, type FolderAccessWords } from "./folderAccess.ts";
 export { folderSaveWords, foldersBuildGets, grantedFolders, type BuildFolders, type FolderSave, type GrantedFolder, type GrantedFolders } from "./folderAnswers.ts";
 export type { AskedFolder, AskedPermission, PermissionEnd, PermissionQuestion, PermissionQuestions, PermissionSaid } from "./permissionQuestions.ts";
 export { accountsService } from "./accountsService.ts";

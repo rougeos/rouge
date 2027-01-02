@@ -56,7 +56,7 @@ export const FolderDesktop: FC = () => {
       {isAsking ? (
         // Nothing behind takes a press while it asks.
         <Over role="none" style={{ abs: [0, BAR_H], w: SCREEN_W, h: SCREEN_H - BAR_H }} takesPointer>
-          <FolderQuestion asks={flow.asks} onAnswer={onAnswer} onRefuse={onRefuse} />
+          <FolderQuestion asks={flow.asks} publisher={flow.publisher} onAnswer={onAnswer} onRefuse={onRefuse} />
         </Over>
       ) : null}
     </Screen>

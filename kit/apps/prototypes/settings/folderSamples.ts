@@ -8,13 +8,17 @@ import { COMPUTER, type InstalledApp } from "./useSystem.ts";
 // Types.
 //
 
-export type FolderCaseId = "downloads" | "two" | "four" | "all" | "none";
+export type FolderCaseId = "downloads" | "two" | "new" | "five" | "eight" | "long" | "publisher" | "all" | "none";
+
+/** What Add offers in Settings. */
+export type FolderOffers = "any" | "asked";
 
 interface FolderCase {
   /** What the canvas's control says. */
   readonly title: string;
   /** Undefined: the app asks for no files. */
   readonly asks: readonly AskedFolder[] | undefined;
+  readonly publisher?: string;
 }
 
 //
@@ -23,18 +27,42 @@ interface FolderCase {
 
 const write = (...names: string[]): AskedFolder[] => names.map((name) => ({ name, level: "write" }));
 
-const TWO_FOLDERS: readonly AskedFolder[] = [...write("xdg-download"), { name: "xdg-documents", level: "read" }];
+const read = (name: string): AskedFolder => ({ name, level: "read" });
+
+const TWO_FOLDERS: readonly AskedFolder[] = [...write("xdg-download"), read("xdg-documents")];
+
+const FIVE_FOLDERS: readonly AskedFolder[] = [...write("xdg-documents", "xdg-download", "~/files/Projects"), read("xdg-pictures"), read("xdg-music")];
+
+// The first dialog has at most eight.
+const EIGHT_FOLDERS: readonly AskedFolder[] = [
+  ...FIVE_FOLDERS, ...write("xdg-desktop"), { name: "xdg-videos", level: "write", willBeMade: true }, ...write("~/files/Scans"),
+];
+
+const NEW_FOLDER: readonly AskedFolder[] = [...write("xdg-download"), { name: "xdg-videos", level: "write", willBeMade: true }];
 
 export const FOLDER_CASES: Record<FolderCaseId, FolderCase> = {
   downloads: { title: "Downloads only", asks: write("xdg-download") },
   two: { title: "Downloads, and Documents to read", asks: TWO_FOLDERS },
-  four: { title: "Four folders", asks: write("xdg-documents", "xdg-download", "~/files/Projects", "xdg-pictures") },
+  new: { title: "A folder that will be created", asks: NEW_FOLDER },
+  five: { title: "Five folders", asks: FIVE_FOLDERS },
+  eight: { title: "Eight folders", asks: EIGHT_FOLDERS },
+  long: { title: "A long folder name", asks: write("xdg-download", "~/files/Photographs from the family reunion in Lisbon") },
+  publisher: { title: "A long publisher", asks: TWO_FOLDERS, publisher: "invent.kde.org/teams/flathub" },
   all: { title: "All folders", asks: write("files") },
   none: { title: "No files at all", asks: undefined },
 };
 
+/** What the stand-in for the folder dialog offers: folders inside the person's own files, none
+ *  hidden, and not all of them at once. */
+export const CHOOSABLE: readonly AskedFolder[] = write(
+  "xdg-documents", "~/files/Documents/Invoices", "xdg-download", "xdg-pictures", "~/files/Projects", "~/files/Projects/Website/Invoices", "xdg-music",
+);
+
 /** The app that was never opened, and one that was, with two folders. */
 export const NEW_APP = "photos", SECOND_APP = "studio";
+
+/** An app of the sample computer that asks for no folder. */
+export const PLAIN_APP = "music";
 
 /** What the other apps of the sample computer ask for. Apps that are not here ask for no files. */
 export const SAMPLE_ASKS: Readonly<Record<string, readonly AskedFolder[] | undefined>> = {

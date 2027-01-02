@@ -95,6 +95,9 @@ const ALONE_WORDS: readonly string[] = ["microphone"];
 /** The words that have a row here; any other is left out of the answer, which is a no. */
 export const DRAWN_WORDS: readonly string[] = ["files", "camera", "microphone", "reauthentication", "location", "notifications", "background"];
 
+/** What a folder's own switch is called in what is allowed (T2891; not yet sent to the service). */
+export const folderWord = (name: string): string => `folder:${name}`;
+
 //
 // The image's switch.
 //

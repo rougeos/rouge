@@ -70,6 +70,13 @@ function folderName(name: string): string {
 export const isEveryFolder = (folders: readonly AskedFolder[] | undefined): boolean =>
   folders === undefined || folders.length === 0 || folders.some(folder => folder.name === "files");
 
+/** One folder's own row, where each has its switch (T2891). */
+export function folderRowWords({ name, level }: AskedFolder): Msg {
+  const changeable = folderName(name);
+  const visible = changeable;
+  return level === "write" ? t`See and change files in ${changeable}` : t`Only see files in ${visible}`;
+}
+
 /** `folders` is the permission service's list: none twice, none inside another of the same or a
  *  higher level, in the order to show them. `files` stands for all. Left out: all, to see and change. */
 export function folderAccessWords(folders: readonly AskedFolder[] | undefined): FolderAccessWords {

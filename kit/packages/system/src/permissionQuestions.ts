@@ -14,6 +14,8 @@ export interface AskedFolder {
    *  (`~/files/Projects`), or `files` for all. */
   readonly name: string;
   readonly level: "read" | "write";
+  /** The person has no such folder yet, and a yes makes it (T2882). */
+  readonly willBeMade?: boolean;
 }
 
 export interface AskedPermission {

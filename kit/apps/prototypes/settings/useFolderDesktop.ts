@@ -2,6 +2,7 @@
 // the apps in the dock and their windows. Photos asks at its first start and then opens its window;
 // Settings opens its own. The other icons do nothing.
 import { useContext, useState } from "react";
+import type { AskedFolder } from "@rouge-kit/system";
 import { APPS, type AppId } from "../dock/dock-apps.ts";
 import type { DockDesktopState, DockWindow } from "../dock/useDockDesktop.ts";
 import { FolderFlowContext } from "./folder-flow-context.ts";
@@ -48,9 +49,9 @@ export function useFolderDesktop() {
     isAsking,
     isSettingsOpen,
     onCloseSettings: () => setIsSettingsOpen(false),
-    onAnswer: (isFilesAllowed: boolean, isNotifying: boolean) => {
+    onAnswer: (allowed: readonly AskedFolder[], isNotifying: boolean) => {
       setIsAsking(false);
-      onAnswer(isFilesAllowed, isNotifying);
+      onAnswer(allowed, isNotifying);
     },
     onRefuse: () => setIsAsking(false),
   };

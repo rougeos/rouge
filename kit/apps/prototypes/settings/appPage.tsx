@@ -4,7 +4,7 @@
 // the actions that remove something. No switch to keep it running (owner, 2026-12-30: an app runs
 // only with a window or a status icon). The same switches are
 // shown by kind in Privacy: one truth, two ways in.
-import type { FC } from "react";
+import { Fragment, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow } from "@rouge-kit/icons";
 import { Column, Section, SectionRow } from "@rouge-kit/components";
@@ -15,8 +15,7 @@ import { AreaTile } from "./areaTile.tsx";
 import { AppPicture } from "./appPicture.tsx";
 import { SettingRow } from "./settingRow.tsx";
 import { AppSettings } from "./appSettings.tsx";
-import { FilesRow } from "./filesRow.tsx";
-import { useFolderAccess } from "./useFolderAccess.ts";
+import { FoldersSection } from "./foldersSection.tsx";
 import { strings } from "./strings.ts";
 
 //
@@ -52,7 +51,6 @@ const Layout = tiwi(Column)`
 export const AppPage: FC<AppPageProps> = props => {
   const { appId, values, markedId, testID, onChange } = props;
   const app = useSystem().apps.find((a) => a.id === appId)!;
-  const folders = useFolderAccess(appId);
   const ownSettings = SETTINGS.filter((p) => p.setting.app === appId).map((p) => p.setting);
   const own = (id: string) => `${id}@${app.id}`;
   const start: Record<string, SettingValue> = {
@@ -66,8 +64,6 @@ export const AppPage: FC<AppPageProps> = props => {
     { title: strings.appAccess, items: [
       { id: own("app.camera"), title: "Camera", control: { kind: "switch", value: false } },
       { id: own("app.microphone"), title: strings.appMicrophone, control: { kind: "switch", value: false } },
-      // Drawn by FilesRow; only an app that asks for files has it.
-      ...(folders.asks == null ? [] : [{ id: own("app.files"), title: strings.yourFiles, control: { kind: "custom" } } as const]),
       { id: own("app.notifications"), title: strings.appNotifications, control: { kind: "switch", value: true } },
     ] },
     { title: strings.appStart, items: [
@@ -88,16 +84,16 @@ export const AppPage: FC<AppPageProps> = props => {
         <AppSettings appId={app.id} appName={app.name} settings={ownSettings} values={values} markedId={markedId} testID={`${testID}-own`} onChange={onChange} />
       ) : null}
       {groups.map((g, gi) => (
-        <Section key={gi} title={g.title} testID={`${testID}-g${gi}`}
-          note={folders.isForNextStart && g.items.some((s) => s.id === own("app.files")) ? strings.folderNextStart(app.name) : undefined}>
-          {g.items.map((s) => s.id === own("app.files") ? (
-            <FilesRow key={s.id} asks={folders.asks!} choice={folders.choice} isAllHeld={folders.isAllHeld} isMarked={markedId === "app.files"}
-              testID={`${testID}-app.files`} onChange={folders.onChoose} />
-          ) : (
-            <SettingRow key={s.id} setting={s} values={merged} isMarked={s.id.split("@")[0] === markedId} testID={`${testID}-${s.id.split("@")[0]}`}
-              onChange={onChange} onOpenApp={() => {}} />
-          ))}
-        </Section>
+        <Fragment key={gi}>
+          <Section title={g.title} testID={`${testID}-g${gi}`}>
+            {g.items.map((s) => (
+              <SettingRow key={s.id} setting={s} values={merged} isMarked={s.id.split("@")[0] === markedId} testID={`${testID}-${s.id.split("@")[0]}`}
+                onChange={onChange} onOpenApp={() => {}} />
+            ))}
+          </Section>
+          {/* The folders come after what the app can use, in a section of their own. */}
+          {gi === 0 ? <FoldersSection appId={app.id} appName={app.name} testID={`${testID}-app.files`} /> : null}
+        </Fragment>
       ))}
     </Layout>
   );

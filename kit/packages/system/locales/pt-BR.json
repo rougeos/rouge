@@ -205,10 +205,27 @@
       "state": "draft",
       "translation": "“{$inner}” em {$folder}"
     },
+    "hGlzTYRj": {
+      "source": "See and change files in {$changeable}",
+      "where": [
+        "src/folderAccess.ts:77",
+        "src/folderAccess.ts:112"
+      ],
+      "state": "draft",
+      "translation": "Ver e alterar arquivos em {$changeable}"
+    },
+    "VNmVRdM-": {
+      "source": "Only see files in {$visible}",
+      "where": [
+        "src/folderAccess.ts:77"
+      ],
+      "state": "draft",
+      "translation": "Apenas ver arquivos em {$visible}"
+    },
     "He_dbWUB": {
       "source": "the rest of {$folder}",
       "where": [
-        "src/folderAccess.ts:85"
+        "src/folderAccess.ts:94"
       ],
       "state": "draft",
       "translation": "{$folder} (o restante)"
@@ -216,7 +233,7 @@
     "ptREeJcr": {
       "source": "See and change files in your folders",
       "where": [
-        "src/folderAccess.ts:91"
+        "src/folderAccess.ts:100"
       ],
       "state": "draft",
       "translation": "Ver e alterar arquivos nas suas pastas"
@@ -224,7 +241,7 @@
     "OF-oDbDg": {
       "source": "See files in your folders",
       "where": [
-        "src/folderAccess.ts:94"
+        "src/folderAccess.ts:103"
       ],
       "state": "draft",
       "translation": "Ver arquivos nas suas pastas"
@@ -232,7 +249,7 @@
     "VzhuY13O": {
       "source": "See and change files in {$changeable}\nOnly see files in your other folders",
       "where": [
-        "src/folderAccess.ts:95"
+        "src/folderAccess.ts:104"
       ],
       "state": "draft",
       "translation": "Ver e alterar arquivos em {$changeable}\nApenas ver arquivos nas suas outras pastas"
@@ -240,7 +257,7 @@
     "xrrWBtsX": {
       "source": "See and change files in {$changeable}\nOnly see files in {$visible}",
       "where": [
-        "src/folderAccess.ts:101"
+        "src/folderAccess.ts:109"
       ],
       "state": "draft",
       "translation": "Ver e alterar arquivos em {$changeable}\nApenas ver arquivos em {$visible}"
@@ -254,7 +271,7 @@
         "other": "Use files in {$count} of your folders"
       },
       "where": [
-        "src/folderAccess.ts:102"
+        "src/folderAccess.ts:110"
       ],
       "state": "draft",
       "translation": {
@@ -269,68 +286,18 @@
     "WHVDPC5W": {
       "source": "See and change: {$changeable}\nOnly see: {$visible}",
       "where": [
-        "src/folderAccess.ts:102"
+        "src/folderAccess.ts:110"
       ],
       "state": "draft",
       "translation": "Ver e alterar: {$changeable}\nApenas ver: {$visible}"
     },
-    "hGlzTYRj": {
-      "source": "See and change files in {$changeable}",
-      "where": [
-        "src/folderAccess.ts:106"
-      ],
-      "state": "draft",
-      "translation": "Ver e alterar arquivos em {$changeable}"
-    },
-    "hpYGpQZd": {
-      "source": {
-        "match": [
-          "count"
-        ],
-        "one": "See and change files in {$count} of your folders",
-        "other": "See and change files in {$count} of your folders"
-      },
-      "where": [
-        "src/folderAccess.ts:107"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "count"
-        ],
-        "one": "Ver e alterar arquivos em {$count} das suas pastas",
-        "many": "Ver e alterar arquivos em {$count} das suas pastas",
-        "other": "Ver e alterar arquivos em {$count} das suas pastas"
-      }
-    },
     "d52YRAxW": {
       "source": "See files in {$visible}",
       "where": [
-        "src/folderAccess.ts:109"
+        "src/folderAccess.ts:112"
       ],
       "state": "draft",
       "translation": "Ver arquivos em {$visible}"
-    },
-    "NAOzmvaG": {
-      "source": {
-        "match": [
-          "count"
-        ],
-        "one": "See files in {$count} of your folders",
-        "other": "See files in {$count} of your folders"
-      },
-      "where": [
-        "src/folderAccess.ts:109"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "count"
-        ],
-        "one": "Ver arquivos em {$count} das suas pastas",
-        "many": "Ver arquivos em {$count} das suas pastas",
-        "other": "Ver arquivos em {$count} das suas pastas"
-      }
     },
     "SwADpXYy": {
       "source": "Line Out",

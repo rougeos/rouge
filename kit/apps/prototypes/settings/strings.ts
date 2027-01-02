@@ -233,8 +233,5 @@ export const strings = {
   uninstallBody: "The app and its data in your folder are removed. Your own files, and what you made with it, are not touched.",
   uninstallConfirm: "Uninstall",
   // Folder access on an app's page (T2891).
-  allFolders: "All Folders",
-  readOnly: (folder: string) => `${folder} (Read Only)`,
-  folderCount: (n: number) => `${n} Folders`,
   folderNextStart: (app: string) => `Folder access changes the next time you open ${app}.`,
 };

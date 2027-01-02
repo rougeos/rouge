@@ -9,10 +9,16 @@ import { isEveryFolder } from "@rouge-kit/system";
 import { tiwi } from "@rouge-kit/style";
 import { AskedList } from "./askedList.tsx";
 import { asker, plain } from "@rouge-kit/open-with/plain-text";
-import type { QuestionView } from "./questionFlow.ts";
+import { folderWord, type QuestionView } from "./questionFlow.ts";
 import { riskLines } from "./riskLines.ts";
 import { RiskWarning } from "./riskWarning.tsx";
 import { useQuestionIcon } from "./useQuestionIcon.ts";
+
+//
+// Constants.
+//
+
+const PUBLISHER_MAX = 88;
 
 //
 // Props.
@@ -26,6 +32,8 @@ interface QuestionCardProps {
   readonly onClose: () => void;
   /** A press on a part of the card that is no control: it can be dragged by it. */
   readonly onMove: () => void;
+  /** A picture drawn here is behind it, as on the canvas: the blur is then the renderer's. */
+  readonly isOverPicture?: boolean;
 }
 
 //
@@ -33,11 +41,14 @@ interface QuestionCardProps {
 //
 
 const Panel = tiwi(Column)`
-  w-96
+  w-[440px]
   max-w-full
   max-h-full
-  py-5
-  gap-3
+  min-h-0
+  shrink
+  my-4
+  py-6
+  gap-4
   rounded-[20px]
   corner-continuous
   bg-chrome
@@ -46,17 +57,24 @@ const Panel = tiwi(Column)`
   border-hairline
   border-line-2
   shadow-dialog
+
+  ${{
+    pictured: `
+      bg-material
+      backdrop-material
+    `,
+  }}
 `;
 
 const Inside = tiwi(Column)`
-  gap-3
+  gap-4
   shrink
   min-h-0
 `;
 
 const Title = tiwi.text`
   shrink-0
-  mx-5
+  mx-6
   text-xl
   font-semibold
   truncate-fade
@@ -66,7 +84,7 @@ const Identity = tiwi(Row)`
   items-center
   gap-3
   shrink-0
-  mx-5
+  mx-6
 `;
 
 const Names = tiwi(Column)`
@@ -80,12 +98,25 @@ const Name = tiwi.text`
   truncate-fade
 `;
 
-// One line each: the texts in them are strangers'.
+// One line each: the texts in them are strangers'. The publisher's wraps, so that the word after it,
+// which is ours, is seen.
 const Fact = tiwi.text`
   text-[12px]
   leading-[16px]
   text-secondary
   truncate-fade
+`;
+
+const Published = tiwi.text`
+  text-[12px]
+  leading-[16px]
+  text-secondary
+  whitespace-normal
+`;
+
+const Warned = tiwi(Column)`
+  shrink-0
+  mx-6
 `;
 
 const Note = tiwi.text`
@@ -97,7 +128,7 @@ const Note = tiwi.text`
 
 const Nothing = tiwi.text`
   shrink-0
-  mx-5
+  mx-6
   text-xs
   text-secondary
   whitespace-normal
@@ -109,7 +140,7 @@ const Middle = tiwi.scroll`
   flex-col
   shrink
   min-h-0
-  px-5
+  px-6
   gap-2
   scroll-fade
   scroll-fade-min-0
@@ -122,7 +153,7 @@ const Actions = tiwi(Row)`
   justify-end
   shrink-0
   gap-2
-  mx-5
+  mx-6
 
   ${{
     failed: "justify-start",
@@ -160,7 +191,7 @@ const Stop = tiwi.view`
 //
 
 export const QuestionCard: FC<QuestionCardProps> = props => {
-  const { view, onChange, onAnswer, onRefuse, onClose, onMove } = props;
+  const { view, onChange, onAnswer, onRefuse, onClose, onMove, isOverPicture = false } = props;
   const { question, isAsked, reached, isDefault, allowed, isFailed } = view;
   const { id, name: givenName, nameFrom, source: givenSource, publisher: givenPublisher, isPackagedBySource, risks, kind, isRunning, permissions } = question;
   const { icon } = useQuestionIcon(id);
@@ -177,9 +208,14 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   // A package that the source made: one line names it, and no maker is called confirmed.
   const isPackaged = isPackagedBySource === true;
   const publisher = givenPublisher === undefined || isPackagedBySource === true ? undefined : plain(givenPublisher);
-  const hasNote = isRunning && allowed.has("files");
+  // (What is drawn of a long publisher keeps its start and its end; a screen reader has it whole.)
+  const drawnPublisher = publisher === undefined || givenPublisher!.length <= PUBLISHER_MAX
+    ? publisher
+    : plain(`${givenPublisher!.slice(0, PUBLISHER_MAX / 2)}…${givenPublisher!.slice(-PUBLISHER_MAX / 2)}`);
   // Where only some folders are asked for, the note says no more than the row does.
   const folders = permissions.find(p => p.word === "files")?.folders;
+  const hasFiles = allowed.has("files") || (Array.isArray(folders) && folders.some(folder => allowed.has(folderWord(folder.name))));
+  const hasNote = isRunning && hasFiles;
   const isAllFolders = folders === "not-known" || isEveryFolder(folders);
   const appId = plain(id);
   // (Where the id stands for the name it is not told a second time.)
@@ -203,7 +239,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   const title = isUpdate ? t`This App Asks for More` : t`Open New App`;
   // The note that a switch brings is announced as the switch is turned on.
   const change = (word: string, isAllowed: boolean) => {
-    if (isRunning && word === "files" && isAllowed && inside.current) {
+    if (isRunning && (word === "files" || word.startsWith(folderWord(""))) && isAllowed && inside.current) {
       native.say(inside.current, isAllFolders
         ? t.string`This app can use your files the next time you open it.`
         : t.string`This app can use those files the next time you open it.`);
@@ -212,7 +248,7 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
   };
 
   return (
-    <Panel isWindowMaterial role="dialog" aria-label={[String(title), ...heard].join("\n")} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
+    <Panel isWindowMaterial $pictured={isOverPicture} role="dialog" aria-label={[String(title), ...heard].join("\n")} testID="question-card" takesPointer keys={["Escape"]} onKeyDown={onClose}
       // The library gives a press to the innermost that listens: a control keeps its own.
       onTrack={e => e.phase === "down" ? onMove() : undefined}>
       {isTakingFocus ? <Stop role="none" focusable onFocus={() => void (last.current && native.focusFirst(last.current))} /> : undefined}
@@ -223,11 +259,11 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
           <Names role="group">
             <Name>{name}</Name>
             {givenSource !== "" ? <Fact>{isPackaged ? <Tr>Packaged by {source}</Tr> : <Tr>From {source}</Tr>}</Fact> : undefined}
-            {publisher !== undefined ? <Fact><Tr>Published by {publisher}, confirmed</Tr></Fact> : undefined}
+            {drawnPublisher !== undefined ? <Published><Tr>Published by {drawnPublisher}, confirmed</Tr></Published> : undefined}
             {isIdShown ? <Fact>{appId}</Fact> : undefined}
           </Names>
         </Identity>
-        <RiskWarning risks={risks} isAlone={false} isInset />
+        {risks.length ? <Warned role="none"><RiskWarning risks={risks} isAlone={false} isInset={false} /></Warned> : undefined}
         {permissions.length ? (
           <Middle testID="question-middle">
             <AskedList permissions={permissions} allowed={allowed} onChange={change} />
