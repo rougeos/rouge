@@ -117,7 +117,30 @@ At the worst price, 3 GB for 7 days is under $0.20. The Actions cache is not use
 | none | 0 | 4 s | 53209567526 |
 | one line in `d8.cc` | 2 (that file, the link) | 38 s | 53209570281 |
 | the same line taken away again (from the state kept by the run above) | 2 | 21 s | 53210957643 |
-HEADERROW
+| one line in `v8-isolate.h` (and `d8.cc` back) | 1,040 | 37 min | 53215299806 |
+
+**The whole browser, x86_64** (2027-01-01 and 02, `rouge-large-x64`). The build folder is 11 GB, 2.7 GB packed.
+
+| What | Billed | Run |
+| --- | --- | --- |
+| `keep`: 57,873 steps from nothing in 47.8 min; packing 13 s, upload 28 s | 53 min, $8.59 | 53218447951 |
+| `plan`, free: nothing changed 0 steps, one `.cc` 2 steps, `web_contents.h` 3,538 | $0 | 53228055165, 53228052242, 53228059478 |
+| `go-on`, one line in a `.cc` of content/: 2 steps | 9 min, $1.46 | 53229450039 |
+
+**What an attempt costs**, one changed source file, 8 min 46 s in all:
+
+| Part | Time |
+| --- | ---: |
+| Waiting for the machine | about 20 s |
+| Setting up, the build machine | 45 s |
+| Downloading the kept folder (2.7 GB) | 1 min 24 s |
+| Fetching and unpacking the sources, unpacking the kept folder | 1 min 50 s |
+| `gn gen` and its checks, ninja's plan | 1 min 6 s |
+| Compiling the one file | 26 s |
+| Linking `chrome` | 2 min 56 s |
+| Second look, packaging, upload | 13 s |
+
+A header that much includes (`web_contents.h`, 3,538 steps) was not run as a `go-on`: about 17 minutes and $2.75 by calculation, from the 11.2 minutes of the same rebuild in run 53070578835. Keeping the new state too adds about a minute ($0.16). The kept folder lasts 7 days (the one above until 2027-01-09 00:39Z); a new one from nothing is $8.59, and at the price above 2.7 GB for 7 days is $0.16 at most.
 
 ## Price
 
@@ -227,4 +250,4 @@ Step 4 as planned, on 32 processors: each target once with the two rebuilds and 
 
 ### What is kept
 
-The package (tens to hundreds of MB) for 3 days, the times for 14 days. Nothing goes into the Actions cache. GitHub's cache holds 10 GB a repository without charge, more at $0.07 per GB and month, and drops an entry nobody has read for 7 days. The objects of a whole build are 11 GB for x86_64 and 14 GB for arm64, not compressed (the disk in use after the build less that after configuring, runs 53070578835 and 53078572047). Keeping them between jobs was not tried (T3001).
+The package (tens to hundreds of MB) for 3 days, the times for 14 days. Nothing goes into the Actions cache. GitHub's cache holds 10 GB a repository without charge, more at $0.07 per GB and month, and drops an entry nobody has read for 7 days. The objects of a whole build are 11 GB for x86_64 and 14 GB for arm64, not compressed (the disk in use after the build less that after configuring, runs 53070578835 and 53078572047). Keeping them between jobs: above, "A build kept, and gone on from".
