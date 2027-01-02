@@ -226,18 +226,18 @@ def step(hc, renderer, target, work):
         open_ones = windows()
 
         def seen_of(w):
-            found = [(x, y) for y in range(w["y"] + 4, w["y"] + w["height"], 4) for x in range(w["x"] + 4, w["x"] + w["width"], 4)
-                     if not any(inside(o, (x, y)) for o in open_ones if o is not w)]
+            # (Clear of the edges, where the grips are, and of the others' grips.)
+            wider = lambda o: dict(o, x=o["x"] - 12, y=o["y"] - 12, width=o["width"] + 24, height=o["height"] + 24)  # noqa: E731
+            found = [(x, y) for y in range(w["y"] + 12, w["y"] + w["height"] - 12, 2) for x in range(w["x"] + 12, w["x"] + w["width"] - 12, 2)
+                     if not any(inside(wider(o), (x, y)) for o in open_ones if o is not w)]
             hc.check(found, f"{renderer}: a drop that waits: a part of each window is in sight: {open_ones}")
             return found[len(found) // 2]
 
         on_a, on_b, on_d, on_c = (seen_of(w) for w in open_ones)
         begin(a, b, on_a, on_b, how="copy say=first")
         # (Its source stopped, so that the first drop is still waiting as the second drag begins.)
-        print("DEBUG", b("answers"), a("sent"), b("heard"), on_a, on_b, [(w["id"], w["x"], w["y"]) for w in windows()])
         a("freeze")
         button(on_b, "release")
-        print("DEBUG", waits(), b("answers"), drops(b))
         seen = number(d, "dragged")
         held_up = waits()
         button(on_c, "press")
