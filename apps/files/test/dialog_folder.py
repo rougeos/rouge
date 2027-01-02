@@ -32,7 +32,8 @@ def saved(app, root, turn, name, folder, into=False):
         press(app, "Down")
         press(app, "Return")
         wait_for(lambda: not find(app.tree(), "file-dialog-table-Sub"), tries=20)
-    press(app, "Return")
+    # The confirming press closes the window: after the last dialog there is none to wait on.
+    key("Return")
     closed(root, turn)
     got = [e["folder"] for e in events(root) if "folder" in e]
     check(f"files.dialog-folder.{name}", got[-1:] == [str(folder)], {"expected": str(folder), "events": events(root)})
