@@ -6,5 +6,5 @@ build() {
     timeout 120 node "$cli" build --entry test/password.tsx --css src/app.css --out ../../build/settings-password/app.mjs)
 }
 run() {
-  timeout 180 python3 ../apps/settings/test/check.py
+  timeout 240 python3 ../apps/settings/test/check.py
 }

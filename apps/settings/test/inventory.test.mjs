@@ -79,6 +79,9 @@ const PAGES = [
     "sound-mute"] },
   { place: { page: "keyboard" }, ids: ["keyboards", "keyboard-own", "keyboard-add-menu",
     "keyboard-switching", "keyboard-key", "keyboard-words", "keyboard-forget"] },
+  { place: { page: "language" }, tabs: ["language", "time"], ids: ["language", "language-own", "language-more",
+    "language-formats", "language-region", "keyboards", "keyboard-own"] },
+  { place: { page: "time" }, tabs: ["language", "time"], ids: ["time", "time-date", "time-clock", "time-zone"] },
   { place: { page: "general" }, ids: ["reopen-row", "reopen"] },
   { place: { page: "permissions" }, ids: ["microphone", "identity"] },
   { place: { page: "battery" }, tabs: ["usage", "health", "sleep"], ids: ["battery-status", "battery-time"] },
@@ -100,5 +103,5 @@ test("every page holds what it had, at its new area and tab", async t => {
 
 test("the sidebar holds the areas that have a page, in the approved groups", async t => {
   const { areas } = await drawn(t, { page: "account" });
-  assert.deepEqual(areas, [["account"], ["network", "devices"], ["sound", "input"], ["apps", "privacy"], ["power"]]);
+  assert.deepEqual(areas, [["account"], ["network", "devices"], ["sound", "input"], ["apps", "privacy"], ["power"], ["language"]]);
 });
