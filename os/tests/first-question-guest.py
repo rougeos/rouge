@@ -106,13 +106,7 @@ def signed_in():
     must(f"systemctl start user@{pwd.getpwnam(USER).pw_uid}.service")
 
 
-def no_other_apps():
-    """Without the windows that the development image opens by itself."""
-    must("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service")
-
-
 def setup():
-    no_other_apps()
     must(f"rouge-accounts create {USER} --size 1G", {"NEWPASSWORD": PASSWORD})
     signed_in()
     repo = f"{HERE}/repo-dir"
@@ -157,7 +151,6 @@ def setup():
 
 
 def sign_in():
-    no_other_apps()
     signed_in()
     # The desktop's own piece, but that its tree can be read: the machine's folder comes after the image's.
     with open(PIECE) as f:

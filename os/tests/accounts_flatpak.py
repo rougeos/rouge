@@ -28,7 +28,7 @@ APPSG = os.path.join(HERE, "apps-service-guest.py")
 FLATHUB_KEY = "6E5C05D979C76DAF93C081354184DD4D907A7CAE"
 APPS_JOBS = os.path.join(HERE, "apps-jobs-guest.py")
 KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
-KEPT_CHECKS = 18  # as the next
+KEPT_CHECKS = 21  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
 APPS_CHECKS = 97  # so that one that is not reached fails
 MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
@@ -746,9 +746,10 @@ def f30_kept(b):
     bad = [k for k, v in s["checks"].items() if not v]
     record("F30", "Flatport is in every account as the image has it, and a system update replaces its keys, and Flathub's key, in the accounts that exist",
            f"each of {KEPT_CHECKS} checks held: the image prefers our own source, then Flatport, then Flathub, and the apps' service lists them so; the account has "
-           "Flatport at its address, under its collection, checked by its two keys and no other, before anything was asked of its server; with a source made in the machine in the same place "
-           "in the image: the sign-in adds it; its app comes from it, counts as confirmed, and gets its runtime from another source though the first has it "
-           "too; org.freedesktop.Platform in its list is not used, by the service or the flatpak command; with both keys replaced at once while the person "
+           "Flatport at its address, under its collection, checked by its two keys and no other, preferred by the flatpak command, before anything was asked of its server, and an "
+           "entry as an older image left it is put right at the next sign-in; with two sources made in the machine, the first of them before the second in the image's order: the "
+           "sign-in adds them; the first's app comes from it and counts as confirmed; an app that only the second has gets its runtime from the first though its own has it too, "
+           "by the service and by the flatpak command; a runtime that only the first has comes from it; with both keys replaced at once while the person "
            "is signed out, the next sign-in leaves the account with the new two alone, the same source, no old catalogue, and an app that updates from it "
            "though another source has the same app, and what the old two sign is refused; the same for a source that the person switched off, which stays off "
            "until they switch it on, and which then gets a collection that the image has come to name; builds made for no collection or for another are refused, by the service and the flatpak command, as is a list signed by others or not at all; Flathub's key replaced and then withdrawn in the image reaches an account that had the real one, while the person's "
@@ -1290,7 +1291,12 @@ def part_fp():
     di = r.get("dirs", {})
     given, not_given = kv_lines(di.get("given", "")), kv_lines(di.get("not_given", ""))
     said = lambda d, k: d.get(k, [""])[0]
-    dirs_ok = (said(given, "told") == "yes" and said(given, "download").endswith("/files/Downloads")
+    single = di.get("single", {})
+    folders = kv_lines(single.get("told", ""))
+    single_ok = (said(folders, "videos").endswith("/files/Videos") and said(folders, "save_videos") == "yes"
+                 and said(folders, "music").endswith("/files/Music") and said(folders, "save_music") == "no"
+                 and [l.split("/files/")[-1] for l in single.get("files", "").splitlines()] == ["Videos/fg-video"])
+    dirs_ok = (single_ok and said(given, "told") == "yes" and said(given, "download").endswith("/files/Downloads")
                and said(given, "save") == "yes" and said(given, "wrote") == "no"
                and "saved" in di.get("file", "").splitlines()
                and di.get("before") and di.get("before") == di.get("after")
@@ -1299,7 +1305,9 @@ def part_fp():
            "a test app reads user-dirs.dirs at its own XDG_CONFIG_HOME, takes XDG_DOWNLOAD_DIR from it, saves a file "
            "there and ends: the file is in the person's Downloads; the app cannot write what it was told, and the "
            "person's own user-dirs.dirs is unchanged; an app started without ~/files is told nothing (our Flatpak's "
-           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends)",
+           "patch 0012; without it the app is told nothing and Downloads is a folder of its Home, lost when it ends). "
+           "An app that is given Videos and not Music is told both at their own places, saves into Videos and cannot "
+           "save into Music (patch 0026; without it both are the empty ~/files and nothing is saved)",
            bool(dirs_ok), json.dumps(di, indent=1)[:4000])
 
     # F29: an app's own Home (patch 0016, D448).

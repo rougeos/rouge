@@ -2,9 +2,9 @@
 
 A proposal of T2315 for [several-people.md](several-people.md), section 3 (its piece 5; piece 4 is the base's, which has
 agreed to it). The compositor's half is built (T2315, `src/between.rs`), and the service's for two people who are signed
-in, off in every image (T1940, `os/accounts/src/between.rs`). **(R)** is read in the source of before. **(B)** marks what
+in, on in the TEST and development image alone (T1940, `os/accounts/src/between.rs`). **(R)** is read in the source of before. **(B)** marks what
 the service does otherwise than this page said before, or more exactly; it changes no line that the compositor says or
-hears. The same lines are in spec 26, section 18.4, with what of them the service has not made yet; this page has the
+hears. The same lines are in spec 26, section 18.4; this page has the
 reasons, and what a compositor does by itself at each word. Mei is in front, locked; Tom is behind, or not signed in. The
 **service** is the account service.
 
@@ -48,7 +48,7 @@ and the question for an administrator (T2380, `src/administrator.rs`), whose lin
 | `{"answer":"ready","people":1,"others":true}` | Today's first line, with two more fields. `others`: the service makes the changes. Without it nobody else is offered or asked for. **(B)** Where the image has changes switched off, the line is `{"answer":"ready"}` as before, and none of the words on this page is said or taken |
 | `{"step":"changing","change":41}` | The `change` is taken. The field has been gone since the press, with nothing in its place, and keys are dropped but Escape. After 1.5 s it says "One moment…". A number that is not higher than all before ends the connection |
 | `{"answer":"done","change":41}` | The other's first frame was shown |
-| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. **(B)** Not where a third session has come forward meanwhile: that one is left there. `silent`: "Tom's desktop does not answer". `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
+| `{"answer":"back","change":41,"reason":"silent"}` | Given up after `changing`; Mei is in front, still or again. **(B)** Not where a third session has come forward meanwhile: that one is left there. `silent`: "Tom's desktop does not answer". `closing`: Tom is being signed out. `start` (the greeter was not ready), `sleep`, `error`, and a connection that is lost: "Cannot change now" |
 | `{"answer":"busy"}` | Another change runs: "Try again in a moment.", and the field is back. **(B)** Also while a sign-in is under way. A compositor asks once and waits for the answer: what a second `change` meanwhile gets, and when, is not promised |
 | `{"answer":"unavailable","reason":"memory"}` | Not begun. `memory`: section 9's sentence. `closing`: "Signing out…", with the clock. `account`, `sleep`, `error`: "Cannot change now". **(B)** `account`: nobody has that name, or it is one's own. **(B)** `memory` is said to a `signin` at the greeter, not to a `change`: a sign-in beside somebody who has a desktop needs 1.5 GiB available, so a computer with 2 GB of memory never gets a second desktop beside the first |
 | `{"say":"get_ready","change":41,"picked":true}` | Before a session is brought forward. The lock program draws a new picture. `picked`: keys count right after the first frame. To the greeter also `"user":"tom"`, if somebody was chosen. Until they are in its list nobody is chosen; without `user`, or with the next change, that ends |
@@ -163,8 +163,6 @@ and the question for an administrator (T2380, `src/administrator.rs`), whose lin
 
 ## What this leaves open
 
-- **A known limit (B):** where the other is signed out in the seconds after a switch, the greeter comes in place of the
-  locked screen of the one who asked. Their desktop stays open and locked behind it, and they pick themselves there.
 - **A known limit (B):** where the service ends in the seconds after a switch and the other's desktop hangs before its
   first frame, the screen stays black: nobody brings back the one who asked.
 - **Where a person's locked screen has the others' names and pictures from** (T2316): a file beside the service's list,

@@ -7,12 +7,14 @@ stand-in that only writes down what it was asked.
 
     python3 -I os/tests/test_rouge_screen.py
 """
+import fcntl
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -417,6 +419,47 @@ class Rules(unittest.TestCase):
         # Every state in which a unit holds its terminal is asked for: the wait
         # for a restart after a crash, and a stop that is not over.
         self.assertIn("--state=active,activating,reloading,refreshing,deactivating,maintenance", asked)
+
+    def note_of_a_change(self):
+        """The note of a change, locked as the account service holds it, and the
+        real flock for the rules."""
+        if not shutil.which("flock"):
+            self.skipTest("needs flock, which a Mac has not")
+        os.unlink(os.path.join(self.t, "bin/flock"))
+        self.put("run/rouge/accounts/changing", "")
+        note = open(os.path.join(self.t, "run/rouge/accounts/changing"))
+        self.addCleanup(note.close)
+        fcntl.flock(note, fcntl.LOCK_EX)
+        return note
+
+    def test_a_run_for_who_is_signed_out_leaves_the_screen_to_the_change_that_runs(self):
+        self.sessions(9, ann=8)
+        note = self.note_of_a_change()
+        status, started, asked = self.run_rules("not-new", args=("ben",))
+        self.assertEqual((status, started), (0, []))
+        self.assertNotIn("activate", asked)
+        # A note that nobody holds is what a service that died has left.
+        note.close()
+        self.assertIn("rouge-greeter.service", self.run_rules("not-new", args=("ben",))[1])
+
+    def test_a_run_after_sessions_have_ended_waits_for_the_end_of_a_change(self):
+        # ben was brought forward and has ended; the account service brings ann
+        # back, and only then lets the note go.
+        self.sessions(9, ann=8)
+        self.mark("ben")
+        note = self.note_of_a_change()
+
+        def ends():
+            self.put("sys/class/tty/tty0/active", "tty8\n")
+            os.unlink(os.path.join(self.t, "run/rouge/accounts/changing"))
+            note.close()
+
+        timer = threading.Timer(1, ends)
+        timer.start()
+        self.addCleanup(timer.cancel)
+        status, started, asked = self.run_rules("not-new", args=("--ended",))
+        self.assertEqual((status, started), (0, []))
+        self.assertNotIn("activate", asked)
 
     def test_the_end_of_a_session_behind_changes_nothing(self):
         for who in ("ann", "-failed"):

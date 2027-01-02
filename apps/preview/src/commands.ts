@@ -1,24 +1,22 @@
-import { CloseWindow, command, defineShortcuts, item, NextPage, PreviousPage, Quit, role, separator, STANDARD_SHORTCUTS, type MenuBarMenu } from "@rouge-kit/commands";
+import {
+  ActualSize, CloseWindow, defineShortcuts, item, NextPage, PreviousPage, Quit, role, separator, SHARED_ALTERNATES, SHARED_SHORTCUTS,
+  STANDARD_SHORTCUTS, ZoomIn, ZoomOut, ZoomToFit, type MenuBarMenu,
+} from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
 //
 // Constants.
 //
 
-export const ZoomOut = command("view.zoomOut", { title: t`Zoom Out` });
-export const ZoomIn = command("view.zoomIn", { title: t`Zoom In` });
-export const ActualSize = command("view.actualSize", { title: t`Actual Size` });
-export const ZoomToFit = command("view.zoomToFit", { title: t`Zoom to Fit` });
-
 const SHORTCUTS = {
   "go.previousPage": STANDARD_SHORTCUTS["go.previousPage"],
   "go.nextPage": STANDARD_SHORTCUTS["go.nextPage"],
-  "view.zoomOut": "Mod+-",
-  "view.zoomIn": "Mod++",
-  "view.actualSize": "Mod+1",
-  "view.zoomToFit": "Mod+0",
+  "view.zoomOut": SHARED_SHORTCUTS["view.zoomOut"],
+  "view.zoomIn": SHARED_SHORTCUTS["view.zoomIn"],
+  "view.actualSize": SHARED_SHORTCUTS["view.actualSize"],
+  "view.zoomToFit": "Mod+9",
 };
-const ALTERNATES = { "view.zoomIn": "Mod+=" };
+const ALTERNATES = { "view.zoomIn": SHARED_ALTERNATES["view.zoomIn"] };
 
 export const PREVIEW_KEYMAP = defineShortcuts([PreviousPage, NextPage, ZoomOut, ZoomIn, ActualSize, ZoomToFit], SHORTCUTS, ALTERNATES);
 // Claim these keys inside the focused document before its host (for example the canvas)
@@ -38,4 +36,5 @@ export const PREVIEW_WINDOW_KEYMAP = defineShortcuts([PreviousPage, NextPage, Zo
 export const PREVIEW_WINDOW_MENUS: readonly MenuBarMenu[] = [
   { title: t({ context: "menu title" })`File`, items: [role("close")] },
   ...PREVIEW_MENUS,
+  { title: t({ context: "menu title" })`Go`, items: [item(PreviousPage), item(NextPage)] },
 ];

@@ -3,7 +3,7 @@
 # (task T1980). Run after every load of the console's keymap
 # (50-rouge-console-keys.conf).
 set -eu
-# The development account keeps them, from where rouge-dev puts its rule.
+# A machine with a developer key keeps them: rouge-dev puts its rule there.
 [ ! -e /etc/polkit-1/rules.d/05-rouge-dev-front.rules ] || exit 0
 map=$(dumpkeys -f)
 printf '%s\n' "$map" |

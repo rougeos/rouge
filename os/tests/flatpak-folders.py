@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
-"""The person's folders given one by one (flatpak patch 0023; T2882), and what a
-linked app is given beside its folders (patch 0024; T2970).
+"""The person's folders given one by one (flatpak patch 0023; T2882), where an
+app with single folders is told they are (patch 0026; T3102), and what a linked
+app is given beside its folders (patch 0024; T2970).
 
     flatpak-folders.py FLATPAK [WORK]
 
@@ -119,6 +120,7 @@ class Services:
 
 APPS = {
     "Down": "xdg-download",
+    "Films": "xdg-videos;xdg-music",
     "Nested": "xdg-documents;xdg-documents/Zoom:ro",
     "Inner": "xdg-documents:ro;xdg-documents/Zoom",
     "Wide": "home",
@@ -182,6 +184,24 @@ for o in trash trash/files trash/info config apps; do
 done
 if [ -e "$HOME/files" ] && (echo x > "$HOME/files/.probe") 2>/dev/null; then echo "top=w"; rm "$HOME/files/.probe"; fi
 """ % " ".join(f'"{"/" + p if p else ""}"' for p in PLACES)
+
+
+# Where the app is told the standard folders are, read as a shell reads the
+# file, and what it can save there.
+KINDS = ("DOCUMENTS", "DOWNLOAD", "PICTURES", "MUSIC", "VIDEOS", "DESKTOP", "PROJECTS", "TEMPLATES", "PUBLICSHARE")
+DIRS_PROBE = """
+f="$XDG_CONFIG_HOME/user-dirs.dirs"
+[ -s "$f" ] && . "$f"
+for n in %s; do v="XDG_${n}_DIR"; echo "$n=${!v-untold}"; done
+for n in VIDEOS MUSIC; do
+  v="XDG_${n}_DIR"
+  if [ -n "${!v-}" ] && (echo saved > "${!v}/fg-$n") 2>/dev/null; then echo "saved-$n=yes"; else echo "saved-$n=no"; fi
+done
+if { echo x >> "$f"; } 2>/dev/null; then echo "changed=yes"; else echo "changed=no"; fi
+""" % " ".join(KINDS)
+# The person's file as a new account has it (os/accounts/src/folder.rs).
+PERSONS_DIRS = "".join(f'XDG_{kind}_DIR="$HOME/{place}"\n' for kind, place in zip(KINDS, (
+    "files/Documents", "files/Downloads", "files", "files", "files", "files", "files/Projects", "", "")))
 
 
 class Machine:
@@ -284,6 +304,14 @@ class Machine:
         seen = dict(l.split("=", 1) for l in r.stdout.splitlines())
         told = seen.pop("filesystems", "")
         return {k.lstrip("/"): v for k, v in seen.items()}, sorted(e for e in told.split(";") if e.startswith("~/files"))
+
+    def told(self, app, yes, *args):
+        """Where an app is told the folders are, and what it saved."""
+        self.services.yes, self.services.asked = yes, None
+        r = self.run("run", "--user", "--no-a11y-bus", "--no-documents-portal", *args,
+                     f"org.rouge.Folders.{app}", "-c", DIRS_PROBE)
+        said = dict(l.split("=", 1) for l in r.stdout.splitlines())
+        return {k: v.replace(self.home, "~") for k, v in said.items()}
 
     def link(self, app, *folders, id=None, environments="0123456789ab;", refused="false", install=None):
         """The record of an app linked to these folders, as the environments'
@@ -530,6 +558,54 @@ def tests(m):
     saw("a link on the way", "Inner", [zoom], {})
 
 
+def user_dirs(m):
+    """Patch 0026: with single folders an app is told each standard folder's
+    own place, whatever the person's file says; with all of them it is shown
+    the person's file."""
+    files = f"{m.home}/files"
+    theirs = f"{m.home}/.config/user-dirs.dirs"
+    m.person()
+    for name in ("Videos", "Music"):
+        os.makedirs(f"{files}/{name}", exist_ok=True)
+    os.makedirs(os.path.dirname(theirs), exist_ok=True)
+    with open(theirs, "w") as f:
+        f.write(PERSONS_DIRS)
+    videos = "folder:rw:xdg-videos"
+    ours = {k: f"~/files/{v}" for k, v in (("DOCUMENTS", "Documents"), ("DOWNLOAD", "Downloads"),
+            ("PICTURES", "Pictures"), ("MUSIC", "Music"), ("VIDEOS", "Videos"), ("DESKTOP", "Desktop"),
+            ("PROJECTS", "Projects"))} | {"TEMPLATES": "~/", "PUBLICSHARE": "~/"}
+    persons = {k: "~/files" for k in ("PICTURES", "MUSIC", "VIDEOS", "DESKTOP")} | {
+        k: ours[k] for k in ("DOCUMENTS", "DOWNLOAD", "PROJECTS", "TEMPLATES", "PUBLICSHARE")}
+
+    def where(said):
+        return {k: said.get(k) for k in KINDS}
+
+    said = m.told("Films", [videos])
+    check("user-dirs: single folders, each at its own place", where(said), ours)
+    check("user-dirs: a given folder is saved in, one not given is not", (said["saved-VIDEOS"], said["saved-MUSIC"]),
+          ("yes", "no"))
+    check("user-dirs: what was saved is the person's", (os.path.exists(f"{files}/Videos/fg-VIDEOS"),
+          os.listdir(f"{files}/Music"), os.path.exists(f"{files}/fg-VIDEOS")), (True, [], False))
+    check("user-dirs: the app cannot change it", said["changed"], "no")
+    with open(theirs) as f:
+        check("user-dirs: the person's file is as it was", f.read(), PERSONS_DIRS)
+    said = m.told("Films", ["folder:ro:xdg-videos"])
+    check("user-dirs: a folder to read is named", (said["VIDEOS"], said["saved-VIDEOS"]), ("~/files/Videos", "no"))
+    with open(theirs, "w") as f:
+        f.write('XDG_VIDEOS_DIR="$HOME/trash"\n')
+    check("user-dirs: the person's file is not read", where(m.told("Films", [videos])), ours)
+    os.unlink(theirs)
+    check("user-dirs: told with no file of the person's", where(m.told("Films", [videos])), ours)
+    with open(theirs, "w") as f:
+        f.write(PERSONS_DIRS)
+    for name, app, yes in (("a yes to all", "Films", ["files"]), ("all to read", "WideRo", ["folder:ro:files", "folder:rw:xdg-download"])):
+        check(f"user-dirs: {name}, the person's file", where(m.told(app, yes)), persons)
+    said = m.told("Films", [])
+    check("user-dirs: no folder given, nothing told", where(said), {k: "untold" for k in KINDS})
+    os.unlink(theirs)
+    m.person()
+
+
 def shells(m):
     """A linked app's SHELL and what comes with it (patch 0024)."""
     def seen(app, *args):
@@ -664,6 +740,7 @@ def main():
             before(m)
         else:
             tests(m)
+            user_dirs(m)
             portal(m)
             shells(m)
         sys.exit(f"{len(FAILED)} failed" if FAILED else 0)

@@ -250,7 +250,7 @@ URING = frozenset(("io_uring_setup", "io_uring_enter", "io_uring_register"))
 # rouge-person-net.service: a filter in a unit of a person's manager takes new rights from what it
 # starts, and newuidmap needs its own to give the person's containers their numbers (T2143).
 # rouge-environments-engine@.service: the same filter would reach every container of an environment (T2353).
-NOT_HELD = ("rouge-session@.service", "rouge-dev-apps.service", "rouge-person-net.service",
+NOT_HELD = ("rouge-session@.service", "rouge-person-net.service",
             "rouge-environments-engine@.service")
 # Task T2592. A person's service manager makes a private network or IPC namespace in the user
 # namespace of the command that asks first. Another command of the same unit cannot join it: systemd

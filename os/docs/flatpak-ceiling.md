@@ -401,12 +401,20 @@ socket is never given.
   person's service manager (`50-rouge-session`); started without it, an app
   gets neither.
 - **The standard folders** (D407, patch `0012`): an app that is given
-  `~/files`, or a folder of it (patch `0023`), after the overrides and the ceiling, is also given the
+  `~/files`, after the overrides and the ceiling, is also given the
   person's `user-dirs.dirs`, read only, at its own `XDG_CONFIG_HOME`, so
   that its Downloads, Documents and the others are the person's. Flatpak
   does this for apps with the whole home only. An app without `~/files`
-  and without a folder given one by one is told nothing, and what it saves to
-  its own idea of Downloads is lost when it ends. F26.
+  and without a folder given one by one is told nothing: what it saves to
+  its own idea of Downloads is not in the person's folders. F26.
+- **With single folders** (patches `0023` and `0026`) the app is given, at
+  the same place, a `user-dirs.dirs` of ours in place of the person's. It
+  says `$HOME/files/Videos` for Videos, and the same way for Documents,
+  Downloads, Pictures, Music, Desktop and Projects. Templates and Public
+  are off. A folder that the app was given is there. For one that it was
+  not given, saving fails, as `~/files` around the given ones cannot be
+  written. The text is the same for every such app, and nothing is read
+  from the person's file. F26.
 - **Product image**: no ceiling file yet, so no app is granted anything,
   and every start prints the "Nothing is granted" line. Its list is
   written (below) and goes in when what it needs is there.

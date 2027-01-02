@@ -15,27 +15,16 @@ from kitapp import App, centre, pointer
 from checks import check, failures
 from driving import click, key, wait_for
 from reading import focused, node, walk
+from stand_in_apps import after, received, receiving
 
 VIEWS = {"list": "files-table", "icons": "files-icons", "columns": "files-columns-0"}
 ODD = "Über “notes” $(touch x) %f 'q'.txt"
 PICTURE = "Photo.png"
 
-RECEIVER = """#!/bin/sh
-name=$1
-shift
-for file; do
-  printf '%s\\t%s\\t%s\\n' "$name" "$file" "$(cat -- "$file")" >>{log}
-done
-"""
-
 
 def install(root, account):
     """The stand-ins, in a data folder of their own that comes before the system's."""
-    log = root / "received"
-    log.touch()
-    receiver = root / "receive"
-    receiver.write_text(RECEIVER.format(log=shlex.quote(str(log))))
-    receiver.chmod(0o755)
+    receiver, log = receiving(root)
     entries = root / "installed" / "applications"
     entries.mkdir(parents=True)
     for ident, name, kinds in (("org.example.Viewer", "Viewer", "image/png;text/plain;"),
@@ -47,18 +36,6 @@ def install(root, account):
     (account / "config" / "mimeapps.list").write_text(
         "[Default Applications]\nimage/png=org.example.Viewer.desktop\ntext/plain=org.example.Viewer.desktop\n")
     return log
-
-
-def received(log):
-    return [line.split("\t") for line in log.read_text().splitlines()]
-
-
-def after(log, count, tries=40):
-    """What was received past `count` lines, once something was."""
-    wait_for(lambda: len(received(log)) > count, tries)
-    # A second handover would follow at once. Give it the time to show.
-    time.sleep(0.8)
-    return received(log)[count:]
 
 
 def point(app, ident, button="click"):

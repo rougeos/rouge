@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T00:58Z
+updated: 2027-01-02T03:45Z
 ---
 
 ## Goal
@@ -37,3 +37,4 @@ Suspected root cause to verify (kit/crates/backend-rune/src/terminal.rs:71, 352-
 - 2027-01-02T00:58Z Repair checked on kit/t3157-text-size (89cb93566f). On a hosted runner the check fails without the repair (first frame fitted for a screen at 1) and passes with it at 2 and at the shrunk 1440x900 scale; the terminal tests and clippy pass. No full kit run yet. Ready for the coordinator.
 - 2027-01-02T00:58Z assigned: kit-coordinator
 - 2027-01-02T00:58Z Repaired and read by the coordinator (89cb93566f); it goes in with Desktop 97. A terminal's first frame is now fitted to the window's own scale. The check of that frame fails without the repair (9.43 points, then 8.64) and passes with it. At 12 points, the size from Desktop 96 on, the app's font fits both scales alike, so the jump should already be gone there; the repair covers the other sizes. To be seen on the M1 Air
+- 2027-01-02T03:45Z On main with desktop 97 (6dded88ba7), for image 47. Left: seen on a real computer with that image

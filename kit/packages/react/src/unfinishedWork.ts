@@ -34,6 +34,9 @@ export interface WindowActions {
    *  ordinary window on our desktop. Never in a piece of the desktop, nor a dialog over another
    *  program's window. */
   readonly isQuitByKey: boolean;
+  /** Opens the app's own page of Settings: an app that declares `kit.hasSettings`, on our desktop.
+   *  Its Settings command and Command-comma run this where the app handles neither. */
+  readonly settings?: (() => void) | undefined;
 }
 
 // One value for the process's JavaScript thread, whichever copy of this module sets it (as
@@ -89,10 +92,29 @@ export const WindowActionsContext = createContext<WindowActions | undefined>({
   get isQuitByKey() {
     return isQuitByKeyHere();
   },
+  get settings() {
+    return process.env.KIT_HAS_SETTINGS === "1" && isQuitByKeyHere() ? openSettingsPage : undefined;
+  },
 });
 
+/** The Settings command of an app that has settings. Where that does not open them, the log says so and
+ *  nothing is drawn: after the person's press it is not expected. */
+const openSettingsPage = (): void => {
+  const host = loadHost();
+  const request = host.OpenRequest && new host.OpenRequest(1);
+  const say = (why: string) => console.warn(`kit: Settings was not opened: ${why}`);
+  if (!request || !host.openOwnSettings) {
+    say("the native module is older than the app");
+    return;
+  }
+  // (Sent before anything is waited for: the press is the one being answered now.)
+  host.openOwnSettings("", request).then(([answer]) => {
+    if (answer?.kind !== "delivered") say(answer?.kind ?? "no answer");
+  }, (error: unknown) => say(String(error)));
+};
+
 /** Whether this process is an app on our desktop: a piece of the desktop, which draws shell
- *  surfaces, has no window to quit from. */
+ *  surfaces, has no window to quit from, and no Settings command of its own. */
 const isQuitByKeyHere = (): boolean =>
   process.platform === "linux" && !hasShellSurfaces() && (process.env.XDG_CURRENT_DESKTOP ?? "").split(":").includes("Rouge");
 
@@ -106,6 +128,15 @@ export function holdOthersDialog(surface: Surface): () => void {
   return () => {
     othersDialogs.delete(surface);
   };
+}
+
+/** Command-comma in a window without commands of its own, in an app that has settings: only where
+ *  Command is the shortcut key, as the standard shortcut table has it. Returns whether it was that. */
+export function settingsByKey(e: KeyPress, surface: Surface | undefined): boolean {
+  if (!e.cmd || e.alt || e.shift || e.key !== "," || !isCommandLogo() || e.ctrl || process.env.KIT_HAS_SETTINGS !== "1" || !isQuitByKeyHere() || (surface && othersDialogs.has(surface))) return false;
+  // (Once for a key held down, which is taken all the same.)
+  if (!e.repeat) openSettingsPage();
+  return true;
 }
 
 /** A key that nothing in a window without commands of its own took (@rouge-kit/commands decides in one

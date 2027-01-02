@@ -303,6 +303,23 @@ pub fn open_settings<'a>(env: &'a Env, link: String, request: &OpenRequest) -> R
     })
 }
 
+/// JavaScript thread: opens Settings at this app's own page, at its row `row` (empty: none). In a
+/// sandbox too. One answer. `request` was made for one.
+#[napi(ts_return_type = "Promise<AppsAnswer[]>")]
+pub fn open_own_settings<'a>(env: &'a Env, row: String, request: &OpenRequest) -> Result<Object<'a>> {
+    if !request.0.claim(1) {
+        return Err(Error::from_reason("the request was used already, or not made for one"));
+    }
+    for_press(&request.0, Some(apps::SETTINGS));
+    let (request, deliver) = (request.0.clone(), crate::backend().apps());
+    let id = std::env::var("KIT_APP_ID").ok().filter(|id| !id.is_empty());
+    let under_way = apps::UnderWay::begin();
+    on_a_thread(env, move |places| {
+        let _under_way = under_way;
+        vec![AppsAnswer::from(apps::open_own_settings(&row, id.as_deref(), places, deliver, &request))]
+    })
+}
+
 /// JavaScript thread: starts the app `id`, or has the one that runs come forward. One answer.
 /// `request` was made for one.
 #[napi(ts_return_type = "Promise<AppsAnswer[]>")]

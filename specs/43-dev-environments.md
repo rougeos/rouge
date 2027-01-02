@@ -81,19 +81,21 @@ T2143's trial showed the shared `localhost` with containers from a Podman starte
 
 **Built (T2937), the list:** an image comes from an official or widely used publisher, is made for x86_64 and arm64, has glibc (editors' servers need it), has git, and runs as our container does, as root that is the person outside.
 
-Tried on 2026-12-31 on arm64 (a Linux build machine, real containers, pulled with no account; "size" is the download, compressed, and on disk for arm64):
+**Built (T3103, the owner, 2027-01-01), the images are our own:** copies of the definitions of the images that were offered before, in `os/toolbox-images`, each with a note of where it comes from, so that we can tune them and still take its changes. Debian and Ubuntu follow devcontainers' base images, Fedora follows the package list of its toolbox image. A workflow builds them for x86_64 and arm64, tries each with Podman, and publishes them from `main` at each change and each week, under the tag below and a dated one. The tags move: a new environment gets the newest build, and one that exists keeps its image. Left out against the originals is Oh My Zsh, which would be fetched unpinned at each build; git is the distribution's own.
+
+Times tried on 2026-12-31 with the originals, sizes of ours on 2027-01-01, on arm64 (a Linux build machine, real containers, pulled with no account; "size" is the download, compressed, and on disk for arm64):
 
 | Id and name | Image | Size x86_64 / arm64 | On disk | Download | A prompt after it | `apt`/`dnf` installs a tool | Tools there |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `debian`, Debian 13 | `mcr.microsoft.com/devcontainers/base:trixie` | 388 / 380 MB | 995 MB | 13 s | 0.3 s | 3 s | git 2.56, gcc, make, sudo, curl, zsh |
-| `ubuntu`, Ubuntu 26.04 LTS | `mcr.microsoft.com/devcontainers/base:resolute` | 341 / 331 MB | 925 MB | 10 s | 0.2 s | 2 s | git 2.56, gcc, make, sudo, curl, zsh |
-| `fedora`, Fedora 45 | `registry.fedoraproject.org/fedora-toolbox:45` | 392 / 366 MB | 1.1 GB | 10 s | 0.2 s | 13 s | git 2.98, sudo, curl, python3; no compiler |
+| `debian`, Debian 13 | `ghcr.io/rougeos/rouge-toolbox-debian:13` | 315 / 306 MB | 817 MB | 13 s | 0.3 s | 3 s | git 2.47, gcc, make, sudo, curl, zsh |
+| `ubuntu`, Ubuntu 26.04 LTS | `ghcr.io/rougeos/rouge-toolbox-ubuntu:26.04` | 284 / 273 MB | 802 MB | 10 s | 0.2 s | 2 s | git 2.53, gcc, make, sudo, curl, zsh |
+| `fedora`, Fedora 45 | `ghcr.io/rougeos/rouge-toolbox-fedora:45` | 394 / 368 MB | 1.1 GB | 10 s | 0.2 s | 13 s | git 2.98, sudo, curl, python3; no compiler |
 
-In all three: the session is `bash` as root; a file made in a project folder belongs to the person outside; Ctrl-C ends a command and the session goes on; the terminal's size follows the window; after "Stop" and a new session, what was installed is there. Download times are of one fast line and say little about another. An image pinned by digest (`name@sha256:...`) downloads and runs the same way (tried with the Ubuntu one), so the list can name one of our own registry later.
+In all three: the session is `bash` as root; a file made in a project folder belongs to the person outside; Ctrl-C ends a command and the session goes on; the terminal's size follows the window; after "Stop" and a new session, what was installed is there. Download times are of one fast line and say little about another. An image pinned by digest (`name@sha256:...`) downloads and runs the same way (tried with the original Ubuntu one).
 
 Not listed: Ubuntu 24.04 (`devcontainers/base:noble`, 298 / 290 MB, passes all of it; one Ubuntu is enough), openSUSE Tumbleweed (`registry.opensuse.org/opensuse/toolbox`: has no git). Arch has no official arm64 image and Alpine no glibc.
 
-Neither publisher's registry documents a limit of pulls for people without an account, unlike Docker Hub, which none of these uses. **Not tried:** x86_64.
+Our images are read without an account, from a registry that documents no limit of pulls, unlike Docker Hub. On x86_64 each is started, entered and stopped by the workflow, which also installs a tool in it; the times there are not measured.
 
 ## 3. Linking: only the person
 

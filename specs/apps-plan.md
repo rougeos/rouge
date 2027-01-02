@@ -2,7 +2,7 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 2, 00:40 UTC).** Desktop 95 is on main at `238692235e`. Desktop 96 is closed and in its whole run. Image 43, with desktop 93, was checked in virtual machines: nothing loses data. Image 45, with desktops 94 and 95, takes the place of 44 and is expected about 02:30 UTC. Image 46 takes desktop 96, image 47 desktop 97. Image 42 is on the M1 Air. The test PC gets its turn with image 45, after OS.
+**Now (January 2, 03:50 UTC).** Desktop 97 is on main at `6dded88ba7`. Images 44 and 45 are on main at `c1c0e1db2d`; image 46 is in its tests. Image 43, with desktop 93, was checked in virtual machines: nothing loses data. Image 46 takes desktop 96, image 47 desktop 97. Image 42 is on the M1 Air. The test PC gets its turn with image 45, after OS.
 
 **In place, and seen on an installed image:**
 
@@ -49,18 +49,18 @@
 - Copy and paste between Files and other apps (T3072), with Kit’s repair of Paste with a covered window (T3135). Pasting files into an app in a sandbox comes with T3142.
 - Terminal’s text at 12 points (T507).
 
-**For desktop 97, in this order.** The owner asked for the changes to Terminal on January 1, while working in it.
+**In desktop 97, on main.** The owner asked for the changes to Terminal on January 1, while working in it.
 
 1. Terminal: Command-W closes the panel, then the tab, then the window (T3156). Command with the arrows goes from panel to panel and on to the next tab, with Shift from tab to tab (T3158). One branch.
 2. Terminal: panels keep their share of the window (T3162), and a double press on a divider makes both sides equal (T3163, in the library; Kit reads it first).
 3. Preview: the same picture opens at the same size every time (T3150).
 4. From Kit: the text no longer starts larger when the tab changes (T3157), the page of an app’s own settings (T3107).
-5. Dragging files out of Files (T3143), only together with Kit’s T3147 and OS’s part, in image 47.
+5. Dragging files out of Files (T3143), with Kit’s T3147. OS’s part comes in image 47, where it is tried with real apps.
 6. The shortcuts that the first-party apps lacked, and menus for them (T3165): Files, Software, Notes, Preview and Cosmos. Terminal’s own come after Command-W. Three keys wait for the owner.
 
-Our pieces are joined on `kit/apps-97`, which Kit takes as one head.
+Each is looked at once more on image 47.
 
-**For desktop 98:** selecting several files by dragging, in the icon view with a rectangle and in the list without one (T3182, the owner, January 1). The library’s part is Kit’s (T3181). Ours comes first where it can: Trash selects one item at a time today, so Put Back and Delete Immediately take several.
+**For desktop 98,** joined on `kit/apps-98`: Paste and Select All in Files after a folder is chosen in the sidebar (T3185); in Setup a second Return goes on (T3187); in Software Install stays after a try with no network (T3188), all three found on an installed image; and Terminal’s other shortcuts, for splitting and for a tab by its number (T3165). In work: selecting several files by dragging, in the icon view with a rectangle and in the list without one (T3182, the owner, January 1). The library’s part is Kit’s (T3181). Ours comes first where it can: Trash selects one item at a time today, so Put Back and Delete Immediately take several.
 
 **The Dock’s size in Settings (T3184, the owner, January 1).** Kit first makes the size a number with a range, and the Dock good with many items (T3183). We then draw a page for the Dock in the whole Settings window, with its size and hiding it.
 

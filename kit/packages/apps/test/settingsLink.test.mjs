@@ -107,3 +107,15 @@ test("an app learns that its link was confirmed or was not, and no more", async 
     delete globalThis.__kitHost;
   }
 });
+
+// (The same ids as desktop/portal/src/app_settings.rs: one grammar, that of rouge-apps, which says
+// what is installed.)
+test("an app's id in a link is one that can be installed", () => {
+  const to = (app) => readSettingsLink(`rouge-settings:apps?app=${app}`)?.app;
+  for (const app of ["org.example.Film", "com.rougeos.Files", "org.example.An-App_2", "_a._b.c", "a.b.c.d", `a.b.${"c".repeat(251)}`]) {
+    assert.equal(to(app), app);
+  }
+  for (const app of ["", "a.b", "org.2fa.App", "org.example.2D", "2rg.example.App", "my-org.example.App", "org.my-org.App", "a..b.c", ".a.b.c", "a.b.c.", "a.b.c d", "a.b.é", `a.b.${"c".repeat(252)}`]) {
+    assert.equal(to(encodeURIComponent(app)), undefined, app);
+  }
+});

@@ -40,6 +40,8 @@ export type ResolvedMenuItem =
     readonly isRole: boolean;
     /** The item destroys something (delete): a menu draws it in the danger color. */
     readonly isDestructive?: boolean;
+    /** Its handler leaves it out of menus: no menu draws it and none is published. */
+    readonly isHidden?: boolean;
   }
   | { readonly kind: "submenu"; readonly value: string; readonly title: Text; readonly items: readonly ResolvedMenuItem[] }
   | { readonly kind: "separator" };

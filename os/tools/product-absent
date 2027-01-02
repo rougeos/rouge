@@ -119,7 +119,9 @@ COMPOSITOR = [r"rouge-compositor\b.*\s--(headless|control|control-path|renderer|
 # In configuration alone: some of our programs name their own test variables.
 ONLY_CONFIG = [r"\bROUGE_(TEST|SESSION)_[A-Z_]+=", r"\bKIT_[A-Z_]*TEST[A-Z_]*=", r"\brouge\.(test|dev)\.",
                r"--autologin\b", r"systemd\.import_credentials=(yes|1|true)",
-               r"/usr/libexec/rouge-(test|dev)/"]
+               r"/usr/libexec/rouge-(test|dev)/",
+               # Changes between two people: the TEST/development image's alone for now (T1940).
+               r"\bROUGE_BETWEEN_PEOPLE=on\b"]
 bad = []
 looked = {"units": 0, "environment files": 0, "scripts": 0}
 
@@ -285,6 +287,7 @@ self_test_image() {
   one "an environment file" fail "echo ROUGE_COMPOSITOR_RENDERER=pixman > usr/lib/environment.d/a.conf"
   one "a script with a test option" fail "printf '#!/bin/sh\\nexec rouge-compositor --headless\\n' > usr/bin/a"
   one "an automatic login" fail "echo 'ExecStart=-agetty --autologin root -' > $u/a.service"
+  one "changes between two people switched on" fail "mkdir $u/session.service.d && echo Environment=ROUGE_BETWEEN_PEOPLE=on > $u/session.service.d/a.conf"
   one "a test credential" fail "echo ImportCredential=rouge.test.setup > $u/a.service"
   one "a file it cannot read" fail "ln -s /run/made-later $u/a.service"
   one "a loop of links" fail "ln -s a.service $u/a.service"

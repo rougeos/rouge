@@ -113,7 +113,9 @@ method EndSession(environment: string, session: string) -> ()
 type Image (id: string, name: string, image: string, default: bool)
 
 # The list to choose from, in the order to show it, with exactly one default.
-method Images() -> (images: []Image)
+# past: images that were offered once, for the name of an environment that was
+# made from one (its Environment.image); not to be offered, and Create takes none.
+method Images() -> (images: []Image, past: [](name: string, image: string))
 
 # Makes the record of a new environment, of the image with that id of Images; left
 # out: the default. An unknown one is Refused "image" and makes nothing. The

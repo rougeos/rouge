@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2027-01-01T21:19Z
+updated: 2027-01-01T21:46Z
 parent: T2670
 ---
 
@@ -62,3 +62,7 @@ This is the trial that answers it: a design and a small prototype, in a virtual 
 - 2027-01-01T21:19Z A third outside reading is done and each point judged. The prototype has answered its question, so it gets no further round now.
   - What the reading found is the list of conditions for the real implementation. Nothing of the prototype is in any image.
   - Next: the trial on the M1 Air without the security chip, which shows whether the devices come back at all.
+- 2027-01-01T21:46Z In a trial the M1 Air was hibernated and came back three times out of three, once after five minutes, with its screen, keyboard, trackpad, network, sound, camera and graphics. A look over the whole disk found no error after each.
+  - Going down and coming back took about 25 seconds together.
+  - If the screen was already off when it went down, it stayed dark afterwards. That is a fault to repair.
+  - How the saved memory is protected on this computer is open, so nothing of it is in an image.

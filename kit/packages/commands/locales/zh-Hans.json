@@ -288,6 +288,62 @@
       ],
       "state": "draft",
       "translation": "下一页"
+    },
+    "KujtjC5y": {
+      "source": "Find",
+      "where": [
+        "src/standard.ts:45"
+      ],
+      "state": "draft",
+      "translation": "查找"
+    },
+    "HpK_8ddU": {
+      "source": "Reload",
+      "where": [
+        "src/standard.ts:46"
+      ],
+      "state": "draft",
+      "translation": "重新载入"
+    },
+    "Dz7fsqfD": {
+      "source": "Zoom In",
+      "where": [
+        "src/standard.ts:47"
+      ],
+      "state": "draft",
+      "translation": "放大"
+    },
+    "bbJ-VR6E": {
+      "source": "Zoom Out",
+      "where": [
+        "src/standard.ts:48"
+      ],
+      "state": "draft",
+      "translation": "缩小"
+    },
+    "FF7V5KxY": {
+      "source": "Actual Size",
+      "where": [
+        "src/standard.ts:49"
+      ],
+      "state": "draft",
+      "translation": "实际大小"
+    },
+    "5JIlU9YY": {
+      "source": "Zoom to Fit",
+      "where": [
+        "src/standard.ts:51"
+      ],
+      "state": "draft",
+      "translation": "缩放至合适大小"
+    },
+    "s008C6A3": {
+      "source": "Show Sidebar",
+      "where": [
+        "src/standard.ts:54"
+      ],
+      "state": "draft",
+      "translation": "显示边栏"
     }
   }
 }

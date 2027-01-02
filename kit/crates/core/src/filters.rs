@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::globs::Glob;
+use crate::app_kinds::{self, AppKinds};
 use crate::opens::{ANY_FILE, MimeDb, counts_for_type};
 
 /// One filter: a name passes by any of the two.
@@ -59,6 +60,8 @@ impl Named {
 /// The filters that ask for a kind, over the database.
 struct Kinds {
     db: MimeDb,
+    /// The kinds that apps define, where a filter names one the database does not have.
+    apps: Option<AppKinds>,
     /// By a MIME type, past aliases.
     kinds: Named,
     /// By the first half of a `type/*`.
@@ -70,10 +73,17 @@ struct Kinds {
 impl Kinds {
     /// Adds the filters that `name` passes by its kinds, or that these are unknown.
     fn add_to(&mut self, row: &mut [u8], name: &str) {
-        let Kinds { db, kinds, types, known } = self;
+        let Kinds { db, apps, kinds, types, known } = self;
         let found = db.kind_indexes(name);
         if found.is_empty() {
-            row[0] |= 1;
+            let of_apps = apps.as_ref().map_or(&[][..], |apps| apps.of_name(name));
+            if of_apps.is_empty() {
+                row[0] |= 1;
+            }
+            for kind in of_apps {
+                kinds.add_to(row, kind);
+                types.add_to(row, kind.split('/').next().unwrap_or_default());
+            }
         }
         for index in found {
             let bits = known.entry(index).or_insert_with(|| {
@@ -93,8 +103,11 @@ impl Kinds {
 
 /// For each of `names`, in their order, `filters.len() / 8 + 1` bytes of bits, the lowest of a byte first:
 /// whether its kind is unknown, then for each filter whether the name passes it. `mime` is called only when a
-/// filter asks for a kind: without one, no name is said to be unknown. None, once `is_canceled`.
-pub fn match_names<'a>(names: impl Iterator<Item = &'a [u8]>, filters: &[Filter], mime: impl FnOnce() -> MimeDb, is_canceled: &AtomicBool) -> Option<Vec<u8>> {
+/// filter asks for a kind: without one, no name is said to be unknown. `apps`, the kinds that apps define
+/// (crate::app_kinds), only when a filter names a kind that `mime` does not have. None, once `is_canceled`.
+pub fn match_names<'a>(
+    names: impl Iterator<Item = &'a [u8]>, filters: &[Filter], mime: impl FnOnce() -> MimeDb, apps: impl FnOnce(&MimeDb) -> AppKinds, is_canceled: &AtomicBool,
+) -> Option<Vec<u8>> {
     let stride = filters.len() / 8 + 1;
     let (mut every, mut patterns, mut wanted) = (vec![0; stride], Named::new(stride), Named::new(stride));
     for (i, filter) in filters.iter().enumerate() {
@@ -109,7 +122,9 @@ pub fn match_names<'a>(names: impl Iterator<Item = &'a [u8]>, filters: &[Filter]
         kinds.iter().for_each(|k| wanted.add(k, &own));
     }
     let mut by_kind = (!wanted.filters.is_empty()).then(|| {
-        let mut found = Kinds { db: mime(), kinds: Named::new(stride), types: Named::new(stride), known: HashMap::new() };
+        let mut found = Kinds { db: mime(), apps: None, kinds: Named::new(stride), types: Named::new(stride), known: HashMap::new() };
+        let is_apps = wanted.filters.iter().any(|(kind, _)| !kind.ends_with("/*") && app_kinds::may_be_an_apps(&found.db, &found.db.canonical(kind)));
+        found.apps = is_apps.then(|| apps(&found.db));
         for (kind, bits) in &wanted.filters {
             match kind.strip_suffix("/*") {
                 Some(of) => found.types.add(of, bits),
@@ -165,7 +180,7 @@ mod tests {
     }
 
     fn rows(names: &[&[u8]], filters: &[Filter], mime: impl FnOnce() -> MimeDb) -> Vec<(bool, Vec<usize>)> {
-        let bits = match_names(names.iter().copied(), filters, mime, &AtomicBool::new(false)).unwrap();
+        let bits = match_names(names.iter().copied(), filters, mime, |_| AppKinds::default(), &AtomicBool::new(false)).unwrap();
         let stride = filters.len() / 8 + 1;
         assert_eq!(bits.len(), names.len() * stride);
         let is_set = |row: &[u8], bit: usize| row[bit / 8] & (1 << (bit % 8)) != 0;
@@ -254,7 +269,7 @@ mod tests {
             asked += 1;
             is_canceled.store(asked == 10, Ordering::Relaxed);
         });
-        assert!(match_names(names, &[filter(&["image/png"], &[])], db, &is_canceled).is_none());
+        assert!(match_names(names, &[filter(&["image/png"], &[])], db, |_| AppKinds::default(), &is_canceled).is_none());
         assert_eq!(asked, 10);
     }
 }

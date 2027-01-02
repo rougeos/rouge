@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T01:02Z
+updated: 2027-01-02T03:46Z
 parent: T3142
 ---
 
@@ -46,3 +46,4 @@ It comes after the Trash view (T2885), as both change the same rows.
   - A folder of 10,000 files draws 5 to 13 ms later, and Select All takes 6 to 12 ms longer: accepted. The arrow keys are not slower beyond the spread of the runs, but for one of three in the list (2 ms).
   - Next, not for 47: Columns view, and external disks together with Copy there.
   - To be seen on an installed image: a sandboxed app as the target.
+- 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.

@@ -1,11 +1,11 @@
 ---
 id: T3182
 title: Files: multi-select files by dragging in icon view (marquee) and list view (without rect)
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T01:43Z
+updated: 2027-01-02T03:38Z
 blocked: Waiting on IconGrid and Table drag-selection support in T3181
 ---
 
@@ -31,3 +31,11 @@ Ensure drag-selection works smoothly alongside existing Files behaviors: draggin
   - In the list, the icon and the name drag the file, and the rest of a row sweeps. Without that, a full folder has no place to begin.
   - Files saves its selection at each change. While the pointer moves it must only draw, and save once at the end.
   - Trash selects one item at a time today. Selecting several there first needs Put Back and Delete Immediately for several items: that part is ours, and can be built before T3181.
+- 2027-01-02T03:23Z started
+- 2027-01-02T03:25Z Plan for the Trash part (agent apps-t3182, branch kit/t3182-trash-several, from kit/apps-98).
+  - No service or library change is needed.
+  - Table is already a multiple selection (Control/Command, Shift, Shift with arrows, Mod+A, the row menu's rows): Trash only stops asking for 'single' and gets Select All as the folder list has it.
+  - Removal takes a list already (confirmTrash, removeTrashed, per item: removed, gone, left); Put Back takes one item (putBack), so useTrash loops over it, as Undo does.
+  - Files: useTrash.ts, useTrashRemoval.ts, trashTable.tsx, trashDialog.tsx, removalDialog.tsx, filesBrowser.tsx, files.canvas.tsx, locales, test/trashView.test.mjs, test/check.py.
+  - Half-done: Put Back goes on past an item that cannot go back and stops only with no Trash or no answer; taken names are asked after the rest, one at a time; the ones not put back are named and stay selected. Delete of several names what is left. Empty Trash's words stay.
+- 2027-01-02T03:38Z Trash part built and pushed on kit/t3182-trash-several (541f274051, fa6afa99d5). Mac: types pass, Files unit tests 1092 pass, 176 skipped (Linux only); 17 tests fail without the change. files-home started hosted: arm64 gh-53243144969, x86_64 gh-53243150631.

@@ -4,6 +4,9 @@ import type { Environment, Session } from "./sessions.ts";
 
 export interface PaneColumn {
   readonly id: string;
+  /** Its part of the window's width (T3162). With none on any column, they are equal. */
+  readonly share?: number;
+  /** As an older Terminal saved it, in points: until its tab is first laid out (`fromWidths`). */
   readonly width?: number;
   readonly panes: readonly Session[];
 }
@@ -42,18 +45,96 @@ export function single(pair: Session, title?: string): WorkspaceSession {
   return { id: keyOf(pair), environment: pair.environment, title, activeTab: pair.session, tabs: [newTab(pair)] };
 }
 
+const usable = (size: number | undefined) => size !== undefined && Number.isFinite(size) && size > 0;
+
+/** Each column's part of 1, in order. A closed column's room goes to the others in proportion; where
+ *  one has none that can be meant, all are equal. */
+export function sharesOf(columns: readonly PaneColumn[]): number[] {
+  const sum = columns.reduce((all, column) => all + (column.share ?? 0), 0);
+  return columns.every(column => usable(column.share)) && Number.isFinite(sum)
+    ? columns.map(column => column.share! / sum) : columns.map(() => 1 / columns.length);
+}
+
+/** The shares that a divider left, by the columns' ids. The last column has what they leave. */
+export function resized(tab: Tab, changed: Readonly<Record<string, number>>): Tab {
+  const now = sharesOf(tab.columns);
+  const shares = tab.columns.slice(0, -1).map((column, i) => changed[column.id] ?? now[i]);
+  shares.push(1 - shares.reduce((all, share) => all + share, 0));
+  return { ...tab, columns: tab.columns.map(({ id, panes }, i) => ({ id, panes, share: shares[i] })) };
+}
+
+/** The width an older Terminal gave a column that had none saved, and the least of any column. */
+export const defaultWidth = (count: number) => Math.floor((800 - 8) / count);
+export const leastWidth = (count: number) => Math.min(120, defaultWidth(count));
+
+/** An older Terminal's widths as shares of a window `room` points wide, so that the columns stand as
+ *  that one drew them: the last had the rest, and in a window too narrow the later ones gave way
+ *  first. Equal where even that does not fit. */
+export function fromWidths(tab: Tab, room: number): Tab {
+  const count = tab.columns.length, least = leastWidth(count);
+  const widths = tab.columns.slice(0, -1).map(column => Math.max(column.width ?? defaultWidth(count), least));
+  let missing = widths.reduce((all, width) => all + width, least - room);
+  for (let i = widths.length - 1; i >= 0 && missing > 0; i--) {
+    const given = Math.min(missing, widths[i] - least);
+    widths[i] -= given;
+    missing -= given;
+  }
+  const last = room - widths.reduce((all, width) => all + width, 0);
+  return {
+    ...tab,
+    columns: tab.columns.map(({ id, panes }, i) => (missing > 0 || count === 1 ? { id, panes }
+      : { id, panes, share: (i < count - 1 ? widths[i] : last) / room })),
+  };
+}
+
 export function split(tab: Tab, pane: Session, direction: "right" | "below"): Tab {
-  const columns = tab.columns.flatMap(column => {
+  // A new column takes an equal part, and the others keep their proportions in what is left. While
+  // none has a share they are all equal and stay so.
+  const shares = direction === "right" && tab.columns.some(column => column.share !== undefined) ? sharesOf(tab.columns) : undefined;
+  const count = tab.columns.length + 1;
+  const columns = tab.columns.flatMap((old, i) => {
+    const column = shares ? { ...old, share: shares[i] * (1 - 1 / count) } : old;
     const at = column.panes.findIndex(item => item.session === tab.activePane);
     if (at === -1) {
       return [column];
     }
     if (direction === "right") {
-      return [column, { id: pane.session, panes: [pane] }];
+      return [column, { id: pane.session, panes: [pane], ...(shares && { share: 1 / count }) }];
     }
     return [{ ...column, panes: column.panes.toSpliced(at + 1, 0, pane) }];
   });
   return { ...tab, activePane: pane.session, columns };
+}
+
+// Where the keyboard goes from pane to pane (T3158). Columns are counted from the first, which is
+// at the left on a screen read from left to right. The panes of a column are all of one height.
+function placeOf(tab: Tab) {
+  const column = tab.columns.findIndex(item => item.panes.some(pane => pane.session === tab.activePane));
+  const { panes } = tab.columns[column];
+  return { column, row: panes.findIndex(pane => pane.session === tab.activePane), rows: panes.length };
+}
+
+// The one whose height holds the middle of the pane that is left; on the line between two, the upper.
+function beside(column: PaneColumn, from: Tab) {
+  const { row, rows } = placeOf(from);
+  return column.panes[Math.ceil((2 * row + 1) * column.panes.length / (2 * rows)) - 1];
+}
+
+/** The pane above (-1) or below (1) the one in use, in its column. */
+export function paneAlong(tab: Tab, by: -1 | 1): Session | undefined {
+  const { column, row } = placeOf(tab);
+  return tab.columns[column].panes[row + by];
+}
+
+/** The pane in the column before (-1) or after (1) that of the one in use. */
+export function paneAcross(tab: Tab, by: -1 | 1): Session | undefined {
+  const column = tab.columns[placeOf(tab).column + by];
+  return column && beside(column, tab);
+}
+
+/** Where `into` is come to from `from`, going by -1 or 1: its column at the near edge. */
+export function paneAtEdge(into: Tab, from: Tab, by: -1 | 1): Session {
+  return beside(into.columns[by > 0 ? 0 : into.columns.length - 1], from);
 }
 
 // A closed pane stays available as its own session. Rebase ids on the first remaining pane
@@ -98,7 +179,8 @@ export function decode(row: string): Layout | undefined {
         activePane: tab.activePane,
         columns: tab.columns.map(column => ({
           id: column.id,
-          width: column.width && Number.isFinite(column.width) && column.width > 0 ? column.width : undefined,
+          share: usable(column.share) ? column.share : undefined,
+          width: usable(column.width) ? column.width : undefined,
           panes: column.panes.map(pair => {
             if (pair.environment !== environment || typeof environment !== "string" ||
                 typeof pair.session !== "string" || !pair.session || seen.has(keyOf(pair))) {

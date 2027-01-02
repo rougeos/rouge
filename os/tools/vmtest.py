@@ -50,6 +50,12 @@ if [ -n "$u" ]; then
 fi; } 2>&1 | head -c %d | base64 | tr -d '\n'; echo"""
 
 
+# The drop-in that a test's machine is given for its person's desktops.
+STARTS_OPEN = "systemd.unit-dropin.rouge-session@.service~41-rouge-test-open=" + base64.b64encode(
+    b"[Service]\nExecStart=\nExecStart=/usr/libexec/rouge-compositor --control --start open"
+    b" --cursor-theme /usr/share/icons/rouge\n").decode()
+
+
 class Timeout(Exception):
     pass
 
@@ -176,6 +182,11 @@ class VM:
         if self.usb:
             args += ["-device", "qemu-xhci,id=plug,p2=8,p3=8"]
         args += self.extra_args
+        # A test's desktops start open: nothing is typed in most of them. The
+        # image's own start locked (40-rouge-test-control.conf), and a test
+        # that wants that names the command in a drop-in of its own, which
+        # sorts after this one.
+        args += ["-smbios", "type=11,value=io.systemd.credential.binary:" + STARTS_OPEN]
         # The TEST image shows the sign-in screen or, on a new computer, the
         # setup. A test that wants them says so with the credential
         # rouge.test.greeter, which images from before T2326 want for it; for

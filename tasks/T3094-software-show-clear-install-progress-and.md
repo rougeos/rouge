@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T01:06Z
+updated: 2027-01-02T03:12Z
 preview: canvas kit/t3094-open: Apps/Software/Install/Try it: Install fails, Try Again succeeds; Apps/Software/Install/Downloading 42%; Apps/Software/Install/Failed, no reason given; Apps/Software/Install/Library while installing; Apps/Software/Install/Library after a failed install
 priority: high
 ---
@@ -77,3 +77,8 @@ Check both:
 - 2027-01-02T01:05Z Set aside. The owner, as relayed by the lead, 2027-01-02T01:05Z: “The store need a big rethink anyway. But I have more important things to get to first.”
   - The question is out of the owner’s inbox. The branch stays as it is and is read again when the rethink begins.
 - 2027-01-02T01:06Z no answer needed: Set aside for the larger rethink of Software. The work is kept on its branch; nothing to answer here.
+- 2027-01-02T02:24Z Seen on an installed image (the build of 53219419430, x86_64, gh-53234019317), a first observation that is being repeated: after Install with no network, the page says that you are offline and has no Install and no Try Again, also once the network is back and after Reload. On image 43 Install stayed there.
+- 2027-01-02T03:12Z On the build of 53219419430, x86_64 VM (gh-53238261513), page opened online, network off, Install pressed: the page says 'You're offline' and 'Connect to the internet to check permissions', with no Install or Try Again, 2 of 2.
+  - It stays so 2 minutes after the network is back, although the service's Look answers an offer by then; Reload, or leaving the page and coming back, brings Install.
+  - The build of image 43, same steps (gh-53238254857), keeps Install throughout, 2 of 2: new in this build.
+  - After quitting and reopening Software, both builds say 'Reload this page to check the package's permissions online' and have no Install until Reload, 2 of 2 each.
