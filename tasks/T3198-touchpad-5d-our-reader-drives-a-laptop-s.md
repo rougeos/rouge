@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T07:23Z
+updated: 2027-01-02T07:27Z
 parent: T3194
 ---
 
@@ -27,3 +27,4 @@ Design: desktop/compositor/docs/proposals/touchpad.md, section 10.2.
 ## Log
 
 - 2027-01-02T07:23Z Coordinator: recording what the fingers did during a session, started by the person and off otherwise, belongs to this piece too (T3194's second point).
+- 2027-01-02T07:27Z Coordinator: the owner's trial is on a laptop's touchpad and on an external one (D284).

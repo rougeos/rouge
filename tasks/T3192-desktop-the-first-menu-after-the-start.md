@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T07:20Z
+updated: 2027-01-02T07:43Z
 parent: T3191
 ---
 
@@ -31,3 +31,5 @@ It matters at every sign-in, on a slow computer most.
 - 2027-01-02T07:14Z started
 - 2027-01-02T07:15Z Measuring first: checking which profilers a hosted runner has (runs 53264937990 and one on x86_64).
 - 2027-01-02T07:20Z Trial probe on the branch (menu_probe.py, to be removed): first presses timed with threads and log lines; runs 53265197485 (x86_64) and 53265213650 (arm64).
+- 2027-01-02T07:35Z Figures so far, arm64 hosted (run 53265743459): pressed 0 to 8 s after the bar came, unloaded 47-68 ms to the menu, with 32 busy processes from before the start 243-526 ms; no stall of seconds. T3191's stalls came with the load started just after the program's start and the key at once: measuring that now (runs 53266957782, 53266963562).
+- 2027-01-02T07:43Z Reproduced on hosted arm64 and x86_64 (32 busy processes started just after the program, key at once): 2 misses in 16 first presses, no menu in the compositor's 250 ms. Unloaded the first menu is ready in 6-10 ms against 3-4 ms later, so there is no one-off stall of seconds: it is the first press's chain (first render 20-60 ms of wall time, then the menu waiting for the work list) on starved processors. Trying: the helper connects to the system bus at its start, not at the first opening (runs 53267707094, 53267711931).

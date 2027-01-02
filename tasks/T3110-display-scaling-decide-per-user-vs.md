@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T20:01Z
+updated: 2027-01-02T07:47Z
 parent: T2901
 ---
 
@@ -27,3 +27,7 @@ The owner, 2027-01-01 (after checking macOS's per-user + last-saved-for-login-wi
 - [ ] Owner decides the greeter / login-window scaling behavior (hardware default vs last-saved / admin scaling) alongside per-user scaling
 - [ ] Lock screen renders cleanly at the signed-in user's active logical scaling (including exact shrink sizes like 1440x900) with no scaling artifact
 - [ ] Chosen greeter + per-user scaling policy is recorded in specs and wired when Settings -> Screen lands
+
+## Log
+
+- 2027-01-02T07:47Z D285: 1440x900 is the default on the M1 Air for every account and at its sign-in window (T3204), and the locked screen at the exact size is built there too. What is left here is the owner's choice of what the sign-in window follows when accounts differ.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2026-12-31T14:03Z
+updated: 2027-01-02T07:46Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
@@ -316,6 +316,22 @@ Lean: 1
   - Not tried yet on a Mac window or a real touchpad: the bounce and the crossfade.
   - Your turn: tabs only, or the page too? And is the rest of Settings right?
 - 2026-12-31T14:03Z agent, state: Waiting for you: tabs only or the page too, and is the rest right
+- 2027-01-02T07:37Z owner: - Spacing: I think the tabs should be a bit lower, so they have the same space above and under. And could also have a bit more space under (Maybe 20 vs 16?). The pages without stabs also start too high. Maybe same 20 y padding for the whole page content?
+  - The progressive blur should start right above the top item, but not lower than the top item.
+  - The fading tab words are good, but they should be clipped by their box, right now the animated text is seen expanding outside.
+  - Yes we can crossblurfade the page too, it looks good, and easy to revert if it gets annoying.
+- 2027-01-02T07:38Z agent, state: seen, all four: the spacing, where the blur starts, the clipped tab words, and the page fading too
+- 2027-01-02T07:38Z owner: Side by side, let's also try the cover navigation. If it doesn't look good, we'll keep the side pill navigation.
+- 2027-01-02T07:43Z agent, state: working on it: the four remarks; checking the movement
+- 2027-01-02T07:45Z agent, state: the four remarks are done; being looked at before iteration 18
+- 2027-01-02T07:45Z agent, iteration 18: Your four remarks are in. If the preview is still open, close it and open it again.
+  - Spacing: 20 points above the tabs and 20 under them. A page without tabs starts 20 points down too, and every page ends with the same 20.
+  - Blur: with the page scrolled, it now stops just above the place where the first box sits at rest, under the tabs, and never reaches lower. At rest there is none.
+  - Tab words: cut at the edge of their bar while they fade.
+  - Pages: they fade along with the tabs' words now. One constant turns it off.
+  - To look at: "Settings: tabs over a long page" for the blur, and "Settings: changing pages" for the rest. Going from a page with tabs to one without, the tabs themselves still go at once while the page fades.
+  - Looked at in pictures and frame by frame, not yet in a real window or with a real touchpad.
+  - Your turn: did I read the blur as you meant it, or should it stop above the tabs? Should the tabs fade away with the page too? And is the rest right?
 
 ## Done when
 
@@ -679,3 +695,17 @@ Lean: 1
 - 2026-12-31T14:02Z preview: canvas kit/t372-settings-design: Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 - 2026-12-31T14:02Z Round 17 built at 4bf4a13008, not posted: a pressed sidebar row comes wholly into view (red then green on hosted Linux); the tabs' labels cross-fade, with an entry to compare the page cross-fading too; pages bounce when they fit (the sidebar already did); Agent Accounts is now Accounts. With the coordinator to look at.
 - 2026-12-31T14:03Z Settled by the owner's earlier words: a clicked row comes into view at once, not in a glide (T102, 2026-12-31: "When after a click, it should remain instant").
+- 2027-01-02T07:38Z Owner on iteration 17, in the thread, 2027-01-02 07:37Z:
+  - "Spacing: I think the tabs should be a bit lower, so they have the same space above and under. And could also have a bit more space under (Maybe 20 vs 16?). The pages without stabs also start too high. Maybe same 20 y padding for the whole page content?"
+  - "The progressive blur should start right above the top item, but not lower than the top item."
+  - "The fading tab words are good, but they should be clipped by their box, right now the animated text is seen expanding outside."
+  - "Yes we can crossblurfade the page too, it looks good, and easy to revert if it gets annoying." The page fading with the tabs is settled with this.
+- 2027-01-02T07:45Z Iteration 17's four remarks are in and pushed to the branch:
+  - 20 pt above and under the tabs and around every page.
+  - The blur behind the tabs now ends just above where the first item rests.
+  - The tabs' words are cut by their box while they fade.
+  - The page cross-fades with them.
+  - Looked at off screen: stills light and dark, films of the change. Not posted.
+- 2027-01-02T07:46Z The owner answered the display size (T2901, D285), and it is for the Screen page too: "for now, let's design our settings around shrink, with each size matching a real world resolution that we then shrink to the physical display."
+  - The page's sizes become real resolutions of the screen's shape: 1440x900 is the M1 Air's default. In the examples, 2194x1234 and 1536x960 are none and go.
+  - Comes with the next round, after the answer to round 18.

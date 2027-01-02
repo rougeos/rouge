@@ -5,7 +5,7 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T07:15Z
+updated: 2027-01-02T07:46Z
 parent: T385
 ---
 
@@ -72,3 +72,5 @@ The desktop stays on today's version until all of it is green and measured (D215
 - 2027-01-02T06:48Z Hosted reruns on the repaired head: pictures pass in full with dithering off; x86_64 ring and tree parts 301 passed, 0 failed (terminal-keys included); x86_64 long menus 453 passed, 0 failed.
   - macOS view-size: passes 3 of 3 on the old pin in the same job that fails 3 of 3 on the new, so it is the move's.
 - 2027-01-02T07:15Z The password part passes again.
+- 2027-01-02T07:46Z Slider: the fill that lagged after a press during a glide is repaired on the fork (pin-2027-01-02e): the slider part passes on arm64, 85 passed, 0 failed.
+  - main with desktop 98 is merged into kit/renderer-0102. Its new parts and the parts with gliding values are running on both processors.
