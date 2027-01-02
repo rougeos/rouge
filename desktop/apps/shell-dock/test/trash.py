@@ -131,6 +131,10 @@ class Trash(Dock):
         rows = self.picture()
         return [pixel(rows, x + dx, y + dy) for dy in range(-20, 21, 4) for dx in range(-16, 17, 4)]
 
+    def differing(self, before):
+        """How many of the points of its picture are not as they were."""
+        return sum(a != b for a, b in zip(self.picture_of_it(), before))
+
     def save(self, name):
         if files := os.environ.get("KIT_JOB_FILES"):
             with open(os.path.join(files, f"dock-trash-{name}.png"), "wb") as f:
@@ -194,7 +198,9 @@ def as_it_ships():
         d.report("unavailable")
         unknown = d.says("Contents not known")
         offered = d.offered()
-        check("dock-trash.not-known-keeps-the-picture", unknown and d.picture_of_it() == full, {"said": (d.item() or {}).get("description")})
+        d.save("unknown")
+        differing = d.differing(full)
+        check("dock-trash.not-known-keeps-the-picture", unknown and not differing, {"said": (d.item() or {}).get("description"), "points_differing": differing})
         check("dock-trash.not-known-only-opens", offered == [("Open", True)], {"offered": offered})
         d.report("empty")
         d.says("Empty")
@@ -203,7 +209,10 @@ def as_it_ships():
         d.report("full", 2)
         d.says("2 items")
         d.gone()
-        check("dock-trash.files-gone", d.says("Contents not known") and d.picture_of_it() == full, {"said": (d.item() or {}).get("description")})
+        gone = d.says("Contents not known")
+        d.save("gone")
+        differing = d.differing(full)
+        check("dock-trash.files-gone", gone and not differing, {"said": (d.item() or {}).get("description"), "points_differing": differing})
         d.report("full", 5)
         check("dock-trash.files-back", d.says("5 items"), {"said": (d.item() or {}).get("description")})
 
