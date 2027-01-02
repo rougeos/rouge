@@ -330,7 +330,10 @@ def run(user, note, call, restart):
     server.kill()
     env = seen.get("env", {})
     check("it has no network", seen.get("connected") is False and seen.get("links") == ["lo"], (seen.get("connected"), seen.get("links")))
-    check("no bus, no display and no dev environments: no socket at all", seen.get("sockets") == []
+    # The one socket is Flatpak's own: the list of trusted certificates, to read,
+    # which it gives every sandbox.
+    check("no bus, no display and no dev environments: no socket but that of the trusted certificates",
+          seen.get("sockets") is not None and set(seen["sockets"]) <= {"/run/flatpak/p11-kit/pkcs11"}
           and not [k for k in env if k in ("DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS", "AT_SPI_BUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY")],
           (seen.get("sockets"), env))
     check("no device beyond a sandbox's own /dev", seen.get("dev") is not None and set(seen["dev"]) <= {

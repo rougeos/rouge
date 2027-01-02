@@ -612,7 +612,7 @@ One file in the app's package, `/app/share/rouge/settings.json`: UTF-8, at most 
 - **stdin and stdout** are the command's, `/app/bin/settings-page`, as they are. The starter reads and writes nothing on them.
 - **stderr** goes to the journal under the app's id, whatever the caller gave. Only when the journal cannot be reached does it stay the caller's.
 - **The command** is a file of the app's package that can be run, not a link.
-- **The sandbox** is `flatpak run --sandbox` with one folder handed back: the app's `~/apps/<id>/data`, at the path that the app itself sees, as `XDG_DATA_HOME`. No network, no bus, no devices beyond a sandbox's own `/dev`, no window, no dev environments, nothing of `config`, `cache` or the person's folders. An app keeps no setting outside `data`.
+- **The sandbox** is `flatpak run --sandbox` with one folder handed back: the app's `~/apps/<id>/data`, at the path that the app itself sees, as `XDG_DATA_HOME`. No network, no bus, no devices beyond a sandbox's own `/dev`, no window, no dev environments, nothing of `config`, `cache` or the person's folders. Its one socket is Flatpak's, which every sandbox has: the list of trusted certificates, to read. An app keeps no setting outside `data`.
 - **The folder** is opened from `~/apps` down with no link followed and no mount crossed, and must be the person's. For an app that never ran, Flatpak makes it first, by a start of the runtime's `/usr/bin/true`, which has 10 seconds and asks the person nothing.
 - **It ends** when the page ends. When the starter is killed, every process of the sandbox ends; the last of them may still be ending while a new page starts.
 - **One page of an app at a time.** The lock is the kernel's and goes with its holder.
