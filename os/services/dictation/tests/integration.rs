@@ -246,7 +246,7 @@ fn dt1_get_status_without_accelerator_and_with_verified_models() {
     assert_eq!(params.get_str("accelerator").unwrap(), "none");
     assert!(params.get_array("models").unwrap().is_empty());
 
-    // Add one verified model and one unsigned model: only the verified one is listed.
+    // Without an accelerator no installed model can be called, so none is listed.
     create_signed_model(&models_root, &keys_dir, "cohere-nano-v1", &TestKey::new());
     fs::create_dir_all(models_root.join("unsigned-model")).unwrap();
     fs::write(models_root.join("unsigned-model/manifest.json"), b"{}").unwrap();
@@ -258,9 +258,10 @@ fn dt1_get_status_without_accelerator_and_with_verified_models() {
         &[],
     );
     let v2 = parse_json_object(resp2.as_bytes()).unwrap();
-    let models = v2.get("parameters").unwrap().get_array("models").unwrap();
-    assert_eq!(models.len(), 1);
-    assert_eq!(models[0].as_str().unwrap(), "cohere-nano-v1");
+    assert!(v2.get("parameters").unwrap().get_array("models").unwrap().is_empty());
+    // It is installed all the same; the unsigned one is not.
+    let listed = list_verified_models(&models_root, &keys_dir);
+    assert_eq!(listed.iter().map(|m| &m.model_id).collect::<Vec<_>>(), ["cohere-nano-v1"]);
 
     let _ = fs::remove_dir_all(&base);
 }
@@ -324,7 +325,8 @@ fn dt2_invalid_model_id_and_symlink_escape_refused() {
         open_model_dir(&models_root, "sym-model").unwrap_err(),
         ModelError::Invalid("unsafe_path")
     );
-    assert_eq!(list_verified_models(&models_root, &keys_dir), vec!["good-model"]);
+    let listed = list_verified_models(&models_root, &keys_dir);
+    assert_eq!(listed.iter().map(|m| &m.model_id).collect::<Vec<_>>(), ["good-model"]);
 
     // Symlinked payload file inside an otherwise signed model dir MUST be refused.
     let target_file = outside.join("real.anec");

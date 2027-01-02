@@ -546,10 +546,10 @@ pub fn verify_and_load_model_from_dir_fd(
     })
 }
 
-/// List model IDs under `models_root` whose signed manifests verify against
-/// `keys_dir` AND whose referenced payload files are present with matching
-/// regular-file sizes.
-pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> {
+/// The manifests, by model ID, of the models under `models_root` whose signed
+/// manifests verify against `keys_dir` AND whose referenced payload files are
+/// present with matching regular-file sizes.
+pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<ModelManifest> {
     let keys = load_pinned_keys(keys_dir);
     if keys.is_empty() {
         return Vec::new();
@@ -577,11 +577,11 @@ pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> 
         };
         if let Ok(manifest) = verify_manifest_in_dir(dir_fd.as_fd(), &name, &keys) {
             if check_manifest_files_present(dir_fd.as_fd(), &manifest).is_ok() {
-                found.push(name);
+                found.push(manifest);
             }
         }
     }
-    found.sort();
+    found.sort_by(|a, b| a.model_id.cmp(&b.model_id));
     found
 }
 
@@ -847,7 +847,8 @@ mod tests {
         for i in 1..MAX_MODELS {
             fs::write(root.join(format!("x{i}")), b"").unwrap();
         }
-        assert_eq!(list_verified_models(&root, &keys_dir), vec!["m1"]);
+        let listed = list_verified_models(&root, &keys_dir);
+        assert_eq!(listed.iter().map(|m| &m.model_id).collect::<Vec<_>>(), ["m1"]);
         fs::write(root.join("one-more"), b"").unwrap();
         assert!(list_verified_models(&root, &keys_dir).is_empty());
         let _ = fs::remove_dir_all(&base);
