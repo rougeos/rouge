@@ -74,8 +74,9 @@ def sizes(path):
 def main():
     folder = BUILD / "preview-window/files"
     folder.mkdir(parents=True, exist_ok=True)
-    # Small (the window is at its smallest), ordinary, and one the camera turned.
-    for name, data in (("small", png(300, 200)), ("ordinary", png(640, 360)), ("turned", png(360, 240, 6))):
+    # Small (the window is at its smallest), ordinary, and one the camera turned: stored upright
+    # of 360 by 600, it is shown 600 by 360.
+    for name, data in (("small", png(300, 200)), ("ordinary", png(640, 360)), ("turned", png(360, 600, 6))):
         path = folder / f"{name}.png"
         path.write_bytes(data)
         rest, loaded = sizes(path)
@@ -86,7 +87,7 @@ def main():
         check(f"preview.window.{name}.the-pictures-size", DEFAULT not in found and not said,
               f"{sorted(set(found))}; {said[:2]}")
         if name == "turned":
-            check("preview.window.turned.upright", all(height > width for width, height in found), sorted(set(found)))
+            check("preview.window.turned.upright", all(width > height for width, height in found), sorted(set(found)))
     sys.exit(len(failures))
 
 
