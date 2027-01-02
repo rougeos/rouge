@@ -1,6 +1,6 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { constants, fstat, watch, type BigIntStats, type FSWatcher } from "node:fs";
-import { access, lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
+import { access, lstat, mkdir, open, opendir, readdir, type FileHandle } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify, types } from "node:util";
@@ -53,6 +53,11 @@ const statFile = promisify(fstat);
 
 function sameFile(a: FileFacts, b: FileFacts) {
   return a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+}
+
+// The same folder, whatever was added to it or taken from it.
+function sameFolder(a: FileFacts, b: FileFacts) {
+  return a.dev === b.dev && a.ino === b.ino;
 }
 
 function matchingStamp(original: BigIntStats, now: BigIntStats) {
@@ -1622,6 +1627,45 @@ export class FolderCache extends FolderListings {
   // Borrow the verified Trash. Only payloads supply rows. A missing layout
   // gives no listing, and a change during the read invalidates the whole one.
   async listTrash(trash: HomeTrash, signal?: AbortSignal): Promise<readonly TrashEntry[] | undefined> {
+    return this.readTrash(trash, signal, sameFile, async (folder, directory, check) => {
+      const entries = await readdir(directory, { withFileTypes: true, encoding: "buffer" });
+      const rows: TrashEntry[] = [];
+      for (let i = 0; i < entries.length; i += DETAIL_BATCH) {
+        check();
+        const batch = entries.slice(i, i + DETAIL_BATCH);
+        const answers = await Promise.allSettled(batch.map(entry => trash.fs.readTrashRecord(trash.directory, entry.name)));
+        check();
+        const proof = await trash.fs.identifyEntries(folder, batch.map(entry => entry.name));
+        for (const [index, answer] of answers.entries()) {
+          if (answer.status === "rejected") throw answer.reason;
+          if (answer.value.kind === "noTrash") return;
+          const identity = proof.entries[index];
+          if (identity.kind === "missing") throw staleEntry();
+          rows.push(trashEntry(batch[index], identity, answer.value));
+        }
+      }
+      return rows;
+    });
+  }
+
+  // How many rows listTrash would give, up to `limit`, from the names alone. No item or record is
+  // opened. Contents that change meanwhile are counted at the next change reported.
+  async countTrash(trash: HomeTrash, limit: number, signal?: AbortSignal): Promise<number | undefined> {
+    return this.readTrash(trash, signal, sameFolder, async (_, directory, check) => {
+      let count = 0;
+      for await (const _entry of await opendir(directory)) {
+        check();
+        if (++count >= limit) break;
+      }
+      return count;
+    });
+  }
+
+  // The folder of the items, for one read of it. Both readers of Trash take it from here.
+  private async readTrash<T>(
+    trash: HomeTrash, signal: AbortSignal | undefined, isSame: (a: FileFacts, b: FileFacts) => boolean,
+    read: (folder: FileHandle, directory: string, check: () => void) => Promise<T | undefined>,
+  ): Promise<T | undefined> {
     const check = () => {
       signal?.throwIfAborted();
       if (this.closed) throw staleEntry();
@@ -1642,27 +1686,13 @@ export class FolderCache extends FolderListings {
         if (before.dev !== top.dev) return;
         check();
         const directory = process.platform === "linux" ? `/proc/self/fd/${folder.fd}` : files;
-        const entries = await readdir(directory, { withFileTypes: true, encoding: "buffer" });
-        const rows: TrashEntry[] = [];
-        for (let i = 0; i < entries.length; i += DETAIL_BATCH) {
-          check();
-          const batch = entries.slice(i, i + DETAIL_BATCH);
-          const answers = await Promise.allSettled(batch.map(entry => trash.fs.readTrashRecord(trash.directory, entry.name)));
-          check();
-          const proof = await trash.fs.identifyEntries(folder, batch.map(entry => entry.name));
-          for (const [index, answer] of answers.entries()) {
-            if (answer.status === "rejected") throw answer.reason;
-            if (answer.value.kind === "noTrash") return;
-            const identity = proof.entries[index];
-            if (identity.kind === "missing") throw staleEntry();
-            rows.push(trashEntry(batch[index], identity, answer.value));
-          }
-        }
+        const result = await read(folder, directory, check);
+        if (result === undefined) return;
         for (const [name, original] of [[files, before], [info, records], [path, top]] as const) {
-          if (!sameFile(original, await lstat(name, { bigint: true }))) throw staleEntry();
+          if (!isSame(original, await lstat(name, { bigint: true }))) throw staleEntry();
         }
         check();
-        return rows;
+        return result;
       } finally {
         await folder.close();
       }

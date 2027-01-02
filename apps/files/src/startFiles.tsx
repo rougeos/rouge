@@ -23,8 +23,10 @@ import { FilesWindowContext } from "./useWindowState.ts";
 import { matchItem, noAnswer } from "./showItem.ts";
 import type { VisitHandler } from "./useNavigation.ts";
 import type { VolumeLocation } from "./useExternalDisks.ts";
+import { accountFolder } from "../../accountFolders.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
+import { TrashStatus } from "./trashStatus.ts";
 import { PASTE_WINDOW_DELAY } from "./pasteDelay.ts";
 import { Transfers } from "./transfers.tsx";
 import type { ShowCopied } from "./useShowCopied.ts";
@@ -49,6 +51,8 @@ export async function startFiles(
   // a presenter for that queue's Quit question even after the last browser closes.
   const cache = new FolderCache(home, undefined, undefined, undefined, { setUnfinishedWork, quit },
     new TransferRequests(db), { isHome: true, store: thumbnails });
+  // Read only while someone follows it.
+  const trashState = new TrashStatus(process.platform === "linux" ? accountFolder() : undefined, cache);
   type Controller = ReturnType<FilesWindows["open"]>;
   type Answer = (window: string | false) => void;
   type Request = {
@@ -186,6 +190,8 @@ export async function startFiles(
     }
     dialogs.clear();
     void thumbnails?.close();
+    // Before the cache, whose end would be told as a Trash that can't be had.
+    trashState.close();
     cache.close();
     try {
       browsers.forEach(browser => {
@@ -1005,7 +1011,7 @@ export async function startFiles(
         await visit(browser, { paths }, restoreKey);
       }
     };
-    return { cache, open, requestDialog };
+    return { cache, open, requestDialog, trashState };
   } catch (error) {
     finish("ended");
     throw error;

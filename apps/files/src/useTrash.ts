@@ -1,6 +1,5 @@
 // What is in the private Trash, and putting items back: the Trash view's
 // controller (kit/docs/app-structure.md). Deleting for good is useTrashRemoval.ts.
-import { watch, type FSWatcher } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -9,6 +8,7 @@ import { controller, log, mayConfirm } from "@rouge-kit/react";
 import { byteLabel, nameBytes, nameKey } from "./byteNames.ts";
 import type { ConfirmedTrash, FolderCache, FolderEntry } from "./folderCache.ts";
 import { entryBytes, type HomeTrash, type TrashEntry, type TrashItem } from "./homeTrash.ts";
+import { TrashWatch } from "./trashWatch.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { twinOf } from "./useTrashRemoval.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
@@ -176,46 +176,17 @@ export const useTrash = controller(function useTrash(
   useEffect(() => {
     if (!isShown || !reader) return;
     const stop = new AbortController();
-    let watchers: FSWatcher[] = [];
-    let watched = "";
     let isReading = false;
     let isDirty = false;
-    const unwatch = () => {
-      for (const watcher of watchers) watcher.close();
-      watchers = [];
-      watched = "";
-    };
-    // Watched before each read, so that a change during it is read too. The
-    // watches stay while the folders are the same ones.
-    const follow = async (volume: string) => {
-      const paths = ["", "trash", "trash/files", "trash/info"].map(path => join(volume, path));
-      const found = await Promise.all(paths.map(path => lstat(path).then(info => `${info.dev}:${info.ino}`, () => "")));
-      stop.signal.throwIfAborted();
-      const next = found.join();
-      if (next === watched) return;
-      unwatch();
-      for (const path of paths) {
-        try {
-          const watcher = watch(path, { persistent: false }, () => { void read(); });
-          watcher.on("error", () => {
-            watcher.close();
-            watched = "";
-          });
-          watchers.push(watcher);
-        } catch {
-          log("[Files] Unable to watch Trash");
-        }
-      }
-      watched = next;
-    };
+    const watches = new TrashWatch(() => { void read(); });
     const load = async (): Promise<Listing> => {
       const trash = await reader.openHomeTrash();
       if (!trash) {
-        unwatch();
+        watches.close();
         return { status: "unavailable", items: [] };
       }
       try {
-        await follow(trash.volume);
+        await watches.follow(trash.volume, stop.signal);
         const entries = await reader.listTrash(trash, stop.signal);
         if (!entries) return { status: "unavailable", items: [] };
         const items = await Promise.all(entries.map(entry => discardedItem(trash, entry)));
@@ -257,7 +228,7 @@ export const useTrash = controller(function useTrash(
         await setTimeout(READ_PAUSE, undefined, { signal: stop.signal }).catch(() => {});
       }
       isReading = false;
-      if (stop.signal.aborted) unwatch();
+      if (stop.signal.aborted) watches.close();
     };
     readAgain.current = () => { void read(); };
     const release = reader.subscribeRemoval(() => {
@@ -267,7 +238,7 @@ export const useTrash = controller(function useTrash(
     return () => {
       release();
       stop.abort();
-      unwatch();
+      watches.close();
       readAgain.current = undefined;
       setListing(LOADING);
       setQuestion(undefined);
