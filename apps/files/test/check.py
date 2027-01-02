@@ -462,6 +462,27 @@ def copy_paste(app, home):
         path.unlink()
     check("files-home.paste-removed", wait_for(lambda: "Z 2.txt" not in rows(app) and "Z 3.txt" not in rows(app)), rows(app))
 
+    # T3185. A folder chosen in the sidebar leaves the keyboard there, and Paste goes into it.
+    def paste_item():
+        return next(item for menu in app.inspect.call("commands")["menus"] for item in menu["items"]
+                    if item.get("id") == "edit.paste")
+
+    arrived = documents / "Z.txt"
+    time.sleep(0.6)
+    click(app, "files-table-Z.txt")
+    key("ctrl+c")
+    click(app, "files-sidebar-Documents")
+    check("files-home.paste-sidebar-folder", wait_for(lambda: "Guide.md" in rows(app))
+          and any(str(target).startswith("files-sidebar") for target in focused(app)), [rows(app), focused(app)])
+    check("files-home.paste-sidebar-menu", wait_for(lambda: paste_item()["isEnabled"]), paste_item())
+    key("ctrl+v")
+    check("files-home.paste-sidebar-key", wait_for(lambda: arrived.is_file() and arrived.read_bytes() == b"last"),
+          [os.listdir(documents), focused(app)])
+    quiet()
+    arrived.unlink()
+    click(app, "files-sidebar-/")
+    check("files-home.paste-sidebar-back", wait_for(lambda: "Z.txt" in rows(app) and "Documents" in rows(app)), rows(app))
+
     time.sleep(0.6)
     click(app, "files-table-Z.txt")
     x, y = centre(app, "files-table-Z.txt")
