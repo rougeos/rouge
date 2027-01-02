@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T09:36Z
+updated: 2027-01-02T10:02Z
 blocked: Waiting for Kit's page on how the dock and Files talk (T2884)
 parent: T2884
 ---
@@ -53,3 +53,4 @@ The form is in the Files spec, under "Proposed desktop interface". It waits for 
 - 2027-01-02T09:25Z Settled with Kit: if the dock is an older one that does not know the report, Files stops asking until Files itself starts again. When kit/t3208-trash-state is complete, Kit gets the commit and starts both outside readings on the two halves joined.
 - 2027-01-02T09:34Z Kit's two parts exist (kit/t2884-dock-trash, not yet proven on Linux): the check of who is at the other end, and the dock's way to ask Files for an action. The reporting to the dock is built on them as the third step.
 - 2027-01-02T09:36Z State of Trash and the two launch actions committed on kit/t3208-trash-state; hosted checks started. Next: the sender, on Kit's branch (T2884)
+- 2027-01-02T10:02Z Sender written on Kit's branch (merged twice, its last 26f28b9f93); Files unit tests and types pass hosted on arm64 and x86_64; real-window checks running

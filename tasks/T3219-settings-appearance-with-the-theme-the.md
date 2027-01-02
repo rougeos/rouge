@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T09:47Z
+updated: 2027-01-02T10:08Z
 parent: T3217
 ---
 
@@ -31,3 +31,4 @@ Left out until there is a system for it: a lock screen with a picture of its own
 - 2027-01-02T09:34Z started
 - 2027-01-02T09:38Z Read the approved design and the system's sources. No system behind: lock screen picture, own picture (no file dialog for one file), photo collections, scroll bars, translucency. Offered pictures: gradient and the five that ship with setup.
 - 2027-01-02T09:47Z Appearance built on kit/t3219-appearance: Theme and Wallpaper tabs; Settings' 193 node tests and types pass; pictures compared with the design. Window checks next, as hosted jobs.
+- 2027-01-02T10:08Z Hosted window checks: arm64 passed (185 checks, run 53281027783); the four pictures from the real window look as approved (run 53281904177). x86_64 is running.

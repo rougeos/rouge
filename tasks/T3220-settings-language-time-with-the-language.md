@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T09:51Z
+updated: 2027-01-02T09:56Z
 parent: T3217
 ---
 
@@ -31,3 +31,4 @@ The system can change the language, further languages and the formats for an acc
 - 2027-01-02T09:34Z started
 - 2027-01-02T09:34Z Started on branch kit/t3220-language-time from the frame branch. Reading the design and today's Settings.
 - 2027-01-02T09:51Z Language and Time pages built on the branch, with tests on fakes; Settings suite and types pass locally (two older tests fail by chance, on the frame branch too). Next: pictures and window checks.
+- 2027-01-02T09:56Z Frame branch merged. Pictures taken (en, de, ko, long text, light and dark, narrow) beside the design's; window checks added, suite 194 of 194. Hosted window checks started on arm64 (53281282274) and x86_64 (53281324080).

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T09:54Z
+updated: 2027-01-02T10:11Z
 parent: T3217
 ---
 
@@ -17,9 +17,9 @@ Environments and Developer Mode stay in Account, where they are today: the desig
 
 ## Done when
 
-- [ ] The sidebar shows the approved areas that hold something that works, in the approved order and groups, with their icons
-- [ ] Every page and setting of today is in its area, and every link from other apps opens the right one
-- [ ] A window saved by today's Settings opens on the same page after the update
+- [x] The sidebar shows the approved areas that hold something that works, in the approved order and groups, with their icons
+- [x] Every page and setting of today is in its area, and every link from other apps opens the right one
+- [x] A window saved by today's Settings opens on the same page after the update
 - [ ] An area of several parts has tabs, by the pointer, the keys and a screen reader
 - [ ] Tested on both processors, and seen on an installed image
 
@@ -53,3 +53,13 @@ Environments and Developer Mode stay in Account, where they are today: the desig
   - kit/t372-merge has nothing newer. Not checked: an installed image, a screen reader.
 - 2027-01-02T09:54Z Read by the coordinator, with the pictures of Account, Battery, Apps and Privacy: right, and every setting of today is there. The first window run failed in the new check alone, which looked for rows by wrong names; repaired, and both processors pass.
   - Three small things before it is taken: it opens on Account when nothing is saved, the long window check is split in two instead of given more time, and the header's check is run on x86_64 too.
+- 2027-01-02T10:02Z Coordinator's three points done at 776c0efad1: opens on Account with no saved place; window check in two parts (settings 22 s, settings-account 34 s on arm64; 145 checks before, 146 after, the new one for the first place). arm64 gh-53281322746 passes, header included.
+  - x86_64: no prebuilt compositor fits these sources; a job that builds it is running (gh-53281929467).
+  - The Account row's shaded top edge is the same in the design's picture: left as is.
+- 2027-01-02T10:11Z x86_64 gh-53281929467 passed, header check included, no FAIL or UNJUDGED. Checks passing: 172 on each processor (148 window, 24 header); 171 before the split. This corrects the 145 and 146 in the last entry.
+- 2027-01-02T10:11Z checked: The sidebar shows the approved areas that hold something that works, in the approved order and groups, with their icons
+- 2027-01-02T10:11Z checked: Every page and setting of today is in its area, and every link from other apps opens the right one
+- 2027-01-02T10:11Z checked: A window saved by today's Settings opens on the same page after the update
+- 2027-01-02T10:11Z Accepted by the coordinator at 776c0efad1. 172 window checks pass on each processor, none failed or unjudged: gh-53281322746 (arm64), gh-53281929467 (x86_64, header check included).
+  - Next: joined with T3219, T3220 and Kit's links to Account and Environments (T3203), then given to Kit as one commit.
+  - Left: the tabs with a screen reader, and an installed image.

@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-02T09:53Z
+updated: 2027-01-02T10:08Z
 waiting: the owner
 parent: T2882
-preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
+preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: new folders and long names; Prototypes/Settings/Folder access: eight folders, the list scrolls; Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
 priority: high
 ---
 
@@ -59,6 +59,20 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - There is a little more space above and below the app’s details.
   - Settings is unchanged, as you said it works.
   - One thing I’d rather not guess: may you give an app a folder it never asked for (“Any Folder” above the preview)? Yes means about one system image of work. No means that “Add…” only brings back folders you removed. I would say yes.
+- 2027-01-02T09:56Z owner: - Let's make sure the list can scroll after a certain number of folders.
+  - We need the case where instead of Video it's going to be Video/AppName, and what happens if that name is long (it can't go 2nd line if you're already taking it, so ellipsis probably). Do we need the 2nd line? The permission could just be "Create folder X" (and implying read/write).
+- 2027-01-02T09:58Z agent, state: All three make sense. I’m drawing: a list that scrolls after a certain number of folders, “Create folder Videos/…” on one line, and the same with a long name.
+- 2027-01-02T10:01Z agent, iteration 5: You were right, the second line isn’t needed. All three are in; is the dialog right now?
+  - A new folder is one line: Create folder “Videos/Photos”. It means read and write.
+  - A long name ends in an ellipsis, and the place always comes first: “Videos/Photos and recordings…”. Resting the pointer on it should show more of the name; I have not tried that with a real pointer. Every folder row works like this now, not only new ones.
+  - Six rows are shown whole. From the seventh on the list scrolls, and half a row at the edge shows that there is more.
+  - The quotation marks stay around any name the app made up, so that it can’t pass for our own words. Videos alone has none.
+  - The first two pages of the preview show these cases.
+  - Still open: may you give an app a folder it never asked for (“Any Folder” in Try it)? I would say yes; it is about one system image of work.
+- 2027-01-02T10:03Z owner: We don't need "Only read". Just Read.
+- 2027-01-02T10:06Z agent, state: Right, just Read. Changing it everywhere the words appear.
+- 2027-01-02T10:08Z agent, iteration 6: It says “Read files in Documents” now, everywhere. Anything else on the dialog, or is the design right?
+  - Still open: may you give an app a folder it never asked for (“Any Folder” in Try it)? I would say yes.
 
 ## Done when
 
@@ -172,3 +186,11 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2027-01-02T09:14Z preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
 - 2027-01-02T09:52Z The owner on the third round, 2027-01-02T09:50Z: “I'm not the biggest fan of the language, I think read and write would be the standard here. Settings work. Since we made the dialog wider, let's also make it just a little bit taller: a little more space above/under the app details (after title, before permissions).”
 - 2027-01-02T09:53Z Fourth round on kit/t2891-first-run: read and write in the words, in all seven languages; 8 points more above and below the app's details. Tests of the words, the questions and the card pass. Settings is settled by the owner (“Settings work.”). Open: the dialog's last look, and whether an app may get a folder it never asked for.
+- 2027-01-02T09:58Z The owner, 2027-01-02T09:56Z: “Let's make sure the list can scroll after a certain number of folders. We need the case where instead of Video it's going to be Video/AppName, and what happens if that name is long (it can't go 2nd line if you're already taking it, so ellipsis probably). Do we need the 2nd line? The permission could just be "Create folder X" (and implying read/write).”
+- 2027-01-02T10:01Z preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: new folders and long names; Prototypes/Settings/Folder access: eight folders, the list scrolls; Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
+- 2027-01-02T10:01Z Fifth round on kit/t2891-first-run at 7269ccc1ac.
+  - A folder that will be made is one line, “Create folder X”, in place of the second line. A folder inside another is a quoted path, cut at its end; the folder comes last in all seven languages, and a test holds that.
+  - The list is at most 296 points high: six rows, then it scrolls.
+  - The library's SectionRow has isLabelCut, for a label on one line. To be agreed with Kit when this lands.
+  - 34 tests of the words and 125 of the questions pass, and the types. Pictures looked at in English and German, light and dark. Not tried: the tooltip with a real pointer, and the questions' Python checks.
+- 2027-01-02T10:06Z The owner, 2027-01-02T10:03Z: “We don't need "Only read". Just Read.”
