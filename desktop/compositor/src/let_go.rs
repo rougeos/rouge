@@ -301,20 +301,21 @@ impl Comp {
                 (w.is_read, w.step) = (true, Instant::now());
             }
         }
-        // The window's client, to ping: none for a surface with no window of its own.
-        let pinged = w.target.client().map(|c| c.id()).zip(self.window_of(&w.target).and_then(|win| win.toplevel().map(|t| t.client())));
+        let client = w.target.client().map(|c| c.id());
         let mut is_answered = false;
         if w.is_read && w.step.elapsed() >= SETTLE {
             if w.rounds >= ROUNDS && w.reads.may_drop() {
                 is_answered = true;
             } else if !w.is_pinged {
-                if let Some((id, shell)) = &pinged {
-                    self.ping_unmarked(id.clone(), std::rc::Rc::new(shell.clone()));
+                // (None to ping for a surface with no window of its own.)
+                let shell = self.window_of(&w.target).and_then(|win| win.toplevel().map(|t| t.client()));
+                if let (Some(id), Some(shell)) = (&client, shell) {
+                    self.ping_unmarked(id.clone(), std::rc::Rc::new(shell));
                 }
                 w.is_pinged = true;
             }
         }
-        if w.is_pinged && !pinged.is_some_and(|(id, _)| self.ping_pends(&id)) {
+        if w.is_pinged && !client.is_some_and(|id| self.ping_pends(&id)) {
             DndFocus::<Comp>::motion(&w.target, self, None::<&mut WlOfferData<held::Held<WlDataSource>>>, &w.seat, w.place, smithay::backend::input::InputTime::now());
             (w.is_pinged, w.step) = (false, Instant::now());
             w.rounds += 1;
