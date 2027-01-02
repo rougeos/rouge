@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T03:46Z
+updated: 2027-01-02T07:58Z
 parent: T3162
 ---
 
@@ -36,3 +36,4 @@ Preserve existing collapse behavior on collapsible sidebars (canCollapse), and m
 - 2027-01-02T02:28Z checked: Collapsible sidebars (canCollapse) keep their existing behavior
 - 2027-01-02T02:28Z checked: Covered by SplitView + Terminal tests on both architectures
 - 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
+- 2027-01-02T07:58Z Installed images 46 and 47 (x86_64 VM, run 53266990704): PASS. A double press on a divider evened the two sides, they stayed even in a wider window and after reopening; with three columns only the two beside the pressed divider changed. Even here means as even as a freshly made split (the left one 6 pt narrower in both).
