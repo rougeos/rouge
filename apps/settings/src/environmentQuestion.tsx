@@ -39,6 +39,8 @@ export const EnvironmentQuestion: FC<EnvironmentQuestionProps> = (props) => {
         : hasFolders
           ? t.string`${name} is deleted with its home folder. Your shared folders stay.`
           : t.string`${name} is deleted with its home folder and all files in it.`;
+  // Each of whole sentences. A restart first says what stops, then when it starts again.
+  const paragraphs = (about === "restart" ? [ending, what] : [what, ending]).filter((one) => one !== undefined);
 
   return (
     <Dialog
@@ -49,8 +51,7 @@ export const EnvironmentQuestion: FC<EnvironmentQuestionProps> = (props) => {
             ? t`Rebuild Environment?`
             : t`Remove Environment?`
       }
-      // Two paragraphs, each of whole sentences.
-      description={ending === undefined ? what : `${what}\n\n${ending}`}
+      description={paragraphs.join("\n\n")}
       confirmLabel={about === "restart" ? t`Restart` : about === "rebuild" ? t`Rebuild` : t`Remove`}
       loss="chosen"
       testID={testID}
