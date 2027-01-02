@@ -106,11 +106,6 @@ impl Reads {
         self.over(false);
     }
 
-    fn is_waiting(&self) -> bool {
-        let state = self.state();
-        state.is_held && !state.is_dropped
-    }
-
     /// The descriptor back if it is to be answered now; else it is kept, or closed here.
     fn take(&self, mime: &str, fd: OwnedFd) -> Option<OwnedFd> {
         let mut state = self.state();

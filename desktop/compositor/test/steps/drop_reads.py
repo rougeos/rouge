@@ -198,7 +198,8 @@ def step(hc, renderer, target, work):
         say("uri-list" in told, f"a program outside a sandbox is told the file types of an app's copy: {told}")
 
         # Who is answered at once.
-        for what, source, receiver in (("a program outside a sandbox", probe(), probe()), ("the same app", probe(APP), probe(APP))):
+        for what, app in (("a program outside a sandbox", None), ("the same app", APP)):
+            source, receiver = probe(app), probe(app)
             on_a, on_b, desk = pair(source, receiver)
             begin(source, receiver, on_a, on_b, "move files")
             receiver("asks 1 text/uri-list")
