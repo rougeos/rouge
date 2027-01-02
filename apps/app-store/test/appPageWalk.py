@@ -216,11 +216,13 @@ def others():
         search_to(w, "margin", "Margin")
         w.shot("update")
         top = w.heading_top()
+        notes = w.find("app-releases")["bounds"][1]
         w.press("app-update")
         w.check("update.starts", w.wait("app-progress"))
         w.shot("updating", 2)
         w.check("update.ends", w.wait("app-remove", 15))
         w.check("update.place", w.heading_top() == top, "the page moved")
+        w.check("update.order", w.find("app-releases")["bounds"][1] == notes, "the cards changed places")
         w.shot("updated")
     finally:
         w.app.stop()
