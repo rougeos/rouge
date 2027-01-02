@@ -70,7 +70,7 @@ mod stand_in {
     use kit_web::folder::Folder;
     use kit_web::line::message::{Answer, Asks, Cause, Command, Editing, Ended, Life, Profile, ToApp, ToEngine, Want};
     use kit_web::line::{Handle, Picture, Pixels, Put, Way};
-    use kit_web::serve::{Lender, MOMENTUM_ENDS, Served, serve};
+    use kit_web::serve::{Lender, MOMENTUM_ENDS, PRESSES, Served, serve};
 
     struct Page {
         profile: Profile,
@@ -121,7 +121,7 @@ mod stand_in {
         let (wake, woken) = sync_channel(1);
         let Ok((served, folder)) = serve(move || _ = wake.try_send(())) else { return };
         std::thread::sleep(starts_in);
-        served.hello(vec![MOMENTUM_ENDS.into()]);
+        served.hello(vec![MOMENTUM_ENDS.into(), PRESSES.into()]);
         let mut it = StandIn { served, pages: BTreeMap::new(), offered: 0, given: 0, folder };
         for () in woken {
             for message in it.served.hear() {
@@ -182,6 +182,19 @@ mod stand_in {
                 }
                 ToEngine::Input { page, input } => self.input(page, &input),
                 ToEngine::Edit { page, edit } => self.edit(page, edit),
+                // A `leaves` page uses no key. A `stalls` page stops answering at its first, and says of that one
+                // later that it did not use it, as an engine of the wrong kind would.
+                ToEngine::Press { page, press, input } => {
+                    self.input(page, &input);
+                    let Some(p) = self.pages.get(&page) else { return };
+                    if p.has("stalls") {
+                        self.say(ToApp::Answering { page, answering: false, since: press });
+                        std::thread::sleep(Duration::from_millis(300));
+                        self.say(ToApp::Unused { page, press });
+                    } else if p.has("leaves") {
+                        self.say(ToApp::Unused { page, press });
+                    }
+                }
                 ToEngine::Stroke { page, stroke, input } => {
                     self.input(page, &input);
                     let Some(p) = self.pages.get(&page) else { return };
@@ -261,6 +274,10 @@ mod stand_in {
             let title = if is_itself { Some(itself()) } else { is_folder.then(|| format!("{} {}", std::process::id(), self.folder.path)).or(profile) };
             self.state(page, title, Life::Live, false);
             self.draw(page);
+            // Where text goes: a field has the focus.
+            if self.pages.get(&page).is_some_and(|p| p.has("field")) {
+                self.say(ToApp::Caret { page, place: Some([1.0, 1.0, 1.0, 10.0]), is_secret: false });
+            }
             // Nobody asked: whatever ticket it guesses, the app takes none.
             if unasked {
                 (1..200).for_each(|ticket| _ = self.say(ToApp::Copied { page, ticket, text: "unasked".into(), more: false, too_long: false }));

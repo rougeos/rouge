@@ -417,6 +417,10 @@ pub trait SurfaceHost: Send + Sync {
     fn leave(&self, client: &dyn SurfaceClient);
 }
 
+/// How long a producer may take over a key's press before it is taken not to answer, and for how long after
+/// the press its being unused still counts (`docs/web-view.md`, "Keys over a page").
+pub const PAGE_ANSWER: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// A producer's hold on a surface: what it shows there, and says of it. Methods may be called from any
 /// thread. Once the hold has ended, by [`SurfaceHold::stop`], by [`SurfaceHold::end`] or because the surface was
 /// given to another, none of them does anything, and a call that is under way is through or comes to nothing.
@@ -434,6 +438,14 @@ pub trait SurfaceHold: Send + Sync {
     /// backend shows it only while the whole of it lies over the surface, with nothing of the app's over it, and
     /// the arrow otherwise.
     fn cursor_picture(&self, _picture: CursorPicture) {}
+    /// The producer had no use for the key press that it was given under this number ([`SurfaceClient::press`]):
+    /// the window's commands get it.
+    fn unused(&self, _press: u64) {}
+    /// The producer's page does not answer any more: whether it used the presses from this number on is not
+    /// known.
+    fn silent(&self, _since: u64) {}
+    /// It answers again.
+    fn answers(&self) {}
     /// The producer gave up the keyboard (Tab past its last control, Shift-Tab past its
     /// first): move focus to the next (or previous) element of the window.
     fn focus_next(&self, forward: bool);
@@ -476,6 +488,11 @@ pub trait SurfaceClient: Send + Sync {
     /// its next frame arrives the backend keeps the last one in place (it does not stretch).
     fn resized(&self, size: SurfaceSize);
     fn input(&self, input: Input);
+    /// A key press that the app's commands would take if the producer has no use for it. The producer is given
+    /// it, as by [`Self::input`], and may say later that it had none ([`SurfaceHold::unused`], with `number`).
+    fn press(&self, _number: u64, input: Input) {
+        self.input(input);
+    }
     /// Whether the producer is to be asked which sideways strokes it has no use for ([`Self::is_free_stroke`]).
     fn takes_free_strokes(&self) -> bool {
         false

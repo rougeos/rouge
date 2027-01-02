@@ -5,7 +5,7 @@ import { command, input } from "../src/command.ts";
 import { defineShortcuts } from "../src/shortcuts.ts";
 import { CommandRegistry } from "../src/registry.ts";
 import { item, role, separator, submenu } from "../src/menu.ts";
-import { Back, CloseWindow, Copy, Forward, Hide, Minimize, Quit, SelectAll, Settings, Zoom, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
+import { Back, CloseWindow, Copy, Forward, Hide, Minimize, Quit, Reload, SelectAll, Settings, Zoom, STANDARD_COMMANDS, STANDARD_SHORTCUTS, Undo } from "../src/standard.ts";
 
 const NewFile = command("file.new", { title: "New" });
 const OpenTab = command("view.openTab", { title: "Open Tab", input: input() });
@@ -676,7 +676,7 @@ test("in an ordinary window on our desktop Command-Q quits though no menu has th
   };
   const without = make([NewFile], { "file.new": "Mod+N" });
   assert.equal(without.key(press), true, "no Quit anywhere");
-  assert.deepEqual(without.snapshot().quit, [{ keys: ["q"], modifiers: ["mod"] }], "an element that takes every key leaves it");
+  assert.deepEqual(without.snapshot().kept, [{ keys: ["q"], modifiers: ["mod"] }], "an element that takes every key leaves it");
   assert.equal(without.key({ ...press, repeat: true }), false, "a key held down does not go on to quit the next app");
   assert.equal(make([Quit], { "app.quit": "Mod+Q" }).key(press), true, "the table names it, no menu has the role");
   assert.equal(ran.length, 2);
@@ -684,7 +684,7 @@ test("in an ordinary window on our desktop Command-Q quits though no menu has th
   assert.equal(make([Quit], { "app.quit": "none" }).key(press), false);
   const elsewhere = make([Quit], { "app.quit": { default: "Mod+Shift+Q", mac: "Mod+Q" } }, "other");
   assert.equal(elsewhere.key({ ...press, ctrl: true }), false, "Terminal's Control-Q is the shell's");
-  assert.equal(elsewhere.snapshot().quit, undefined);
+  assert.equal(elsewhere.snapshot().kept, undefined);
   const Queue = command("file.queue", { title: "Queue" });
   assert.equal(make([Queue], { "file.queue": "Mod+Q" }).key(press), false, "bound to a command that cannot run now");
   // The app's own Quit runs; one that cannot run now keeps the key.
@@ -697,7 +697,7 @@ test("in an ordinary window on our desktop Command-Q quits though no menu has th
   // Nowhere else: a piece of the desktop, or another system.
   without.setWindowActions({ ...actions, isQuitByKey: false });
   assert.equal(without.key(press), false);
-  assert.equal(without.snapshot().quit, undefined);
+  assert.equal(without.snapshot().kept, undefined);
 });
 
 /** The text field with the focus, as the window tells it: what is done in it goes to `ran`. */
@@ -799,12 +799,12 @@ test("a destructive item says so in the drawn menu and in the publication, and n
 
 test("the publication names the strokes of Quit only while Quit can run", () => {
   const { r } = make("other");
-  assert.equal(r.snapshot().quit, undefined);
+  assert.equal(r.snapshot().kept, undefined);
   const off_ = r.register(r.root, Quit, () => {}, off);
-  assert.equal(r.snapshot().quit, undefined);
+  assert.equal(r.snapshot().kept, undefined);
   off_.remove();
   r.register(r.root, Quit, () => {}, on);
-  assert.deepEqual(r.snapshot().quit, [{ keys: ["q"], modifiers: ["mod"] }]);
+  assert.deepEqual(r.snapshot().kept, [{ keys: ["q"], modifiers: ["mod"] }]);
 });
 
 test("a handler names its command and leaves its rows out of menus, keys and numbers kept", () => {
@@ -907,4 +907,22 @@ test("with a modal scope open, the desktop's Settings waits as an app's own woul
     assert.equal(r.key(cmd(",")), true);
     assert.deepEqual(opened, ["desktop"]);
   }
+});
+
+test("the strokes a web page leaves to the window: the kept commands', and more while it does not answer, each while it can run", () => {
+  const Own = command("app.openLocation", { title: "Open Location" });
+  const Stop = command("view.stop", { title: "Stop" });
+  const keymap = defineShortcuts([Own, Stop, CloseWindow, Quit, Back, Reload], {
+    "app.openLocation": "Mod+L", "view.stop": "Mod+.", "window.close": "Mod+W", "app.quit": "Mod+Q", "go.back": "Mod+[", "view.reload": "Mod+R",
+  });
+  const r = new CommandRegistry({ keymap, platform: "other", onError: (e) => assert.fail(e.message) });
+  const keys = (list) => (list ?? []).map((s) => s.keys[0]).sort().join("");
+  assert.equal(r.snapshot().kept, undefined, "nothing can run");
+  for (const c of [Own, Stop, CloseWindow, Quit, Back, Reload]) {
+    r.register(r.root, c, () => {}, { isEnabled: true });
+  }
+  assert.equal(keys(r.snapshot().kept), "qw");
+  assert.equal(keys(r.snapshot().silent), ".[r");
+  r.setKeptFromPages([Own]);
+  assert.equal(keys(r.snapshot().kept), "lqw");
 });
