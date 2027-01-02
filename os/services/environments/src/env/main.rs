@@ -980,7 +980,7 @@ fn command() -> Res<i32> {
     match verb.as_str() {
         "engine" => return view::engine(&id),
         "wipe" => wipe(&id)?,
-        "empty" => kept::empty(&Person::of(0)?, &id)?,
+        "empty" => kept::empty(&Person::of(0)?, &id, &words.next().ok_or("empty needs its word")?)?,
         "stop" => halt(&Person::of(uid())?, &id)?,
         "remove" => remove(&Person::of(uid())?, &id)?,
         "rename" => match (words.next(), words.next()) {

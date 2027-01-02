@@ -35,6 +35,8 @@ const NOT_KEPT: &str = "not-kept";
 pub const FOLDERS: [(&str, u32); 2] = [("home", 0o700), ("brew", 0o755)];
 /// The container that fills them.
 const FILL: &str = "rouge-fill";
+/// In `kept.new`, which no container is given: the word of the `empty` asked for now.
+const TURN: &str = "turn";
 /// How long the copy may take, and how long `keep` waits for an `empty`.
 const COPYING: Duration = Duration::from_secs(15 * 60);
 const EMPTYING: Duration = Duration::from_secs(10);
@@ -123,9 +125,10 @@ pub fn sources(person: &Person, id: &str) -> Res<Vec<(PathBuf, OwnedFd)>> {
         .collect()
 }
 
-/// `rouge-env empty ID`, in the person's user namespace: empties what is in
+/// `rouge-env empty ID WORD`, in the person's user namespace: empties what is in
 /// `kept.new`, before it is filled. Its folders stay, as the view has them.
-pub fn empty(person: &Person, id: &str) -> Res<()> {
+/// Nothing without its word: one whose asker was killed may come late.
+pub fn empty(person: &Person, id: &str, word: &str) -> Res<()> {
     let folder = person.folder_of(id).join(NEW);
     let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
     // Not `open_directory`: what it gives cannot be locked.
@@ -142,6 +145,9 @@ pub fn empty(person: &Person, id: &str) -> Res<()> {
         return Ok(());
     }
     let new = OwnedFd::from(new);
+    if !std::fs::read_to_string(by_fd(&new).join(TURN)).is_ok_and(|said| said == word) {
+        return Ok(());
+    }
     for (name, _) in FOLDERS {
         match open_below(&new, OsStr::new(name)) {
             Ok(inner) => empty_folder(&inner).map_err(failed)?,
@@ -166,12 +172,19 @@ pub fn clear(person: &Person, id: &str) -> Res<()> {
     let mut gone = client(person, id);
     gone.args(["rm", "--force", "--ignore", "--time=0", FILL]);
     crate::ask(gone, "podman rm")?;
-    empty_by_command(id)
+    empty_by_command(person, id)
 }
 
-fn empty_by_command(id: &str) -> Res<()> {
+fn empty_by_command(person: &Person, id: &str) -> Res<()> {
     let own = std::env::current_exe().map_err(|e| format!("our own path: {e}"))?;
-    let emptied = Command::new(PERSON_NET).arg("podman").arg(own).args(["empty", id]).stdin(Stdio::null()).status();
+    let (turn, word) = (person.folder_of(id).join(NEW).join(TURN), crate::record::new_id()?);
+    match std::fs::write(&turn, &word) {
+        // No `kept.new`: nothing to empty.
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        written => written.map_err(|e| format!("{}: {e}", turn.display()))?,
+    }
+    let emptied = Command::new(PERSON_NET).arg("podman").arg(own).args(["empty", id, &word]).stdin(Stdio::null()).status();
+    let _ = std::fs::remove_file(&turn);
     if !emptied.map_err(|e| format!("{PERSON_NET}: {e}"))?.success() {
         return Err("kept.new could not be emptied".into());
     }
@@ -233,8 +246,8 @@ fn copy_limit() -> Duration {
 }
 
 /// Everything stays in the container, and what was copied goes.
-fn not_kept(folder: &Path, id: &str) -> std::io::Result<()> {
-    let _ = empty_by_command(id);
+fn not_kept(folder: &Path, person: &Person, id: &str) -> std::io::Result<()> {
+    let _ = empty_by_command(person, id);
     for (name, _) in FOLDERS {
         let _ = std::fs::remove_dir(folder.join(NEW).join(name));
     }
@@ -275,10 +288,10 @@ pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
     };
     match status.map(|s| s.code()) {
         Some(Some(0)) if !is_of_another()? => {}
-        Some(Some(0 | 127)) => return not_kept(&folder, id).map_err(failed),
+        Some(Some(0 | 127)) => return not_kept(&folder, person, id).map_err(failed),
         Some(_) => {
             // A copy that did not fit is not left to take the room.
-            let _ = empty_by_command(id);
+            let _ = empty_by_command(person, id);
             let said = said.and_then(|t| t.join().ok()).unwrap_or_default();
             return Err(format!("the home was not copied: {}", said.trim()));
         }
@@ -287,7 +300,7 @@ pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
             clear(person, id)?;
             let _ = copying.kill();
             let _ = copying.wait();
-            return not_kept(&folder, id).map_err(failed);
+            return not_kept(&folder, person, id).map_err(failed);
         }
     }
     cut("copied");
@@ -452,7 +465,12 @@ mod tests {
         assert_eq!(state(&person, &id), Ok(Kept::Yes));
         assert!(keep(&own).is_err());
         std::fs::write(own.join("kept.new/home/again"), "x").unwrap();
-        empty(&person, &id).unwrap();
+        // Without the word of now, and with an older one: nothing.
+        empty(&person, &id, "now").unwrap();
+        std::fs::write(own.join("kept.new/turn"), "now").unwrap();
+        empty(&person, &id, "older").unwrap();
+        assert!(own.join("kept.new/home/again").exists());
+        empty(&person, &id, "now").unwrap();
         assert!(own.join("kept.new/home").is_dir() && !own.join("kept.new/home/again").exists());
         std::fs::remove_dir(own.join("kept/brew")).unwrap();
         assert_eq!(sources(&person, &id).unwrap().len(), 2);
@@ -476,13 +494,14 @@ mod tests {
         let own = person.folder_of(&id);
         std::fs::create_dir_all(own.join("kept.new/home")).unwrap();
         std::fs::write(own.join("kept.new/home/copied"), "x").unwrap();
+        std::fs::write(own.join("kept.new/turn"), "now").unwrap();
         // What `keep` holds while it renames.
         let held = File::from(open_here(&own.join(NEW)).unwrap());
         lock(&held, 0).unwrap();
         let other = Person { uid: 0, home: top.clone(), runtime: top.clone() };
         let emptying = std::thread::spawn({
             let id = id.clone();
-            move || empty(&other, &id)
+            move || empty(&other, &id, "now")
         });
         std::thread::sleep(Duration::from_millis(300));
         assert!(!emptying.is_finished() && own.join("kept.new/home/copied").exists());

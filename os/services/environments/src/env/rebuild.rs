@@ -209,6 +209,18 @@ struct Rebuild {
     token: String,
 }
 
+/// However the thread ends, its state does not stay "going": `serve` lives on,
+/// so it would count as that.
+impl Drop for Rebuild {
+    fn drop(&mut self) {
+        let (person, id) = (&self.person, &self.record.id);
+        if read(person, id).is_some_and(|s| s.token == self.token && s.phase != FAILED) {
+            let _ = std::fs::remove_file(state_of(person, id));
+            link::changed(person);
+        }
+    }
+}
+
 impl Rebuild {
     fn is_wanted(&self) -> bool {
         dev_mode_of(self.person.uid) != Some(false)
@@ -318,6 +330,8 @@ impl Rebuild {
         let has_main = state.is_some();
         // Its image: a commit of before, perhaps, with no name.
         let of_main = if has_main { podman(person, id, &["container", "inspect", "--format", "{{.Image}}", MAIN])? } else { String::new() };
+        // The old one goes because `kept` is the truth: its name is on the disk first.
+        kept::settle(person, id)?;
         let ended = sessions::end_all(person, id, "rebuilt");
         put(person, ended_of(person, id), &ended)?;
         let renamed = || -> Res<()> {
@@ -357,5 +371,27 @@ impl Rebuild {
         let _ = std::fs::remove_file(state_of(person, id));
         link::changed(person);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thread_that_ends_leaves_nothing_said_to_go_on() {
+        let top = std::env::temp_dir().join(format!("rouge-env-rebuild-{}", new_id().unwrap()));
+        std::fs::create_dir_all(top.join("rouge-environments")).unwrap();
+        let (uid, id) = (1000, new_id().unwrap());
+        let person = || Person { uid, home: top.clone(), runtime: top.clone() };
+        let record = Record { id: id.clone(), name: "one".into(), image: "x".into(), folders: vec![], home: crate::record::root_home(), color: String::new() };
+        std::fs::create_dir_all(state_of(&person(), &id).parent().unwrap()).unwrap();
+        for (token, phase, stays) in [("mine", "fetching", false), ("mine", "exchanging", false), ("mine", FAILED, true), ("another", "fetching", true)] {
+            let state = State { token: token.into(), pid: 0, phase: phase.into(), reason: None, received: None, total: None };
+            write(&person(), &id, &state).unwrap();
+            drop(Rebuild { person: person(), record: record.clone(), token: "mine".into() });
+            assert_eq!(state_of(&person(), &id).exists(), stays, "{token} {phase}");
+        }
+        std::fs::remove_dir_all(top).unwrap();
     }
 }
