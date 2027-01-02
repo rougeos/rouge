@@ -336,6 +336,22 @@ pub fn start_app<'a>(env: &'a Env, id: String, request: &OpenRequest) -> Result<
     })
 }
 
+/// JavaScript thread: asks the image's app `id` for its action `action`, which takes no input, and starts
+/// it if it does not run. One answer, of [`start_app`]'s kinds. `request` was made for one.
+#[napi(ts_return_type = "Promise<AppsAnswer[]>")]
+pub fn ask_app<'a>(env: &'a Env, id: String, action: String, request: &OpenRequest) -> Result<Object<'a>> {
+    if !request.0.claim(1) {
+        return Err(Error::from_reason("the request was used already, or not made for one start"));
+    }
+    for_press(&request.0, Some(&id));
+    let (request, deliver) = (request.0.clone(), crate::backend().apps());
+    let under_way = apps::UnderWay::begin();
+    on_a_thread(env, move |places| {
+        let _under_way = under_way;
+        vec![AppsAnswer::from(apps::ask_action(&id, &action, places, disks(), deliver, &request))]
+    })
+}
+
 /// JavaScript thread: for each file of `paths` (absolute), the apps for it and the default among them.
 #[napi(ts_return_type = "Promise<AppsAnswer[]>")]
 pub fn apps_for_files(env: &Env, paths: Vec<Uint8Array>) -> Result<Object<'_>> {

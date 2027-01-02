@@ -2069,6 +2069,38 @@ impl Deliver for Apps {
         }
     }
 
+    /// As [`Self::on_bus`] reaches an app of the image's, with `ActivateAction` and no input.
+    fn action(&self, id: &str, action: &str, handing: &Handing) -> Handed {
+        let not_asked = |why: &str| {
+            eprintln!("kit: {} was not asked for {}: {why}", launch::printable(id), launch::printable(action));
+        };
+        let Some(path) = object_path(id) else {
+            not_asked("its id is not a bus name");
+            return Handed::NotStarted;
+        };
+        let times = Times { name: UNIT_WITHIN, all: UNIT_WITHIN + FORWARD_OPEN_WITHIN, until: None };
+        let reached = reach_owner(id, true, handing, times, |conn, owner, was_started, left, platform_data| {
+            let within = if was_started { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
+            match send_in(conn, owner, &path, Sending::Action(action), platform_data, within.min(left), handing) {
+                Some(Handed::Taken) if !was_started => Some(Handed::TakenByRunning),
+                reply => reply,
+            }
+        });
+        match reached {
+            Ok(reply) => reply,
+            Err(Unreached::GivenUp) => Handed::NotHanded,
+            Err(Unreached::Failed(why)) => {
+                not_asked(&why);
+                Handed::NotStarted
+            }
+            // Asked to start, with no answer that says it will not: it may have it.
+            Err(Unreached::Unseen(why)) => {
+                not_asked(&why);
+                Handed::NoAnswer
+            }
+        }
+    }
+
     fn show(&self, id: &str, is_image: bool, item: &ShowRequest, handing: &Handing, until: Instant) -> Shown {
         let not_shown = |why: &str| {
             eprintln!("kit: {} was not asked to show an item: {why}", launch::printable(id));
@@ -2267,16 +2299,35 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
 /// Sent again to one that is busy, unless the request was given up meanwhile. None when it is known not to
 /// have reached the app, which was ending: another process may take its name.
 fn open_in(conn: &Connection, owner: &str, path: &str, uris: &[String], platform_data: &VarDict, within: Duration, handing: &Handing) -> Option<Handed> {
+    let what = if uris.is_empty() { Sending::Activate } else { Sending::Open(uris) };
+    send_in(conn, owner, path, what, platform_data, within, handing)
+}
+
+/// What one call of [`send_in`] asks of an app.
+#[derive(Clone, Copy)]
+enum Sending<'a> {
+    Activate,
+    Open(&'a [String]),
+    /// One of its actions, with no input.
+    Action(&'a str),
+}
+
+/// The call `what` on the app's process `owner`, sent again while the app says that it is busy. None:
+/// it is known not to have reached the app, which was ending.
+fn send_in(conn: &Connection, owner: &str, path: &str, what: Sending, platform_data: &VarDict, within: Duration, handing: &Handing) -> Option<Handed> {
     let first_sent = Instant::now();
     loop {
         if !handing.may_go() {
             return Some(Handed::NotHanded);
         }
         let left = within.saturating_sub(first_sent.elapsed());
-        let answer: Result<(), _> = if uris.is_empty() {
-            conn.call(Some(owner), path, Some(APPLICATION), "Activate", &(platform_data.clone(),), left)
-        } else {
-            conn.call(Some(owner), path, Some(APPLICATION), "Open", &(uris.to_vec(), platform_data.clone()), left)
+        let answer: Result<(), _> = match what {
+            Sending::Activate => conn.call(Some(owner), path, Some(APPLICATION), "Activate", &(platform_data.clone(),), left),
+            Sending::Open(uris) => conn.call(Some(owner), path, Some(APPLICATION), "Open", &(uris.to_vec(), platform_data.clone()), left),
+            Sending::Action(name) => {
+                let parameter: Vec<Value> = Vec::new();
+                conn.call(Some(owner), path, Some(APPLICATION), "ActivateAction", &(name.to_string(), parameter, platform_data.clone()), left)
+            }
         };
         let Err(e) = answer else { return Some(Handed::Taken) };
         let name = call_error(&e);
@@ -2873,6 +2924,144 @@ fn read_process(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) ->
     }
 }
 
+/// Linux's option for a socket's peer as a process descriptor (6.5); `libc` does not name it everywhere.
+const SO_PEERPIDFD: libc::c_int = 77;
+
+/// Whether the other end of the connected Unix socket `fd` is the program expected (T2884,
+/// [`launch::is_peer`]). The process is the one that made the connection, or, asked from the side
+/// that connected, the one that listens. No wherever it cannot be told.
+///
+/// With `app`: the image's app of that id, in its unit. Without: the desktop, which is a child of
+/// the compositor this app draws to, in the compositor's control group (spec 34). By the group alone
+/// the desktop would be the session, and a program the person runs can be in that (spec 32, section
+/// 1); its parent it cannot choose. The compositor's other children pass too, and are the system's
+/// own: the desktop's other parts and the compositor's helpers. The compositor takes no orphans (it
+/// is no subreaper), so what a child of its starts never counts.
+pub(crate) fn is_socket_peer(fd: BorrowedFd<'_>, app: Option<&str>) -> bool {
+    static STUCK: OnceLock<Stuck> = OnceLock::new();
+    let stuck = STUCK.get_or_init(Stuck::default);
+    let own = own_uid();
+    match app {
+        Some(id) => {
+            let group = launch::unit_cgroup(own, &launch::unit_name(id));
+            launch::is_peer(&peer_of(fd, own, stuck).0, own, Some(&group))
+        }
+        None => wayland_socket().and_then(|path| compositor_at(&path, own)).is_some_and(|compositor| is_desktop(fd, &compositor, own, stuck)),
+    }
+}
+
+/// The compositor, held by its descriptor for as long as it is compared with.
+struct Compositor {
+    process: OwnedFd,
+    group: String,
+}
+
+fn is_desktop(fd: BorrowedFd<'_>, compositor: &Compositor, own_uid: u32, stuck: &Stuck) -> bool {
+    let (read, process) = peer_of(fd, own_uid, stuck);
+    launch::is_peer(&read, own_uid, Some(&compositor.group)) && process.is_some_and(|process| is_child_of(process.as_fd(), compositor.process.as_fd()))
+}
+
+/// Whether `parent` is the parent of `child`, both running. Each is named by its number under `/proc`,
+/// which is another process's only once its own is reaped: both are asked after the read.
+fn is_child_of(child: BorrowedFd<'_>, parent: BorrowedFd<'_>) -> bool {
+    let (Some(of), Some(expected)) = (pid_of(child), pid_of(parent)) else { return false };
+    // Its name is in it, in brackets, and may hold any byte: the fields are read after the last.
+    let Ok(stat) = std::fs::read(format!("/proc/{of}/stat")) else { return false };
+    let stat = String::from_utf8_lossy(&stat);
+    let said = stat.rsplit_once(')').and_then(|(_, fields)| fields.split_ascii_whitespace().nth(1)?.parse::<i32>().ok());
+    said == Some(expected) && !has_ended(child) && !has_ended(parent) && pid_of(child) == Some(of) && pid_of(parent) == Some(expected)
+}
+
+/// What is known of the process at the other end of a socket, read as a caller on the bus is, and the
+/// process itself where the system gives it.
+fn peer_of(fd: BorrowedFd<'_>, own_uid: u32, stuck: &Stuck) -> (Read, Option<OwnedFd>) {
+    let Some((uid, process)) = socket_peer(fd) else { return (Read::Unreadable, None) };
+    let read = read_process(process.as_fd(), uid, own_uid, stuck);
+    (as_the_check_says(read, process.as_fd()), Some(process))
+}
+
+/// The user and the process at the other end of a socket, as the system holds them.
+fn socket_peer(fd: BorrowedFd<'_>) -> Option<(u32, OwnedFd)> {
+    // SAFETY: a zeroed ucred is a valid buffer for the option.
+    let mut who: libc::ucred = unsafe { std::mem::zeroed() };
+    socket_option(fd, libc::SO_PEERCRED, &mut who)?;
+    let mut process: libc::c_int = -1;
+    socket_option(fd, SO_PEERPIDFD, &mut process)?;
+    // SAFETY: the option made this descriptor for us, and nothing else owns it.
+    (process >= 0).then(|| (who.uid, unsafe { OwnedFd::from_raw_fd(process) }))
+}
+
+/// One option of a socket, into `value`. None where the system does not give it.
+fn socket_option<T>(fd: BorrowedFd<'_>, option: libc::c_int, value: &mut T) -> Option<()> {
+    let mut length = std::mem::size_of::<T>() as libc::socklen_t;
+    // SAFETY: `value` is writable for `length` bytes, which is its size.
+    let done = unsafe { libc::getsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, option, std::ptr::from_mut(value).cast(), &mut length) };
+    (done == 0 && length as usize == std::mem::size_of::<T>()).then_some(())
+}
+
+/// Where the compositor this app draws to listens.
+fn wayland_socket() -> Option<PathBuf> {
+    let display = PathBuf::from(std::env::var_os("WAYLAND_DISPLAY").filter(|name| !name.is_empty())?);
+    if display.is_absolute() { Some(display) } else { Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(display)) }
+}
+
+/// The compositor: the process that listens at `path`, of this person. The connection is not waited
+/// for, and is closed at once. The compositor shuts its memory to the person's programs, and with it
+/// its root: what is read of it is its control group alone, which stays open, and not what is read of
+/// a caller. No sandbox's process is the compositor of an app of the system's.
+fn compositor_at(path: &std::path::Path, own_uid: u32) -> Option<Compositor> {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    // SAFETY: a zeroed sockaddr_un is a valid one to fill in.
+    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    if bytes.len() >= address.sun_path.len() || bytes.contains(&0) {
+        return None;
+    }
+    for (to, from) in address.sun_path.iter_mut().zip(bytes) {
+        *to = *from as libc::c_char;
+    }
+    // SAFETY: socket has no preconditions.
+    let socket = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 0) };
+    if socket < 0 {
+        return None;
+    }
+    // SAFETY: just made, and nothing else owns it.
+    let socket = unsafe { OwnedFd::from_raw_fd(socket) };
+    // SAFETY: `address` is filled in above, and the length is its own.
+    let done = unsafe { libc::connect(socket.as_raw_fd(), std::ptr::from_ref(&address).cast(), std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t) };
+    if done != 0 {
+        return None;
+    }
+    let (uid, process) = socket_peer(socket.as_fd())?;
+    let pid = pid_of(process.as_fd())?;
+    let group = launch::cgroup_of(&std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?)?;
+    // Its number was not another's while that was read.
+    if uid != own_uid || pid_of(process.as_fd()) != Some(pid) || has_ended(process.as_fd()) {
+        return None;
+    }
+    let read = as_the_check_says(Read::Known(Caller { uid, cgroup: group, has_flatpak_info: false }), process.as_fd());
+    let group = read.caller().filter(|compositor| !launch::is_sandboxed(&compositor.cgroup))?.cgroup.clone();
+    Some(Compositor { process, group })
+}
+
+/// In the behaviour checks' build only: KIT_TEST_PEER_GROUPS names a file of lines `PID GROUP`, and a
+/// peer whose process is one of them is taken to be in that group, as on a machine with the units.
+#[cfg(feature = "test-hooks")]
+fn as_the_check_says(read: Read, process: BorrowedFd<'_>) -> Read {
+    let said = std::env::var_os("KIT_TEST_PEER_GROUPS").and_then(|file| std::fs::read_to_string(file).ok());
+    let (Read::Known(mut caller), Some(said), Some(pid)) = (read.clone(), said, pid_of(process)) else { return read };
+    let group = said.lines().filter_map(|line| line.split_once(' ')).find(|(of, _)| of.parse() == Ok(pid));
+    if let Some((_, group)) = group {
+        caller.cgroup = group.to_string();
+    }
+    Read::Known(caller)
+}
+
+#[cfg(not(feature = "test-hooks"))]
+fn as_the_check_says(read: Read, _process: BorrowedFd<'_>) -> Read {
+    read
+}
+
 /// Whether the process a process descriptor names is still there and runs no more ([`launch::is_dying`]).
 fn process_is_dying(pidfd: BorrowedFd<'_>, is_unreadable: bool) -> bool {
     let Some(pid) = pid_of(pidfd) else { return false };
@@ -3076,6 +3265,80 @@ fn object_path(id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// Of a pair of sockets both ends are this process: the system says so, and its group is read.
+    /// A program that listens at the path it is given, and says so; with a second argument it first
+    /// shuts its memory, as the compositor does.
+    const LISTENS: &str = "import ctypes, socket, sys, time\n\
+        if len(sys.argv) > 2: ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)\n\
+        s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(8); print('ready', flush=True); time.sleep(60)\n";
+
+    /// Runs `command` until it says that it listens, and gives a connection to it.
+    fn listener(command: &mut std::process::Command, path: &std::path::Path) -> (std::process::Child, std::os::unix::net::UnixStream) {
+        use std::io::BufRead;
+        let mut child = command.stdout(std::process::Stdio::piped()).spawn().expect("a listener");
+        let mut said = String::new();
+        std::io::BufReader::new(child.stdout.take().expect("its output")).read_line(&mut said).expect("its word");
+        assert_eq!(said, "ready\n");
+        (child, std::os::unix::net::UnixStream::connect(path).expect("a connection"))
+    }
+
+    fn held(pid: u32) -> std::os::fd::OwnedFd {
+        // SAFETY: the call takes a number and flags, and makes a descriptor that nothing else owns.
+        unsafe { std::os::fd::FromRawFd::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, pid, 0) as i32) }
+    }
+
+    #[test]
+    fn the_desktop_is_the_compositors_own_child_and_only_while_the_compositor_runs() {
+        use std::os::fd::AsFd;
+        let (own, stuck) = (super::own_uid(), Default::default());
+        let folder = std::env::temp_dir().join(format!("kit-desktop-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let group = kit_core::launch::cgroup_of(&std::fs::read_to_string("/proc/self/cgroup").expect("own group")).expect("a group");
+        let path = folder.join("s");
+        // The shell stands in for the compositor: the listener is its child, and not this process's.
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", "python3 -c \"$0\" \"$1\" & echo $! >\"$1.pid\"; wait", LISTENS]).arg(&path);
+        let (mut shell, connection) = listener(&mut command, &path);
+        let of = |pid: u32| super::Compositor { process: held(pid), group: group.clone() };
+        let its_parent = of(shell.id());
+        assert!(super::is_desktop(connection.as_fd(), &its_parent, own, &stuck), "the compositor's own child");
+        assert!(!super::is_desktop(connection.as_fd(), &of(std::process::id()), own, &stuck), "the right group, another parent");
+        shell.kill().expect("its end");
+        shell.wait().expect("its end");
+        assert!(!super::is_desktop(connection.as_fd(), &its_parent, own, &stuck), "the compositor is gone");
+        let listening = std::fs::read_to_string(folder.join("s.pid")).expect("its number");
+        // SAFETY: a signal to the listener that this test started.
+        unsafe { libc::kill(listening.trim().parse().expect("a number"), libc::SIGKILL) };
+        std::fs::remove_dir_all(&folder).expect("removed");
+    }
+
+    #[test]
+    fn a_compositor_that_has_shut_its_memory_is_still_found() {
+        let folder = std::env::temp_dir().join(format!("kit-compositor-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let path = folder.join("s");
+        let mut command = std::process::Command::new("python3");
+        command.args(["-c", LISTENS]).arg(&path).arg("shut");
+        let (mut program, _connection) = listener(&mut command, &path);
+        let found = super::compositor_at(&path, super::own_uid());
+        program.kill().expect("its end");
+        program.wait().expect("its end");
+        std::fs::remove_dir_all(&folder).expect("removed");
+        assert!(found.is_some());
+    }
+
+    #[test]
+    fn the_peer_of_a_socket_is_read_from_the_system() {
+        let (here, _there) = std::os::unix::net::UnixStream::pair().unwrap();
+        let read = super::peer_of(std::os::fd::AsFd::as_fd(&here), super::own_uid(), &Default::default());
+        let own = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|text| kit_core::launch::cgroup_of(&text));
+        assert_eq!(read.caller().map(|caller| (caller.uid, Some(caller.cgroup.clone()))), Some((super::own_uid(), own)));
+        // This process is no app's unit, and a file is no socket.
+        assert!(!super::is_socket_peer(std::os::fd::AsFd::as_fd(&here), Some("com.rougeos.Files")));
+        let file = std::fs::File::open("/proc/self/cgroup").unwrap();
+        assert!(!super::is_socket_peer(std::os::fd::AsFd::as_fd(&file), Some("com.rougeos.Files")));
+    }
+
     use super::*;
     use std::sync::{TryLockError, Weak};
 

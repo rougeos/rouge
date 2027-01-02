@@ -4,7 +4,7 @@
     "1iAfs_8J": {
       "source": "Dock",
       "where": [
-        "src/dockBar.tsx:170"
+        "src/dockBar.tsx:186"
       ],
       "state": "draft",
       "translation": "Dock"
@@ -12,7 +12,7 @@
     "VDvaN2bU": {
       "source": "Apps",
       "where": [
-        "src/dockBar.tsx:176"
+        "src/dockBar.tsx:192"
       ],
       "state": "draft",
       "translation": "Applications"
@@ -20,7 +20,7 @@
     "GPcEIckz": {
       "source": "Moving a window of {$movingApp}. The arrow keys move it, Return puts it down, and Escape puts it back.",
       "where": [
-        "src/dockBar.tsx:226"
+        "src/dockBar.tsx:245"
       ],
       "state": "draft",
       "translation": "Déplacement d’une fenêtre de {$movingApp}. Les touches fléchées la déplacent, Retour la pose et Échap la remet à sa place."
@@ -28,9 +28,9 @@
     "N4OXxEV3": {
       "source": "Open Folder",
       "where": [
-        "src/dockFolderCard.tsx:138",
-        "src/dockMenus.ts:77",
-        "src/dockMenus.ts:94"
+        "src/dockFolderCard.tsx:159",
+        "src/dockMenus.ts:83",
+        "src/dockMenus.ts:100"
       ],
       "state": "draft",
       "translation": "Ouvrir le dossier"
@@ -38,7 +38,7 @@
     "xNaxC4to": {
       "source": "Newest items",
       "where": [
-        "src/dockFolderCard.tsx:143"
+        "src/dockFolderCard.tsx:164"
       ],
       "state": "draft",
       "translation": "Éléments les plus récents"
@@ -46,7 +46,7 @@
     "E_muDO-t": {
       "source": "Documents",
       "where": [
-        "src/dockFolderItem.tsx:136"
+        "src/dockFolderItem.tsx:141"
       ],
       "state": "draft",
       "translation": "Documents"
@@ -54,7 +54,7 @@
     "fK7YOwEi": {
       "source": "Downloads",
       "where": [
-        "src/dockFolderItem.tsx:138"
+        "src/dockFolderItem.tsx:143"
       ],
       "state": "draft",
       "translation": "Téléchargements"
@@ -62,7 +62,7 @@
     "-0B-ueUD": {
       "source": "Projects",
       "where": [
-        "src/dockFolderItem.tsx:140"
+        "src/dockFolderItem.tsx:145"
       ],
       "state": "draft",
       "translation": "Projets"
@@ -111,7 +111,8 @@
       "source": "Open",
       "where": [
         "src/dockMenus.ts:46",
-        "src/dockMenus.ts:50"
+        "src/dockMenus.ts:50",
+        "src/dockMenus.ts:67"
       ],
       "state": "draft",
       "translation": "Ouvrir"
@@ -148,10 +149,18 @@
       "state": "draft",
       "translation": "Masquer automatiquement le Dock"
     },
+    "g-yFxPK8": {
+      "source": "Empty Trash…",
+      "where": [
+        "src/dockMenus.ts:68"
+      ],
+      "state": "draft",
+      "translation": "Vider la corbeille…"
+    },
     "_EQ7lQHm": {
       "source": "Bring Back",
       "where": [
-        "src/dockMenus.ts:66"
+        "src/dockMenus.ts:72"
       ],
       "state": "draft",
       "translation": "Rétablir"
@@ -159,7 +168,7 @@
     "xU9tEIPL": {
       "source": "{$label} (minimized)",
       "where": [
-        "src/dockMenus.ts:70"
+        "src/dockMenus.ts:76"
       ],
       "state": "draft",
       "translation": "{$label} (réduite)"
@@ -167,7 +176,7 @@
     "gWWY24NX": {
       "source": "Show as Grid",
       "where": [
-        "src/dockMenus.ts:79"
+        "src/dockMenus.ts:85"
       ],
       "state": "draft",
       "translation": "Afficher en grille"
@@ -175,7 +184,7 @@
     "koUQ4fFg": {
       "source": "Show as List",
       "where": [
-        "src/dockMenus.ts:80"
+        "src/dockMenus.ts:86"
       ],
       "state": "draft",
       "translation": "Afficher en liste"
@@ -183,7 +192,7 @@
     "uiZ1--d-": {
       "source": "Remove from Dock",
       "where": [
-        "src/dockMenus.ts:82"
+        "src/dockMenus.ts:88"
       ],
       "state": "draft",
       "translation": "Retirer du Dock"
@@ -197,7 +206,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/dockMenus.ts:98"
+        "src/dockMenus.ts:104"
       ],
       "state": "draft",
       "translation": {
@@ -212,7 +221,7 @@
     "DSaSG94T": {
       "source": "This folder is missing",
       "where": [
-        "src/dockMenus.ts:104"
+        "src/dockMenus.ts:110"
       ],
       "state": "draft",
       "translation": "Ce dossier est introuvable"
@@ -220,7 +229,7 @@
     "28dV1lOj": {
       "source": "This folder cannot be read",
       "where": [
-        "src/dockMenus.ts:106"
+        "src/dockMenus.ts:112"
       ],
       "state": "draft",
       "translation": "Impossible de lire ce dossier"
@@ -228,7 +237,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/dockMenus.ts:108"
+        "src/dockMenus.ts:114"
       ],
       "state": "draft",
       "translation": "Ce dossier est vide"
@@ -236,7 +245,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:129"
+        "src/dockMenus.ts:135"
       ],
       "state": "draft",
       "translation": "En cours d’exécution"
@@ -244,7 +253,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:135"
+        "src/dockMenus.ts:141"
       ],
       "state": "draft",
       "translation": "{$name} est en cours d’ouverture"
@@ -252,7 +261,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:137"
+        "src/dockMenus.ts:143"
       ],
       "state": "draft",
       "translation": "{$name} met du temps à s’ouvrir"
@@ -260,7 +269,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:139"
+        "src/dockMenus.ts:145"
       ],
       "state": "draft",
       "translation": "{$name} ne répond pas"
@@ -268,7 +277,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:141"
+        "src/dockMenus.ts:147"
       ],
       "state": "draft",
       "translation": "{$name} a quitté de façon inattendue"
@@ -276,7 +285,7 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:143"
+        "src/dockMenus.ts:149"
       ],
       "state": "draft",
       "translation": "Impossible d’ouvrir {$name}"
@@ -284,7 +293,7 @@
     "eYxSSCA6": {
       "source": "{$name} could not ask what it may do",
       "where": [
-        "src/dockMenus.ts:145"
+        "src/dockMenus.ts:151"
       ],
       "state": "draft",
       "translation": "{$name} n’a pas pu demander ce qui lui est permis"
@@ -292,7 +301,7 @@
     "gDo2rqVZ": {
       "source": "{$name} changed while you were asked about it",
       "where": [
-        "src/dockMenus.ts:147"
+        "src/dockMenus.ts:153"
       ],
       "state": "draft",
       "translation": "{$name} a changé pendant que la question vous était posée"
@@ -300,10 +309,34 @@
     "T3Mld1qj": {
       "source": "Window",
       "where": [
-        "src/dockRow.ts:111"
+        "src/dockRow.ts:112"
       ],
       "state": "draft",
       "translation": "Fenêtre"
+    },
+    "N2S1rsHg": {
+      "source": "Empty",
+      "where": [
+        "src/dockTrashItem.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Vide"
+    },
+    "CE_bu5FO": {
+      "source": "Not Empty",
+      "where": [
+        "src/dockTrashItem.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "Non vide"
+    },
+    "GQ3O425M": {
+      "source": "Trash",
+      "where": [
+        "src/dockTrashItem.tsx:62"
+      ],
+      "state": "draft",
+      "translation": "Corbeille"
     },
     "l9n1ekPe": {
       "source": "Minimized window",

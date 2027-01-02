@@ -310,6 +310,12 @@ pub trait Deliver: Sync {
     /// run. `is_image`: the image's entry names it. An address carries a name that is not text by its
     /// escapes.
     fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Reply;
+    /// `ActivateAction` with the action `action`, which takes no input, on the app's name: the image's
+    /// app, started if it does not run ([`ask_action`]). One that has no way to do it starts nothing.
+    fn action(&self, _id: &str, _action: &str, _handing: &Handing) -> Reply {
+        Reply::NotStarted
+    }
+
     /// The program started, as no part of this process.
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply;
 
@@ -1527,7 +1533,7 @@ fn is_link_to(link: &str, is_page: impl Fn(&str) -> bool) -> bool {
 /// Settings is ever used: without it the answer is `AppMissing`, whatever else declares the scheme. So it is
 /// for any other `link`, which no app is sent.
 pub fn open_settings(link: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
-    let outcome = if is_settings_link(link) { reach(SETTINGS, Some(link), places, disks, deliver, request) } else { Outcome::AppMissing };
+    let outcome = if is_settings_link(link) { reach(SETTINGS, Also::Link(link), places, disks, deliver, request) } else { Outcome::AppMissing };
     request.answer(vec![(0, outcome.clone())]);
     outcome
 }
@@ -1563,22 +1569,55 @@ pub fn name_of(id: &str, within: Duration, places: &Arc<Places>, disks: &Disks) 
 /// Whether it ran is known of an app reached on the bus, which has one process. One with a command line
 /// only is started each time, and may itself hand over to a copy that runs.
 pub fn start(id: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
-    let outcome = reach(id, None, places, disks, deliver, request);
+    let outcome = reach(id, Also::Nothing, places, disks, deliver, request);
     request.answer(vec![(0, outcome.clone())]);
     outcome
 }
 
-/// The app `id` started or brought forward, or Settings given its `link`.
-fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
+/// Asks the image's app `id` for the action `action`, one that it declares (`kit.actions`) and that takes
+/// no input, and starts it if it does not run (T2884). `request` is for one, with the press. The answer is
+/// one of [`start`]'s.
+///
+/// For what the desktop's parts and the apps we ship ask of each other: only an app of the image is ever
+/// asked (an entry in a person's folder is never taken for one), and never from a sandbox. It is a launch
+/// like any other (crate::launch): the app cannot tell who asked, so no action deletes, sends or changes a
+/// setting.
+pub fn ask_action(id: &str, action: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
+    let outcome = reach(id, Also::Action(action), places, disks, deliver, request);
+    request.answer(vec![(0, outcome.clone())]);
+    outcome
+}
+
+/// What a start carries beside itself.
+#[derive(Clone, Copy)]
+enum Also<'a> {
+    Nothing,
+    /// A link, which is Settings' alone.
+    Link(&'a str),
+    /// One of the app's actions.
+    Action(&'a str),
+}
+
+/// The app `id` started or brought forward, Settings given a link, or an app of the image asked for an action.
+fn reach(id: &str, also: Also, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
     if places.is_sandboxed {
         return Outcome::Refused(RefusedBy::Sandbox);
     }
+    let link = match also {
+        Also::Link(link) => Some(link),
+        _ => None,
+    };
+    let action = match also {
+        Also::Action(name) if !crate::launch::is_action_name(name) => return Outcome::AppMissing,
+        Also::Action(name) => Some(name),
+        _ => None,
+    };
     let deadline = Instant::now() + LOOK_WITHIN;
     let look = {
         let (id, mut places) = (id.to_string(), places.clone());
-        // Settings is the image's or none: an entry in a person's folder is never taken for it, and nothing
-        // there can keep it from being found.
-        places.folders.retain(|f| f.of == Owner::Image || link.is_none());
+        // Settings is the image's or none, and so is an app that is asked for an action: an entry in a
+        // person's folder is never taken for it, and nothing there can keep it from being found.
+        places.folders.retain(|f| f.of == Owner::Image || matches!(also, Also::Nothing));
         move || Apps::entries(&[], Some(&id), &places)
     };
     // Its name is not known, nor whether it is there.
@@ -1587,6 +1626,9 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
     let Some(app) = Apps::find(entries, &Arc::new(places.clone()), &disks.programs, within).into_iter().next() else { return Outcome::AppMissing };
     let entry = &app.entry;
     if link.is_some() && !(entry.is_reached_on_bus() && entry.kinds.iter().any(|k| k == SETTINGS_LINKS)) {
+        return Outcome::AppMissing;
+    }
+    if action.is_some() && !(entry.is_image && entry.is_reached_on_bus()) {
         return Outcome::AppMissing;
     }
     if link.is_none() && request.state().runs_already && !entry.is_reached_on_bus() {
@@ -1598,7 +1640,10 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
         Reply::NotStarted
     } else if entry.is_reached_on_bus() {
         request.ask_press(&entry.id);
-        deliver.on_bus(&entry.id, entry.is_image, &uris, &handing)
+        match action {
+            Some(action) => deliver.action(&entry.id, action, &handing),
+            None => deliver.on_bus(&entry.id, entry.is_image, &uris, &handing),
+        }
     } else {
         app.command(&[], places).map_or(Reply::NotStarted, |command| {
             request.ask_press(&entry.id);
@@ -1807,6 +1852,10 @@ mod tests {
     impl Deliver for Sent {
         fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Reply {
             self.go(format!("bus {id} {is_image} {}", uris.join(" ")), handing)
+        }
+
+        fn action(&self, id: &str, action: &str, handing: &Handing) -> Reply {
+            self.go(format!("action {id} {action}"), handing)
         }
 
         fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply {
@@ -2904,6 +2953,30 @@ mod tests {
         let slow = Slow(&request, Mutex::default());
         assert_eq!(open_one(&w.0.join("files/a.png"), None, &w.places(), &slow, &request), Outcome::Canceled);
         assert_eq!(*slow.1.lock().unwrap(), [Outcome::Canceled]);
+    }
+
+    #[test]
+    fn an_action_is_asked_of_the_images_app_alone_and_never_from_a_sandbox() {
+        let w = World::new("action");
+        let on_bus = "Type=Application\nName=Files\nDBusActivatable=true\n";
+        w.entry("image", "org.ours", on_bus);
+        w.entry("flatpak", "org.theirs", on_bus);
+        w.entry("image", "org.line", "Type=Application\nName=Line\nExec=view\n");
+        let ask = |id: &str, action: &str, places: &Places| {
+            let sent = Sent::new(Reply::TakenByRunning);
+            let outcome = ask_action(id, action, places, &Disks::default(), &sent, &Request::new(1));
+            (outcome, sent.lines())
+        };
+        assert_eq!(ask("org.ours", "open-trash", &w.places()), (Outcome::Activated(App { id: "org.ours".into(), name: "Files".into() }), vec!["action org.ours open-trash".into()]));
+        // Another's app, one with no name on the bus, none at all, and what is no action's name.
+        for (id, action) in [("org.theirs", "open-trash"), ("org.line", "open-trash"), ("org.none", "open-trash"), ("org.ours", "empty trash"), ("org.ours", "")] {
+            assert_eq!(ask(id, action, &w.places()), (Outcome::AppMissing, vec![]), "{id} {action}");
+        }
+        // A person's own entry of the same name does not stand in for the image's.
+        w.entry("home", "org.ours", "Type=Application\nName=Mine\nExec=view\n");
+        assert_eq!(ask("org.ours", "open-trash", &w.places()).1, ["action org.ours open-trash"]);
+        let sandboxed = Places { is_sandboxed: true, ..w.places() };
+        assert_eq!(ask("org.ours", "open-trash", &sandboxed), (Outcome::Refused(RefusedBy::Sandbox), vec![]));
     }
 
     #[test]

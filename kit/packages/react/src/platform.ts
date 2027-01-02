@@ -163,6 +163,9 @@ export interface NativeHost {
   quit(): void;
   /** The logo key is Command here (absent from older modules). */
   isCommandLogo?(): boolean;
+  /** Whether the other end of the socket `fd` is the image's app `app`, or, with none, the desktop
+   *  (`./socket-peer`). */
+  isSocketPeer?(fd: number, app?: string): boolean;
   /** The accent in light, `#rrggbb`, the person's or ours (accent.ts; absent from older modules). */
   accent?(): string;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
@@ -215,6 +218,7 @@ export interface NativeHost {
   openOwnSettings?(row: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
   startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  askApp?(appId: string, action: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Takes the press that the app is answering, for a request's `press`. */
   takePress?(): NativePress;
   /** Matches `count` names, each ended by a zero byte, against a file dialog's filters, off this thread

@@ -543,6 +543,25 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
 pub use graphics_drivers::keep_graphics_drivers;
 pub use own_svg::draw_own_svg;
 
+/// Whether the other end of the connected Unix socket `fd` is the program expected (T2884, `bus.rs`):
+/// with `app`, the image's app of that id; without, the desktop. No off Linux.
+pub fn is_socket_peer(fd: i32, app: Option<&str>) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::{FromRawFd as _, OwnedFd};
+        // A descriptor of our own: the number may be no open one, and is the caller's to close.
+        // SAFETY: fcntl fails on a number that is none.
+        let own = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 3) };
+        // SAFETY: just made, and nothing else owns it.
+        own >= 0 && bus::is_socket_peer(std::os::fd::AsFd::as_fd(&unsafe { OwnedFd::from_raw_fd(own) }), app)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (fd, app);
+        false
+    }
+}
+
 fn run_loop(w: WindowSpec) {
     kit_core::surface::set_painter(kit_core::surface::Painter::NotYet);
     // First: a start that hangs is ended too.

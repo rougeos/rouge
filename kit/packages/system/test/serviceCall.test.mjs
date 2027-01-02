@@ -288,3 +288,17 @@ test("a wait of Infinity is no limit, and not a timer that fires at once", async
   const it = await fake(t, (call) => setTimeout(() => call.answer({ n: 4 }), 100));
   assert.deepEqual(await callService({ ...it.at(get), timeoutMs: Infinity }, {}), { kind: "done", value: 4 });
 });
+
+test("a service that has to be held by a certain program is sent nothing by anyone else", async (t) => {
+  let calls = 0;
+  const it = await fake(t, (call) => { calls++; call.answer({ n: 1 }); });
+  let isRight = false;
+  const seen = [];
+  const at = it.at(get);
+  const checked = { ...at, service: { ...at.service, peer: (socket) => (seen.push(typeof socket.write), isRight) } };
+  assert.deepEqual(await callService(checked, {}), { kind: "notSent", reason: "notAllowed" });
+  assert.equal(calls, 0);
+  isRight = true;
+  assert.deepEqual(await callService(checked, {}), { kind: "done", value: 1 });
+  assert.deepEqual([calls, seen], [1, ["function", "function"]]);
+});
