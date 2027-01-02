@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T00:52Z
+updated: 2027-01-02T01:40Z
 parent: T3098
 ---
 
@@ -36,3 +36,5 @@ It waits for the owner's word on the proposal in spec 18.
 - 2027-01-02T00:40Z checked: An app in a sandbox opens its own settings, and no other app's, for the person's press; a name that the app writes is not taken
 - 2027-01-02T00:40Z checked: A link from a sandbox, a browser's too, to an app's settings is refused
 - 2027-01-02T00:52Z Two outside readings of it are in, one of them without the security half, which that reader declined. Found right: how it is told who asks, the link that is made, the ownership of the name. Eleven points are being repaired, each with a test where it can have one; then Kit reads it, and OS the whole
+- 2027-01-02T01:13Z Outside readers' points taken up. Their tests were seen to fail on the old code (rouge-base and the Mac); the fixes are in and being checked.
+- 2027-01-02T01:40Z Fixes for the outside readings pushed to kit/t3107-own-settings (36e1e368ce), with [x86_64-now]. Waiting for the hosted runs.

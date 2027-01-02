@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T00:37Z
+updated: 2027-01-02T01:25Z
 parent: T3162
 ---
 
@@ -31,3 +31,4 @@ Preserve existing collapse behavior on collapsible sidebars (canCollapse), and m
 - 2027-01-02T00:30Z Kit’s rule: it holds between two panels that keep a share, as Terminal’s do. A divider beside a panel with a width of its own (the sidebars, the preview in Files) stays as it is, or a double press would blow a sidebar up to half of the window.
 - 2027-01-02T00:32Z started
 - 2027-01-02T00:37Z Library commit 8897ec3b56: double press and Return even the two panels, only where both sides are panes by share and the divider's panel cannot be hidden. Beside a pane with a width nothing changes (Files, sidebars). Kit run started.
+- 2027-01-02T01:25Z The double press and Return checks pass on arm64 (run 53228847488); Kit has read both library commits and said yes.
