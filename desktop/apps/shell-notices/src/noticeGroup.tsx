@@ -3,8 +3,8 @@
 //
 // A group and its cards come and go on the standard entrance and exit with a blur (kit/docs/motion.md),
 // and what they push follows on its Resize. Those that were there with the column come with it.
-import type { FC, RefObject } from "react";
-import type { HostNode } from "@rouge-kit/react";
+import { useEffect, useRef, type FC, type RefObject } from "react";
+import { native, type HostNode } from "@rouge-kit/react";
 import { Button, Column, Row } from "@rouge-kit/components";
 import { plural, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -25,6 +25,8 @@ interface NoticeGroupProps {
   /** The group came after the column did: it has an entrance. */
   readonly isNew: boolean;
   readonly testID: string;
+  /** How often the group has been drawn anew in another place. */
+  readonly turn: number;
   /** The ref of a notice's focus target. */
   readonly focusRefOf: (id: number) => RefObject<HostNode | null>;
   readonly onOpen: (notice: NoticeView) => void;
@@ -60,9 +62,17 @@ const Cards = tiwi(Column)`
   motion-resize
 `;
 
+// The button's two faces are two buttons: one leaves where it stood and the other comes in where it belongs,
+// and neither travels over a card nor changes its width on the way.
 const More = tiwi(Row)`
   justify-end
   exit-standard-blur
+
+  ${{
+    comes: `
+      enter-standard-blur
+    `,
+  }}
 `;
 
 //
@@ -70,14 +80,27 @@ const More = tiwi(Row)`
 //
 
 export const NoticeGroup: FC<NoticeGroupProps> = props => {
-  const { notices, isAllShown, isNew, testID, focusRefOf, onOpen, onClear, onToggle, onKeyboardWithin } = props;
+  const { notices, isAllShown, isNew, testID, turn, focusRefOf, onOpen, onClear, onToggle, onKeyboardWithin } = props;
   const shown = isAllShown ? notices : notices.slice(0, 1);
   const cameLater = useCameLater(shown.map(notice => notice.id));
   const others = notices.length - 1;
   const name = notices[0]!.appName;
+  // A name of its own in each place: what comes under the name of what is leaving is taken for it, come
+  // back, and moves from there.
+  const anew = turn === 0 ? "" : `-${turn}`;
+  const face = others > 0 ? (isAllShown ? "less" : "more") : undefined;
+  const isFaceNew = useCameLater(face ? [face] : []);
+  // The keyboard stays on the button as one face takes the other's place.
+  const button = useRef<HostNode | null>(null);
+  const hasKeyboard = useRef(false);
+  useEffect(() => {
+    if (hasKeyboard.current && button.current) {
+      void native.focusFirst(button.current);
+    }
+  }, [isAllShown]);
 
   return (
-    <Group role="listitem" testID={testID} $motion={isNew ? "both" : "leaves"}>
+    <Group role="listitem" testID={`${testID}${anew}`} $motion={isNew ? "both" : "leaves"}>
       <Cards role="none">
         {shown.map(notice => (
           <NoticeCard
@@ -95,15 +118,15 @@ export const NoticeGroup: FC<NoticeGroupProps> = props => {
             isCritical={notice.isCritical}
             isUnread={notice.isUnread}
             focusRef={focusRefOf(notice.id)}
-            testID={`column-${notice.kind}-${notice.id}`}
+            testID={`column-${notice.kind}-${notice.id}${anew}`}
             onOpen={notice.isOpenable ? () => onOpen(notice) : undefined}
             onClose={() => onClear([notice.id])}
             onAction={id => (id === "dismiss" ? onClear([notice.id]) : onOpen(notice))}
             onKeyboardWithin={hasFocus => onKeyboardWithin(notice.id, hasFocus)}
           />
         ))}
-        {others > 0 ? (
-          <More role="none">
+        {face ? (
+          <More key={face} ref={button} role="none" onFocusWithin={(hasFocus: boolean) => { hasKeyboard.current = hasFocus; }} $comes={isFaceNew(face)}>
             <Button size="small" variant="light" testID={`${testID}-toggle`} onPress={onToggle}>
               {isAllShown ? t`Show Less` : t`${plural(others, { other: "#" })} more from ${name}`}
             </Button>

@@ -2,10 +2,10 @@
 // fake of the list's controller. Each of the five the desktop says by itself (T1781), an app that quit twice
 // over, so that the button under its newest is there, and two that an app sent (T1832), one of them with no
 // text under its title. Every value is made up.
-import { useState, type FC } from "react";
+import { useRef, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Button, Column, Row } from "@rouge-kit/components";
-import { fake, Fakes } from "@rouge-kit/react";
+import { fake, Fakes, native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { NoticeBanner } from "./noticeBanner.tsx";
 import { NoticeList } from "./noticeList.tsx";
@@ -167,6 +167,8 @@ const ComingAndGoing: FC = () => {
   const [views, setViews] = useState(START);
   const [isOpen, setIsOpen] = useState(true);
   const [next, setNext] = useState(100);
+  // Where the keyboard goes when the list empties, as to the column's first tile.
+  const presses = useRef<HostNode>(null);
   const add = (over: Partial<NoticeRow>) => {
     setViews(now => [notice(next, { posted: TODAY + next, isSeen: 0, ...over }), ...now]);
     setNext(next + 1);
@@ -175,7 +177,7 @@ const ComingAndGoing: FC = () => {
 
   return (
     <Screenful>
-      <Presses role="none">
+      <Presses ref={presses} role="none">
         <Button testID="demo-message" onPress={() => add({ app: "com.example.Chat", title: "Mia", body: `Message ${next - 99}: are you there?` })}>New message from Chat</Button>
         <Button testID="demo-disk" onPress={() => add({ kind: "changesLost" })}>New notice from System</Button>
         <Button testID="demo-first" onPress={() => clear((groupsOf(views)[0] ?? []).slice(0, 1).map(view => view.id))}>Clear the first one</Button>
@@ -187,7 +189,7 @@ const ComingAndGoing: FC = () => {
       <Fakes fakes={[fake(useNoticeList, () => ({ groups: groupsOf(views), open: notice => clear([notice.id]), clear }))]}>
         {isOpen ? (
           <Side scrollBar appearance="dark" testID="demo-side">
-            <NoticeList testID="notices" onOpened={noop} onEmptied={noop} />
+            <NoticeList testID="notices" onOpened={noop} onEmptied={() => presses.current && void native.focusFirst(presses.current)} />
           </Side>
         ) : null}
       </Fakes>

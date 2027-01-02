@@ -1,6 +1,6 @@
 // A notice as it is drawn: its row made into words, in the language of this moment, with its app's
 // name and icon and what a press on it does.
-import { formatDate, formatTime, plural, select, t, type Text } from "@rouge-kit/intl";
+import { formatDate, formatTime, plural, t, type Text } from "@rouge-kit/intl";
 import { BUILT_SETTINGS_PAGES } from "@rouge-kit/apps";
 import type { AppIconFile } from "@rouge-kit/system";
 import { DiskText, diskName } from "@rouge-kit/system/disks";

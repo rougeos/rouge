@@ -3,7 +3,8 @@
 // keyboard goes to a neighbor as that one leaves: an element that is removed takes the focus with it.
 //
 // The list stays while it is empty, so that the last group, and all of them at Clear All, have
-// something to leave from.
+// something to leave from. A group that the clearing of its newest takes elsewhere is drawn anew
+// there (rules.ts, placesAfter).
 import { useEffect, useRef, useState, type FC, type RefObject } from "react";
 import { native, type HostNode } from "@rouge-kit/react";
 import { Button, Column, Row } from "@rouge-kit/components";
@@ -11,7 +12,7 @@ import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { NoticeGroup } from "./noticeGroup.tsx";
 import type { NoticeView } from "./noticeView.ts";
-import { focusAfter, groupKeyOf } from "./rules.ts";
+import { focusAfter, placesAfter } from "./rules.ts";
 import { useCameLater } from "./useCameLater.ts";
 import { useNoticeList } from "./useNoticeList.ts";
 
@@ -82,11 +83,19 @@ export const NoticeList: FC<NoticeListProps> = props => {
   const { groups, open, clear } = useNoticeList();
   // The groups that show all their notices, by key.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  const keys = groups.map(notices => groupKeyOf(notices[0]!));
-  const isGroupNew = useCameLater(keys);
+  // Each group's place, and by it the key it is drawn with.
+  const [kept, setKept] = useState(() => placesAfter([], groups));
+  const places = placesAfter(kept, groups);
+  if (places !== kept) {
+    setKept(places);
+  }
+  const keys = places.map(place => place.key);
+  const drawn = places.map(place => `${place.key} ${place.turn}`);
+  const isGroupNew = useCameLater(drawn);
   const isEmptyNew = useCameLater(groups.length === 0 ? ["empty"] : []);
   // The notices drawn, in the order drawn, and the focus target of each, the same ref while it is drawn.
-  const shown = groups.flatMap((notices, i) => (opened.has(keys[i]!) ? notices : notices.slice(0, 1)).map(notice => notice.id));
+  const cards = groups.flatMap((notices, i) => (opened.has(keys[i]!) ? notices : notices.slice(0, 1)).map(notice => [notice.id, drawn[i]!] as const));
+  const shown = cards.map(([id]) => id);
   const targets = useRef(new Map<number, RefObject<HostNode | null>>());
   const targetOf = (id: number) => {
     const known = targets.current.get(id) ?? { current: null };
@@ -96,11 +105,13 @@ export const NoticeList: FC<NoticeListProps> = props => {
   // The notice whose card has the keyboard, and whether the heading, where Clear All is, has it.
   const focused = useRef<number | undefined>(undefined);
   const isInHeading = useRef(false);
-  const before = useRef(shown);
+  const before = useRef(cards);
   useEffect(() => {
     const had = focused.current;
-    const was = before.current;
-    before.current = shown;
+    const was = before.current.map(([id]) => id);
+    // The card that has the keyboard was drawn anew with its group, elsewhere: the focus went with the old one.
+    const isDrawnAnew = had !== undefined && before.current.some(([id, group]) => id === had && cards.some(([now, other]) => now === had && other !== group));
+    before.current = cards;
     for (const id of targets.current.keys()) {
       if (!shown.includes(id)) {
         targets.current.delete(id);
@@ -112,7 +123,7 @@ export const NoticeList: FC<NoticeListProps> = props => {
       onEmptied();
       return;
     }
-    const next = had === undefined ? undefined : focusAfter(was, shown, had);
+    const next = had === undefined ? undefined : isDrawnAnew ? had : focusAfter(was, shown, had);
     const to = next === undefined ? undefined : targets.current.get(next)?.current;
     if (to) {
       focused.current = next;
@@ -142,11 +153,13 @@ export const NoticeList: FC<NoticeListProps> = props => {
       <Items role={groups.length > 0 ? "list" : "none"} aria-label={groups.length > 0 ? t`Notifications` : undefined} focusGroup testID={`${testID}-list`}>
         {groups.map((notices, i) => (
           <NoticeGroup
-            key={keys[i]}
+            key={drawn[i]}
             notices={notices}
             isAllShown={opened.has(keys[i]!)}
-            isNew={isGroupNew(keys[i]!)}
-            testID={`${testID}-${notices[0]!.kind}`}
+            isNew={isGroupNew(drawn[i]!)}
+            // One name for each group: the renderer tells what leaves from what comes by it.
+            testID={`${testID}-${notices[0]!.app === "" ? notices[0]!.kind : `app-${notices[0]!.app}`}`}
+            turn={places[i]!.turn}
             focusRefOf={targetOf}
             onOpen={openAndLeave}
             onClear={clear}

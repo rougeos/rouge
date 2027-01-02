@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES, settingsPageOf, focusAfter } from "../src/rules.ts";
+import { BANNERS_AT_ONCE, createNotices, groupsOf, KEPT_AN_APP, KEPT_IN_ALL, KEPT_MS, NOTICE_TABLES, settingsPageOf, focusAfter, placesAfter } from "../src/rules.ts";
 import { sqlite, store } from "../../shell-db/test/sqlite.mjs";
 import { startFakeDisks } from "../../../../kit/packages/system/src/testing.ts";
 import { BUILT_SETTINGS_PAGES } from "../../../../kit/packages/apps/src/settingsLink.ts";
@@ -1033,4 +1033,24 @@ test("nothing moves where it is still shown, was not there, or nothing is left",
 
 test("a newer one in the group takes the place of the one that had it", () => {
   assert.equal(focusAfter([1, 2], [9, 2], 1), 9);
+});
+
+const app = (id, name) => ({ id, app: name, kind: "app" });
+const turns = places => places.map(place => `${place.key} ${place.turn}`);
+
+test("a group whose newest goes and that belongs lower is drawn anew", () => {
+  const first = placesAfter([], [[app(3, "a"), app(1, "a")], [app(2, "b")]]);
+  assert.deepEqual(turns(placesAfter(first, [[app(2, "b")], [app(1, "a")]])), ["app b 0", "app a 1"]);
+});
+
+test("a group that stays, or that moves for a new notice, keeps its turn", () => {
+  const first = placesAfter([], [[app(4, "a"), app(3, "a")], [app(2, "b")]]);
+  assert.deepEqual(turns(placesAfter(first, [[app(3, "a")], [app(2, "b")]])), ["app a 0", "app b 0"]);
+  assert.deepEqual(turns(placesAfter(first, [[app(5, "b"), app(2, "b")], [app(4, "a"), app(3, "a")]])), ["app b 0", "app a 0"]);
+});
+
+test("the places are the same object while nothing differs", () => {
+  const groups = [[app(2, "a")], [app(1, "b")]];
+  const first = placesAfter([], groups);
+  assert.equal(placesAfter(first, groups.map(group => [...group])), first);
 });
