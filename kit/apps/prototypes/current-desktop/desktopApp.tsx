@@ -22,7 +22,7 @@ import type { DesktopAppId } from "./desktopApps.ts";
 // A folder opens in Files itself. A file opens nothing: there is none behind its name.
 const FILES: readonly Fake[] = [fake(useFileOpening, () => ({
   hasFileOpening: true, canOpenSelection: false, problem: undefined, question: undefined, isOpening: false,
-  chosen: () => {}, done: () => {}, open: () => {}, openSelection: () => {}, dismiss: () => {},
+  chosen: () => {}, done: () => {}, open: () => {}, openSelection: () => {}, openWith: () => {}, dismiss: () => {},
 }))];
 
 //

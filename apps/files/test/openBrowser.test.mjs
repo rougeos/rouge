@@ -5,7 +5,7 @@ import { after, beforeEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 import { build } from "esbuild";
-import { createElement } from "react";
+import { createElement, useEffect, useState } from "react";
 import { act, create } from "react-test-renderer";
 import { installIconHost } from "./iconHost.mjs";
 
@@ -24,7 +24,8 @@ await build({
       export { FilesWindowContext } from "./src/useWindowState.ts";
       export { FolderCacheContext } from "./src/useFolder.ts";
       export { FilesWindows } from "./src/windowState.ts";
-      export { BROWSER_MENUS, Open } from "./src/commands.ts";
+      export { BROWSER_MENUS, Open, OpenWith } from "./src/commands.ts";
+      export { openChosen, readQuestion } from "../../desktop/apps/open-with/src/openWithFlow.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesToolbar } from "./src/filesToolbar.tsx";
       export { CommandWindow } from "@rouge-kit/commands";
@@ -45,7 +46,7 @@ await build({
   plugins: [styleCompilerEsbuild()],
 });
 const {
-  Files, FilesWindowContext, FilesWindows, FolderCacheContext, BROWSER_MENUS, Open, LiveDb,
+  Files, FilesWindowContext, FilesWindows, FolderCacheContext, BROWSER_MENUS, Open, OpenWith, openChosen, readQuestion, LiveDb,
   FilesToolbar, CommandWindow, Button, ContextMenu, Dialog, EmptyState, IconGrid, List, Sidebar, Table, native,
   fake, Fakes, OpenWithFiles, useOpenWithFiles,
 } = await import(pathToFileURL(bundle).href);
@@ -131,13 +132,13 @@ async function preview(t, screen = Actions.render()) {
   };
 }
 
-async function browserPreview(t, cache, path, disks, isAppWindow = false) {
+async function browserPreview(t, cache, path, disks, isAppWindow = false, fakes = ASKING) {
   const db = await LiveDb.open(":memory:");
   const windows = new FilesWindows(db);
   const browser = windows.open();
   browser.activate();
   browser.update({ path });
-  const ui = await preview(t, createElement(Fakes, { fakes: ASKING }, createElement(FolderCacheContext.Provider, { value: cache },
+  const ui = await preview(t, createElement(Fakes, { fakes }, createElement(FolderCacheContext.Provider, { value: cache },
     createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", disks, isAppWindow })))));
   t.after(() => {
     browser.finish("ended");
@@ -179,7 +180,7 @@ function host(t, answer = () => delivered) {
   return sent;
 }
 
-async function browser(t, view = "list", { rows = ROWS, home = HOME, within = [], edits } = {}) {
+async function browser(t, view = "list", { rows = ROWS, home = HOME, within = [], edits, fakes } = {}) {
   let listing = { entries: rows };
   const inner = { entries: within };
   const listeners = new Set();
@@ -192,7 +193,7 @@ async function browser(t, view = "list", { rows = ROWS, home = HOME, within = []
     readThumbnail: async () => undefined,
     observeDetails: () => () => {},
   };
-  const opened = await browserPreview(t, cache, "", undefined, true);
+  const opened = await browserPreview(t, cache, "", undefined, true, fakes);
   const { ui } = opened;
   if (view !== "list") await ui.switchTo(view);
   const pane = () => view === "list" ? ui.table() : view === "icons" ? ui.icons() : ui.column(0);
@@ -227,7 +228,7 @@ for (const view of ["list", "icons", "columns"]) {
     await b.menu("open", picture.name);
     assert.deepEqual(sent.map(request => request.paths), Array(4).fill([path(picture.name)]));
     assert.equal(new Set(sent.map(request => request.press.press)).size, 4, "each with the press that asked for it");
-    assert.deepEqual(b.entries(picture.name), ["open"]);
+    assert.deepEqual(b.entries(picture.name), ["open", "openWith"]);
     assert.deepEqual(b.message(), [], "nothing is said when it was taken");
     assert.deepEqual(b.browser.get().selected, [picture.name]);
     assert.equal(b.browser.get().path, "");
@@ -626,4 +627,143 @@ test("columns: the strip is no narrower until the next navigation", async t => {
   await act(() => b.ui.host("files-columns-1-pane").onKeyDown({ key: "ArrowLeft" }));
   assert.equal(b.browser.get().path, "");
   assert.equal(trail(), undefined, "an arrow keeps no room: its column must come into view");
+});
+
+// Open With… (T3243): the command, and the desktop's real dialog and flow over a stand-in service.
+const editor = Object.freeze({ id: "sample.edit", name: "Paint" });
+const pictures = [picture, { name: "Hill.jpeg", kind: "file" }];
+
+function service(t, { defaultFrom = "person" } = {}) {
+  const opened = [], saved = [];
+  let defaultId = viewer.id;
+  const calls = {
+    appsForFiles: async paths => {
+      const apps = [viewer, editor];
+      return { kind: "files", common: apps, files: paths.map(() => ({
+        kind: "apps", fileKind: "image/jpeg", apps, defaultId, defaultFrom,
+      })) };
+    },
+    appsForKind: async () => ({ kind: "apps", name: "JPEG image", apps: [] }),
+    openFilesWith: async (paths, appId) => {
+      opened.push({ paths, appId });
+      return paths.map(() => ({ kind: "delivered", app: viewer }));
+    },
+    saveDefaultApp: async (fileKind, appId) => {
+      saved.push([fileKind, appId]);
+      defaultId = appId;
+      return { kind: "saved", didOthersChange: false };
+    },
+  };
+  const fakes = [fake(useOpenWithFiles, function useStandIn(paths, onChosen, onDone) {
+    const [question, setQuestion] = useState();
+    useEffect(() => { void readQuestion(paths, calls).then(read => (read.kind === "ask" ? setQuestion(read) : onDone(read))); }, []);
+    return {
+      asked: question?.asked,
+      open: (appId, isAlways) => {
+        setQuestion(undefined);
+        void openChosen(paths, question.fileKind, appId, isAlways, calls, onChosen, onDone);
+      },
+      cancel: () => { setQuestion(undefined); onDone({ kind: "canceled" }); },
+    };
+  })];
+  return { opened, saved, fakes };
+}
+
+const askingDialog = b => b.ui.dialogs().find(dialog => dialog.props.testID === "open-with")?.props;
+const appList = b => b.ui.all(List).find(node => node.props.testID === "open-with-apps").props;
+const marks = b => appList(b).sections.flatMap(section => section.items).map(item => [item.id, item.accessory]);
+const isOffered = b => b.ui.registry.stateOf(OpenWith).isEnabled;
+const chooseFrom = (b, action, ...keys) => act(() => b.ui.menu().onAction(action, keys));
+
+test("File has Open With… right below Open", () => {
+  const items = BROWSER_MENUS[0].items;
+  const at = items.findIndex(entry => entry.command?.id === Open.id || entry.id === Open.id);
+  assert.equal((items[at + 1].command ?? items[at + 1]).id, OpenWith.id);
+});
+
+for (const view of ["list", "icons", "columns"]) {
+  test(`${view}: Open With… is offered for files of one kind, and for nothing else`, async t => {
+    host(t);
+    const rows = [folder, ...pictures, bytes, link, other];
+    const b = await browser(t, view, { rows, fakes: service(t).fakes });
+    const names = list => b.entries(...list);
+    for (const chosen of [[picture.name], [picture.name, pictures[1].name, bytes.name]]) {
+      await b.select(...chosen);
+      assert.equal(isOffered(b), true, chosen);
+      const entries = names(chosen);
+      assert.equal(entries[entries.indexOf("open") + 1], "openWith");
+    }
+    for (const chosen of [[folder.name], [link.name], [picture.name, other.name], [picture.name, folder.name]]) {
+      await b.select(...chosen);
+      assert.equal(isOffered(b), false, chosen);
+      assert.ok(!names(chosen).includes("openWith"), chosen);
+      await chooseFrom(b, "openWith", ...chosen);
+      assert.equal(askingDialog(b), undefined);
+    }
+    await b.select();
+    assert.equal(isOffered(b), false);
+  });
+
+  test(`${view}: a disk that was put in offers no Open With…`, async t => {
+    host(t);
+    const b = await browser(t, view, { home: null });
+    await b.select(picture.name);
+    assert.equal(isOffered(b), false);
+    assert.ok(!b.entries(picture.name).includes("openWith"));
+  });
+
+  test(`${view}: Open With… shows the present default; Open Once keeps it, Always Open changes it`, async t => {
+    const sent = host(t);
+    const stand = service(t);
+    const b = await browser(t, view, { fakes: stand.fakes });
+    await b.select(folder.name);
+    // A right click on a file that is not selected acts on that file.
+    await chooseFrom(b, "openWith", picture.name);
+    assert.deepEqual(b.browser.get().selected, [picture.name]);
+    assert.equal(sent.length, 0, "no app is started to ask");
+    assert.deepEqual(appList(b).selected, [viewer.id], "the default comes chosen");
+    assert.deepEqual(marks(b), [[viewer.id, "Your default"], [editor.id, ""]]);
+    assert.equal(askingDialog(b).alternate.isDisabled, true, "it is the default already");
+    await act(() => askingDialog(b).onCancel());
+    assert.equal(askingDialog(b), undefined);
+    assert.deepEqual([stand.opened, stand.saved], [[], []], "Escape does nothing");
+    assert.deepEqual(b.browser.get().selected, [picture.name]);
+
+    await act(() => { b.ui.registry.invoke(OpenWith); });
+    await act(() => appList(b).onSelectionChange([editor.id]));
+    await act(() => askingDialog(b).onConfirm());
+    assert.deepEqual(stand.opened, [{ paths: [path(picture.name)], appId: editor.id }]);
+    assert.deepEqual(stand.saved, [], "Open Once leaves the default");
+
+    await chooseFrom(b, "openWith", picture.name);
+    assert.deepEqual(appList(b).selected, [viewer.id]);
+    await act(() => appList(b).onSelectionChange([editor.id]));
+    await act(() => askingDialog(b).alternate.onPress());
+    assert.deepEqual(stand.saved, [["image/jpeg", editor.id]]);
+    assert.equal(stand.opened.length, 2);
+
+    await chooseFrom(b, "openWith", picture.name);
+    assert.deepEqual(marks(b), [[viewer.id, ""], [editor.id, "Your default"]]);
+    assert.deepEqual(b.message().filter(([title]) => title !== "Open With"), []);
+  });
+}
+
+test("a default of the system is marked as used now, and several files go together", async t => {
+  host(t);
+  const stand = service(t, { defaultFrom: "system" });
+  const b = await browser(t, "list", { rows: [...pictures, other], fakes: stand.fakes });
+  await b.select(picture.name, pictures[1].name);
+  await act(() => { b.ui.registry.invoke(OpenWith); });
+  assert.deepEqual(marks(b), [[viewer.id, "Used now"], [editor.id, ""]]);
+  await act(() => askingDialog(b).onConfirm());
+  assert.deepEqual(stand.opened, [{ paths: [path(picture.name), path(pictures[1].name)], appId: viewer.id }]);
+});
+
+test("files that turn out to be of different kinds are said to be, for Open With…", async t => {
+  host(t);
+  const b = await browser(t);
+  await b.select(picture.name);
+  await act(() => { b.ui.registry.invoke(OpenWith); });
+  await act(() => b.asking().onDone({ kind: "severalKinds" }));
+  assert.deepEqual(b.message(), [["Couldn’t Open", "These files are of different kinds. Choose files of one kind to use Open With…"]]);
 });

@@ -24,14 +24,16 @@ export type OpenProblem =
   | { readonly kind: "files"; readonly total: number; readonly failures: readonly OpenFailure[] }
   /** Open With: what was to be kept as the default was not, or not as far as Files can tell. */
   | { readonly kind: "notKept" }
-  /** Open With asks about files of one kind only. */
-  | { readonly kind: "severalKinds" };
+  /** Open With asks about files of one kind only. `isAsked`: the person chose Open With… itself. */
+  | { readonly kind: "severalKinds"; readonly isAsked?: boolean };
 
 /** What the desktop's Open With is to ask about. */
 export interface OpenQuestion {
   /** Another for each question: the dialog asks about the paths it came with. */
   readonly id: number;
   readonly paths: readonly Buffer[];
+  /** The person asked, and no Open is waiting for the answer. */
+  readonly isAsked?: boolean;
 }
 
 export interface FileOpeningController {
@@ -50,6 +52,8 @@ export interface FileOpeningController {
   /** One file: `keys` is its row, which is selected. */
   readonly open: (keys: readonly string[], folder?: OpenFolder) => void;
   readonly openSelection: () => void;
+  /** The person asks which app is to open these files of the folder shown. */
+  readonly openWith: (items: readonly FolderEntry[]) => void;
   readonly dismiss: () => void;
 }
 
@@ -66,11 +70,11 @@ function shownName(path: Buffer) {
 
 // What an Open With came to. Opening and keeping the choice are told apart: a file that opened is
 // not told as failed, and a file that did not is told for that first.
-function outcomeProblem(paths: readonly Buffer[], outcome: OpenWithOutcome): OpenProblem | undefined {
+function outcomeProblem({ paths, isAsked }: OpenQuestion, outcome: OpenWithOutcome): OpenProblem | undefined {
   const name = shownName(paths[0]);
   switch (outcome.kind) {
     case "canceled": return;
-    case "severalKinds": return { kind: "severalKinds" };
+    case "severalKinds": return { kind: "severalKinds", isAsked };
     case "noApp": return { kind: "file", name, failure: { kind: "noApp", fileKind: outcome.fileKind, reason: "noDefault" } };
     case "unopenable": return { kind: "file", name, failure: outcome.result };
     case "answered": {
@@ -99,7 +103,7 @@ export const useFileOpening = controller(function useFileOpening(
   const [question, setQuestion] = useState<OpenQuestion>();
   const [openingID, setOpeningID] = useState<number>();
   const asked = useRef(0);
-  const ask = (paths: readonly Buffer[]) => setQuestion({ id: ++asked.current, paths });
+  const ask = (paths: readonly Buffer[], isAsked?: boolean) => setQuestion({ id: ++asked.current, paths, isAsked });
 
   // The answer is taken as it comes from Kit. A new listing or another selection
   // retires the row's own state, and the message must outlast both.
@@ -171,7 +175,7 @@ export const useFileOpening = controller(function useFileOpening(
       if (closed?.aborted || !question) { return; }
       setQuestion(current => current?.id === question.id ? undefined : current);
       setOpeningID(current => current === question.id ? undefined : current);
-      const next = outcomeProblem(question.paths, outcome);
+      const next = outcomeProblem(question, outcome);
       if (next) { setProblem(next); }
       release();
     },
@@ -180,6 +184,11 @@ export const useFileOpening = controller(function useFileOpening(
     problem,
     open: row.invoke,
     openSelection: () => { void group.open(); },
+    openWith: items => {
+      if (closed?.aborted || home === undefined) { return; }
+      setProblem(undefined);
+      ask(items.map(item => filePath(home, view.state.path, item.name)), true);
+    },
     dismiss: () => {
       setProblem(undefined);
       release();

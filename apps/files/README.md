@@ -22,6 +22,11 @@ sidebar. Choose **Add to Dock** or **Remove from Dock**. Both menus
 follow the dock. Removing a shortcut leaves the folder and Favorites
 alone. The action is hidden when the dock is unavailable.
 
+Choose **Open With…**, below **Open** in a file's menu and in the File menu, to
+open a file once with another app or to change its default app. It asks with the
+dialog that a first open uses. It takes several selected files of one kind, as
+their names say, and is not offered for folders, links or items in Trash.
+
 In Files, use **New Folder** (Command+Shift+N or Ctrl+Shift+N) to create
 a folder in the current location. Select a single item and press Return
 to rename it in place in Large Icons, List or Columns. Return accepts

@@ -48,6 +48,8 @@ export interface FilesColumnsProps {
   readonly onSelect: (keys: string[]) => void;
   readonly canOpen: (keys: readonly string[]) => boolean;
   readonly onOpen: (keys: readonly string[]) => void;
+  readonly canOpenWith: (keys: readonly string[]) => boolean;
+  readonly onOpenWith: (keys: readonly string[]) => void;
   readonly onOpenIn: (keys: readonly string[], folder: OpenFolder) => void;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
   readonly onRenameSelection: (() => void) | undefined;
@@ -110,7 +112,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, reveal, entry, sort, edit, isBusy,
     emptyContent, hasFileOpening,
-    activePaneRef, trash, clipboard, testID, onSelect, canOpen, onOpen, onOpenIn, onRename, onRenameSelection, onVisit,
+    activePaneRef, trash, clipboard, testID, onSelect, canOpen, onOpen, canOpenWith, onOpenWith, onOpenIn, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
   const strip = useRef<HostNode>(null);
@@ -248,7 +250,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                 child={parts[index]}
                 current={place !== path ? undefined : {
                   contentKey: contentKey ?? path, title, rows, byName, selected, reveal, edit, emptyContent, trash, clipboard,
-                  hasListFocus: focusedPane === path, canOpen, onRename, onRenameSelection,
+                  hasListFocus: focusedPane === path, canOpen, canOpenWith, onOpenWith, onRename, onRenameSelection,
                   onOpen: keys => {
                     if (canAct) {
                       openRows(keys);

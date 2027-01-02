@@ -133,6 +133,7 @@ function openingFake(
       question: undefined, isOpening: false, chosen: () => {}, done: () => {},
       open: keys => onOpen(byName.get(keys[0])?.label ?? keys[0]),
       openSelection: () => {},
+      openWith: () => {},
       dismiss: () => setProblem(undefined),
     };
   });
@@ -1227,7 +1228,8 @@ const ASKED: OpenWithFile = {
   others: [], defaultId: undefined, defaultFrom: undefined, isDefaultGone: false, isUnreadable: false,
 };
 
-const OpenWithPreview: FC = () => {
+const OpenWithPreview: FC<{ readonly asked: OpenWithFile }> = props => {
+  const { asked } = props;
   const [isAsking, setAsking] = useState(true);
 
   return (
@@ -1236,7 +1238,7 @@ const OpenWithPreview: FC = () => {
       {isAsking ? (
         <WindowOverlay role="none">
           <Preview>
-            <OpenWithDialog asked={ASKED} isInWindow onOpen={() => setAsking(false)} onCancel={() => setAsking(false)} />
+            <OpenWithDialog asked={asked} isInWindow onOpen={() => setAsking(false)} onCancel={() => setAsking(false)} />
           </Preview>
         </WindowOverlay>
       ) : undefined}
@@ -1244,7 +1246,11 @@ const OpenWithPreview: FC = () => {
   );
 };
 
-export const OpenNoDefault = entry("Open: no default app", () => <OpenWithPreview />, OPENING);
+export const OpenNoDefault = entry("Open: no default app", () => <OpenWithPreview asked={ASKED} />, OPENING);
+
+export const OpenWithDefault = entry("Open With: a file that has a default", () => (
+  <OpenWithPreview asked={{ ...ASKED, defaultId: "sample.preview", defaultFrom: "person" }} />
+), OPENING);
 
 export const OpenSeveralKinds = entry("Open: files of several kinds", () => (
   <OpenPreview selected="Lake at dusk.jpg" problem={{ kind: "severalKinds" }} />

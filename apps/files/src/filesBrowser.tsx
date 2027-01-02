@@ -3,6 +3,7 @@ import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/comm
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
 import { layoutGrid, trash as trashIcon } from "@rouge-kit/icons";
 import { plural, t, type Text } from "@rouge-kit/intl";
+import { MAX_FILES } from "@rouge-kit/apps";
 import { OpenWithFiles } from "@rouge-kit/open-with";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -14,7 +15,8 @@ import type { AccountPlaces } from "./files.tsx";
 import { FilesColumns } from "./filesColumns.tsx";
 import { FilesCommands } from "./filesCommands.tsx";
 import { FilesIcons } from "./filesIcons.tsx";
-import { FilesMenu } from "./filesMenu.tsx";
+import { FilesMenu, type OpenActions } from "./filesMenu.tsx";
+import { isOneKind } from "./fileKinds.ts";
 import { FilesTable } from "./filesTable.tsx";
 import { FilesToolbar } from "./filesToolbar.tsx";
 import { FilesWindowDialog, FilesWindowTitle } from "./filesWindow.tsx";
@@ -411,6 +413,20 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       opening.open(keys);
     }
   };
+  // Open With asks about files of one kind, named in a menu of theirs or selected.
+  const canOpenWith = (keys: readonly string[]) => {
+    const items = keys.map(key => byName.get(key));
+    return !holdEdit && !editing && !sweep.isSweeping && hasFileOpening
+      && keys.length > 0 && keys.length <= MAX_FILES && (keys.length === 1 || keys.every(key => shown.includes(key)))
+      && items.every(item => item?.kind === "file") && isOneKind(items.map(item => item!.name));
+  };
+  const openWith = (keys: readonly string[]) => {
+    if (!canOpenWith(keys)) { return; }
+    const current = browser.get();
+    if (keys.length === 1 && current && (current.selected.length !== 1 || current.selected[0] !== keys[0])) { select([keys[0]]); }
+    opening.openWith(keys.map(key => byName.get(key)!));
+  };
+  const openActions: OpenActions = { selection: shown, canOpen, onOpen: open, canOpenWith, onOpenWith: openWith };
   const listingID = view === "columns" ? `${testID}-columns-${parts.length}`
     : view === "icons" ? `${testID}-icons` : `${testID}-table`;
   const emptyContent = rows.length === 0 && (
@@ -566,7 +582,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 clipboard={clipboardActions}
                 hasListFocus={hasListFocus}
                 testID={`${listingID}-context`}
-                open={{ canOpen, onOpen: open }}
+                open={openActions}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
               >
@@ -615,6 +631,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 onSelect={sweep.change}
                 canOpen={canOpen}
                 onOpen={open}
+                canOpenWith={canOpenWith}
+                onOpenWith={openWith}
                 onOpenIn={(keys, visited) => {
                   if (!holdEdit) {
                     opening.open(keys, visited);
@@ -639,7 +657,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   action: (parent, key, listing) => browser.get()?.path === parent ? dockAction(parent, key, listing) : undefined,
                 } : undefined}
                 testID={`${listingID}-context`}
-                open={{ canOpen, onOpen: open }}
+                open={openActions}
                 onRename={menuRename}
                 onRenameSelection={renameSelection}
               >

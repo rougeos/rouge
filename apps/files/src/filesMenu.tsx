@@ -2,7 +2,7 @@ import { useState, type FC, type ReactNode } from "react";
 import { Copy, Paste, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { ContextMenu, type ContextMenuProps, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
-import { MoveToTrash, Open, Rename } from "./commands.ts";
+import { MoveToTrash, Open, OpenWith, Rename } from "./commands.ts";
 import { useHoldListing } from "./listingHold.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
@@ -27,6 +27,15 @@ export interface ClipboardActions {
   readonly onPaste: () => void;
 }
 
+export interface OpenActions {
+  readonly selection: readonly string[];
+  readonly canOpen: (keys: readonly string[]) => boolean;
+  readonly onOpen: (keys: readonly string[]) => void;
+  readonly canOpenWith: (keys: readonly string[]) => boolean;
+  /** Ask which app is to open these. */
+  readonly onOpenWith: (keys: readonly string[]) => void;
+}
+
 //
 // Props.
 //
@@ -41,10 +50,7 @@ interface FilesMenuProps {
     readonly listing: FolderSnapshot;
     readonly action: DockFoldersController["action"];
   };
-  readonly open?: {
-    readonly canOpen: (keys: readonly string[]) => boolean;
-    readonly onOpen: (keys: readonly string[]) => void;
-  };
+  readonly open?: OpenActions;
   readonly testID: string;
   readonly children: ReactNode;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
@@ -83,7 +89,11 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
   const copyCommand = useCommand(Copy);
   const pasteCommand = useCommand(Paste);
   const openCommand = useCommand(Open);
+  // Only the menu of the listing shown has `open`: one handler is enabled at a time.
+  useCommandHandler(OpenWith, () => open?.onOpenWith(open.selection), { isEnabled: !!open?.canOpenWith(open.selection) });
+  const openWithCommand = useCommand(OpenWith);
   const canOpen = (keys: readonly string[]) => isCurrent && !!open?.canOpen(keys);
+  const canOpenWith = (keys: readonly string[]) => isCurrent && !!open?.canOpenWith(keys);
   const canMove = (keys: readonly string[]) => isCurrent && (!opened || opened.selection === trash?.selection)
     && trash?.canMoveItems(keys);
   const canCopy = (keys: readonly string[]) => isCurrent && !!clipboard?.canCopy(keys);
@@ -115,6 +125,9 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
         if (canOpen(keys)) {
           entries.push({ value: "open", label: openCommand.title, shortcut: openCommand.shortcut });
         }
+        if (canOpenWith(keys)) {
+          entries.push({ value: "openWith", label: openWithCommand.title });
+        }
         if (canCopy(keys)) {
           entries.push({ value: "copy", label: copyCommand.title, shortcut: copyCommand.shortcut });
         }
@@ -140,6 +153,10 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
       onAction={(value, keys) => {
         if (value === "open") {
           if (canOpen(keys)) { open?.onOpen(keys); }
+          return;
+        }
+        if (value === "openWith") {
+          if (canOpenWith(keys)) { open?.onOpenWith(keys); }
           return;
         }
         if (value === "copy" && canCopy(keys)) {

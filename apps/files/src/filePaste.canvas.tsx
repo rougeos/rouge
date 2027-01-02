@@ -7,7 +7,7 @@ import { Column, CutTextTooltip, List, Preview, WindowFrame } from "@rouge-kit/c
 import { fake, Fakes } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { FILES_KEYMAP } from "./commands.ts";
-import { FilesMenu } from "./filesMenu.tsx";
+import { FilesMenu, type OpenActions } from "./filesMenu.tsx";
 import type { FolderEntry } from "./folderCache.ts";
 import { TransferQueue, type QueuedTransfer } from "./transferQueue.ts";
 import { TransferRow } from "./transferRow.tsx";
@@ -120,8 +120,8 @@ const Body = tiwi(Column)`
 // Component.
 //
 
-const Sample: FC<{ readonly rows: readonly string[] }> = props => {
-  const { rows } = props;
+const Sample: FC<{ readonly rows: readonly string[]; readonly open?: OpenActions }> = props => {
+  const { rows, open } = props;
   const registry = useCommandRegistry(FILES_KEYMAP);
   return (
     <Preview>
@@ -131,7 +131,7 @@ const Sample: FC<{ readonly rows: readonly string[] }> = props => {
           clipboard={{ selection: rows, canPaste: true, canCopy: keys => keys.length > 0, onCopy: () => {}, onPaste: () => {} }}
           hasListFocus
           dock={undefined}
-          open={undefined}
+          open={open}
           testID="sample-menu"
           onRename={undefined}
           onRenameSelection={undefined}
@@ -185,6 +185,13 @@ const Pasted: FC<{ readonly height?: number }> = props => {
 //
 // Entries.
 //
+
+export const OpenMenu = entry("Open and Open With in a file’s menu", () => (
+  <Sample
+    rows={["Coast map.pdf"]}
+    open={{ selection: ["Coast map.pdf"], canOpen: () => true, onOpen: () => {}, canOpenWith: () => true, onOpenWith: () => {} }}
+  />
+), MENU);
 
 export const CopyMenu = entry("Copy in an item’s menu", () => <Sample rows={["Coast map.pdf"]} />, MENU);
 
