@@ -1,12 +1,13 @@
 // Who holds the other end of a Unix socket, as the system says it and never as the peer does (T2884):
 // for the desktop's parts and the apps we ship, which say things to each other that no other program
 // of the person's is to hear or to make up. The native part reads the peer's process and its control
-// group by the rules a launch's caller is read by (crates/core/src/launch.rs, `is_peer`): the same
-// user, in no sandbox, and in the expected group. It is no for anything that cannot be told, off Linux,
+// group: the same user, in no sandbox, and in the expected group (crates/core/src/launch.rs, `is_peer`);
+// of the desktop also its parent, which is the compositor. It is no for anything that cannot be told, off Linux,
 // and with an older native module.
 //
-// It tells a sandbox and another program from the one expected. It does not tell a program of the
-// person's, outside a sandbox, that has put itself into that group.
+// It tells a sandbox and another program from the one expected. Of an app, it does not tell a program
+// of the person's, outside a sandbox, that has put itself into that app's group. Of the desktop, it
+// does not tell the compositor's other children, which are the system's own.
 import type { Socket } from "node:net";
 import { loadHost } from "./platform.ts";
 
