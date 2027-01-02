@@ -506,14 +506,19 @@ try:
     # Nothing kept yet, which the service says with an error.
     tell(service, said_by_it, {"history": []})
     tell(service, said_by_it, {"display": {"Percentage": 51}})
-    seen = heard(of("power.history"))
-    report(bool(seen) and seen[-1].get("value") == {"isPresent": True, "points": []}, "history-empty", json.dumps(seen[-1:]))
+    # (A read that was already on its way may say the history before the level.)
+    told = {}
+    def both(line):
+        told[line.get("source")] = line.get("value") or {}
+        return told.get("power.battery", {}).get("percentage") == 51.0 and "power.history" in told
+    seen = heard(both)
+    report(bool(seen) and told.get("power.history") == {"isPresent": True, "points": []}, "history-empty", json.dumps(seen))
 
     # Watched no longer: nothing of either is said. Watched again: both are said again.
     ask({"watch": []})
     time.sleep(0.5)
     tell(service, said_by_it, {"display": {"Percentage": 50}, "battery": {"ChargeEndThreshold": 85}})
-    seen = heard(of("power.battery"))
+    seen = heard(lambda l: of("power.battery")(l) and l["value"]["percentage"] == 50.0)
     more = out.next(1.0)
     report(len(seen) == 1 and more is None, "not-watched-not-said", f"{json.dumps(seen)}, {more}")
     ask({"watch": ["power.chargeLimit", "power.history"]})
@@ -538,10 +543,11 @@ try:
 
     # A computer with no battery.
     service, said_by_it = kept_service()
-    heard(of("power.history"))
+    back = heard(of("power.history"))
     tell(service, said_by_it, {"display": {"IsPresent": False}, "battery": None})
     seen = heard(lambda l: of("power.history")(l) and l.get("value", {}).get("isPresent") is False)
-    report(bool(seen) and seen[-1]["value"]["points"] == [] and limit(seen) == no_limit, "no-battery-no-history-no-limit", json.dumps(seen))
+    report(bool(seen) and seen[-1]["value"]["points"] == [] and limit(back + seen) == no_limit,
+           "no-battery-no-history-no-limit", json.dumps(back + seen))
     helper.stdin.close()
     report(helper.wait(2) == 0, "kept-ends-with-its-input")
     service.kill(); service.wait()
