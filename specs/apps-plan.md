@@ -2,7 +2,7 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 2, 05:00 UTC).** Desktop 97 is on main at `6dded88ba7`. Our part of desktop 98 is ready on `kit/apps-98` at `1cd50f7205` and with Kit. Images 44 and 45 are on main at `c1c0e1db2d`. Images 46 and 47 are one image now, with desktop 97, and it is in its full run: what waits for either is checked in one round. Image 43, with desktop 93, and image 45 were checked in virtual machines: nothing loses data. Image 42 is on the M1 Air. The test PC gets its turn with image 45, after OS.
+**Now (January 2, 07:30 UTC).** Images 46 and 47 landed as one at `fa61d2fd1a`, with desktop 97. What waited for either is being checked on it in one round, in an x86_64 virtual machine. Our part of desktop 98 is ready and with Kit: `kit/apps-98` is joined, and selecting by dragging in Files follows on `kit/t3182-drag-select` at `8e271c45bd`. Desktop 98 comes in image 48. Image 43, with desktop 93, and image 45 were checked in virtual machines: nothing loses data. Image 42 is on the M1 Air. The test PC gets its turn with image 45, after OS.
 
 **In place, and seen on an installed image:**
 
@@ -60,7 +60,7 @@
 
 Each is looked at once more on image 47.
 
-**For desktop 98,** joined on `kit/apps-98`: Paste and Select All in Files after a folder is chosen in the sidebar (T3185); in Setup a second Return goes on (T3187); in Software Install stays after a try with no network (T3188), all three found on an installed image; and Terminal’s other shortcuts, for splitting and for a tab by its number (T3165). Also several items at once in Trash, for Put Back and Delete Immediately (T3182), and a copy on one disk that says how many items are done (T3189). All of Files’ checks passed at `1cd50f7205` on both processors. Next: selecting several files by dragging, in the icon view with a rectangle and in the list without one (T3182, the owner, January 1). The library’s part is Kit’s (T3181).
+**For desktop 98,** joined on `kit/apps-98`: Paste and Select All in Files after a folder is chosen in the sidebar (T3185); in Setup a second Return goes on (T3187); in Software Install stays after a try with no network (T3188), all three found on an installed image; and Terminal’s other shortcuts, for splitting and for a tab by its number (T3165). Also several items at once in Trash, for Put Back and Delete Immediately (T3182), and a copy on one disk that says how many items are done (T3189). All of Files’ checks passed at `1cd50f7205` on both processors. Ready after it, at `8e271c45bd`: selecting several files by dragging, in the icon view with a rectangle, in the list and in Trash without one (T3182, the owner, January 1). The selection is saved once, at the end of the drag, and no command acts on one until then. Its checks with a real pointer and all of Files’ passed on both processors. The library’s part is Kit’s (T3181).
 
 **The Dock’s size in Settings (T3184, the owner, January 1).** The page is drawn, with the size and hiding it, and waits for the owner. Kit’s part, the size as a number and a Dock with many items (T3183), comes with desktop 98. On a yes the page is wired.
 

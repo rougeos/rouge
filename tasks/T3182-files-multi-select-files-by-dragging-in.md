@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T04:47Z
-blocked: Waiting on IconGrid and Table drag-selection support in T3181
+updated: 2027-01-02T07:02Z
+blocked: Waiting for desktop 98 to land, then a look on an installed image (46 and 47 carry desktop 97) and on real hardware
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ Ensure drag-selection works smoothly alongside existing Files behaviors: draggin
 
 ## Done when
 
-- [ ] Files icon view supports marquee drag-selection across multiple files (including auto-scroll and Cmd/Shift)
-- [ ] Files list view (and Trash list view) supports Finder-style drag-selection without a rectangle while preserving row drag-out
+- [x] Files icon view supports marquee drag-selection across multiple files (including auto-scroll and Cmd/Shift)
+- [x] Files list view (and Trash list view) supports Finder-style drag-selection without a rectangle while preserving row drag-out
 - [ ] Verified in Files tests on both architectures and on real hardware
 
 ## Log
@@ -63,3 +63,22 @@ Ensure drag-selection works smoothly alongside existing Files behaviors: draggin
 - 2027-01-02T04:47Z Several items in Trash is on kit/apps-98 at 1cd50f7205, with the repairs, for desktop 98.
   - The whole of files-home and all of Files' tests passed there on both processors: arm64 gh-53248637812 and x86_64 gh-53248637790, each 410 PASS, 0 FAIL, 0 UNJUDGED, and 1289 tests with 0 failures. Pictures looked at, light and dark.
   - What is left of this task is selecting by dragging, which waits for Kit's T3181.
+- 2027-01-02T06:23Z started
+- 2027-01-02T06:23Z Selecting by dragging is wired in Files on kit/t3182-drag-select (2ec5444a01), from Kit's joined branch for desktop 98.
+  - Icons, List, Trash and the Open dialogs that take several files. The selection is drawn as the pointer moves and saved once, at the end.
+  - While the button is down no command acts on a selection: the saved one is not what the screen shows, so Delete would have taken other files.
+  - A list replaced under the drag (another view, folder or search) keeps the saved selection, and its commands come back.
+  - On the Mac: types pass; Files 1124 pass, 0 fail, 181 skipped (Linux only). The new tests fail when every step is saved as before.
+  - Running hosted on both processors: a real pointer under our compositor (files-drag gh-53259748142, gh-53259748173) and the whole of files-home with all tests (gh-53259748266, gh-53259748395).
+- 2027-01-02T06:36Z First run with a real pointer, at 2ec5444a01, the same on both processors (gh-53259748142, gh-53259748173): selecting by dragging works in List and Trash, and the swept files drag out together. 3 checks failed, all from how the new checks were written: the sweep came before a check that needs nothing selected, and the icons' drag stopped at the grid's middle.
+  - Repaired (cbbd13c5f9), with Kit's desktop 98 as of fba4c8e02a merged in. On the Mac, types and the tests of Files, Cosmos and Commands pass.
+  - Running again on both processors: gh-53261054015, gh-53261054191 (real pointer, with GTK) and gh-53261053984, gh-53261053944 (the whole of Files).
+- 2027-01-02T06:49Z At cbbd13c5f9, both processors: 37 of 38 checks with a real pointer pass, with the sweep over every icon and the drag into GTK 4. The one failure is the new check's own: it left three files selected for the view after it. Repaired in 8e271c45bd; repeating as gh-53262397393 and gh-53262397397.
+  - The whole of Files passed on both processors before the merge: 410 checks, 1298 tests, 0 failures each (gh-53259748266, gh-53259748395).
+- 2027-01-02T07:02Z checked: Files icon view supports marquee drag-selection across multiple files (including auto-scroll and Cmd/Shift)
+- 2027-01-02T07:02Z checked: Files list view (and Trash list view) supports Finder-style drag-selection without a rectangle while preserving row drag-out
+- 2027-01-02T07:02Z Ready for desktop 98: kit/t3182-drag-select at 8e271c45bd, with Kit's state as of fba4c8e02a merged in. Kit has it.
+  - Both processors passed: 38 of 38 checks with a real pointer, GTK 4 included (gh-53262397393, gh-53262397397), and the whole of Files, 410 checks and 1298 tests with 0 failures each (gh-53261053984, gh-53261053944; at cbbd13c5f9, which differs only in the pointer check's own file).
+  - Not seen by us in Files' own windows: Shift, Control, Escape and scrolling at the edge with a real pointer. Kit's checks cover them in the library's grid and table.
+  - Left: a look on an installed image and on real hardware.
+- 2027-01-02T07:02Z blocked: Waiting for desktop 98 to land, then a look on an installed image (46 and 47 carry desktop 97) and on real hardware
