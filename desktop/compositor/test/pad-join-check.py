@@ -339,6 +339,15 @@ def glides(desk, tool):
     with open(library, "wb") as f:
         f.write(b"x" * 4096)
     probe = desk.probe(library)
+
+    def over():
+        """Over the window of that toolkit, where the other one does not cover it."""
+        windows = desk.ask(cmd="windows")["windows"]
+        mine = next(w for w in windows if w.get("toolkit") == "gtk4")
+        other = [w for w in windows if w is not mine]
+        spots = [(mine["x"] + dx, mine["y"] + dy) for dx in (mine["width"] - 20, 20, mine["width"] // 2) for dy in (mine["height"] - 20, mine["height"] // 2, 40)]
+        inside = lambda p, w: w["x"] <= p[0] < w["x"] + w["width"] and w["y"] - 40 <= p[1] < w["y"] + w["height"]  # noqa: E731
+        desk.over(next((p for p in spots if not any(inside(p, w) for w in other)), spots[-1]))
     pad = desk.make(prc.Pad("rouge-check-pad-glide"))
     time.sleep(1)
 
@@ -361,13 +370,13 @@ def glides(desk, tool):
     for ours in (False, True):
         desk.switch(ours, [pad])
         who = "ours" if ours else "the library's"
-        desk.over()
+        over()
         flick()  # (The first stroke over a window is where its toolkit is learnt.)
         time.sleep(1.5)
         at = []
         lines = desk.seen(probe, lambda: at.append(flick()), 0.5)
         seen = [l for l in lines if l["k"] == "scroll"]
-        check(len(after(lines, at[0])) > 5, f"{who}: a flick glides on after the lift: {len(after(lines, at[0]))} scrolls of {len(seen)}, {sum(l.get('dy', 0) for l in seen)} points, toolkit {desk.ask(cmd='windows')['windows'] and [w.get('toolkit') for w in desk.ask(cmd='windows')['windows']]}")
+        check(len(after(lines, at[0])) > 5, f"{who}: a flick glides on after the lift: {len(after(lines, at[0]))} scrolls of {len(seen)}, {sum(l.get('dy', 0) for l in seen)} points, windows {desk.ask(cmd='windows')['windows']}, at {desk.ask(cmd='input')['at']}")
 
         def stopped():
             flick()
