@@ -486,7 +486,7 @@ fn called(name: &str, who: Who, method: &str) -> (Value, bool) {
 
 #[test]
 fn a_call_that_is_not_the_terminals_is_refused_and_not_done() {
-    for method in ["Create", "Images", "Apps", "SetColor", "Rename", "SetFolders", "Stop", "Remove", "Fetch", "Link", "Unlink"] {
+    for method in ["Create", "Images", "Apps", "SetColor", "Rename", "SetFolders", "Stop", "Remove", "Fetch", "Link", "Unlink", "Rebuild", "CancelRebuild"] {
         let (said, there) = called("not-its", Who::Terminal, method);
         assert_eq!(said["parameters"]["reason"], "not_allowed", "{method}: {said}");
         assert!(there, "{method}");

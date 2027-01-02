@@ -84,7 +84,7 @@ The first piece of [spec 43](../../../specs/43-dev-environments.md) (T2353): nam
 | `socket ID` | Starts the engine and prints its socket's address, for a Podman or Docker client |
 | `stop ID` | Ends the engine and every container of it; what runs in them is [asked first](#asked-before-it-is-ended) |
 | `list` | JSON: `id`, `name`, `image`, `folders`, `engine` (`running`, `stopped`, `failed`), `why` where it was ended or did not start, and `containers` (`name`, `image`, `state`). Starts nothing |
-| `remove ID` | Stops it and deletes the store and the record. The folders stay |
+| `remove ID` | Stops it and deletes the record, the store, the [home and Homebrew](#kept). The person's folders stay |
 | `rename ID NAME` | Another name |
 | `folders ID (--folder DIR... \| --no-folder)` | Other folders, from the next use; says so where the engine runs for somebody, and then from its next start ([below](#dev-environments-rouge-env), "Other folders") |
 
@@ -96,13 +96,13 @@ Starting, changing and removing one environment wait for each other. A command d
 
 **No display and no desktop bus.** The engine's view has fresh `/tmp` and `/run` and none of the person's runtime folder, so an environment has no Wayland or X11 socket. `run` and a session pass on no variable of the computer's; a [linked app's command](#links) gets the variables that the app sends, which may name a display, with no socket behind the name. A clipboard tool there fails at once and never waits (task T1031, [D435](../../../decisions/D435-an-environments-programs-never-read-the-clipboard.md)). No environment can ask for windows yet (D409 is later); EE41 holds this.
 
-**What is kept.** `~/config/environments/<id>/environment.json` and `store/`, the engine's (its `tmp/`, where a download is written, is emptied at each start). Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
+**What is on the disk.** `~/config/environments/<id>/`: `environment.json`; `store/`, the engine's (its `tmp/`, where a download is written, is emptied at each start); `home/`, `brew/` and the mark `home-kept` ([below](#kept)). Its state while it runs is under `$XDG_RUNTIME_DIR/rouge-environments/run-<id>/` and is emptied at each start.
 
 **The engine.** `rouge-environments-engine@<id>.socket` and `.service`, units of the person's manager, in `app.slice` with 4096 tasks at most. The service runs `rouge-person-net podman rouge-env engine <id>`, so it is in the person's network, and does not run without it ([os/person-net](../../person-net/README.md)). `rouge-env engine` then builds what Podman sees:
 
 - `/usr` and `/etc` of the computer, read only;
 - a `/proc` of its own processes, a `/sys` with the unit's own cgroups, a few nodes in `/dev`, fresh `/tmp` and `/run`;
-- the environment's store, its runtime folder, and its folders at the same paths.
+- the environment's store, its `home/` and `brew/`, its runtime folder, and its folders at the same paths.
 
 Nothing else of the person's is there, so nothing else can be mounted into a container, by any path or link. Every folder is opened without following a link before it is mounted, as containers can write them. The socket is the service manager's and is not in the view.
 
@@ -114,7 +114,7 @@ The main container runs a command of this element's, whatever `ENTRYPOINT` its i
 
 **The person's account name** (T2988). An app that is a terminal asks for the shell of the person's account by its name. At each start of the main container `rouge-session --account NAME` adds that name to its `/etc/passwd`: another name of root, with root's folder and root's shell where the image has it, else `/bin/sh`. It goes after the other entries, so number 0 is still `root`; an entry of that name that the image has is left, and a container whose file is absent or cannot be written starts without it.
 
-**Other folders.** A running engine keeps the view it has, and notes its folders in `view-<id>` beside `why-<id>`. One that is there for nobody is ended at its next use (a session, `run`, `socket`, a linked app's command) and started with the record's (T2986): nothing of the person's runs in a container, as at a stop (the main container's `sleep` alone is nothing), and no client stays connected. A download of its image is not cut: a session waits for it, and the engine is changed after. `restart_needed` of `SetFolders` is true only where the engine has other folders than the record and is there for somebody; then it keeps its view until `stop`. `List` says the same word for each environment, worked out at each call from `view-<id>` and what runs, so it ends as soon as the folders are in force, changed back, or nothing of the person's runs. `List` gives a client that is leaving 200 ms, not 2 s, as it is asked often. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`. Where the engine cannot say whether that image is there, the start fails: the first image never takes its place.
+**Other folders.** A running engine keeps the view it has, and notes its folders in `view-<id>` beside `why-<id>`. One that is there for nobody is ended at its next use (a session, `run`, `socket`, a linked app's command) and started with the record's (T2986): nothing of the person's runs in a container, as at a stop (the main container's `sleep` alone is nothing), and no client stays connected. A download of its image is not cut: a session waits for it, and the engine is changed after. `restart_needed` of `SetFolders` is true only where the engine has other folders than the record and is there for somebody; then it keeps its view until `stop`. `List` says the same word for each environment, worked out at each call from `view-<id>` and what runs, so it ends as soon as the folders are in force, changed back, or nothing of the person's runs. `List` gives a client that is leaving 200 ms, not 2 s, as it is asked often. At the next start the view has the new ones. A container cannot be given other folders, so `run` keeps a main container that was made with others as an image (`localhost/rouge-env-main`) and makes it anew from that: what was installed in it stays, and the [home and Homebrew](#kept) are mounted again. The image is tagged until the new container is there, so a change that was cut off is taken up at the next `run`. Where the engine cannot say whether that image is there, the start fails: the first image never takes its place.
 
 ### When an engine ends
 
@@ -145,6 +145,27 @@ A `stop` (and `remove`), a sign-out, a restart and a shutdown send SIGTERM to th
 A main container that was made before this does not ignore it, and what was run in it is killed at once.
 
 **Not yet:** the graphics card (its description is not in the view).
+
+<a id="kept"></a>
+## The home, Homebrew and Rebuild
+
+(T3153.) The home of the user that commands run as (`/root`; the record's `home`) and `/home/linuxbrew` are not in the main container: they are the folders `home/` and `brew/` beside the record, mounted into it. Everything else of the environment is in the container. **Stop** keeps everything; **Rebuild** keeps the two and the folders; **Remove** keeps only the person's folders.
+
+**Filling them** (`src/env/kept.rs`). Without the mark `home-kept` the container is the truth. At its next start a short container (`rouge-fill`, no network) of the image copies the image's home and `/home/linuxbrew` into `home.new` and `brew.new` with `cp -a`, they are renamed, written to the disk (`syncfs`), and the mark says `yes`. Nothing of an image is followed on the computer. An environment from before T3153 is moved the same way, from its stopped container kept as an image; one that runs is moved after its next Stop. A move that is cut off at any step starts over, and before the mark whatever is in the folders is thrown away. Where the copy fails (no room for a second copy, say) the environment starts as before, cannot be rebuilt, and is tried again at the next start. An image with no `cp` is marked `no`: all stays in its container, for good.
+
+**Remove** renames the environment's folder to `gone-<id>`, which is when it is gone, and `rouge-env sweep` deletes it after that in the person's user namespace, where files of other users of a container can be deleted. No link is followed and no depth is too great. A sweep that was cut off is taken up by the next `remove` and by the next start of the service.
+
+**Rebuild** (`src/env/rebuild.rs`, the `Rebuild` of the sessions' socket) makes the main container anew from the newest build of the name in the record; the release does not change. The old one is usable through the first two steps:
+
+1. `fetching`: the newest build is downloaded, also on a metered line, as the person asked.
+2. `making`: a second container, `main-next`, is made with the same mounts and started, which shows that it runs. It mounts the folders that the running engine was started with.
+3. `exchanging`, about a second, with the environment's lock: its sessions are ended as `EndSession` ends them, the old container is stopped, renamed `main-old`, `main-next` is renamed `main`, and the old one and its image go where nothing else is made of it. The containers that the person started, their images and volumes stay and keep running.
+
+A failure in the first two steps changes nothing. One in the exchange gives the old container its name back and starts it; its sessions are gone. An end at any step (a power cut) leaves the old one before the second rename and the new one after it: what is left over is put right before the main container is next used (`leftovers`). A rebuild is not resumed. Its state is `rebuild-<id>` in the runtime folder, and why sessions ended is `ended-<id>`; both go at the next Rebuild, Stop or sign-out. While one goes on, `SetFolders` is refused, `Stop` and `Remove` cancel it, and it does not end an engine for other folders.
+
+`can_rebuild` is read from the record and the mark alone: marked `yes`, and an image with a registry (not `localhost/`, not a short name).
+
+**A system that is rolled back** to one from before T3153 cannot start an environment that has moved: the folders that its container mounts are not in that engine's view. Nothing is lost, and it starts again on the newer system.
 
 ## The images
 
@@ -224,7 +245,7 @@ The Terminal is an app of this image and runs in a sandbox as every app does (T2
 
 ## Tests
 
-- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls; EE49 is the list of images and EE50 is `Apps`. EE42, EE43 and EE51 are the download from the making on. EE52 is folders changed while an engine runs. EE55 and EE56 are a download that receives nothing and one that loses its network (T3010). EE53 is the person's account name and EE54 a linked app's terminal that is gone (T2988). EE59 is an environment with no folder (T3152). EE57 and EE58 are `Watch` (T3127): the second goes through each thing that changes an answer.
+- `os/tests/environment-engine.py`, on a Linux machine with real rootless Podman and `sudo` (not part of the image suite yet): `sudo python3 -I os/tests/environment-engine.py FOLDER`, where `FOLDER` holds `rouge-env`, `rouge-person-net` and `rouge-session` built for it (`rouge-session` static: `cargo rustc --release --bin rouge-session -- -C target-feature=+crt-static`). EE29 to EE35, EE38 and EE39 are the sessions; EE40 is a linked app's commands. EE41 is no desktop socket in an environment. EE42 to EE48 are the first environment, the download (from a registry that the test serves) and Settings' calls; EE49 is the list of images and EE50 is `Apps`. EE42, EE43 and EE51 are the download from the making on. EE52 is folders changed while an engine runs. EE55 and EE56 are a download that receives nothing and one that loses its network (T3010). EE53 is the person's account name and EE54 a linked app's terminal that is gone (T2988). EE59 is an environment with no folder (T3152). EE60 to EE62 are the [kept home and Homebrew](#kept) and Remove (with `BIG=1000000`, Remove of a million files), EE63 to EE65 the move of an environment from before, and EE66 to EE68 Rebuild. EE65, EE68 and the held steps of EE67 need `rouge-env-cuts` in `FOLDER`: `rouge-env` built with `--features cuts`, which ends or holds it at a named step and is in no build that ships. EE57 and EE58 are `Watch` (T3127): the second goes through each thing that changes an answer.
 
 - `cargo test` here: the copies and the watch, what counts as an answer on the socket; what is replayed, who sets the size, the holder run with a real shell (`tests/session.rs`: in `.github/workflows/environments.yml`, not in the image's build), and what the service passes on.
 - `os/tools/service-check`: it alone may install the bus file of `org.freedesktop.Flatpak`, and every image is checked for who is named there.
