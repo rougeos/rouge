@@ -2282,7 +2282,6 @@ def drag_out_of_files(root, bundle):
                 nothing("list.rename-field", "files-table-edit")
                 desk.ok(cmd="test_key", code=1)
                 wait_for(lambda: not node(app, "files-table-edit"))
-            # Last, since it leaves several selected.
             if view == "list":
                 # Past the name, a row is not dragged out: it sweeps.
                 first, last = names.index("a.txt"), names.index("d.txt")
@@ -2296,6 +2295,8 @@ def drag_out_of_files(root, bundle):
                 swept("icons.swept", ground, point(source, prefix + want[0]), prefix, names, want)
             dropped(view + ".swept-then-dragged", prefix + "a.txt", path(*[name for name in want
                     if not name.startswith("\0") and name != "link.txt"]))
+            # The next view starts with one selected: the selection goes with the window.
+            press(source, prefix + "d.txt")
 
         # Trash offers nothing. The item goes there by the key, and back by Undo.
         press(source, "files-toolbar-view-list")
