@@ -50,8 +50,8 @@ def computer_readings():
 def expect(app, name, item, label):
     def actual():
         words = node(app, "settings-" + item).get("label")
-        if item == "sound-device-detail" and words:
-            # Kit isolates a device's own name with two invisible direction marks.
+        if words and (item == "sound-device-detail" or item == "language-own-value"):
+            # Kit isolates a name put into a text with two invisible direction marks.
             return words.removeprefix("\u2068").removesuffix("\u2069")
         return words
 
@@ -286,7 +286,7 @@ def language_time(home, listener):
                 capture(app, "language-small-" + language)
                 continue
             expect(app, "language.waiting", "language-own-detail", "Waits until you sign in again")
-            for item in ("more-ko_KR.UTF-8", "formats", "date", "time", "number"):
+            for item in ("more-ko_KR.UTF-8-label", "formats", "date-value", "time-value", "number-value"):
                 check("settings.language." + item, wait_for(lambda: node(app, row + item), tries=40), item)
             check("settings.language.typing", node(app, "settings-keyboards"), "the shared section")
             # By keys alone: open the region's list, type a name, Return.
