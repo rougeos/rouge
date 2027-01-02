@@ -32,6 +32,10 @@ The owner, 2026-12-28: "I want to rework the look of the traffic lights. The bor
 - **Pointer.** The pointer over the group shows the signs and changes nothing else.
 - **Press.** The button loses its light and sinks in: darker, with a shadow inside its upper edge. It is the same for colored and gray.
 
+## What is open
+
+Peek's own close button. The owner took this look for normal windows and asked to try Peek's inverted (black in light, white in dark, see-through, with the cross cut out). Until they choose, Peek's button is the gray one described here.
+
 ## Options considered
 
 - **The pointer.** A hover effect on the lit look, or none. The owner: "I like the lit design, but without hover effect."
@@ -51,6 +55,8 @@ In the owner's words, in the order they were said.
 - Outline: "It's like it doesn't have the sort of black outlines that the others have. When they're in a row like that, they need to look consistent. Not a problem in dark mode."
 - The outline's strength: "Can we try the black outline half as strong on the grey icons?" and then "Too light. Maybe 80% of iteration 6?"
 - Press: "the pressed state for the peek button isn't consistent with the pressed state for the color buttons."
+
+At the end, 2027-01-02, on the outline at four fifths: "The new iteration is perfect. That's the right one for normal windows. For peek: let's try inverted colors. Black in light mode, white in dark mode (not full opacity in either case). With the shape inside as a cutout"
 
 ## Costs and accepted consequences
 
