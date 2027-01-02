@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T21:34Z
-waiting: the owner
+updated: 2027-01-02T07:49Z
 parent: T2983
 preview: canvas kit/t2985-home: Apps/Files/Home and Go menu
 priority: high
@@ -59,6 +58,15 @@ Lean: 1
   - Open Apps or Config. There you can only look. The switch appsAndConfigReadOnly in the canvas’s controls shows them as folders like any other.
   - I’d keep them for looking only: deleting something there can break an app or lose what it saved. Changes are made in the apps and in Settings.
   - The files are samples. How the list inside Apps looks is a design of its own (T771).
+- 2027-01-02T07:47Z owner: Do you think apps/config/files should be uppercase? Or is that only in the Files app?
+  - Yes Home one level up is good.
+  - The Files dir also needs a special icon, it can't just be the plain folder. Same for Apps and Config. Trash will naturally get the trash icon.
+  - Apps should also list the actual app name + icon and present special actions, but we've prototyped that already.
+- 2027-01-02T07:49Z agent, state: Thank you, working on all three. Your question first: no, I would keep them lower case on the disk, and upper case only in the Files app.
+  - On the disk they are apps, config, files and trash: that is what you type and read in Terminal, and lower case is easier there.
+  - In Files they are shown as Apps, Config, Files and Trash, like every other name of a place. The preview does this already.
+  - Home stays one level up, as it is.
+  - Next in the preview: icons of their own for Files, Apps and Config, the trash icon for Trash, and inside Apps the real apps with their names, icons and actions, taken from the prototype you have seen. I write here when it is on screen.
 
 ## Done when
 

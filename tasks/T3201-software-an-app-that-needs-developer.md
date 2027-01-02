@@ -5,8 +5,8 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T07:41Z
-blocked: Waiting for OS's rule and its answer about an install (T2980)
+updated: 2027-01-02T07:49Z
+blocked: Waiting to be drawn for the owner; then for the image with OS's half (T3202)
 parent: T2980
 ---
 
@@ -36,3 +36,13 @@ It is drawn for the owner first. The page of an app is being rethought (T3124), 
 ## Log
 
 - 2027-01-02T07:41Z blocked: Waiting for OS's rule and its answer about an install (T2980)
+- 2027-01-02T07:43Z OS has settled the rule (D585) and builds the system's half (T3202).
+  - The service refuses such an install with a reason of its own, NeedsDevMode, and says for every app that asks whether running commands is "needed" or "optional". Software has both sentences from that.
+  - With Developer Mode on, such an app can be installed, and opens only once it is linked to an environment.
+  - Flatport's apps carry the mark host-commands-optional=true in their metadata. For every other source the image has a list of those that need the mode; the others are explained and not blocked.
+  - An app that is installed when the mode is turned off, or whose update begins to ask, stays with its data and does not open. Its page has to say that too.
+  - The exact fields come from OS before it builds. Then this can be drawn.
+- 2027-01-02T07:43Z blocked: Waiting for the exact fields from OS (T3202)
+- 2027-01-02T07:49Z OS's exact form is here (T3202), and fits. Look and Install say NeedsDevMode, an installed app says why it does not open (no Developer Mode, or not linked), a list knows which apps to gray, and a mark tells when Developer Mode or a link has changed, so that Install comes back with Software open.
+  - Next: it is drawn for the owner, in a list, in a search and on the app's page.
+- 2027-01-02T07:49Z blocked: Waiting to be drawn for the owner; then for the image with OS's half (T3202)
