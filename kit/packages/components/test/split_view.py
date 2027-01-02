@@ -24,7 +24,8 @@ read from what is drawn. A pane keeps a width or a share, and one takes what is 
 - `split.shares.*` (T3162): three panes, two with shares: they keep their ratios in every width and
   hold their least; a divider between the two shares changes those two in every frame and tells the
   app both, once; the other divider and the keys too, and what a divider says of itself; a window
-  of the same width after a restart draws the same pixels.
+  of the same width after a restart draws the same pixels. Its figures are for the panes' room: the
+  window is `EDGE` wider (T3163).
 - `split.even.*` (T3163): a double press on a divider between two panes by share gives each half of
   what the two had, and Return does the same; the other pane stays, the app is told once, nothing
   moves at the first press, and beside a pane with a width nothing changes.
