@@ -20,7 +20,7 @@ from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from pan import Canvas, walk  # noqa: E402
 import flick  # noqa: E402
 
-LARGE = "Desktop/Dock/Trash in the dock (T2884): large"
+LARGE = "Trash in the dock (T2884): large"
 # The focused canvas, which is what a design round opens: its entries, and a task's thread beside them.
 TASKS = os.path.join(KIT, "..", "tasks")
 PLAIN = "Code examples/Select"
