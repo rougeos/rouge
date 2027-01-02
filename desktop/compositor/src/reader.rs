@@ -92,7 +92,7 @@ const CALLS: usize = 4;
 const ANSWERS: usize = 8;
 /// The bytes of a SetKeyGrabs at its bounds: two lengths, the modifiers, the strokes.
 const BODY: usize = 4 + 4 * MODIFIERS.len() + 4 + 8 * STROKES;
-const DOUBLE_US: u64 = crate::state::REPEAT_DELAY_MS as u64 * 1000;
+const DOUBLE_US: u64 = crate::keys::REPEAT_DELAY_MS as u64 * 1000;
 
 const MODIFIERS: [u32; 4] = [keysyms::KEY_Caps_Lock, keysyms::KEY_Shift_Lock, keysyms::KEY_Insert, keysyms::KEY_KP_Insert];
 const LOCKS: [u32; 4] = [keysyms::KEY_Caps_Lock, keysyms::KEY_Shift_Lock, keysyms::KEY_Num_Lock, keysyms::KEY_Scroll_Lock];

@@ -2,7 +2,7 @@
 //! click on an app that draws with GTK 3").
 //!
 //! A press on a window behind goes to its app first, and the window comes forward at the release
-//! (D213, state.rs): the app is sent the release, then the keyboard, then the offer of what is copied.
+//! (D213, pointer.rs): the app is sent the release, then the keyboard, then the offer of what is copied.
 //! An app that pastes at the release has then not heard of the copy. Most ask for it once the offer is
 //! there. One on GTK 3 may paste nothing, or what it copied itself before: GTK 3 answers a request for
 //! the types twice when the news of a new copy comes while it waits for them, and the content that is
