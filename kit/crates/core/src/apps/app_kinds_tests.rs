@@ -166,7 +166,7 @@ fn a_viewer_of_another_apps_kind_is_offered_and_two_apps_may_share_an_ending() {
     let both = answer(&[kind("org.maker", "application/x-effect", &["ecproj"], "Effect"), kind("org.other", "application/x-other", &["ecproj"], "Other")]);
     let _service = Service::new(&w, both.clone());
     let path = w.0.join("files/a.ecproj");
-    let one = candidates(&[path.clone()], &places(&w), &Disks::default()).remove(0).unwrap();
+    let one = candidates(std::slice::from_ref(&path), &places(&w), &Disks::default()).remove(0).unwrap();
     let ids: Vec<&str> = one.apps.iter().map(|a| a.id.as_str()).collect();
     assert_eq!((ids, one.default.is_err()), (vec!["org.maker", "org.viewer"], true), "two that declare it: asked");
     w.app("flatpak", "org.other", "application/x-other;");
