@@ -557,7 +557,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A stroke splits its curves a bounded number of times (`svg-stroke-splits.patch`, `a2769a0f`) | yes | nothing ordinary changes |
 | Limits on what one font may make a program hold (`font-limits.patch`, `f41c5a6b`) | yes | the numbers are ours; real fonts stay far below them |
 | A rule that names its sender takes that sender's signals (`signal-senders.patch`, `065b1f0b`) | yes | what the rule says already |
-| A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`) | reported there, with this repair | |
+| A surface's frame pushed as the window settles is drawn (`surface-late-frame.patch`, `1100cb8e`) | reported there, with this repair | upstream's newer base looks once more in one case only; ours in both |
 | A font that arrives asks for one frame, not one a turn (`font-arrival-asks-once.patch`, `fe146d9d`) | reported there, with this repair | |
 | A popup can give up its grab and stay shown (`popup-release-grab.patch`, `c31c8b74`) | perhaps | nothing changes without the call; it is of use only with a compositor that ends a popup's grab and goes on showing it |
 | Control with a letter reaches a popup and a layer surface where the logo key is Command (`control-letter-on-surfaces.patch`, `f20061c2`) | yes | a window's host reads the key so already; nothing changes where Control is the primary key |
@@ -4128,8 +4128,13 @@ base; the new commits keep their subjects.
   upstream reads it when the host is bound. It is part of "a fitted popup is measured at the
   overlay's current scale".
 - A surface's frame pushed as the window settles: upstream looks once more only where its first look
-  found nothing, and lost 4 to 16 of 3,000 second frames in `surface-late-frame.check.rs`; ours looks
-  in both cases.
+  found nothing; ours looks in both cases. Measured with `surface-late-frame.check.rs` on a hosted
+  arm64 runner, second frames lost of 3,000 a run: level with the old pin (this base with ours: 9, 2,
+  2, 2, 2, 2; the old pin: 10, 3, 3 and 8, 1, 2, 2, 2, 2); upstream alone is weakly worse, 3 runs
+  (16, 4, 4). Neither pin reaches none, as both did when the patch was made.
+- The stroke's limit on its splits (`svg-stroke-splits.patch`) is taken back: upstream bounds a
+  stroke's steps itself (131,072). It would come back if a drawing were found that stays within
+  upstream's steps and still holds the window or grows memory without end.
 - A collection of fonts with more than 1,024 faces is cut to that number, not refused (upstream's
   limit); a stroke of an enormous curve is bounded by upstream's own limit on its steps too.
 - Balanced lines are upstream's (`El::text_wrap(TextWrap::Balance)`), with one patch of ours: a text
