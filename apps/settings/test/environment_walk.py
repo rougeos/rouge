@@ -1,5 +1,5 @@
 # A one-off walk through "Environment: Try it" (T3155) with a real pointer and real keys.
-import os, subprocess, sys, time, traceback
+import json, os, subprocess, sys, time, traceback
 from pathlib import Path
 root = Path(__file__).resolve().parents[3]
 kit = root / "kit"
@@ -14,12 +14,17 @@ bundle.parent.mkdir(exist_ok=True)
 subprocess.run(["node", "--input-type=module", "-e",
     "import {bundleCanvas} from './packages/canvas/node/snapshot.mjs'; await bundleCanvas(['../apps/settings'], process.argv[1]); process.exit(0)",
     str(bundle)], cwd=kit, check=True, timeout=180)
-env = {"KIT_LANG": "en", "KIT_CANVAS_MODE": "snapshot", "KIT_CANVAS_ONLY": "Environment: Try it", "KIT_CANVAS_ONE_PER_FILE": "", "KIT_CANVAS_NOW": "", "KIT_CANVAS_HELD": "1"}
+# The focused canvas, as a design round opens it: the entry is in a real window there, which a
+# confirmation needs (mayConfirm).
+board = root / "build" / "walk-board"
+board.mkdir(exist_ok=True)
+env = {"KIT_LANG": "en", "KIT_CANVAS_MODE": "focus",
+       "KIT_CANVAS_FOCUS": json.dumps({"tid": "T3155", "folder": str(board), "entries": ["Environment: Try it"]})}
 S = "settings-environments-"
 count = 0
 
 def run(tag, script):
-    app = App(bundle=str(bundle), cwd=str(root / "apps" / "settings"), size="1060x800", env=env)
+    app = App(bundle=str(bundle), cwd=str(root / "apps" / "settings"), size="1480x920", env=env)
     def nodes():
         return list(walk(app.tree()))
     def ids():
@@ -55,7 +60,7 @@ def run(tag, script):
             time.sleep(0.3)
         raise RuntimeError(f"{id} never came")
     try:
-        app.wait_first_frame(); app.wait_sockets(); app.inspect.idle(5); time.sleep(1); app.action("snap-start"); time.sleep(3)
+        app.wait_first_frame(); app.wait_sockets(); app.inspect.idle(5); time.sleep(4)
         script(say, press, gone, has, ids)
         print("NOTE done", tag, flush=True)
     except Exception as e:
