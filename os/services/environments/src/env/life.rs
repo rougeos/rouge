@@ -15,7 +15,7 @@
 //! with a SIGHUP too, and a shell only after what it runs.
 
 use crate::record::{Person, Res, dev_mode_of};
-use crate::view;
+use crate::{link, view};
 use std::ffi::CString;
 use std::fs::File;
 use std::io::{Error, Read};
@@ -502,8 +502,11 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
     // Watched before it is looked at: no change falls in between.
     let mut watch = Watch::new(person)?;
     let stop = listen_for_the_end()?;
+    // `List` says another state after each of these.
+    let say = || link::changed(person);
     let ended = |why: &str| {
         std::fs::write(person.why_of(id), why).map_err(|e| format!("why: {e}"))?;
+        say();
         Ok(0)
     };
     loop {
@@ -512,6 +515,7 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
         }
         let _ = std::fs::remove_file(&mark);
         let (engine, mut reaped) = view::start(person, id)?;
+        say();
         let mut patience = idle;
         let mut deadline = Some(Instant::now() + idle);
         loop {
@@ -524,8 +528,12 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                 deadline,
             )?;
             if stopped {
+                // The unit says by now that it stops.
+                say();
                 ask_to_end(person, &person.socket_of(id));
                 end(engine);
+                // The sessions have ended with it.
+                say();
                 return Ok(0);
             }
             if changed {
@@ -546,6 +554,7 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                     if code != 0 && std::fs::metadata(&why).is_ok_and(|m| m.len() == 0) {
                         let _ = std::fs::write(why, format!("the engine ended with {code}"));
                     }
+                    say();
                     return Ok(code);
                 }
                 // Something of it ended, a container's monitor perhaps.
@@ -555,6 +564,7 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                 if containers_run() {
                     deadline = None;
                 } else if end_if_unused(engine, &person.socket_of(id), &mark) {
+                    say();
                     break;
                 } else {
                     patience = (patience * 2).min(BUSY);

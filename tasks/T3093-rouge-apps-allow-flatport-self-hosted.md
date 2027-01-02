@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-02T02:37Z
+updated: 2027-01-02T03:28Z
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ Flatport now publishes self-hosted Freedesktop 26.08, GNOME 51, KDE 6.10, and GL
 
 ## Done when
 
-- [ ] rouge-apps permits Flatport's self-hosted runtimes (org.freedesktop.Platform, GL.default, GNOME, KDE) as required by Flatport apps without rejecting them as 'apps only'
-- [ ] Covered by an automated rouge-apps test installing an app + runtime from Flatport
+- [x] rouge-apps permits Flatport's self-hosted runtimes (org.freedesktop.Platform, GL.default, GNOME, KDE) as required by Flatport apps without rejecting them as 'apps only'
+- [x] Covered by an automated rouge-apps test installing an app + runtime from Flatport
 - [ ] Verified live on the M1 Air installing org.blender.Blender from Flatport via Software
 
 ## Log
@@ -65,3 +65,6 @@ Flatport now publishes self-hosted Freedesktop 26.08, GNOME 51, KDE 6.10, and GL
   - To look at: it downloaded its own copy of the basic graphics part (140 MB), although Blender ran without one.
 - 2027-01-02T02:37Z Why Stremio downloaded its own basic graphics part, as the Flatpak coordinator explains it: an app's shared system that is installed for one person takes its add-ons from the same place, not from the image's. Blender uses the image's shared system, so it used the image's graphics part too.
   - It is how Flatpak works and no fault. The cost is 140 MB, once for each person, when the first such app is installed.
+- 2027-01-02T03:28Z checked: rouge-apps permits Flatport's self-hosted runtimes (org.freedesktop.Platform, GL.default, GNOME, KDE) as required by Flatport apps without rejecting them as 'apps only'
+- 2027-01-02T03:28Z checked: Covered by an automated rouge-apps test installing an app + runtime from Flatport
+- 2027-01-02T03:28Z On main with image 45. What is left is the last point, Blender from Flatport on the M1 Air itself, once that image is on it.

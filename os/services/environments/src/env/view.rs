@@ -610,6 +610,7 @@ pub fn engine(id: &str) -> Res<i32> {
     })();
     if let Err(e) = &done {
         let _ = std::fs::write(person.why_of(id), e);
+        crate::link::changed(&person);
     }
     done.map_err(|e| format!("the engine of {id} does not start: {e}"))
 }

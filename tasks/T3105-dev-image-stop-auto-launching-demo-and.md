@@ -1,11 +1,11 @@
 ---
 id: T3105
 title: Dev image: stop auto-launching Demo and Tasks on sign-in
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T23:25Z
+updated: 2027-01-02T03:28Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ The owner, 2027-01-01: "Can we stop launching the demo app automatically on dev 
 
 ## Done when
 
-- [ ] Signing into a TEST/dev image no longer auto-launches Demo or Tasks (rouge-dev-apps.service removed or not enabled in graphical-session.target.wants)
-- [ ] Demo and Tasks remain manually launchable on dev images via rouge-dev-app / dev strip
-- [ ] OS build checks (.github/workflows/base.yml) and integrity/guest tests (integrity_play.py, integrity_session.py, etc.) are updated and green on both architectures
+- [x] Signing into a TEST/dev image no longer auto-launches Demo or Tasks (rouge-dev-apps.service removed or not enabled in graphical-session.target.wants)
+- [x] Demo and Tasks remain manually launchable on dev images via rouge-dev-app / dev strip
+- [x] OS build checks (.github/workflows/base.yml) and integrity/guest tests (integrity_play.py, integrity_session.py, etc.) are updated and green on both architectures
 
 ## Log
 
@@ -33,3 +33,12 @@ The owner, 2027-01-01: "Can we stop launching the demo app automatically on dev 
 - 2027-01-01T21:45Z The change's own run is read: the image is built and every check of a signed-in desktop passes on x86_64 without Demo and Tasks opening by themselves. One job is red, by a test's own fault that is repaired already in image 44. That job ended before it looked at the built image, so image 44's full run does that, on both kinds of processor.
 - 2027-01-01T23:25Z assigned: os-coordinator
 - 2027-01-01T23:25Z The building agent has finished; the change is in image 44, whose full run is going. The coordinator holds the task until that image is out.
+- 2027-01-02T03:28Z checked: Signing into a TEST/dev image no longer auto-launches Demo or Tasks (rouge-dev-apps.service removed or not enabled in graphical-session.target.wants)
+- 2027-01-02T03:28Z checked: Demo and Tasks remain manually launchable on dev images via rouge-dev-app / dev strip
+- 2027-01-02T03:28Z checked: OS build checks (.github/workflows/base.yml) and integrity/guest tests (integrity_play.py, integrity_session.py, etc.) are updated and green on both architectures
+- 2027-01-02T03:28Z done
+
+## Result
+
+On main with image 45. Demo and Tasks no longer open at sign-in on a dev image; both can still be opened by hand.
+- A test looks for 30 seconds after a sign-in on x86_64. On the virtual Mac (arm64) neither opened.

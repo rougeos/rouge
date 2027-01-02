@@ -56,6 +56,9 @@ config:
   install-commands:
   - install -Dm755 -t "%{install-root}%{libexecdir}/%{name}" services/apps/target/release/rouge-apps services/apps/target/release/rouge-apps-names
   - install -Dm644 -t "%{install-root}%{userunitdir}" services/apps/units/*
+  # The same program under the name that Settings starts an app's settings page
+  # by (src/page.rs).
+  - ln -s rouge-apps "%{install-root}%{libexecdir}/%{name}/settings-page"
   # The sockets are on in every person's session, and the units beside the
   # service start at a connection. The service itself is there from the start,
   # for its own updates. The step at sign-in (T515) says Before=basic.target:

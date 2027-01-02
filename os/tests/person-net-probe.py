@@ -25,6 +25,23 @@ def tcp(address, port, limit=3.0):
         return [type(e).__name__, time.time() - t]
 
 
+def knock(address, port, times):
+    """Many connections, one after the other: how each ended, counted. Where nobody
+    listens, one of very many comes by chance from the very port it goes to, and is
+    then connected to itself: nobody was reached."""
+    ends = {}
+    for _ in range(int(times)):
+        with socket.socket() as s:
+            s.settimeout(3)
+            try:
+                s.connect((address, int(port)))
+                end = "itself" if s.getsockname() == s.getpeername() else "ok"
+            except OSError as e:
+                end = type(e).__name__
+        ends[end] = ends.get(end, 0) + 1
+    return ends
+
+
 def udp(address, port):
     s = socket.socket(socket.getaddrinfo(address, int(port), type=socket.SOCK_DGRAM)[0][0], socket.SOCK_DGRAM)
     s.settimeout(3)
@@ -334,6 +351,6 @@ def searches(count):
 
 if __name__ == "__main__":
     word, args = sys.argv[1], sys.argv[2:]
-    print(json.dumps({"ping": ping, "tcp": tcp, "udp": udp, "large": large, "shoot": shoot, "ask": ask, "across": across, "resolve": resolve, "look": look, "change": change, "child": child,
+    print(json.dumps({"ping": ping, "tcp": tcp, "knock": knock, "udp": udp, "large": large, "shoot": shoot, "ask": ask, "across": across, "resolve": resolve, "look": look, "change": change, "child": child,
                       "spawned": lambda f: spawned(int(f)), "serve": serve, "watch": watch, "take": take,
                       "search": search, "hears": hears, "searches": searches}[word](*args)), flush=True)

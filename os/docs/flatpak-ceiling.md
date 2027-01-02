@@ -532,6 +532,10 @@ product's):
 - **Allows** `see` for one name, `com.rougeos.Menus`, the desktop's reader of
   menus (T2981): an app that declares it learns that the reader is there, and
   cannot call it. The reader asks the app for its menus.
+- **Allows** `talk` for one name of our own, `com.rougeos.AppSettings` (T3107),
+  which opens an app's own page in Settings. The desktop's service takes the app
+  from the connection and never from its words, so an app opens its own page and
+  no other.
 - **Refuses** `talk` for every other name. It is dropped from what an app asks
   for, by its package, an override or the command line. So is the whole bus
   (`socket session-bus`).
@@ -700,7 +704,7 @@ session comes back: somebody asked for it.
 Flatpak's portal, is never asked about: it always starts, with what the app has.
 
 - The portal says so with an option of `flatpak run` of its own,
-  `--running-copy=INSTALL`. Nothing else in the image passes it.
+  `--running-copy=INSTALL`. Besides it only `settings-page` passes it ([apps-service.md](apps-service.md), "Settings of our own apps"), with no install of that name, so that its sandbox is asked about nothing and given nothing that the person allowed.
 - `INSTALL` is the install that the running app is from. Flatpak writes it at
   the app's start into the file that says who the app is (`/.flatpak-info`,
   `rouge-app-install`), which the portal reads and the app cannot write. A copy

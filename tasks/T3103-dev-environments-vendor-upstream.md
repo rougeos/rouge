@@ -1,11 +1,11 @@
 ---
 id: T3103
 title: Dev environments: vendor upstream Dockerfiles and publish our own images on GHCR
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T22:45Z
+updated: 2027-01-02T03:28Z
 parent: T2937
 ---
 
@@ -17,10 +17,10 @@ The owner, 2027-01-01: "Ok. Let's copy the dockerfiles for these images (with a 
 
 ## Done when
 
-- [ ] Upstream Dockerfiles (and any helper scripts/configs they depend on) for Debian 13, Ubuntu 26.04 LTS, and Fedora 45 are copied into the repo with upstream source URL, path, pinned upstream commit/tag, license/NOTICE compliance, and sync notes
-- [ ] A GitHub Actions workflow builds multi-arch (x86_64 + arm64) images and publishes them publicly to GHCR under ghcr.io/rougeos/
-- [ ] os/services/environments/image and specs/43-dev-environments.md point to our published GHCR images
-- [ ] All three published images are verified on both x86_64 and arm64 (pull, shell session, installing a tool, project-folder file ownership, Stop/Start persistence)
+- [x] Upstream Dockerfiles (and any helper scripts/configs they depend on) for Debian 13, Ubuntu 26.04 LTS, and Fedora 45 are copied into the repo with upstream source URL, path, pinned upstream commit/tag, license/NOTICE compliance, and sync notes
+- [x] A GitHub Actions workflow builds multi-arch (x86_64 + arm64) images and publishes them publicly to GHCR under ghcr.io/rougeos/
+- [x] os/services/environments/image and specs/43-dev-environments.md point to our published GHCR images
+- [x] All three published images are verified on both x86_64 and arm64 (pull, shell session, installing a tool, project-folder file ownership, Stop/Start persistence)
 
 ## Log
 
@@ -38,3 +38,14 @@ The owner, 2027-01-01: "Ok. Let's copy the dockerfiles for these images (with a 
   - The list from which a new environment is made names them from image 44 on. An environment that exists keeps the image it was made from.
 - 2027-01-01T22:45Z assigned: os-coordinator
 - 2027-01-01T22:45Z The building agent has finished its part; the coordinator holds the task until image 44 lands. The list of our own images and their older names is in image 44, in its full run now.
+- 2027-01-02T03:28Z checked: Upstream Dockerfiles (and any helper scripts/configs they depend on) for Debian 13, Ubuntu 26.04 LTS, and Fedora 45 are copied into the repo with upstream source URL, path, pinned upstream commit/tag, license/NOTICE compliance, and sync notes
+- 2027-01-02T03:28Z checked: A GitHub Actions workflow builds multi-arch (x86_64 + arm64) images and publishes them publicly to GHCR under ghcr.io/rougeos/
+- 2027-01-02T03:28Z checked: os/services/environments/image and specs/43-dev-environments.md point to our published GHCR images
+- 2027-01-02T03:28Z checked: All three published images are verified on both x86_64 and arm64 (pull, shell session, installing a tool, project-folder file ownership, Stop/Start persistence)
+- 2027-01-02T03:28Z done
+
+## Result
+
+On main with image 45. New dev environments start from our own images of Debian 13, Ubuntu 26.04 and Fedora 45, built by our workflow for both processors and published for everyone.
+- Each was pulled, opened and used on both processors by that workflow.
+- Environments made from the earlier images keep working and keep their name in the list.

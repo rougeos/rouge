@@ -13,7 +13,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: cb4a7b4a8a060ebedac9d3fbc00a64118be243e2
+  ref: 6dded88ba7128f9f9b0245ce77c4c04c6164de23
 - kind: local
   path: files/kit-launcher
   directory: os-launcher

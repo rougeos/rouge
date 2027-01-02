@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2027-01-02T02:48Z
+updated: 2027-01-02T06:32Z
 parent: T086
 ---
 
@@ -111,3 +111,14 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - Tried on a real disk layout with one, two and three people: nothing moves at rest, and the room came back after each file.
 - 2027-01-02T02:47Z Read from outside by two readers. Both found one real fault: with little room to spare, a swap file could be made and removed by turns. The rule is changed so that this cannot happen, and it becomes simpler: the swap service looks at the free room itself just before it makes a file. Nothing of this is in an image yet.
 - 2027-01-02T02:48Z Both outside readings checked against the code. The simpler rule leaves one gap, put to the coordinator before the repairs are built.
+- 2027-01-02T03:36Z Review points repaired: the account service's side of room for swap files is simpler, and no swap file is made and removed by turns near the line. Ready for the coordinator to read the difference.
+- 2027-01-02T03:36Z The part that finds room on the disk is done: repaired after the outside readings and read again by the coordinator.
+  - Next, the three pieces come together: the encryption, the service that makes the files, and the room on the disk. Then the whole is tried in a virtual machine, with memory and disk both full.
+- 2027-01-02T03:37Z Joining the three pieces (encryption, swap service, room on the disk) on one branch, then trying them together.
+- 2027-01-02T04:01Z Swap service now follows the account service's figure and no longer judges room itself; its 25 tests pass on a real file system. Building the trial's virtual machine next.
+- 2027-01-02T04:16Z Whole chain runs in a virtual machine with the real services. An update's request gets the room, also while a file is being made. Now the long trials with pages of 4 and 16 KiB.
+- 2027-01-02T04:31Z Trials: both services ended at each step and at random moments leave no swap file over and no folder lost (pages of 4 KiB). The long trials continue, one virtual machine at a time.
+- 2027-01-02T05:01Z Trials: an update's request, ending both services at each step and power cuts all held (4 KiB); two people with memory full held (16 KiB). The 30 minutes with memory and disk full are running.
+- 2027-01-02T05:36Z The 30-minute run ended early twice because of a fault in my test harness, now repaired; it is running again.
+- 2027-01-02T06:01Z 30 minutes with memory and disk full (4 KiB): no wrong page or file; a small write into a person's folder took up to 7 s once and otherwise about 3 s at most. The same with 16 KiB pages is running.
+- 2027-01-02T06:32Z The same 30 minutes with 16 KiB pages: passed, no wrong data, longest small write about 3 s. The other trials are rerunning on the final image.

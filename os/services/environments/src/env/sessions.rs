@@ -12,7 +12,7 @@ use crate::frame;
 use crate::link::{self, Link};
 use crate::record::{COLORS, Person, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
 use crate::{LOOK, add, checked_folders, checked_name, client, first, halt, image, keeps_other_folders, main_container, remove, rename, set_color,
-            set_folders, start, state};
+            set_folders, start, state, watch};
 use rouge_peer::{Kind, Sandbox};
 use serde_json::{Value, json};
 use std::ffi::OsStr;
@@ -33,6 +33,12 @@ const INTERFACE: &str = "com.rougeos.Environments";
 const DESCRIPTION: &str = include_str!("../../com.rougeos.Environments.varlink");
 /// Connections at once: a window that is attached is one.
 const CONNECTIONS: usize = 64;
+/// `Watch`es at once of the person's programs, and as many of the Terminal's.
+/// They are not among the connections, so that they never take the place of
+/// another call, and the Terminal cannot take Settings'.
+const WATCHERS: usize = 16;
+/// How long a refused `Watch`, which holds no place, is waited on.
+const REFUSAL: Duration = Duration::from_millis(100);
 /// Sessions of one environment.
 const SESSIONS: usize = 32;
 /// The longest call.
@@ -48,7 +54,7 @@ const EACH: Duration = Duration::from_millis(500);
 /// The longest answer of a holder to `INFO`: a name and a number.
 const INFO: usize = 4 << 10;
 /// How long Podman has to start a holder.
-const EXEC: Duration = Duration::from_secs(60);
+pub(crate) const EXEC: Duration = Duration::from_secs(60);
 /// What waits for one side of a window before the other is no longer read.
 const ROOM: usize = 256 << 10;
 /// How long what is left has to be taken once a side has gone.
@@ -187,8 +193,13 @@ fn sessions_of(person: &Person, id: &str) -> Vec<Value> {
             break;
         }
         match ask(&folder, &name, left.min(EACH)) {
-            Ok((title, windows)) => found.push(json!({"id": name, "environment": id, "name": title,
-                                                      "folder": first, "windows": windows})),
+            Ok((title, windows)) => {
+                let mut row = json!({"id": name, "environment": id, "name": title, "windows": windows});
+                if let Some(first) = &first {
+                    row["folder"] = json!(first);
+                }
+                found.push(row);
+            }
             // Left by one that was killed.
             Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
                 let _ = std::fs::remove_file(by_fd(&open).join(&name));
@@ -219,7 +230,7 @@ fn begun(done: std::process::ExitStatus, there: impl FnOnce() -> bool) -> Result
 }
 
 /// `command`, ended after `limit`, with the exit code 124 then.
-fn within(limit: Duration, command: &Command) -> Command {
+pub(crate) fn within(limit: Duration, command: &Command) -> Command {
     let mut bounded = Command::new("/usr/bin/timeout");
     bounded.arg("--kill-after=5").arg(limit.as_secs_f32().to_string()).arg(command.get_program()).args(command.get_args());
     bounded
@@ -313,7 +324,10 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
             return Err(refused("busy"));
         }
         let session = new_id().map_err(failed)?;
-        let folder = folders.first().ok_or_else(|| failed("no folder".into()))?;
+        let folder = match folders.first() {
+            Some(folder) => folder.clone(),
+            None => crate::home_in(person, id).map_err(failed)?,
+        };
         let mut run = client(person, id);
         run.args(["exec", "--detach", "--env", "TERM=xterm-256color", "--env", "COLORTERM=truecolor"])
             .arg("--workdir")
@@ -344,7 +358,13 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
         }
         Ok(session)
     };
-    made().map_or_else(|refusal| refusal, |session| ok(json!({ "session": session })))
+    made().map_or_else(
+        |refusal| refusal,
+        |session| {
+            link::changed(person);
+            ok(json!({ "session": session }))
+        },
+    )
 }
 
 fn end_session(person: &Person, parameters: &Value) -> Value {
@@ -358,7 +378,10 @@ fn end_session(person: &Person, parameters: &Value) -> Value {
     let _ = holder.set_read_timeout(Some(Duration::from_secs(5)));
     let done = holder.write_all(&call).and_then(|()| holder.read(&mut [0; 64]));
     match done {
-        Ok(0) => ok(json!({})),
+        Ok(0) => {
+            link::changed(person);
+            ok(json!({}))
+        }
         _ => not_known(),
     }
 }
@@ -496,9 +519,6 @@ fn folders_of(person: &Person, parameters: &Value) -> Result<Vec<PathBuf>, Value
         }
         said
     };
-    if folders.is_empty() {
-        return Err(refusal(Path::new("")));
-    }
     for folder in &folders {
         checked_folders(person, vec![folder.clone()]).map_err(|_| refusal(folder))?;
     }
@@ -554,6 +574,8 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
         if let Err(e) = image::want(person, &id) {
             rouge_peer::log!("rouge-env: {method}: {e}");
         }
+        // With its download wanted, which `add` could not say yet.
+        link::changed(person);
         image::by_itself(person, false);
         return Ok(json!({ "environment": id }));
     }
@@ -588,7 +610,9 @@ fn change(person: &Person, method: &str, parameters: &Value) -> Result<Value, Va
 /// `List`'s answer. Where dev mode is not known it is left out: not known is
 /// not off.
 fn list_answer(environments: Vec<Value>, dev_mode: Option<bool>) -> Value {
-    let mut said = json!({ "environments": environments });
+    // `takes_no_folder`: Create and SetFolders take an empty list, which a
+    // service from before refuses and does not say.
+    let mut said = json!({ "environments": environments, "takes_no_folder": true });
     if let Some(is_on) = dev_mode {
         said["dev_mode"] = is_on.into();
     }
@@ -886,11 +910,52 @@ fn let_in_as_asked(
     Some((holder, first))
 }
 
+/// Says to the holder that no more comes of the window, and waits until it has
+/// closed: then it counts the window no more. It is waited for `HOLDER` at
+/// most, and the change is told then anyway.
+fn let_go(mut holder: UnixStream) {
+    let began = Instant::now();
+    if holder.shutdown(std::net::Shutdown::Write).is_err() || holder.set_nonblocking(false).is_err() {
+        return;
+    }
+    let mut bytes = [0; 4096];
+    while let Some(left) = HOLDER.checked_sub(began.elapsed()).filter(|l| !l.is_zero()) {
+        if holder.set_read_timeout(Some(left)).is_err() {
+            return;
+        }
+        match holder.read(&mut bytes) {
+            Ok(1..) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            _ => return,
+        }
+    }
+}
+
 fn answer(conn: &mut UnixStream, reply: &Value) -> bool {
     rouge_peer::write_message(conn, reply.to_string().as_bytes(), CALLER).is_ok()
 }
 
-fn connection(person: &Person, who: Who, mut conn: UnixStream) {
+/// Gives the connection's place back and takes one among the watchers, where
+/// there is one, then answers until the caller has gone. A refusal is written
+/// with no place held, so not waited on for long.
+fn watch_for(conn: &mut UnixStream, said: &Value, extra: &[u8], watching: &Arc<AtomicUsize>, place: Place) {
+    drop(place);
+    let refuse = |conn: &mut UnixStream, reply: Value| {
+        let _ = rouge_peer::write_message(conn, reply.to_string().as_bytes(), REFUSAL);
+    };
+    // No second call is heard: one that is there already ends it.
+    if said.get("more").and_then(Value::as_bool) != Some(true) || !extra.is_empty() {
+        return refuse(conn, bad());
+    }
+    let Some(_watcher) = Place::take(watching, WATCHERS) else { return refuse(conn, refused("busy")) };
+    match watch::listen() {
+        Some(heard) => watch::answers(conn, &heard),
+        None => refuse(conn, refused("failed")),
+    }
+}
+
+/// `watching`: the `Watch`es of callers of this kind.
+fn connection(person: &Person, who: Who, mut conn: UnixStream, watching: &Arc<AtomicUsize>, place: Place) {
     if conn.set_read_timeout(Some(CALLER)).is_err() {
         return;
     }
@@ -910,6 +975,10 @@ fn connection(person: &Person, who: Who, mut conn: UnixStream) {
                 return;
             }
             continue;
+        }
+        if method == format!("{INTERFACE}.Watch") {
+            watch_for(&mut conn, &said, &rest, watching, place);
+            return;
         }
         if method != format!("{INTERFACE}.Attach") {
             if !answer(&mut conn, &call(person, method, &parameters)) {
@@ -938,8 +1007,15 @@ fn connection(person: &Person, who: Who, mut conn: UnixStream) {
         match let_in_as_asked(holder, again, is_sized, (rows, columns)) {
             Some((holder, first)) => {
                 if answer(&mut conn, &ok(json!({}))) && conn.write_all(&first).is_ok() {
+                    // One window more, and one less below.
+                    link::changed(person);
                     let why = || std::fs::read_to_string(person.why_of(&id)).ok().filter(|w| !w.is_empty());
+                    let last = holder.try_clone();
                     relay(conn, holder, rest, why);
+                    if let Ok(holder) = last {
+                        let_go(holder);
+                    }
+                    link::changed(person);
                 }
             }
             // One that still answers is there, and has no room.
@@ -953,8 +1029,30 @@ fn connection(person: &Person, who: Who, mut conn: UnixStream) {
     }
 }
 
-/// One place among the connections, given back when dropped.
+/// The places taken, counted for the person's programs and for the Terminal
+/// apart: neither can take the other's.
+#[derive(Default)]
+struct Held([Arc<AtomicUsize>; 2]);
+
+impl Held {
+    fn of(&self, who: Who) -> &Arc<AtomicUsize> {
+        &self.0[usize::from(who == Who::Terminal)]
+    }
+}
+
+/// One place among the connections or the watchers, given back when dropped.
 struct Place(Arc<AtomicUsize>);
+
+impl Place {
+    /// `None`: `most` are taken already.
+    fn take(held: &Arc<AtomicUsize>, most: usize) -> Option<Place> {
+        if held.fetch_add(1, Ordering::Relaxed) >= most {
+            held.fetch_sub(1, Ordering::Relaxed);
+            return None;
+        }
+        Some(Place(Arc::clone(held)))
+    }
+}
 
 impl Drop for Place {
     fn drop(&mut self) {
@@ -975,7 +1073,7 @@ impl Who {
     /// The Terminal has the calls of spec 43 section 5 and no other: whatever
     /// is added here is the person's alone until it is named below.
     fn may_call(self, method: &str) -> bool {
-        let own = ["List", "Sessions", "NewSession", "EndSession", "Attach"];
+        let own = ["List", "Sessions", "NewSession", "EndSession", "Attach", "Watch"];
         self == Who::Person
             || method.starts_with("org.varlink.service.")
             || method.strip_prefix(INTERFACE).and_then(|m| m.strip_prefix('.')).is_some_and(|m| own.contains(&m))
@@ -1008,7 +1106,11 @@ pub fn serve(person: Person) -> Res<()> {
     std::thread::Builder::new()
         .spawn(move || image::by_itself(&for_images, true))
         .map_err(|e| format!("a thread: {e}"))?;
-    let held = Arc::new(AtomicUsize::new(0));
+    let (held, watching) = (Held::default(), Held::default());
+    // Without it everything but `Watch` is answered all the same.
+    if let Err(e) = watch::start(Arc::clone(&person)) {
+        rouge_peer::log!("rouge-env: watching for changes: {e}");
+    }
     loop {
         let mut conn = match listener.accept() {
             Ok((conn, _)) => conn,
@@ -1031,15 +1133,11 @@ pub fn serve(person: Person) -> Res<()> {
                 continue;
             }
         };
-        if held.fetch_add(1, Ordering::Relaxed) >= CONNECTIONS {
-            held.fetch_sub(1, Ordering::Relaxed);
-            continue;
-        }
-        let place = Place(Arc::clone(&held));
+        let Some(place) = Place::take(held.of(who), CONNECTIONS) else { continue };
+        let watching = Arc::clone(watching.of(who));
         let person = Arc::clone(&person);
         let made = std::thread::Builder::new().stack_size(512 << 10).spawn(move || {
-            let _place = place;
-            connection(&person, who, conn);
+            connection(&person, who, conn, &watching, place);
         });
         if let Err(e) = made {
             rouge_peer::log!("rouge-env: a thread: {e}");
