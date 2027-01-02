@@ -557,7 +557,8 @@ def without_the_keyboard():
     try:
         up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
         reader = Client(q.d.pid())
-        q.opened.append(window(q.d.ours))
+        # Wider than the card, so that some of it is beside the card to press.
+        q.opened.append(window(q.d.ours, size="700x500"))
         mine = wait_for(q.focused, 10)
 
         def pressed(name):
@@ -1008,7 +1009,8 @@ def folders():
         names = ["~/files/" + long, "xdg-documents", "xdg-download", "xdg-pictures", "xdg-music", "xdg-videos", "xdg-desktop", "~/files/Scans"]
         asked = [{"name": name, "level": "write"} for name in names]
         whole = f"Read and write files in \u201c{long}\u201d"
-        clean = lambda text: re.sub("[\u200e\u2068\u2069]", "", text or "")
+        # (The walk reads a name as the bus prints it, marks of direction as their codes.)
+        clean = lambda text: re.sub("[\u200e\u2068\u2069]|\\\\u(?:200e|206[89])", "", text or "")
         named = lambda: [n["name"] for n in reader.walk() if clean(n["name"]) == whole]
         switches = lambda: [i for i in range(len(names)) if q.d.node(f"question-folder-{i}-switch")]
         notes = {"word": "notifications", "on": False}
