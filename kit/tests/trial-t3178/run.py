@@ -10,13 +10,10 @@ CONFIG = Path(os.environ["XDG_CONFIG_HOME"])
 BEGAN = time.monotonic()
 
 HIDE = """
-/* Rouge trial (T3178): the window's own buttons keep their room and are not seen. */
-windowcontrols > button, windowcontrols > button:hover, windowcontrols > button:active, windowcontrols > button:backdrop, windowcontrols > button:disabled,
-windowcontrols > button > image, windowcontrols > button:hover > image, windowcontrols > button:active > image,
-headerbar button.titlebutton, headerbar button.titlebutton:hover, headerbar button.titlebutton:active, headerbar button.titlebutton:backdrop, headerbar button.titlebutton image {
-  opacity: 0; color: transparent; background: none; background-color: transparent; background-image: none;
-  border-color: transparent; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; outline-color: transparent;
-}
+/* Rouge trial (T3178): the window's own buttons keep their room and are not seen. A dialog that libadwaita
+   draws inside its window keeps its Close: it is no window, and nothing of ours can stand there. */
+windowcontrols > button, headerbar button.titlebutton { opacity: 0; }
+dialog windowcontrols > button { opacity: 1; }
 """
 # name: command, the shape's window title (None: the app's own), seconds to settle
 SHAPES = {s: (["python3", str(HERE / "app4.py"), s], s, 3) for s in
@@ -106,7 +103,7 @@ class Scene:
         self.comp = Compositor(f"wayland-{Scene.count}", lights)
         time.sleep(1.5)  # the painter
         env = dict(os.environ, WAYLAND_DISPLAY=self.comp.name, GDK_BACKEND="wayland")
-        if shape in ("plain3", "ownframe3", "gtkdialog3", "fullscreen3", "meld", "widgets3") and scheme == "prefer-dark":
+        if shape in ("plain3", "ownframe3", "gtkdialog3", "fullscreen3", "meld", "widgets3") and scheme == "dark":
             env["GTK_THEME"] = "Adwaita:dark"
         self.app = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=open(W / f"{shape}.app.log", "a"), stderr=subprocess.STDOUT, start_new_session=True)
         if not until(self.comp.windows, 25):
@@ -188,7 +185,7 @@ def told(w, comp):
 
 
 def one(shape, scheme, rule):
-    tag = f"{shape}-{'dark' if scheme == 'prefer-dark' else 'light'}-{SCALE}x"
+    tag = f"{shape}-{'dark' if scheme == 'dark' else 'light'}-{SCALE}x"
     pics = {}
     for kind, hidden, lights in (("theirs", False, ""), ("hidden", True, ""), ("ours", True, rule)):
         with Scene(shape, scheme, hidden, lights) as s:
@@ -208,10 +205,13 @@ def one(shape, scheme, rule):
     (ts, tw), (hs, hw), (os_, ow) = pics["theirs"], pics["hidden"], pics["ours"]
     found = boxes(ts, hs, hw, shape)
     said("THEIRS", tag=tag, boxes=found, centres=centres(found))
+    if shape in ("adwdialog", "about"):
+        whole(ts, tw).save(OUT / f"{tag}-theirs.png")
+        whole(hs, hw).save(OUT / f"{tag}-hidden.png")
     strip(f"{tag}-corner", [("theirs", corner(ts, tw)), ("hidden", corner(hs, hw)), ("ours, by one rule", corner(os_, ow))])
 
 
-def calibrate(shape, scheme="default"):
+def calibrate(shape, scheme="light"):
     shots = []
     for hidden in (False, True):
         with Scene(shape, scheme, hidden) as s:
@@ -223,7 +223,7 @@ def calibrate(shape, scheme="default"):
 
 
 def presses(rule, x, y):
-    for scheme, name in (("default", "light"),):
+    for scheme, name in (("light", "light"),):
         with Scene("plain", scheme, True, rule) as s:
             w = s.window()
             at = lambda w, i: (w["x"] + x + 6 + 20 * i, w["y"] + y + 6)
@@ -260,8 +260,8 @@ def main():
         presses(rule, x, y)
     except Exception:
         traceback.print_exc(); broken += 1
-    for scheme in ("default", "prefer-dark"):
-        for shape in SHAPES:
+    for scheme, shapes in (("dark", list(SHAPES)), ("light", ["adwdialog", "about", "plain", "plain3", "undecorated"])):
+        for shape in shapes:
             if time.monotonic() - BEGAN > 2100:
                 said("SKIPPED", shape=shape, scheme=scheme); continue
             try:

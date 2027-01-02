@@ -433,7 +433,8 @@ impl Comp {
                 .collect()
         });
         let tl = w.toplevel()?;
-        if table.is_empty() || decorated(tl) {
+        // Nor a window that draws no frame of its own (`set_decorated(false)`): it has no bar either.
+        if table.is_empty() || decorated(tl) || !(draws_own_frame(w) || is_maximized(w)) {
             return None;
         }
         let toolkit = crate::toolkit::learned(tl.wl_surface());
