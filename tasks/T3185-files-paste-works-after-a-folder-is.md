@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T05:02Z
-blocked: Waiting for desktop 98 to land (it is in kit/apps-98), then a look on an installed image with it.
+updated: 2027-01-02T07:13Z
+blocked: Waiting for image 48, which carries desktop 98: a look on an installed image
 parent: T3072
 ---
 
@@ -42,3 +42,5 @@ Found on January 2 in the check of our apps on an installed image (the build of 
 - 2027-01-02T03:22Z checked: Checked with a real pointer and keys on both processors, and seen on an installed image
 - 2027-01-02T03:23Z unchecked: Checked with a real pointer and keys on both processors, and seen on an installed image
 - 2027-01-02T05:02Z blocked: Waiting for desktop 98 to land (it is in kit/apps-98), then a look on an installed image with it.
+- 2027-01-02T07:13Z On main with desktop 98 (3674a48aae).
+- 2027-01-02T07:13Z blocked: Waiting for image 48, which carries desktop 98: a look on an installed image
