@@ -187,6 +187,33 @@ keeper = "kit"
 text = ["kit/packages/style/vendor/tiwi/LICENSE"]
 
 [[notice]]
+name = "bleed's shaders"
+license = "MIT"
+used = "lock screen backgrounds inside the native module (the gallery, T3174)"
+keeper = "kit"
+text = ["kit/crates/backend-rune/src/scene/gallery/LICENSE-bleed", "kit/crates/backend-rune/src/scene/gallery/NOTICE"]
+files = ["kit/crates/backend-rune/src/scene/gallery/aurora.wgsl", "kit/crates/backend-rune/src/scene/gallery/mesh.wgsl"]
+image = "not yet: T3174, before a background is kept"
+
+[[notice]]
+name = "Slowlight's wallpapers"
+license = "MIT"
+used = "lock screen backgrounds inside the native module (the gallery, T3174)"
+keeper = "kit"
+text = ["kit/crates/backend-rune/src/scene/gallery/LICENSE-slowlight", "kit/crates/backend-rune/src/scene/gallery/NOTICE"]
+files = ["kit/crates/backend-rune/src/scene/gallery/slowlight_lib.wgsl", "kit/crates/backend-rune/src/scene/gallery/cloudsea.wgsl", "kit/crates/backend-rune/src/scene/gallery/dunes.wgsl", "kit/crates/backend-rune/src/scene/gallery/windowlight.wgsl", "kit/crates/backend-rune/src/scene/gallery/fluted.wgsl"]
+image = "not yet: T3174, before a background is kept"
+
+[[notice]]
+name = "Paper Shaders"
+license = "Apache-2.0"
+used = "lock screen backgrounds inside the native module (the gallery, T3174)"
+keeper = "kit"
+text = ["kit/crates/backend-rune/src/scene/gallery/LICENSE-paper-shaders", "kit/crates/backend-rune/src/scene/gallery/NOTICE"]
+files = ["kit/crates/backend-rune/src/scene/gallery/grain.wgsl", "kit/crates/backend-rune/src/scene/gallery/smoke.wgsl"]
+image = "not yet: T3174, before a background is kept"
+
+[[notice]]
 name = "Rune, the renderer (our fork)"
 license = "MIT"
 used = "inside the native module"

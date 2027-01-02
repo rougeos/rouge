@@ -217,6 +217,28 @@ Its plain form (below, "Without a GPU"): with a shape, nothing, and nothing is p
 interface's pill stays at its place at rest; without one, the pill at rest while `shown`, an
 ordinary box with continuous corners in its color; nothing while going back or gone.
 
+### The gallery
+
+Backgrounds to pick the lock screen's from (T3174): `aurora`, `mesh-gradient`, `grain-gradient`,
+`smoke-ring`, `cloudsea`, `dunes`, `windowlight`, `fluted`. Each is one fragment shader worked out
+for every point, drawn straight into the interface's pass (`scene/gallery.rs`); the three of
+landscapes (`cloudsea`, `dunes`, `windowlight`) draw their still layer once for a size and
+appearance. Before each, `scene/gallery/common.wgsl` keeps white text readable (the middle of the
+picture is held to a luminance that gives white a contrast of 3.4), draws the veil, dithers and
+rounds the corners. They are ported from other projects under their own licenses
+(`scene/gallery/NOTICE`). The ones that are not picked are to be removed.
+
+| Number | Default | What it does |
+| --- | --- | --- |
+| `speed` | 1 | The pace; 0 is still. |
+| `time` | absent | Present: a still picture at this moment, in seconds. |
+| `hold` | 0 | 1: it stands where it is. |
+| `sharedClock` | 0 | 1: its time is the computer's clock. |
+| `dark` | 1 | 1: the dark appearance's colors; 0: the light one's. |
+| `cornerRadius`, `veil` | 0 | As the gold's. |
+
+Without a GPU: the background's first color, flat.
+
 ## How a scene is drawn
 
 The backend draws a scene element as an effect slot of the renderer (`crates/backend-rune/src/scene.rs`).

@@ -1,0 +1,20 @@
+The lock screen's gallery of backgrounds (T3174) holds shaders ported from three projects. Each is
+under its own project's license, not under the framework's "MIT OR Apache-2.0" choice. What changed
+in each is said at the head of its file.
+
+bleed (https://github.com/anomalyco/bleed), commit 2e7b9c9fc69d24ca00e39725c62d4be072f9033d
+  MIT License (LICENSE-bleed), "Copyright (c) 2026 Ryan Vogel"
+  aurora.wgsl, mesh.wgsl (from pkg/shaders/presets.blood)
+
+Slowlight (https://github.com/dawidolko/Slowlight), commit 429eb0f3c119f05a2b5c8618c9dbd98705292262
+  MIT License (LICENSE-slowlight), "Copyright (c) 2026 Dawid Olko"
+  slowlight_lib.wgsl (from shaders/lib.wgsl), cloudsea.wgsl, dunes.wgsl, windowlight.wgsl, fluted.wgsl
+  (from wallpapers/)
+
+Paper Shaders (https://github.com/paper-design/shaders), commit 6a745ab08e96aadab785e52923bab84d41a5f9fe
+  Apache License 2.0 (LICENSE-paper-shaders). Its NOTICE file reads:
+      Powered by Paper Shaders:
+      https://shaders.paper.design
+  grain.wgsl (from packages/shaders/src/shaders/grain-gradient.ts), smoke.wgsl (from smoke-ring.ts).
+  Both are changed: translated from GLSL to WGSL, one shape and one set of colors, and the
+  library's noise texture and simplex noise replaced by noise of our own.

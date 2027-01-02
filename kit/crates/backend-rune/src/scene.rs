@@ -12,6 +12,8 @@
 //!
 //! A frame without a scene is the renderer's own default pass, unchanged.
 //!
+//! The gallery's backgrounds (T3174) are scenes too, each one fragment shader (scene/gallery.rs).
+//!
 //! Where there is no GPU, or only a software one (a VM's or a build machine's llvmpipe), a scene
 //! never changes how the window is drawn: its element is built as an ordinary box with the
 //! scene's plain form (`plain`), not as an effect slot, so nothing asks the renderer for a GPU
@@ -26,6 +28,7 @@
 //! mask and, in its front layer, draws it lit by the scene in place of the interface's drawing of
 //! it (gold.rs); the liquid moves it and draws its neck to it (liquid.rs).
 
+mod gallery;
 mod gold;
 mod liquid;
 mod times;
@@ -272,7 +275,10 @@ fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String,
             let black = |a| rune::Color { r: 0.0, g: 0.0, b: 0.0, a };
             e.linear_gradient(std::f32::consts::PI, vec![(0.0, black(p.veil)), (0.5, black(0.0)), (1.0, black(p.veil))])
         }
-        _ => el().fill(Params::read(Kind::Dust, params).fallback()),
+        _ => match scene.and_then(gallery::find) {
+            Some(def) => gallery::plain(def, params),
+            None => el().fill(Params::read(Kind::Dust, params).fallback()),
+        },
     }
 }
 
@@ -287,6 +293,9 @@ pub fn element(id: NodeId, scene: Option<&str>, params: Option<&std::collections
             ANY_SHAPE.store(true, Ordering::Relaxed);
         }
         return liquid::element(id, params, shape);
+    }
+    if let Some(def) = scene.and_then(gallery::find) {
+        return gallery::element(id, def, params);
     }
     let kind = match scene {
         Some("dust") => Some(Kind::Dust),
@@ -491,6 +500,7 @@ pub struct Scenes {
     start: Option<f64>,
     frame: u32,
     liquid: liquid::Liquids,
+    gallery: gallery::Gallery,
     /// The passes' times on the GPU, when they are measured (`KIT_SCENE_TIMES`).
     times: Option<times::Times>,
 }
@@ -644,23 +654,26 @@ impl EffectCompositor for Scenes {
     fn render(&mut self, f: &mut PaintFrame<'_>) {
         learn(f);
         self.liquid.prepare(f);
+        self.gallery.prepare(f);
         let slots: Vec<(u32, [f32; 4], f32)> = f.effect_slots().filter(|s| s.mark == MARK).map(|s| (s.data[0] as u32, s.rect, s.scale)).collect();
         if slots.is_empty() {
             // No dust or gold in this frame, and nothing of them kept on the GPU.
             self.slots.clear();
             self.animating = false;
             self.start = None;
-            if !self.liquid.any() {
+            if !self.liquid.any() && !self.gallery.any() {
                 // No scene at all: the renderer's own pass.
                 f.draw_ui();
                 return;
             }
             let clear = f.clear_color();
             f.prepare_ui();
-            let liquid = &mut self.liquid;
+            let (liquid, gallery) = (&mut self.liquid, &mut self.gallery);
             f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site: &EffectSite<'_>| {
                 if site.mark == liquid::MARK {
                     liquid.draw(pass, site);
+                } else if site.mark == gallery::MARK {
+                    gallery.draw(pass, site);
                 }
             });
             return;
@@ -770,10 +783,14 @@ impl EffectCompositor for Scenes {
             }
             f.prepare_ui_lists(&[&list]);
         }
-        let (slots, pipes, liquid) = (&self.slots, self.pipes.as_mut().unwrap(), &mut self.liquid);
+        let (slots, pipes, liquid, gallery) = (&self.slots, self.pipes.as_mut().unwrap(), &mut self.liquid, &mut self.gallery);
         f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site: &EffectSite<'_>| {
             if site.mark == liquid::MARK {
                 liquid.draw(pass, site);
+                return;
+            }
+            if site.mark == gallery::MARK {
+                gallery.draw(pass, site);
                 return;
             }
             if site.mark != MARK {
@@ -825,14 +842,15 @@ impl EffectCompositor for Scenes {
         self.pipes = None;
         self.times = None;
         self.liquid.release_gpu();
+        self.gallery.release_gpu();
     }
 
     fn animating(&self) -> bool {
-        self.animating || self.liquid.animating()
+        self.animating || self.liquid.animating() || self.gallery.animating()
     }
 
     fn draws_own(&self) -> bool {
-        !self.slots.is_empty() || self.liquid.any()
+        !self.slots.is_empty() || self.liquid.any() || self.gallery.any()
             // Until it is known whether scenes are drawn, the first frame on a GPU comes here to learn it.
             || DRAWN.load(std::sync::atomic::Ordering::Relaxed) == 0
     }
@@ -840,7 +858,7 @@ impl EffectCompositor for Scenes {
     fn partial_frames(&self) -> bool {
         // A frame without a scene is the renderer's own pass and may redraw only what changed;
         // one with a scene redraws it whole.
-        self.slots.is_empty() && !self.liquid.any()
+        self.slots.is_empty() && !self.liquid.any() && !self.gallery.any()
     }
 }
 

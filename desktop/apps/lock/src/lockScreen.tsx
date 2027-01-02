@@ -7,6 +7,7 @@ import { t } from "@rouge-kit/intl";
 import { barInset, clockTop, dayTop, LeavingScreen, LockClock, LockDay, personColor, PROMPT, promptTop } from "@rouge-kit/lock-look";
 import { tiwi } from "@rouge-kit/style";
 import { Heard } from "./heard.tsx";
+import { LockBackdrop } from "./lockBackdrop.tsx";
 import { LockGoing } from "./lockGoing.tsx";
 import { CORNERS, LockGold, TIME } from "./lockGold.tsx";
 import type { LockState } from "./lockLine.ts";
@@ -38,6 +39,9 @@ interface LockScreenProps {
   readonly state: LockState;
   /** The display with the time and the person; the others have the background alone. */
   readonly isMain: boolean;
+  /** A background of the gallery in place of the gold, by its scene's name (T3174: the canvas's
+   *  entry alone gives one). */
+  readonly backdrop?: string;
   readonly onSubmit: () => void;
   /** By the sign-in name; undefined: somebody else, picked at the sign-in screen. */
   readonly onChoose: (user: string | undefined) => void;
@@ -66,7 +70,7 @@ const Across = tiwi(Column)`
 //
 
 export const LockScreen: FC<LockScreenProps> = props => {
-  const { w, h, state, isMain, onSubmit, onChoose } = props;
+  const { w, h, state, isMain, backdrop, onSubmit, onChoose } = props;
   const { hasMoves, isArriving, isResting, join, leave, number, signIn } = state;
   // The one picture that the sign-in screen leaves and the person's desktop begins with (T2765): the gold, the
   // time, the person, an empty field and "Signing in…".
@@ -81,9 +85,9 @@ export const LockScreen: FC<LockScreenProps> = props => {
 
   // `abs`: start, top, end, bottom.
   return (
-    <LeavingScreen w={w} h={h} testID={SCREEN} label={!isMain ? undefined : signIn ? t`Sign In` : t`Lock Screen`} leaving={leaving} isTimeInScene>
+    <LeavingScreen w={w} h={h} testID={SCREEN} label={!isMain ? undefined : signIn ? t`Sign In` : t`Lock Screen`} leaving={leaving} isTimeInScene={!backdrop}>
       {motion => ({
-        background: <LockGold w={w} h={h} color={color} isMoving={isMoving} isSharedClock={isSharedClock} isInPlace={isArriving} part={isMain ? "behind" : "whole"} motion={motion} />,
+        background: backdrop ? <LockBackdrop w={w} h={h} name={backdrop} isMoving={isMoving} isSharedClock={isSharedClock} /> : <LockGold w={w} h={h} color={color} isMoving={isMoving} isSharedClock={isSharedClock} isInPlace={isArriving} part={isMain ? "behind" : "whole"} motion={motion} />,
         clock: now ? (
           <Across $comesIn={!isArriving} role="none" style={{ abs: [0, clockTop(h), 0, null] }}>
             <LockClock label={t`${now.time}, ${now.date}`} timeID={TIME} minutes={now.minutes} hasMoves={hasMoves} />
@@ -94,7 +98,7 @@ export const LockScreen: FC<LockScreenProps> = props => {
             <LockDay date={now.date} isLarge={false} />
           </Across>
         ) : undefined,
-        front: isMain ? <LockGold w={w} h={h} color={color} isMoving={isMoving} isSharedClock={isSharedClock} isInPlace={isArriving} part="front" motion={motion} /> : undefined,
+        front: isMain && !backdrop ? <LockGold w={w} h={h} color={color} isMoving={isMoving} isSharedClock={isSharedClock} isInPlace={isArriving} part="front" motion={motion} /> : undefined,
         content: !isMain ? undefined : (
           <Heard state={state}>
             {leave?.is === "begun" ? <LockGoing what={leave.what} top={promptTop(h, PROMPT_HEIGHT) + PROMPT.person + PROMPT.gap} /> : (
