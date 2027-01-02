@@ -86,6 +86,22 @@ def state(tag, shot=False):
     return words, have
 
 
+SOCKET = "$XDG_RUNTIME_DIR/rouge-apps/apps"
+ID = []
+
+
+def service(tag):
+    """What the store's service says about the app now: its offer (Look asks the source), the app (Read) and the jobs (Watch)."""
+    if not ID:
+        ID.append(p.sh("flatpak remote-ls flathub --app --columns=application,name 2>/dev/null | grep -i -E 'expidus.*calc|calc.*expidus' | head -1 | cut -f1", check=False, timeout=200).strip())
+        say("the app's id:", ID[0])
+    call = f"timeout 40 varlinkctl call {SOCKET} com.rougeos.Apps."
+    args = '{"id":"' + ID[0] + '","source":"flathub"}'
+    say(tag, "Look:", p.sh(f"{call}Look '{args}' 2>&1 | cut -c1-500; true", check=False, timeout=90).strip()[:500])
+    say(tag, "Read:", p.sh(call + "Read '{\"id\":\"" + ID[0] + "\"}' 2>&1 | cut -c1-600; true", check=False, timeout=90).strip()[:600])
+    say(tag, "jobs:", p.sh(f"timeout 5 varlinkctl call --more {SOCKET} com.rougeos.Apps.Watch '{{}}' 2>/dev/null | head -c 900; true", check=False, timeout=60).strip()[:900])
+
+
 def press_word(word):
     p.ui()
     n = next((n for n in nodes(p, STORE) if n[3] and n[1] == "button" and str(n[2]).startswith(word)), None)
@@ -98,24 +114,36 @@ def round_(k):
     root("nmcli networking off")
     time.sleep(4)
     since = now_()
+    service(f"r{k}-offline-before-press")
     say("pressed Install:", press_word("Install"))
     for i in range(6):
         time.sleep(5)
         state(f"r{k}-off-{(i + 1) * 5:03d}s", shot=i in (1, 5))
+    service(f"r{k}-offline-after-press")
     root("nmcli networking on")
     for i in range(12):
         time.sleep(15)
         words, have = state(f"r{k}-on-{(i + 1) * 15:03d}s", shot=i in (1, 11))
+    service(f"r{k}-online-3-minutes")
     say("apps service:\n" + journal(since, 40))
     say("pressed Reload:", press_word("Reload"))
     time.sleep(20)
     state(f"r{k}-reloaded", shot=True)
+    service(f"r{k}-after-reload")
     press_word("Back")
     time.sleep(3)
     tap(p, STORE, lambda n: str(n[2]) == NAME and n[3][0] > 190 and n[3][1] > 60, "row again", 60)
     time.sleep(10)
     words, have = state(f"r{k}-opened-again", shot=True)
     offered = any(w.startswith(("Install", "Try", "Remove")) for w in words)
+    d.key("ctrl+q")
+    time.sleep(6)
+    say("Software windows after Quit:", len(wins(p, STORE)))
+    open_page()
+    time.sleep(10)
+    after_quit, _ = state(f"r{k}-after-quit", shot=True)
+    service(f"r{k}-after-quit")
+    say("after quitting Software, Install or Remove is offered:", any(w.startswith(("Install", "Try", "Remove")) for w in after_quit))
     verdict(f"T3094 round {k}: after a failed install and the network back, the page offers the next step", offered, buttons=words[:20])
     if have and press_word("Remove"):
         time.sleep(4)
