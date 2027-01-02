@@ -29,6 +29,7 @@ const KIND_MLDSA65: &str = "ml-dsa-65";
 
 pub const MAX_SIGNATURE_FILE_BYTES: usize = 8 * 1024;
 const MAX_KEY_FILE_BYTES: usize = 4 * 1024;
+const MAX_KEY_NAMES: usize = 64;
 
 /// A pinned key. Its id is the SHA-256 of its raw bytes, in lowercase hex.
 #[derive(Debug, Clone)]
@@ -79,18 +80,23 @@ fn parse<'a>(raw: &'a [u8], word: &str, body_len: usize) -> Result<SignedFile<'a
     const FORMAT: &str = "signature_format";
     let end = raw.iter().position(|&c| c == b'\n').ok_or(FORMAT)?;
     let header = std::str::from_utf8(&raw[..end]).map_err(|_| FORMAT)?;
-    let mut fields = header.split(' ');
-    if fields.next() != Some(word) || fields.next() != Some(VERSION) {
+    let fields: Vec<&str> = header.split(' ').collect();
+    let [first, version, kind, key_id] = fields[..] else {
+        return Err(FORMAT);
+    };
+    let is_hex = |c: u8| c.is_ascii_digit() || (b'a'..=b'f').contains(&c);
+    let is_kind = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-';
+    if first != word
+        || version != VERSION
+        || kind.is_empty()
+        || !kind.bytes().all(is_kind)
+        || key_id.len() != 64
+        || !key_id.bytes().all(is_hex)
+    {
         return Err(FORMAT);
     }
-    let kind = fields.next().ok_or(FORMAT)?;
     if kind != KIND_MLDSA65 {
         return Err("signature_kind");
-    }
-    let key_id = fields.next().ok_or(FORMAT)?;
-    let is_hex = |c: u8| c.is_ascii_digit() || (b'a'..=b'f').contains(&c);
-    if fields.next().is_some() || key_id.len() != 64 || !key_id.bytes().all(is_hex) {
-        return Err(FORMAT);
     }
     let rest = &raw[end + 1..];
     let end = rest.iter().position(|&c| c == b'\n').ok_or(FORMAT)?;
@@ -108,7 +114,7 @@ fn parse<'a>(raw: &'a [u8], word: &str, body_len: usize) -> Result<SignedFile<'a
 pub fn parse_key_file(raw: &[u8]) -> Option<PublicKey> {
     let file = parse(raw, KEY_WORD, MLDSA65_PUBLIC_KEY_BYTES).ok()?;
     let bytes: [u8; MLDSA65_PUBLIC_KEY_BYTES] = file.body.try_into().ok()?;
-    let id = hex_encode(&sha256(&bytes));
+    let id = hex_encode(&sha256(&bytes)?);
     (id == file.key_id).then_some(PublicKey { id, bytes })
 }
 
@@ -118,7 +124,7 @@ pub fn load_pinned_keys(keys_dir: &Path) -> Vec<PublicKey> {
     let Ok(dir_fd) = open_dir_root(keys_dir) else {
         return Vec::new();
     };
-    let Ok(names) = read_dir_names_from_fd(dir_fd.as_fd(), false) else {
+    let Ok(names) = read_dir_names_from_fd(dir_fd.as_fd(), false, MAX_KEY_NAMES) else {
         return Vec::new();
     };
     let mut keys = Vec::new();
@@ -245,6 +251,16 @@ mod tests {
             "signature_format"
         );
         assert_eq!(word(a.key_file()), "signature_format");
+        // Another kind is only said of a header that is otherwise whole.
+        let other_kind = sig.replace(" ml-dsa-65 ", " ml-dsa-87 ");
+        assert_eq!(
+            word(other_kind.replacen('\n', " x\n", 1)),
+            "signature_format"
+        );
+        assert_eq!(
+            word(other_kind.replace(&pa.id, &pa.id[1..])),
+            "signature_format"
+        );
         assert_eq!(
             word(sig.replace(&pa.id, &pa.id.to_uppercase())),
             "signature_format"
@@ -297,6 +313,12 @@ mod tests {
         fs::write(dir.join("a.pub"), &good).unwrap();
         fs::write(dir.join("b.pub"), b.key_file()).unwrap();
         assert_eq!(load_pinned_keys(&dir).len(), 2);
+        for i in 4..MAX_KEY_NAMES {
+            fs::write(dir.join(format!("x{i}")), b"").unwrap();
+        }
+        assert_eq!(load_pinned_keys(&dir).len(), 2, "at the limit");
+        fs::write(dir.join("one-more"), b"").unwrap();
+        assert!(load_pinned_keys(&dir).is_empty(), "over the limit");
         let _ = fs::remove_dir_all(&dir);
     }
 

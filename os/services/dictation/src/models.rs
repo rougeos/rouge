@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Safe model bundle opening (`openat2` with `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH`),
 //! manifest signature verification against pinned keys (`signed`), zero-TOCTOU
-//! `fdopendir` enumeration, and streaming per-file SHA-256 verification over
-//! already-opened file descriptors.
+//! `fdopendir` enumeration, and per-file SHA-256 verification over already-opened
+//! file descriptors (each file is read whole, then hashed).
 
 use crate::crypto::{ct_eq, hex_decode, sha256};
 use crate::ipc::is_valid_model_id;
@@ -17,6 +17,7 @@ use crate::tokenizer::is_safe_language_tag;
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const DEFAULT_MODELS_ROOT: &str = "/var/lib/rouge/models/dictation";
 pub const DEFAULT_KEYS_DIR: &str = "/usr/share/rouge/dictation/keys";
@@ -26,6 +27,7 @@ const MAX_MODEL_FILE_BYTES: usize = 512 * 1024 * 1024;
 const MAX_MANIFEST_FILES: usize = 256;
 const MAX_ENCODER_SUBGRAPHS: usize = 128;
 const MAX_SUPPORTED_LANGUAGES: usize = 64;
+const MAX_MODELS: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelError {
@@ -450,7 +452,7 @@ pub fn open_and_verify_model_file(
     if data.len() as u64 != entry.size {
         return Err(ModelError::Invalid("size_mismatch"));
     }
-    let digest = sha256(&data);
+    let digest = sha256(&data).ok_or(ModelError::Invalid("hash_failed"))?;
     if !ct_eq(&digest, &entry.sha256) {
         return Err(ModelError::Invalid("hash_mismatch"));
     }
@@ -540,8 +542,15 @@ pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> 
     let Ok(root_fd) = open_dir_root(models_root) else {
         return Vec::new();
     };
-    let Ok(names) = read_dir_names_from_fd(root_fd.as_fd(), false) else {
-        return Vec::new();
+    let names = match read_dir_names_from_fd(root_fd.as_fd(), false, MAX_MODELS) {
+        Ok(names) => names,
+        Err(e) => {
+            static SAID: AtomicBool = AtomicBool::new(false);
+            if e.kind() == io::ErrorKind::FileTooLarge && !SAID.swap(true, Ordering::Relaxed) {
+                crate::log!("dictation: more than {MAX_MODELS} names in the models folder; none listed");
+            }
+            return Vec::new();
+        }
     };
     let mut found = Vec::new();
     for name in names {
@@ -592,7 +601,7 @@ mod tests {
             fs::write(model_dir.join(&name), &data).unwrap();
             file_entries.push(format!(
                 r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
-                sha256_hex(&data),
+                sha256_hex(&data).unwrap(),
                 data.len()
             ));
             sg_names.push(format!("\"{name}\""));
@@ -606,7 +615,7 @@ mod tests {
             fs::write(model_dir.join(name), content).unwrap();
             file_entries.push(format!(
                 r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
-                sha256_hex(content),
+                sha256_hex(content).unwrap(),
                 content.len()
             ));
         }
@@ -671,10 +680,10 @@ mod tests {
     {{"path": "tokenizer.json", "sha256": "{}", "size": 2}}
   ]
 }}"#,
-                sha256_hex(b"anec"),
-                sha256_hex(b"{}"),
-                sha256_hex(b"cad2"),
-                sha256_hex(b"{}"),
+                sha256_hex(b"anec").unwrap(),
+                sha256_hex(b"{}").unwrap(),
+                sha256_hex(b"cad2").unwrap(),
+                sha256_hex(b"{}").unwrap(),
             )
         };
         assert_eq!(
@@ -694,7 +703,7 @@ mod tests {
                 r#"{{"format_version": 1, "model_id": "m1", "accelerator": "apple-h13",
 "mel_frames": 16, "encoder_anec": "a", "decoder_cad2": "a", "tokenizer_json": "a",
 "files": [{{"path": "a", "sha256": "{}", "size": 4{extra}}}]}}"#,
-                sha256_hex(b"anec")
+                sha256_hex(b"anec").unwrap()
             )
         };
         let parsed = |extra: &str| {
@@ -722,6 +731,34 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_with_more_names_than_allowed_is_refused_and_lists_nothing() {
+        let base = std::env::temp_dir().join(format!("rouge-dictation-most-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let (root, keys_dir) = (base.join("models"), base.join("keys"));
+        fs::create_dir_all(root.join("m1")).unwrap();
+        fs::create_dir_all(&keys_dir).unwrap();
+        let key = TestKey::new();
+        fs::write(keys_dir.join("k.pub"), key.key_file()).unwrap();
+        let manifest = format!(
+            r#"{{"format_version": 1, "model_id": "m1", "accelerator": "apple-h13",
+"mel_frames": 16, "encoder_anec": "a", "decoder_cad2": "a", "tokenizer_json": "a",
+"files": [{{"path": "a", "sha256": "{}", "size": 4}}]}}"#,
+            sha256_hex(b"anec").unwrap()
+        );
+        fs::write(root.join("m1/a"), b"anec").unwrap();
+        let sig = key.signature_file(b"rouge/model-manifest/v1", manifest.as_bytes());
+        fs::write(root.join("m1/manifest.sig"), sig).unwrap();
+        fs::write(root.join("m1/manifest.json"), manifest).unwrap();
+        for i in 1..MAX_MODELS {
+            fs::write(root.join(format!("x{i}")), b"").unwrap();
+        }
+        assert_eq!(list_verified_models(&root, &keys_dir), vec!["m1"]);
+        fs::write(root.join("one-more"), b"").unwrap();
+        assert!(list_verified_models(&root, &keys_dir).is_empty());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn read_dir_names_rewinds_and_enforces_strict_utf8() {
         let base = std::env::temp_dir().join(format!(
             "rouge-dictation-readdir-{}",
@@ -734,8 +771,8 @@ mod tests {
 
         let dir_fd = open_dir_root(&base).unwrap();
         // Calling twice on the same directory descriptor must rewind and return identical entries.
-        let first = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap();
-        let second = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap();
+        let first = read_dir_names_from_fd(dir_fd.as_fd(), true, 64).unwrap();
+        let second = read_dir_names_from_fd(dir_fd.as_fd(), true, 64).unwrap();
         assert_eq!(first, vec!["a.txt".to_string(), "b.txt".to_string()]);
         assert_eq!(second, first);
 
@@ -744,9 +781,9 @@ mod tests {
             use std::ffi::OsStr;
             use std::os::unix::ffi::OsStrExt;
             fs::write(base.join(OsStr::from_bytes(b"bad_\xff.txt")), b"x").unwrap();
-            let err = read_dir_names_from_fd(dir_fd.as_fd(), true).unwrap_err();
+            let err = read_dir_names_from_fd(dir_fd.as_fd(), true, 64).unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-            let non_strict = read_dir_names_from_fd(dir_fd.as_fd(), false).unwrap();
+            let non_strict = read_dir_names_from_fd(dir_fd.as_fd(), false, 64).unwrap();
             assert_eq!(non_strict, vec!["a.txt".to_string(), "b.txt".to_string()]);
         }
 

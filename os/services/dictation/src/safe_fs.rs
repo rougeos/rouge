@@ -109,10 +109,12 @@ unsafe fn errno_ptr() -> *mut libc::c_int {
 /// Clears `errno` before every `readdir` call so I/O errors are never mistaken
 /// for end-of-directory. When `strict_utf8` is true, any non-UTF-8 entry fails
 /// closed with `ErrorKind::InvalidData`; when false, non-UTF-8 entries are
-/// skipped.
+/// skipped. A directory with more than `most` entries (skipped ones counted) is
+/// `ErrorKind::FileTooLarge`.
 pub(crate) fn read_dir_names_from_fd(
     dir_fd: BorrowedFd<'_>,
     strict_utf8: bool,
+    most: usize,
 ) -> io::Result<Vec<String>> {
     // SAFETY: dup creates an independent FD for fdopendir to own/close.
     let dup_fd = unsafe { libc::fcntl(dir_fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
@@ -136,6 +138,7 @@ pub(crate) fn read_dir_names_from_fd(
 
     let mut names = Vec::new();
     let mut read_err: Option<io::Error> = None;
+    let mut entries = 0usize;
     loop {
         // SAFETY: zero thread-local errno before readdir so a NULL return can
         // distinguish end-of-stream (errno == 0) from an I/O error (errno != 0).
@@ -154,6 +157,13 @@ pub(crate) fn read_dir_names_from_fd(
         }
         // SAFETY: d_name is NUL-terminated per POSIX.
         let cstr = unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) };
+        if !matches!(cstr.to_bytes(), b"." | b"..") {
+            entries += 1;
+            if entries > most {
+                read_err = Some(io::ErrorKind::FileTooLarge.into());
+                break;
+            }
+        }
         match cstr.to_str() {
             Ok(s) => {
                 if s != "." && s != ".." {
@@ -202,7 +212,7 @@ pub(crate) fn read_regular_fd_bounded(
         return Err("file_too_large");
     }
     let file = File::from(fd);
-    let mut buf = Vec::with_capacity(sz as usize);
+    let mut buf = Vec::with_capacity(sz as usize + 1); // room to see the end without growing
     file.take((max_bytes as u64) + 1)
         .read_to_end(&mut buf)
         .map_err(|_| "read_failed")?;

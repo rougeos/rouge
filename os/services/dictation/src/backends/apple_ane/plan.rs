@@ -1305,7 +1305,7 @@ mod tests {
             fs::write(model_dir.join(name), data).unwrap();
             entries.push(format!(
                 r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
-                sha256_hex(data),
+                sha256_hex(data).unwrap(),
                 data.len()
             ));
         }
@@ -1540,7 +1540,7 @@ mod tests {
             fs::write(model_dir.join(name), data).unwrap();
             entries.push(format!(
                 r#"{{"path": "{name}", "sha256": "{}", "size": {}}}"#,
-                sha256_hex(data),
+                sha256_hex(data).unwrap(),
                 data.len()
             ));
         }

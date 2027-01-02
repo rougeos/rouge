@@ -102,6 +102,22 @@ config:
             sym = strtab[st_name:end].decode("ascii", "replace")
             for bad in forbidden:
                 assert bad not in sym, f"forbidden symbol {bad!r} found in unstripped {sec_kind}: {sym!r}"
+    # What the binary takes from OpenSSL is what is listed here, and nothing else.
+    used = {"EVP_" + n for n in (
+        "MD_CTX_new MD_CTX_free sha256 DigestInit_ex DigestUpdate DigestFinal_ex "
+        "PKEY_new_raw_public_key_ex PKEY_free DigestVerifyInit_ex DigestVerify"
+    ).split()}
+    taken = set()
+    for _, sh_type, sh_off, sh_sz, sh_link, sh_entsize in dynsyms:
+        str_off, str_sz = shs[sh_link][2], shs[sh_link][3]
+        strtab = data[str_off:str_off + str_sz]
+        for off in range(sh_off, sh_off + sh_sz, sh_entsize):
+            st_name, _info, _other, st_shndx = struct.unpack_from(endian + "IBBH", data, off)
+            sym = strtab[st_name:strtab.find(b"\0", st_name)].decode("ascii", "replace")
+            if st_shndx == 0 and sym.startswith(("EVP_", "OSSL_", "PEM_", "d2i_")):
+                taken.add(sym)
+    assert "EVP_DigestVerify" in taken, "the OpenSSL symbol audit saw no verify call"
+    assert taken <= used, f"OpenSSL symbols that the service is not listed to use: {sorted(taken - used)}"
     PY
     strip --strip-all "$unstripped"
   install-commands:

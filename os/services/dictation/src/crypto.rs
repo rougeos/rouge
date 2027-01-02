@@ -170,56 +170,53 @@ pub struct Sha256 {
 }
 
 impl Sha256 {
-    pub fn new() -> Self {
-        let ctx = MdCtx::new().expect("EVP_MD_CTX_new failed");
-        // SAFETY: `ctx` is live and `EVP_sha256()` returns a static digest descriptor.
-        let rc = unsafe { EVP_DigestInit_ex(ctx.as_ptr(), EVP_sha256(), null_mut()) };
-        if rc != 1 {
+    /// `None`, here and below, when OpenSSL fails: whoever asked refuses.
+    pub fn new() -> Option<Self> {
+        let ctx = MdCtx::new()?;
+        // SAFETY: returns a static digest descriptor, or null.
+        let md = unsafe { EVP_sha256() };
+        // SAFETY: `ctx` is live and `md` is checked before it is used.
+        if md.is_null() || unsafe { EVP_DigestInit_ex(ctx.as_ptr(), md, null_mut()) } != 1 {
             unsafe { ERR_clear_error() };
-            panic!("EVP_DigestInit_ex(SHA-256) failed");
+            return None;
         }
-        Self { ctx }
+        Some(Self { ctx })
     }
 
-    pub fn update(&mut self, data: &[u8]) {
+    pub fn update(&mut self, data: &[u8]) -> Option<()> {
         if data.is_empty() {
-            return;
+            return Some(());
         }
         // SAFETY: `self.ctx` is initialized for SHA-256 and `data` is valid for `data.len()`.
         let rc = unsafe { EVP_DigestUpdate(self.ctx.as_ptr(), data.as_ptr().cast(), data.len()) };
         if rc != 1 {
             unsafe { ERR_clear_error() };
-            panic!("EVP_DigestUpdate(SHA-256) failed");
+            return None;
         }
+        Some(())
     }
 
-    pub fn finalize(self) -> [u8; 32] {
+    pub fn finalize(self) -> Option<[u8; 32]> {
         let mut out = [0u8; 32];
         let mut out_len: c_uint = 0;
         // SAFETY: `out` has 32 bytes (exact SHA-256 digest size).
         let rc = unsafe { EVP_DigestFinal_ex(self.ctx.as_ptr(), out.as_mut_ptr(), &mut out_len) };
         if rc != 1 || out_len != 32 {
             unsafe { ERR_clear_error() };
-            panic!("EVP_DigestFinal_ex(SHA-256) failed");
+            return None;
         }
-        out
+        Some(out)
     }
 }
 
-impl Default for Sha256 {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-pub fn sha256(data: &[u8]) -> [u8; 32] {
-    let mut h = Sha256::new();
-    h.update(data);
+pub fn sha256(data: &[u8]) -> Option<[u8; 32]> {
+    let mut h = Sha256::new()?;
+    h.update(data)?;
     h.finalize()
 }
 
-pub fn sha256_hex(data: &[u8]) -> String {
-    hex_encode(&sha256(data))
+pub fn sha256_hex(data: &[u8]) -> Option<String> {
+    sha256(data).map(|d| hex_encode(&d))
 }
 
 // ============================================================================
@@ -303,36 +300,36 @@ mod tests {
     #[test]
     fn sha256_nist_and_streaming_vectors() {
         assert_eq!(
-            sha256_hex(b""),
+            sha256_hex(b"").unwrap(),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         );
         assert_eq!(
-            sha256_hex(b"abc"),
+            sha256_hex(b"abc").unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
         assert_eq!(
-            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq").unwrap(),
             "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
         );
 
         // Multi-chunk streaming across 64-byte block boundaries and large buffer.
         let large: Vec<u8> = (0..262_144usize).map(|i| ((i * 37 + 13) & 0xff) as u8).collect();
-        let single = sha256(&large);
-        let mut streamed = Sha256::new();
-        streamed.update(b"");
+        let single = sha256(&large).unwrap();
+        let mut streamed = Sha256::new().unwrap();
+        streamed.update(b"").unwrap();
         let mut off = 0usize;
         for step in [1usize, 7, 55, 56, 63, 64, 65, 1000, 16_384, 65_537] {
             if off >= large.len() {
                 break;
             }
             let end = (off + step).min(large.len());
-            streamed.update(&large[off..end]);
+            streamed.update(&large[off..end]).unwrap();
             off = end;
         }
         if off < large.len() {
-            streamed.update(&large[off..]);
+            streamed.update(&large[off..]).unwrap();
         }
-        assert_eq!(streamed.finalize(), single);
+        assert_eq!(streamed.finalize().unwrap(), single);
     }
 
     #[test]

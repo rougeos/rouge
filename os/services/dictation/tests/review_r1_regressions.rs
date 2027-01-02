@@ -191,11 +191,11 @@ fn r1_codex4_list_verified_models_rejects_incomplete_bundle() {
     {{"path": "tokenizer.json", "sha256": "{}", "size": {}}}
   ]
 }}"#,
-        sha256_hex(dummy),
+        sha256_hex(dummy).unwrap(),
         dummy.len(),
-        sha256_hex(dummy),
+        sha256_hex(dummy).unwrap(),
         dummy.len(),
-        sha256_hex(dummy),
+        sha256_hex(dummy).unwrap(),
         dummy.len()
     );
     let sig = key.signature_file(b"rouge/model-manifest/v1", manifest.as_bytes());
@@ -849,15 +849,15 @@ fn r1_surface_stride_pack_unpack_and_multisubgraph_bundle() {
     {{"path": "tokenizer.json", "sha256": "{}", "size": {}}}
   ]
 }}"#,
-        sha256_hex(&buf),
+        sha256_hex(&buf).unwrap(),
         buf.len(),
-        sha256_hex(&buf),
+        sha256_hex(&buf).unwrap(),
         buf.len(),
-        sha256_hex(plan),
+        sha256_hex(plan).unwrap(),
         plan.len(),
-        sha256_hex(&cad2),
+        sha256_hex(&cad2).unwrap(),
         cad2.len(),
-        sha256_hex(tok),
+        sha256_hex(tok).unwrap(),
         tok.len(),
     );
     fs::write(mdir.join("manifest.json"), manifest.as_bytes()).unwrap();

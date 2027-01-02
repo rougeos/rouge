@@ -89,7 +89,7 @@ impl TestKey {
         let public = self.public();
         format!(
             "rouge-public-key 1 ml-dsa-65 {}\n{}\n",
-            sha256_hex(&public),
+            sha256_hex(&public).unwrap(),
             base64(&public)
         )
     }
@@ -124,7 +124,7 @@ impl TestKey {
         }
         format!(
             "rouge-signature 1 ml-dsa-65 {}\n{}\n",
-            sha256_hex(&self.public()),
+            sha256_hex(&self.public()).unwrap(),
             base64(&sig)
         )
     }

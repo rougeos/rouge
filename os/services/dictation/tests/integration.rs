@@ -154,11 +154,11 @@ fn create_signed_model(models_root: &Path, keys_dir: &Path, model_id: &str, key:
     {{"path": "tokenizer.json", "sha256": "{}", "size": {}}}
   ]
 }}"#,
-        sha256_hex(&anec),
+        sha256_hex(&anec).unwrap(),
         anec.len(),
-        sha256_hex(&cad2),
+        sha256_hex(&cad2).unwrap(),
         cad2.len(),
-        sha256_hex(&tok),
+        sha256_hex(&tok).unwrap(),
         tok.len()
     );
     let sig = key.signature_file(b"rouge/model-manifest/v1", manifest.as_bytes());

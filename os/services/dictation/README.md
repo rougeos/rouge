@@ -37,7 +37,7 @@ Confined on-device speech-to-text system service for Rouge (`T2621`).
     640..=1,920,000 bytes). FIFO callers should close their write end after
     writing `sample_count * 2` bytes. Log-mel framing uses a 10 ms hop
     (`160`-sample) centered STFT matching Cohere's feature extractor.
-- **Signed AOT bundles + streaming verification**: models under
+- **Signed AOT bundles, verified one file at a time**: models under
   `/var/lib/rouge/models/dictation/<model_id>/` are opened via
   `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)`. Every manifest must verify
   against a pinned ML-DSA-65 public key in `/usr/share/rouge/dictation/keys/`
@@ -106,6 +106,19 @@ A refused signature is `ModelInvalid` with one of these in `code`:
 | `signature_length` | the signature has the wrong length |
 | `signature_trailing` | something follows the second line |
 | `bad_signature` | the signature does not verify |
+
+Before the signature is looked at, `code` may be `no_keys`, `missing_manifest`,
+`missing_signature`, `file_too_large`, `not_regular_file`, `stat_failed`,
+`bad_file_size` or `read_failed`. After it, the manifest and its files have their
+own: `manifest_utf8`, `manifest_json`, `manifest_fields`, `manifest_version`,
+`manifest_model_id`, `manifest_accelerator`, `manifest_mel_frames`,
+`manifest_enc_frames`, `manifest_enc_dim`, `manifest_eos_token_id`,
+`manifest_languages`, `manifest_files`, `manifest_hash`, `manifest_size`,
+`unsafe_path`, `duplicate_file`, `missing_required_file`, `size_mismatch` and
+`hash_mismatch`. `hash_failed` says that OpenSSL could not compute a SHA-256.
+
+The models folder may hold at most 256 names and the key folder 64: with more,
+no model is listed and no key is trusted.
 
 With OpenSSL 3.5 or later (`private.pem` is the secret: where it is made and kept
 is not this file's matter; the key id and files are made from public parts):
