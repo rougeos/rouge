@@ -1285,6 +1285,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     if let Some(on) = h.program.reduced_motion_override.get() {
         cx.reduced_motion(on);
     }
+    // A button with a label of its own still has its other words read: a select's value, the text
+    // of a row. Upstream drops them unless a view asks, on every run.
+    cx.labelled_buttons_keep_text();
     let (width, height) = cx.window_size();
     if h.root != kit_core::NOWHERE {
         crate::live::shared().windows.insert(h.root, [width, height]);
