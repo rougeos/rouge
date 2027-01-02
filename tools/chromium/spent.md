@@ -9,3 +9,4 @@ Every paid run, added after it ends, whatever its result. [guard.py](guard.py) r
 | 2027-01-01 | 53078572047 | arm64 build and rebuilds (T2736) | 64 | 10.37 | 27.05 |
 | 2027-01-01 | 53085448354 | x64 second build (T2736) | 52 | 8.42 | 35.47 |
 | 2027-01-01 | 53091175155 | arm64 second build (T2736) | 49 | 7.94 | 43.41 |
+| 2027-01-01 | 53218447951 | x64 keep (T3001) | 53 | 8.59 | 52.00 |
