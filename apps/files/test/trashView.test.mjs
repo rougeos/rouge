@@ -35,6 +35,7 @@ await build({
       export { FilesWindows } from "./src/windowState.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesToolbar } from "./src/filesToolbar.tsx";
+      export { TrashRequest, TrashRequestContext } from "./src/trashRequest.ts";
       export { BROWSER_KEYMAP, FILES_KEYMAP, FILES_MENUS } from "./src/commands.ts";
       export { PLACE_SETTLE_MS } from "./src/useSettledPlace.ts";
       export { CommandWindow } from "@rouge-kit/commands";
@@ -60,6 +61,7 @@ const {
   Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb, FilesToolbar, CommandWindow,
   ContextMenu, Dialog, EmptyState, Sidebar, Table, native, BROWSER_KEYMAP, FILES_KEYMAP, FILES_MENUS, PLACE_SETTLE_MS,
   fake, Fakes, realOf, OpenWithFiles, useOpenWithFiles, useFileClipboard, useSystemClipboard,
+  TrashRequest, TrashRequestContext,
 } = await import(pathToFileURL(bundle).href);
 
 // A press here is made in a window that has been in sight: what asks mayConfirm() takes it.
@@ -196,7 +198,7 @@ async function database(t) {
   return db;
 }
 
-async function screen(t, cache, windows, key, { more = [], ...props } = {}) {
+async function screen(t, cache, windows, key, { more = [], request, ...props } = {}) {
   const browser = windows.open(key);
   let tree;
   let isOpen = true;
@@ -210,7 +212,8 @@ async function screen(t, cache, windows, key, { more = [], ...props } = {}) {
   const fakes = [fake(useOpenWithFiles, () => ({ asked: undefined, open: () => {}, cancel: () => {} })), ...more];
   await act(() => {
     tree = create(createElement(Fakes, { fakes }, createElement(FolderCacheContext.Provider, { value: cache },
-      createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", ...props })))),
+      createElement(FilesWindowContext.Provider, { value: browser }, createElement(TrashRequestContext.Provider, { value: request },
+        createElement(Files, { testID: "files", ...props }))))),
     { createNodeMock: node => /^files-(table|trash)/.test(node.props.testID) ? { id: node.props.testID } : null });
   });
   const { registry } = tree.root.findByType(CommandWindow).props;
@@ -2348,4 +2351,137 @@ test("of several, each goes back or is deleted by its own identity", async t => 
   await act(() => ui.dialog().onConfirm());
   await until(() => account.fs.removeFromTrash.mock.callCount() === 2);
   assert.deepEqual(given(account.fs.removeFromTrash.mock).sort(), [["Notes.txt", 14], ["Photos", 13]]);
+});
+
+// The launch action empty-trash, as the window answers it.
+async function requested(t, account, { path = "/trash", cache = account.openCache(), ask = true } = {}) {
+  const windows = new FilesWindows(await database(t));
+  const request = new TrashRequest();
+  if (ask) request.askToEmpty();
+  const ui = await screen(t, cache, windows, windows.create(path), { request });
+  return { ui, request, windows };
+}
+
+const pause = () => act(() => new Promise(resolve => setTimeout(resolve, 60)));
+const title = ui => ui.dialogs().map(dialog => String(dialog.props.title));
+
+test("a request to empty asks the question of Empty Trash once Trash is read, and removes nothing", async t => {
+  const account = await home(t);
+  const gate = Promise.withResolvers();
+  account.reads.wait = () => gate.promise;
+  const { ui, request } = await requested(t, account);
+  await pause();
+  // Nothing is asked before Trash is read. A second request meanwhile makes no second question.
+  assert.deepEqual(title(ui), []);
+  assert.equal(request.isShown, true);
+  await act(() => request.askToEmpty());
+  account.reads.wait = undefined;
+  await act(() => gate.resolve());
+  await until(() => ui.dialogs().length);
+  assert.deepEqual(title(ui), ["Empty Trash?"]);
+  assert.equal(request.isEmptyWanted(), false);
+  assert.equal(request.isBusy, true);
+  await act(() => request.askToEmpty());
+  await pause();
+  assert.deepEqual(title(ui), ["Empty Trash?"]);
+  assert.equal(request.isEmptyWanted(), false);
+  assert.equal(account.fs.removeFromTrash.mock.callCount(), 0);
+
+  // No button is Return's, at once or later: a Return typed into Files answers nothing.
+  const returns = () => ["confirm", "cancel"].map(id => ui.button(`files-removal-${id}`))
+    .filter(button => button.isDefault || button.variant === "primary");
+  assert.deepEqual(returns(), []);
+  assert.equal(ui.button("files-removal-cancel").isCancel, true, "Escape cancels");
+  // A press counts only once it has been in sight, which the dialog itself sees to.
+  assert.equal(ui.dialog().isUnasked, true);
+
+  // The question keeps its guard.
+  await early(() => ui.dialog().onConfirm());
+  await pause();
+  assert.deepEqual(title(ui), ["Empty Trash?"]);
+  assert.equal(account.fs.removeFromTrash.mock.callCount(), 0);
+  await act(() => ui.dialog().onCancel());
+  await pause();
+  assert.deepEqual(title(ui), []);
+  assert.equal(request.isBusy, false);
+  assert.equal((await readdir(account.trash)).length, 4);
+});
+
+test("a request to empty an empty or unreachable Trash only shows it, and nothing waits", async t => {
+  for (const state of ["empty", "unavailable", "failed"]) {
+    const account = await home(t);
+    const cache = account.openCache();
+    if (state === "empty") {
+      for (const name of await readdir(account.trash)) await rm(join(account.trash, name), { recursive: true });
+    } else if (state === "unavailable") {
+      await rm(join(account.volume, "trash"), { recursive: true });
+    } else {
+      account.reads.wait = async () => { throw new Error("no read"); };
+    }
+    const { ui, request } = await requested(t, account, { cache });
+    await until(() => !request.isEmptyWanted());
+    await pause();
+    assert.deepEqual(title(ui), [], state);
+    // Something arriving later raises no question.
+    account.reads.wait = undefined;
+    await mkdir(account.trash, { recursive: true });
+    await writeFile(join(account.trash, "Late"), "");
+    await pause();
+    await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+    assert.deepEqual(title(ui), [], state);
+    await ui.close();
+  }
+});
+
+test("a request is dropped by a window that has left Trash, and one window's question is not joined", async t => {
+  const account = await home(t);
+  const away = await requested(t, account, { path: "Documents" });
+  await until(() => !away.request.isEmptyWanted());
+  assert.equal(away.request.isShown, false);
+  await act(() => away.ui.sidebar().onSelect("/trash"));
+  await until(() => away.ui.table().rows.length === 4);
+  await pause();
+  assert.deepEqual(title(away.ui), []);
+  await away.ui.close();
+  assert.equal(away.request.isShown, undefined);
+
+  // Delete Immediately already asks: the request adds no second question and does not wait behind it.
+  const { ui, request } = await requested(t, account, { ask: false });
+  await until(() => ui.table().rows.length === 4);
+  await ui.select("Report.pdf");
+  await act(() => ui.menu().onAction("delete", ["Report.pdf"]));
+  await until(() => ui.dialogs().length);
+  await act(() => request.askToEmpty());
+  await pause();
+  assert.deepEqual(title(ui), ["Delete Immediately?"]);
+  assert.equal(request.isEmptyWanted(), false);
+  await act(() => ui.dialog().onCancel());
+  await pause();
+  assert.deepEqual(title(ui), []);
+
+  // A question opened in Files stays as it is under a launch.
+  await act(() => ui.toolbar().trashActions.onEmpty());
+  await until(() => ui.dialogs().length);
+  await act(() => request.askToEmpty());
+  await pause();
+  assert.deepEqual(title(ui), ["Empty Trash?"]);
+  assert.equal(ui.button("files-removal-confirm").isDefault, true);
+  assert.equal(ui.dialog().hasNoDefaultButton, undefined);
+  await act(() => ui.dialog().onCancel());
+  await pause();
+
+  // A window already on Trash and read asks at once.
+  await act(() => request.askToEmpty());
+  await until(() => ui.dialogs().length);
+  assert.deepEqual(title(ui), ["Empty Trash?"]);
+  assert.equal(ui.button("files-removal-confirm").isDefault, false);
+});
+
+test("the question of a launch removes what it asked about when it is answered", async t => {
+  const account = await home(t);
+  const { ui } = await requested(t, account);
+  await until(() => ui.dialogs().length);
+  await act(() => ui.dialog().onConfirm());
+  await until(() => account.fs.removeFromTrash.mock.callCount() === 4);
+  await until(() => !ui.dialogs().length);
 });

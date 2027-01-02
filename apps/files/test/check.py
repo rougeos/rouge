@@ -1553,6 +1553,80 @@ def selected_together(env, bundle, home, trash):
         app.stop()
 
 
+def trash_actions(account, bundle):
+    """T3208. The dock's two launch actions over the bus, and Return at the question one of them asks."""
+    with trash_account(account) as env:
+        action_checks({**env, "KIT_NEW_INSTANCE": None}, bundle, account / "trash" / "files")
+
+
+def action_checks(env, bundle, trash):
+    for name in ("A.txt", "B.txt"):
+        (trash / name).write_bytes(name.encode())
+
+    def held():
+        return sorted(path.name for path in trash.iterdir())
+
+    def bus(*args):
+        return subprocess.run(["gdbus", *args], capture_output=True, text=True, timeout=20)
+
+    def launch(name):
+        done = bus("call", "--session", "--dest", MANIFEST["kit"]["id"], "--object-path",
+                   "/" + MANIFEST["kit"]["id"].replace(".", "/"), "--method",
+                   "org.freedesktop.Application.ActivateAction", name, "[]", "{}")
+        check(f"files-actions.{name}-taken", done.returncode == 0, done.stdout + done.stderr)
+
+    def question():
+        return node(app, "files-removal").get("label")
+
+    def unanswered(label):
+        """Return at once and later, and nothing is answered."""
+        for when in ("at-once", "later"):
+            key("Return")
+            time.sleep(0.5)
+            check(f"files-actions.{label}-return-{when}", question() == "Empty Trash?" and held() == ["A.txt", "B.txt"],
+                  [question(), held(), focused(app)])
+            in_sight()
+
+    # As the session starts it: no window.
+    app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"], env=env)
+    try:
+        app.wait_sockets()
+        bus("wait", "--session", "--timeout", "15", MANIFEST["kit"]["id"])
+        check("files-actions.quiet", window_rect(app.p.pid) is None, "background start")
+        launch("empty-trash")
+        check("files-actions.cold-asks", bool(wait_for(lambda: question() == "Empty Trash?")), focused(app))
+        unanswered("cold")
+        capture(app, "trash-asked-by-launch")
+        launch("empty-trash")
+        time.sleep(0.5)
+        check("files-actions.still-asks", question() == "Empty Trash?", question())
+        key("Escape")
+        check("files-actions.escape", wait_for(lambda: question() is None) and held() == ["A.txt", "B.txt"], held())
+        launch("open-trash")
+        time.sleep(0.5)
+        check("files-actions.open-only", question() is None and node(app, "files-trash-A.txt"), focused(app))
+
+        # In front, with the keyboard.
+        launch("empty-trash")
+        check("files-actions.front-asks", bool(wait_for(lambda: question() == "Empty Trash?")), focused(app))
+        unanswered("front")
+        key("Escape")
+        wait_for(lambda: question() is None)
+
+        # A question opened in Files keeps Return, also under a launch.
+        click(app, "files-toolbar-empty-trash")
+        wait_for(lambda: question() == "Empty Trash?")
+        launch("empty-trash")
+        in_sight()
+        key("Return")
+        check("files-actions.own-return", bool(wait_for(lambda: held() == [])), [held(), question()])
+        launch("empty-trash")
+        time.sleep(1)
+        check("files-actions.empty-no-question", question() is None, question())
+    finally:
+        app.stop()
+
+
 def trash_removed(account, bundle):
     """T2885, T3059. Delete Immediately and Empty Trash by real keys, and ~/trash asked for from
     elsewhere, of a Files that is not running yet and of one that is. Everything is generated here."""
@@ -2515,7 +2589,8 @@ def main():
     if sys.argv[1:] == ["trash"]:
         for prefix, scene in (("files-trash-", trash_view), ("files-trash-many-", trash_many),
                               ("files-trash-removal-", trash_removed), ("files-trash-several-", trash_several),
-                              ("files-menu-", menu_keys), ("files-sidebar-", sidebar_keys)):
+                              ("files-menu-", menu_keys), ("files-sidebar-", sidebar_keys),
+                              ("files-trash-actions-", trash_actions)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
         # T3165. The same keys under our compositor, which takes the desktop's before any app.

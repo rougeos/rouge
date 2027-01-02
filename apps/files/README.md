@@ -193,6 +193,24 @@ A crash and the end of the session follow the rules under Restoring a
 window. `quit_windows` is made at the first Quit and is outside the
 schema version: an older Files ignores it.
 
+## The Trash in the dock
+
+Files' process knows the state of Trash with no window open (`trashState.follow`,
+[trashStatus.ts](src/trashStatus.ts)): unknown, unavailable, empty, or full with
+a count from 1 to 1000, where 1000 means that many or more. It never holds a
+name, a path or a size. The folder is counted and watched only while something
+follows it.
+
+Two launch actions serve the dock. No menu or list of apps shows them.
+
+- `open-trash` brings forward a window that shows Trash, or opens one there.
+- `empty-trash` does the same and then asks the question of Empty Trash, with no
+  default button: Return answers nothing. A question already up stays as it is.
+  An empty or unreachable Trash is only shown.
+
+After a Quit either one brings the kept windows back, and a kept window on Trash
+is the one in front.
+
 ## External disks
 
 The Linux app shares Kit’s disk service across windows. The Files folder stays

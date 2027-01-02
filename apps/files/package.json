@@ -17,6 +17,14 @@
       "inode/directory"
     ],
     "opensWithin": "home",
+    "actions": [
+      {
+        "name": "open-trash"
+      },
+      {
+        "name": "empty-trash"
+      }
+    ],
     "size": [
       980,
       600

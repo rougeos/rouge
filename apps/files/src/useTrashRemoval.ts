@@ -11,6 +11,8 @@ import { TRASH_PATH } from "./windowState.ts";
 
 export interface RemovalQuestion {
   readonly kind: "delete" | "empty";
+  /** Asked for by a launch, not in Files: no button of it is Return's. */
+  readonly isFromLaunch?: boolean;
   readonly items: readonly ConfirmedTrash[];
 }
 
@@ -29,7 +31,7 @@ export interface TrashRemovalController {
   readonly problem: RemovalProblem | undefined;
   /** `listed`: the whole list, by which an item of a shared name is told apart. */
   readonly askToDelete: (items: readonly DiscardedItem[], listed: readonly DiscardedItem[]) => void;
-  readonly askToEmpty: (items: readonly DiscardedItem[]) => void;
+  readonly askToEmpty: (items: readonly DiscardedItem[], isFromLaunch?: boolean) => void;
   /** `onRemoved` hears of each item that is gone for good. */
   readonly confirm: (onRemoved: (item: Pick<TrashItem, "key" | "item">) => void) => void;
   readonly cancel: () => void;
@@ -72,7 +74,9 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
     busy.current = false;
     setPending(false);
   };
-  const ask = async (kind: RemovalQuestion["kind"], shown: readonly DiscardedItem[], listed = shown) => {
+  const ask = async (
+    kind: RemovalQuestion["kind"], shown: readonly DiscardedItem[], listed = shown, isFromLaunch?: boolean,
+  ) => {
     if (busy.current || !shown.length || !reader || !window?.isOpen) return;
     busy.current = true;
     setPending(true);
@@ -94,7 +98,7 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
           left: items.map(item => ({ item, reason: item.proof === "changed" ? "changed" : "failed", isPartly: false })),
         });
       } else if (items.length) {
-        asked.current = { kind, items };
+        asked.current = { kind, items, isFromLaunch };
         setQuestion(asked.current);
         return;
       }
@@ -137,7 +141,7 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
     question,
     problem,
     askToDelete: (items, listed) => { void ask("delete", items, listed); },
-    askToEmpty: items => { void ask("empty", items); },
+    askToEmpty: (items, isFromLaunch) => { void ask("empty", items, items, isFromLaunch); },
     confirm: onRemoved => {
       if (!mayConfirm()) return;
       void remove(onRemoved);

@@ -35,6 +35,7 @@ import { useListSort } from "./useListSort.ts";
 import { TrashDialog } from "./trashDialog.tsx";
 import { TrashTable } from "./trashTable.tsx";
 import { useTrash } from "./useTrash.ts";
+import { useTrashRequest } from "./useTrashRequest.ts";
 import type { TrashRemovalController } from "./useTrashRemoval.ts";
 import { useNavigation, type VisitHandler } from "./useNavigation.ts";
 import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
@@ -258,6 +259,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const names = editing && snapshot ? folderIndex(snapshot) : byName;
   const failure = problem && editProblem(problem);
   const hasCompleted = problem === "changed" || problem === "notSaved" || problem === "unverified";
+  // A launch's question joins no other, and waits for none.
+  useTrashRequest(isInTrash, discarded.status, discarded.items, removal, isTrashWaiting || isTrashAsking || isTrashBusy
+    || !!editing || !!failure || !!pasteFailure || !!children || !!windowDialog
+    || !!opening.problem || !!opening.question && !opening.isOpening);
 
   // Kit returns focus after an inline edit. After a dialog, focus only
   // the active folder in this visit, never an ancestor.

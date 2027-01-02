@@ -125,6 +125,7 @@ export const RemovalDialog: FC<RemovalDialogProps> = props => {
           confirmLabel={t`Empty Trash`}
           loss="chosen"
           isUnasked
+          hasNoDefaultButton={question.isFromLaunch}
           testID={testID}
           onConfirm={onConfirm}
           onCancel={onCancel}

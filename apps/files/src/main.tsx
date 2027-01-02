@@ -29,7 +29,6 @@ try {
   const stopShowing = serveShowRequests(async () => noAnswer);
   render(null);
   const stopLaunches = onLaunch(launch => {
-    if (launch.kind === "action") return false;
     render(
       <Window isRestorable={false} onClose={quit}>
         <WindowFrame title={t`Files`} isAppWindow>

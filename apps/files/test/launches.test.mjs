@@ -63,6 +63,7 @@ await build({
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
           import { FilesWindowDialog } from "./src/filesWindow.tsx";
+          import { TrashRequestContext } from "./src/trashRequest.ts";
           export { currentRun, crashedRun, forgetCrashedWindow } from "@rouge-kit/react";
           const Surface = createContext(undefined);
           export const host = {
@@ -121,8 +122,11 @@ await build({
             const view = useWindowState();
             const navigation = useNavigation(view, onVisit, onSearch);
             const window = useContext(FilesWindowContext);
-            const { snapshot } = useFolder(view.state.path);
+            const trash = useContext(TrashRequestContext);
+            const { snapshot } = useFolder(view.state.path === "/trash" ? "" : view.state.path);
             useLayoutEffect(() => {
+              surface.trash = trash;
+              if (trash) trash.isShown = view.state.path === "/trash";
               Object.assign(surface, { window, navigation, onNewWindow, snapshot });
               host.onNavigation?.(navigation, onVisit, snapshot);
             });
@@ -3986,3 +3990,110 @@ test("a Quit canceled for an unfinished copy loses no window, and a later close 
   await act(() => host.close("closed"));
   assert.equal(windows.keys().length, 1);
 });
+
+// The launch actions open-trash and empty-trash (T3208). The view is a stand-in: what it does
+// with a request is checked in trashView.test.mjs.
+const trashAction = name => ({ kind: "action", name });
+
+// An opening window is drawn between two flushes, so its answer is not awaited inside one.
+async function settled(answer) {
+  let isDone = false;
+  let value;
+  void Promise.resolve(answer).then(result => { isDone = true; value = result; });
+  for (let i = 0; !isDone && i < 400; i++) await act(() => new Promise(resolve => setTimeout(resolve, 5)));
+  assert.ok(isDone, "no answer to the launch");
+  return value;
+}
+
+async function ask(name) {
+  let answer;
+  await act(async () => { answer = host.launch(trashAction(name)); });
+  return settled(answer);
+}
+
+const shownWindows = () => [...host.windows].map(([id, surface]) => ({
+  id, path: surface.window?.get().path, isWanted: surface.trash?.isEmptyWanted(),
+}));
+
+for (const name of ["open-trash", "empty-trash"]) {
+  test("with no window, " + name + " opens one on Trash", { timeout: 5000 }, async t => {
+    const { windows, session } = await windowlessSession(t);
+    assert.equal(typeof session.trashState.follow, "function");
+    const id = await ask(name);
+    assert.deepEqual(shownWindows(), [{ id, path: "/trash", isWanted: name === "empty-trash" }]);
+    assert.deepEqual(windows.keys().map(key => windows.get(key).path), ["/trash"]);
+  });
+}
+
+test("a Trash action leaves the other windows alone, and brings forward the one on Trash", { timeout: 5000 }, async t => {
+  const { session, windows } = await windowlessSession(t);
+  await act(() => session.open());
+  const [folder] = host.windows.values();
+  await act(() => folder.navigation.go("Work"));
+  const id = await ask("open-trash");
+  const both = [{ id: folder.id, path: "Work", isWanted: false }, { id, path: "/trash", isWanted: false }];
+  assert.deepEqual(shownWindows(), both);
+  assert.equal(await ask("open-trash"), id);
+  assert.equal(await ask("empty-trash"), id);
+  assert.deepEqual(shownWindows(), [both[0], { ...both[1], isWanted: true }]);
+  // Asking or emptying, that window comes forward and is asked nothing more.
+  const trash = host.windows.get(id).trash;
+  await act(() => { trash.forget(); trash.isBusy = true; });
+  assert.equal(await ask("empty-trash"), id);
+  assert.equal(await ask("open-trash"), id);
+  assert.deepEqual(shownWindows(), both);
+  assert.equal(windows.keys().length, 2);
+
+  // A window that has left Trash is not one that shows it.
+  trash.isBusy = false;
+  await act(() => host.windows.get(id).navigation.go(""));
+  const next = await ask("open-trash");
+  assert.notEqual(next, id);
+  assert.equal(host.windows.size, 3);
+});
+
+test("further Trash actions before the window has drawn bring the same one forward", { timeout: 5000 }, async t => {
+  const { session, windows } = await windowlessSession(t);
+  const release = holdRead(t, session, "prepareForOpen");
+  let first, second;
+  await act(async () => { first = host.launch(trashAction("empty-trash")); });
+  await act(async () => { second = host.launch(trashAction("empty-trash")); });
+  await act(async () => { release(); });
+  const id = await settled(first);
+  assert.equal(await settled(second), id);
+  assert.deepEqual(shownWindows(), [{ id, path: "/trash", isWanted: true }]);
+  assert.equal(windows.keys().length, 1);
+});
+
+test("a request ends with its window: the next one starts with none", { timeout: 5000 }, async t => {
+  const { windows } = await windowlessSession(t);
+  // The stand-in view never reads Trash, as a window that is still reading it.
+  await ask("empty-trash");
+  await act(() => host.close());
+  assert.equal(host.windows.size, 0);
+  assert.deepEqual(windows.keys(), []);
+  const id = await ask("open-trash");
+  assert.deepEqual(shownWindows(), [{ id, path: "/trash", isWanted: false }]);
+});
+
+for (const kept of [["Work", "/trash"], ["/trash", "Work"], ["Work"]]) {
+  for (const name of ["open-trash", "empty-trash"]) {
+    test(name + " after a Quit brings back the kept windows, Trash in front: " + kept, { timeout: 5000 }, async t => {
+      const { windows } = await windowlessSession(t);
+      const keys = kept.map(path => windows.create(path));
+      keys.forEach((key, position) => windows.keepForQuit(key, position));
+      delete host.raised;
+      const id = await ask(name);
+      await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+      const shown = shownWindows();
+      assert.deepEqual(shown.map(window => window.path).sort(), [...new Set([...kept, "/trash"])].sort());
+      const trash = shown.find(window => window.path === "/trash");
+      assert.equal(id, trash.id);
+      assert.deepEqual(shown.filter(window => window.isWanted), name === "empty-trash" ? [trash] : []);
+      assert.equal(host.raised.at(-1), id);
+      // No second window on Trash, and the kept one keeps its row.
+      assert.equal(windows.keys().length, new Set([...kept, "/trash"]).size);
+      for (const key of keys) assert.ok(windows.keys().includes(key));
+    });
+  }
+}

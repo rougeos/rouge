@@ -9,7 +9,7 @@ import type { Disks } from "@rouge-kit/system/disks";
 import {
   bringForward, crashedRun, currentRun, forgetCrashedWindow, isWindowlessStart, log, onClosing, onLaunch, quit,
   render, setUnfinishedWork, Window,
-  type ClosingReason, type CloseReason, type WindowSize,
+  type ClosingReason, type CloseReason, type LaunchAnswer, type WindowSize,
 } from "@rouge-kit/react";
 import { destinationName } from "./byteNames.ts";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
@@ -26,6 +26,7 @@ import type { VolumeLocation } from "./useExternalDisks.ts";
 import { accountFolder } from "../../accountFolders.ts";
 import type { thumbnailStore } from "./thumbnailStore.ts";
 import { TransferRequests } from "./transferRequests.ts";
+import { TrashRequest, TrashRequestContext } from "./trashRequest.ts";
 import { TrashStatus } from "./trashStatus.ts";
 import { PASTE_WINDOW_DELAY } from "./pasteDelay.ts";
 import { Transfers } from "./transfers.tsx";
@@ -60,6 +61,8 @@ export async function startFiles(
     readonly answer?: Answer;
     readonly origin?: Browser;
     readonly location?: VolumeRequest;
+    /** Where a new window opens, where it is not the top of Files. */
+    readonly path?: string;
   };
   interface Browser {
     // A placement may be reused. The record, React key and queue belong to this lifetime only.
@@ -76,6 +79,9 @@ export async function startFiles(
     source?: ContextType<typeof FolderCacheContext>;
     focused: number;
     isOnScreen?: boolean;
+    trash: TrashRequest;
+    /** Opened to show Trash, which it may not have read yet. */
+    isForTrash?: boolean;
     frame?: ReactElement<ComponentProps<typeof FilesWindow>>;
     question?: ReactElement;
     requests: Request[];
@@ -264,6 +270,7 @@ export async function startFiles(
         requests: [],
         offers: [],
         focused: 0,
+        trash: new TrashRequest(),
       };
       browsers.add(browser);
       quitOrder = undefined;
@@ -489,15 +496,17 @@ export async function startFiles(
           {active && (
             <FilesWindowContext.Provider value={active}>
               <FolderCacheContext.Provider value={browser.source}>
-                <Files
-                  isAppWindow
-                  disks={disks}
-                  initialVolume={initialVolume}
-                  testID="files"
-                  onNewWindow={location => newWindow(browser, location)}
-                  onVisit={deliver}
-                  onSearch={() => cancelShow(browser)}
-                />
+                <TrashRequestContext.Provider value={browser.trash}>
+                  <Files
+                    isAppWindow
+                    disks={disks}
+                    initialVolume={initialVolume}
+                    testID="files"
+                    onNewWindow={location => newWindow(browser, location)}
+                    onVisit={deliver}
+                    onSearch={() => cancelShow(browser)}
+                  />
+                </TrashRequestContext.Provider>
               </FolderCacheContext.Provider>
             </FilesWindowContext.Provider>
           )}
@@ -747,7 +756,7 @@ export async function startFiles(
           path = await cache.prepareRequest(paths, pin.signal);
         } else {
           const state = saved === undefined ? undefined : windows.get(saved);
-          path = saved === undefined ? "" : state?.path;
+          path = saved === undefined ? request.path ?? "" : state?.path;
           direction = state?.direction ?? "ascending";
           if (path === undefined) { throw new Error("Unknown Files window"); }
           const folder = folderPath(path);
@@ -887,7 +896,7 @@ export async function startFiles(
           draw();
         }
         answer(false);
-        return;
+        return added;
       }
       if (!isStarted || added.length > 1) {
         isStarted = true;
@@ -900,6 +909,7 @@ export async function startFiles(
       void Promise.all(results).then(ids => {
         answer(ids.find((id, i) => id && added[i].active?.isOpen) || false);
       });
+      return added;
     };
     const takeKept = () => {
       try {
@@ -936,10 +946,72 @@ export async function startFiles(
       }
       return browser;
     };
+    // The two launch actions. Any program of the person may send them, so they
+    // show a window and at most ask: nothing is removed without the question.
+    const isOnTrash = (browser: Browser) => {
+      if (browser.trash.isShown !== undefined) { return browser.trash.isShown; }
+      if (browser.active) { return browser.active.get().path === TRASH_PATH; }
+      return !!browser.isForTrash || browser.saved !== undefined && savedPath(browser.store, browser.saved) === TRASH_PATH;
+    };
+    const savedPath = (store: FilesWindows, row: string) => {
+      try {
+        return store.get(row)?.path;
+      } catch {
+        log("[Files] Unable to read a saved window");
+        return;
+      }
+    };
+    const showTrash = (isEmptying: boolean): LaunchAnswer | Promise<LaunchAnswer> => {
+      const inFront = Array.from(browsers).sort((a, b) => b.focused - a.focused || b.instance - a.instance);
+      // A window that asks or empties is the only one a further request brings forward.
+      const asking = inFront.find(browser => browser.trash.isBusy);
+      const there = asking ?? inFront.find(isOnTrash);
+      const ask = (browser: Browser) => {
+        if (isEmptying && !browser.trash.isBusy) { browser.trash.askToEmpty(); }
+      };
+      key = undefined;
+      if (there) {
+        ask(there);
+        return there.id;
+      }
+      // With no window after a Quit, this opening brings the kept ones back. One
+      // of them on Trash is the window asked for, and comes in front.
+      const rows = browsers.size ? [] : takeKept();
+      const kept = rows.find(row => savedPath(windows, row.key) === TRASH_PATH);
+      if (kept) {
+        let added: readonly Browser[] = [];
+        const answer = new Promise<string | false>(resolve => {
+          added = restore([kept, ...rows.filter(row => row !== kept)], resolve, []);
+        });
+        const browser = added.find(browser => browser.saved === kept.key);
+        if (browser) {
+          ask(browser);
+          return answer;
+        }
+      }
+      const front = target();
+      const size = front && currentSize(front);
+      // A window of its own, so that no other changes its place.
+      const browser = browsers.size ? reserve() : start();
+      if (!browser) { return false; }
+      browser.isForTrash = true;
+      if (size) { browser.earlySize = size; }
+      if (rows.length && !kept) { browser.offers.push({ rows, answer: () => {}, above: [browser] }); }
+      ask(browser);
+      return new Promise<string | false>(answer => {
+        browser.requests.push({ path: TRASH_PATH, answer });
+        advance(browser);
+      }).then(id => browser.active?.isOpen ? id : false);
+    };
+
     draw();
     stopLaunches = onLaunch(launch => {
       if (finished) { return false; }
-      if (launch.kind === "action") { return; }
+      if (launch.kind === "action") {
+        // The framework refuses every action that package.json does not name.
+        if (launch.name === "open-trash" || launch.name === "empty-trash") { return showTrash(launch.name === "empty-trash"); }
+        return;
+      }
       if (launch.kind === "restore") {
         const owner = target();
         const known = new Set(Array.from(browsers, browser => browser.id));
