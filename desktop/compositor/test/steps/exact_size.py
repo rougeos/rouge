@@ -196,6 +196,15 @@ def sizes_of_the_screens(hc, say, began, ended, out, q, said, is_at, rt, kept, e
         hc.wait_for(lambda: first()[1:] == want, 5)
         return first()[1:] == want
 
+    start = began
+
+    def began(*also):
+        # (The file of the run before is there until this one takes it away, which may be after
+        # its socket answers.)
+        if os.path.exists(told_file):
+            os.remove(told_file)
+        return start(*also)
+
     default, chosen = [1440, 900], [1680, 1050]
     ctl, _ = began(*air)
     say(is_at(ctl, (1440, 900)) and out(ctl)["default_size"] == default, f"with nothing chosen a 13.3 inch panel is 1440x900, drawn the shrink way: {said(ctl)}")
