@@ -290,7 +290,8 @@ The dock shows the Trash (T2884) by what Files says of it, and asks Files to ope
 reads no file of the Trash and removes nothing.
 
 **How it is: Files to the dock.** On the dock's own service, `$XDG_RUNTIME_DIR/com.rougeos.Dock`, Files calls
-`com.rougeos.Dock.ReportTrash` with `upgrade`, is answered once, and from then on writes one JSON object and a
+`com.rougeos.Dock.ReportTrash` with `upgrade`, waits for the one answer (a message sent with the call ends the
+connection), and from then on writes one JSON object and a
 zero byte at the start and at each change: `{"state":"unknown"|"unavailable"|"empty"}` or
 `{"state":"full","count":N}`, N from 1 to 1000, 1000 for that many or more. A field that is not known is passed
 over, and a state that is not known is `unknown`. No name, date or path goes over it.

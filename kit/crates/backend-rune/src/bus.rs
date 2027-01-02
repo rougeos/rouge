@@ -3265,7 +3265,6 @@ fn object_path(id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    /// Of a pair of sockets both ends are this process: the system says so, and its group is read.
     /// A program that listens at the path it is given, and says so; with a second argument it first
     /// shuts its memory, as the compositor does.
     const LISTENS: &str = "import ctypes, socket, sys, time\n\
@@ -3327,6 +3326,7 @@ mod tests {
         assert!(found.is_some());
     }
 
+    /// Of a pair of sockets both ends are this process: the system says so, and its group is read.
     #[test]
     fn the_peer_of_a_socket_is_read_from_the_system() {
         let (here, _there) = std::os::unix::net::UnixStream::pair().unwrap();
