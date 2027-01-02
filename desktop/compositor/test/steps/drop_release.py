@@ -208,22 +208,29 @@ def step(hc, renderer, target, work):
             and not waits()["waiting"], f"a window that does not accept at the release is given nothing: {read}; {source(a)}")
 
         # Two programs: the next drag begins while the first's drop still waits.
-        a, b, on_a, on_b = pair()
-        d, c = probe(OTHER), probe()
-        for p, size in ((d, "120 90 22aa55"), (c, "100 80 aa22aa")):
+        # (Four small windows, which are placed clear of one another.)
+        for p in probes:
+            p("thaw")
+            p.close()
+        probes.clear()
+        hc.wait_for(lambda: not windows(), 3)
+        a, b, d, c = probe(), probe(APP), probe(OTHER), probe()
+        for p, colour in ((a, "3355aa"), (b, "aa5533"), (d, "22aa55"), (c, "aa22aa")):
             n = len(windows())
-            p(f"toplevel {size}")
+            p(f"toplevel 150 110 {colour}")
             hc.wait_for(lambda: len(windows()) > n, 3)
-        d("clipboard")
-        d("accept")
+        for p in (b, d):
+            p("clipboard")
+            p("accept")
         open_ones = windows()
 
-        def seen_of(i):
-            w = open_ones[i]
-            return next((x, y) for y in range(w["y"] + 4, w["y"] + w["height"], 4) for x in range(w["x"] + 4, w["x"] + w["width"], 4)
-                        if not any(inside(o, (x, y)) for o in open_ones if o is not w))
+        def seen_of(w):
+            found = [(x, y) for y in range(w["y"] + 4, w["y"] + w["height"], 4) for x in range(w["x"] + 4, w["x"] + w["width"], 4)
+                     if not any(inside(o, (x, y)) for o in open_ones if o is not w)]
+            hc.check(found, f"{renderer}: a drop that waits: a part of each window is in sight: {open_ones}")
+            return found[len(found) // 2]
 
-        on_b, on_a, on_d, on_c = (seen_of(i) for i in range(4))
+        on_a, on_b, on_d, on_c = (seen_of(w) for w in open_ones)
         begin(a, b, on_a, on_b, how="copy say=first")
         # (Its source stopped, so that the first drop is still waiting as the second drag begins.)
         a("freeze")
