@@ -65,30 +65,32 @@ export function useRegistryVersion(registry: CommandRegistry): number {
  * Handles a command while the caller is mounted, in the scope around it. `run` gets the command's
  * input, always, for a command declared with one: a key cannot run such a command (its table entry
  * is "none") and a menu item or a control can only with its input given. `isEnabled` (default true) says whether it can run now; a
- * disabled handler still claims the command. `isChecked` puts a check on its menu items. `title` is the
- * command's title meanwhile, for one that says what it would do now (an item's own title goes first).
+ * disabled handler still claims the command. `isChecked` puts a check on its menu items. `title`
+ * names its items and controls as they are now (an item's own title goes first), and `isHidden`
+ * leaves its items out of menus (HandlerState).
  */
 export function useCommandHandler<C extends Command>(
   c: C,
   run: (input: InputOf<C>) => void,
-  state?: { readonly isEnabled?: boolean; readonly isChecked?: boolean; readonly title?: Text },
+  state?: { readonly isEnabled?: boolean; readonly isChecked?: boolean; readonly title?: Text; readonly isHidden?: boolean },
 ): void {
   const { registry, scope } = useCommandPlace();
   const isEnabled = state?.isEnabled ?? true;
   const isChecked = state?.isChecked;
   const title = state?.title;
+  const isHidden = state?.isHidden ?? false;
   const reg = useRef<ReturnType<CommandRegistry["register"]> | undefined>(undefined);
   // Registered in the commit that mounts the caller, and updated in each commit after it, so the
   // registry never disagrees with what is drawn.
   useLayoutEffect(() => {
-    reg.current = registry.register(scope, c, run, { isEnabled, isChecked, title });
+    reg.current = registry.register(scope, c, run, { isEnabled, isChecked, title, isHidden });
     return () => {
       reg.current?.remove();
       reg.current = undefined;
     };
   }, [registry, scope, c.id]);
   useLayoutEffect(() => {
-    reg.current?.update(run, { isEnabled, isChecked, title });
+    reg.current?.update(run, { isEnabled, isChecked, title, isHidden });
   });
 }
 

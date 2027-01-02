@@ -6,7 +6,7 @@ import type { MenuEntry } from "./menu-entry.ts";
 /** The entries of resolved items: an item that cannot run is drawn disabled, never hidden (D63);
  *  an entry's value is its item's place in the tree, which the registry runs. */
 export function commandEntries(items: readonly ResolvedMenuItem[]): MenuEntry[] {
-  return items.map((it): MenuEntry => {
+  return items.filter(it => it.kind !== "command" || !it.isHidden).map((it): MenuEntry => {
     if (it.kind === "separator") {
       return { separator: true };
     }

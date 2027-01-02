@@ -22,6 +22,7 @@ kit/packages/components/test/parts/466-preview-window.sh apps-screens
 kit/packages/components/test/parts/467-cosmos-window.sh apps-screens
 kit/packages/components/test/parts/553-app-menus.sh apps-screens
 kit/packages/components/test/parts/604-setup-walk.sh apps-screens
+kit/packages/components/test/parts/605-terminal-keys.sh apps-screens
 desktop/apps/shell-menubar/test/app_menus.py apps-screens
 kit/tests/conformance/canvas_checks.py apps-screens
 kit/packages/canvas/node/cli.mjs apps-screens
