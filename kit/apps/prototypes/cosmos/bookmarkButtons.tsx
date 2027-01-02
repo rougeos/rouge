@@ -28,7 +28,7 @@ export const BookmarkButtons: FC<BookmarkButtonsProps> = props => {
 
   return (
     <JoinedButtons label={t`Bookmarks`} testID="cosmos-bookmark-buttons">
-      <BookmarkToggle isChecked={isBookmarked} />
+      <BookmarkToggle isBookmarked={isBookmarked} />
       <BookmarksMenu bookmarks={bookmarks} previewFolder={previewFolder} onOpen={onOpen} />
     </JoinedButtons>
   );

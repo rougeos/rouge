@@ -1,11 +1,12 @@
 // The top of the sidebar: the window's controls, Back, Forward and Reload, and the address. The
 // controls are as large as those of a window's bar.
 import { useState, type FC } from "react";
+import { useCommand } from "@rouge-kit/commands";
 import { Column, CommandIconButton, IconButton, NavigationButtons, Row, Toolbar, Tooltip, WindowControl } from "@rouge-kit/components";
 import { panelLeft, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { Reload, StopLoading } from "./commands.ts";
+import { Reload, StopLoading, ToggleSidebar } from "./commands.ts";
 import { UrlPill } from "./urlPill.tsx";
 
 //
@@ -21,7 +22,6 @@ interface SideTopProps {
   /** The sidebar has gone, and is over the page for as long as the pointer is at it. */
   readonly isPeeking: boolean;
   readonly onPressAddress: () => void;
-  readonly onToggleSidebar: () => void;
 }
 
 //
@@ -65,8 +65,10 @@ const Address = tiwi(Column)`
 //
 
 export const SideTop: FC<SideTopProps> = props => {
-  const { address, load, isPaletteOpen, isPeeking, onPressAddress, onToggleSidebar } = props;
+  const { address, load, isPaletteOpen, isPeeking, onPressAddress } = props;
   const [isOver, setIsOver] = useState(false);
+  const sidebar = useCommand(ToggleSidebar);
+  const sidebarLabel = isPeeking ? t`Show Sidebar` : t`Hide Sidebar`;
 
   return (
     <Layout role="none">
@@ -79,8 +81,8 @@ export const SideTop: FC<SideTopProps> = props => {
         <Space role="none" />
         <Controls role="none">
           <Toolbar label={t`Page`}>
-            <Tooltip label={isPeeking ? t`Show Sidebar` : t`Hide Sidebar`}>
-              <IconButton label={isPeeking ? t`Show Sidebar` : t`Hide Sidebar`} icon={panelLeft} testID="cosmos-sidebar" onPress={onToggleSidebar} />
+            <Tooltip label={sidebarLabel} shortcut={sidebar.shortcut}>
+              <IconButton label={sidebarLabel} icon={panelLeft} testID="cosmos-sidebar" onPress={() => sidebar.invoke()} />
             </Tooltip>
             <NavigationButtons testID="cosmos-navigation" />
             {load === undefined

@@ -15,7 +15,7 @@ import { BookmarkButtons } from "./bookmarkButtons.tsx";
 import { CommandPalette, type Action } from "./commandPalette.tsx";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CloseTab, NewTab, NextTab, OpenLocation, PreviousTab, Reload, ReopenTab,
-  SavedPageAgain, StopLoading, ToggleBookmark, TogglePin,
+  SavedPageAgain, StopLoading, ToggleBookmark, TogglePin, ToggleSidebar,
 } from "./commands.ts";
 import { PageView } from "./pageView.tsx";
 import { PinnedTab } from "./pinnedTab.tsx";
@@ -43,6 +43,7 @@ interface BrowserWindowProps {
   readonly pages: readonly Page[];
   readonly profiles: readonly Profile[];
   readonly isOnLeft: boolean;
+  readonly isFullScreen: boolean;
   readonly isPaletteInitiallyOpen?: boolean;
   readonly previewFolder?: string;
   readonly previewSidebar?: "hidden" | "peeking";
@@ -96,7 +97,7 @@ const PaletteSpot = tiwi.view`
 //
 
 export const BrowserWindow: FC<BrowserWindowProps> = props => {
-  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder, previewSidebar, previewLoads = {} } = props;
+  const { pages, profiles, isOnLeft, isFullScreen, isPaletteInitiallyOpen, previewFolder, previewSidebar, previewLoads = {} } = props;
   const browser = useBrowser(profiles, isOnLeft, previewLoads);
   const {
     profile, current, page, owner, openTabs, bookmark: saved, savedPage, tabOf, loadOf, reload, stop, selectProfile,
@@ -166,7 +167,8 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
     }
   });
   useCommandHandler(SavedPageAgain, returnToSaved, { isEnabled: !!savedPage });
-  useCommandHandler(ToggleBookmark, toggleBookmark, { isEnabled: !!page, isChecked: !!saved });
+  useCommandHandler(ToggleBookmark, toggleBookmark, { isEnabled: !!page });
+  useCommandHandler(ToggleSidebar, toggleSidebar, { isEnabled: isOnLeft });
   useCommandHandler(TogglePin, togglePin, { isEnabled: !!page, isChecked: !!pinned });
   useCommandHandler(NewTab, startTab);
   useCommandHandler(CloseTab, () => closeTab(current.id));
@@ -263,6 +265,7 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
         sidebarWidth={SIDEBAR}
         isSidebarHidden={isSidebarHidden}
         isPeeking={isPeeking}
+        isFullScreen={isFullScreen}
         onPeekingChange={setIsPeeking}
         sidebar={
           <Sidebar role="navigation" aria-label={t`Sidebar`} style={{ w: SIDEBAR }}>
@@ -272,7 +275,6 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
               isPaletteOpen={isPaletteOpen}
               isPeeking={isPeeking}
               onPressAddress={() => setPalette({ at: here, isForNewTab: false })}
-              onToggleSidebar={toggleSidebar}
             />
             <ProfilePager
               index={index}

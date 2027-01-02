@@ -15,6 +15,8 @@ interface BrowserProps {
   readonly profiles: readonly Profile[];
   /** The tabs are down the side, and not across the top. */
   readonly isOnLeft: boolean;
+  /** The window has the whole screen. Only drawn with the tabs on the left. */
+  readonly isFullScreen?: boolean;
   /** Previews only: with the palette open. */
   readonly isPaletteInitiallyOpen?: boolean;
   /** Previews only: with the bookmarks' menu open, and this folder in it. */
@@ -30,7 +32,7 @@ interface BrowserProps {
 //
 
 export const Browser: FC<BrowserProps> = props => {
-  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder, previewSidebar, previewLoads } = props;
+  const { pages, profiles, isOnLeft, isFullScreen = false, isPaletteInitiallyOpen, previewFolder, previewSidebar, previewLoads } = props;
   const registry = useCommandRegistry(KEYMAP);
 
   return (
@@ -39,6 +41,7 @@ export const Browser: FC<BrowserProps> = props => {
         pages={pages}
         profiles={profiles}
         isOnLeft={isOnLeft}
+        isFullScreen={isFullScreen}
         isPaletteInitiallyOpen={isPaletteInitiallyOpen}
         previewFolder={previewFolder}
         previewSidebar={previewSidebar}

@@ -11,6 +11,7 @@ export const Reload = command("page.reload", { title: t`Reload` });
 export const StopLoading = command("page.stop", { title: t`Stop` });
 export const SavedPageAgain = command("page.saved", { title: t`Back to Saved Page` });
 export const ToggleBookmark = command("page.bookmark", { title: t`Bookmark This Page` });
+export const ToggleSidebar = command("view.toggleSidebar", { title: t`Show Sidebar` });
 export const TogglePin = command("tab.pin", { title: t`Pin Tab` });
 export const NewTab = command("tab.new", { title: t`New Tab` });
 export const CloseTab = command("tab.close", { title: t`Close Tab` });
@@ -27,6 +28,7 @@ export const ArrowDown = command("arrow.down", { title: t`Down` });
 export const KEYMAP = defineShortcuts(
   [
     Back, Forward, OpenLocation, Reload, StopLoading, SavedPageAgain, ToggleBookmark, TogglePin, NewTab, CloseTab, ReopenTab,
+    ToggleSidebar,
     PreviousTab, NextTab, ArrowLeft, ArrowRight, ArrowUp, ArrowDown,
   ],
   {
@@ -38,6 +40,7 @@ export const KEYMAP = defineShortcuts(
     "page.saved": "Mod+Return",
     "page.bookmark": "Mod+D",
     "tab.pin": "Mod+Alt+Shift+D",
+    "view.toggleSidebar": "Mod+S",
     "tab.new": "Mod+T",
     "tab.close": "Mod+W",
     "tab.reopen": "Mod+Shift+T",

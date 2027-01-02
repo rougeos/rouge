@@ -21,6 +21,8 @@ interface SideWindowProps {
   readonly isSidebarHidden: boolean;
   /** Hidden, and over the page now. */
   readonly isPeeking: boolean;
+  /** The screen is the window's: it has no corners and no shadow, and the page alone no border. */
+  readonly isFullScreen: boolean;
   readonly width: number;
   readonly height: number;
   readonly testID: string;
@@ -33,9 +35,13 @@ interface SideWindowProps {
 //
 
 const Shadow = tiwi.view`
-  rounded-window
-  corner-continuous
-  shadow-window
+  ${{
+    windowed: `
+      rounded-window
+      corner-continuous
+      shadow-window
+    `,
+  }}
 `;
 
 const Frame = tiwi(Row)`
@@ -43,11 +49,16 @@ const Frame = tiwi(Row)`
   w-full
   h-full
   overflow-hidden
-  rounded-window
-  corner-continuous
-  ring-[0.5px]
-  ring-window-rim
   bg-chrome
+
+  ${{
+    windowed: `
+      rounded-window
+      corner-continuous
+      ring-[0.5px]
+      ring-window-rim
+    `,
+  }}
 `;
 
 // The sidebar's place beside the page, or the page's margin.
@@ -86,14 +97,18 @@ const Pane = tiwi(Column)`
 const Card = tiwi(Column)`
   flex-1
   min-h-0
-  my-2
-  me-2
   overflow-hidden
-  rounded-window-card
-  corner-continuous
   bg-window-content
-  ring-[0.5px]
-  ring-line-1
+  motion-follow
+
+  ${{
+    bordered: `
+      rounded-window-card
+      corner-continuous
+      ring-[0.5px]
+      ring-line-1
+    `,
+  }}
 `;
 
 //
@@ -102,23 +117,26 @@ const Card = tiwi(Column)`
 
 /** The margin around the page's card. */
 const MARGIN = 8;
+/** How far outside the window the hidden sidebar waits, so that none of its shadow is on the page. */
+const SHADOW = 96;
 
 //
 // Component.
 //
 
 export const SideWindow: FC<SideWindowProps> = props => {
-  const { title, sidebar, sidebarWidth, isSidebarHidden, isPeeking, width, height, testID, children, onPeekingChange } = props;
+  const { title, sidebar, sidebarWidth, isSidebarHidden, isPeeking, isFullScreen, width, height, testID, children, onPeekingChange } = props;
   const isAway = isSidebarHidden && !isPeeking;
+  const margin = isFullScreen && isSidebarHidden ? 0 : MARGIN;
 
   return (
-    <Shadow style={{ w: width, h: height }}>
-      <Frame role="window" aria-label={title} testID={testID}>
-        <Room role="none" style={{ w: isSidebarHidden ? MARGIN : sidebarWidth }} />
-        <Card role="none">{children}</Card>
+    <Shadow $windowed={!isFullScreen} style={{ w: width, h: height }}>
+      <Frame role="window" $windowed={!isFullScreen} aria-label={title} testID={testID}>
+        <Room role="none" style={{ w: isSidebarHidden ? margin : sidebarWidth }} />
+        <Card role="none" $bordered={margin > 0} style={{ mt: margin, mb: margin, mr: margin }}>{children}</Card>
         <Reach role="none" style={{ w: isAway ? MARGIN : sidebarWidth + (isPeeking ? 2 * MARGIN : 0) }} onHoverChange={isOver => onPeekingChange(isSidebarHidden && isOver)}>
           <Pane role="none" $floating={isSidebarHidden} inert={isAway}
-            style={{ w: sidebarWidth, ml: isAway ? -sidebarWidth - 4 * MARGIN : isPeeking ? MARGIN : 0 }}>
+            style={{ w: sidebarWidth, ml: isAway ? -sidebarWidth - SHADOW : isPeeking ? MARGIN : 0 }}>
             {sidebar}
           </Pane>
         </Reach>

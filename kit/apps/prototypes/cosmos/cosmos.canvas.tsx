@@ -20,10 +20,20 @@ const Both = tiwi(Column)`
 //
 
 const TryIt: FC = () => {
-  const { tabs, profiles } = useKnobs({ tabs: knob("top", ["top", "left"]), profiles: knob("two", ["two", "one"]) });
+  const { tabs, profiles, isFullScreen } = useKnobs({
+    tabs: knob("top", ["top", "left"]), profiles: knob("two", ["two", "one"]), isFullScreen: false,
+  });
 
   // (Another number of profiles starts the example again.)
-  return <Browser key={profiles} pages={PAGES} profiles={profiles === "two" ? PROFILES : ONE_PROFILE} isOnLeft={tabs === "left"} />;
+  return (
+    <Browser
+      key={profiles}
+      pages={PAGES}
+      profiles={profiles === "two" ? PROFILES : ONE_PROFILE}
+      isOnLeft={tabs === "left"}
+      isFullScreen={isFullScreen}
+    />
+  );
 };
 
 //
@@ -69,6 +79,12 @@ export const Hidden = entry(
     </Both>
   ),
   { ...WINDOW, size: [1128, 1472] },
+);
+
+export const FullScreen = entry(
+  "Cosmos: Full screen, the sidebar hidden",
+  () => <Browser pages={PAGES} profiles={PROFILES} isOnLeft isFullScreen previewSidebar="hidden" />,
+  { ...WINDOW, size: [1080, 700], padding: 0 },
 );
 
 export const Loading = entry(
