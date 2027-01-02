@@ -429,6 +429,16 @@ def trash_moves(app, account, home):
           and not list((account / "trash" / "info").iterdir()), [back, held(), focused(app)])
 
 
+def menu_item(app, command):
+    """The menu bar's item of a command, as the window publishes it."""
+    return next(item for menu in app.inspect.call("commands")["menus"] for item in menu["items"]
+                if item.get("id") == command)
+
+
+def in_sidebar(app):
+    return any(str(target).startswith("files-sidebar") for target in focused(app))
+
+
 def copy_paste(app, home):
     """T3072. Copy and Paste by real keys and by the item's menu. Nothing there is ever replaced."""
     source, documents = home / "Z.txt", home / "Documents"
@@ -463,23 +473,37 @@ def copy_paste(app, home):
     check("files-home.paste-removed", wait_for(lambda: "Z 2.txt" not in rows(app) and "Z 3.txt" not in rows(app)), rows(app))
 
     # T3185. A folder chosen in the sidebar leaves the keyboard there, and Paste goes into it.
-    def paste_item():
-        return next(item for menu in app.inspect.call("commands")["menus"] for item in menu["items"]
-                    if item.get("id") == "edit.paste")
-
     arrived = documents / "Z.txt"
     time.sleep(0.6)
     click(app, "files-table-Z.txt")
     key("ctrl+c")
     click(app, "files-sidebar-Documents")
-    check("files-home.paste-sidebar-folder", wait_for(lambda: "Guide.md" in rows(app))
-          and any(str(target).startswith("files-sidebar") for target in focused(app)), [rows(app), focused(app)])
-    check("files-home.paste-sidebar-menu", wait_for(lambda: paste_item()["isEnabled"]), paste_item())
+    check("files-home.paste-sidebar-folder", wait_for(lambda: "Guide.md" in rows(app)) and in_sidebar(app),
+          [rows(app), focused(app)])
+    check("files-home.paste-sidebar-menu", wait_for(lambda: menu_item(app, "edit.paste")["isEnabled"]),
+          menu_item(app, "edit.paste"))
     key("ctrl+v")
     check("files-home.paste-sidebar-key", wait_for(lambda: arrived.is_file() and arrived.read_bytes() == b"last"),
           [os.listdir(documents), focused(app)])
     quiet()
     arrived.unlink()
+    wait_for(lambda: "Z.txt" not in rows(app))
+
+    # Behind an open context menu, neither Paste nor Select All reaches the folder.
+    time.sleep(0.6)
+    x, y = centre(app, "files-table-Guide.md")
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    wait_for(lambda: node(app, "files-table-context-menu-copy"))
+    check("files-home.paste-behind-menu-off", wait_for(lambda: not menu_item(app, "edit.paste")["isEnabled"]),
+          menu_item(app, "edit.paste"))
+    key("ctrl+v")
+    time.sleep(1)
+    check("files-home.paste-behind-menu", not arrived.exists() and not node(app, "files-transfer-window"),
+          os.listdir(documents))
+    key("Escape")
+    wait_for(lambda: not node(app, "files-table-context-menu-copy"))
+    sidebar_in_views(app, documents)
     click(app, "files-sidebar-/")
     check("files-home.paste-sidebar-back", wait_for(lambda: "Z.txt" in rows(app) and "Documents" in rows(app)), rows(app))
 
@@ -503,6 +527,44 @@ def copy_paste(app, home):
     check("files-home.paste-taken", bool(wait_for(lambda: node(app, "files-transfer-window")))
           and (documents / "Z.txt").read_bytes() == b"mine", focused(app))
     capture(app, "paste-taken")
+
+
+def sidebar_in_views(app, documents):
+    """T3185. With the keyboard in the sidebar, in each view: Select All selects the folder shown and
+    takes the keyboard there, so that Copy acts on it; in Columns, Paste goes into that folder."""
+    notes = documents / "Notes.txt"
+    notes.write_bytes(b"notes")
+    wait_for(lambda: "Notes.txt" in rows(app))
+    for view, press, place in (("list", "ctrl+2", "files-table-"), ("icons", "ctrl+1", "files-icons-"),
+                               ("columns", "ctrl+3", "files-columns-1-")):
+        key(press)
+        wait_for(lambda: node(app, place + "Guide.md"), 40)
+        time.sleep(0.6)
+        # The folder already shown: the keyboard stays in the sidebar in every view.
+        click(app, "files-sidebar-Documents")
+        check(f"files-home.sidebar-{view}-keyboard", wait_for(lambda: in_sidebar(app)), focused(app))
+
+        def chosen():
+            return [name for name in ("Guide.md", "Notes.txt") if "selected" in node(app, place + name).get("states", [])]
+
+        key("ctrl+a")
+        check(f"files-home.sidebar-{view}-select-all", wait_for(lambda: len(chosen()) == 2) and not in_sidebar(app),
+              [chosen(), focused(app)])
+        check(f"files-home.sidebar-{view}-copy-on", wait_for(lambda: menu_item(app, "edit.copy")["isEnabled"]),
+              menu_item(app, "edit.copy"))
+    # In Columns, from the sidebar, into the folder shown. The file copied before is still the one.
+    time.sleep(0.6)
+    click(app, "files-sidebar-Documents")
+    wait_for(lambda: in_sidebar(app))
+    key("ctrl+v")
+    arrived = documents / "Z.txt"
+    check("files-home.sidebar-columns-paste", wait_for(lambda: arrived.is_file() and arrived.read_bytes() == b"last"),
+          [os.listdir(documents), focused(app)])
+    wait_for(lambda: not node(app, "files-transfer-window"), 100)
+    arrived.unlink()
+    notes.unlink()
+    key("ctrl+2")
+    wait_for(lambda: node(app, "files-table-Guide.md") and "Notes.txt" not in rows(app), 40)
 
 
 def copied_and_pasted(account, bundle):
@@ -632,6 +694,15 @@ def through_the_clipboard(account, bundle):
 
     try:
         app = start()
+        # T3185. A window just opened, before any press in it.
+        offer(uri(home / "Documents" / "Guide.md"))
+        at_start = focused(app)
+        key("ctrl+v")
+        check("files-home.paste-just-opened", wait_for(lambda: (home / "Guide.md").is_file(), 40),
+              [at_start, os.listdir(home)])
+        quiet()
+        (home / "Guide.md").unlink()
+        wait_for(lambda: "Guide.md" not in rows(app))
         select("Z.txt")
 
         # A text is no file: nothing to paste.
@@ -889,6 +960,40 @@ def back_into_view(app, home, trash, view, prefix, ids, names):
     shown = in_view(app, listing, ids[0])
     check(f"files-home.trash-back-{view}-in-view", shown[0], shown[1])
     capture(app, f"trash-back-{view}")
+
+
+def sidebar_keys(account, bundle):
+    """T3185. Undo, New Folder and Find by real keys after a press in the sidebar."""
+    home = account / "files"
+    with trash_account(account) as env:
+        (home / "Z.txt").write_bytes(b"last")
+        app = App(bundle=bundle, cwd=APP, size=None, env=env)
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            app.inspect.idle(5)
+            wait_for(lambda: node(app, "files-table-Z.txt"), 40)
+            click(app, "files-table-Z.txt")
+            key("ctrl+BackSpace")
+            payloads = account / "trash" / "files"
+            wait_for(lambda: [path.name for path in payloads.iterdir()] == ["Z.txt"], 40)
+            time.sleep(0.6)
+            click(app, "files-sidebar-Documents")
+            check("files-home.sidebar-keys-keyboard", wait_for(lambda: in_sidebar(app)), focused(app))
+            key("ctrl+z")
+            check("files-home.sidebar-undo", wait_for(lambda: (home / "Z.txt").is_file(), 40), os.listdir(home))
+            time.sleep(0.6)
+            click(app, "files-sidebar-Documents")
+            key("ctrl+shift+n")
+            check("files-home.sidebar-new-folder", bool(wait_for(lambda: node(app, "files-name-field"), 40)), focused(app))
+            key("Escape")
+            wait_for(lambda: not node(app, "files-name-field"), 40)
+            time.sleep(0.6)
+            click(app, "files-sidebar-Documents")
+            key("ctrl+f")
+            check("files-home.sidebar-find", wait_for(lambda: "files-toolbar-search" in focused(app), 40), focused(app))
+        finally:
+            app.stop()
 
 
 def menu_keys(account, bundle):
@@ -2131,7 +2236,7 @@ def main():
     if sys.argv[1:] == ["trash"]:
         for prefix, scene in (("files-trash-", trash_view), ("files-trash-many-", trash_many),
                               ("files-trash-removal-", trash_removed),
-                              ("files-menu-", menu_keys)):
+                              ("files-menu-", menu_keys), ("files-sidebar-", sidebar_keys)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
         # T3165. The same keys under our compositor, which takes the desktop's before any app.
