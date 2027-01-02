@@ -1,5 +1,5 @@
 // The mark at a tab's end while something works in it (T3159): a dot that dims and comes back, then
-// rests. It moves for 1.4 s of every 4, so that a window left alone does not draw all the time. All
+// rests. It moves for about 1.2 s of every 5, so that a window left alone does not draw all the time. All
 // of them go by the computer's clock, so several move as one. With Reduce Motion it is a still dot.
 import { useEffect, useState, type FC } from "react";
 import { Spinner } from "@rouge-kit/components";
@@ -17,9 +17,9 @@ export type BusyLook = "dot" | "ring";
 // Constants.
 //
 
-const PERIOD_MS = 4000;
+const PERIOD_MS = 5000;
 // As long as Dot's transition.
-const DIM_MS = 700;
+const DIM_MS = 600;
 
 export const useBusyLook = controller(function useBusyLook(): BusyLook {
   return "dot";
@@ -42,7 +42,7 @@ const Dot = tiwi.view`
   rounded-full
   bg-accent
   transition
-  duration-700
+  duration-600
   ease-in-out
 
   ${{
