@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2027-01-02T04:50Z
+updated: 2027-01-02T06:31Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ To decide first: which commands are in the first kind for a browser and for an a
 
 ## Done when
 
-- [ ] A key that a page leaves unused comes back to the window's commands, once, by a check over the real engine
-- [ ] An app can name commands that a page never takes, and Close Window is among them by default or the task says why not
-- [ ] Typing, editing chords and a page's own shortcuts work as before, by the same checks
+- [x] A key that a page leaves unused comes back to the window's commands, once, by a check over the real engine
+- [x] An app can name commands that a page never takes, and Close Window is among them by default or the task says why not
+- [x] Typing, editing chords and a page's own shortcuts work as before, by the same checks
 
 ## Log
 
@@ -38,3 +38,13 @@ To decide first: which commands are in the first kind for a browser and for an a
   - Command tests pass here (81). Three hosted arm64 jobs started: Rust tests and lints, the web-view part with the stand-in engine, and web_keys.py with the real engine.
 - 2027-01-02T04:50Z Hosted arm64 at 383c5fc87b: Rust tests and lints passed. Web-view part with the stand-in engine: one failure, a wrong expectation of the check (with the logo key as command key the app does a field's Undo itself), corrected in 634b9fa0d5.
   - Running: the real-engine check on arm64, and the web-view part on x86_64.
+- 2027-01-02T05:21Z Stand-in web-view part passed on x86_64 (0 failed). The first real-engine run on arm64 judged nothing: the engine showed no page, as it refuses to run without its walls in the job's container. Started again on both processors with --no-sandbox, a development run's switch.
+- 2027-01-02T05:43Z Real engine on arm64 and x86_64 (634b9fa0d5): all but one check per command-key setting passed, over pages that use the key, use none, have a text field, and hang. The one: after a Reload of a hung page the address was asked again but the page could not show it, its script still running. Fixed in 41dee59fe3 (Reload, Back and Forward end the script of a page that does not answer); running again.
+- 2027-01-02T06:26Z checked: A key that a page leaves unused comes back to the window's commands, once, by a check over the real engine
+- 2027-01-02T06:26Z checked: An app can name commands that a page never takes, and Close Window is among them by default or the task says why not
+- 2027-01-02T06:26Z checked: Typing, editing chords and a page's own shortcuts work as before, by the same checks
+- 2027-01-02T06:26Z All green at 6da209ac09 (branch kit/t2859-page-keys).
+  - Real engine on arm64 and x86_64: web_keys.py --real, 0 failed, over pages that use the key, use none, have a text field, and hang (with --no-sandbox, as a job's container needs).
+  - Stand-in web-view part: 0 failed on both. Rust tests, lints and the engine's compile passed on arm64.
+  - Not checked: macOS (not compiled); the engine with its walls on. A whole workflow run is needed before landing.
+- 2027-01-02T06:31Z Coordinator: read whole and joined into Desktop 98 (kit/joint-98 fba4c8e02a). Only a key that the person pressed can come back to the window, and once. Left: 98's whole run, macOS included, and a look at it on the running system.

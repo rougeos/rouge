@@ -5,7 +5,7 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T04:59Z
+updated: 2027-01-02T06:29Z
 parent: T385
 ---
 
@@ -66,3 +66,6 @@ The desktop stays on today's version until all of it is green and measured (D215
 - 2027-01-02T04:15Z Rings: cause found. Upstream now waits to show a keyboard ring until focus moves or a control acts, so a list or sidebar that handles its arrows itself never shows one. A small commit of ours puts back the old rule; trying it on hosted runners, both processors, beside the old pin.
 - 2027-01-02T04:58Z Both whole runs read. Desktop: green in every job. Kit: red in 7 of 10 behaviour parts, pictures on both processors, and macOS; many more reds than the 13 known, since the earlier trial ran only some parts. The ring repair is in (kit f038d88bdb, fork 0c2dbd0079, tag pin-2027-01-02b): 998 pass, 0 fail in the parts tried on arm64. Now running the failed parts again with it, to see which reds remain.
 - 2027-01-02T04:59Z Second cause found: upstream now leaves a labelled button's other words out of the accessibility tree (a select's value, the text of a row) unless the view asks to keep them. Kit now asks (79385d89d8); trying the parts that read the tree.
+- 2027-01-02T05:28Z Second repair works: assistive tree, lock-screen move, first click, label selection and canvas zoom pass again. Looking at what is left: a slider's fill lags a press for a few frames, some pictures, and some checks that need rerunning with all their programs built.
+- 2027-01-02T06:08Z Pictures: upstream also turned dithering on (noise of a few levels on translucent fills and soft shadows); turned off as before (kit 130d0a72cb, tag pin-2027-01-02c), pictures running again.
+- 2027-01-02T06:29Z Slider: at a press during a glide the fill takes about 60 ms to reach the knob on the new base (at once on the old). Cause being narrowed. macOS view-size times out in 3 of 3 runs; activating-press passes.
