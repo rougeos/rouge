@@ -50,6 +50,9 @@ const SETTINGS = "com.rougeos.Settings";
  *  the key the compositor waits 250 ms for the menu (menu_key.rs, PATIENCE): one asked for later is
  *  refused, and the key has done nothing (T3191). */
 const WORK_WAIT_MS = 100;
+/** The reading at the start is given up after this: a login service that only fails is not asked every
+ *  second for the whole session. */
+const FIRST_READING_MS = 30_000;
 
 //
 // Functions.
@@ -91,7 +94,12 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
   const own = accountList.kind === "value" ? accountList.value.own : undefined;
   const [isOpen, setIsOpen] = useState(false);
   const [lastWork, setLastWork] = useState<SystemValue<SessionWork>>();
-  const work = useSystemValue(isOpen || !lastWork ? loginSession.unfinishedWork : undefined);
+  const [isStarting, setIsStarting] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsStarting(false), FIRST_READING_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const work = useSystemValue(isOpen || (isStarting && !lastWork) ? loginSession.unfinishedWork : undefined);
   useEffect(() => {
     if (work.kind !== "unknown") setLastWork(work);
   }, [work]);
