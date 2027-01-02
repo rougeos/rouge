@@ -222,6 +222,8 @@ export const DockBar: FC<DockBarProps> = props => {
                 folder={folder}
                 start={layout.starts.get(folderKeys[i]!)!}
                 metrics={metrics}
+                middle={start + layout.starts.get(folderKeys[i]!)! + tile / 2}
+                bar={{ key: testID, width: layout.width, screenWidth: width }}
                 isInitiallyOpen={areFoldersOpen}
                 testID={`${testID}-${folderKeys[i]}`}
                 onOpenItem={name => onOpenItem(folder, name)}

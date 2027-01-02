@@ -10,7 +10,8 @@
   picture on; the settings are told with it;
 - with more items than fit (T3183), all are on the screen, drawn smaller; the room kept is that of the
   size they are drawn at, changed once as an item comes or a window is minimized; the dock says that it
-  is full; the names at both ends are on the screen;
+  is full; the names at both ends and a folder's card are on the screen, the card 8 from its sides;
+- one that hides takes a size set meanwhile, keeps no room all through, and comes at it;
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
@@ -1495,11 +1496,50 @@ def sizes():
         d.stop("sizes-again")
 
 
+def hidden_size():
+    """One that hides, and its size set meanwhile (T3183): no room before, during or after, and it comes at
+    the new size."""
+    d = Dock(rows=[("isHiding", "yes")])
+    try:
+        wait_for(lambda: d.row() == KEPT, 30)
+        window = d.open(NOTES)
+        window.say("maximize")
+        away = bool(wait_for(lambda: d.usable() == 0 and not d.is_seen(), 5, 0.05))
+        tile = lambda: round((d.node(f"dock-{MAIL}") or {"bounds": [0, 0, 0, 0]})["bounds"][2])  # noqa: E731
+        rooms, before = {d.usable()}, tile()
+        steps = subprocess.Popen([NODE, ASK, "steps", "49", "64", "100"], cwd=KIT, env={**os.environ, **d.ours}, stdout=subprocess.PIPE, text=True)
+        while steps.poll() is None:
+            rooms.add(d.usable())
+        end = time.monotonic() + 1.5
+        while time.monotonic() < end:
+            rooms.add(d.usable())
+        said, unseen = steps.stdout.read().strip(), not d.is_seen()
+        x = d.place("launcher")[0]
+        d.over(x, SCREEN[1] - 1)
+        came = d.has_come()
+        rooms.add(d.usable())
+        save = os.environ.get("KIT_JOB_FILES")
+        if save:
+            with open(os.path.join(save, "dock-hidden-size.png"), "wb") as f:
+                f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+        bar = d.bar()["bounds"]
+        check("dock.a-hidden-one-takes-a-new-size-and-keeps-no-room", away and said == "set" and rooms == {0} and unseen and came and (before, tile(), bar[3]) == (48, 64, 96),
+              {"away": away, "said": said, "rooms": sorted(rooms), "unseen_after": unseen, "came": came, "tile": [before, tile()], "bar": bar})
+        window.close()
+    finally:
+        d.stop("hidden-size")
+
+
 def crowd():
     """More items than fit at the chosen size (T3183): all on the screen, and the room is that of the
     size they are drawn at, changed once with each change of the row."""
     extra = [f"org.example.App{i:02}" for i in range(30)]
-    d = Dock(rows=[], extra=extra, downloads=lambda desktop: None)
+    def fill(desktop):
+        for i in range(5):
+            with open(os.path.join(desktop.downloads(), f"{i}.txt"), "w") as f:
+                f.write("x")
+
+    d = Dock(rows=[], extra=extra, downloads=fill)
     follower = None
     try:
         d.is_there()
@@ -1553,12 +1593,22 @@ def crowd():
             left = name["bounds"][0]
             check(f"dock.a-full-dock-names-{id}", left >= 0 and left + name["bounds"][2] <= SCREEN[0], {"name": name["bounds"]})
             folder(f"name-{id}")
-        d.over(600, 200)
-        d.press("folder-downloads")
-        card = wait_for(lambda: d.node("dock-folder-downloads-card"), 5, 0.02)
-        time.sleep(1)
-        check("dock.a-full-dock-opens-a-folder", bool(card), {"card": card and card["bounds"]})
-        folder("card")
+        # Its folder is near the end of the bar: the card keeps the dock's margin from the screen's sides,
+        # a wide one and a narrow one.
+        for kind, files in (("wide", 5), ("narrow", 0)):
+            for i in range(files, 5):
+                if os.path.exists(os.path.join(d.downloads(), f"{i}.txt")):
+                    os.remove(os.path.join(d.downloads(), f"{i}.txt"))
+            d.over(600, 200)
+            d.press("folder-downloads")
+            card = wait_for(lambda: d.node("dock-folder-downloads-card"), 5, 0.02)
+            time.sleep(1.5)
+            card = d.node("dock-folder-downloads-card")
+            left, _, wide, _ = card["bounds"] if card else (-1, 0, 0, 0)
+            check(f"dock.a-full-dock-s-{kind}-card-keeps-its-margin", left >= 8 and left + wide <= SCREEN[0] - 8 and (wide > 400) == (files > 0), {"card": card and card["bounds"]})
+            folder(f"card-{kind}")
+            d.key(1)
+            wait_for(lambda: d.node("dock-folder-downloads-card") is None, 5, 0.02)
     finally:
         if follower:
             follower.kill()
@@ -1620,7 +1670,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces, sizes, crowd, meets):
+    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces, sizes, hidden_size, crowd, meets):
         part()
     return len(failures)
 
