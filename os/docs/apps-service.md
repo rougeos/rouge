@@ -632,6 +632,26 @@ Any other status is the page's own, 128 and the signal's number when a signal en
 
 While a page is open, it is one of the app's open instances to Flatpak, so `List` says that the app is running.
 
+## Kinds of file that apps bring
+
+An app may bring kinds of file of its own, such as a project file, in `export/share/mime/packages`. Nothing compiles them into the computer's database: the image has no `update-mime-database` ([desktop-entries.md](desktop-entries.md)). The service reads them instead, and the desktop and Files ask for them when the system's table does not know a file's name (T3138).
+
+`FileKinds(languages: []string) -> (kinds: []FileKind)`. Each `FileKind` has `app`, `kind`, `extensions` (without the dot) and, where the app gives one, `name`: by language tag, `en` (the comment with no language, or one that says `en` where there is none) and each of `languages` that the app has, under the tag as it was asked. `pt-BR` finds the file's `pt_BR`; no other tag is tried in its place. At most 8 language tags. By app id, then kind. Only the person's own programs may call it. No app is started. Ask again when `List`'s answer is another one.
+
+**Which files.** Of each installed app, the copy that an ordinary start takes (the account's before the image's): `<app id>.xml` and `<app id>.<more>.xml`, the first 8 by name among the first 1,024 names of the folder that are looked at, each a regular file of at most 64 KiB, the folder and each file opened beneath the build's folder with no link followed. Not through the folder of all exports.
+
+**What is read.** `mime-type type=…`, its `glob pattern="*.ext"` and its `comment`. Nothing else: no magic, alias, parent, weight, case flag, icon or `glob-deleteall`. No parent is handed out. A DOCTYPE is passed over; no entity is known but XML's five and numbers. Strangers wrote these files, so they are parsed only by `rouge-apps-names`, which can only read its input and write its output; the service holds what comes back to every rule again. The reader takes at most 512 kinds of a file, and 64 patterns and 128 comments of a kind, and has 2 seconds a file. The entries are looked at first: where they name no kind, nothing is read.
+
+**What is refused**, one kind or one extension at a time, and the rest stays:
+
+1. an extension that a `*.ext` of the system's `/usr/share/mime/globs2` has, in any case of letters. The system's patterns with brackets (`*.[0-9]`) are not among them; that does no harm, as the desktop asks the system's table first;
+2. a kind that the system knows as a type or an alias, in any case; `x-scheme-handler/*`, `inode/*`, `multipart/*`, `x-content/*`; a kind that the image's list of defaults gives to no app's entry, as no app opens it by a click; a name that is no media type;
+3. a kind that the app's own exported entries do not name in `MimeType=` (entries that are `Hidden`, or no application, name none).
+
+Then: an extension is 1 to 24 of `a-z 0-9 _ - +`, at most 8 a kind; a kind with none left is not given; at most 32 kinds an app; a name is plain text of at most 120 characters. Two apps with one extension or one kind are both given.
+
+A file that cannot be read, or at which the reader fails or takes too long, gives nothing, changes nothing for the others, and is one line in the journal. A link in the place of the folder, or a folder that may not be read, brings nothing of that app. What was read is kept in the service's memory by the build's folder, which names the commit: a build is read once while it is installed (at most 4 MiB and 512 apps are kept; beyond that an app is read again). The list of installed apps is made anew at each call, so an install, update or removal by hand counts at once. Only a reader that could not be started, or a reading that failed in a way that can pass, is tried again at the next call. The whole answer holds at most 900 KiB of kinds: every kind has its place before any has its name, and in a full answer names and then kinds are left out.
+
 ## Permissions
 
 `permissions` in `Look` and `access` in `Access` are the same type. This app asks for the network, a window and every device, and gets only the graphics card of the last:

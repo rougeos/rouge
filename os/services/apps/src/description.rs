@@ -184,15 +184,17 @@ fn text(value: &Value, most: usize) -> bool {
     value.as_str().is_some_and(|t| !t.is_empty() && t.chars().count() <= most && !t.chars().any(char::is_control))
 }
 
+/// A language tag: two or three letters, and parts of letters and digits.
+pub fn is_tag(t: &str) -> bool {
+    let mut parts = t.split('-');
+    let language = parts.next().unwrap_or_default();
+    t.len() <= 35 && (2..=3).contains(&language.len()) && language.bytes().all(|b| b.is_ascii_alphabetic()) && parts.all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
 /// Something by language tag, `en` always there. None when the key is not.
 fn texts(value: Option<&Value>, what: &str, is_right: impl Fn(&Value) -> bool) -> Result<Option<Value>, Unusable> {
     let Some(value) = value else { return Ok(None) };
     let all = object(value, what)?;
-    let is_tag = |t: &str| {
-        let mut parts = t.split('-');
-        let language = parts.next().unwrap_or_default();
-        t.len() <= 35 && (2..=3).contains(&language.len()) && language.bytes().all(|b| b.is_ascii_alphabetic()) && parts.all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric()))
-    };
     if !all.contains_key("en") || all.len() > LANGUAGES_MAX || !all.iter().all(|(tag, v)| is_tag(tag) && is_right(v)) {
         return Err(broken(format!("{what}: not by language tag with en, too long, too many, or not plain text")));
     }

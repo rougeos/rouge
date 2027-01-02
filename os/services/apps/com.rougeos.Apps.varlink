@@ -734,6 +734,30 @@ type SettingsPage (
 # is another one.
 method SettingsPages() -> (pages: []SettingsPage)
 
+# A kind of file that an installed app brings, and that the system does not know.
+type FileKind (
+  # The app that brings it, and opens it.
+  app: string,
+  # The media type, in lower case.
+  kind: string,
+  # Without the dot, in lower case: 1 to 24 of a-z 0-9 _ - +, at most 8.
+  extensions: []string,
+  # What the kind is called, by language: `en` (the name without a language, or
+  # one that says `en` where there is none), and each language that was asked
+  # for and has a name, under the tag as asked. Plain text, at most 120
+  # characters. There when the app gives a name in one of these.
+  name: ?object
+)
+
+# The kinds of file of every installed app, of the copy that an ordinary start
+# takes: at most 32 an app, in the order of the apps' ids, then of the kinds. No
+# kind and no extension that the system knows is among them, so the system's own
+# table comes first. Two apps may bring the same kind or extension: both are
+# given. An answer holds at most 900 KiB: it leaves out the names that do not
+# fit, then the kinds. No app is started. `languages`: at most 8 language tags.
+# Ask again when List's answer is another one.
+method FileKinds(languages: []string) -> (kinds: []FileKind)
+
 # Neither the person's own program nor Software, or a call that Software may not
 # make.
 error NotAllowed ()
