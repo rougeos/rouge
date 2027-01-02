@@ -95,14 +95,14 @@ export function folderColors(accent: string): FolderColors {
 }
 
 /** The folder on a selected row, which is in the accent itself: the folder itself is pale, front
- *  and back, and the paper in it has the accent's deep tone. */
+ *  and back, and the paper in it has a soft tone of the accent. */
 export function selectedFolderColors(accent: string): FolderColors {
   const deep = folderColors(accent);
   const [, chroma, hue] = toLch(accent);
   const pale = (lightness: number, share: number) => toHex([lightness, chroma * share, hue]);
   return {
     ...deep, rim: "#ffffff", frontTop: "#ffffff", front: pale(0.975, 0.12), frontFoot: pale(0.93, 0.3), side: deep.wall,
-    backTop: pale(0.95, 0.2), backFoot: pale(0.86, 0.45), paperTop: deep.floorFoot, paperFoot: deep.side,
+    backTop: pale(0.95, 0.2), backFoot: pale(0.86, 0.45), paperTop: pale(0.85, 0.6), paperFoot: pale(0.79, 0.65),
     floorTop: deep.wall, floorFoot: deep.wall, wall: deep.shade, lower: "#ffffff",
   };
 }
