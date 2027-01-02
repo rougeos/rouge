@@ -58,6 +58,17 @@ const LOW_SHARE: f64 = 0.25;
 /// A bottom corner for the secondary click is the bottom, this share of the
 /// width from its side (our choice: under half, so the middle stays primary).
 const CORNER_SHARE: f64 = 0.4;
+/// A tap is fingers that all lift within this of the first landing: the time
+/// after which they are a hold instead, so that no touch is both,
+const TAP_US: u64 = HOLD_US;
+/// none having gone farther than this from where it landed (a tip flattens and
+/// rolls as it strikes; our choice, to be felt). While a touch can still be a
+/// tap, nothing moves within this, so that a tap never moves the pointer.
+const TAP_MM: f64 = 1.5;
+/// With tap and drag on, a tap's button stays down this long for a finger to
+/// come back and drag (our choice, to be felt: the second touch of a double
+/// tap comes well within it, and a lone tap's release is late by it).
+const DRAG_WAIT_US: u64 = 250_000;
 
 #[derive(Clone, Copy, Debug)]
 enum Doing {
@@ -77,6 +88,24 @@ enum Doing {
     Drag { is_moving: bool, owed: Vector },
 }
 
+/// The fingers from the first landing to the last lift.
+#[derive(Clone, Copy, Debug)]
+struct Touch {
+    since: u64,
+    /// The most there have been at once.
+    fingers: u32,
+    is_tap: bool,
+}
+
+/// The button a tap holds down, with tap and drag on.
+#[derive(Clone, Copy, Debug)]
+enum TapHeld {
+    /// For a finger to come back, until then.
+    Waiting { until: u64 },
+    /// It did: the button is down until it lifts.
+    Dragging,
+}
+
 /// One touchpad's fingers, frame by frame.
 pub struct Pad {
     description: Description,
@@ -91,6 +120,9 @@ pub struct Pad {
     told_as: Option<Button>,
     /// The pad's width and height, in millimeters.
     size: Vector,
+    touch: Touch,
+    tap_held: Option<TapHeld>,
+    is_gliding: bool,
     clock: Clock,
     /// The last frame's arrival.
     got: u64,
@@ -106,7 +138,23 @@ impl Pad {
         let mm = |a: &rouge_touchpad_trace::Axis| f64::from(a.max.saturating_sub(a.min)) / f64::from(a.res.max(1));
         let size = [mm(&axes.x), mm(&axes.y)];
         let (fingers, pressed) = (Vec::new(), Vec::new());
-        Pad { description: description.clone(), settings, fingers, count: 0, doing: Doing::Nothing, pressed, told_as: None, size, clock, got: 0, t: 0, even: 0 }
+        Pad {
+            description: description.clone(),
+            settings,
+            fingers,
+            count: 0,
+            doing: Doing::Nothing,
+            pressed,
+            told_as: None,
+            size,
+            touch: Touch { since: 0, fingers: 0, is_tap: false },
+            tap_held: None,
+            is_gliding: false,
+            clock,
+            got: 0,
+            t: 0,
+            even: 0,
+        }
     }
 
     /// One whole frame, its own time in microseconds; what it made is added
@@ -138,18 +186,37 @@ impl Pad {
         if is_pressing {
             // What was going on ends, and no glide comes of it.
             self.close(true, out);
+            self.release_tap(out);
         }
         if is_touch {
             self.close(false, out);
+            if matches!(self.tap_held, Some(TapHeld::Waiting { .. })) && count == 1 && frame.btn.is_empty() {
+                self.tap_held = Some(TapHeld::Dragging);
+            } else {
+                self.release_tap(out);
+            }
             self.tell(What::Touched, out);
+            let is_tap = self.settings.tap_to_click && !self.is_gliding;
+            // The caller stops the glide at this touch.
+            self.is_gliding = false;
+            self.touch = Touch { since: got, fingers: count, is_tap };
         }
-        if !frame.btn.is_empty() || is_let_go {
-            if is_pressing {
+        // Whether it can still be a tap.
+        let has_left = self.fingers.iter().any(|f| length(sub(f.at, f.born)) > TAP_MM);
+        self.touch.fingers = self.touch.fingers.max(count);
+        self.touch.is_tap &= !has_left && got.saturating_sub(self.touch.since) <= TAP_US && frame.btn.is_empty();
+
+        let is_tap_drag = count > 0 && matches!(self.tap_held, Some(TapHeld::Dragging));
+        if !frame.btn.is_empty() || is_let_go || is_tap_drag {
+            if is_pressing || (is_tap_drag && is_touch) {
                 self.start_drag();
             }
             self.drag(out);
         } else if count == 0 {
             self.close(false, out);
+            if before > 0 {
+                self.lift(got, out);
+            }
         } else if is_touch {
             self.open(0.0);
         } else if count > before {
@@ -183,6 +250,34 @@ impl Pad {
             if count > 0 {
                 self.open(CLICK_STILL_MM);
             }
+        }
+    }
+
+    /// The last finger lifted: a tap is a click now, and a tap's drag is over.
+    fn lift(&mut self, got: u64, out: &mut Vec<Event>) {
+        let was_drag = matches!(self.tap_held, Some(TapHeld::Dragging));
+        self.release_tap(out);
+        if !std::mem::take(&mut self.touch.is_tap) || got.saturating_sub(self.touch.since) > TAP_US {
+            return;
+        }
+        let which = match self.touch.fingers {
+            1 => Button::Left,
+            2 => Button::Right,
+            3 => Button::Middle,
+            _ => return,
+        };
+        self.tell(What::Button { which, is_down: true }, out);
+        // The second tap of two is a click of its own, and waits for nothing.
+        if which == Button::Left && self.settings.tap_and_drag && !was_drag {
+            self.tap_held = Some(TapHeld::Waiting { until: self.t.saturating_add(DRAG_WAIT_US) });
+        } else {
+            self.tell(What::Button { which, is_down: false }, out);
+        }
+    }
+
+    fn release_tap(&mut self, out: &mut Vec<Event>) {
+        if self.tap_held.take().is_some() {
+            self.tell(What::Button { which: Button::Left, is_down: false }, out);
         }
     }
 
@@ -263,26 +358,45 @@ impl Pad {
 
     /// Time passed with no frame.
     pub fn tick(&mut self, now_us: u64, out: &mut Vec<Event>) {
-        let Some(due) = self.wake_at().filter(|due| *due <= now_us) else { return };
-        let Doing::Open { since, may_hold, least_mm, .. } = self.doing else { return };
-        self.doing = Doing::Open { since, may_hold, is_held: true, least_mm };
-        // Due before now, and never before what was told last.
-        self.t = self.t.max(due);
-        self.even = self.even.max(self.even + due.saturating_sub(self.got));
-        self.tell(What::Hold(Hold::Begin { fingers: self.count }), out);
+        while let Some(due) = self.wake_at().filter(|due| *due <= now_us) {
+            // Due before now, and never before what was told last.
+            self.t = self.t.max(due);
+            self.even += due.saturating_sub(self.got);
+            if matches!(self.tap_held, Some(TapHeld::Waiting { until }) if until == due) {
+                self.release_tap(out);
+            } else if let Doing::Open { since, may_hold, least_mm, .. } = self.doing {
+                self.doing = Doing::Open { since, may_hold, is_held: true, least_mm };
+                self.touch.is_tap = false;
+                self.tell(What::Hold(Hold::Begin { fingers: self.count }), out);
+            }
+        }
     }
 
     /// When it wants a tick, if nothing comes before.
     pub fn wake_at(&self) -> Option<u64> {
-        match self.doing {
+        let hold = match self.doing {
             Doing::Open { since, may_hold: true, is_held: false, .. } if self.count <= 4 => Some(since.saturating_add(HOLD_US)),
             _ => None,
-        }
+        };
+        let release = match self.tap_held {
+            Some(TapHeld::Waiting { until }) => Some(until),
+            _ => None,
+        };
+        hold.into_iter().chain(release).min()
     }
 
-    pub fn fact(&mut self, fact: Fact, _now_us: u64, _out: &mut Vec<Event>) {
+    pub fn fact(&mut self, fact: Fact, now_us: u64, out: &mut Vec<Event>) {
+        self.tick(now_us, out);
         match fact {
-            Fact::Settings(settings) => self.settings = settings,
+            Fact::Settings(settings) => {
+                self.settings = settings;
+                self.touch.is_tap &= settings.tap_to_click;
+                if matches!(self.tap_held, Some(TapHeld::Waiting { .. })) && !(settings.tap_to_click && settings.tap_and_drag) {
+                    self.t = self.t.max(now_us);
+                    self.release_tap(out);
+                }
+            }
+            Fact::Glide(is_gliding) => self.is_gliding = is_gliding,
             // Disabling while typing and with the lid closed: T3197.
             Fact::Key | Fact::Lid(_) => {}
         }
@@ -295,6 +409,8 @@ impl Pad {
         self.even += now_us.saturating_sub(self.got);
         self.close(true, out);
         self.buttons(&[], out);
+        self.release_tap(out);
+        self.touch.is_tap = false;
         self.fingers.clear();
         self.count = 0;
         self.clock.forget();
@@ -339,6 +455,7 @@ impl Pad {
                 self.tell(What::Hold(Hold::End { is_cancelled: true }), out);
             }
             self.doing = doing;
+            self.touch.is_tap = false;
             match doing {
                 Doing::Swipe { .. } => self.tell(What::Swipe(Swipe::Begin { fingers: self.count }), out),
                 Doing::Pinch { .. } => self.tell(What::Pinch(Pinch::Begin), out),
@@ -374,6 +491,7 @@ impl Pad {
     /// What open fingers are doing, if they have gone far enough to tell.
     fn decide(&self) -> Option<Doing> {
         let Doing::Open { least_mm, .. } = self.doing else { return None };
+        let least_mm = if self.touch.is_tap { least_mm.max(TAP_MM) } else { least_mm };
         let gone = |f: &Finger| sub(f.at, f.anchor);
         let middle = mean(self.fingers.iter().map(gone));
         // Owed: the way up to the frame before this one, whose own step is

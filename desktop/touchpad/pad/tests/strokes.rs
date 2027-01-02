@@ -54,9 +54,9 @@ fn a_straight_scroll_is_not_turned_to_an_axis_nor_held() {
     let events = play(&invented(&[stroke(2, [0.087, -0.996], 20.0, 400)]));
     let first: Vec<[f64; 2]> = scrolls(&events).into_iter().take(4).collect();
     assert!(sum(first.iter().copied())[0] < -0.1, "{first:?}");
-    // And the first of it comes within 2 mm of travel (the stroke's 5th report).
+    // And the first of it comes with the travel a tap may wobble (the 3rd report).
     let began = events.iter().find(|e| matches!(e.what, What::Scroll { .. })).unwrap();
-    assert!(began.t - events[0].t <= 20_000, "{}", began.t - events[0].t);
+    assert!(began.t - events[0].t <= 30_000, "{}", began.t - events[0].t);
 }
 
 #[test]

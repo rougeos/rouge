@@ -38,6 +38,8 @@ fn counts(_contact: &Contact) -> bool {
 pub struct Finger {
     slot: u32,
     id: i32,
+    /// Where it landed.
+    pub born: Vector,
     /// Where it was when the fingers last began something new.
     pub anchor: Vector,
     /// Where it is, and how far that is from where it was a frame ago.
@@ -54,7 +56,7 @@ pub struct Finger {
 
 impl Finger {
     fn new(c: &Contact, at: Vector, t: u64) -> Finger {
-        Finger { slot: c.s, id: c.id, anchor: at, at, step: [0.0; 2], is_new: true, speed: 0.0, travel: 0.0, recent: VecDeque::from([(t, 0.0)]) }
+        Finger { slot: c.s, id: c.id, born: at, anchor: at, at, step: [0.0; 2], is_new: true, speed: 0.0, travel: 0.0, recent: VecDeque::from([(t, 0.0)]) }
     }
 
     fn moved(&mut self, to: Vector, t: u64, report_after_pause: Option<u64>) {

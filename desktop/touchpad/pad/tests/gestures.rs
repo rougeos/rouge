@@ -145,8 +145,8 @@ fn fingers_that_rest_are_a_hold_and_a_touch_is_said_at_once() {
         assert_eq!(story(&events), ["touched".to_owned(), format!("hold {fingers}"), "hold end".to_owned()]);
         assert_eq!((events[0].t, events[1].t), (1_000_000, 1_180_000));
     }
-    // Less than a hold's time: nothing but the touch (a tap is T3197's).
-    assert_eq!(story(&play(&invented(&[Step::Tap { fingers: 2, at: (50.0, 30.0), ms: 100 }]))), ["touched"]);
+    // Less than a hold's time: a tap, and no hold.
+    assert_eq!(story(&play(&invented(&[Step::Tap { fingers: 2, at: (50.0, 30.0), ms: 100 }]))), ["touched", "down", "up"]);
     // A hold that then moves.
     let moved = |x: f64| Finger { through: vec![(0, (x, 40.0)), (300, (x, 40.0)), (500, (x, 20.0))] };
     assert_eq!(story(&hand(vec![moved(40.0), moved(60.0)])), ["touched", "hold 2", "hold cancelled", "scroll", "lifted"]);

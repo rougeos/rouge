@@ -75,6 +75,9 @@ pub enum Fact {
     Key,
     /// The lid closed (true) or opened.
     Lid(bool),
+    /// A glide that the caller makes from the last scroll began (true) or
+    /// ended by itself. A touch that stops one is no tap.
+    Glide(bool),
     Settings(Settings),
 }
 

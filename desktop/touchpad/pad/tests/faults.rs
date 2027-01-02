@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use rouge_touchpad_pad::{Button, Contact, Description, Event, Frame, Hold, Pad, Pinch, Settings, Swipe, Tool, What};
+use rouge_touchpad_pad::{Button, Contact, Description, Event, Fact, Frame, Hold, Pad, Pinch, Settings, Swipe, Tool, What};
 use rouge_touchpad_trace::synth::{self, Finger, Step};
 
 fn one_stroke(fingers: u32) -> (rouge_touchpad_trace::Trace, Vec<Frame>) {
@@ -86,7 +86,8 @@ impl Dice {
 #[derive(Default)]
 struct Open {
     gesture: Option<&'static str>,
-    is_down: bool,
+    /// The buttons down, told and not yet let go.
+    down: Vec<Button>,
     /// Fingers on the pad at the last frame.
     count: usize,
     /// Fingers left over from a gesture: how many, and an even time no later
@@ -118,10 +119,15 @@ impl Open {
                 self.left = None;
             }
         }
+        let is_pressed = told.iter().any(|e| matches!(e.what, What::Button { is_down: true, .. }));
         for e in told {
+            // A button ends what was left over.
+            if matches!(e.what, What::Button { .. }) {
+                self.left = None;
+            }
             if let What::ScrollLifted { is_cancelled } = e.what {
-                // Cancelled by an end or by fingers added; not by fingers lifted.
-                let is_lift = !call.is_end && (call.count < before || call.count == 0 || is_touch);
+                // Cancelled by an end, a press or fingers added; not by fingers lifted.
+                let is_lift = !call.is_end && !is_pressed && (call.count < before || call.count == 0 || is_touch);
                 assert_eq!(is_cancelled, !is_lift, "seed {seed}: at {}, {before} fingers to {}", e.t, call.count);
             }
             match (self.left, e.what) {
@@ -159,9 +165,13 @@ impl Open {
         };
         match e.what {
             What::Touched | What::Motion { .. } => assert_eq!(self.gesture, None, "seed {seed}: {:?} at {}", e.what, e.t),
-            What::Button { is_down, .. } => {
-                assert_ne!(self.is_down, is_down, "seed {seed}");
-                self.is_down = is_down;
+            What::Button { which, is_down } => {
+                assert_ne!(self.down.contains(&which), is_down, "seed {seed}: {:?} at {}", e.what, e.t);
+                self.down.retain(|b| *b != which);
+                if is_down {
+                    assert_eq!(self.gesture, None, "seed {seed}: pressed in a gesture, at {}", e.t);
+                    self.down.push(which);
+                }
             }
             What::Scroll { mm } => {
                 assert!(mm.iter().all(|v| v.abs() < 200.0), "seed {seed}: {mm:?}");
@@ -191,7 +201,8 @@ fn for_any_frames_every_begin_has_one_end() {
         let slots = 1 + dice.up_to(10) as u32;
         let mut header = trace(&synth::Pad { slots, ..synth::Pad::invented() }, &[]).header;
         header.msc = dice.up_to(2) == 0;
-        let mut pad = Pad::new(&Description { header, is_built_in: true }, Settings::default());
+        let settings = Settings { tap_and_drag: dice.up_to(2) == 0, ..Settings::default() };
+        let mut pad = Pad::new(&Description { header, is_built_in: true }, settings);
         let (mut out, mut open) = (Vec::new(), Open::default());
         let mut t = 5_000_000u64;
         let mut fingers: Vec<Contact> = Vec::new();
@@ -234,6 +245,9 @@ fn for_any_frames_every_begin_has_one_end() {
             }
             let n = (fingers.len() as u32 + u32::from(dice.up_to(50) == 0)).min(5);
             let mut call = Call { is_end: false, is_frame: false, count: fingers.len().max(n as usize) };
+            if dice.up_to(200) == 0 {
+                pad.fact(Fact::Glide(dice.up_to(2) == 0), t, &mut out);
+            }
             match dice.up_to(100) {
                 0 => pad.tick(t, &mut out),
                 1 if dice.up_to(4) == 0 => {
@@ -270,7 +284,7 @@ fn for_any_frames_every_begin_has_one_end() {
         }
         pad.end(t, &mut out);
         open.call(Call { is_end: true, is_frame: false, count: 0 }, &out, seed);
-        assert_eq!((open.gesture, open.is_down), (None, false), "seed {seed}");
+        assert_eq!((open.gesture, open.down.len()), (None, 0), "seed {seed}");
     }
     assert!(events_seen[1] > 100_000, "{events_seen:?}");
 }

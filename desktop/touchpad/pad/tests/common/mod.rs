@@ -35,6 +35,9 @@ pub fn play_frames(trace: &Trace, frames: &[Frame], settings: Settings) -> Vec<E
             told = e.t;
         }
     }
+    while let Some(due) = pad.wake_at() {
+        pad.tick(due, &mut out);
+    }
     out
 }
 
