@@ -59,8 +59,6 @@ export interface SettingsProps {
   readonly initialMark?: string;
   /** Where the page is scrolled to when the window opens, in points (a canvas entry's). */
   readonly initialScroll?: number;
-  /** The page under the tabs cross-fades as well as their labels (to judge by hand). */
-  readonly isPageCrossFaded?: boolean;
   /** Values that differ from the catalog's at the start (the chart's range, a chosen hour). */
   readonly initialValues?: Readonly<Record<string, SettingValue>>;
   readonly width?: number;
@@ -73,11 +71,31 @@ export interface SettingsProps {
 // Style.
 //
 
-// The content panel's size where the page cross-fades: what the window keeps of its width beside
-// the sidebar, and of its height under the header.
+// Fills the cross-fade's layer, which is as big as what it holds: wider than any window, and shrunk
+// to the room there is.
 const PageBox = tiwi.view`
   flex
   flex-col
+  self-stretch
+  w-[4000px]
+  shrink
+  min-w-0
+  min-h-0
+`;
+
+// A new page's cross-fade takes the page's whole room.
+const PageFade = tiwi(CrossFade)`
+  grow
+  min-h-0
+  items-stretch
+`;
+
+// A page's space above its first item and below its last (spacing.md, "A page"); with tabs over
+// it, what is above is under them.
+const Content = tiwi.view`
+  flex
+  flex-col
+  py-page
 `;
 
 // What takes the keys typed with nothing clicked: everything but the search field.
@@ -115,7 +133,8 @@ const PageScroll = tiwi.scroll`
   }}
 `;
 
-// The room the tabs take over the top of the page: what is under them at rest is nothing.
+// The room the tabs take over the top of the page, their own space above them included: what is
+// under them at rest is nothing.
 const TabsRoom = tiwi.view`
   h-11
   shrink-0
@@ -127,8 +146,7 @@ const HomeSearch = tiwi.view`
   max-w-[620px]
   self-center
   px-6
-  pt-5
-  pb-2
+  pt-page
 `;
 
 //
@@ -145,18 +163,21 @@ const KEYMAP = defineShortcuts([Back, Forward], {
 
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
+// A new page cross-fades in place, as the tabs' words do (owner, 2027-01-02: "Yes we can
+// crossblurfade the page too, it looks good, and easy to revert if it gets annoying."). `false` here
+// takes it away.
+const CROSS_FADES_PAGE = true;
+
 // A swipe back or forward over the page, as T973's arrow look has it: its values and the arrow's size
 // are that entry's.
 const SWIPE: SwipeValues = { distance: 120, quickDistance: 40, quickSpeed: 600 };
 const SWIPE_ARROW = 28;
-const PANE_EDGE = 10;
-const PANE_TOP = 54;
 
 // The sidebar's widths, as Files has them.
 const SIDEBAR_WIDTH = 200, MIN_SIDEBAR_WIDTH = 160, MAX_SIDEBAR_WIDTH = 320;
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, isPageCrossFaded, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: asked, layout: layoutAsked, initialPlace, initialQuery = "", initialMark, initialValues, initialScroll, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = typeof asked === "string" ? STRUCTURES[asked] : asked;
   const layout = layoutAsked ?? structure.layout;
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
@@ -379,17 +400,17 @@ export const Settings: FC<SettingsProps> = props => {
     <PageScroll key={pageKey} role="none" $under={hasTabs} testID={`${testID}-scroll`} initialScroll={initialScroll == null || openedKey !== pageKey ? undefined : { offset: initialScroll }}
       onScroll={({ y }) => setScrolled(y > 0 ? pageKey : undefined)}>
       {hasTabs ? <TabsRoom role="none" /> : null}
-      {content}
+      <Content role="none">{content}</Content>
     </PageScroll>
   );
 
   const scrolling = (
     <Page role="none" swipe={swipeTo} onSwipe={onSwipe} testID={`${testID}-swipes`}>
       <Keys ref={isHome ? keysRef : undefined} role="none" focusable keys={KEYS} onKeyDown={onKey}>
-        {isPageCrossFaded ? (
-          <CrossFade contentKey={pageKey} resize="instant">
-            <PageBox role="none" style={{ w: width - sidebarWidth - PANE_EDGE, h: height - PANE_TOP }}>{scroller}</PageBox>
-          </CrossFade>
+        {CROSS_FADES_PAGE ? (
+          <PageFade contentKey={pageKey} resize="instant">
+            <PageBox role="none">{scroller}</PageBox>
+          </PageFade>
         ) : scroller}
       </Keys>
       {tabs}

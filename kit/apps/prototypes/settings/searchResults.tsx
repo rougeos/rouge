@@ -41,8 +41,6 @@ const Layout = tiwi(Column)`
   max-w-[620px]
   self-center
   px-6
-  pt-4
-  pb-8
 `;
 
 const Heading = tiwi.text`
@@ -52,6 +50,10 @@ const Heading = tiwi.text`
   px-2
   pt-3
   pb-1
+
+  ${{
+    first: "pt-0",
+  }}
 `;
 
 const Hit = tiwi(Pressable)`
@@ -140,7 +142,7 @@ export const SearchResults: FC<SearchResultsProps> = props => {
 
   return (
     <Layout role="list" aria-label={strings.results} testID={testID}>
-      {places.length > 0 ? <Heading role="heading">{strings.places}</Heading> : null}
+      {places.length > 0 ? <Heading $first role="heading">{strings.places}</Heading> : null}
       {places.map((t) => (
         <Hit key={t.id} label={t.title} testID={`${testID}-place-${t.id}`} onPress={() => onOpenThing(t.id)}>
           <AreaTile icon={t.icon} hue={t.hue} size="medium" />
@@ -151,7 +153,7 @@ export const SearchResults: FC<SearchResultsProps> = props => {
           <End role="none"><Icon icon={chevronRight} size={14} /></End>
         </Hit>
       ))}
-      {hits.length > 0 ? <Heading role="heading">{strings.results}</Heading> : null}
+      {hits.length > 0 ? <Heading $first={places.length === 0} role="heading">{strings.results}</Heading> : null}
       {hits.map((h, i) => {
         const { setting, thing } = h.placed;
         const control = setting.control;

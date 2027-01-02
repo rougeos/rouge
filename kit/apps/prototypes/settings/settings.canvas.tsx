@@ -362,18 +362,14 @@ export const TabsOverLongPage = entry("Settings: tabs over a long page", () => <
 
 // Going from one page or tab to another (owner, 2026-12-31: "I like the the tabs width animate, but
 // could we also blurfadecross the content?").
-const ChangingPages: FC = () => {
-  const [what, setWhat] = useState("labels");
-  return (
-    <Page>
-      <Labelled><Caption>Go from Battery to Storage, then between its tabs. What cross-fades:</Caption>
-        <SegmentedControl label="What cross-fades" options={[{ value: "labels", label: "Tab Labels" }, { value: "page", label: "Labels and Page" }]} value={what} testID="settings-changing-what" onChange={setWhat} />
-        <Settings structure="rooms" initialPlace={{ area: "battery" }} isPageCrossFaded={what === "page"} width={W} height={H} testID="settings-changing" />
-      </Labelled>
-      <Note $width="window">{FAKE}</Note>
-    </Page>
-  );
-};
+const ChangingPages: FC = () => (
+  <Page>
+    <Labelled><Caption>Go from Battery to Storage, then between its tabs</Caption>
+      <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-changing" />
+    </Labelled>
+    <Note $width="window">{FAKE}</Note>
+  </Page>
+);
 export const PagesChanging = entry("Settings: changing pages", () => <ChangingPages />, { group: GROUP, size: [1000, 880], padding: 24, background: "sunken" });
 
 export const Storage = screen("Storage", "storage", "Your files and where they are kept: the space left, and on its own tab the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup.", NEEDS_A_LOOK);

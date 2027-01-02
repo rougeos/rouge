@@ -39,8 +39,6 @@ const Layout = tiwi(Column)`
   max-w-[620px]
   self-center
   px-6
-  pt-3
-  pb-8
 `;
 
 //

@@ -13,8 +13,11 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 // Tallest and weakest first, so that each strip blurs what the ones before it drew. The radii add
-// as their squares: about 1, 2, 4, 7 and 12 points from the bottom edge up.
-const STEPS = [[68, 1], [58, 2], [48, 3], [38, 6], [26, 10]] as const;
+// as their squares: about 1, 2, 4, 7 and 12 points from the bottom edge up. The tallest ends just
+// above where the page's first item rests, 64 points down (the page's space, the tabs, the space
+// again), so that it never lies on it (owner, 2027-01-02: "The progressive blur should start right
+// above the top item, but not lower than the top item.").
+const STEPS = [[62, 1], [56, 2], [49, 3], [42, 6], [32, 10]] as const;
 
 //
 // Props.
@@ -63,7 +66,7 @@ const Tint = tiwi.view`
   top-0
   left-0
   right-0
-  h-[68px]
+  h-[62px]
   bg-linear-to-b
   from-window-content
   to-window-content/0
@@ -78,6 +81,7 @@ const TabsRow = tiwi.view`
   items-center
   w-full
   h-11
+  pt-page
   px-6
 `;
 
