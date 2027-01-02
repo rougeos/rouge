@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T08:01Z
+updated: 2027-01-02T09:02Z
 blocked: The dialog's design (T2891), which is with the owner, and the new word from the base system.
 parent: T2882
 ---
@@ -37,3 +37,4 @@ Meant for the image after 48.
   - Words: "This creates your Videos folder." and, for several, "This creates the folders you don’t have yet."
 - 2027-01-02T08:01Z The base system's word is 'top' (the person's own folder is missing and a yes makes it), 'inside' (only the app's folder in it is missing) or left out. The line stands only with 'top'.
 - 2027-01-02T08:01Z Correction, the base system's last word: the mark is simply true when the person's own folder itself is missing and a yes makes it, and left out otherwise. Nothing is said of the app's own folder inside one that is there.
+- 2027-01-02T09:02Z From Apps, 2027-01-02: the sentence becomes a second line in that folder's own row, as the owner asked for one row per folder in T2891. Apps draws it in that round; this task waits for it.

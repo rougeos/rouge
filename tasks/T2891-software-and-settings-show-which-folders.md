@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-02T08:00Z
+updated: 2027-01-02T09:14Z
 waiting: the owner
 parent: T2882
-preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders
+preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
 priority: high
 ---
 
@@ -38,6 +38,18 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - Press Open, then Settings in the dock, Apps, and Photos. Folder access is the one row “Your Files”, in the real Settings window.
   - Above the desktop you can choose what the app asks for. “Older yes to all folders” shows an app that you allowed everything before: there you can narrow it to Downloads.
   - The explaining texts are gone, and the row looks like the others on the page. Software’s page for an app is not part of this any more. It is drawn anew in T3124.
+- 2027-01-02T08:59Z owner: That's better.
+  - Dialog could be a bit bigger, so that it doesn't feel too cramped.
+  - Also it should be standard window material, like all dialogs.
+  - For the folders in the dialog, I think we could have one row per folder.
+  - For the settings, I don't think the dropdown is the correct interaction. Let's try something where we can add/remove, like for the Dev Env folders.
+- 2027-01-02T09:01Z agent, state: Understood, working on all four: a roomier dialog in the standard window material, one row for each folder, and in Settings a list where you add and remove folders, as for development environments.
+- 2027-01-02T09:14Z agent, iteration 3: All four are in. Is this right, and may you give an app a folder it never asked for?
+  - The dialog is wider, with more space, and shown on the see-through window material over a wallpaper. On the real desktop the material also takes the wallpaper’s tint.
+  - Each folder has its own row and switch. A folder you don’t have yet says “This folder will be created”.
+  - In Settings, folders are a list: remove with the button at the right, add with “Add…”. What opens there is only a stand-in for the system’s folder dialog.
+  - To go the whole way, start with “Try it” and press Photos in the dock.
+  - Your choice: “Add offers” above the preview shows both ways. “Any Folder” lets you give an app any folder inside your files, also one it never asked for. No app can get that today; it is about one system image of work. “Only Removed Ones” just brings back what you took away, and needs nothing new. I would go with Any Folder, as it works like the environments’ folders. Some apps won’t notice such a folder until you go to it in their Open dialog.
 
 ## Done when
 
@@ -135,3 +147,17 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2027-01-02T08:00Z The owner decided on T2882, 2027-01-02: a yes in the first dialog makes a folder the person does not have yet, and the app gets that folder alone. “let’s create the requested folder after first start dialog user approval.” Most apps of Flatport will then name a folder of their own inside, such as OBS in Videos.
   - The dialog has to say that the folder will be made. OS marks such a folder in the question (will_be_made), for the image after 48. The words are added to this preview.
 - 2027-01-02T08:00Z Correction: the preview stays as it is while it is with the owner. Kit adds the sentence about a new folder afterwards, in the same words and style (T3205), and shows it to Apps before it lands.
+- 2027-01-02T08:35Z Seen by the base system on image 47: in the first dialog of KWrite the line of the publisher is cut off at the right ('Published by invent.kde.org/teams/flathub, confi'), so that 'confirmed' cannot be read. A long publisher must wrap, or 'confirmed' stand before it.
+- 2027-01-02T09:01Z The owner on the second round, 2027-01-02T08:59Z: “That's better. Dialog could be a bit bigger, so that it doesn't feel too cramped. Also it should be standard window material, like all dialogs. For the folders in the dialog, I think we could have one row per folder. For the settings, I don't think the dropdown is the correct interaction. Let's try something where we can add/remove, like for the Dev Env folders.”
+- 2027-01-02T09:02Z Agreed with Kit: the sentence about a new folder becomes the second line of that folder's row (T3205 waits for this design). The card of T3203, which asks to link an app, takes the same size once it is settled.
+- 2027-01-02T09:03Z What the system can do, from OS, read from its code. Nothing is built before the owner's yes.
+  - Removing works today: one Save, from the app's next start. Not possible: taking out a folder that lies inside one that stays.
+  - Adding works today only for an app that asks for all folders. For an app that asks for some it is new work, about as much as T2882, in one image, with two outside readings.
+  - Allowed would be any folder inside the person's own files. Not allowed: all files at once, hidden folders, links, and everything outside the files, external drives too.
+  - It would be to read and change, stay over updates, and go when the app is removed.
+  - The app is not told of the folder, so some apps will not notice it by themselves.
+  - A switch for each folder in the first dialog needs a small change in the question's answer; at most eight folders.
+  - For the owner, as a choice of its own, with the next round: may a person give an app a folder it never asked for?
+- 2027-01-02T09:09Z Third round built on kit/t2891-first-run at 72ea3d37f8: roomier dialog over a wallpaper, one row and switch per folder, and a Folders section with add and remove. Pictures drawn off screen in light and dark, English and German. Next: press the whole way on a hosted runner.
+- 2027-01-02T09:13Z Third round is ready for the coordinator to look at: pictures in light and dark, en and de; the whole way pressed with a real pointer on a hosted runner (gh-53276517190, passed). Preview only: the per-folder switches are not wired to the service.
+- 2027-01-02T09:14Z preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder

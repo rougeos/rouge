@@ -5,8 +5,7 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2027-01-02T08:16Z
-waiting: the owner
+updated: 2027-01-02T09:10Z
 preview: canvas kit/t372-settings-design: Settings: two ways to swipe back; Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
@@ -344,6 +343,15 @@ Lean: 1
   - In dark, the page on top has the thin line that a window has, since both pages are nearly black.
   - Tried with scripted strokes, frame by frame. Real fingers have not tried the right one yet.
   - Your turn: arrow or cover? And is the thin line in dark right?
+- 2027-01-02T09:05Z owner: The scrollfade for wallpapers (horizontal is too big. It could be half that).
+- 2027-01-02T09:06Z agent, state: seen: the fade beside the wallpapers will be half as wide
+- 2027-01-02T09:06Z owner: For the progressive blur, could we have the scrollbar not be affected?
+- 2027-01-02T09:06Z agent, iteration 20: The fade beside the wallpapers is half as wide: 20 points, it was 40. Close the preview and open it again; the entry is "Settings: Wallpaper".
+  - Only the wallpaper rows changed. Lists and the sidebar keep their fade.
+  - Still your turn from the last round, in the first entry "Settings: two ways to swipe back": arrow or cover? And is the thin line in dark right?
+- 2027-01-02T09:07Z agent, state: seen: the scroll bar stays sharp beside the blur; I am looking at how to do it. (The round above crossed with your message.)
+- 2027-01-02T09:10Z owner: Doesn't look good actually. Let's do no scrollfade on wallpapers.
+- 2027-01-02T09:10Z agent, state: seen: no fade on the wallpaper rows at all
 
 ## Done when
 
@@ -734,3 +742,10 @@ Lean: 1
 - 2027-01-02T08:14Z Where the next page has no tabs they now fade away with the page, and come in the same way; pushed as its own commit and looked at in films off screen.
 - 2027-01-02T08:14Z The tabs fade away with a page that has none, and come in with the next that has (2aa12bf8a7), on the branch of the preview. Looked at by the coordinator frame by frame, out in light and in in dark: right. Not looked at: with Reduce Motion, and while the covering page slides.
 - 2027-01-02T08:16Z The Size part of the Screen page gets its source from Kit and OS (T3209): for each screen its sizes, the default, the one it is at and the chosen one, with a reason when a size cannot be drawn. Apps said what the page needs. It starts after T3204 is on main; the page itself waits for the owner.
+- 2027-01-02T08:41Z The merge of main is done on a branch of its own, kit/t372-merge, not pushed: tabs' words are cut at the track and each segment and change at once with Reduce Motion, each with a check; tsc is clean, 451 of 455 component tests pass (3 fail on prototype files' structure, controller and spacing rules), protocol and inspect tests pass.
+- 2027-01-02T08:41Z Main is merged into the design's branch on a branch of its own (kit/t372-merge), with two new checks: the tabs' words stay inside their box, and with Reduce Motion they change at once. Some rule tests of the library fail on the prototype's files and are being repaired; then the whole run. Landing waits for the owner's choice between arrow and cover.
+- 2027-01-02T08:47Z kit/t372-merge is pushed with a run of the kit workflow: the component tests pass (454, 1 skipped), and the tabs' track now springs by itself (it only sprang in Settings because something around it had a spring). A row's second line is 2 points under its title instead of 1, so that the spacing rule holds.
+- 2027-01-02T09:06Z The owner, in the thread, 2027-01-02 09:05Z: "The scrollfade for wallpapers (horizontal is too big. It could be half that)."
+  - Done: 20 points instead of 40, for the wallpaper rows alone. Looked at before and after. It goes into the merge branch too.
+- 2027-01-02T09:07Z The owner, in the thread, 2027-01-02 09:06Z: "For the progressive blur, could we have the scrollbar not be affected?"
+  - Cause: the bar starts at 44 points and the blur reaches 62, so the bar's upper end is under it. The blur will end beside the bar.
