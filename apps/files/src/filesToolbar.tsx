@@ -1,6 +1,6 @@
 import type { FC } from "react";
 import { Back, Find, Forward, ShowQuickLook, Undo, useCommand, useCommandHandler } from "@rouge-kit/commands";
-import { Button, CommandIconButton, IconButton, JoinedButtons, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
+import { Button, CommandIconButton, IconButton, JoinedButtons, Menu, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { chevronLeft, chevronRight, columns3, eject, eye, folderPlus, layoutGrid, layoutList, minimize2, panelLeft } from "@rouge-kit/icons";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -24,6 +24,8 @@ export interface FilesToolbarProps {
     readonly onPutBack: (() => void) | undefined;
     readonly onEmpty: (() => void) | undefined;
   };
+  /** The Apps list's Group By (D553). */
+  readonly grouping?: { readonly isByStatus: boolean; readonly onChange: (isByStatus: boolean) => void };
   readonly actions?: {
     readonly view: FilesView;
     readonly isSidebarVisible: boolean;
@@ -60,7 +62,7 @@ const SearchBox = tiwi.view`
 
 export const FilesToolbar: FC<FilesToolbarProps> = props => {
   const {
-    title, subtitle, search, canGoBack, canGoForward, hasParent, diskAction, trashActions, actions, canQuickLook, isQuickLookOpen, testID, canFind,
+    title, subtitle, search, canGoBack, canGoForward, hasParent, diskAction, trashActions, grouping, actions, canQuickLook, isQuickLookOpen, testID, canFind,
     onQuickLook, onSimplify, onStep, onParent, onSearch,
   } = props;
   useCommandHandler(ShowQuickLook, () => onQuickLook?.(), { isEnabled: !!canQuickLook, isChecked: isQuickLookOpen });
@@ -94,6 +96,18 @@ export const FilesToolbar: FC<FilesToolbarProps> = props => {
         <Button variant="light" icon={eject} label={diskAction.label} testID={`${testID}-eject`} onPress={diskAction.onPress}>
           <Tr>Eject Disk</Tr>
         </Button>
+      )}
+      {grouping && (
+        <Menu
+          label={t`Group By`}
+          entries={[
+            { value: "none", label: t`None`, isChecked: !grouping.isByStatus },
+            { value: "status", label: t`Status`, isChecked: grouping.isByStatus },
+          ]}
+          testID={`${testID}-group-by`}
+          trigger={<Button variant="light">{t`Group By`}</Button>}
+          onAction={value => grouping.onChange(value === "status")}
+        />
       )}
       {trashActions ? (
         <>

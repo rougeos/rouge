@@ -3,6 +3,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { fileSvg, type FileKind } from "./file-drawing.ts";
 import { folderSvg, type FolderKind } from "./folder-drawing.ts";
+import { trashSvg, type TrashFront } from "./trash-drawing.ts";
 
 //
 // Types.
@@ -39,6 +40,10 @@ export const drawnIcons = {
   documents: folder("documents"),
   downloads: folder("downloads"),
   projects: folder("projects"),
+  /** The account's own folders, in Home (T2985). */
+  files: folder("files"),
+  apps: folder("apps"),
+  config: folder("config"),
 
   /** Any file that is of none of the kinds below. */
   file: file(undefined),
@@ -59,6 +64,26 @@ export const foldersWithBar: Readonly<Record<"folder" | FolderKind, DrawnIcon>> 
   documents: folder("documents", true),
   downloads: folder("downloads", true),
   projects: folder("projects", true),
+  files: folder("files", true),
+  apps: folder("apps", true),
+  config: folder("config", true),
+};
+
+const trash = (front: TrashFront, isFull: boolean, isOpen: boolean): DrawnIcon => ({
+  svg: ({ isSmall }) => trashSvg({ front, isFull, isOpen, isSmall }),
+});
+
+const trashOf = (front: TrashFront) => ({
+  empty: trash(front, false, false),
+  emptyOpen: trash(front, false, true),
+  full: trash(front, true, false),
+  fullOpen: trash(front, true, true),
+});
+
+/** The Trash in each state, for `TrashIcon`. */
+export const trashIcons: Readonly<Record<TrashFront, ReturnType<typeof trashOf>>> = {
+  frosted: trashOf("frosted"),
+  grooved: trashOf("grooved"),
 };
 
 //

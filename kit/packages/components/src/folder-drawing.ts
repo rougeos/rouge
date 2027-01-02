@@ -13,7 +13,7 @@ import { folderColors, selectedFolderColors } from "./folder-colors.ts";
 //
 
 /** The folders with a sign of their own. */
-export type FolderKind = "documents" | "downloads" | "projects";
+export type FolderKind = "documents" | "downloads" | "projects" | "files" | "apps" | "config";
 
 export interface FolderDrawing {
   /** Undefined for any other folder, which has no sign. */
@@ -33,7 +33,7 @@ interface Sign {
   readonly small: string;
 }
 
-type Direction = readonly [number, number];
+export type Direction = readonly [number, number];
 
 //
 // Constants.
@@ -56,14 +56,24 @@ const SIDE = 28;
 const FOOT = BOTTOM - SIDE, LIP = TOP + 3 * CELL;
 
 /** Lines of text, an arrow down, angle brackets, a cell wide. At 16 the arrow's shaft takes two pixels,
- *  and the brackets step down the pixels' diagonal. */
+ *  and the brackets step down the pixels' diagonal. The account's own folders (T2985): a sheet with its
+ *  corner cut, four tiles and two sliders. A tile or a knob is a short path whose stroke fills it. */
 const SIGNS: Record<FolderKind, Sign> = {
   documents: { regular: "M-130 -104H130M-130 0H130M-130 104H26", small: "M-130 -104H130M-130 0H130M-130 104H26" },
   downloads: { regular: "M0 -108V104M-104 0L0 104L104 0", small: "M-26 -104V52M26 -104V52M-130 0H130M-78 52H78M-26 104H26" },
   projects: { regular: "M-58 -98L-152 0L-58 98M58 -98L152 0L58 98", small: "M-78 -104L-182 0L-78 104M78 -104L182 0L78 104" },
+  files: { regular: "M-91 -117H26L91 -52V117H-91Z", small: "M-78 -104H26V-52H78V104H-78Z" },
+  apps: {
+    regular: "M-104 -104h52v52h-52zM52 -104h52v52h-52zM-104 52h52v52h-52zM52 52h52v52h-52z",
+    small: "M-130 -104h52v52h-52zM78 -104h52v52h-52zM-130 52h52v52h-52zM78 52h52v52h-52z",
+  },
+  config: {
+    regular: "M-130 -65H130M-130 65H130M26 -65a26 26 0 1 0 52 0a26 26 0 1 0 -52 0M-78 65a26 26 0 1 0 52 0a26 26 0 1 0 -52 0",
+    small: "M-130 -104H130M-130 104H130M26 -156h52v104h-52zM-78 52h52v104h-52z",
+  },
 };
 
-const N: Direction = [0, -1], E: Direction = [1, 0], S: Direction = [0, 1], W: Direction = [-1, 0];
+export const N: Direction = [0, -1], E: Direction = [1, 0], S: Direction = [0, 1], W: Direction = [-1, 0];
 
 const SIDE_LENGTH = (END - START) * PICTURE, CORNER = MIDDLE - SIDE_LENGTH / 2;
 export const WHOLE = `x="${CORNER}" y="${CORNER}" width="${SIDE_LENGTH}" height="${SIDE_LENGTH}"`;
@@ -72,9 +82,10 @@ export const WHOLE = `x="${CORNER}" y="${CORNER}" width="${SIDE_LENGTH}" height=
 // Functions.
 //
 
-/** A continuous corner of `r` at (x, y), between its two edges' directions. */
-function corner(x: number, y: number, r: number, u: Direction, v: Direction): string {
-  const at = (a: number, b: number) => `${+(x + r * (a * u[0] + b * v[0])).toFixed(2)} ${+(y + r * (a * u[1] + b * v[1])).toFixed(2)}`;
+/** A continuous corner of `r` at (x, y), between its two edges' directions; `ry` where it is less high
+ *  than it is wide, as on something lying down. */
+export function corner(x: number, y: number, r: number, u: Direction, v: Direction, ry = r): string {
+  const at = (a: number, b: number) => `${+(x + r * (a * u[0] + b * v[0])).toFixed(2)} ${+(y + ry * (a * u[1] + b * v[1])).toFixed(2)}`;
   return `C${at(0.62, 0)} ${at(0.384, 0.016)} ${at(0.2, 0.2)}C${at(0.016, 0.384)} ${at(0, 0.62)} ${at(0, 1)}`;
 }
 

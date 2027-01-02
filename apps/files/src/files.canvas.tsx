@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type FC } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type Dispatch, type FC, type SetStateAction } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { BROWSER_KEYMAP } from "./commands.ts";
@@ -64,14 +64,14 @@ const CONTENTS = new Map<string, readonly string[]>([
   ["Projects/Sketches", ["Front.png", "Side.png"]],
 ]);
 
-function entries(items: readonly string[]) {
+export function entries(items: readonly string[]) {
   return items.map((item): FolderEntry => ({
     name: item.replace(/[/@]$/, ""),
     kind: item.endsWith("/") ? "directory" : item.endsWith("@") ? "symlink" : "file",
   }));
 }
 
-const FOLDERS = new Map<string, readonly FolderEntry[]>(Array.from(CONTENTS, ([path, items]) => [path, entries(items)]));
+export const FOLDERS = new Map<string, readonly FolderEntry[]>(Array.from(CONTENTS, ([path, items]) => [path, entries(items)]));
 
 // T1133. Local calendar times in a generated batch of downloads. These
 // figures describe the entries themselves, without reading a real folder.
@@ -108,7 +108,7 @@ EXAMPLES.set("", [
     .map((name): FolderEntry => ({ name, kind: "file" })),
 ]);
 
-function readings(snapshot: FolderSnapshot | undefined) {
+export function readings(snapshot: FolderSnapshot | undefined) {
   const result = new Map<string, EntryDetails | undefined>();
   snapshot?.entries.forEach(({ name, kind, modified, size }: SampleEntry, index) => {
     result.set(name, modified === "unknown" ? undefined : {
@@ -157,7 +157,7 @@ function discardedItem(
   return { id, name, folder, trashedAt, size, kind, identity: undefined, target: undefined };
 }
 
-const DISCARDED: readonly DiscardedItem[] = [
+export const DISCARDED: readonly DiscardedItem[] = [
   discardedItem("Report.pdf", "Report.pdf", "Documents", stamp(29, 9, 12), 820000),
   discardedItem("Report 2.pdf", "Report.pdf", "Downloads", stamp(28, 16, 32), 1650000),
   discardedItem("Meeting notes.txt", "Meeting notes.txt", undefined, stamp(27, 14, 5), 1824),
@@ -214,7 +214,7 @@ const MATCHING_DISKS: readonly ExternalDisk[] = [
 ];
 
 // Open folders and neighboring columns must read the same snapshot.
-function sampleCache(
+export function sampleCache(
   folders: ReadonlyMap<string, readonly FolderEntry[]>,
   source: FolderPictures & { readonly clipboard?: ClipboardWriter },
   problem?: { readonly path: string; readonly issue: NonNullable<SampleFilesProps["initialIssue"]> },
@@ -232,6 +232,69 @@ function sampleCache(
     sortReading: path => details.get(path) ?? "pending",
     subscribeSort: () => () => {},
   };
+}
+
+// New Folder and Rename over a sample tree, for each entry that shows one.
+export function sampleEdits(sample: {
+  readonly cache: ContextType<typeof FolderCacheContext>;
+  readonly folders: ReadonlyMap<string, readonly FolderEntry[]>;
+  readonly editing: FolderEntry | "newFolder" | undefined;
+  readonly setEditing: (editing: FolderEntry | "newFolder" | undefined) => void;
+  readonly setFolders: (folders: ReadonlyMap<string, readonly FolderEntry[]>) => void;
+  readonly setState: Dispatch<SetStateAction<WindowState>>;
+  readonly isWritable: (path: string) => boolean;
+}) {
+  const { cache, folders, editing, setEditing, setFolders, setState, isWritable } = sample;
+  return fake(useFileEdits, function usePreviewEdits({ path, selected }, listing, navigation, byName) {
+    const isHome = useContext(FolderCacheContext) === cache;
+    const canCreate = isHome && isWritable(path) && !editing && !!listing && !listing.error;
+    const child = (name: string) => path ? `${path}/${name}` : name;
+    return {
+      canCreate,
+      canRename: canCreate && !!renameTarget(byName, selected),
+      editing: isHome ? editing : undefined,
+      isSaving: false,
+      problem: undefined,
+      beginCreate() {
+        if (!canCreate) return false;
+        setEditing("newFolder");
+        return true;
+      },
+      beginRename(keys = selected) {
+        const target = renameTarget(byName, keys);
+        if (!canCreate || !target) {
+          return false;
+        }
+        navigation.select(keys);
+        setEditing(target);
+        return true;
+      },
+      cancel: () => setEditing(undefined),
+      clearProblem: () => {},
+      confirm(name) {
+        if (!isHome || !editing || !listing) return;
+        const next = new Map(folders);
+        const old = editing === "newFolder" ? undefined : editing;
+        if (old) {
+          const previous = child(old.name);
+          next.set(path, listing.entries.map(entry => entry === old ? { ...entry, name } : entry));
+          folders.forEach((items, folder) => {
+            if (folder === previous || folder.startsWith(`${previous}/`)) {
+              next.delete(folder);
+              next.set(child(name) + folder.slice(previous.length), items);
+            }
+          });
+        } else {
+          next.set(path, [...listing.entries, { name, kind: "directory" }]);
+          next.set(child(name), []);
+        }
+        navigation.recordEdit(old, name);
+        setFolders(next);
+        setState(current => ({ ...current, selected: [name] }));
+        setEditing(undefined);
+      },
+    };
+  });
 }
 
 // Every volume has its own root, including the two called Archive.
@@ -585,56 +648,7 @@ export const SampleFiles: FC<SampleFilesProps> = props => {
       }, []);
       return navigation;
     }),
-    fake(useFileEdits, function usePreviewEdits({ path, selected }, listing, navigation, byName) {
-      const isHome = useContext(FolderCacheContext) === cache;
-      const canCreate = isHome && !editing && !!listing && !listing.error;
-      const child = (name: string) => path ? `${path}/${name}` : name;
-      return {
-        canCreate,
-        canRename: canCreate && !!renameTarget(byName, selected),
-        editing: isHome ? editing : undefined,
-        isSaving: false,
-        problem: undefined,
-        beginCreate() {
-          if (!canCreate) return false;
-          setEditing("newFolder");
-          return true;
-        },
-        beginRename(keys = selected) {
-          const target = renameTarget(byName, keys);
-          if (!canCreate || !target) {
-            return false;
-          }
-          navigation.select(keys);
-          setEditing(target);
-          return true;
-        },
-        cancel: () => setEditing(undefined),
-        clearProblem: () => {},
-        confirm(name) {
-          if (!isHome || !editing || !listing) return;
-          const next = new Map(folders);
-          const old = editing === "newFolder" ? undefined : editing;
-          if (old) {
-            const previous = child(old.name);
-            next.set(path, listing.entries.map(entry => entry === old ? { ...entry, name } : entry));
-            folders.forEach((items, folder) => {
-              if (folder === previous || folder.startsWith(`${previous}/`)) {
-                next.delete(folder);
-                next.set(child(name) + folder.slice(previous.length), items);
-              }
-            });
-          } else {
-            next.set(path, [...listing.entries, { name, kind: "directory" }]);
-            next.set(child(name), []);
-          }
-          navigation.recordEdit(old, name);
-          setFolders(next);
-          setState(current => ({ ...current, selected: [name] }));
-          setEditing(undefined);
-        },
-      };
-    }),
+    sampleEdits({ cache, folders, editing, setEditing, setFolders, setState, isWritable: () => true }),
     fake(useVisibleDetails, (_, _path, listing) => ({ details: readings(listing), onRowsInView: () => {} })),
   ];
 

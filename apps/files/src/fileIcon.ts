@@ -1,4 +1,4 @@
-import { drawnIcons, type DrawnIcon } from "@rouge-kit/components";
+import { drawnIcons, trashIcons, type DrawnIcon } from "@rouge-kit/components";
 import {
   archive, file, fileCode, fileMusic, filePlay, fileSpreadsheet, fileText, folder, image, presentation, type Icon,
 } from "@rouge-kit/icons";
@@ -46,6 +46,13 @@ export function fileKind(name: string) {
 }
 
 export function fileIcon(entry: FolderEntry): DrawnIcon {
+  // The Trash's frosted version (T2884), until the owner has chosen one.
+  if (entry.drawn === "trash" || entry.drawn === "fullTrash") {
+    return trashIcons.frosted[entry.drawn === "trash" ? "empty" : "full"];
+  }
+  if (entry.drawn) {
+    return drawnIcons[entry.drawn];
+  }
   return drawnIcons[iconKind(entry)];
 }
 

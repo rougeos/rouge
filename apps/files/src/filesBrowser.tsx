@@ -6,8 +6,11 @@ import { plural, t, type Text } from "@rouge-kit/intl";
 import { OpenWithFiles } from "@rouge-kit/open-with";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { AppDialog } from "./appDialog.tsx";
+import { AppsPane } from "./appsPane.tsx";
 import { BROWSER_KEYMAP, BROWSER_MENUS } from "./commands.ts";
 import { dragOffer } from "./dragOffer.ts";
+import type { AccountPlaces } from "./files.tsx";
 import { FilesColumns } from "./filesColumns.tsx";
 import { FilesCommands } from "./filesCommands.tsx";
 import { FilesIcons } from "./filesIcons.tsx";
@@ -26,6 +29,7 @@ import { extension, nameProblem, originalName, renameOptions, shownName } from "
 import { TransferFooter } from "./transfers.tsx";
 import type { DockFoldersController } from "./useDockFolders.ts";
 import { clipboardText } from "./clipboardText.ts";
+import { useAppsPlace } from "./useAppsPlace.ts";
 import { useFileClipboard, type FileClipboardController } from "./useFileClipboard.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
 import { useFileOpening } from "./useFileOpening.ts";
@@ -144,6 +148,8 @@ interface FilesBrowserProps {
   readonly initialPath?: string;
   readonly ejectLabel: Text | undefined;
   readonly testID: string;
+  readonly account?: AccountPlaces;
+  readonly menuBar?: ReactNode;
   /** A question over the window that is not the folder's. It waits while the folder asks its own. */
   readonly children?: ReactNode;
   readonly onNewWindow?: (path: string) => void;
@@ -179,10 +185,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const {
     isAppWindow, initialColumn, size = [980, 600], sections, favorites, homeListing, hasTrash, dockAction, removal, actions,
     sidebarWidth, sidebarFocus, isSidebarCollapsed, openingVolume,
-    volume, initialPath, ejectLabel, testID, children, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
+    volume, initialPath, ejectLabel, testID, account, menuBar, children, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
     onOpenVolume, onLeaveVolume, onEject,
   } = props;
-  const registry = useCommandRegistry(BROWSER_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
+  const registry = useCommandRegistry(BROWSER_KEYMAP, isAppWindow || menuBar ? BROWSER_MENUS : undefined);
   const home = useWindowState();
   const browser = useVolumeWindow(home, volume ? initialPath ?? "" : undefined);
   const { state } = browser;
@@ -201,6 +207,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
 
   const { sort, changeSort, rows, byName, details, status } = useListSort(browser, listed, search, initialColumn);
   const shown = visibleSelection(state, byName);
+  const apps = useAppsPlace();
+  const isApps = !!apps && !!account && path === account.appsPath;
   const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
   const opening = useFileOpening(browser, listed, byName, shown, go);
   const { hasFileOpening } = opening;
@@ -418,12 +426,15 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   );
   const selectedCount = isInTrash ? chosen.length : drawnRows.length;
   const count = isInTrash ? discardedRows.length : rows.length;
+  const installed = apps?.entries.filter(app => app.isInstalled).length ?? 0;
+  const uninstalled = (apps?.entries.length ?? 0) - installed;
   const tally = selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
     : t`${plural(count, { one: "# item", other: "# items" })}`;
   const counts = isInTrash && discarded.status !== "ready"
     ? discarded.status === "loading" ? t`Opening…` : t`Unavailable`
     : isInTrash && removal.isRemoving ? t`Deleting…`
     : isInTrash ? tally
+    : isApps ? t`${installed} installed, ${uninstalled} uninstalled`
     : snapshot === undefined || opening.isOpening ? t`Opening…`
     : snapshot.error ? t`Unavailable`
     : status === "size" ? t`Sorting by size…`
@@ -432,9 +443,12 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     : status === "partial" ? t`Some details unavailable`
     : tally;
 
-  const subtitle = volume?.isReadOnly ? t`Read Only · ${counts}` : counts;
+  const subtitle = volume?.isReadOnly || !isApps && !isInTrash && account?.isReadOnly(path)
+    ? t`Read Only · ${counts}` : counts;
   const selectedVolume = volume && `disk-${volume.id}`;
-  const homePlace = sections[0].items.find(item => item.id === (path || "/"))?.id;
+  // An app's data is still a place in Apps.
+  const placePath = account && path.startsWith(`${account.appsPath}/`) ? account.appsPath : path || "/";
+  const homePlace = sections[0].items.find(item => item.id === placePath)?.id;
   const selectedPlace = isInTrash ? TRASH_PATH : openingVolume ? `disk-${openingVolume}`
     : selectedVolume ? (path ? null : selectedVolume) : homePlace ?? null;
 
@@ -516,7 +530,16 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       content: (
         <FolderPane ref={pane} role="none" testID={`${testID}-table-pane`} onFocusWithin={setListFocus}>
           <CommandScope name="table" isFocusScope className="grow">
-            {isInTrash ? (
+            {isApps && apps && view !== "columns" ? (
+              <AppsPane
+                apps={apps}
+                view={view}
+                search={search}
+                sort={sort}
+                testID={`${testID}-apps`}
+                onSort={changeSort}
+              />
+            ) : isInTrash ? (
               <TrashTable
                 rows={discardedRows}
                 selected={chosen}
@@ -654,6 +677,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
 
   return (
     <CommandWindow registry={registry}>
+      {menuBar}
       <WindowFrame
         title={title}
         isAppWindow={isAppWindow}
@@ -667,7 +691,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             canFind={!editing && !holdEdit}
             canGoBack={!holdEdit && (canGoBack || !!volume)}
             canGoForward={!holdEdit && canGoForward}
-            hasParent={!isInTrash && !holdEdit && hasParent}
+            hasParent={(!isInTrash || !!account) && !holdEdit && hasParent}
             diskAction={ejectDisk && ejectLabel ? { label: ejectLabel, onPress: ejectDisk } : undefined}
             trashActions={isInTrash ? {
               onPutBack: chosen.length && chosen.every(item => item.folder !== undefined) && !isTrashWaiting && !sweep.isSweeping
@@ -688,6 +712,9 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
               onUndo: canUndo ? trash.undo : undefined,
             }}
             testID={`${testID}-toolbar`}
+            grouping={isApps && apps && view !== "columns" ? {
+              isByStatus: apps.isGroupedByStatus, onChange: apps.groupByStatus,
+            } : undefined}
             onStep={by => {
               if (by === -1 && !canGoBack && volume) onLeaveVolume?.();
               else step(by);
@@ -706,7 +733,11 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
           isSidebarVisible={!isSidebarCollapsed}
           onToggleSidebar={() => onCollapseSidebar(!isSidebarCollapsed)}
           onChangeView={isInTrash || editing || holdEdit ? undefined : changeView}
-          onGoFiles={!holdEdit && (volume || path) ? () => goTo("") : undefined}
+          onGoHome={!holdEdit && (volume || path) ? () => goTo("") : undefined}
+          onGoFiles={account ? !holdEdit ? () => goTo(account.filesPath) : undefined
+            : !holdEdit && (volume || path) ? () => goTo("") : undefined}
+          onGoApps={account && !holdEdit ? () => goTo(account.appsPath) : undefined}
+          onGoTrash={account && !holdEdit ? () => goTo(TRASH_PATH) : undefined}
           onEject={ejectDisk}
           onPaste={clipboardActions?.canPaste && !listingHolds ? clipboardActions.onPaste : undefined}
           onSelectAll={selectShown}
@@ -835,6 +866,16 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
         ) : undefined}
         {isConfirming && renaming || editing === "newFolder" || failure || trashFailure || isTrashAsking || pasteFailure
           || opening.problem || opening.question && !opening.isOpening ? undefined : children}
+        {apps?.prompt ? (
+          <AppDialog
+            key={`${apps.prompt.app.id}:${apps.prompt.app.revision}:${apps.prompt.question}`}
+            apps={apps}
+            current={apps.prompt.app}
+            question={apps.prompt.question}
+            testID={`${testID}-apps`}
+            onShowFolder={app => go(`${account?.appsPath}/${app.id}`)}
+          />
+        ) : undefined}
         {windowDialog}
       </WindowFrame>
     </CommandWindow>

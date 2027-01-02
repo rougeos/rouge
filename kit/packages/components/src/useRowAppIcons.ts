@@ -22,6 +22,7 @@ const SIZE = 16;
 export const useRowAppIcons = controller(function useRowAppIcons<T>(
   rows: readonly T[],
   appOf: ((row: T) => { readonly icon: AppIconFile | undefined } | undefined) | undefined,
+  size = SIZE,
 ): readonly (DecodedImage | null | undefined)[] | undefined {
   // Read at each render, as `app` promises.
   const apps = appOf && rows.map(row => appOf(row));
@@ -33,7 +34,7 @@ export const useRowAppIcons = controller(function useRowAppIcons<T>(
   if (files.size !== held.current.size || [...files].some(([id, file]) => held.current.get(id) !== file)) {
     held.current = files;
   }
-  const { pictures } = useAppIcons(ids, held.current, SIZE);
+  const { pictures } = useAppIcons(ids, held.current, size);
   const shown = apps?.map((app, i) => app && (keys![i] ? pictures.get(keys![i]!) ?? null : null));
   const last = useRef(shown);
   if (shown?.length !== last.current?.length || shown?.some((image, i) => image !== last.current![i])) {

@@ -15,7 +15,11 @@ export const Rename = command("file.rename", { title: t`Rename` });
 export const MoveToTrash = command("file.moveToTrash", { title: t`Move to Trash` });
 export const DeleteImmediately = command("file.deleteImmediately", { title: t`Delete Immediately…` });
 export const EnclosingFolder = command("go.enclosingFolder", { title: t`Enclosing Folder` });
+// T2985. The places of the Go menu.
+export const GoHome = command("go.home", { title: t`Home` });
 export const GoFiles = command("go.files", { title: t`Files` });
+export const GoApps = command("go.apps", { title: t`Apps` });
+export const GoTrash = command("go.trash", { title: t`Trash` });
 export const PutBack = command("file.putBack", { title: t`Put Back` });
 export const EmptyTrash = command("file.emptyTrash", { title: t`Empty Trash…` });
 export const Eject = command("file.eject", { title: t`Eject` });
@@ -64,12 +68,15 @@ export const FILES_KEYMAP = defineShortcuts(COMMANDS, SHORTCUTS, ALTERNATES);
 
 /** The browser window's own keys as well. A key that deletes or moves acts once a press. */
 export const BROWSER_KEYMAP = defineShortcuts([
-  ...COMMANDS, Cut, ToggleSidebar, GoFiles, PutBack, EmptyTrash, Eject, ViewAsIcons, ViewAsList, ViewAsColumns,
+  ...COMMANDS, Cut, ToggleSidebar, GoHome, GoFiles, GoApps, GoTrash, PutBack, EmptyTrash, Eject, ViewAsIcons, ViewAsList, ViewAsColumns,
 ], {
   ...SHORTCUTS,
   "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
   "view.toggleSidebar": SHARED_SHORTCUTS["view.toggleSidebar"],
-  "go.files": "Mod+Shift+H",
+  "go.home": "Mod+Shift+H",
+  "go.files": "none",
+  "go.apps": "Mod+Shift+A",
+  "go.trash": "none",
   "file.putBack": { key: "Backspace", modifiers: ["mod"], doesRepeat: false },
   "file.emptyTrash": { key: "Backspace", modifiers: ["shift", "mod"], doesRepeat: false },
   "file.eject": { key: "e", modifiers: ["mod"], doesRepeat: false },
@@ -96,6 +103,6 @@ export const BROWSER_MENUS: readonly MenuBarMenu[] = [
   { title: t({ context: "menu title" })`View`, items: [item(ViewAsIcons), item(ViewAsList), item(ViewAsColumns), separator, item(ToggleSidebar)] },
   {
     title: t({ context: "menu title" })`Go`,
-    items: [item(Back), item(Forward), item(EnclosingFolder), separator, item(GoFiles)],
+    items: [item(Back), item(Forward), item(EnclosingFolder), separator, item(GoHome), item(GoFiles), item(GoApps), item(GoTrash)],
   },
 ];

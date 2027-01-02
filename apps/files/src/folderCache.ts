@@ -26,10 +26,15 @@ import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts"
 import type { TransferRequests } from "./transferRequests.ts";
 import { numberedName, TransferQueue, type TransferBinding, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
 
+export type FolderDrawingName = "documents" | "downloads" | "projects" | "files" | "apps" | "config" | "trash" | "fullTrash";
+
 export interface FolderEntry {
   readonly label?: string;
   readonly name: string;
   readonly kind: "directory" | "file" | "symlink" | "other";
+  /** A drawing of its own in place of the plain folder (T2985, a design preview): a folder with a
+   *  sign, or the Trash as it is. Only a sample names one yet. */
+  readonly drawn?: FolderDrawingName;
 }
 
 export interface EntryDetails {
