@@ -3358,7 +3358,7 @@ mod tests {
         std::fs::remove_dir_all(&folder).expect("removed");
     }
 
-/// A compositor and its desktop: a program that listens at the first path, whose child listens at
+    /// A compositor and its desktop: a program that listens at the first path, whose child listens at
     /// the second. It takes the first path from whoever had it.
     const SHOWS: &str = "import os, socket, subprocess, sys, time\n\
         if os.path.exists(sys.argv[1]): os.unlink(sys.argv[1])\n\
@@ -3432,7 +3432,7 @@ mod tests {
         assert!(took[3] < std::time::Duration::from_millis(1), "{took:?}");
     }
 
-        #[test]
+    #[test]
     fn a_compositor_that_has_shut_its_memory_is_still_found() {
         let folder = std::env::temp_dir().join(format!("kit-compositor-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");

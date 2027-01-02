@@ -27,8 +27,7 @@ import json, os, socket, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dock  # noqa: E402, F401 (it sets the paths to the rest)
-from dock import COMPOSITOR, FILES, KEPT, KIT, RIGHT, SCREEN  # noqa: E402
-from keys import CTRL, END, ENTER, F3, Keys  # noqa: E402
+from dock import COMPOSITOR, FILES, KEPT, KIT, RIGHT, SCREEN, Dock  # noqa: E402
 from kitapp import find  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import ask, wait_for  # noqa: E402
@@ -38,9 +37,10 @@ STAND_IN = os.path.join(KIT, "packages", "apps", "test", "standIn.py")
 UNIT = "/user.slice/user-{0}.slice/user@{0}.service/app.slice/{1}"
 FILES_UNIT = UNIT.format(os.getuid(), f"app-{FILES}.service")
 TRASH = "trash"
+ENTER, END = 28, 107
 
 
-class Trash(Keys):
+class Trash(Dock):
     """The dock with the Trash's two stand-ins. `peers` is the file that says which unit this program is in."""
 
     def __init__(self, **more):
