@@ -24,8 +24,8 @@ FIRST, SECOND = "http://one.example/", "http://two.example/"
 # The stand-in shows such a page as refused, and loads once more a moment later: Stop shows briefly.
 SLOW = "http://slow.example/,refuses"
 # A search is read from the address that is asked for. Only the stand-in loads it without a network.
-WORDS = "what is 1.1.1.1 used for"
-SEARCHED = "https://www.google.com/search?q=what+is+1.1.1.1+used+for"
+WORDS = "3.14"  # One word, as the shared keys have no space.
+SEARCHED = "https://www.google.com/search?q=3.14"
 
 
 def run(chosen, n):
