@@ -122,7 +122,13 @@ def control_keys():
 def command_keys():
     global NEWTAB
     NEWTAB = "meta_l+t"
+    look(p, "before-command-chosen", TERM)
     keys_mode(p, "command")
+    look(p, "after-command-chosen", TERM)
+    say("journal after the change:", p.sh("journalctl --user -b --no-pager | grep -i -E 'terminal|shortcut|segfault|panic|core' | tail -25", check=False))
+    if not wins(p, TERM):
+        verdict("Terminal stays open when the shortcut key changes", False, windows=brief(p))
+        launch(p, "terminal", TERM, settle=10)
     front(p, TERM)
     # Down to one tab with one pane.
     for _ in range(6):

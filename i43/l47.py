@@ -9,6 +9,28 @@ from h import *  # noqa: E402,F401,F403
 NOTES, PREVIEW, COSMOS = "com.rougeos.Notes", "com.rougeos.Preview", "com.rougeos.Cosmos"
 
 
+PLAIN = {" ": "spc", ".": "dot", "-": "minus", "/": "slash", "\n": "ret", "=": "equal", ";": "semicolon", "'": "apostrophe",
+         ",": "comma", "\\": "backslash", "[": "bracket_left", "]": "bracket_right", "`": "grave_accent"}
+SHIFTED = {"_": "minus", ">": "dot", "<": "comma", "$": "4", "~": "grave_accent", "|": "backslash", ":": "semicolon",
+           '"': "apostrophe", "?": "slash", "+": "equal", "!": "1", "@": "2", "#": "3", "%": "5", "^": "6", "&": "7",
+           "*": "8", "(": "9", ")": "0", "{": "bracket_left", "}": "bracket_right"}
+
+
+def _type(self, text):
+    """Any character of a US keyboard (the shared one knows only a few)."""
+    key = getattr(self, "d", self).key
+    for ch in text:
+        if ch in SHIFTED:
+            key("shift+" + SHIFTED[ch], 0.03)
+        elif ch.isupper():
+            key("shift+" + ch.lower(), 0.03)
+        else:
+            key(PLAIN.get(ch, ch), 0.03)
+
+
+Person.type = _type
+
+
 def look(p, tag, app=None, n=60):
     """A picture, the windows and what APP's tree says."""
     p.ui()
