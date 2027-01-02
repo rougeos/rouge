@@ -804,6 +804,11 @@ mod tests {
 
     impl Window {
         fn open(source: &str) -> Window {
+            Window::at_scale(source, SCALE)
+        }
+
+        /// `open` in a window of `scale` pixels a point.
+        fn at_scale(source: &str, scale: f32) -> Window {
             choose_engine();
             let (send, heard) = channel();
             let send = Mutex::new(send);
@@ -813,7 +818,7 @@ mod tests {
             let batch = format!(r#"{{"ops":[["c",1,"view",{{"tw":{{"w":640,"h":400}}}}],["c",2,"terminal",{{"source":"{source}","tw":{{"w":640,"h":400}}}}],["a",1,2,0],["a",0,1,0]]}}"#);
             host.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops);
             let spec = rune::AppSpec::<Host>::new("terminal", (640.0, 400.0), Host::default, crate::view::view);
-            let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((640.0, 400.0), rune::Env::new(false, SCALE));
+            let mut rt = rune::App::new(spec).presence_opt_in(true).on_ime(composed).headless_runtime((640.0, 400.0), rune::Env::new(false, scale));
             rt.update(move |s, _tx| *s = host);
             rt.frame(0.0);
             // A window that was never given the keyboard takes every press for the one that
@@ -1091,6 +1096,26 @@ mod tests {
             assert_eq!(copies(&w.terminal, &w.heard), Vec::<String>::new());
             w.draw();
             assert_eq!(copies(&second, &heard), ["hello"]);
+        });
+    }
+
+    /// A tab chosen makes the other terminal's element anew, and that one's first frame comes
+    /// before its layout (T3157). 11 points are fitted to another size at 1 than at these scales.
+    #[test]
+    fn a_new_element_s_first_frame_is_fitted_to_the_window_s_scale() {
+        rune::credentials::scoped_headless(|| {
+            for (scale, before, after) in [(2.0, "tab at 2", "next tab at 2"), (16.0 / 9.0, "tab shrunk", "next tab shrunk")] {
+                let mut w = Window::at_scale(before, scale);
+                kit_core::terminal::open(after, Arc::new(|_, _| {})).go_live();
+                let batch = format!(r#"{{"ops":[["d",1,2],["c",3,"terminal",{{"source":"{after}","textSize":11,"tw":{{"w":640,"h":400}}}}],["a",1,3,0]]}}"#);
+                w.rt.update(move |h, _tx| h.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops));
+                // One frame, and no other: what `draw` gives.
+                w.draw();
+                let drawn = DRAWN.with_borrow(|all| all[&3].last.as_ref().unwrap().m);
+                let (own, ordinary) = (metrics(scale, Some(11.0)), metrics(1.0, Some(11.0)));
+                assert_ne!(own.text.size, ordinary.text.size, "the sizes that this check tells apart");
+                assert_eq!((drawn.text.size, drawn.width, drawn.scale), (own.text.size, own.width, scale));
+            }
         });
     }
 
