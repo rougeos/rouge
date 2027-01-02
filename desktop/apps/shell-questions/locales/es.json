@@ -1,18 +1,10 @@
 {
   "language": "es",
   "messages": {
-    "ptREeJcr": {
-      "source": "See and change files in your folders",
-      "where": [
-        "src/askedList.tsx:43"
-      ],
-      "state": "draft",
-      "translation": "Ver y cambiar archivos de tus carpetas"
-    },
     "xsjaRO2G": {
       "source": "Record video with the camera",
       "where": [
-        "src/askedList.tsx:44"
+        "src/askedList.tsx:76"
       ],
       "state": "draft",
       "translation": "Grabar vídeo con la cámara"
@@ -20,7 +12,7 @@
     "7cO_hXZD": {
       "source": "Record sound with the microphone",
       "where": [
-        "src/askedList.tsx:45"
+        "src/askedList.tsx:77"
       ],
       "state": "draft",
       "translation": "Grabar sonido con el micrófono"
@@ -28,7 +20,7 @@
     "wbDriw4Z": {
       "source": "Ask you to confirm it’s you",
       "where": [
-        "src/askedList.tsx:46"
+        "src/askedList.tsx:78"
       ],
       "state": "draft",
       "translation": "Pedirte que confirmes que eres tú"
@@ -36,7 +28,7 @@
     "pK1uRYVh": {
       "source": "Know where you are",
       "where": [
-        "src/askedList.tsx:47"
+        "src/askedList.tsx:79"
       ],
       "state": "draft",
       "translation": "Saber dónde estás"
@@ -44,7 +36,7 @@
     "zEQ5gBK7": {
       "source": "Send you notifications",
       "where": [
-        "src/askedList.tsx:48"
+        "src/askedList.tsx:80"
       ],
       "state": "draft",
       "translation": "Enviarte notificaciones"
@@ -52,27 +44,26 @@
     "z95ZuAAd": {
       "source": "Keep running when closed",
       "where": [
-        "src/askedList.tsx:49"
+        "src/askedList.tsx:81"
       ],
       "state": "draft",
       "translation": "Seguir en marcha al cerrarla"
     },
+    "moVHQxiP": {
+      "source": "“{$said}”",
+      "where": [
+        "src/askedList.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "«{$said}»"
+    },
     "2_C4d1wE": {
       "source": "App permissions:",
       "where": [
-        "src/askedList.tsx:53"
+        "src/askedList.tsx:100"
       ],
       "state": "draft",
       "translation": "Permisos de la app:"
-    },
-    "E_3lt8CF": {
-      "source": "“{$reason}”",
-      "where": [
-        "src/askedList.tsx:58",
-        "src/questionNotice.tsx:114"
-      ],
-      "state": "draft",
-      "translation": "«{$reason}»"
     },
     "pjZpoiZn": {
       "source": "{$app} was given a file on “{$disk}” and is still running. If you eject now, it may not be able to save that file.",
@@ -286,7 +277,7 @@
       "where": [
         "src/diskQuestionDialog.tsx:96",
         "src/linkCard.tsx:227",
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:289"
       ],
       "state": "draft",
       "translation": "Ahora no"
@@ -512,7 +503,7 @@
       "source": "Not saved. Try again.",
       "where": [
         "src/linkCard.tsx:184",
-        "src/questionCard.tsx:183",
+        "src/questionCard.tsx:228",
         "src/questionNotice.tsx:99"
       ],
       "state": "draft",
@@ -564,7 +555,7 @@
       "source": "Don’t Open",
       "where": [
         "src/linkCard.tsx:216",
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:289"
       ],
       "state": "draft",
       "translation": "No abrir"
@@ -598,7 +589,7 @@
       "source": "Done",
       "where": [
         "src/linkCard.tsx:230",
-        "src/questionCard.tsx:238"
+        "src/questionCard.tsx:293"
       ],
       "state": "draft",
       "translation": "Hecho"
@@ -795,7 +786,7 @@
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "Empaquetado por {$source}."
@@ -803,7 +794,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "De {$source}."
@@ -811,7 +802,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:239"
       ],
       "state": "draft",
       "translation": "Publicada por {$publisher}, confirmado."
@@ -819,7 +810,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:195"
+        "src/questionCard.tsx:240"
       ],
       "state": "draft",
       "translation": "No pide ningún permiso."
@@ -827,8 +818,8 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:196",
-        "src/questionCard.tsx:197",
+        "src/questionCard.tsx:241",
+        "src/questionCard.tsx:242",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -837,7 +828,7 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:197",
+        "src/questionCard.tsx:242",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -846,7 +837,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:199"
+        "src/questionCard.tsx:244"
       ],
       "state": "draft",
       "translation": "Esta app pide más"
@@ -854,7 +845,7 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:199"
+        "src/questionCard.tsx:244"
       ],
       "state": "draft",
       "translation": "Abrir una app nueva"
@@ -862,15 +853,23 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:203"
+        "src/questionCard.tsx:249"
       ],
       "state": "draft",
       "translation": "Esta app podrá usar tus archivos la próxima vez que la abras."
     },
+    "2Mkbeyw4": {
+      "source": "This app can use those files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:250"
+      ],
+      "state": "draft",
+      "translation": "Esta app podrá usar esos archivos la próxima vez que la abras."
+    },
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:266"
       ],
       "state": "draft",
       "translation": "Empaquetado por {$source}"
@@ -878,31 +877,39 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:266"
       ],
       "state": "draft",
       "translation": "De {$source}"
     },
-    "n5SCNUEL": {
-      "source": "Published by {$publisher}, confirmed",
+    "GmTiKecA": {
+      "source": "Published by {$drawnPublisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:220"
+        "src/questionCard.tsx:267"
       ],
       "state": "draft",
-      "translation": "Publicada por {$publisher}, confirmado"
+      "translation": "Publicada por {$drawnPublisher}, confirmado"
     },
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:228"
+        "src/questionCard.tsx:280"
       ],
       "state": "draft",
       "translation": "{$name} podrá usar tus archivos la próxima vez que la abras."
     },
+    "S00UhCfU": {
+      "source": "{$name} can use those files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:281"
+      ],
+      "state": "draft",
+      "translation": "{$name} podrá usar esos archivos la próxima vez que la abras."
+    },
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:230"
+        "src/questionCard.tsx:285"
       ],
       "state": "draft",
       "translation": "No pide ningún permiso"
@@ -910,7 +917,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:238"
+        "src/questionCard.tsx:293"
       ],
       "state": "draft",
       "translation": "Abrir"
@@ -946,6 +953,14 @@
       ],
       "state": "draft",
       "translation": "¿Permitir el micrófono?"
+    },
+    "E_3lt8CF": {
+      "source": "“{$reason}”",
+      "where": [
+        "src/questionNotice.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "«{$reason}»"
     },
     "OaGi8B66": {
       "source": "Don’t Allow",

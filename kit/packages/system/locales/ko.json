@@ -191,59 +191,77 @@
     "02wxf1bP": {
       "source": "“{$inner}”",
       "where": [
-        "src/folderAccess.ts:35"
+        "src/folderAccess.ts:39"
       ],
       "state": "draft",
       "translation": "“{$inner}”"
     },
-    "U_ojl58K": {
-      "source": "“{$inner}” in {$folder}",
+    "P6AITDOR": {
+      "source": "Create folder {$changeable}",
+      "note": "A switch: the app gets a new folder. The folder's name comes last, for a long one is cut at its end",
       "where": [
-        "src/folderAccess.ts:55",
-        "src/folderAccess.ts:66"
+        "src/folderAccess.ts:80"
       ],
       "state": "draft",
-      "translation": "{$folder}의 “{$inner}”"
+      "translation": "폴더 만들기: {$changeable}"
+    },
+    "ZzEiyiVF": {
+      "source": "Read and write files in {$changeable}",
+      "where": [
+        "src/folderAccess.ts:82",
+        "src/folderAccess.ts:117"
+      ],
+      "state": "draft",
+      "translation": "파일 읽기 및 쓰기: {$changeable}"
+    },
+    "VNVHclDf": {
+      "source": "Read files in {$visible}",
+      "where": [
+        "src/folderAccess.ts:82",
+        "src/folderAccess.ts:117"
+      ],
+      "state": "draft",
+      "translation": "파일 읽기: {$visible}"
     },
     "He_dbWUB": {
       "source": "the rest of {$folder}",
       "where": [
-        "src/folderAccess.ts:85"
+        "src/folderAccess.ts:99"
       ],
       "state": "draft",
       "translation": "{$folder}의 나머지"
     },
-    "ptREeJcr": {
-      "source": "See and change files in your folders",
+    "l63CGKrA": {
+      "source": "Read and write files in your folders",
       "where": [
-        "src/folderAccess.ts:91"
+        "src/folderAccess.ts:105"
       ],
       "state": "draft",
-      "translation": "내 폴더의 파일 보기 및 변경"
+      "translation": "내 폴더의 파일 읽기 및 쓰기"
     },
-    "OF-oDbDg": {
-      "source": "See files in your folders",
+    "Y4jJRfLe": {
+      "source": "Read files in your folders",
       "where": [
-        "src/folderAccess.ts:94"
+        "src/folderAccess.ts:108"
       ],
       "state": "draft",
-      "translation": "내 폴더의 파일 보기"
+      "translation": "내 폴더의 파일 읽기"
     },
-    "VzhuY13O": {
-      "source": "See and change files in {$changeable}\nOnly see files in your other folders",
+    "C5UGVDfJ": {
+      "source": "Read and write files in {$changeable}\nRead files in your other folders",
       "where": [
-        "src/folderAccess.ts:95"
+        "src/folderAccess.ts:109"
       ],
       "state": "draft",
-      "translation": "{$changeable}의 파일 보기 및 변경\n다른 폴더의 파일은 보기만"
+      "translation": "{$changeable}의 파일 읽기 및 쓰기\n다른 폴더의 파일 읽기"
     },
-    "xrrWBtsX": {
-      "source": "See and change files in {$changeable}\nOnly see files in {$visible}",
+    "6YMIeZO7": {
+      "source": "Read and write files in {$changeable}\nRead files in {$visible}",
       "where": [
-        "src/folderAccess.ts:101"
+        "src/folderAccess.ts:114"
       ],
       "state": "draft",
-      "translation": "{$changeable}의 파일 보기 및 변경\n{$visible}의 파일은 보기만"
+      "translation": "{$changeable}의 파일 읽기 및 쓰기\n{$visible}의 파일 읽기"
     },
     "wTiclEQj": {
       "source": {
@@ -254,7 +272,7 @@
         "other": "Use files in {$count} of your folders"
       },
       "where": [
-        "src/folderAccess.ts:102"
+        "src/folderAccess.ts:115"
       ],
       "state": "draft",
       "translation": {
@@ -264,67 +282,13 @@
         "other": "내 폴더 {$count}개의 파일 사용"
       }
     },
-    "WHVDPC5W": {
-      "source": "See and change: {$changeable}\nOnly see: {$visible}",
+    "wiWas7gd": {
+      "source": "Read and write: {$changeable}\nRead: {$visible}",
       "where": [
-        "src/folderAccess.ts:102"
+        "src/folderAccess.ts:115"
       ],
       "state": "draft",
-      "translation": "보기 및 변경: {$changeable}\n보기만: {$visible}"
-    },
-    "hGlzTYRj": {
-      "source": "See and change files in {$changeable}",
-      "where": [
-        "src/folderAccess.ts:106"
-      ],
-      "state": "draft",
-      "translation": "{$changeable}의 파일 보기 및 변경"
-    },
-    "hpYGpQZd": {
-      "source": {
-        "match": [
-          "count"
-        ],
-        "one": "See and change files in {$count} of your folders",
-        "other": "See and change files in {$count} of your folders"
-      },
-      "where": [
-        "src/folderAccess.ts:107"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "count"
-        ],
-        "other": "내 폴더 {$count}개의 파일 보기 및 변경"
-      }
-    },
-    "d52YRAxW": {
-      "source": "See files in {$visible}",
-      "where": [
-        "src/folderAccess.ts:109"
-      ],
-      "state": "draft",
-      "translation": "{$visible}의 파일 보기"
-    },
-    "NAOzmvaG": {
-      "source": {
-        "match": [
-          "count"
-        ],
-        "one": "See files in {$count} of your folders",
-        "other": "See files in {$count} of your folders"
-      },
-      "where": [
-        "src/folderAccess.ts:109"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "count"
-        ],
-        "other": "내 폴더 {$count}개의 파일 보기"
-      }
+      "translation": "읽기 및 쓰기: {$changeable}\n읽기: {$visible}"
     },
     "SwADpXYy": {
       "source": "Line Out",

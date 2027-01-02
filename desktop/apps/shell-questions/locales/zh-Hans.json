@@ -1,18 +1,10 @@
 {
   "language": "zh-Hans",
   "messages": {
-    "ptREeJcr": {
-      "source": "See and change files in your folders",
-      "where": [
-        "src/askedList.tsx:43"
-      ],
-      "state": "draft",
-      "translation": "查看和更改你文件夹中的文件"
-    },
     "xsjaRO2G": {
       "source": "Record video with the camera",
       "where": [
-        "src/askedList.tsx:44"
+        "src/askedList.tsx:76"
       ],
       "state": "draft",
       "translation": "使用摄像头录制视频"
@@ -20,7 +12,7 @@
     "7cO_hXZD": {
       "source": "Record sound with the microphone",
       "where": [
-        "src/askedList.tsx:45"
+        "src/askedList.tsx:77"
       ],
       "state": "draft",
       "translation": "使用麦克风录音"
@@ -28,7 +20,7 @@
     "wbDriw4Z": {
       "source": "Ask you to confirm it’s you",
       "where": [
-        "src/askedList.tsx:46"
+        "src/askedList.tsx:78"
       ],
       "state": "draft",
       "translation": "要求你确认是本人"
@@ -36,7 +28,7 @@
     "pK1uRYVh": {
       "source": "Know where you are",
       "where": [
-        "src/askedList.tsx:47"
+        "src/askedList.tsx:79"
       ],
       "state": "draft",
       "translation": "了解你的位置"
@@ -44,7 +36,7 @@
     "zEQ5gBK7": {
       "source": "Send you notifications",
       "where": [
-        "src/askedList.tsx:48"
+        "src/askedList.tsx:80"
       ],
       "state": "draft",
       "translation": "向你发送通知"
@@ -52,27 +44,26 @@
     "z95ZuAAd": {
       "source": "Keep running when closed",
       "where": [
-        "src/askedList.tsx:49"
+        "src/askedList.tsx:81"
       ],
       "state": "draft",
       "translation": "关闭后继续运行"
     },
+    "moVHQxiP": {
+      "source": "“{$said}”",
+      "where": [
+        "src/askedList.tsx:85"
+      ],
+      "state": "draft",
+      "translation": "“{$said}”"
+    },
     "2_C4d1wE": {
       "source": "App permissions:",
       "where": [
-        "src/askedList.tsx:53"
+        "src/askedList.tsx:100"
       ],
       "state": "draft",
       "translation": "应用权限："
-    },
-    "E_3lt8CF": {
-      "source": "“{$reason}”",
-      "where": [
-        "src/askedList.tsx:58",
-        "src/questionNotice.tsx:114"
-      ],
-      "state": "draft",
-      "translation": "“{$reason}”"
     },
     "pjZpoiZn": {
       "source": "{$app} was given a file on “{$disk}” and is still running. If you eject now, it may not be able to save that file.",
@@ -286,7 +277,7 @@
       "where": [
         "src/diskQuestionDialog.tsx:96",
         "src/linkCard.tsx:227",
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:289"
       ],
       "state": "draft",
       "translation": "以后再说"
@@ -512,7 +503,7 @@
       "source": "Not saved. Try again.",
       "where": [
         "src/linkCard.tsx:184",
-        "src/questionCard.tsx:183",
+        "src/questionCard.tsx:228",
         "src/questionNotice.tsx:99"
       ],
       "state": "draft",
@@ -564,7 +555,7 @@
       "source": "Don’t Open",
       "where": [
         "src/linkCard.tsx:216",
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:289"
       ],
       "state": "draft",
       "translation": "不打开"
@@ -598,7 +589,7 @@
       "source": "Done",
       "where": [
         "src/linkCard.tsx:230",
-        "src/questionCard.tsx:238"
+        "src/questionCard.tsx:293"
       ],
       "state": "draft",
       "translation": "完成"
@@ -793,7 +784,7 @@
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "由 {$source} 打包。"
@@ -801,7 +792,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:193"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "来自 {$source}。"
@@ -809,7 +800,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:194"
+        "src/questionCard.tsx:239"
       ],
       "state": "draft",
       "translation": "发布者：{$publisher}（已确认）。"
@@ -817,7 +808,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:195"
+        "src/questionCard.tsx:240"
       ],
       "state": "draft",
       "translation": "未请求任何权限。"
@@ -825,8 +816,8 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:196",
-        "src/questionCard.tsx:197",
+        "src/questionCard.tsx:241",
+        "src/questionCard.tsx:242",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -835,7 +826,7 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:197",
+        "src/questionCard.tsx:242",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -844,7 +835,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:199"
+        "src/questionCard.tsx:244"
       ],
       "state": "draft",
       "translation": "此应用请求更多权限"
@@ -852,7 +843,7 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:199"
+        "src/questionCard.tsx:244"
       ],
       "state": "draft",
       "translation": "打开新应用"
@@ -860,15 +851,23 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:203"
+        "src/questionCard.tsx:249"
       ],
       "state": "draft",
       "translation": "下次打开此应用时，它可以使用你的文件。"
     },
+    "2Mkbeyw4": {
+      "source": "This app can use those files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:250"
+      ],
+      "state": "draft",
+      "translation": "下次打开此应用时，它可以使用这些文件。"
+    },
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:266"
       ],
       "state": "draft",
       "translation": "由 {$source} 打包"
@@ -876,31 +875,39 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:219"
+        "src/questionCard.tsx:266"
       ],
       "state": "draft",
       "translation": "来自 {$source}"
     },
-    "n5SCNUEL": {
-      "source": "Published by {$publisher}, confirmed",
+    "GmTiKecA": {
+      "source": "Published by {$drawnPublisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:220"
+        "src/questionCard.tsx:267"
       ],
       "state": "draft",
-      "translation": "发布者：{$publisher}（已确认）"
+      "translation": "发布者：{$drawnPublisher}（已确认）"
     },
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:228"
+        "src/questionCard.tsx:280"
       ],
       "state": "draft",
       "translation": "下次打开时，{$name}即可使用你的文件。"
     },
+    "S00UhCfU": {
+      "source": "{$name} can use those files the next time you open it.",
+      "where": [
+        "src/questionCard.tsx:281"
+      ],
+      "state": "draft",
+      "translation": "下次打开时，{$name} 可以使用这些文件。"
+    },
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:230"
+        "src/questionCard.tsx:285"
       ],
       "state": "draft",
       "translation": "未请求任何权限"
@@ -908,7 +915,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:238"
+        "src/questionCard.tsx:293"
       ],
       "state": "draft",
       "translation": "打开"
@@ -944,6 +951,14 @@
       ],
       "state": "draft",
       "translation": "允许使用麦克风？"
+    },
+    "E_3lt8CF": {
+      "source": "“{$reason}”",
+      "where": [
+        "src/questionNotice.tsx:114"
+      ],
+      "state": "draft",
+      "translation": "“{$reason}”"
     },
     "OaGi8B66": {
       "source": "Don’t Allow",
