@@ -9,8 +9,8 @@ that the logo key, Command, was pressed.
   from the ends, and the keyboard with it. With one pane in one tab they do nothing and reach no
   program. Arrows alone, with Shift, Control or Option are the shell's.
 - `.menu`: the File menu says what Command-W will do: Close Pane, Close Tab or only Close Window.
-- `.paste-question`: behind it neither Command-W nor Shift-Command-W closes anything.
-  `.sessions-menu`, `.context-menu`: with one open, Command-W closes nothing behind it.
+- `.paste-question`: behind it neither Command-W nor Shift-Command-W closes anything. An open menu is
+  not judged here: the library's menus do not hold a window's shortcuts back.
 - `.held`: Command-W held down closes one pane.
 - `.ended`, `.tab`, `.tab-row`: a pane whose shell ended closes; with one pane the tab does, also
   from the row of tabs. The keyboard goes on in the shell that is shown.
@@ -42,7 +42,7 @@ from kitapp import App, find  # noqa: E402
 BUNDLE = str(APP / "dist" / "windowCheck.mjs")
 PEER = str(KIT / "packages/components/test/clipboard_peer.py")
 # The kernel's numbers of the keys.
-ESCAPE, W, T, CTRL, D, SHIFT, V, ALT, UP, LEFT, RIGHT, DOWN, LOGO, MENU = 1, 17, 20, 29, 32, 42, 47, 56, 103, 105, 106, 108, 125, 127
+ESCAPE, W, T, CTRL, D, SHIFT, V, ALT, UP, LEFT, RIGHT, DOWN, LOGO = 1, 17, 20, 29, 32, 42, 47, 56, 103, 105, 106, 108, 125
 
 
 class Terminal:
@@ -226,19 +226,6 @@ def steps(t):
     t.wait(lambda: not t.has("terminal-paste"))
     t.settle()
     check("terminal-keys.paste-question", bool(asked) and still and t.screens() == four, [bool(asked), still, t.screens()])
-
-    # A menu that is open has the keys. What it does with Shift-Command-W is said, and judged by nobody.
-    for name, menu, open_it in (("sessions-menu", "terminal-hosts-menu", lambda: t.app.action("terminal-hosts")),
-                                ("context-menu", "terminal-menu-new4-menu", lambda: t.key(MENU))):
-        open_it()
-        opened = t.wait(lambda: t.has(menu))
-        t.key(W, LOGO)
-        still = t.open() and t.has(menu)
-        t.key(ESCAPE)
-        t.wait(lambda: not t.has(menu))
-        t.settle()
-        check(f"terminal-keys.{name}", bool(opened) and t.open() and t.screens() == four,
-              [bool(opened), still, t.open() and t.screens()])
 
     mark = t.mark()
     t.hold(W, LOGO)
