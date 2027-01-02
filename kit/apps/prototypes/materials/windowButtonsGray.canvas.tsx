@@ -1,8 +1,9 @@
-// Window buttons: the gray one's outline in light (T2306) at four fifths of iteration 6's, and
-// Peek's button with no depth at all as a second variant. The owner: "Too light. Maybe 80% of
-// iteration 6? And just for peek, try another variant with 0 3d effect (not by default, and not on
-// press)." Drawn here only: the frames are the library's, with these buttons put in the header's
-// place, and Peek's panel is a copy of the one on its branch (T650).
+// Window buttons (T2306): the gray ones with their outline at four fifths, and Peek's button turned
+// around. The owner: "The new iteration is perfect. That's the right one for normal windows. For
+// peek: let's try inverted colors. Black in light mode, white in dark mode (not full opacity in
+// either case). With the shape inside as a cutout". Drawn here only: the frames are the library's,
+// with these buttons put in the header's place, and Peek's panel is a copy of the one on its branch
+// (T650).
 import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { minus, plus, x } from "@rouge-kit/icons";
@@ -23,10 +24,25 @@ type Look = "before" | "new";
 type Kind = "close" | "minimize" | "zoom";
 type State = "rest" | "signs" | "pressed";
 type Row3 = "front" | "behind" | "peek";
+type Strength = "weak" | "middle" | "strong";
 
 //
 // Constants.
 //
+
+// Peek's inverted button: one shape, a disc with the cross cut out of it.
+const CUT_CLOSE = {
+  name: "peek-close-cut",
+  o: "",
+  f: "M12 0A12 12 0 1 1 12 24A12 12 0 1 1 12 0Z M12.000 13.650L15.508 17.158A1.167 1.167 0 0 0 17.158 15.508L13.650 12.000L17.158 8.492A1.167 1.167 0 0 0 15.508 6.842L12.000 10.350L8.492 6.842A1.167 1.167 0 0 0 6.842 8.492L10.350 12.000L6.842 15.508A1.167 1.167 0 0 0 8.492 17.158Z",
+} as const;
+
+// How strong it is, at rest and pressed, the same numbers in light and dark.
+const STRENGTHS: readonly { readonly strength: Strength; readonly name: string }[] = [
+  { strength: "weak", name: "Weaker, 40%" },
+  { strength: "middle", name: "Inverted, 50%" },
+  { strength: "strong", name: "Stronger, 60%" },
+];
 
 const KINDS: readonly Kind[] = ["close", "minimize", "zoom"];
 const GLYPHS = { close: x, minimize: minus, zoom: plus } as const;
@@ -84,8 +100,6 @@ interface DiscProps {
   readonly hasSign: boolean;
   readonly look: Look;
   readonly isHeld?: boolean;
-  /** No depth at all: one even fill, darker under a press. */
-  readonly isFlat?: boolean;
 }
 
 interface ButtonProps {
@@ -94,7 +108,6 @@ interface ButtonProps {
   readonly isGray: boolean;
   readonly hasSign: boolean;
   readonly isRefused?: boolean;
-  readonly isFlat?: boolean;
 }
 
 interface LightsProps {
@@ -110,8 +123,18 @@ interface WindowSampleProps {
   readonly hasMaterial: boolean;
 }
 
+interface CutDiscProps {
+  readonly strength: Strength;
+  readonly isHeld: boolean;
+}
+
+interface CutButtonProps {
+  readonly strength: Strength;
+}
+
 interface HeaderProps {
-  readonly isFlat: boolean;
+  /** Absent: the button with depth. */
+  readonly strength?: Strength;
   readonly isHeld: boolean;
 }
 
@@ -334,10 +357,6 @@ const Coat = tiwi.view`
         dark:from-[rgb(255_255_255/0.1)]
         dark:to-[rgb(0_0_0/0.08)]
       `,
-      flatHeld: `
-        bg-black/20
-        dark:bg-black/28
-      `,
       held: `
         bg-black/16
         shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.3)]
@@ -393,15 +412,42 @@ const Head = tiwi(Panel)`
   h-[38px]
 `;
 
-const HeadRoom = tiwi(Column)`
-  w-[440px]
-  h-[108px]
-  items-center
-  justify-center
+// Room for one button at rest and pressed, drawn large.
+const Cell = tiwi(Bar)`
+  w-[210px]
 `;
 
-const EnlargeHead = tiwi.view`
-  scale-[2.6]
+const CutInk = tiwi.view`
+  ${{
+    strength: {
+      weak: `
+        text-black/40
+        dark:text-white/40
+      `,
+      middle: `
+        text-black/50
+        dark:text-white/50
+      `,
+      strong: `
+        text-black/60
+        dark:text-white/60
+      `,
+    },
+    held: {
+      weak: `
+        text-black/60
+        dark:text-white/60
+      `,
+      middle: `
+        text-black/70
+        dark:text-white/70
+      `,
+      strong: `
+        text-black/80
+        dark:text-white/80
+      `,
+    },
+  }}
 `;
 
 const EnlargePresses = tiwi.view`
@@ -479,7 +525,7 @@ function richShade(accent: string, index: number) {
 }
 
 const Disc: FC<DiscProps> = props => {
-  const { accent, kind, isGray, hasSign, look, isHeld, isFlat } = props;
+  const { accent, kind, isGray, hasSign, look, isHeld } = props;
   const index = KINDS.indexOf(kind);
   const face = { l: richShade(accent.l, index), d: richShade(accent.d, index) };
   const top = { l: lighten(face.l, 0.055), d: lighten(face.d, 0.055) };
@@ -492,11 +538,11 @@ const Disc: FC<DiscProps> = props => {
     [0, 0, 0, 0.5, { l: isGray ? OUTLINE[look].ring : "#00000014", d: "#00000000" }, true],
   ];
   return (
-    <Face $gray={isGray} $drop={!isHeld && !isFlat} style={{ fill: isGray ? undefined : face }}>
+    <Face $gray={isGray} $drop={!isHeld} style={{ fill: isGray ? undefined : face }}>
       {!isGray && !isHeld ? <Coat style={{ grad: { a: 180, s: [[0, top], [1, bottom]] } }} /> : undefined}
-      {isGray && !isHeld && !isFlat ? <Coat $coat="glow" /> : undefined}
-      {!isHeld && !isFlat ? <Coat style={{ shadow }} /> : undefined}
-      {isHeld ? <Coat $coat={isFlat ? "flatHeld" : "held"} /> : undefined}
+      {isGray && !isHeld ? <Coat $coat="glow" /> : undefined}
+      {!isHeld ? <Coat style={{ shadow }} /> : undefined}
+      {isHeld ? <Coat $coat="held" /> : undefined}
       {hasSign ? (
         <Ink $on={isGray ? "gray" : "accent"}>
           <Icon icon={GLYPHS[kind]} size={8} stroke={3.5} />
@@ -508,12 +554,12 @@ const Disc: FC<DiscProps> = props => {
 
 /** One live button: its own press. A refused one takes none and has no sign. */
 const Button: FC<ButtonProps> = props => {
-  const { look, kind, isGray, hasSign, isRefused, isFlat } = props;
+  const { look, kind, isGray, hasSign, isRefused } = props;
   const [isHeld, setIsHeld] = useState(false);
   return (
     <Target label={kind} isDisabled={isRefused} isFocusable={false}
       onTrack={e => setIsHeld(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h)}>
-      <Disc accent={ACCENTS[0]!} look={look} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} isFlat={isFlat} />
+      <Disc accent={ACCENTS[0]!} look={look} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} />
     </Target>
   );
 };
@@ -589,20 +635,39 @@ const Peek: FC<PeekProps> = props => {
   );
 };
 
+const CutDisc: FC<CutDiscProps> = props => {
+  const { strength, isHeld } = props;
+  return (
+    <CutInk $strength={isHeld ? undefined : strength} $held={isHeld ? strength : undefined}>
+      <Icon icon={CUT_CLOSE} isFilled size={12} />
+    </CutInk>
+  );
+};
+
+/** The inverted button, taking a real press. The pointer over it changes nothing, as on the others. */
+const CutButton: FC<CutButtonProps> = props => {
+  const { strength } = props;
+  const [isHeld, setIsHeld] = useState(false);
+  return (
+    <Target label="close" isFocusable={false}
+      onTrack={e => setIsHeld(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h)}>
+      <CutDisc strength={strength} isHeld={isHeld} />
+    </Target>
+  );
+};
+
 /** Peek's header: at rest its button takes a real press, pressed it stands held. */
 const Header: FC<HeaderProps> = props => {
-  const { isFlat, isHeld } = props;
+  const { strength, isHeld } = props;
   return (
     <Head>
       <PanelBar>
         <PanelLight>
           {isHeld ? (
             <Hit>
-              <Disc accent={ACCENTS[0]!} look="new" kind="close" isGray hasSign isHeld isFlat={isFlat} />
+              {strength ? <CutDisc strength={strength} isHeld /> : <Disc accent={ACCENTS[0]!} look="new" kind="close" isGray hasSign isHeld />}
             </Hit>
-          ) : (
-            <Button look="new" kind="close" isGray hasSign isFlat={isFlat} />
-          )}
+          ) : strength ? <CutButton strength={strength} /> : <Button look="new" kind="close" isGray hasSign />}
         </PanelLight>
         <WindowTitle title="Moonrise.jpg" />
       </PanelBar>
@@ -677,37 +742,46 @@ const Strip: FC<StripProps> = props => {
 
 const Board: FC = () => (
   <Page>
-    <Heading>Peek's button, two variants: with depth (left) and flat (right), at rest (above) and pressed (below)</Heading>
+    <Heading>Peek's button, with depth as before and inverted at three strengths, each at rest and pressed</Heading>
     {WALLS.map(({ value }) => (
-      <Scene key={value} style={{ h: 262 }}>
-        <WallpaperField wallpaper={WALLPAPERS[value]} w={SCENE.w} h={262} />
+      <Scene key={value} style={{ h: 144 }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={SCENE.w} h={144} />
         <Over style={{ alignItems: "center" }}>
-          {[false, true].map(isFlat => (
-            <Labeled key={String(isFlat)} caption={isFlat ? "Flat" : "With depth"}>
-              {[false, true].map(isHeld => (
-                <HeadRoom key={String(isHeld)}>
-                  <EnlargeHead>
-                    <Header isFlat={isFlat} isHeld={isHeld} />
-                  </EnlargeHead>
-                </HeadRoom>
-              ))}
+          <Labeled caption="With depth">
+            <Cell>
+              <Enlarge>
+                <Button look="new" kind="close" isGray hasSign />
+                <Hit>
+                  <Disc accent={ACCENTS[0]!} look="new" kind="close" isGray hasSign isHeld />
+                </Hit>
+              </Enlarge>
+            </Cell>
+          </Labeled>
+          {STRENGTHS.map(({ strength, name }) => (
+            <Labeled key={strength} caption={name}>
+              <Cell>
+                <Enlarge>
+                  <CutButton strength={strength} />
+                  <Hit>
+                    <CutDisc strength={strength} isHeld />
+                  </Hit>
+                </Enlarge>
+              </Cell>
             </Labeled>
           ))}
         </Over>
       </Scene>
     ))}
 
-    <Heading>The same at real size, at rest and pressed. Press the ones at rest</Heading>
+    <Heading>The same at real size: at rest above, pressed below. Press the ones above</Heading>
     {WALLS.map(({ value }) => (
-      <Scene key={value} style={{ h: REAL.h }}>
-        <WallpaperField wallpaper={WALLPAPERS[value]} w={REAL.w} h={REAL.h} />
+      <Scene key={value} style={{ h: 128 }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={SCENE.w} h={128} />
         <Over style={{ alignItems: "center" }}>
-          {[false, true].map(isFlat => (
-            <Labeled key={String(isFlat)} caption={isFlat ? "Flat" : "With depth"}>
-              <Across style={{ gap: 8 }}>
-                <Header isFlat={isFlat} isHeld={false} />
-                <Header isFlat={isFlat} isHeld />
-              </Across>
+          {[undefined, ...STRENGTHS.map(entry => entry.strength)].map(strength => (
+            <Labeled key={strength ?? "depth"} caption={STRENGTHS.find(entry => entry.strength === strength)?.name ?? "With depth"}>
+              <Header strength={strength} isHeld={false} />
+              <Header strength={strength} isHeld />
             </Labeled>
           ))}
         </Over>
