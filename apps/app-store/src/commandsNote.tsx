@@ -53,7 +53,7 @@ export const CommandsNote: FC<CommandsNoteProps> = props => {
       : !isInstalled
         ? t`This app needs to run commands, so you’ll be asked to link it to an environment when you first open it.`
         : isLinked ? undefined
-        : t`This app can’t open until it is linked to an environment: open it, then choose Link.`;
+        : t`When you open this app, you’ll be asked to link it to an environment. It can’t run without one.`;
 
   if (!sentence) {
     return undefined;
