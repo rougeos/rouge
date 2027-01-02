@@ -20,7 +20,7 @@ import { folderIndex, renameTarget, searchMatch } from "./folderRows.ts";
 import { FolderStatus } from "./folderStatus.tsx";
 import { NameDialog } from "./nameDialog.tsx";
 import { RemovalDialog } from "./removalDialog.tsx";
-import { PasteHoldContext } from "./pasteHold.ts";
+import { ListingHoldContext } from "./listingHold.ts";
 import { OpenProblemDialog } from "./openProblemDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import { TransferFooter } from "./transfers.tsx";
@@ -235,7 +235,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const isTrashWaiting = removal.isRemoving || removal.isPending || discarded.isPending || trash.isPending;
   const canUndo = !isTrashBusy && !isTrashWaiting && trash.canUndo;
   const [hasListFocus, setListFocus] = useState(false);
-  const [pasteHolds, setPasteHolds] = useState(0);
+  const [listingHolds, setListingHolds] = useState(0);
   const clipboardActions = pasteWriter && !isTrashDisabled ? {
     selection: state.selected,
     canPaste: clipboard.canPaste,
@@ -436,6 +436,15 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const emptyTrash = discarded.status === "ready" && discarded.items.length && !isTrashWaiting
     ? () => removal.askToEmpty(discarded.items) : undefined;
   const ejectDisk = !holdEdit && selectedVolume && ejectLabel ? () => onEject(selectedVolume) : undefined;
+  // With the keyboard outside the list (the sidebar), Select All takes it there, so that the keys
+  // pressed next act on what is selected. In the list, the list's own comes first.
+  const selectShown = !isInTrash && !holdEdit && !editing && !listingHolds && rows.length ? () => {
+    selectRows(rows.map(row => row.name));
+    const list = view === "columns" ? column.current : pane.current;
+    if (list) {
+      void native.focusFirst(list);
+    }
+  } : undefined;
   const goTo = (target: string) => {
     onLeaveVolume?.();
     if (volume) home.update({ path: target, selected: [] });
@@ -689,16 +698,17 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
           onChangeView={isInTrash || editing || holdEdit ? undefined : changeView}
           onGoFiles={!holdEdit && (volume || path) ? () => goTo("") : undefined}
           onEject={ejectDisk}
-          onPaste={clipboardActions?.canPaste && !pasteHolds ? clipboardActions.onPaste : undefined}
+          onPaste={clipboardActions?.canPaste && !listingHolds ? clipboardActions.onPaste : undefined}
+          onSelectAll={selectShown}
         />
-        <PasteHoldContext.Provider value={setPasteHolds}>
+        <ListingHoldContext.Provider value={setListingHolds}>
           <SplitView
             panes={panes}
             testID={`${testID}-split`}
             onResize={(_, next) => onResizeSidebar(next)}
             onCollapsedChange={(_, isCollapsed) => onCollapseSidebar(isCollapsed)}
           />
-        </PasteHoldContext.Provider>
+        </ListingHoldContext.Provider>
         {isConfirming && renaming ? (
           <CommandScope name="extension" isModal>
             <Dialog

@@ -1628,6 +1628,42 @@ test("in Columns, Paste is the shown folder's from its column and the sidebar, a
   assert.equal(pasted[0][1], "Documents");
 });
 
+test("Select All after the sidebar selects the folder shown and takes the keyboard there", async t => {
+  const focused = t.mock.method(native, "focusFirst", async () => true);
+  const { ui, isOn, enter, chord } = await pasteScreen(t);
+  await until(() => isOn());
+  const item = () => ui.registry.snapshot().menus.find(menu => menu.title === "Edit").items
+    .find(entry => entry.id === "edit.selectAll");
+  await enter("sidebar");
+  await until(() => item().isEnabled);
+  focused.mock.resetCalls();
+  assert.equal(await chord("a"), true);
+  assert.deepEqual(ui.table().selected, ui.table().rows.map(row => row.name));
+  assert.equal(focused.mock.callCount(), 1);
+  assert.equal(focused.mock.calls[0].arguments[0].id, "files-table-pane");
+  // A field with the keyboard keeps the key for its own text.
+  const edited = [];
+  await act(() => ui.registry.setField({ can: ["selectAll"], edit: edit => edited.push(edit) }));
+  assert.equal(await chord("a"), true);
+  assert.deepEqual(edited, ["selectAll"]);
+  await act(() => ui.registry.setField(undefined));
+  await enter("sidebar");
+  const menu = ui.menus().find(node => node.props.testID.endsWith("-context")).props;
+  await act(() => menu.onOpenChange(true));
+  await until(() => !item().isEnabled);
+  assert.equal(await chord("a"), false);
+  await act(() => menu.onOpenChange(false));
+  assert.equal(await chord("n", true), true);
+  assert.equal(item().isEnabled, false);
+  assert.equal(await chord("a"), false);
+  await act(() => ui.dialog().onCancel());
+  // Nothing to select.
+  await enter("sidebar");
+  await act(() => ui.sidebar().onSelect("Documents"));
+  await act(() => ui.sidebar().onSelect("Documents"));
+  await until(() => ui.browser.get().path === "Documents" && ui.table().rows.length === 1);
+});
+
 test("an Open or Save dialog has no key or menu item of the browser's", () => {
   const added = [...BROWSER_KEYMAP.commands.keys()].filter(id => !FILES_KEYMAP.commands.has(id));
   assert.deepEqual(added, ["edit.cut", "view.toggleSidebar", "go.files", "file.putBack", "file.emptyTrash", "file.eject",

@@ -7,7 +7,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Open } from "./commands.ts";
 import { fileGlyph } from "./fileIcon.ts";
 import { FilesColumn } from "./filesColumn.tsx";
-import { useHoldPaste } from "./pasteHold.ts";
+import { useHoldListing } from "./listingHold.ts";
 import type { ClipboardActions, TrashActions } from "./filesMenu.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -160,7 +160,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   };
   const canAct = !edit && !isBusy;
   // With the keyboard in another column than the window's folder, Paste would go elsewhere than there.
-  useHoldPaste(focusedPane !== undefined && focusedPane !== path && paths.includes(focusedPane));
+  useHoldListing(focusedPane !== undefined && focusedPane !== path && paths.includes(focusedPane));
   const move = (index: number) => {
     const target = paths[index];
     if (!canAct || target === undefined) {

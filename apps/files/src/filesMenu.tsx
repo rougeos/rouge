@@ -3,7 +3,7 @@ import { Copy, Paste, useCommand, useCommandHandler } from "@rouge-kit/commands"
 import { ContextMenu, type ContextMenuProps, type MenuEntry } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import { MoveToTrash, Open, Rename } from "./commands.ts";
-import { useHoldPaste } from "./pasteHold.ts";
+import { useHoldListing } from "./listingHold.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
 import type { DockFoldersController } from "./useDockFolders.ts";
@@ -68,8 +68,8 @@ export const FilesMenu: FC<FilesMenuProps> = props => {
   // A refresh or a visit can put a different item under the same key.
   const [opened, setOpened] = useState<{ rows: typeof byName; selection?: readonly string[]; parent?: string }>();
   const isCurrent = !opened || opened.rows === byName;
-  // The window's Paste does not go into the folder behind an open menu.
-  useHoldPaste(!!opened);
+  // The window's Paste and Select All do not reach the folder behind an open menu.
+  useHoldListing(!!opened);
   // A focus scope remembers the last pane even while the search field
   // has focus. Only the listing itself accepts a key that moves a file.
   useCommandHandler(MoveToTrash, () => trash?.onMove(), {
