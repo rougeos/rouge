@@ -194,13 +194,15 @@ pub fn counts(all: &mut [Finger], around: &Around) -> bool {
         .map(|f| f.step)
         .max_by(|a, b| length(*a).total_cmp(&length(*b)))
         .unwrap_or([0.0; 2]);
+    let is_unclaimed = all.iter().all(|f| f.standing != Standing::Finger);
     for i in 0..all.len() {
         let Standing::Held(why) = all[i].standing else { continue };
         let is_neighbour = why == Held::Edge && has_neighbour(all, i, around.size);
         let f = &mut all[i];
         if why == Held::Typing {
-            // A press is meant, whatever was typed before it.
-            if around.is_down {
+            // A press is meant, whatever was typed before it. Beside a finger
+            // that counts already, what lies here is not what meant it.
+            if around.is_down && is_unclaimed {
                 f.standing = Standing::Finger;
                 continue;
             }

@@ -96,6 +96,26 @@ fn a_press_counts_and_a_drag_goes_on() {
 }
 
 #[test]
+fn a_palm_left_from_typing_makes_no_click_secondary() {
+    // It landed as a key was pressed; a finger comes later and presses.
+    let palm = Finger::line((30.0, 40.0), (0.0, 0.0), 0, 900);
+    let finger = Finger::line((60.0, 20.0), (0.0, 0.0), 600, 900);
+    let t = invented(&[Step::Hand { fingers: vec![palm, finger] }]);
+    let mut all = frames(&t);
+    all.iter_mut().skip(70).take(10).for_each(|f| f.btn = vec![Button::Left]);
+    let events = play_with(&t, &all, Settings::default(), &[(1_000_000, KEY)]);
+    let which: Vec<Button> = events.iter().filter_map(|e| if let What::Button { which, .. } = e.what { Some(which) } else { None }).collect();
+    assert_eq!(which, [Button::Left, Button::Left]);
+    // Two that press just after a key are two.
+    let two = |x: f64| Finger::line((x, 30.0), (0.0, 0.0), 100, 500);
+    let t = invented(&[Step::Hand { fingers: vec![two(40.0), two(60.0)] }]);
+    let mut all = frames(&t);
+    all.iter_mut().skip(20).take(10).for_each(|f| f.btn = vec![Button::Left]);
+    let events = play_with(&t, &all, Settings::default(), &[(1_000_000, KEY)]);
+    assert!(events.iter().any(|e| e.what == What::Button { which: Button::Right, is_down: true }), "{:?}", story(&events));
+}
+
+#[test]
 fn a_key_lets_a_waiting_tap_go() {
     let t = invented(&[Step::Tap { fingers: 1, at: (50.0, 30.0), ms: 80 }, Step::Wait { ms: 500 }]);
     let settings = Settings { tap_and_drag: true, ..Settings::default() };
