@@ -205,7 +205,9 @@ impl Pad {
         }
         let step = mean(self.fingers.iter().filter(|f| !f.is_new).map(|f| f.step));
         if let Doing::Open { is_held, .. } = self.doing {
-            let Some(doing) = self.decide() else { return };
+            // A scroll begins with its first movement; a pinch's fingers may well
+            // leave their middle where it is.
+            let Some(doing) = self.decide().filter(|d| step != [0.0; 2] || !matches!(d, Doing::Scroll { .. })) else { return };
             if is_held {
                 out.push(Event { t, what: What::Hold(Hold::End { is_cancelled: true }) });
             }
