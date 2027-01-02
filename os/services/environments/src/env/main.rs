@@ -334,10 +334,7 @@ fn is_there(mut exists: Command) -> Res<bool> {
 /// The folders that the main container was made with: none for one made with
 /// none, and not known for one made before there was a note.
 fn folders_of_main(person: &Person, id: &str) -> Res<Option<Vec<PathBuf>>> {
-    let mut command = client(person, id);
-    let label = format!("{{{{index .Config.Labels \"{FOLDERS}\"}}}}");
-    command.args(["container", "inspect", MAIN, "--format", &label]);
-    let said = ask(command, "podman inspect")?;
+    let said = label(person, id, FOLDERS)?;
     // Not known, and so made anew at the next start.
     if said.is_empty() {
         return Ok(None);
@@ -345,12 +342,17 @@ fn folders_of_main(person: &Person, id: &str) -> Res<Option<Vec<PathBuf>>> {
     serde_json::from_str(&said).map(Some).map_err(|e| format!("the main container's folders: {e}"))
 }
 
+/// A label of the main container, empty where it has none.
+fn label(person: &Person, id: &str, name: &str) -> Res<String> {
+    let mut command = client(person, id);
+    let label = format!("{{{{index .Config.Labels \"{name}\"}}}}");
+    command.args(["container", "inspect", MAIN, "--format", &label]);
+    ask(command, "podman inspect")
+}
+
 /// Whether the main container was made with what sessions need.
 fn holds_sessions(person: &Person, id: &str) -> Res<bool> {
-    let mut command = client(person, id);
-    let label = format!("{{{{index .Config.Labels \"{SESSIONS}\"}}}}");
-    command.args(["container", "inspect", MAIN, "--format", &label]);
-    Ok(ask(command, "podman inspect")? == "1")
+    Ok(label(person, id, SESSIONS)? == "1")
 }
 
 /// Makes or starts the main container, and gives the folders it has. Folders
@@ -381,18 +383,33 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     let mut image = record.image.as_str();
     let mut command = client(person, &record.id);
     let mut made = main_state(person, &record.id)?;
-    if let Some(state) = &made {
+    // One that runs is moved after its next Stop.
+    if made.as_deref() == Some("running") {
         let had = folders_of_main(person, &record.id)?;
-        if state == "running" {
-            return Ok(had.unwrap_or_else(|| record.folders.clone()));
+        return Ok(had.unwrap_or_else(|| record.folders.clone()));
+    }
+    // Its home and Homebrew are kept outside it (kept.rs), from now on where
+    // they were not yet. Where that cannot be done now, all stays as it was.
+    let mut keeps = kept::mark(person, &record.id)?;
+    let mut is_committed = false;
+    if keeps == kept::Kept::NotYet {
+        match move_out(person, record, made.is_some()) {
+            Ok(()) => is_committed = made.is_some(),
+            Err(e) => rouge_peer::log!("rouge-env: {}: {e}", record.id),
         }
-        if had.as_ref() != Some(&record.folders) || !holds_sessions(person, &record.id)? {
-            let mut keep = client(person, &record.id);
-            keep.args(["commit", "--quiet", MAIN, KEPT]);
-            ask(keep, "the main container could not be kept")?;
+        keeps = kept::mark(person, &record.id)?;
+    }
+    if made.is_some() {
+        let had = folders_of_main(person, &record.id)?;
+        let is_without = keeps == kept::Kept::Yes && label(person, &record.id, kept::LABEL)? != "1";
+        if had.as_ref() != Some(&record.folders) || !holds_sessions(person, &record.id)? || is_without {
+            if !(is_committed && keeps == kept::Kept::Yes) {
+                commit_main(person, &record.id)?;
+            }
             let mut gone = client(person, &record.id);
             gone.args(["rm", MAIN]);
             ask(gone, "podman rm")?;
+            kept::cut("removed");
             made = None;
         }
     }
@@ -403,15 +420,6 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     let kept = made.is_none() && is_there(exists)?;
     if kept {
         image = KEPT;
-    }
-    // A new environment's home and Homebrew are kept outside it (kept.rs).
-    let mut keeps = kept::mark(person, &record.id)?;
-    if made.is_none() && !kept && keeps == kept::Kept::NotYet {
-        // Where it cannot be done now, all stays in the container as before.
-        if let Err(e) = kept::fill(person, record, image) {
-            rouge_peer::log!("rouge-env: {}: {e}", record.id);
-        }
-        keeps = kept::mark(person, &record.id)?;
     }
     if made.is_some() {
         command.args(["start", MAIN]);
@@ -463,6 +471,7 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
             String::from_utf8_lossy(&done.stderr).trim()
         ));
     }
+    kept::cut("created");
     if kept {
         let mut done_with = client(person, &record.id);
         done_with.args(["untag", KEPT]);
@@ -470,6 +479,41 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     }
     name_person(person, &record.id);
     Ok(folders_of_main(person, &record.id)?.unwrap_or_default())
+}
+
+/// The main container as it is, as an image.
+fn commit_main(person: &Person, id: &str) -> Res<()> {
+    let mut keep = client(person, id);
+    keep.args(["commit", "--quiet", MAIN, KEPT]);
+    ask(keep, "the main container could not be kept")?;
+    Ok(())
+}
+
+/// Fills the home and Homebrew folders from what the environment is now: its
+/// stopped container, kept as an image, else what a main container would be
+/// made from. Until they are marked, the container stays the truth.
+fn move_out(person: &Person, record: &Record, has_main: bool) -> Res<()> {
+    let mut exists = client(person, &record.id);
+    exists.args(["image", "exists", KEPT]);
+    let image = if has_main {
+        commit_main(person, &record.id)?;
+        KEPT
+    } else if is_there(exists)? {
+        KEPT
+    } else {
+        &record.image
+    };
+    kept::cut("committed");
+    let filled = kept::fill(person, record, image);
+    // With nothing to mount, the container goes on as it is, and what was
+    // committed is only room taken.
+    if has_main && kept::mark(person, &record.id)? != kept::Kept::Yes {
+        let mut done_with = client(person, &record.id);
+        done_with.args(["untag", KEPT]);
+        ask(done_with, "podman untag")?;
+    }
+    kept::cut("marked");
+    filled
 }
 
 /// The home of the user that commands run as in the main container, where a

@@ -159,6 +159,9 @@ def setup(built):
         os.makedirs(os.path.dirname(prog), exist_ok=True)
         shutil.copy(os.path.join(built, src), prog)
         os.chmod(prog, 0o755)
+    if os.path.exists(os.path.join(built, "rouge-env-cuts")):
+        shutil.copy(os.path.join(built, "rouge-env-cuts"), CUTS)
+        os.chmod(CUTS, 0o755)
     os.makedirs(os.path.dirname(NETCONF), exist_ok=True)
     shutil.copy(f"{ROOT}/person-net/containers.conf", NETCONF)
     os.chmod(NETCONF, 0o644)
@@ -3290,7 +3293,7 @@ def cleanup():
             if rc == 0:
                 break
             time.sleep(0.2)
-    for p in (NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE, NETWORK):
+    for p in (CUTS, NET_PROG, ENV_PROG, HOLDER, ACCOUNT, NETCONF, NAMED, INSECURE, NETWORK):
         if os.path.lexists(p):
             os.unlink(p)
         try:
@@ -3915,6 +3918,123 @@ def ee62():
     }, {"out": out, "took": took, "swept": swept, "left": left, "journal": journal(env)})
 
 
+CUTS = f"{ENV_PROG}-cuts"
+
+
+def old_environment(name):
+    """One as from before T3153: its home in its main container, which was made
+    by hand with the labels of that time, and stopped."""
+    env = create(name, WORK)
+    engine_socket(env)
+    holders = f"{RUNTIME}/rouge-environments/run-{env}/sessions"
+    rc, out = podman(env, "run", "-d", "--name", "main", "--init", "--network=host", "--log-driver=k8s-file",
+                     "--label", f"rouge.folders={json.dumps([WORK])}", "--label", "rouge.sessions=1",
+                     "-v", f"{HOLDER}:/run/rouge-session:ro", "-v", f"{holders}:/run/rouge-sessions", "-v", f"{WORK}:{WORK}",
+                     "--entrypoint", "sh", IMAGE, "-c", "trap '' TERM; exec sleep infinity")
+    if rc:
+        raise RuntimeError(f"the old container: {out}")
+    rc, out = podman(env, "exec", "main", "sh", "-c",
+                     "echo mine > /root/mine; ln /root/mine /root/hard; ln -s mine /root/soft; echo brewed > /home/linuxbrew/brewed;"
+                     " echo other > /root/theirs; sudo -n -u dev true; : > /kept-in-the-container; rm /root/.from-image")
+    if rc:
+        raise RuntimeError(f"what it holds: {out}")
+    env_cmd("stop", env)
+    return env
+
+
+# What is read of a moved one: all that `old_environment` put in it.
+MOVED = ("cat /root/mine /home/linuxbrew/brewed /root/theirs; readlink /root/soft; stat -c %h /root/mine;"
+         " ls /kept-in-the-container; test -e /root/.from-image || echo gone")
+AS_IT_WAS = ["mine", "brewed", "other", "mine", "2", "/kept-in-the-container", "gone"]
+
+
+def moved(env):
+    # With what rouge-env says on its error output after it, which is not ours.
+    said = inside(env, MOVED)
+    return "\n".join(AS_IT_WAS) in said
+
+
+def ee63():
+    """An environment that was there already moves at its next start."""
+    env = old_environment("old")
+    checks = {"not marked before": mark_of(env) is None}
+    # One that runs is left as it is until it was stopped.
+    engine_socket(env)
+    podman(env, "start", "main")
+    inside(env, "true")
+    checks["a running one is not moved"] = mark_of(env) is None
+    env_cmd("stop", env)
+    checks["after a stop it is moved, with all that it held"] = moved(env) and mark_of(env) == "yes"
+    checks["its files are in the folders"] = os.path.isfile(of_env(env, "home", "mine")) \
+        and os.path.isfile(of_env(env, "brew", "brewed")) \
+        and os.stat(of_env(env, "home", "mine")).st_ino == os.stat(of_env(env, "home", "hard")).st_ino
+    checks["the kept image's name is gone, and one container is there"] = (
+        podman(env, "image", "exists", "localhost/rouge-env-main")[0] == 1
+        and podman(env, "ps", "-a", "--format", "{{.Names}}")[1] == "main")
+    env_cmd("stop", env)
+    checks["and it starts again the same"] = moved(env)
+    check("EE63 an environment from before moves its home and Homebrew out at its next start, and loses nothing", checks,
+          {"mark": mark_of(env), "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee64():
+    """A move whose copy fails leaves the environment as it was."""
+    env = old_environment("full")
+    engine_socket(env)
+    podman(env, "start", "main")
+    # A `cp` that copies half and fails, as on a full disk.
+    podman(env, "exec", "main", "sh", "-c",
+           "cp /usr/bin/cp /usr/bin/cp.real; printf '#!/bin/sh\\necho half > /run/rouge-fill/home/half\\nexit 1\\n' > /usr/bin/cp")
+    env_cmd("stop", env)
+    checks = {"it starts as before": moved(env), "and is not marked": mark_of(env) is None,
+              "no half copy takes room": not os.listdir(of_env(env, "home.new"))}
+    podman(env, "exec", "main", "sh", "-c", "echo later > /root/mine; rm /root/theirs; cat /usr/bin/cp.real > /usr/bin/cp")
+    env_cmd("stop", env)
+    said = inside(env, "cat /root/mine; ls /root")
+    checks["at a later start it moves, as it is by then"] = (
+        mark_of(env) == "yes" and "later" in said.split() and "theirs" not in said.split() and "half" not in said.split())
+    check("EE64 a move that cannot copy leaves the environment as it was, and is tried again", checks,
+          {"said": said, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def cut_run(env, point, script="true"):
+    """`rouge-env run` of the program with cuts, ended at `point`."""
+    write(f"{RUNTIME}/rouge-env-cut", point)
+    try:
+        return as_user([CUTS, "run", env, "--", "sh", "-c", script])
+    finally:
+        os.unlink(f"{RUNTIME}/rouge-env-cut")
+
+
+def kill_engine(env):
+    """As a power cut ends it: no word, and nothing in the runtime folder."""
+    ctl("kill", "-s", "KILL", f"rouge-environments-engine@{env}.service")
+    ctl("stop", f"rouge-environments-engine@{env}.socket", f"rouge-environments-engine@{env}.service")
+    shutil.rmtree(f"{RUNTIME}/rouge-environments/run-{env}", ignore_errors=True)
+
+
+def ee65():
+    """A move that is ended at each step loses nothing."""
+    if not os.path.exists(CUTS):
+        print("SKIP EE65: no rouge-env-cuts", flush=True)
+        return
+    checks, said = {}, {}
+    for point in ("committed", "copying", "copied", "renamed", "unmarked", "marked", "removed", "created"):
+        env = old_environment(f"cut-{point}")
+        rc, out = cut_run(env, point)
+        checks[f"{point}: it was ended there"] = rc == 86
+        kill_engine(env)
+        checks[f"{point}: all is there at the next start"] = moved(env)
+        checks[f"{point}: and moved"] = mark_of(env) == "yes"
+        env_cmd("stop", env)
+        checks[f"{point}: and at the one after"] = moved(env)
+        said[point] = [rc, out[-200:], journal(env)[-600:]]
+        env_cmd("remove", env)
+    check("EE65 a move ended at any step, as by a power cut, loses nothing", checks, said)
+
+
 def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
@@ -3947,6 +4067,9 @@ def main():
         guard("EE60", ee60)
         guard("EE61", ee61)
         guard("EE62", ee62)
+        guard("EE63", ee63)
+        guard("EE64", ee64)
+        guard("EE65", ee65)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

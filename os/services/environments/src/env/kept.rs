@@ -33,6 +33,20 @@ const COPY: &str = "command -v cp >/dev/null || exit 127
 [ ! -d \"$1\" ] || cp -a \"$1/.\" /run/rouge-fill/home/ || exit 1
 [ ! -d /home/linuxbrew ] || cp -a /home/linuxbrew/. /run/rouge-fill/brew/ || exit 1";
 
+/// For the engine's test alone: ends this process where the file
+/// `rouge-env-cut` of the runtime folder names `point`, as a power cut would
+/// end it. Not in the program that ships (the feature `cuts`).
+pub fn cut(point: &str) {
+    #[cfg(feature = "cuts")]
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR")
+        && std::fs::read_to_string(Path::new(&runtime).join("rouge-env-cut")).is_ok_and(|at| at == point)
+    {
+        // SAFETY: no conditions.
+        unsafe { libc::_exit(86) }
+    }
+    let _ = point;
+}
+
 #[derive(PartialEq, Debug, Clone, Copy)]
 pub enum Kept {
     /// They are the truth.
@@ -136,6 +150,16 @@ pub fn empty(person: &Person, id: &str) -> Res<()> {
     Ok(())
 }
 
+/// `empty`, from outside the person's user namespace.
+fn empty_by_command(id: &str) -> Res<()> {
+    let own = std::env::current_exe().map_err(|e| format!("our own path: {e}"))?;
+    let emptied = Command::new(PERSON_NET).arg("podman").arg(own).args(["empty", id]).stdin(Stdio::null()).status();
+    if !emptied.map_err(|e| format!("{PERSON_NET}: {e}"))?.success() {
+        return Err("the folders could not be emptied".into());
+    }
+    Ok(())
+}
+
 /// Fills the folders from `image` and marks them. `Err`: not done, and the
 /// folders are not the truth. With the environment's lock and a running engine.
 pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
@@ -144,11 +168,7 @@ pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
     let mut gone = client(person, id);
     gone.args(["rm", "--force", "--ignore", "--time=0", FILL]);
     crate::ask(gone, "podman rm")?;
-    let own = std::env::current_exe().map_err(|e| format!("our own path: {e}"))?;
-    let emptied = Command::new(PERSON_NET).arg("podman").arg(own).args(["empty", id]).stdin(Stdio::null()).status();
-    if !emptied.map_err(|e| format!("{PERSON_NET}: {e}"))?.success() {
-        return Err("the folders could not be emptied".into());
-    }
+    empty_by_command(id)?;
     let folder = person.folder_of(id);
     let mut run = client(person, id);
     run.args(["run", "--rm", "--name", FILL, "--user=0:0", "--network=none", "--pull=missing", "--log-driver=none"]);
@@ -156,7 +176,10 @@ pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
         run.arg("-v").arg(format!("{}:/run/rouge-fill/{name}", folder.join(name).display()));
     }
     run.args(["--entrypoint", "sh", image, "-c", COPY, "sh"]).arg(&record.home);
-    let done = run.stdin(Stdio::null()).stdout(Stdio::null()).output().map_err(|e| format!("podman: {e}"))?;
+    run.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let copying = run.spawn().map_err(|e| format!("podman: {e}"))?;
+    cut("copying");
+    let done = copying.wait_with_output().map_err(|e| format!("podman: {e}"))?;
     match done.status.code() {
         Some(0) => {}
         Some(127) => {
@@ -165,15 +188,22 @@ pub fn fill(person: &Person, record: &Record, image: &str) -> Res<()> {
             }
             return write_mark(person, id, "no");
         }
-        _ => return Err(format!("the home was not copied: {}", String::from_utf8_lossy(&done.stderr).trim())),
+        _ => {
+            // A copy that did not fit is not left to take the room.
+            let _ = empty_by_command(id);
+            return Err(format!("the home was not copied: {}", String::from_utf8_lossy(&done.stderr).trim()));
+        }
     }
+    cut("copied");
     for (name, _) in FOLDERS {
         match std::fs::rename(folder.join(format!("{name}.new")), folder.join(name)) {
             // Renamed already, by a try that did not come as far as the mark.
             Err(e) if e.kind() == ErrorKind::NotFound => {}
             done => done.map_err(|e| format!("{}: {e}", folder.display()))?,
         }
+        cut("renamed");
     }
+    cut("unmarked");
     write_mark(person, id, "yes")
 }
 
