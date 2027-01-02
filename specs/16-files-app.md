@@ -515,6 +515,8 @@ An account made before this layout is not opened (spec 26 section 2), so Files m
 
 In the Trash view, which waits for the owner’s review, open Trash independently of the previous browser. List the actual items, even those without a readable record. A record on its own adds no row. The name in Trash distinguishes two moves of the same original name. Show the original folder and enable Put Back only for a record that matches the item. Check the item, record and destination again on Put Back. An unavailable listing must never appear empty.
 
+**Several items in Trash (T3182).** Several items can be selected in Trash, as in a folder; Put Back and Delete Immediately act on all of them, and one that cannot does not keep the others. Put Back is off while any selected item's original folder is unknown.
+
 **Proposed desktop interface (T2885, T2884).** Files already runs without a window after sign-in. The dock asks Files for the state of Trash, opens it in Files and can ask Files to confirm emptying it. The transport under review is a private desktop socket for this account. A sandboxed app must not have access. Check the caller and review both ends before enabling it.
 
 - `WatchTrash` gives the current state and changes on one connection. While Files starts or reconnects, the state is unknown. If the mount or either folder is missing, Trash stays unavailable until the next sign-in. Do not retry a missing mount during the session. Neither state means empty.

@@ -855,6 +855,11 @@ def through_the_clipboard(account, bundle):
         (home / "Locked").chmod(0o755)
 
 
+def in_sight():
+    """A question about Trash takes a press once it has been in sight for half a second."""
+    time.sleep(0.8)
+
+
 def closed_during_copy(account, bundle):
     """T3072. The last window closed while a folder is being copied. Quit has no way to it here: its
     key is the logo key, on our desktop alone, which this session does not deliver (the queue's own
@@ -1096,6 +1101,7 @@ def menu_key_checks(app, account, home):
     key("shift+ctrl+BackSpace")
     question = wait_for(lambda: node(app, "files-removal"), 40)
     check("files-home.menu-empty-asks", bool(question) and trashed() == ["Z.txt"], [question.get("label"), trashed()])
+    in_sight()
     key("Escape")
     check("files-home.menu-empty-cancelled", wait_for(lambda: not node(app, "files-removal")) and trashed() == ["Z.txt"],
           trashed())
@@ -1196,6 +1202,7 @@ def put_back_checks(env, bundle, home, trash):
         check("files-home.trash-keep-both", problem.get("label") == "Keep Both Files?", problem.get("label"))
         if problem:
             capture(app, "trash-keep-both")
+            in_sight()
             click(app, "files-restore-confirm")
         check("files-home.trash-kept-both", wait_for(lambda: (home / "Z 2.txt").is_file())
               and (home / "Z 2.txt").read_bytes() == b"last" and (home / "Z.txt").read_bytes() == b"occupant"
@@ -1315,6 +1322,164 @@ def several(env, bundle, home, trash):
         app.stop()
 
 
+def trash_several(account, bundle):
+    """T3182. Several items selected in Trash: Put Back to two folders, and Delete Immediately."""
+    with trash_account(account) as env:
+        selected_together(env, bundle, account / "files", account / "trash" / "files")
+
+
+def selected_together(env, bundle, home, trash):
+    for name in ("A.txt", "C.txt", "D.txt", "Documents/B.txt"):
+        (home / name).write_bytes(name.encode())
+
+    def held():
+        return sorted(path.name for path in trash.iterdir())
+
+    def order():
+        return [item["id"].removeprefix("files-trash-") for item in walk(node(app, "files-trash-list"))
+                if item.get("role") == "row"]
+
+    def selected():
+        return [name for name in order() if "selected" in node(app, "files-trash-" + name).get("states", [])]
+
+    def throw(*names):
+        click(app, "files-table-" + names[0])
+        for name in names[1:]:
+            modclick(app, "files-table-" + name, "ctrl")
+        key("Delete")
+        check(f"files-home.trash-several-moved-{names[0][0]}", wait_for(lambda: set(names) <= set(held())), held())
+
+    def pictures(name):
+        for dark, tone in ((False, "light"), (True, "dark")):
+            app.inspect.call("appearance", dark=dark)
+            capture(app, f"{name}-{tone}")
+        app.inspect.call("appearance", dark=False)
+
+    app = App(bundle=bundle, cwd=APP, size=None, env=env)
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        click(app, "files-table-Documents")
+        key("ctrl+Down")
+        wait_for(lambda: node(app, "files-table-B.txt"))
+        throw("B.txt")
+        key("ctrl+shift+h")
+        wait_for(lambda: node(app, "files-table-A.txt"))
+        throw("A.txt")
+
+        click(app, "files-sidebar-/trash")
+        check("files-home.trash-several-list", bool(wait_for(lambda: sorted(order()) == ["A.txt", "B.txt"])), order())
+        click(app, "files-trash-A.txt")
+        modclick(app, "files-trash-B.txt", "ctrl")
+        check("files-home.trash-several-control", wait_for(lambda: sorted(selected()) == ["A.txt", "B.txt"]), selected())
+        click(app, "files-toolbar-put-back")
+        check("files-home.trash-several-put-back", wait_for(
+            lambda: (home / "A.txt").is_file() and (home / "Documents" / "B.txt").is_file() and held() == []
+            and order() == []), [held(), sorted(os.listdir(home)), focused(app)])
+        app.inspect.idle(5)
+        check("files-home.trash-several-quiet", not node(app, "files-restore"), focused(app))
+
+        # One of two names is taken: the other goes first, then the question about that one.
+        occupant, second = home / "A.txt", home / "Documents" / "B.txt"
+
+        def taken():
+            key("ctrl+shift+h")
+            wait_for(lambda: node(app, "files-table-Documents"))
+            click(app, "files-table-Documents")
+            key("ctrl+Down")
+            wait_for(lambda: node(app, "files-table-B.txt"))
+            throw("B.txt")
+            key("ctrl+shift+h")
+            wait_for(lambda: node(app, "files-table-A.txt"))
+            throw("A.txt")
+            occupant.write_bytes(b"occupant")
+            click(app, "files-sidebar-/trash")
+            wait_for(lambda: sorted(order()) == ["A.txt", "B.txt"])
+            click(app, "files-trash-A.txt")
+            modclick(app, "files-trash-B.txt", "ctrl")
+            click(app, "files-toolbar-put-back")
+            found = wait_for(lambda: node(app, "files-restore"))
+            in_sight()
+            return found
+
+        question = taken()
+        check("files-home.trash-several-taken-asks", question.get("label") == "Keep Both Files?"
+              and second.is_file() and held() == ["A.txt"] and occupant.read_bytes() == b"occupant",
+              [question.get("label"), held()])
+        click(app, "files-restore-confirm")
+        check("files-home.trash-several-taken-kept-both", wait_for(
+            lambda: (home / "A 2.txt").is_file() and held() == [] and order() == [])
+            and (home / "A 2.txt").read_bytes() == b"A.txt" and occupant.read_bytes() == b"occupant",
+            [held(), sorted(os.listdir(home))])
+        app.inspect.idle(5)
+        check("files-home.trash-several-taken-quiet", not node(app, "files-restore"), focused(app))
+        (home / "A 2.txt").unlink()
+        occupant.write_bytes(b"A.txt")
+
+        question = taken()
+        check("files-home.trash-several-taken-asks-again", question.get("label") == "Keep Both Files?", question)
+        key("Escape")
+        check("files-home.trash-several-taken-cancel", wait_for(
+            lambda: not node(app, "files-restore") and order() == ["A.txt"] and selected() == ["A.txt"])
+            and held() == ["A.txt"] and second.is_file() and occupant.read_bytes() == b"occupant",
+            [held(), order(), focused(app)])
+        # The run has ended: with the name free, the next press puts it back.
+        occupant.unlink()
+        click(app, "files-toolbar-put-back")
+        check("files-home.trash-several-after-cancel", wait_for(lambda: occupant.is_file() and held() == [])
+              and occupant.read_bytes() == b"A.txt", [held(), focused(app)])
+
+        wait_for(lambda: node(app, "files-table-A.txt"))
+        key("ctrl+shift+h")
+        (home / "E.txt").write_bytes(b"E.txt")
+        wait_for(lambda: node(app, "files-table-E.txt"), 40)
+        throw("A.txt", "C.txt", "D.txt", "E.txt")
+        click(app, "files-sidebar-/trash")
+        wait_for(lambda: len(order()) == 4)
+        listed = order()
+        three, fourth = listed[:3], listed[3]
+        click(app, "files-trash-" + listed[0])
+        key("shift+Down")
+        check("files-home.trash-several-shift-arrow", wait_for(lambda: selected() == listed[:2]), selected())
+        key("ctrl+a")
+        check("files-home.trash-several-select-all", wait_for(lambda: selected() == listed), selected())
+        click(app, "files-trash-" + listed[0])
+        modclick(app, "files-trash-" + listed[2], "shift")
+        check("files-home.trash-several-shift", wait_for(lambda: selected() == three), [selected(), listed])
+
+        x, y = centre(app, "files-trash-" + listed[1])
+        pointer("move", int(x), int(y))
+        pointer("rclick")
+        wait_for(lambda: node(app, "files-trash-context-menu-delete"))
+        pictures("trash-several-menu")
+        key("Escape")
+
+        def asked():
+            option_command_delete()
+            found = wait_for(lambda: node(app, "files-removal"))
+            in_sight()
+            said = " ".join(filter(None, (n.get("label") for n in walk(found) if n.get("role") == "text")))
+            return found.get("label"), said
+
+        label, said = asked()
+        check("files-home.trash-several-asks", label == "Delete Immediately?"
+              and "3 items will be permanently deleted." in said, [label, said])
+        pictures("trash-several-delete")
+        key("Escape")
+        check("files-home.trash-several-cancel", wait_for(lambda: not node(app, "files-removal"))
+              and held() == sorted(listed) and selected() == three, [held(), selected()])
+        asked()
+        key("Return")
+        check("files-home.trash-several-delete", wait_for(lambda: not node(app, "files-removal") and held() == [fourth]
+              and order() == [fourth]), [held(), fourth, focused(app)])
+        app.inspect.idle(5)
+        check("files-home.trash-several-delete-quiet", held() == [fourth] and selected() == []
+              and not node(app, "files-removal"), [held(), selected()])
+    finally:
+        app.stop()
+
+
 def trash_removed(account, bundle):
     """T2885, T3059. Delete Immediately and Empty Trash by real keys, and ~/trash asked for from
     elsewhere, of a Files that is not running yet and of one that is. Everything is generated here."""
@@ -1369,6 +1534,7 @@ def removal(env, bundle, account):
         said = [n.get("label") for n in walk(found) if n.get("role") == "text"]
         check(f"files-home.{label}", found.get("label") == title and all(w in " ".join(filter(None, said)) for w in words),
               [found.get("label"), said])
+        in_sight()
         return found
 
     def closed():
@@ -1398,6 +1564,7 @@ def removal(env, bundle, account):
         check("files-home.delete-escape", closed() and "A.txt" in held(), held())
         option_command_delete()
         wait_for(lambda: node(app, "files-removal"))
+        in_sight()
         key("Return")
         check("files-home.delete-return", closed() and wait_for(lambda: held() == ["B.txt", "C.txt", "Photos", "Z.txt"]
               and records() == held() and not node(app, "files-trash-A.txt")), [held(), records(), focused(app)])
@@ -1422,6 +1589,7 @@ def removal(env, bundle, account):
         click(app, "files-trash-B.txt")
         option_command_delete()
         wait_for(lambda: node(app, "files-removal"))
+        in_sight()
         (files / "other").write_bytes(b"another")
         (files / "other").rename(files / "B.txt")
         key("Return")
@@ -1448,6 +1616,7 @@ def removal(env, bundle, account):
         check("files-home.empty-escape", closed() and held() == ["B.txt", "Z.txt"], held())
         click(app, "files-toolbar-empty-trash")
         wait_for(lambda: node(app, "files-removal"))
+        in_sight()
         (files / "Arrival.txt").write_bytes(b"later")
         key("Return")
         check("files-home.empty-return", closed() and wait_for(lambda: held() == ["Arrival.txt"] and records() == []
@@ -2174,6 +2343,7 @@ def keys_in_browser(chosen, account, app, press, click_node):
     in_trash()
     press("backspace", "shift", "mod")
     says("empty-trash-asks", has("files-removal") and trashed() == ["Z.txt"])
+    in_sight()
     press("esc")
     gone("files-removal")
     click_node("files-trash-Z.txt")
@@ -2235,7 +2405,7 @@ def main():
     # So has the Trash view (T2885): `check.py trash`.
     if sys.argv[1:] == ["trash"]:
         for prefix, scene in (("files-trash-", trash_view), ("files-trash-many-", trash_many),
-                              ("files-trash-removal-", trash_removed),
+                              ("files-trash-removal-", trash_removed), ("files-trash-several-", trash_several),
                               ("files-menu-", menu_keys), ("files-sidebar-", sidebar_keys)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
