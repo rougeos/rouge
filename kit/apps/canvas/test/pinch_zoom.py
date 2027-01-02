@@ -1,0 +1,124 @@
+"""A pinch on the canvas keeps to the screen and stops when the fingers do (T3229).
+
+The canvas in dev mode under our compositor, headless with its test input, is pinched by more steps
+than can be drawn, 8 ms apart. Measured from the frames the renderer records (inspect `lists`): how
+many frames the steps took, how many were drawn after the last step, and how long after it the window
+stood still.
+
+    python3 apps/canvas/test/pinch_zoom.py [--measure]   # --measure: figures for several pages
+
+Run from kit/; the compositor's binary as for the painter's check (painter.py)."""
+import json, math, os, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from checks import check, failures  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pan import Canvas, walk  # noqa: E402
+import flick  # noqa: E402
+
+LARGE = "Desktop/Dock/Trash in the dock (T2884): large"
+PLAIN = "Code examples/Select"
+STEPS, EVERY_S, SPREAD = 60, 0.008, 2.0
+
+
+def median(values):
+    return sorted(values)[len(values) // 2] if values else 0
+
+
+def pinch(ctl, steps, to):
+    """`steps` changes of a pinch that spreads to `to`, EVERY_S apart; the wall time of the last."""
+    def send(phase, **h):
+        r = ask(ctl, dict(cmd="test_pinch", phase=phase, time_us=int(time.monotonic() * 1e6), **h))
+        if not r.get("ok"):
+            raise RuntimeError(f"test_pinch: {r}")
+
+    send("begin", fingers=2)
+    for i in range(1, steps + 1):
+        time.sleep(EVERY_S)
+        send("change", scale=1 + (to - 1) * i / steps)
+    last = time.time() * 1000
+    send("end")
+    return last
+
+
+def settle(c, quiet=1.0, most=60):
+    """Waits until no batch has reached the window for `quiet` seconds."""
+    end, last, since = time.time() + most, None, time.time()
+    while time.time() < end:
+        now = c.call("frames")
+        if now != last:
+            last, since = now, time.time()
+        elif time.time() - since >= quiet:
+            return
+        time.sleep(0.1)
+
+
+def shown(c):
+    ns = c.nodes()
+    label = next((n.get("label") for n in walk(c.node("scale", ns).get("children") or []) if n.get("role") == "text"), None)
+    return {"zoom": label, "page": c.node("canvas-frame", ns)["bounds"]}
+
+
+def run(entry):
+    work = tempfile.mkdtemp(prefix="kit-canvas-pinch-")
+    flick.OUTPUT, flick.SCALE = (1600, 1000), float(os.environ.get("PINCH_SCALE", "2"))
+    comp, log, log_path, rt, ctl = flick.start(work, "pz", os.environ.get("PINCH_RENDERER", "pixman"))
+    c = None
+    try:
+        c = Canvas(work=work, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="pz")
+        c.open(entry, "canvas-frame")
+        settle(c, 2)
+        w = wait_for(lambda: flick.the_window(ctl), 20)
+        stage = c.node("canvas-stage")["bounds"]
+        x, y = w["x"] + stage[0] + stage[2] / 2, w["y"] + stage[1] + stage[3] / 2
+        ask(ctl, {"cmd": "test_motion", "x": x + 1, "y": y})
+        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+        time.sleep(0.5)
+        before = shown(c)
+        c.call("lists", record=True)
+        start = time.time() * 1000
+        last = pinch(ctl, STEPS, SPREAD)
+        settle(c, 2)
+        rec = c.call("lists", record=False)
+        after = shown(c)
+        frames = rec["frames"]
+        after_last = [f for f in frames if f["at"] > last]
+        return {
+            "before": before, "after": after,
+            "frames": len(frames), "batches": len(rec["batches"]),
+            "frames_after_last": len(after_last),
+            "still_ms_after_last": round(max([f["at"] for f in frames], default=last) - last),
+            "sending_ms": round(last - start),
+            "update_ms": round(median([f["update"] for f in frames]), 1),
+            "view_ms": round(median([f["view"] for f in frames]), 1),
+            "encode_ms": round(median([f["encode"] for f in frames]), 1),
+            "log": c.log,
+        }
+    finally:
+        if c:
+            c.stop()
+        flick.stop(comp, log, log_path)
+
+
+def measure():
+    for name, entry in (("large", LARGE), ("plain", PLAIN)):
+        r = run(entry)
+        lines = [l for l in open(r.pop("log"), errors="replace") if l.startswith("PZ ")]
+        print(f"FIGURES {os.environ.get('PINCH_NAME', '')} {name} " + json.dumps(r), flush=True)
+        sums = {}
+        for l in lines:
+            _, kind, ms = l.split()
+            sums.setdefault(kind, []).append(float(ms))
+        for kind, v in sums.items():
+            print(f"  {kind}: {len(v)} times, median {median(v):.1f} ms, total {sum(v):.0f} ms", flush=True)
+
+
+if __name__ == "__main__":
+    if not os.path.exists(COMPOSITOR):
+        print("UNJUDGED pinch_zoom: no compositor", flush=True)
+        sys.exit(0)
+    measure()
