@@ -191,6 +191,7 @@ export const Notes: FC<NotesProps> = props => {
           <NotesToolbar
             count={notes.length}
             canCreate={!hasDraft}
+            hasNote={!!note}
             showsList={showsList}
             search={{
               value: search,
@@ -202,6 +203,9 @@ export const Notes: FC<NotesProps> = props => {
             }}
             testID={`${testID}-toolbar`}
             onToggleList={() => setListHidden(hidden => !hidden)}
+            onChecklist={() => {
+              if (editor.current) native.edit(editor.current, "taskList");
+            }}
             onCreate={() => {
               const id = create();
               if (id) {
