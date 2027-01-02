@@ -152,7 +152,7 @@
         "src/diskQuestion.tsx:60",
         "src/linkQuestion.tsx:39",
         "src/memoryQuestion.tsx:34",
-        "src/questions.tsx:58",
+        "src/questions.tsx:59",
         "src/startFailQuestion.tsx:51",
         "src/stuckQuestion.tsx:51",
         "src/webLinkQuestion.tsx:41"
@@ -285,7 +285,7 @@
       "source": "Not Now",
       "where": [
         "src/diskQuestionDialog.tsx:96",
-        "src/linkCard.tsx:184",
+        "src/linkCard.tsx:214",
         "src/questionCard.tsx:234"
       ],
       "state": "draft",
@@ -339,50 +339,133 @@
       "state": "draft",
       "translation": "취소"
     },
-    "jyIicIAj": {
-      "source": "Linked",
-      "where": [
-        "src/linkCard.tsx:143"
-      ],
-      "state": "draft",
-      "translation": "연결됨"
-    },
-    "PYhis0EL": {
-      "source": "Link to an Environment?",
-      "where": [
-        "src/linkCard.tsx:143"
-      ],
-      "state": "draft",
-      "translation": "환경에 연결하시겠습니까?"
-    },
-    "hj_Zkwq-": {
-      "source": "Run the command again.",
-      "where": [
-        "src/linkCard.tsx:146"
-      ],
-      "state": "draft",
-      "translation": "명령을 다시 실행하십시오."
-    },
-    "qv4sbkI1": {
-      "source": "{$appName} gets the folders of {$environment} when it starts again.",
-      "where": [
-        "src/linkCard.tsx:147"
-      ],
-      "state": "draft",
-      "translation": "{$appName}은(는) 다시 시작하면 {$environment}의 폴더를 사용할 수 있습니다."
-    },
-    "7ZSkRwKa": {
-      "source": "{$appName} can read and change everything in {$environment}, including what you type in its terminals.",
+    "gE7s9AyC": {
+      "source": "{$appName} can read and change everything in “{$environment}”, including what you type in its terminals.",
       "where": [
         "src/linkCard.tsx:149"
       ],
       "state": "draft",
-      "translation": "{$appName}은(는) 터미널에 입력하는 내용을 포함하여 {$environment}의 모든 것을 읽고 변경할 수 있습니다."
+      "translation": "{$appName}은(는) 터미널에 입력하는 내용을 포함하여 “{$environment}”의 모든 것을 읽고 변경할 수 있습니다."
+    },
+    "BI8huwl9": {
+      "source": "{$appName} needs a development environment to work.",
+      "where": [
+        "src/linkCard.tsx:150"
+      ],
+      "state": "draft",
+      "translation": "{$appName}을(를) 사용하려면 개발 환경이 필요합니다."
+    },
+    "PYhis0EL": {
+      "source": "Link to an Environment?",
+      "where": [
+        "src/linkCard.tsx:152"
+      ],
+      "state": "draft",
+      "translation": "환경에 연결하시겠습니까?"
+    },
+    "jyIicIAj": {
+      "source": "Linked",
+      "where": [
+        "src/linkCard.tsx:154"
+      ],
+      "state": "draft",
+      "translation": "연결됨"
+    },
+    "hj_Zkwq-": {
+      "source": "Run the command again.",
+      "where": [
+        "src/linkCard.tsx:156"
+      ],
+      "state": "draft",
+      "translation": "명령을 다시 실행하십시오."
+    },
+    "E-AnNR7O": {
+      "source": "{$appName} gets the folders of “{$environment}” when it starts again.",
+      "where": [
+        "src/linkCard.tsx:157"
+      ],
+      "state": "draft",
+      "translation": "{$appName}은(는) 다시 시작하면 “{$environment}”의 폴더를 사용할 수 있습니다."
+    },
+    "3AH3p94H": {
+      "source": "This App Needs an Environment",
+      "where": [
+        "src/linkCard.tsx:160",
+        "src/linkCard.tsx:161",
+        "src/linkCard.tsx:162",
+        "src/linkCard.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "이 앱에는 환경이 필요합니다"
+    },
+    "jtQ6Ko2_": {
+      "source": "{$appName} needs a development environment to work. It opens once it is linked to one.",
+      "where": [
+        "src/linkCard.tsx:160"
+      ],
+      "state": "draft",
+      "translation": "{$appName}을(를) 사용하려면 개발 환경이 필요합니다. 환경에 연결하면 열립니다."
+    },
+    "W_AEYZDL": {
+      "source": "There is none yet. You can make one in Settings.",
+      "where": [
+        "src/linkCard.tsx:161"
+      ],
+      "state": "draft",
+      "translation": "아직 환경이 없습니다. 설정에서 만들 수 있습니다."
+    },
+    "vsoZRYXQ": {
+      "source": "Yours is still being set up. Open the app again once it is ready.",
+      "where": [
+        "src/linkCard.tsx:162"
+      ],
+      "state": "draft",
+      "translation": "환경을 아직 설정하는 중입니다. 준비되면 앱을 다시 여십시오."
+    },
+    "Rw8FaZzD": {
+      "source": "None is ready yet. You can finish setting one up in Settings.",
+      "where": [
+        "src/linkCard.tsx:163"
+      ],
+      "state": "draft",
+      "translation": "아직 준비된 환경이 없습니다. 설정에서 설정을 마칠 수 있습니다."
+    },
+    "DSotdb-F": {
+      "source": "This App Needs Developer Mode",
+      "where": [
+        "src/linkCard.tsx:165"
+      ],
+      "state": "draft",
+      "translation": "이 앱에는 개발자 모드가 필요합니다"
+    },
+    "Kmtr_iM4": {
+      "source": "{$appName} runs commands on the computer, and that needs Developer Mode.",
+      "where": [
+        "src/linkCard.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "{$appName}은(는) 컴퓨터에서 명령을 실행하며, 이를 위해서는 개발자 모드가 필요합니다."
+    },
+    "uI4k2p-1": {
+      "source": "You can turn it on in Settings.",
+      "where": [
+        "src/linkCard.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "설정에서 켤 수 있습니다."
+    },
+    "gtFbJOuX": {
+      "source": "An administrator can turn it on in Settings.",
+      "where": [
+        "src/linkCard.tsx:166"
+      ],
+      "state": "draft",
+      "translation": "관리자가 설정에서 켤 수 있습니다."
     },
     "qbBDg1Zo": {
       "source": "Not saved. Try again.",
       "where": [
-        "src/linkCard.tsx:151",
+        "src/linkCard.tsx:171",
         "src/questionCard.tsx:183",
         "src/questionNotice.tsx:99"
       ],
@@ -392,7 +475,7 @@
     "mb6RaIUD": {
       "source": "It could not be linked.",
       "where": [
-        "src/linkCard.tsx:152"
+        "src/linkCard.tsx:172"
       ],
       "state": "draft",
       "translation": "연결할 수 없습니다."
@@ -400,7 +483,7 @@
     "5QsMHzBT": {
       "source": "It may not have been saved. Try again.",
       "where": [
-        "src/linkCard.tsx:153"
+        "src/linkCard.tsx:173"
       ],
       "state": "draft",
       "translation": "저장되지 않았을 수 있습니다. 다시 시도하십시오."
@@ -408,7 +491,7 @@
     "9iz3Bqod": {
       "source": "That environment is no longer there.",
       "where": [
-        "src/linkCard.tsx:154"
+        "src/linkCard.tsx:174"
       ],
       "state": "draft",
       "translation": "해당 환경이 더 이상 없습니다."
@@ -416,7 +499,8 @@
     "yz7wBucq": {
       "source": "Close",
       "where": [
-        "src/linkCard.tsx:165",
+        "src/linkCard.tsx:185",
+        "src/linkCard.tsx:208",
         "src/startFailDialog.tsx:27"
       ],
       "state": "draft",
@@ -425,15 +509,41 @@
     "AVlZoM4N": {
       "source": "Environment",
       "where": [
-        "src/linkCard.tsx:175"
+        "src/linkCard.tsx:195"
       ],
       "state": "draft",
       "translation": "환경"
     },
+    "DoPI_oIz": {
+      "source": "Don’t Open",
+      "where": [
+        "src/linkCard.tsx:203",
+        "src/questionCard.tsx:234"
+      ],
+      "state": "draft",
+      "translation": "열지 않기"
+    },
+    "yzF66jOb": {
+      "source": "Link",
+      "where": [
+        "src/linkCard.tsx:204",
+        "src/linkCard.tsx:221"
+      ],
+      "state": "draft",
+      "translation": "연결"
+    },
+    "F37c1sOY": {
+      "source": "Open Settings",
+      "where": [
+        "src/linkCard.tsx:209"
+      ],
+      "state": "draft",
+      "translation": "설정 열기"
+    },
     "VLs54zvv": {
       "source": "Start Again",
       "where": [
-        "src/linkCard.tsx:185"
+        "src/linkCard.tsx:215"
       ],
       "state": "draft",
       "translation": "다시 시작"
@@ -441,7 +551,7 @@
     "DPfwMqDW": {
       "source": "Done",
       "where": [
-        "src/linkCard.tsx:187",
+        "src/linkCard.tsx:217",
         "src/questionCard.tsx:238"
       ],
       "state": "draft",
@@ -450,24 +560,16 @@
     "yZnsqij0": {
       "source": "Don’t Link",
       "where": [
-        "src/linkCard.tsx:190"
+        "src/linkCard.tsx:220"
       ],
       "state": "draft",
       "translation": "연결 안 함"
-    },
-    "yzF66jOb": {
-      "source": "Link",
-      "where": [
-        "src/linkCard.tsx:191"
-      ],
-      "state": "draft",
-      "translation": "연결"
     },
     "Pd7ae_5z": {
       "source": "Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:39",
-        "src/questions.tsx:58",
+        "src/questions.tsx:59",
         "src/startFailQuestion.tsx:51",
         "src/stuckQuestion.tsx:51",
         "src/webLinkQuestion.tsx:41"
@@ -479,7 +581,7 @@
       "source": "A question is waiting. Control-Command-N goes to it.",
       "where": [
         "src/linkQuestion.tsx:43",
-        "src/questions.tsx:65",
+        "src/questions.tsx:66",
         "src/stuckQuestion.tsx:59",
         "src/webLinkQuestion.tsx:45"
       ],
@@ -621,7 +723,7 @@
       "source": "Force Quit",
       "where": [
         "src/pausedAppRow.tsx:49",
-        "src/stuckDialog.tsx:28"
+        "src/stuckDialog.tsx:29"
       ],
       "state": "draft",
       "translation": "강제 종료"
@@ -757,14 +859,6 @@
       "state": "draft",
       "translation": "요청하는 권한이 없음"
     },
-    "DoPI_oIz": {
-      "source": "Don’t Open",
-      "where": [
-        "src/questionCard.tsx:234"
-      ],
-      "state": "draft",
-      "translation": "열지 않기"
-    },
     "1TNIigcr": {
       "source": "Open",
       "where": [
@@ -880,7 +974,7 @@
     "n6PpTGCj": {
       "source": "Not Answering",
       "where": [
-        "src/stuckDialog.tsx:27"
+        "src/stuckDialog.tsx:28"
       ],
       "state": "draft",
       "translation": "응답 없음"
@@ -888,7 +982,7 @@
     "k0WKIrQ7": {
       "source": "{$appName} is not answering. You can wait for it, or force it to quit. What it has not saved is then lost.",
       "where": [
-        "src/stuckDialog.tsx:27"
+        "src/stuckDialog.tsx:28"
       ],
       "state": "draft",
       "translation": "{$appName} 응답이 없습니다. 기다리거나 강제 종료할 수 있습니다. 강제 종료하면 저장하지 않은 내용은 손실됩니다."
@@ -896,7 +990,7 @@
     "hQOBwUd5": {
       "source": "Wait",
       "where": [
-        "src/stuckDialog.tsx:28"
+        "src/stuckDialog.tsx:29"
       ],
       "state": "draft",
       "translation": "대기"
