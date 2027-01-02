@@ -53,6 +53,7 @@ hooks! {
     IdleAfterFile = "ROUGE_IDLE_AFTER_FILE",
     Input = "ROUGE_COMPOSITOR_TEST_INPUT",
     InputDevices = "ROUGE_COMPOSITOR_TEST_INPUT_DEVICES",
+    InputRefuse = "ROUGE_COMPOSITOR_TEST_INPUT_REFUSE",
     KeyboardFolder = "ROUGE_KEYBOARD_FOLDER",
     KeyboardRefuse = "ROUGE_KEYBOARD_REFUSE",
     LateMs = "ROUGE_COMPOSITOR_TEST_LATE_MS",

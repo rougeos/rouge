@@ -25,7 +25,13 @@ shares no build with the renderer.
     virtual card).
   - Frames are driven by page flips. A frame is drawn only when something changed (a commit, the
     pointer, a window moved), so an idle desktop draws nothing and does not wake.
-  - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
+  - Input comes from libinput: keyboard, pointer and scroll. The compositor follows udev for its
+    seat itself and hands libinput one device at a time, through its path backend
+    (`src/seat_input.rs`; T3195), so that a device can have another reader: every event node that
+    libinput's udev backend would take is taken, at the start, at hot-plug and again after a
+    pause. One that cannot be opened is named in the log and left out until udev tells of it
+    again or the session pauses and returns. `test/input-devices-check.py` compares it with the
+    udev backend itself. Key repeat is the client's job; the
     seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
     terminals through logind. While a piece of the shell says `keys = system`, the system keys
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to

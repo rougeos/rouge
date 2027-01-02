@@ -36,7 +36,15 @@ pub type Open = Rc<RefCell<Vec<(String, RawFd)>>>;
 
 impl LibinputInterface for Devices {
     fn open_restricted(&mut self, path: &Path, flags: i32) -> Result<OwnedFd, i32> {
-        let device = self.session.open_restricted(path, flags)?;
+        let device = match self.session.open_restricted(path, flags) {
+            Ok(device) => device,
+            // Gone by now, or not given: the library goes on without it, and
+            // it is tried again when udev tells of it again, or after a pause.
+            Err(errno) => {
+                tracing::warn!("an input device is not opened: {} ({})", path.display(), std::io::Error::from_raw_os_error(errno.abs()));
+                return Err(errno);
+            }
+        };
         self.is_shift_down.set(self.is_shift_down.get() || asks_shift(&device));
         if let Some(name) = path.file_name() {
             self.open.borrow_mut().push((name.to_string_lossy().into_owned(), device.as_raw_fd()));

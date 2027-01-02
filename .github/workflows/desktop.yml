@@ -251,6 +251,19 @@ jobs:
         tail -1 ../../build/touchpad-swipe-check.log >> "$GITHUB_STEP_SUMMARY"
         if grep -q '^UNJUDGED' ../../build/touchpad-swipe-check.log; then echo "::warning::touchpad swipe: UNJUDGED"; fi
         exit "$rc"
+    # Every input device the library's udev backend would take is taken, through pauses and
+    # hot-plug (T3195), on the same card.
+    - name: The input devices, beside the library's own backend
+      if: ${{ !cancelled() }}
+      run: |
+        sudo modprobe uinput && sudo chmod a+rw /dev/uinput || echo "::warning::no uinput: the input devices are UNJUDGED"
+        sudo python3 -I -c 'import fcntl, os; fcntl.ioctl(os.open("/dev/tty0", os.O_WRONLY), 0x4B45, 4)' || true
+        mkdir -p ../../build
+        python3 -I test/input-devices-check.py --target target/checked 2>&1 | tee ../../build/input-devices-check.log
+        rc=${PIPESTATUS[0]}
+        tail -1 ../../build/input-devices-check.log >> "$GITHUB_STEP_SUMMARY"
+        if grep -q '^UNJUDGED' ../../build/input-devices-check.log; then echo "::warning::input devices: UNJUDGED"; fi
+        exit "$rc"
     # Several screens (T985), on virtual cards of its own with two and three connectors, made by
     # configfs beside the module's one. Where none can be made it says UNJUDGED, not PASS.
     - name: Several screens on virtual cards
