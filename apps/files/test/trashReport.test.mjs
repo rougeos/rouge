@@ -35,7 +35,7 @@ async function until(check, within = 4000) {
   }
 }
 
-// `answer`: what the call is answered with; "close": closed unanswered.
+// `answer`: what the call is answered with; "close": closed unanswered; null: nothing yet.
 async function dock(t, { answer = () => ({ parameters: {} }), isReading = true } = {}) {
   const runtime = await mkdtemp(join(dir, "run-"));
   const before = process.env.XDG_RUNTIME_DIR;
@@ -54,6 +54,7 @@ async function dock(t, { answer = () => ({ parameters: {} }), isReading = true }
         if (connection.said.length > 1) continue;
         const reply = answer(connections.length);
         if (reply === "close") return void socket.destroy();
+        if (reply === null) continue;
         socket.write(JSON.stringify(reply) + "\0");
         if (!isReading) socket.pause();
       }
@@ -109,6 +110,19 @@ test("one call, then the state at once and at each change, and nothing while not
   assert.equal(connections.length, 1);
   stop();
   await until(() => connections[0].isClosed && !trash.followers.size);
+});
+
+test("no state is sent before the dock has answered the call", async t => {
+  const { connections } = await dock(t, { answer: () => null });
+  const trash = source();
+  report(t, trash);
+  await until(() => connections[0]?.said.length === 1);
+  trash.say({ state: "full", count: 2 });
+  await delay(500);
+  assert.deepEqual(connections[0].said, [call]);
+  connections[0].socket.write(JSON.stringify({ parameters: {} }) + "\0");
+  await until(() => connections[0].said.length === 2);
+  assert.deepEqual(connections[0].said[1], { state: "full", count: 2 });
 });
 
 test("a state not read yet is not said", async t => {
