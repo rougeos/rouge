@@ -313,6 +313,9 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // Before the app's thread exists: it starts programs, and a graphics driver that is closed while
   // one starts ends the app (T1887). An older native module has no such call.
   host.keepGraphicsDrivers?.();
+  // Who the compositor is, as it is now: what is later asked of the desktop goes by it (socket-peer,
+  // T2884). Before the app's code, and before a handed-in display is taken from the environment.
+  host.keepCompositor?.();
   const { feed: shellFeed, lock: shellLock, setup: shellSetup, display: shellDisplay } = takeShellDescriptors(host, decl, addon);
   globalThis.__kitShellFeed = shellFeed; // where the app runs on this thread (platform.ts, shellFeed)
   globalThis.__kitShellLock = shellLock; // the same (platform.ts, shellLock)

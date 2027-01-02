@@ -169,6 +169,32 @@ class Dock(Desktop):
         # How tall its surface is; and where its sign is, where that cannot be asked.
         self.height, self.sign = TALL, None
 
+    def focused(self):
+        """The dock's items that have the focus, by their ids in it."""
+        def walk(node):
+            found = [node["id"].removeprefix("dock-")] if "focused" in (node.get("states") or []) and str(node.get("id", "")).startswith("dock-") else []
+            return found + [id for child in node.get("children") or [] for id in walk(child)]
+        return walk(self.tree())
+
+    def is_on(self, id, timeout=5):
+        wait_for(lambda: self.focused() == [id], timeout, 0.02)
+        return self.focused() == [id]
+
+    def in_dock(self):
+        return self.front() is None and self.node("dock-launcher") is not None
+
+    def key_to_dock(self):
+        self.hold(29, 61)  # Control and F3
+
+    def brought(self):
+        """The key, and the dock's first item has the keyboard: what is typed before then is nobody's."""
+        self.key_to_dock()
+        return self.is_on("launcher")
+
+    def goes(self, code, id):
+        self.key(code)
+        return self.is_on(id)
+
     def file(self):
         return self.at("home", "config", "desktop", "desktop.db")
 

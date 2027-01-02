@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2027-01-01T21:26Z
+updated: 2027-01-02T10:08Z
 waiting: the owner
 parent: T503
-preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
 priority: high
 ---
 
@@ -51,6 +51,18 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - Which layout should a new person start with? I’d preselect the left one at first setup, with the top one beside it, as the left one is what sets Cosmos apart from Chrome.
   - One thing I’m not sure about: a bookmark whose page is open, but not in front, looks like one that is closed. Should it have a small mark?
   - The pages are made up. Downloads and two pages side by side are not in this design yet.
+- 2027-01-02T10:01Z owner: Yes we're much closer to something now.
+  - In both modes, let's make sure to hide the profiles if there's only one. In left mode, icons are enough.
+  - I don't think we should mix control sizes so much. Let's try with all topbar controls in large size to match the tab bar.
+  - Also, no dedicated bookmarks bar. Let's have a button on the same row as the URL bar that opens a menu with the bookmarks (and bookmark folders with submenus).
+- 2027-01-02T10:03Z agent, state: Good to hear. I’m changing: profiles only show when there are two or more, as icons on the left; all controls in the top bar in the large size, like the tabs; and a bookmarks button beside the address with a menu and submenus, in place of the bar.
+- 2027-01-02T10:08Z agent, iteration 3: All three are in. Is this the top bar you had in mind?
+  - Every control in the top bar is large now, like the tabs. On the left I did the same: Back, Reload, the address and the buttons are one height.
+  - The bookmarks bar is gone. The last button beside the address opens a menu with your bookmarks; each folder opens as a submenu.
+  - That button also took over “Bookmark This Page”, as the menu’s first row. Otherwise two nearly equal signs would stand side by side. It is one press more than before; Command-D still does it at once.
+  - With one profile nothing shows that there are profiles. With two, the left shows icons only, and the top keeps the name.
+  - In “Try it”, the canvas’s controls switch between top and left, and between two profiles and one.
+  - From before, unless you say otherwise: the sidebar can’t be hidden yet, and first setup preselects tabs on the left.
 
 ## Done when
 
@@ -104,3 +116,7 @@ Compare the four combinations in one interactive window using sample pages. Keep
 - 2027-01-01T21:26Z The second design was looked at by the coordinator: every entry in pictures at double size, and the runs with real keys, presses and swipes on Linux (gh-53200182333, gh-53200610575, gh-53201438531, gh-53201681710). Repaired after that: letters such as g and p were cut off in the palette, the address and the cards.
   - Not tried: a swipe on a Mac, and how the swipe looks while it moves.
   - What the library lacks for this design goes to Kit once the owner has seen it: a pinned tab with only a picture, window buttons in a sidebar, and a sidebar that swipes between pages (T2061).
+- 2027-01-02T10:03Z The owner, 2027-01-02T10:01Z: “Yes we're much closer to something now. In both modes, let's make sure to hide the profiles if there's only one. In left mode, icons are enough. I don't think we should mix control sizes so much. Let's try with all topbar controls in large size to match the tab bar. Also, no dedicated bookmarks bar. Let's have a button on the same row as the URL bar that opens a menu with the bookmarks (and bookmark folders with submenus).”
+  - Not answered, so my proposals stand for now: the sidebar does not hide, and first setup preselects the left layout.
+- 2027-01-02T10:08Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-02T10:08Z Third design on kit/t2058-cosmos-2 at e8da71dd16: bookmarks in a menu with submenus, controls of one size in both layouts, profiles hidden when there is one. Types pass; pictures looked at, light and dark. Not pressed through by an agent.

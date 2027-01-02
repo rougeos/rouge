@@ -543,6 +543,13 @@ pub(crate) fn app_for(slot: Slot) -> App<Host> {
 pub use graphics_drivers::keep_graphics_drivers;
 pub use own_svg::draw_own_svg;
 
+/// Keeps who the compositor is, for [`is_socket_peer`] of the desktop (T2884, `bus.rs`): for the
+/// launcher, before the app's code runs. Nothing off Linux.
+pub fn keep_compositor() {
+    #[cfg(target_os = "linux")]
+    bus::keep_compositor();
+}
+
 /// Whether the other end of the connected Unix socket `fd` is the program expected (T2884, `bus.rs`):
 /// with `app`, the image's app of that id; without, the desktop. No off Linux.
 pub fn is_socket_peer(fd: i32, app: Option<&str>) -> bool {

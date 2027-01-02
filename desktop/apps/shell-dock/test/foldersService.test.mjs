@@ -545,6 +545,25 @@ test("what Files says of the Trash is heard, and that it says nothing more", asy
   assert.equal(heard.length, each.length + 1);
 });
 
+test("a report sent with the call, before the answer, ends the connection and is not heard", async t => {
+  const { socket, heard } = await trashServed(t);
+  const early = raw(socket);
+  early.send(REPORT + said({ state: "full", count: 3 }));
+  await until(() => early.got.isClosed, "the end of the connection");
+  await sleep(50);
+  assert.deepEqual([early.got.text, heard], ["", []]);
+});
+
+test("Files's connection is kept however long it says nothing; one that has asked nothing is not", async t => {
+  const { socket, heard } = await trashServed(t, { wholeMs: 100 });
+  const silent = raw(socket), files = await reporter(socket);
+  await until(() => silent.got.isClosed, "the end of one that asks nothing");
+  await sleep(400);
+  assert.equal(files.got.isClosed, false);
+  files.send(said({ state: "empty" }));
+  await until(() => heard.length === 1, "what it says then");
+});
+
 test("who is not Files is closed with no answer, and nothing it says is heard", async t => {
   const { socket, peer, heard } = await trashServed(t);
   peer.allow(false);

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T08:54Z
+updated: 2027-01-02T09:59Z
 parent: T3194
 ---
 
@@ -36,3 +36,9 @@ Design: desktop/compositor/docs/proposals/touchpad.md, sections 6.1 and 10.2. Wh
 - 2027-01-02T08:09Z First full virtual-card checks: the reader, class, faults, scroll stop and hot-plug pass on both processors; open: a button held at a hand-over is not released, the check's session switch does not happen yet, and it read open devices wrongly (fixed).
 - 2027-01-02T08:31Z Rerunning both processors: release of a held button at a hand-over added; the check's session switch fixed (seatd numbers its clients from 0).
 - 2027-01-02T08:54Z The return-of-session failure was the check's own: it gave the session back within 62 ms of taking it, before the compositor had finished closing its devices, and the return was then never dispatched (read from the seat daemon's log; likely the same with the udev backend, not tried). The check now waits a moment. Full checks running on both processors (runs 53274936550, 53274938745).
+- 2027-01-02T09:36Z Full checks pass on x86_64 and arm64 (runs 53276758089, 53276760401, commit b9e6d407af): input devices 28/0, pad reader 51/0, swipe 8/0, lights 8/0, new unit tests. The lights check failed twice on x86_64 in earlier runs (a keyboard plugged in later stayed dark); comparing with main now.
+- 2027-01-02T09:56Z Correction to my earlier note: the failed return of the session was not a matter of timing (a 2 s wait changed nothing). It followed the check asking the seat daemon for a session that does not exist; with the checks counting sessions, all returns pass. Keyboard lights: 16 runs each of main and this branch, all 8/0, so the two dark-keyboard failures were not reproduced. Ready for the coordinator's review; not marked done.
+- 2027-01-02T09:59Z Read by the coordinator at b9e6d407af and accepted. It lands by itself, before the rest: the compositor follows the computer's input devices itself, and our own touchpad reader is in it, switched off.
+  - Full checks green on x86_64 and arm64 (53276758089, 53276760401).
+  - Still unexplained: a keyboard plugged in later stayed dark twice in early runs, and not once in 32 runs since.
+  - To be tried on a real computer before this is closed: keyboard, mouse, touchpad, plugging in and out, sleep.

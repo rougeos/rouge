@@ -18,6 +18,7 @@ import { folderPlace } from "./openFolderItem.ts";
 import type { FolderView } from "./tables.ts";
 import { useDockApps } from "./useDockApps.ts";
 import { useDockFolders, type DockFolder } from "./useDockFolders.ts";
+import { useDockTrash } from "./useDockTrash.ts";
 
 //
 // Constants.
@@ -129,6 +130,7 @@ const Shown: FC<ShownProps> = props => {
         ...approvedIconFakes(),
         fake(useDockApps, () => ({ apps, minimized, movingApp: undefined, onLauncher: nothing, onPress: nothing, onAsk: nothing, onBring: nothing, onMove: nothing, onKeep: nothing, onDismiss: nothing, onQuit: nothing, onForceQuit: nothing })),
         fake(useDockFolders, () => ({ folders, onOpenItem: nothing, onOpenFolder: nothing, onView: nothing, onRemove: nothing })),
+        fake(useDockTrash, () => ({ trash: undefined, onOpenTrash: nothing, onEmptyTrash: nothing })),
       ]}
     >
       <Screen role="none" style={{ w: width, h: height }}>
