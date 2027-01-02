@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type FC, type ReactNode } from "react";
 import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
-import { eject, hardDrive, layoutGrid, lock } from "@rouge-kit/icons";
+import { eject, hardDrive, lock, type Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
 import { DiskProblemDialog } from "./diskProblemDialog.tsx";
@@ -31,6 +31,8 @@ export interface VolumeRequest {
 export interface AccountPlaces {
   readonly filesPath: string;
   readonly appsPath: string;
+  /** The sign of Files in the sidebar, while it is being chosen. */
+  readonly filesIcon?: IconData;
   readonly isReadOnly: (path: string) => boolean;
 }
 
@@ -102,11 +104,9 @@ export const Files: FC<FilesProps> = props => {
   const { sections, targets, actions } = useMemo(() => {
     const sections: SidebarSection[] = [{
       id: "favorites", title: t`Favorites`,
-      items: placesOf(destinations).flatMap(({ kind, path, label, icon }) => {
+      items: placesOf(destinations).map(({ kind, path, label, icon }) => {
         const id = !account ? path : kind === "files" ? filesPath : `${filesPath}/${path}`;
-        const place = { id, label, icon, actions: [] };
-        return account && kind === "files"
-          ? [place, { id: account.appsPath, label: t`Apps`, icon: layoutGrid, actions: [] }] : [place];
+        return { id, label, icon: kind === "files" && account?.filesIcon || icon, actions: [] };
       }),
     }];
     const targets = new Map<string, ExternalDisk>();

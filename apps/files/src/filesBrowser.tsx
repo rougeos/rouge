@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { CommandScope, CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { Column, Dialog, Sidebar, SplitView, WindowFrame, type ItemEdit, type SidebarAction, type SidebarSection, type SplitViewPane } from "@rouge-kit/components";
-import { trash as trashIcon } from "@rouge-kit/icons";
+import { layoutGrid, trash as trashIcon } from "@rouge-kit/icons";
 import { plural, t, type Text } from "@rouge-kit/intl";
 import { OpenWithFiles } from "@rouge-kit/open-with";
 import { native, type HostNode } from "@rouge-kit/react";
@@ -497,7 +497,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 label={t`Places`}
                 sections={hasTrash ? [...sections, {
                   id: "locations", title: t`Locations`,
-                  items: [{ id: TRASH_PATH, label: t`Trash`, icon: trashIcon, actions: [] }],
+                  items: [
+                    ...account ? [{ id: account.appsPath, label: t`Apps`, icon: layoutGrid, actions: [] }] : [],
+                    { id: TRASH_PATH, label: t`Trash`, icon: trashIcon, actions: [] },
+                  ],
                 }] : sections}
                 selected={selectedPlace}
                 actions={actions}

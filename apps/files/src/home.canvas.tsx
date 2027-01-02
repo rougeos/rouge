@@ -3,10 +3,14 @@
 // count from that folder, so "" is Home and "files" is the Files folder. Only the sample knows this.
 // Nothing is started, removed or written.
 import { useLayoutEffect, useMemo, useState, type FC } from "react";
-import { entry, useKnobs } from "@rouge-kit/canvas";
+import { entry, knob, useKnobs } from "@rouge-kit/canvas";
 import { useCommandPlace } from "@rouge-kit/commands";
-import { Button, Column, CommandMenuBar, FolderIcon, Row, type FolderKind } from "@rouge-kit/components";
+import { Button, Column, CommandMenuBar, FolderIcon, Row, Sidebar, type FolderKind } from "@rouge-kit/components";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
+import {
+  archive, download, fileStack, fileText, files, folder as folderSign, folderCode, folderOpen, folders as folderStack, folderUser, layers, layoutGrid,
+  trash, type Icon as IconData,
+} from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { fake, Fakes, realOf } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -133,6 +137,14 @@ const TITLES = new Map<string, Text>([
   ]),
 ]);
 
+// What Files could have as its sign in the sidebar, the one of today first.
+const FILES_SIGNS = {
+  "1 Folder (now)": folderSign, "2 Open folder": folderOpen, "3 Two folders": folderStack, "4 Folder with person": folderUser,
+  "5 Two sheets": files, "6 Pile of sheets": fileStack, "7 Box": archive, "8 Layers": layers,
+} as const satisfies Record<string, IconData>;
+type FilesSign = keyof typeof FILES_SIGNS;
+const SIGN_NAMES = Object.keys(FILES_SIGNS) as FilesSign[];
+
 const KINDS: readonly FolderKind[] = ["files", "apps", "config", "documents", "downloads", "projects"];
 const TILES = [16, 48, 96];
 
@@ -148,6 +160,7 @@ export interface SampleAccountProps {
   readonly initial: WindowState;
   readonly initialView?: FilesView;
   readonly isReadOnly: boolean;
+  readonly filesSign?: FilesSign;
   readonly size?: FilesProps["size"];
   /** For a still: the menu that is open as the window appears. */
   readonly openMenu?: string;
@@ -200,6 +213,23 @@ const Chosen = tiwi(Row)`
   bg-accent
 `;
 
+const Choices = tiwi(Row)`
+  flex-wrap
+  gap-6
+`;
+
+const Choice = tiwi(Column)`
+  w-56
+  gap-2
+`;
+
+const Pane = tiwi(Column)`
+  h-72
+  p-2
+  rounded-lg
+  bg-surface-1
+`;
+
 const Kind = tiwi.text`
   w-24
   text-sm
@@ -229,7 +259,7 @@ const MenuStrip: FC<MenuStripProps> = props => {
 };
 
 export const SampleAccount: FC<SampleAccountProps> = props => {
-  const { initial, initialView = "list", isReadOnly, size = [980, 600], openMenu, initialPrompt } = props;
+  const { initial, initialView = "list", isReadOnly, filesSign = SIGN_NAMES[0]!, size = [980, 600], openMenu, initialPrompt } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [changed, setFolders] = useState<ReadonlyMap<string, readonly FolderEntry[]>>(ACCOUNT);
@@ -260,7 +290,8 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
   const account = useMemo((): AccountPlaces => ({
     filesPath: "files", appsPath: "apps",
     isReadOnly: path => path !== TRASH_PATH && !isWritable(path),
-  }), [isReadOnly]);
+    filesIcon: FILES_SIGNS[filesSign],
+  }), [isReadOnly, filesSign]);
   // The Trash writer only has to exist: moving is faked below.
   const cache = useMemo(() => ({
     ...sampleCache(folders, { readThumbnail: async () => undefined }), trash: {} as never,
@@ -464,12 +495,12 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
   );
 };
 
-// The one open question, as a switch over the window.
+// The open questions, as switches over the window.
 const SwitchableAccount: FC<Pick<SampleAccountProps, "initial">> = props => {
   const { initial } = props;
-  const knobs = useKnobs({ appsAndConfigReadOnly: true });
+  const knobs = useKnobs({ filesIcon: knob(SIGN_NAMES[0]!, SIGN_NAMES), appsAndConfigReadOnly: true });
 
-  return <SampleAccount initial={initial} isReadOnly={knobs.appsAndConfigReadOnly} />;
+  return <SampleAccount initial={initial} isReadOnly={knobs.appsAndConfigReadOnly} filesSign={knobs.filesIcon} />;
 };
 
 // The folders with a sign, at a row's size, at 48 and at 96, and on a selected row.
@@ -487,6 +518,35 @@ const Signs: FC = () => (
   </Sheet>
 );
 
+// The whole sidebar once for each sign.
+const FilesSigns: FC = () => (
+  <Choices role="none">
+    {SIGN_NAMES.map(name => (
+      <Choice key={name} role="none">
+        <Kind className="w-56">{name}</Kind>
+        <Pane role="none">
+          <Sidebar
+            label={t`Places`}
+            sections={[
+              { id: "favorites", title: t`Favorites`, items: [
+                { id: "files", label: t`Files`, icon: FILES_SIGNS[name] },
+                { id: "documents", label: t`Documents`, icon: fileText },
+                { id: "downloads", label: t`Downloads`, icon: download },
+                { id: "projects", label: t`Projects`, icon: folderCode },
+              ] },
+              { id: "locations", title: t`Locations`, items: [
+                { id: "apps", label: t`Apps`, icon: layoutGrid }, { id: "trash", label: t`Trash`, icon: trash },
+              ] },
+            ]}
+            defaultSelected="downloads"
+            testID={`sign-${name[0]}`}
+          />
+        </Pane>
+      </Choice>
+    ))}
+  </Choices>
+);
+
 //
 // Entries.
 //
@@ -497,4 +557,8 @@ export const AppsList = entry("Apps", () => <SwitchableAccount initial={at("apps
 
 export const FolderSigns = entry("Folder signs", () => <Signs />, {
   group: "Apps/Files/Places", size: [700, 940], padding: 24,
+});
+
+export const FilesSignChoices = entry("The sign of Files", () => <FilesSigns />, {
+  group: "Apps/Files/Places", size: [1016, 720], padding: 24,
 });
