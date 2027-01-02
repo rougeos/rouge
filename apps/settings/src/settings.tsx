@@ -7,7 +7,7 @@ import {
   barMetrics, Column, Pressable, Row, SearchField, useMetrics, WindowContent, WindowFrame,
 } from "@rouge-kit/components";
 import { searchKey, t, Tr } from "@rouge-kit/intl";
-import { Window } from "@rouge-kit/react";
+import { Window, type WindowSize } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { Accounts, AccountsService, AnswersService, appReopening, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
 import type { Bluetooth } from "@rouge-kit/system/bluetooth";
@@ -15,6 +15,7 @@ import { AccountPage } from "./accountPage.tsx";
 import { AreaTile } from "./areaTile.tsx";
 import { BluetoothPage } from "./bluetoothPage.tsx";
 import { DeveloperMode } from "./developerMode.tsx";
+import { DockPage } from "./dockPage.tsx";
 import { EnvironmentPage, type EnvironmentPageProps } from "./environmentPage.tsx";
 import { GeneralPage } from "./generalPage.tsx";
 import { KeyboardPage } from "./keyboardPage.tsx";
@@ -81,6 +82,10 @@ export interface SettingsProps extends EnvironmentPageProps {
   readonly keyboardSettings: typeof keyboard.settings;
   readonly reopeningSettings: typeof appReopening.settings;
   readonly releaseStartupWatch?: () => void;
+  /** Lists the Dock's page. The running app leaves it out until the page is wired to the Dock (T3183). */
+  readonly hasDockPage?: boolean;
+  /** On the canvas: the window is drawn at this size, and none is opened. */
+  readonly canvasSize?: WindowSize;
 }
 
 //
@@ -154,21 +159,23 @@ const FullHeight = tiwi(Column)`
 
 export const Settings: FC<SettingsProps> = props => {
   const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth,
-    keyboardSettings, reopeningSettings, environmentsService, linksService, releaseStartupWatch } = props;
+    keyboardSettings, reopeningSettings, environmentsService, linksService, releaseStartupWatch, hasDockPage, canvasSize } = props;
   const [query, setQuery] = useState("");
   const clearSearch = useCallback(() => setQuery(""), []);
   const { size, area: requested, open, keep } = useSettingsWindow(saved, clearSearch);
-  const registry = useCommandRegistry(KEYMAP, MENUS);
+  const registry = useCommandRegistry(KEYMAP, canvasSize ? undefined : MENUS);
   const bar = barMetrics(useMetrics("large").height);
   const battery = useBatteryStatus();
   const times = useSleepTimes(sleep);
   const account = useAccount(accounts, releaseStartupWatch);
-  const area = requested === "environments" && !account.hasDevMode ? "account" : requested;
+  const area = requested === "environments" && !account.hasDevMode ? "account"
+    : requested === "dock" && !hasDockPage ? "general" : requested;
   const mode = useDeveloperMode(accounts, accountsService, area === "account");
   const change = useChangePassword(accounts, accountsService, area === "password");
   const hasNoBattery = battery.status === "noBattery";
   const areas = {
     general: { name: t`General`, terms: [t`Apps`, t`Open Apps Again When You Sign In`] },
+    dock: { name: t`Dock`, terms: [t`Size`, t`Hide the Dock Automatically`, t`Desktop`] },
     battery: { name: hasNoBattery ? t`Power` : t`Battery`, terms: [t`Power`, t`Battery`, t`Sleep`, t`Health`, t`Charge`] },
     sound: { name: t`Sound`, terms: [t`Output`, t`Volume`, t`Mute`] },
     wifi: { name: t`Wi-Fi`, terms: [t`WiFi`, t`Wireless`, t`Network`, t`Internet`] },
@@ -182,6 +189,9 @@ export const Settings: FC<SettingsProps> = props => {
   const title = areas[area].name;
   const term = searchKey(query.trim());
   const results = AREAS.filter(id => {
+    if (id === "dock" && !hasDockPage) {
+      return false;
+    }
     if (id === "environments" && !account.hasDevMode) {
       return false;
     }
@@ -192,10 +202,9 @@ export const Settings: FC<SettingsProps> = props => {
     return [name, ...terms].some(label => searchKey(String(label)).includes(term));
   });
 
-  return (
-    <Window title={t`Settings`} initialSize={size} onClose={onClose} onResizeEnd={keep}>
+  const content = (
       <CommandWindow registry={registry}>
-        <WindowFrame title={t`Settings`} isAppWindow layout="unified" toolbar={<Row role="none" />} testID="settings">
+        <WindowFrame title={t`Settings`} isAppWindow={!canvasSize} width={canvasSize?.width} height={canvasSize?.height} layout="unified" toolbar={<Row role="none" />} testID="settings">
           <Body role="none">
             <SidePane role="group" aria-label={t`Settings areas`}>
               <SearchBox role="none">
@@ -222,6 +231,7 @@ export const Settings: FC<SettingsProps> = props => {
                 ) : (
                   <SettingsPage key={area} title={title}>
                     {area === "general" && <GeneralPage reopeningSettings={reopeningSettings} />}
+                    {area === "dock" && <DockPage />}
                     {area === "battery" && <PowerPage battery={battery} times={times} />}
                     {area === "sound" && <SoundPage output={output} />}
                     {area === "wifi" && <WifiPage network={network} />}
@@ -248,6 +258,9 @@ export const Settings: FC<SettingsProps> = props => {
           </Body>
         </WindowFrame>
       </CommandWindow>
-    </Window>
+  );
+
+  return canvasSize ? content : (
+    <Window title={t`Settings`} initialSize={size} onClose={onClose} onResizeEnd={keep}>{content}</Window>
   );
 };

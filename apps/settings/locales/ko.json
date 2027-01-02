@@ -1,0 +1,49 @@
+{
+  "language": "ko",
+  "messages": {
+    "hDhCxACS": {
+      "source": "The Dock is full, so its icons are smaller.",
+      "where": [
+        "src/dockPage.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "Dock이 가득 차서 아이콘이 작게 표시됩니다."
+    },
+    "Cj2Gtdnw": {
+      "source": "Size",
+      "where": [
+        "src/dockPage.tsx:26",
+        "src/dockPage.tsx:28",
+        "src/settings.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "크기"
+    },
+    "Q2hV5BCK": {
+      "source": "Hide the Dock Automatically",
+      "where": [
+        "src/dockPage.tsx:31",
+        "src/dockPage.tsx:32",
+        "src/settings.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "Dock 자동으로 가리기"
+    },
+    "1iAfs_8J": {
+      "source": "Dock",
+      "where": [
+        "src/settings.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "Dock"
+    },
+    "BBqGS9fq": {
+      "source": "Desktop",
+      "where": [
+        "src/settings.tsx:178"
+      ],
+      "state": "draft",
+      "translation": "데스크탑"
+    }
+  }
+}

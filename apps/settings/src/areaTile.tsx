@@ -1,6 +1,6 @@
 import type { FC } from "react";
 import { Column, EnvironmentIcon, Icon } from "@rouge-kit/components";
-import { batteryCharging, bluetooth, circleUserRound, keyboard, keyRound, power, settings, shieldCheck, volume2, wifi } from "@rouge-kit/icons";
+import { batteryCharging, bluetooth, circleUserRound, keyboard, keyRound, panelBottom, power, settings, shieldCheck, volume2, wifi } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import type { Area } from "./useSettingsWindow.ts";
 
@@ -50,6 +50,10 @@ const Tile = tiwi(Column)`
         from-[#FF92C9]
         to-[#D3407E]
       `,
+      dock: `
+        from-[#828FFE]
+        to-[#6047C8]
+      `,
       wireless: `
         from-[#509CFE]
         to-[#2D54D3]
@@ -81,7 +85,7 @@ export const AreaTile: FC<AreaTileProps> = props => {
   }
   const size = isLarge ? 26 : 14;
   const icons = {
-    general: settings, battery: hasNoBattery ? power : batteryCharging, wifi, bluetooth, keyboard,
+    general: settings, dock: panelBottom, battery: hasNoBattery ? power : batteryCharging, wifi, bluetooth, keyboard,
     account: circleUserRound, permissions: shieldCheck,
   };
   const color = area === "wifi" || area === "bluetooth" ? "wireless"
