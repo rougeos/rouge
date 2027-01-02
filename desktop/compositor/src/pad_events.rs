@@ -63,6 +63,19 @@ impl Comp {
                 match told {
                     Told::Gone(device) => self.hold_device_removed(&device),
                     Told::Event { device, is_live, made } => {
+                        static SEEN: std::sync::Mutex<Vec<(String, u64)>> = std::sync::Mutex::new(Vec::new());
+                        {
+                            let mut seen = SEEN.lock().unwrap();
+                            let is_with_another = seen.iter().any(|(d, t)| *d != device && made.event.t.saturating_sub(*t) < 1_000_000);
+                            seen.retain(|(d, _)| *d != device);
+                            seen.push((device.clone(), made.event.t));
+                            if matches!(made.event.what, What::Button { .. }) && is_with_another {
+                                continue;
+                            }
+                        }
+                        if matches!(made.event.what, What::Pinch(rouge_touchpad_pad::Pinch::End { .. })) {
+                            continue;
+                        }
                         // (A touch alone does nothing that the input library tells of either.)
                         if is_live && made.event.what != What::Touched {
                             self.person_input(false);
