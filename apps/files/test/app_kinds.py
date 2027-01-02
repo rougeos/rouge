@@ -1,6 +1,6 @@
 """A kind of file that only an installed app defines (T3138): a double press in the shipped Files
 bundle on a project file starts that app, and the list that Default Apps reads has the kind with its
-name. The app is a stand-in (test/open.py) and so is the apps service, on a socket of its own.
+name. The app is a stand-in (kit/tests/lib/stand_in_apps.py) and so is the apps service, on a socket of its own.
 """
 from pathlib import Path
 import json
@@ -16,7 +16,7 @@ from kitapp import App, centre, pointer
 from checks import check, failures
 from driving import wait_for
 from reading import node
-from open import RECEIVER, after, received
+from stand_in_apps import after, receiving
 
 PROJECT = "Intro.ecproj"
 KINDS = {"parameters": {"kinds": [{"app": "org.example.Effects", "kind": "application/x-effect-project",
@@ -60,11 +60,7 @@ def main():
         home = account / "files"
         home.mkdir(parents=True)
         (home / PROJECT).write_text("a project")
-        log = root / "received"
-        log.touch()
-        receiver = root / "receive"
-        receiver.write_text(RECEIVER.format(log=shlex.quote(str(log))))
-        receiver.chmod(0o755)
+        receiver, log = receiving(root)
         entries = root / "installed" / "applications"
         entries.mkdir(parents=True)
         (entries / "org.example.Effects.desktop").write_text(
