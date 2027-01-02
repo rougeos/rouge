@@ -52,7 +52,7 @@ class Environments:
         self.asking, self.environments, self.calls, self.written, self.listener = [], [WORK], [], 0, None
         # How often Requests was called.
         self.asked = 0
-        # What the next Answer gets instead of done: a reason of Refused.
+        # What the next Answer or Link gets instead of done: a reason of Refused.
         self.refusal = None
         self.lock = threading.Lock()
         self.listen()
@@ -96,7 +96,7 @@ class Environments:
                 reply = {"parameters": {"environments": [dict(e, folders=[], state="stopped", apps=[], sessions=[], ended=[]) for e in self.environments]}}
             else:
                 self.calls.append((method, parameters))
-                if method == "Answer" and self.refusal:
+                if method in ("Answer", "Link") and self.refusal:
                     reply = {"error": NAME + ".Refused", "parameters": {"reason": self.refusal}}
                     self.refusal = None
                 else:
