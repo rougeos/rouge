@@ -1,14 +1,15 @@
-// Window buttons: the look to decide on (T2306), beside what ships today. The owner on the soft and
-// clear top edges: "On the colors, clear is needed otherwise it's almost not visible. On the grey, soft
-// might be better otherwise it stands out too much. A is better than B." So: Rich with the clear edge,
-// the gray at the fainter strength with the soft one; dark as it was. Drawn here only: the frames are
-// the library's, with these buttons put in the header's place, Peek's panel is a copy of the one on its
-// branch (T650), and nothing in the library changes. "Today" is the library's own WindowControl.
+// Window buttons: the gray one's outline in light (T2306), beside iteration 4's. The owner: "The
+// colorful ones look good. The grey one in between in light mode not so much. It's like it doesn't
+// have the sort of black outlines that the others have. When they're in a row like that, they need to
+// look consistent. Not a problem in dark mode." So the gray takes an outline all the way round, in
+// light only; the colored ones and dark are as they were. Drawn here only: the frames are the
+// library's, with these buttons put in the header's place, and Peek's panel is a copy of the one on
+// its branch (T650).
 import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { minus, plus, x } from "@rouge-kit/icons";
 import {
-  Column, Icon, Pressable, Row, Toolbar, ToolbarSpace, ToolbarTitle, WindowChromeContext, WindowContent, WindowControl,
+  Column, Icon, Pressable, Row, Toolbar, ToolbarSpace, ToolbarTitle, WindowChromeContext, WindowContent,
   WindowFrame, WindowTitle,
 } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
@@ -20,10 +21,9 @@ import { WallpaperField } from "./wallpaperField.tsx";
 // Types.
 //
 
-type Look = "today" | "new";
+type Look = "before" | "new";
 type Kind = "close" | "minimize" | "zoom";
 type State = "rest" | "signs" | "pressed";
-type Ground = "plain" | "material" | "sidebar" | "peek";
 
 //
 // Constants.
@@ -33,14 +33,16 @@ const KINDS: readonly Kind[] = ["close", "minimize", "zoom"];
 const GLYPHS = { close: x, minimize: minus, zoom: plus } as const;
 
 const LOOKS: readonly { readonly look: Look; readonly name: string }[] = [
-  { look: "new", name: "New" },
-  { look: "today", name: "Today" },
+  { look: "new", name: "Now" },
+  { look: "before", name: "Iteration 4" },
 ];
 
 // Light only: the fine darker rim at the top and the light line under it, on a colored button as
 // steps of lightness from its face (clear), on a gray one as black and white (soft).
 const RICH_LINES = { rim: -0.14, line: 0.3 } as const;
 const GRAY_LINES = { rim: "#0000001f", line: "#ffffffa6" } as const;
+// What the gray one gains: black all the way round, as a colored one has its ring and darker shade.
+const GRAY_OUTLINE = { rim: "#00000066", ring: "#00000029", bottom: "#00000040" } as const;
 
 // The default yellow first, then the five others the accent's rule is held to (kit/design/accent.md).
 const ACCENTS: readonly Accent[] = [
@@ -52,13 +54,6 @@ const ACCENTS: readonly Accent[] = [
   { name: "Red", l: "#fb2c36", d: "#e7000b" },
 ];
 
-const GROUNDS: readonly { readonly ground: Ground; readonly name: string }[] = [
-  { ground: "plain", name: "Opaque title bar" },
-  { ground: "material", name: "Window material" },
-  { ground: "sidebar", name: "Material, darker sidebar row" },
-  { ground: "peek", name: "Peek's material" },
-];
-
 const WALLS: readonly { readonly value: WallpaperId; readonly short: string }[] = [
   { value: "vivid", short: "colorful" },
   { value: "bright", short: "light" },
@@ -66,6 +61,7 @@ const WALLS: readonly { readonly value: WallpaperId; readonly short: string }[] 
 ];
 
 const SCENE = { w: 912, h: 190 };
+const ROW = { w: 912, h: 112 };
 
 //
 // Props.
@@ -82,6 +78,7 @@ interface DiscProps {
   readonly kind: Kind;
   readonly isGray: boolean;
   readonly hasSign: boolean;
+  readonly isOutlined: boolean;
   readonly isHeld?: boolean;
 }
 
@@ -122,20 +119,6 @@ interface SceneProps {
 
 interface StripProps {
   readonly look: Look;
-  readonly accent: Accent;
-  readonly isGray: boolean;
-}
-
-interface TrioProps extends StripProps {
-  readonly state: State;
-}
-
-interface TileProps {
-  readonly ground: Ground;
-  readonly wallpaper: WallpaperId;
-  readonly w: number;
-  readonly h: number;
-  readonly children: ReactNode;
 }
 
 //
@@ -360,53 +343,28 @@ const Ink = tiwi.view`
   }}
 `;
 
-const Tile = tiwi.view`
-  relative
-  overflow-hidden
-  rounded-lg
-  corner-continuous
-`;
-
-const Sheet = tiwi.view`
-  absolute
-  inset-1
-  rounded-md
-  corner-continuous
-  items-center
-  justify-center
-
-  ${{
-    ground: {
-      plain: "bg-surface-2",
-      material: `
-        bg-material
-        backdrop-material
-      `,
-      sidebar: `
-        bg-material
-        backdrop-material
-      `,
-      peek: `
-        bg-material
-        backdrop-material
-      `,
-    },
-  }}
-`;
-
-// A selected sidebar row under the buttons: the darkest a see-through ground gets.
-const Selected = tiwi.view`
-  absolute
-  inset-x-1
-  inset-y-1.5
-  rounded-md
-  bg-fill-2
-`;
-
 const Group = tiwi.view`
   flex
   flex-row
   items-center
+`;
+
+// A title bar's material, for the row drawn large.
+const Bar = tiwi.view`
+  w-[300px]
+  h-[96px]
+  rounded-xl
+  corner-continuous
+  items-center
+  justify-center
+  bg-material
+  backdrop-material
+`;
+
+const Enlarge = tiwi.view`
+  flex
+  flex-row
+  scale-[4.5]
 `;
 
 //
@@ -472,7 +430,7 @@ function richShade(accent: string, index: number) {
 }
 
 const Disc: FC<DiscProps> = props => {
-  const { accent, kind, isGray, hasSign, isHeld } = props;
+  const { accent, kind, isGray, hasSign, isOutlined, isHeld } = props;
   const index = KINDS.indexOf(kind);
   const face = { l: richShade(accent.l, index), d: richShade(accent.d, index) };
   const top = { l: lighten(face.l, 0.055), d: lighten(face.d, 0.055) };
@@ -480,9 +438,9 @@ const Disc: FC<DiscProps> = props => {
   // Half a point each, and gone by the sides: the line first, the rim over it.
   const shadow = [
     [0, 1, 0, 0, { l: isGray ? GRAY_LINES.line : lighten(face.l, RICH_LINES.line), d: "#00000000" }, true],
-    [0, 0.5, 0, 0, { l: isGray ? GRAY_LINES.rim : lighten(face.l, RICH_LINES.rim), d: isGray ? "#ffffff33" : "#ffffff3d" }, true],
-    [0, -0.5, 0.5, 0, { l: isGray ? "#00000024" : "#0000003d", d: isGray ? "#00000033" : "#0000004d" }, true],
-    ...(isGray ? [] : [[0, 0, 0, 0.5, { l: "#00000014", d: "#00000000" }, true]]),
+    [0, 0.5, 0, 0, { l: isGray ? (isOutlined ? GRAY_OUTLINE.rim : GRAY_LINES.rim) : lighten(face.l, RICH_LINES.rim), d: isGray ? "#ffffff33" : "#ffffff3d" }, true],
+    [0, -0.5, 0.5, 0, { l: isGray ? (isOutlined ? GRAY_OUTLINE.bottom : "#00000024") : "#0000003d", d: isGray ? "#00000033" : "#0000004d" }, true],
+    ...(isGray && !isOutlined ? [] : [[0, 0, 0, 0.5, { l: isGray ? GRAY_OUTLINE.ring : "#00000014", d: "#00000000" }, true]]),
   ];
   return (
     <Face $gray={isGray} $drop={!isHeld} style={{ fill: isGray ? undefined : face }}>
@@ -503,13 +461,10 @@ const Disc: FC<DiscProps> = props => {
 const Button: FC<ButtonProps> = props => {
   const { look, kind, isGray, hasSign, isRefused } = props;
   const [isHeld, setIsHeld] = useState(false);
-  if (look === "today") {
-    return <WindowControl kind={kind} label={kind} isOff={isGray} isDisabled={isRefused} hasGlyph={hasSign} />;
-  }
   return (
     <Target label={kind} isDisabled={isRefused} isFocusable={false}
       onTrack={e => setIsHeld(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h)}>
-      <Disc accent={ACCENTS[0]!} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} />
+      <Disc accent={ACCENTS[0]!} isOutlined={look === "new"} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} />
     </Target>
   );
 };
@@ -620,108 +575,72 @@ const Desk: FC<SceneProps> = props => {
   );
 };
 
-/** The three, still, in one state; a press is on the middle one. */
-const Trio: FC<TrioProps> = props => {
-  const { look, accent, isGray, state } = props;
-  const hasSign = state !== "rest";
+/** A front window's three with minimize not available, as they stand in its title bar. */
+const Strip: FC<StripProps> = props => {
+  const { look } = props;
   return (
     <Group>
-      {KINDS.map((kind, index) => {
-        const isHeld = state === "pressed" && index === 1;
-        // Today's takes the theme's accent, our yellow, and no other.
-        return look === "today" ? (
-          <WindowControl key={kind} kind={kind} isOff={isGray} hasGlyph={hasSign} isPressed={isHeld} />
-        ) : (
-          <Hit key={kind}>
-            <Disc accent={accent} kind={kind} isGray={isGray} hasSign={hasSign} isHeld={isHeld} />
-          </Hit>
-        );
-      })}
-    </Group>
-  );
-};
-
-/** At rest, with the signs, and with the middle one pressed. */
-const Strip: FC<StripProps> = props => {
-  const { look, accent, isGray } = props;
-  return (
-    <Across style={{ gap: 6 }}>
-      {(["rest", "signs", "pressed"] as const).map(state => (
-        <Trio key={state} look={look} accent={accent} isGray={isGray} state={state} />
+      {KINDS.map(kind => (
+        <Hit key={kind}>
+          <Disc accent={ACCENTS[0]!} kind={kind} isGray={kind === "minimize"} hasSign={false} isOutlined={look === "new"} />
+        </Hit>
       ))}
-    </Across>
-  );
-};
-
-/** A patch of one window ground, over the wallpaper. */
-const Patch: FC<TileProps> = props => {
-  const { ground, wallpaper, w, h, children } = props;
-  return (
-    <Tile style={{ w, h }}>
-      <WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={w} h={h} />
-      <Sheet $ground={ground}>
-        {ground === "sidebar" ? <Selected /> : undefined}
-        {children}
-      </Sheet>
-    </Tile>
+    </Group>
   );
 };
 
 const Board: FC = () => (
   <Page>
-    {WALLS.map(({ value, short }) => (
-      <Block key={value}>
-        {LOOKS.map(({ look, name }) => (
-          <Block key={look}>
-            <Heading>{name + ", " + short + " wallpaper"}</Heading>
-            <Desk look={look} wallpaper={value} />
-          </Block>
-        ))}
-      </Block>
+    <Heading>A window in front, minimize not available: now (left) and iteration 4 (right)</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value} style={{ h: ROW.h }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={ROW.w} h={ROW.h} />
+        <Over style={{ alignItems: "center" }}>
+          {LOOKS.map(({ look, name }) => (
+            <Labeled key={look} caption={name}>
+              <Bar>
+                <Enlarge>
+                  <Strip look={look} />
+                </Enlarge>
+              </Bar>
+            </Labeled>
+          ))}
+        </Over>
+      </Scene>
     ))}
 
-    <Block>
-      <Heading>Gray on each window ground: rest, signs, middle one pressed</Heading>
-      <Row>
-        <Name style={{ w: 100 }}> </Name>
-        {GROUNDS.map(({ ground, name }) => <Caption key={ground} style={{ w: 214 }}>{name}</Caption>)}
-      </Row>
-      {WALLS.map(({ value, short }) => LOOKS.map(({ look, name }) => (
-        <Across key={value + look}>
-          <Name style={{ w: 100 }}>{name + ", " + short}</Name>
-          {GROUNDS.map(({ ground }) => (
-            <Row key={ground} style={{ w: 214 }}>
-              <Patch ground={ground} wallpaper={value} w={210} h={32}>
-                <Strip look={look} accent={ACCENTS[0]!} isGray />
-              </Patch>
-            </Row>
+    <Heading>The same, at real size</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={SCENE.w} h={SCENE.h} />
+        <Over>
+          {LOOKS.map(({ look, name }) => (
+            <Labeled key={look} caption={name}>
+              <WindowSample look={look} title="Files" isActive hasMaterial />
+            </Labeled>
           ))}
-        </Across>
-      )))}
-    </Block>
+        </Over>
+      </Scene>
+    ))}
 
-    <Block>
-      <Heading>Colors, each accent: rest, signs, middle one pressed (today's is drawn for yellow only)</Heading>
-      <Row>
-        <Name style={{ w: 100 }}> </Name>
-        <Caption style={{ w: 214 }}>New</Caption>
-        <Caption style={{ w: 214 }}>Today</Caption>
-      </Row>
-      {ACCENTS.map((accent, index) => (
-        <Across key={accent.name}>
-          <Name style={{ w: 100 }}>{accent.name}</Name>
-          {LOOKS.map(({ look }) => (
-            <Row key={look} style={{ w: 214 }}>
-              {look === "new" || index === 0 ? (
-                <Patch ground="plain" wallpaper="vivid" w={210} h={32}>
-                  <Strip look={look} accent={accent} isGray={false} />
-                </Patch>
-              ) : undefined}
-            </Row>
+    <Heading>Three gray ones: a window behind, and Peek</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={SCENE.w} h={SCENE.h} />
+        <Over>
+          {LOOKS.map(({ look, name }) => (
+            <Labeled key={look} caption={name}>
+              <WindowSample look={look} title="Music" isActive={false} hasMaterial />
+            </Labeled>
           ))}
-        </Across>
-      ))}
-    </Block>
+          {LOOKS.map(({ look, name }) => (
+            <Labeled key={look} caption={name + ", Peek"}>
+              <Peek look={look} />
+            </Labeled>
+          ))}
+        </Over>
+      </Scene>
+    ))}
   </Page>
 );
 
