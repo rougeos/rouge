@@ -29,6 +29,7 @@ interface WallpaperCollectionsProps {
 
 const Strip = tiwi.scroll`
   scroll-fade
+  scroll-fade-5
   w-full
   rounded-2xl
   corner-continuous
