@@ -16,6 +16,7 @@ from checks import check, failures, not_judged  # noqa: E402
 from compositor import COMPOSITOR  # noqa: E402
 from desktop_app import app_on_desktop  # noqa: E402
 from driving import wait_for  # noqa: E402
+from reading import walk  # noqa: E402
 
 WIDTH, HEIGHT = 2400, 1600
 
@@ -36,11 +37,12 @@ def run(chosen, n, work):
         # A fitted picture says its size alone; any other zoom says its percentage too.
         is_fitted = lambda: f"{WIDTH} × {HEIGHT} pixels" in (tree := said()) and "pixels · " not in tree
         is_actual = lambda: "pixels · 100%" in said()
-        check(name + ".open", wait_for(is_fitted, tries=100), said()[-600:])
+        seen = lambda: [n["label"] for n in walk(app.tree()) if n.get("label")]
+        check(name + ".open", wait_for(is_fitted, tries=100), seen())
         press("0", "mod")
-        check(name + ".actual-size", wait_for(is_actual), said()[-600:])
+        check(name + ".actual-size", wait_for(is_actual), seen())
         press("9", "mod")
-        check(name + ".zoom-to-fit", wait_for(is_fitted), said()[-600:])
+        check(name + ".zoom-to-fit", wait_for(is_fitted), seen())
 
 
 def main():

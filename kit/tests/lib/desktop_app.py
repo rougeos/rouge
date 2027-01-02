@@ -62,9 +62,13 @@ def app_on_desktop(chosen, bundle, cwd, size, n, env=None, args=(), screen="1280
             app = App(bundle=bundle, cwd=cwd, size=size, n=n, args=("--title-bar", "hidden", *args), env={
                 "KIT_LANG": "en", "XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name, "XDG_ACTIVATION_TOKEN": token,
                 "XDG_CURRENT_DESKTOP": "Rouge", **portal.env, **(env or {})})
-            app.wait_first_frame(30)
-            app.wait_sockets()
-            app.inspect.idle(5)
+            try:
+                app.wait_first_frame(30)
+                app.wait_sockets()
+                app.inspect.idle(5)
+            except Exception:
+                print(f"the app did not come up (exit {app.p.poll()}):\n" + Path(app.err_path).read_text(errors="replace")[-3000:], flush=True)
+                raise
             yield app, press, portal
         finally:
             if app:
