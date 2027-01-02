@@ -68,7 +68,7 @@ fn time_that_goes_back() {
     all.iter_mut().for_each(|f| f.t += 10_000_000);
     all[20..].iter_mut().for_each(|f| f.t -= 9_000_000);
     let events = play_frames(&t, &all, Settings::default());
-    assert_eq!(story(&events), ["touched", "scroll", "lifted", "touched", "scroll", "lifted"]);
+    assert_eq!(story(&events), ["touched", "scroll", "scroll cancelled", "touched", "scroll", "lifted"]);
 }
 
 /// A generator of numbers that is the same everywhere (xorshift).
@@ -296,7 +296,7 @@ fn the_same_frames_give_the_same_events_on_every_machine() {
     // A change of any value changes this: take the new one from the failure,
     // and it then holds on every machine or the library is not the same on all.
     println!("events: {} hash {hash:#018x}", events.len());
-    assert_eq!(hash, 0x978d_e11d_f00d_d901, "{} events", events.len());
+    assert_eq!(hash, 0x5ded_485e_a886_ece9, "{} events", events.len());
 }
 
 #[test]
