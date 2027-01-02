@@ -52,7 +52,7 @@ const Title = tiwi.text`
 
 const Panel = tiwi(Column)`
   w-full
-  rounded-lg
+  rounded-2xl
   corner-continuous
   bg-fill-1
 `;

@@ -188,6 +188,8 @@ pictures)
   stage switches "bash apps/canvas/test/switches.sh" || failed=1
   # A movement's pictures at exact times: the renderer's off-screen host, no compositor (T2924).
   stage film "node packages/canvas/test/film.check.mjs" || failed=1
+  # A cross-fading segmented control's words stay in its track, on the way too (T372).
+  stage tabs-clip "node packages/components/test/tabs-clip.check.mjs" || failed=1
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;
@@ -195,7 +197,7 @@ pictures)
 # Files and Settings behaviour parts, and a copy of the repository installed clean with every canvas entry drawn.
 apps-screens)
   setup
-  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,files-drag,files-dialog-folder,software-window,task-manager,notes-window,preview-window,preview-first-size,cosmos-window,app-menus,setup-walk,terminal-panels,terminal-keys" || failed=1
+  stage components "bash packages/components/test/behaviour.sh --only files-home,settings,settings-header,settings-account,settings-language,files-drag,files-dialog-folder,software-window,task-manager,notes-window,preview-window,preview-first-size,cosmos-window,app-menus,setup-walk,terminal-panels,terminal-keys" || failed=1
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh --only clean-install" || failed=1
   ;;
 autocorrect)

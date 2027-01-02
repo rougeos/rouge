@@ -11343,7 +11343,9 @@ def grip_band(renderer, target, work):
             # before, blended with the edge's blue (40%) or the diagonal's
             # orange (50%), premultiplied (grips_show.rs).
             def shot():
-                """The screen (`picture` composes the scene as it is now)."""
+                """The screen, once what was asked before is drawn: `picture` is the last frame, which may
+                still have the pointer at the edge that it has just left (T3230)."""
+                caught_up(ctl, pa, pb)
                 return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
 
             def px_at(rows, x, y):

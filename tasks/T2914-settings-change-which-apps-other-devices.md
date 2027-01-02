@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2026-12-31T09:43Z
+updated: 2027-01-02T11:25Z
 blocked: Waiting for the owner’s decision in T2909 on finding devices, being found and accepting connections. Then match the desktop question in T2910 and show the Settings example.
 parent: T2334
 ---
@@ -39,3 +39,8 @@ Use the existing permissions page beside Microphone. Follow the answer to T2909 
 - 2026-12-31T09:43Z reworded item 2 of 'Done when'; it was: Show saved choices for current installations. Save only the chosen app’s incoming permission. Verify a refusal, a lost reply, a reinstall and an older system, without changing microphone or identity choices.
 - 2026-12-31T09:43Z OS combined the two questions in T2909 and withdrew the separate one in T2820. Each option in T2909 includes a Settings switch before an app has asked. An app that starts listening later without announcing itself may never trigger a question.
   - Check how a person reaches that switch with no saved answers. The owner has yet to choose which permissions and prompts to use.
+- 2027-01-02T11:14Z The owner answered T2909 (D587): an app asks for the local network at its first start, and once more in a dialog of its own after a no. After that only Settings changes it.
+  - The system keeps two permissions, one for reaching devices and one for devices reaching the app. The first dialog asks for both in one line.
+  - For Settings: one row or two is ours to propose to the owner. The lean is one row, in the words of the dialog, that opens to the two when an app uses both. It is drawn when the system's design and the form of its calls are here. Nothing is built before that.
+- 2027-01-02T11:25Z The system's draft for D587 is read: two words, one for reaching devices and one for being reached, each saved by itself. That is enough for one row or two in Settings.
+  - Next: when the owner has answered the two open points of T2909, both forms are drawn and the owner chooses. The page also says that apps which run commands on the computer are not held by these switches.

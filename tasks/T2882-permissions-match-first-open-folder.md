@@ -5,7 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2027-01-02T08:37Z
+updated: 2027-01-02T10:07Z
 parent: T2540
 preview: canvas kit/t2882-folder-permission: App’s first dialog: folders; App’s first dialog: every folder case
 priority: high
@@ -140,3 +140,5 @@ Lean: 1
 - 2027-01-02T08:37Z After the reading: a test that an old yes to all files makes no folder. Still local; the image row runs with a later image.
 - 2027-01-02T08:37Z After the reading: a test that an old yes to all files makes no folder. Still local; the image row runs with a later image.
 - 2027-01-02T08:37Z The system's piece is accepted. The case that was to be repaired cannot happen; a test now shows that an old yes to all files makes no folder. Left: a reading by two outside reviewers together with T3202, which changes the same service, and the whole way on image 49.
+- 2027-01-02T09:54Z Joined with T3202 for image 49. Two readers from outside read it now.
+- 2027-01-02T10:07Z the readings are done

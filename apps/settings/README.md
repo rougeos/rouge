@@ -1,7 +1,7 @@
 # Settings
 
 Open Settings from the launcher to manage Wi-Fi, paired Bluetooth devices,
-keyboards, power, sound, your password and app permissions. The app uses
+keyboards, appearance, wallpaper, power, sound, your password and app permissions. The app uses
 the current session’s services. A computer without
 a battery can still have sleep settings. When a service has no reading,
 Settings must not invent one or offer a write it cannot carry out.
@@ -10,6 +10,17 @@ On the Rouge desktop, Settings waits up to three seconds for the
 signed-in account before opening any page. If the account cannot be
 read, the app exits before showing a window. A standalone host without
 an accounts service can still open Settings.
+
+**Appearance** has two tabs. **Theme** chooses automatic, light or dark
+and the accent color, which can follow the wallpaper. **Wallpaper** shows
+the one in use and offers the gradient and the pictures that come with
+first-start setup, from `../onboarding/wallpapers` beside this app. Where
+that folder is absent only the gradient is offered.
+
+**Language & Time** has two tabs. **Language** sets your language, the
+others you read and the region whose dates and numbers you use. **Time**
+shows the date, the time and the time zone; the system cannot change
+them yet, so it has no control. What cannot be read says so.
 
 Open **Account** to see your account type. Administrators can turn on
 **Developer Mode** for their own account when the system offers it.

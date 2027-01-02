@@ -5,9 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T10:22Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-02T11:14Z
 parent: T2334
 priority: high
 ---
@@ -54,6 +52,10 @@ This takes the place of the question from yesterday about finding devices on you
 
 Lean: 1
 
+## Answer
+
+- 2027-01-02T11:13Z option 2: Ask once, for both together, as Android does. One question an app at most. But an app that only wants to print then also lets other devices in, and Spotifast has to wait until both parts are built.; I would like to keep the same system we've had for other permissions: Ask on first launch, and if denied ask one more time in a standalone dialog. I think we can have two separate permissions that the app requires, so that the OS can differentiate vs if they only need one, and then the first run dialog asks for both combined ("Can it listen and reach out on the network" or something). Also gives us more flexibility to separate into two in the future if needed.
+
 ## Done when
 
 - [ ] Verify how Spotifast Soloist announces _spotify-connect._tcp (raw mDNS UDP 5353 vs Avahi D-Bus) and listens for Zeroconf TCP connections inside rouge-person-net.
@@ -83,3 +85,5 @@ Lean: 1
   - A name that another device already has gets a number after it. It came back after a restart of the announcing service and after the network was lost and found.
   - Not tried: sleep, the newer kind of addresses (IPv6), a hostile app, a real music app.
   - It waits for the owner's choice of the question and the permission.
+- 2027-01-02T11:13Z answered: option 2 (Ask once, for both together, as Android does. One question an app at most. But an app that only wants to print then also lets other devices in, and Spotifast has to wait until both parts are built.); I would like to keep the same system we've had for other permissions: Ask on first launch, and if denied ask one more time in a standalone dialog. I think we can have two separate permissions that the app requires, so that the OS can differentiate vs if they only need one, and then the first run dialog asks for both combined ("Can it listen and reach out on the network" or something). Also gives us more flexibility to separate into two in the future if needed.
+- 2027-01-02T11:14Z The owner has decided (D587): two permissions underneath, one line for both in the first dialog, and after a no one more question by itself when the app needs it. The design is brought up to it now: how a package says which it needs, and how a single app is kept from devices at home while the internet works. The music app is found once both are there.

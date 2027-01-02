@@ -1,11 +1,11 @@
 ---
 id: T3226
 title: Flatport GPG signing key cutover (Option 1)
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T09:32Z
+updated: 2027-01-02T10:56Z
 ---
 
 ## Goal
@@ -25,6 +25,23 @@ flatpak-coordinator is pushing the updated public keys + RuntimeRepo=https://fla
 
 ## Done when
 
-- [ ] lead-coordinator confirms the rotated Flatport public keys
+- [x] lead-coordinator confirms the rotated Flatport public keys
 - [ ] Image 48+keys built for PC and M1 Air with the new Flatport GPGKey=
-- [ ] flatpak install and flatpak update verified against the re-signed dl.flatport.org/repo/
+- [x] flatpak install and flatpak update verified against the re-signed dl.flatport.org/repo/
+
+## Log
+
+- 2027-01-02T09:33Z lead-coordinator verified T3226 GPGKey= (2414 bytes decoded via gpg --show-keys --with-fingerprint --with-colons): public keys only (no secret packets), byte-for-byte identical to flatpaks/catalog/website/public/repo.flatpakrepo, exact RSA-4096 fingerprints match Key 1 (66F2865932A2EA32407974B4363173A12D6CDA1F) and Key 2 (E3F85DCDBF4AF841DAB50B85161470CCAC2296F9). Approved by lead-coordinator for Image 48+keys.
+- 2027-01-02T09:33Z checked: lead-coordinator confirms the rotated Flatport public keys
+- 2027-01-02T09:34Z started
+- 2027-01-02T09:34Z The two public keys were computed again from the key itself by two coordinators: both fingerprints are right, and there is no secret part. Image 48 with these two alone is on its way to a full run.
+- 2027-01-02T09:34Z checked: lead-coordinator confirms the rotated Flatport public keys
+- 2027-01-02T10:09Z Flatport says that everything it offers is signed with the two new keys alone since about 10:09Z, and that it was tried from a clean Linux container. Until the image with the new keys is out, our images take no new app or update from Flatport; installed apps go on working. Next: an install and an update on our own image.
+- 2027-01-02T10:10Z The PC build of the image with the new keys stopped at a test that depends on the computer's speed (T3214), which has nothing to do with the keys. It is repeated by itself when the Arm half has ended.
+- 2027-01-02T10:15Z The build with the new keys for the virtual Mac is ready. The check of an install and an update against Flatport starts there, on a system that was set up with the old keys.
+- 2027-01-02T10:27Z Exception, approved by the lead coordinator on 2027-01-02: the image with the new keys lands on main as soon as the check on the virtual Mac has passed, before the PC's tests of the same commit have ended. The check: a system that was set up with the old keys takes the new ones by itself, and an install and an update from Flatport work. The reason: until then no image of ours takes anything from Flatport. The full run on main follows, and the PC's image is offered only when that is green.
+- 2027-01-02T10:29Z Image 48 on the virtual Mac, as it stands (old keys): installing or listing from Flatport fails with 'public key not found'; Software says it couldn't get every list of apps, and on Updates 'Update information is incomplete'. flatpak update says 'Nothing to update' and misses the newer build of an installed app, with only warnings.
+- 2027-01-02T10:51Z Virtual Mac updated over image 48 to the image with the new keys (run 53279340855): starts, no failed units, accounts and files kept. At the next sign-in the account's Flatport key is replaced by the image's by itself ('flatport was not as the image has it: put right'), for both accounts.
+- 2027-01-02T10:55Z With the new image, as a person: the installed app opened before and after its update; 'flatpak update' took it to the newest build; a new app installed by command and another by Software's service, and all opened; Software lists Flatport again. Not shown: an update by Software that changes an app, since nothing newer was left. Older builds in the history are still signed with the old keys and cannot be installed.
+- 2027-01-02T10:56Z On main as da13df1a95 since 10:55Z. The check on the virtual Mac passed: a system set up with the old keys takes the new ones by itself at the next sign-in, an update and two installs from Flatport worked, and an app from before opened before and after its update. The Apple image is being built for the M1 Air; the PC's image is offered when main's run is green.
+- 2027-01-02T10:56Z checked: flatpak install and flatpak update verified against the re-signed dl.flatport.org/repo/

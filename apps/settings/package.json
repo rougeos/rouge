@@ -43,6 +43,7 @@
     "@rouge-kit/system": "workspace:*"
   },
   "devDependencies": {
+    "@rouge-kit/canvas": "workspace:*",
     "@rouge-kit/cli": "workspace:*"
   }
 }

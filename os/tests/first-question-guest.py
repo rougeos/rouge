@@ -234,15 +234,16 @@ def state():
                 "on": [n["id"] for n in card if n.get("id") and "checked" in (n.get("states") or [])],
                 # A name stands between two marks that set it apart from the text around it (U+2068, U+2069).
                 "says": list(dict.fromkeys(str(n[k]).strip("\u2068\u2069") for n in card for k in ("label", "text", "value") if n.get(k)))}
-        # An item's place on the screen: its surface is at the bottom, 28 points higher than the room that the dock
-        # keeps (desktop/apps/shell-dock/test/dock.py, place).
-        _, y, _, h = screen["usable"]
-        top = y + h - 28
+        # An item's place on the screen: its surface is at the bottom, and the bar 8 points above the surface's end.
+        # The surface's height is the dock's own affair (T3183), so it is told from the bar.
+        bar = next(n["bounds"] for top in (tree if isinstance(tree, list) else [tree]) for n in nodes(top)
+                   if n.get("role") == "toolbar" and any((m.get("id") or "").startswith("dock-") for m in nodes(n)))
+        top = screen["logical"][1] - (bar[1] + bar[3] + 8)
         for id, n in by_id.items():
             if id.removeprefix("dock-") in APPS:
                 left, up, wide, high = n["bounds"]
                 seen["dock"][id.removeprefix("dock-")] = [left + wide / 2, top + up + high / 2]
-    except (OSError, ValueError, LookupError, TypeError, UnboundLocalError) as e:
+    except (OSError, ValueError, LookupError, TypeError, UnboundLocalError, StopIteration) as e:
         seen["errors"].append(f"desktop: {type(e).__name__}: {e}")
     units = json.loads(must("systemctl --user list-units --all --output=json 'app-*'") or "[]")
     # In its sandbox an app's process does not name the app in its command. The unit that it is in does.

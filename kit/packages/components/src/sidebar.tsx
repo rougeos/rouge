@@ -37,6 +37,12 @@
 // With no row selected (none matches, or its row is folded away) the keyboard stands on the first
 // row that can be chosen: that row draws the ring, and Down, Return or Space choose it (T2560).
 //
+// A row can have a picture in its icon's place (T372; owner, 2026-12-31: "I still want the color
+// icons like before, and the separations"): its icon in white on a tile of a color (`tile`), or a
+// person's initials on a disc (`initials`). A sidebar with such a row gives every row's picture the
+// same wider column. A section can stand apart from the one before it (`isApart`): a gap of 12 pt.
+// A sidebar that uses none of the three is drawn as without them.
+//
 // A row with a `tooltip` shows it as the pointer rests on the row (sidebar-tooltip.tsx), and a screen
 // reader has it as the row's description.
 //
@@ -62,10 +68,17 @@ import { currentLanguage, t, useLocale, type Text } from "@rouge-kit/intl";
 // Types.
 //
 
+/** The color of the tile under a row's icon: the app icons' hues. */
+export type SidebarHue = (typeof HUES)[number];
+
 export interface SidebarItem {
   readonly id: string;
   readonly label: Text;
   readonly icon?: IconData;
+  /** The icon in white, filled where it has a filled form, on a tile of this color. */
+  readonly tile?: SidebarHue;
+  /** A person's row: their initials on a disc, in the icon's place. */
+  readonly initials?: string;
   /** A count or short text at the end of the row (unread messages, items). A count stays. A word
    *  (anything not written in digits) is drawn only where it fits whole beside the whole name; it is
    *  in the row's name for a screen reader either way (T1974). */
@@ -103,6 +116,8 @@ export interface SidebarSection {
   readonly id: string;
   /** The header; a section without one follows the previous section directly. */
   readonly title?: Text;
+  /** Stands apart from the section before it: a gap over it. */
+  readonly isApart?: boolean;
   readonly items: SidebarItem[];
 }
 
@@ -123,12 +138,23 @@ type Fit = (typeof FITS)[number];
  *  component depend on the record. `Keys`: the ring while the sidebar has the keyboard's focus;
  *  `Menu`: the ring while a menu about the row is open, however it was asked for. */
 type Tone = (typeof TONES)[number];
+type Cell = (typeof CELLS)[number];
 
 /** A row's record, for the template list. An absent value is `null`, as a record carries it. */
 interface Rec {
   key: string;
   isHeader: boolean;
   isItem: boolean;
+  /** The gap over a section that stands apart. */
+  isGap: boolean;
+  hasTile: boolean;
+  hue: SidebarHue;
+  initials: string;
+  hasInitials: boolean;
+  /** Neither a tile nor initials: the icon alone. */
+  isPlain: boolean;
+  /** The picture's column: wider in a sidebar with a tile or initials; dim on a row that opens nothing. */
+  cell: Cell;
   label: string;
   /** The row's accessible name: the label, and what the badge says. */
   name: string;
@@ -183,7 +209,7 @@ interface Rec {
   actionName3: string;
 }
 
-interface Flat { key: string; item?: SidebarItem; title?: string; depth: number; parent: string | null; top?: SidebarItem; section: string }
+interface Flat { key: string; item?: SidebarItem; title?: string; isGap?: boolean; depth: number; parent: string | null; top?: SidebarItem; section: string }
 
 //
 // Constants.
@@ -193,6 +219,8 @@ interface Flat { key: string; item?: SidebarItem; title?: string; depth: number;
 export const SIDEBAR_ROW_HEIGHT: SidebarRowHeight = 28;
 /** Nested rows step in this far per level (AppKit's outline view: 13 pt, measured). */
 const INDENT = 13;
+const HUES = ["red", "orange", "amber", "green", "sea", "cyan", "sky", "blue", "indigo", "violet", "pink", "silver", "graphite"] as const;
+const CELLS = ["icon", "iconDim", "picture", "pictureDim"] as const;
 const TYPEAHEAD_MS = 1000;
 const FITS = ["grow", "word", "pair"] as const;
 /** A badge written in digits, with the marks a formatted count has ("1,204", "99+"). */
@@ -204,6 +232,7 @@ const BLANK_INSET = 10;
 
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;
+const TILE_ICON = { w: 14, h: 14, shrink: 0 } as const;
 const ACTION_ICON = { w: 14, h: 14, shrink: 0 } as const;
 // The list on the content panel's lines (T167, T176, T298). Its room above its first row: none, so
 // the first section's title starts on the list's top edge, the panel's top line (the owner,
@@ -221,6 +250,7 @@ function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>)
     }
   };
   for (const s of sections) {
+    if (s.isApart && out.length) out.push({ key: `gap:${s.id}`, isGap: true, depth: 0, parent: null, section: "" });
     if (s.title) out.push({ key: `section:${s.id}`, title: String(s.title), depth: 0, parent: null, section: "" });
     walk(s.items, 0, null, s.id);
   }
@@ -374,7 +404,6 @@ const Outer = tiwi.view`
   flex-row
   ps-2.5
   w-full
-  h-full
 
   ${{
     end: {
@@ -498,9 +527,120 @@ const IconCell = tiwi.view`
   justify-center
 
   ${{
+    // One field says both the column's width and whether the row opens nothing: a template's
+    // element has one prop that depends on the record.
+    cell: {
+      icon: "",
+      iconDim: "opacity-disabled",
+      // A 20 pt tile with 4 pt on each side.
+      picture: "w-[28px]",
+      pictureDim: `
+        w-[28px]
+        opacity-disabled
+      `,
+    },
     stack: "relative",
-    dim: "opacity-disabled",
   }}
+`;
+
+// The icon or picture as one element, for where a chevron takes its place.
+const Picture = tiwi.view`
+  items-center
+  justify-center
+`;
+
+// A row's picture: the app icons' tiles (kit/design/app-icons.md), the same top-to-bottom gradients
+// and our continuous corners. Fixed colors, not tokens: a tile keeps its color whatever the accent
+// and the appearance, as an app icon does.
+const Tile = tiwi.view`
+  size-5
+  shrink-0
+  items-center
+  justify-center
+  rounded-[5px]
+  corner-continuous
+  bg-linear-to-b
+  text-white
+
+  ${{
+    hue: {
+      red: `
+        from-[#F88344]
+        to-[#D33A3C]
+      `,
+      orange: `
+        from-[#FEB75E]
+        to-[#EF6C05]
+      `,
+      amber: `
+        from-[#FFD754]
+        to-[#E39A01]
+      `,
+      green: `
+        from-[#81E281]
+        to-[#07A75D]
+      `,
+      sea: `
+        from-[#6CD9AF]
+        to-[#0C9C83]
+      `,
+      cyan: `
+        from-[#60DDE2]
+        to-[#029EB0]
+      `,
+      sky: `
+        from-[#7BD9FE]
+        to-[#0A9AD7]
+      `,
+      blue: `
+        from-[#509CFE]
+        to-[#2D54D3]
+      `,
+      indigo: `
+        from-[#828FFE]
+        to-[#6047C8]
+      `,
+      violet: `
+        from-[#B68EFE]
+        to-[#8F45C0]
+      `,
+      pink: `
+        from-[#FF92C9]
+        to-[#D3407E]
+      `,
+      silver: `
+        from-[#B9C0C8]
+        to-[#7E858E]
+      `,
+      graphite: `
+        from-[#5C6168]
+        to-[#2A2E36]
+      `,
+    },
+  }}
+`;
+
+const Disc = tiwi.view`
+  size-5
+  shrink-0
+  items-center
+  justify-center
+  rounded-full
+  bg-linear-to-b
+  from-[#B9C0C8]
+  to-[#7E858E]
+`;
+
+const Initials = tiwi.text`
+  text-[9px]
+  font-semibold
+  text-white
+`;
+
+// The room over a section that stands apart (`isApart`).
+const Gap = tiwi.view`
+  w-full
+  h-3
 `;
 
 const Label = tiwi.text`
@@ -658,7 +798,6 @@ const Header = tiwi.view`
   flex-row
   items-end
   w-full
-  h-full
   px-2.5
   pb-1
 `;
@@ -778,6 +917,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   // The accent is the mark of the keyboard: while the ring stands on another row, the selected one
   // is drawn as in a sidebar without the focus.
   const hasAccent = look === "accent" && isFocused && ringRow === null;
+  const hasPictures = useMemo(() => flat.some((f) => f.item?.tile != null || f.item?.initials != null), [flat]);
   const cache = useRef(new Map<string, Rec>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, Rec>();
@@ -809,7 +949,9 @@ export const Sidebar: FC<SidebarProps> = props => {
         : look === "tint" ? (isRinged ? "tintKeys" : "tint")
         : isRinged ? "selectedKeys" : "selected";
       const made: Rec = {
-        key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), name,
+        key: f.key, isHeader: !it && !f.isGap, isItem: !!it, isGap: !!f.isGap,
+        hasTile: it?.tile != null && it.initials == null, hue: it?.tile ?? "silver", initials: it?.initials ?? "", hasInitials: it?.initials != null,
+        isPlain: it?.tile == null && it?.initials == null, cell: `${hasPictures ? "picture" : "icon"}${it?.isOpenable === false && !it.isDisabled ? "Dim" : ""}` as Cell, label: String(it?.label ?? f.title ?? ""), name,
         description: it?.tooltip === undefined ? undefined : String(it.tooltip), glyph: it?.icon ?? null,
         badge, hasCount: hasBadge && !isWord, hasWord: isWord && !hasPair, hasPair, shortBadge,
         fit: hasPair ? "pair" : isWord ? "word" : "grow",
@@ -834,7 +976,7 @@ export const Sidebar: FC<SidebarProps> = props => {
     });
     cache.current = next;
     return out;
-  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, menu?.isOpen, outlined, language]);
+  }, [flat, sel, spot, open, actions, actionsShown, look, hasAccent, hasPictures, menu?.isOpen, outlined, language]);
 
   // Only a sidebar with a tooltip to show listens for the pointer.
   const hasTooltips = useMemo(() => flat.some((f) => f.item?.tooltip !== undefined), [flat]);
@@ -880,6 +1022,12 @@ export const Sidebar: FC<SidebarProps> = props => {
       items.some((i) => (isWithin && i.id === id) || (i.children ? find(i.children, isWithin || i.id === ancestor) : false));
     return sections.some((s) => find(s.items, false));
   };
+  // Brings the row chosen wholly into view, clear of the fade (T372). The first and the last row
+  // take the list to its very end, where there is none.
+  const reveal = (key: string) => {
+    const rows = flat.filter((f) => f.item);
+    keep(key, key === rows[0]?.key ? "start" : key === rows[rows.length - 1]?.key ? "end" : undefined);
+  };
   live.current = {
     // `isAgainOk`: a press on the row itself, the first of a run of quick ones.
     press: (k, isAgainOk) => {
@@ -891,6 +1039,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         } else if (isAgainOk) {
           onPressSelected?.(k);
         }
+        reveal(k);
       }
       if (wrapRef.current) native.focus(wrapRef.current);
     },
@@ -914,7 +1063,7 @@ export const Sidebar: FC<SidebarProps> = props => {
       setAway(null);
       select(key);
     }
-    keep(key);
+    reveal(key);
   };
 
   const typed = useRef({ text: "", at: 0 });
@@ -1059,15 +1208,24 @@ export const Sidebar: FC<SidebarProps> = props => {
               <icon glyph={r.chevron} stroke={2} style={SMALL} />
             </Action>
           );
+          // A row's icon, or the picture in its place: one of the three is shown. A list of them,
+          // not a fragment, which a template takes only around one element.
+          const picture = () => [
+            when(r.isPlain, <icon key="icon" glyph={r.glyph} stroke={1.75} style={ICON} />),
+            when(r.hasTile, <Tile key="tile" role="none" $hue={r.hue.is(...HUES)}><icon glyph={r.glyph} filled stroke={1.75} style={TILE_ICON} /></Tile>),
+            when(r.hasInitials, <Disc key="disc" role="none"><Initials role="none">{r.initials}</Initials></Disc>),
+          ];
           return (
-          <RowBox role="none" style={{ h: rowHeight }}>
+          // As high as what it holds: a row, or the gap over a section.
+          <RowBox role="none">
+            {when(r.isGap, <Gap role="none" />)}
             {when(r.isHeader, (
-              <Header role="none" onContextMenu={menu ? noMenu : undefined}>
+              <Header role="none" style={{ h: rowHeight }} onContextMenu={menu ? noMenu : undefined}>
                 <HeaderText $material={isOnMaterial} role="heading">{r.label}</HeaderText>
               </Header>
             ))}
             {when(r.isItem, (
-              <Outer role="none" $end={hasPaneMargin ? "pane" : "own"} onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}>
+              <Outer role="none" style={{ h: rowHeight }} $end={hasPaneMargin ? "pane" : "own"} onContextMenu={menu ? (at: { x: number; y: number }) => live.current.menu(String(r.key), at) : undefined}>
                 <Pill
                   $behind={isOnMaterial ? "material" : "chrome"}
                   $tone={r.tone.is(...TONES)}
@@ -1084,13 +1242,13 @@ export const Sidebar: FC<SidebarProps> = props => {
                 >
                   <Indent role="none" $depth={r.depth.is(...DEPTHS)} />
                   {chevronAt === "icon" ? (
-                    <IconCell role="none" $stack $dim={r.isShut}>
-                      {when(r.hasLeafIcon, <icon glyph={r.glyph} stroke={1.75} style={ICON} />)}
-                      {shouldRevealChevrons ? undefined : when(r.isExpandable, <icon glyph={r.glyph} stroke={1.75} style={ICON} reveal="rest" />)}
+                    <IconCell role="none" $cell={r.cell.is(...CELLS)} $stack>
+                      {when(r.hasLeafIcon, <Picture role="none">{picture()}</Picture>)}
+                      {shouldRevealChevrons ? undefined : when(r.isExpandable, <Picture role="none" reveal="rest">{picture()}</Picture>)}
                       {when(r.isExpandable, <OverIcon role="none">{disclosure()}</OverIcon>)}
                     </IconCell>
                   ) : (
-                    <IconCell role="none" $dim={r.isShut}><icon glyph={r.glyph} stroke={1.75} style={ICON} /></IconCell>
+                    <IconCell role="none" $cell={r.cell.is(...CELLS)}>{picture()}</IconCell>
                   )}
                   <Middle role="none" $fit={r.fit.is(...FITS)}>
                     {/* The chevron is with the name, so that a word that wraps leaves it in place. */}

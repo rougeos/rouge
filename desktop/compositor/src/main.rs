@@ -132,6 +132,8 @@ mod spring;
 mod screens;
 mod scroll;
 mod session;
+mod pad_reader;
+mod seat_input;
 mod sessions;
 mod blur;
 // The picture reader's, which uses the rest of it.

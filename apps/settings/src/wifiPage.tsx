@@ -34,7 +34,7 @@ export const WifiPage: FC<WifiPageProps> = props => {
   const { value, nearby, rows, pending, answer, prompt, password, invalid,
     onSwitch, onLeave, onJoin, onSubmit, onCancel, onCheck } = useWifi(network);
   const radio = value.kind === "value" ? value.value.wifi : undefined;
-  const picture = <AreaTile area="wifi" hasNoBattery={false} isLarge />;
+  const picture = <AreaTile area="network" />;
   const detail = radio?.heldOffBy === "switch" ? t`Turn on the computer’s Wi-Fi switch.`
     : radio?.heldOffBy ? t`Wi-Fi can’t be turned on here.`
     : !radio?.isOn ? t`Off`

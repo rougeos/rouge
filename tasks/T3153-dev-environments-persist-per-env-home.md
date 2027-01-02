@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T09:12Z
+updated: 2027-01-02T10:00Z
 parent: T2937
 ---
 
@@ -63,3 +63,4 @@ Scope (OS design + Apps Settings Reset action):
 - 2027-01-02T07:15Z In image 48 (067bec1dd1), with desktop 98; its full run has begun. The button in Settings is the apps coordinator's part.
 - 2027-01-02T08:35Z Image 48 (run 53264906420) on a virtual Mac, Arm with 16 KiB pages: checks begun.
 - 2027-01-02T09:12Z On image 48 (virtual Mac, 16 KiB pages), as a person: Homebrew and a package, a file in the home and an alias stayed over a Rebuild; the container was new; a linked app still ran commands in it; Remove took record, home, Homebrew, store and processes and left the person's folder. By the service's calls, no Settings button.
+- 2027-01-02T10:00Z Image 48, virtual Mac: packaged-app delivery tests DL6, DL7, DL8 and DL10 pass.

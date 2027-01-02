@@ -24,6 +24,11 @@ path = "src/env/main.rs"
 name = "rouge-session"
 path = "src/session/main.rs"
 
+[features]
+# For os/tests/environment-engine.py alone: `rouge-env` ends where the test says
+# (src/env/kept.rs, `cut`). No build that ships has it.
+cuts = []
+
 [dependencies]
 libc = "0.2"
 rouge-peer = { path = "../../peer" }

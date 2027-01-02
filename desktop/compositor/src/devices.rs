@@ -8,7 +8,7 @@
 use std::{
     cell::{Cell, RefCell},
     os::fd::{AsRawFd, OwnedFd, RawFd},
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
 };
 
@@ -21,32 +21,158 @@ use smithay::{
 const SHIFTS: [usize; 2] = [42, 54];
 /// A bit for each key there can be (`KEY_CNT`, 0x300).
 const BYTES: usize = 0x300 / 8;
+/// What the session is asked to open a device with (it opens its own way).
+const OPEN: i32 = libc::O_RDWR | libc::O_NONBLOCK | libc::O_CLOEXEC;
 
-pub struct Devices {
-    pub session: LibinputSessionInterface<LibSeatSession>,
-    /// Shift was down on one of them as it was opened.
-    pub is_shift_down: Rc<Cell<bool>>,
-    /// The ones that are open now, for where their fingers are (edge_swipe.rs).
-    pub open: Open,
+/// Where devices come from: the session.
+pub trait Opener {
+    fn open(&mut self, node: &Path, flags: i32) -> Result<OwnedFd, i32>;
+    fn close(&mut self, device: OwnedFd);
 }
 
-/// Each open device's name (`event5`) and the number of its file, which is the
-/// input library's until it is closed here.
-pub type Open = Rc<RefCell<Vec<(String, RawFd)>>>;
+impl Opener for LibinputSessionInterface<LibSeatSession> {
+    fn open(&mut self, node: &Path, flags: i32) -> Result<OwnedFd, i32> {
+        self.open_restricted(node, flags)
+    }
+
+    fn close(&mut self, device: OwnedFd) {
+        self.close_restricted(device);
+    }
+}
+
+/// Who reads a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    /// The input library.
+    Library,
+    /// Our own reader (pad_reader.rs).
+    Reader,
+}
+
+/// One device taken from the session.
+struct Taken {
+    node: PathBuf,
+    /// The session's descriptor. Its owner reads a copy of it, which shares its
+    /// one queue of events with it: so nobody else reads it meanwhile.
+    device: OwnedFd,
+    owner: Owner,
+    /// The number of the copy the input library has, until it closes it.
+    lent: Option<RawFd>,
+}
+
+/// The devices taken from the session, each once (the session manager gives a
+/// device to a session once): the input library and our reader get copies, and
+/// a device changes hands without the session being asked again (T3195;
+/// docs/proposals/touchpad.md, 6.1).
+pub struct Registry<O: Opener> {
+    session: O,
+    taken: Vec<Taken>,
+    /// Shift was down on one of them as it was taken.
+    pub is_shift_down: Rc<Cell<bool>>,
+}
+
+/// A registry that the library's callbacks and the compositor share.
+pub type Shared = Rc<RefCell<Registry<LibinputSessionInterface<LibSeatSession>>>>;
+
+impl<O: Opener> Registry<O> {
+    pub fn new(session: O, is_shift_down: Rc<Cell<bool>>) -> Self {
+        Registry { session, taken: Vec::new(), is_shift_down }
+    }
+
+    fn at(&self, node: &Path) -> Option<usize> {
+        self.taken.iter().position(|t| t.node == node)
+    }
+
+    /// A copy of the device for `owner`, taken from the session if it is not yet.
+    fn copy_for(&mut self, node: &Path, flags: i32, owner: Owner) -> Result<OwnedFd, i32> {
+        let i = match self.at(node) {
+            Some(i) => i,
+            None => {
+                let device = match self.session.open(node, flags) {
+                    Ok(device) => device,
+                    // Gone by now, or not given: its reader goes on without it,
+                    // and it is tried again when udev tells of it again, or
+                    // after a pause.
+                    Err(errno) => {
+                        tracing::warn!("an input device is not opened: {} ({})", node.display(), std::io::Error::from_raw_os_error(errno.abs()));
+                        return Err(errno);
+                    }
+                };
+                self.is_shift_down.set(self.is_shift_down.get() || asks_shift(&device));
+                self.taken.push(Taken { node: node.to_owned(), device, owner, lent: None });
+                self.taken.len() - 1
+            }
+        };
+        let copy = self.taken[i].device.try_clone().map_err(|e| e.raw_os_error().unwrap_or(libc::EIO));
+        match copy {
+            Ok(copy) => {
+                self.taken[i].owner = owner;
+                if owner == Owner::Library {
+                    self.taken[i].lent = Some(copy.as_raw_fd());
+                }
+                Ok(copy)
+            }
+            Err(errno) => {
+                self.release(node);
+                Err(errno)
+            }
+        }
+    }
+
+    /// The input library gives its copy back. The device goes back to the
+    /// session with it, unless it is our reader's by now.
+    fn returned(&mut self, copy: OwnedFd) {
+        let number = copy.as_raw_fd();
+        drop(copy);
+        let Some(i) = self.taken.iter().position(|t| t.lent == Some(number)) else { return };
+        self.taken[i].lent = None;
+        if self.taken[i].owner == Owner::Library {
+            let node = self.taken[i].node.clone();
+            self.release(&node);
+        }
+    }
+
+    /// A copy for our reader. From now on the library's giving it back leaves
+    /// the device taken.
+    pub fn for_reader(&mut self, node: &Path) -> Result<OwnedFd, i32> {
+        self.copy_for(node, OPEN, Owner::Reader)
+    }
+
+    /// Our reader is done with it, and the library is next (or nobody, if it
+    /// is released right after).
+    pub fn for_library_next(&mut self, node: &Path) {
+        if let Some(i) = self.at(node) {
+            self.taken[i].owner = Owner::Library;
+        }
+    }
+
+    /// Back to the session, if no copy of the library's is out.
+    pub fn release(&mut self, node: &Path) {
+        if let Some(i) = self.at(node)
+            && self.taken[i].lent.is_none()
+        {
+            let taken = self.taken.remove(i);
+            self.session.close(taken.device);
+        }
+    }
+
+    /// The taken device whose node is named so (`event5`), for a look at its
+    /// state (edge_swipe.rs).
+    pub fn number_of(&self, name: &str) -> Option<RawFd> {
+        self.taken.iter().find(|t| t.node.file_name().is_some_and(|n| n == name)).map(|t| t.device.as_raw_fd())
+    }
+}
+
+/// The input library's way to the registry.
+pub struct Devices(pub Shared);
 
 impl LibinputInterface for Devices {
     fn open_restricted(&mut self, path: &Path, flags: i32) -> Result<OwnedFd, i32> {
-        let device = self.session.open_restricted(path, flags)?;
-        self.is_shift_down.set(self.is_shift_down.get() || asks_shift(&device));
-        if let Some(name) = path.file_name() {
-            self.open.borrow_mut().push((name.to_string_lossy().into_owned(), device.as_raw_fd()));
-        }
-        Ok(device)
+        self.0.borrow_mut().copy_for(path, flags, Owner::Library)
     }
 
     fn close_restricted(&mut self, fd: OwnedFd) {
-        self.open.borrow_mut().retain(|(_, open)| *open != fd.as_raw_fd());
-        self.session.close_restricted(fd);
+        self.0.borrow_mut().returned(fd);
     }
 }
 
@@ -139,6 +265,85 @@ mod tests {
         assert_eq!(rightmost(&[3, -1, -1], &xs, &pad(2000, 20)), None, "one finger");
         assert_eq!(rightmost(&[3, 5, 4], &xs, &pad(2000, 20)), None, "three");
         assert_eq!(finger_from_right(-1), None);
+    }
+
+    /// A session that opens what it is told of as a plain file, and counts.
+    #[derive(Default)]
+    struct Fake {
+        opened: Vec<PathBuf>,
+        closed: Vec<RawFd>,
+        given: Vec<RawFd>,
+        refuses: bool,
+    }
+
+    impl Opener for Rc<RefCell<Fake>> {
+        fn open(&mut self, node: &Path, _flags: i32) -> Result<OwnedFd, i32> {
+            if self.borrow().refuses {
+                return Err(libc::ENOENT);
+            }
+            let device: OwnedFd = std::fs::File::open("/dev/null").unwrap().into();
+            let mut fake = self.borrow_mut();
+            fake.opened.push(node.to_owned());
+            fake.given.push(device.as_raw_fd());
+            Ok(device)
+        }
+
+        fn close(&mut self, device: OwnedFd) {
+            self.borrow_mut().closed.push(device.as_raw_fd());
+        }
+    }
+
+    fn registry() -> (Rc<RefCell<Fake>>, Registry<Rc<RefCell<Fake>>>) {
+        let session = Rc::new(RefCell::new(Fake::default()));
+        (session.clone(), Registry::new(session, Default::default()))
+    }
+
+    #[test]
+    fn a_device_is_taken_once_and_changes_hands_without_the_session() {
+        let (session, mut devices) = registry();
+        let node = Path::new("/dev/input/event3");
+        let library = devices.copy_for(node, OPEN, Owner::Library).unwrap();
+        assert!(devices.number_of("event3").is_some() && devices.number_of("event4").is_none());
+        // To our reader: the library gives its copy back, and it stays taken.
+        let ours = devices.for_reader(node).unwrap();
+        devices.returned(library);
+        assert!(session.borrow().closed.is_empty());
+        // And back.
+        drop(ours);
+        devices.for_library_next(node);
+        let library = devices.copy_for(node, OPEN, Owner::Library).unwrap();
+        assert_eq!(session.borrow().opened.len(), 1);
+        devices.returned(library);
+        assert_eq!(session.borrow().closed, session.borrow().given);
+        assert!(devices.number_of("event3").is_none());
+    }
+
+    #[test]
+    fn what_our_reader_releases_goes_back_to_the_session() {
+        let (session, mut devices) = registry();
+        let node = Path::new("/dev/input/event3");
+        let ours = devices.for_reader(node).unwrap();
+        drop(ours);
+        devices.release(node);
+        devices.release(node);
+        assert_eq!(session.borrow().closed, session.borrow().given);
+        // A copy that is still out keeps it taken.
+        let library = devices.copy_for(node, OPEN, Owner::Library).unwrap();
+        devices.release(node);
+        assert_eq!(session.borrow().closed.len(), 1);
+        devices.returned(library);
+        assert_eq!(session.borrow().closed.len(), 2);
+    }
+
+    #[test]
+    fn what_cannot_be_opened_is_not_taken_and_is_asked_for_again() {
+        let (session, mut devices) = registry();
+        let node = Path::new("/dev/input/event3");
+        session.borrow_mut().refuses = true;
+        assert_eq!(devices.for_reader(node).err(), Some(libc::ENOENT));
+        assert!(devices.number_of("event3").is_none());
+        session.borrow_mut().refuses = false;
+        assert!(devices.for_reader(node).is_ok());
     }
 
     #[test]
