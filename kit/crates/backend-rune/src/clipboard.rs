@@ -37,10 +37,12 @@ static WAITING: Waiting = Waiting(Mutex::new(Vec::new()));
 static ASKED: Asked = Asked(Mutex::new((0, Vec::new())));
 
 type Job = Arc<dyn Fn(u64, &mut Tx) + Send + Sync>;
+/// A question not yet answered: its number, the window it was asked in once that is chosen, and how to
+/// ask it.
+type Question = (u64, Option<Slot>, Job);
 
-/// What is asked of a window and not yet answered, each under its number, with the window it was asked
-/// in once that is chosen; and the number given last.
-struct Asked(Mutex<(u64, Vec<(u64, Option<Slot>, Job)>)>);
+/// What is asked of a window and not yet answered, and the number given last.
+struct Asked(Mutex<(u64, Vec<Question>)>);
 
 impl Asked {
     fn add(&self, job: Job) -> u64 {

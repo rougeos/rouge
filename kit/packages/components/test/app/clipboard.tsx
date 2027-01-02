@@ -97,6 +97,7 @@ const Content: FC = () => {
   const [start, setStart] = useState("none");
   const [late, setLate] = useState("none");
   const [beats, setBeats] = useState(0);
+  const [hasFirst, setHasFirst] = useState(true);
   const [hasSecond, setHasSecond] = useState(true);
 
   const answered = (said: string) => {
@@ -187,11 +188,13 @@ const Content: FC = () => {
   if (HAS_TWO) {
     return (
       <>
-        <Window id="a" title="Clipboard a" size={SMALL} minSize={SMALL}>
-          <Page>{readouts}</Page>
-        </Window>
+        {hasFirst && (
+          <Window id="a" title="Clipboard a" size={SMALL} minSize={SMALL} onClose={() => setHasFirst(false)}>
+            <Page>{readouts}</Page>
+          </Window>
+        )}
         {hasSecond && (
-          <Window id="b" title="Clipboard b" size={LARGE} minSize={LARGE}>
+          <Window id="b" title="Clipboard b" size={LARGE} minSize={LARGE} onClose={() => setHasSecond(false)}>
             <Page>{readouts}</Page>
           </Window>
         )}
