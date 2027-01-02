@@ -89,6 +89,9 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
   const own = accountList.kind === "value" ? accountList.value.own : undefined;
   const [isOpen, setIsOpen] = useState(false);
   const work = useSystemValue(isOpen ? loginSession.unfinishedWork : undefined);
+  // Keeps the session helper running, which reads nothing by itself: one started as the menu opens
+  // answers too late for the key (T3191).
+  useSystemValue(loginSession.sleep);
   const [isLate, setIsLate] = useState(false);
   useEffect(() => {
     if (!isOpen) return;
