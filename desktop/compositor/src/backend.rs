@@ -1157,6 +1157,10 @@ impl Comp {
             }
             _ => Err("the buffer is not the renderer's".to_string()),
         } };
+        // (The check's: the shrink picture of one size is said to fail.)
+        if self.test_fault.as_deref() == Some("shrink-1680") && self.screens[screen].output.user_data().get::<crate::scale::WayCell>().and_then(|w| w.exact()) == Some((1680, 1050)) {
+            failed = Some("injected failure (test)".to_string());
+        }
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         head.age = if result.is_ok() { 1 } else { 0 };
         self.screens[screen].frames.sharp = head.shrink.sharp_seen();

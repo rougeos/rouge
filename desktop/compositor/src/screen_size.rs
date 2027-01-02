@@ -78,6 +78,14 @@ fn choice(sizes: &Sizes, id: &str, connector: &str, is_built_in: bool) -> Option
     sizes.get(id).or_else(|| sizes.get(connector).filter(|_| is_built_in)).copied()
 }
 
+/// Why a size is not one a screen of `px` pixels is offered: one that it could be, but is too
+/// large to be composed here, or any other.
+fn why_not_offered(px: (i32, i32), size: (i32, i32), max_side: i64) -> &'static str {
+    let (w, h) = (i64::from(px.0), i64::from(px.1));
+    let is_of_the_screen = w * i64::from(size.1) == h * i64::from(size.0) && size.0 > 0 && size.0 <= px.0;
+    if is_of_the_screen && crate::scale::sized_plan(px, size, max_side).is_none() { "too_large" } else { "not_offered" }
+}
+
 /// What was asked at the start.
 #[derive(Clone, Copy)]
 pub struct Asked {
@@ -162,11 +170,8 @@ impl Comp {
             return None;
         }
         if !self.is_offered(screen, chosen) {
-            let (w, h) = crate::scale::mode_px(&self.screens[screen].output)?;
-            let max = i64::from(self.max_texture).min(crate::scale::SHRINK_MAX_SIDE);
-            let is_of_the_screen = i64::from(w) * i64::from(chosen.1) == i64::from(h) * i64::from(chosen.0) && chosen.0 > 0 && chosen.0 <= w;
-            let is_too_large = is_of_the_screen && crate::scale::sized_plan((w, h), chosen, max).is_none();
-            return Some(if is_too_large { "too_large" } else { "not_offered" });
+            let px = crate::scale::mode_px(&self.screens[screen].output)?;
+            return Some(why_not_offered(px, chosen, i64::from(self.max_texture).min(crate::scale::SHRINK_MAX_SIDE)));
         }
         // Asked of the screen and not what it is at: the picture could not be made. (One asked of
         // another way at the start is no fault.)
@@ -267,6 +272,16 @@ mod tests {
         // Another monitor on a plug does not get what was kept by the plug's name.
         assert_eq!(choice(&sizes, "00000000000000bb", "DP-1", false), None);
         assert_eq!(choice(&sizes, "00000000000000aa", "DP-1", false), Some((1920, 1200)));
+    }
+
+    #[test]
+    fn a_size_not_offered_says_whether_it_is_too_large() {
+        // 1920x1200 of 2560x1600 is composed at 3840 a side.
+        assert_eq!(why_not_offered((2560, 1600), (1920, 1200), 2880), "too_large");
+        assert_eq!(why_not_offered((2560, 1600), (1920, 1200), 16384), "not_offered");
+        // Not the screen's shape, or larger than it: not a matter of the card.
+        assert_eq!(why_not_offered((2560, 1600), (1920, 1080), 2880), "not_offered");
+        assert_eq!(why_not_offered((2560, 1600), (2880, 1800), 2880), "not_offered");
     }
 
     #[test]

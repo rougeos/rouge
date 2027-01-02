@@ -268,11 +268,26 @@ def sizes_of_the_screens(hc, say, began, ended, out, q, said, is_at, rt, kept, e
     say(not is_at(ctl, (1280, 800)), f"and for no other screen on that plug: {said(ctl)}")
     ended()
 
+    # A picture that cannot be made, on a screen that is offered the size.
+    env["ROUGE_COMPOSITOR_TEST_FAULT"] = "shrink-1680"
+    try:
+        choose({mine: chosen})
+        ctl, _ = began(*air)
+        hc.wait_for(lambda: first()[4] == "failed", 5)
+        screen_is = out(ctl)
+        say(screen_is["way"] == "exact" and first()[2:] == (screen_is["logical"], chosen, "failed") and screen_is["logical"] != chosen,
+            f"a size whose picture fails: the screen is at the nearest scale, told as now, with the word beside the choice: {said(ctl)}, {first()[1:]}")
+        os.remove(kept)
+        say(comes((default, default, None, None)), f"and the default is taken after it: {said(ctl)}, {first()[1:]}")
+        ended()
+    finally:
+        del env["ROUGE_COMPOSITOR_TEST_FAULT"]
+
     # Which monitor it is.
     other = ("--physical-size", "600x340", "--size", "3840x2160")
     env["ROUGE_COMPOSITOR_TEST_MONITOR"] = "ABC,Screen,SN7731"
     try:
-        os.remove(kept)
+        choose({})
         ctl, _ = began(*other)
         hc.wait_for(told, 5)
         screen = (told() or [{}])[0]
