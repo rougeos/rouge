@@ -100,7 +100,7 @@ class Desk:
         app, window = source
         x, y, wide, high = find(app.tree(), row)["bounds"]
         # A table's row is dragged by its name: the rest of it sweeps (T3181).
-        across = 20 if row.startswith("table-") else wide / 2
+        across = 36 if "table-" in row else wide / 2
         start = (int(window["x"] + x + across), int(window["y"] + y + high / 2))
         mark = os.path.getsize(app.err_path)
         self.move(start)
