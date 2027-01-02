@@ -305,6 +305,18 @@ A match clears the filter and reveals the selected row. Files answers
 confirms the same visit and listing. Back returns to the previous
 search. The installed Settings action needs its own check (T802).
 
+## Copy and Paste
+
+Copy puts the selected files and folders on the system's clipboard, with their names as the text
+(T3072). Files keeps no memory of its own: Paste takes what the clipboard holds at that press, from
+any window or program, and copies what is at those paths then. Only items inside the Files folder
+can be pasted; if one of them cannot be, none is. Paste is offered when the clipboard has files and
+the open folder can be written to. There is no Cut.
+
+The clipboard belongs to the app that copied: after Files has quit, there is nothing to paste. A
+name that is not valid text cannot go on the clipboard, so such an item, and what is inside such a
+folder, has no Copy.
+
 ## Transfer status
 
 The transfer queue shares the window database. A reader sees progress

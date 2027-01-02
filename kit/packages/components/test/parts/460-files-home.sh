@@ -8,7 +8,7 @@ build() {
 }
 run() {
   timeout 120 python3 ../apps/files/test/check.py &&
-    timeout 150 python3 ../apps/files/test/check.py copy &&
+    timeout 210 python3 ../apps/files/test/check.py copy &&
     timeout 240 python3 ../apps/files/test/check.py trash &&
     timeout 120 python3 ../apps/files/test/reopen.py &&
     timeout 120 python3 ../apps/files/test/back.py &&

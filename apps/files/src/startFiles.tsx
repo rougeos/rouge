@@ -395,6 +395,7 @@ export async function startFiles(
       clipboard: process.platform === "linux" ? {
         home,
         paste: cache.paste.bind(cache),
+        takesFiles: cache.takesFiles.bind(cache),
         ...(PASTE_WINDOW_DELAY > 0 && { whenCopied: (ids: readonly string[]) => cache.transfers.whenCopied(ids) }),
       } : undefined,
       trashReader: process.platform === "linux" ? {

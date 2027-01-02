@@ -36,7 +36,9 @@ await build({
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesToolbar } from "./src/filesToolbar.tsx";
       export { CommandWindow } from "@rouge-kit/commands";
-      export { fake, Fakes, native } from "@rouge-kit/react";
+      export { fake, Fakes, native, realOf } from "@rouge-kit/react";
+      export { useFileClipboard } from "./src/useFileClipboard.ts";
+      export { useSystemClipboard } from "./src/useSystemClipboard.ts";
       export { OpenWithFiles } from "@rouge-kit/open-with";
       export { useOpenWithFiles } from "../../desktop/apps/open-with/src/useOpenWithFiles.ts";
       export { ContextMenu, Dialog, EmptyState, Sidebar, Table } from "@rouge-kit/components";`,
@@ -55,7 +57,7 @@ await build({
 const {
   Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb, FilesToolbar, CommandWindow,
   ContextMenu, Dialog, EmptyState, Sidebar, Table, native,
-  fake, Fakes, OpenWithFiles, useOpenWithFiles,
+  fake, Fakes, realOf, OpenWithFiles, useOpenWithFiles, useFileClipboard, useSystemClipboard,
 } = await import(pathToFileURL(bundle).href);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -177,7 +179,7 @@ async function database(t) {
   return db;
 }
 
-async function screen(t, cache, windows, key) {
+async function screen(t, cache, windows, key, { more = [], ...props } = {}) {
   const browser = windows.open(key);
   let tree;
   let isOpen = true;
@@ -188,10 +190,10 @@ async function screen(t, cache, windows, key) {
     browser.finish("ended");
   };
   t.after(close);
-  const fakes = [fake(useOpenWithFiles, () => ({ asked: undefined, open: () => {}, cancel: () => {} }))];
+  const fakes = [fake(useOpenWithFiles, () => ({ asked: undefined, open: () => {}, cancel: () => {} })), ...more];
   await act(() => {
     tree = create(createElement(Fakes, { fakes }, createElement(FolderCacheContext.Provider, { value: cache },
-      createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files" })))),
+      createElement(FilesWindowContext.Provider, { value: browser }, createElement(Files, { testID: "files", ...props })))),
     { createNodeMock: node => /^files-(table|trash)/.test(node.props.testID) ? { id: node.props.testID } : null });
   });
   const { registry } = tree.root.findByType(CommandWindow).props;
@@ -201,7 +203,7 @@ async function screen(t, cache, windows, key) {
   const toolbar = () => tree.root.findByType(FilesToolbar).props;
   const texts = () => JSON.stringify(tree.toJSON());
   return {
-    browser, close, table, sidebar, dialogs, toolbar, texts,
+    browser, close, registry, table, sidebar, dialogs, toolbar, texts,
     asking: () => tree.root.findAllByType(OpenWithFiles)[0]?.props,
     dialog: () => tree.root.findByType(Dialog).props,
     menu: () => tree.root.findAllByType(ContextMenu).find(menu => menu.props.testID.endsWith("-context")).props,
@@ -285,7 +287,52 @@ test("Delete and the file commands do nothing in Trash", async t => {
   assert.equal(ui.dialogs().length, 0);
 });
 
-// What the native module is asked to open, answered when the test says so.
+test("Copy and Paste are greyed in Trash and do nothing, whatever the clipboard holds", async t => {
+  const account = await home(t);
+  await writeFile(join(account.files, "Lake.jpg"), "picture");
+  const cache = account.openCache();
+  const clipboard = { copies: 0, reads: 0 };
+  cache.clipboard = { home: account.files, paste: assert.fail };
+  // Which folder was given the means to copy and paste.
+  const writers = new Map();
+  const real = realOf(useFileClipboard);
+  const more = [
+    fake(useFileClipboard, (path, snapshot, byName, writer, ...rest) => {
+      writers.set(path, writer);
+      return real(path, snapshot, byName, writer, ...rest);
+    }),
+    fake(useSystemClipboard, () => ({
+      hasFiles: true,
+      copy: async () => { clipboard.copies++; return true; },
+      read: async () => { clipboard.reads++; return { files: [], text: undefined }; },
+    })),
+  ];
+  const ui = await screen(t, cache, new FilesWindows(await database(t)), undefined, { more, isAppWindow: true });
+  const { registry } = ui;
+  const edit = () => Object.fromEntries(registry.snapshot().menus.flatMap(menu => menu.items)
+    .filter(entry => ["edit.copy", "edit.paste"].includes(entry.id)).map(entry => [entry.id, entry.isEnabled]));
+  await until(() => ui.table().rows.some(row => row.name === "Lake.jpg") && ui.hasTrash());
+  // In a folder both are there to choose.
+  await ui.select("Lake.jpg");
+  await ui.listFocus();
+  // The menu bar asks the pane with the keyboard: a key that is no command gives it that.
+  await ui.key("F19");
+  await until(() => edit()["edit.copy"] && edit()["edit.paste"]);
+  await ui.openTrash();
+  await until(() => ui.table().rows.length === 4);
+  await ui.select("Report.pdf");
+  assert.equal(await ui.key("c", true), false);
+  assert.equal(await ui.key("v", true), false);
+  assert.deepEqual(edit(), { "edit.copy": false, "edit.paste": false });
+  for (const keys of [["Report.pdf"], []]) {
+    const values = ui.menu().entries(keys).map(entry => entry.value);
+    assert.ok(!values.includes("copy") && !values.includes("paste"), String(values));
+  }
+  assert.ok(writers.get(""));
+  assert.equal(writers.get("/trash"), undefined);
+  assert.deepEqual(clipboard, { copies: 0, reads: 0 });
+});
+
 function opening(t) {
   const sent = [];
   globalThis.__kitHost = {

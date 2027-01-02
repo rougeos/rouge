@@ -22,6 +22,7 @@ import { OpenProblemDialog } from "./openProblemDialog.tsx";
 import { extension, nameProblem, originalName, renameOptions, shownName } from "./rename.ts";
 import { TransferFooter } from "./transfers.tsx";
 import type { DockFoldersController } from "./useDockFolders.ts";
+import { clipboardText } from "./clipboardText.ts";
 import { useFileClipboard, type FileClipboardController } from "./useFileClipboard.ts";
 import { useFileEdits, type FileEditProblem } from "./useFileEdits.ts";
 import { useFileOpening } from "./useFileOpening.ts";
@@ -65,7 +66,8 @@ function editProblem(problem: FileEditProblem): Text {
 
 function pasteProblem(problem: NonNullable<FileClipboardController["problem"]>): Text {
   if (problem.kind === "staleListing") { return editProblem("stale"); }
-  if (problem.kind !== "failed") { return editProblem("unsupported"); }
+  if (problem.kind === "unsupported" || problem.kind === "canceled") { return editProblem("unsupported"); }
+  if (problem.kind !== "failed") { return clipboardText(problem.kind); }
   if (problem.code === "ENOSPC" || problem.code === "EDQUOT") { return editProblem("noSpace"); }
   if (["EACCES", "EPERM", "EROFS"].includes(problem.code)) { return editProblem("denied"); }
   return editProblem("failed");
@@ -215,10 +217,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const isRestoreAsking = !!discarded.question || !!discarded.problem;
   const isTrashAsking = isRestoreAsking || !!removal.question || !!removal.problem;
   const isTrashBusy = trash.isPending || !!trashFailure;
-  const pasteWriter = !volume && cache && !("volumeOpening" in cache) ? cache.clipboard : undefined;
-  // Trash has no listing here, so nothing is copied from it or pasted into it.
+  const pasteWriter = !volume && !isInTrash && cache && !("volumeOpening" in cache) ? cache.clipboard : undefined;
+  // Trash has no listing here and no writer: nothing is copied from it or pasted into it.
   const clipboard = useFileClipboard(path, listed, byName, pasteWriter, isTrashDisabled, state.selected, select);
-  // A refusal is said in the words a change of this folder already has.
+  // What the folder refused is said in the words a change of it already has.
   const pasteFailure = clipboard.problem && pasteProblem(clipboard.problem);
   // Move to Trash, Undo, Put Back and removal for good wait for each other, in every window.
   const isTrashWaiting = removal.isRemoving || removal.isPending || discarded.isPending || trash.isPending;

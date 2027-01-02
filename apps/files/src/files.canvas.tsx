@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type FC } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { CommandScope } from "@rouge-kit/commands";
 import { Column, CutTextTooltip, Dialog, Preview, WindowFrame } from "@rouge-kit/components";
@@ -21,7 +21,9 @@ import { renameTarget } from "./folderRows.ts";
 import { useDockFolders } from "./useDockFolders.ts";
 import { useFileOpening, type OpenProblem } from "./useFileOpening.ts";
 import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
+import { clipboardText, type ClipboardProblem } from "./clipboardText.ts";
 import type { ClipboardWriter } from "./useFileClipboard.ts";
+import { useSystemClipboard, type SystemClipboardController } from "./useSystemClipboard.ts";
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
@@ -260,16 +262,31 @@ const VOLUMES = new Map([
   })],
 ]);
 
-// Sentences proposed for a refusal of the clipboard (T3076), for the owner's look, in this order:
-// Copy was refused; more was copied than can be read; a copied name is not text; the app that copied
-// did not answer. None is in the app yet: until one is approved, a refusal is said in the words of a
-// change that failed.
-const PROPOSED = [
-  "Files couldn’t copy these items. Try again.",
-  "Too much was copied to paste at once. Copy fewer items and try again.",
-  "One of the copied names can’t be read, so nothing was pasted.",
-  "The app you copied from didn’t answer. Copy again, then paste.",
-];
+// What Files says when the clipboard or what is on it stops a Copy or a Paste, for the owner's look.
+const REFUSALS: readonly ClipboardProblem[] = ["notCopied", "tooMany", "tooLarge", "unreadableName", "noAnswer", "outside"];
+
+// The samples keep what is copied to themselves: nothing reaches the clipboard of the computer that
+// shows them, and their made-up files are on no disk.
+let sampleCopied: readonly string[] = [];
+const sampleListeners = new Set<() => void>();
+
+function subscribeSampleClipboard(notify: () => void) {
+  sampleListeners.add(notify);
+  return () => { sampleListeners.delete(notify); };
+}
+
+function useSampleClipboard(): SystemClipboardController {
+  const hasFiles = useSyncExternalStore(subscribeSampleClipboard, () => sampleCopied.length > 0);
+  return {
+    hasFiles,
+    copy: async files => {
+      sampleCopied = [...files];
+      sampleListeners.forEach(notify => notify());
+      return true;
+    },
+    read: async () => ({ files: sampleCopied, text: undefined }),
+  };
+}
 
 // T3072. A made-up disk that Copy and Paste work on, with the app's own queue, menus and rows. How a
 // copy goes is chosen by its name: nothing is read or written.
@@ -531,6 +548,7 @@ export const SampleFiles: FC<SampleFilesProps> = props => {
       };
     }),
     locations ?? fake(useExternalDisks, () => undefined),
+    fake(useSystemClipboard, useSampleClipboard),
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
     })),
@@ -1200,9 +1218,9 @@ const TryRefusals: FC = () => {
           <Dialog
             key={shown}
             title={t`Couldn’t Make Change`}
-            description={PROPOSED[shown]}
+            description={clipboardText(REFUSALS[shown])}
             testID="proposed-paste-problem"
-            onConfirm={() => setShown((shown + 1) % PROPOSED.length)}
+            onConfirm={() => setShown((shown + 1) % REFUSALS.length)}
           />
         </CommandScope>
       }
