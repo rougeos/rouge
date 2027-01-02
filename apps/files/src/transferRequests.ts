@@ -2,6 +2,7 @@
 // directory and item proofs can claim it. Older rows are evidence only.
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
+import type { ByItems } from "./transferProgress.ts";
 import type { TransferAttempt, TransferResult } from "./transferQueue.ts";
 import { isBusy, writeFilesDb } from "./writeFilesDb.ts";
 
@@ -26,6 +27,7 @@ interface Progress {
   readonly completedBytes: number;
   readonly totalBytes?: number;
   readonly items?: { readonly copied: number; readonly total?: number };
+  readonly byItems?: ByItems;
   /** The folder a folder copy made, in hex (`FolderCopyProgress.item`). */
   readonly item?: string;
 }

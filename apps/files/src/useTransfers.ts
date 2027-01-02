@@ -45,13 +45,15 @@ function liveRow(saved: SavedTransfer, row: QueuedTransfer | undefined): QueuedT
   const completedBytes = progress?.completedBytes ?? 0;
   const totalBytes = progress?.totalBytes;
   const items = progress?.items;
+  const byItems = progress?.byItems;
   if (row.phase === phase && row.completedBytes === completedBytes && row.totalBytes === totalBytes
     && row.items?.copied === items?.copied && row.items?.total === items?.total) return row;
   // A committed sample alone has no speed. Use a rate only while the
   // meter agrees with the count, phase and total on disk.
-  const fraction = phase === "copying" && totalBytes && totalBytes >= completedBytes
-    ? completedBytes / totalBytes : undefined;
-  return { ...row, phase, completedBytes, totalBytes, items, fraction, bytesPerSecond: undefined };
+  const fraction = phase !== "copying" ? undefined
+    : byItems ? byItems.fraction
+      : totalBytes && totalBytes >= completedBytes ? completedBytes / totalBytes : undefined;
+  return { ...row, phase, completedBytes, totalBytes, items, byItems, fraction, bytesPerSecond: undefined };
 }
 
 function same<T>(before: readonly T[] | undefined, next: readonly T[]) {

@@ -94,12 +94,16 @@ export const TransferSidebar: FC<TransferSidebarProps> = props => {
   const written = copies.reduce((sum, row) => sum + row.completedBytes, 0);
   const total = copies.reduce((sum, row) => sum + (row.totalBytes ?? 0), 0);
   const isPreparing = transfers.some(row => row.phase === "discovering");
-  const isDeterminate = !isPreparing && written < total && copies.every(row => row.totalBytes !== undefined);
+  // A copy by items has no bytes to add to the others': alone it shows its own bar, among others none.
+  const isByItems = copies.some(row => row.byItems && !row.result);
+  const share = isByItems ? single?.fraction : written < total ? written / total : undefined;
+  const isDeterminate = !isPreparing && share !== undefined
+    && (isByItems || copies.every(row => row.totalBytes !== undefined));
   const text = single?.isCanceling ? t`Stopping…`
     // "Finished" alone would pass over what was not kept, and the sentence does not fit here.
     : single?.result && !notKeptText(single.result) ? briefOutcome(single.result, single.operation)
     : needsReview ? t`Review transfers`
-    : isDone ? t`Finished` : isDeterminate ? percent.format(written / total)
+    : isDone ? t`Finished` : isDeterminate ? percent.format(share)
     : isPreparing ? t`Preparing…` : single?.phase === "renaming" ? t`Renaming…`
     : transfers.some(row => row.phase === "copying") ? t`Copying…` : t`Finishing…`;
   return (
@@ -109,7 +113,7 @@ export const TransferSidebar: FC<TransferSidebarProps> = props => {
         <Icon icon={chevronUp} size={20} />
       </Line>
       {isDone && needsReview ? <StoppedSpace role="none" /> : (
-        <ProgressBar label={title} value={isDone ? 1 : isDeterminate ? written / total : undefined} testID={`${testID}-progress`} />
+        <ProgressBar label={title} value={isDone ? 1 : isDeterminate ? share : undefined} testID={`${testID}-progress`} />
       )}
       <Line role="none">
         <Amount>{text}</Amount>

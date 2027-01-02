@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { test } from "node:test";
-import { TransferMeter } from "../src/transferProgress.ts";
+import { isMeasuringRate, TransferMeter } from "../src/transferProgress.ts";
 
 function copy(meter, at, completedBytes, totalBytes, id = "a") {
   meter.observe({ id, phase: "copying", completedBytes, totalBytes }, at);
@@ -27,6 +27,26 @@ test("discovery and unknown sizes allow no percentage, but a copy can still have
   assert.equal(changed.fraction, undefined);
   meter.observe({ id: "a", phase: "completed", completedBytes: 120, totalBytes: 150 }, 12_000);
   assert.equal(meter.snapshot(12_000).transfers[0].fraction, undefined);
+});
+
+test("a copy by items has its bar by items, no rate, and no share in the speed of the others", () => {
+  const meter = new TransferMeter();
+  copy(meter, 0, 0, 1_000, "written");
+  copy(meter, 1_000, 100, 1_000, "written");
+  // Shared data is not written: the count stays at nothing, and the total gets smaller.
+  for (const [at, fraction, total] of [[0, 0, 900], [1_000, 0.4, 500], [2_000, 0.7, 100]]) {
+    meter.observe({ id: "a", phase: "copying", completedBytes: 0, totalBytes: total, byItems: { fraction } }, at);
+    const row = meter.get("a", at);
+    assert.equal(row.fraction, fraction);
+    assert.equal(row.bytesPerSecond, undefined);
+    assert.equal(isMeasuringRate(row), false);
+  }
+  assert.equal(meter.snapshot(1_000).bytesPerSecond, 100);
+  // Where the items could not all be counted there is no share to show.
+  meter.observe({ id: "a", phase: "copying", completedBytes: 0, byItems: {} }, 3_000);
+  assert.equal(meter.get("a", 3_000).fraction, undefined);
+  meter.observe({ id: "a", phase: "finalizing", completedBytes: 0, byItems: { fraction: 1 } }, 3_500);
+  assert.equal(meter.get("a", 3_500).fraction, undefined);
 });
 
 test("one entry per ID across views and one total only when every copy has a measurement", () => {

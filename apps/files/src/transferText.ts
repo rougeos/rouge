@@ -113,6 +113,15 @@ export function transferCount(count: number) {
   return t`${plural(count, { one: "# transfer", other: "# transfers" })}`;
 }
 
+/** How far a copy that goes by items is. The total is not known where a folder could not be read. */
+export function copiedItems(copied: number, total: number | undefined) {
+  if (total === undefined) {
+    const count = copied;
+    return t`${plural(count, { one: "# item", other: "# items" })}`;
+  }
+  return t`${copied} of ${plural(total, { one: "# item", other: "# items" })}`;
+}
+
 export function transferred(completed: number, total: number | undefined) {
   const written = formatSize(completed);
   if (total === undefined) return written;

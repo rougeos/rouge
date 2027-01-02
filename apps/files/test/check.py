@@ -1,6 +1,7 @@
 """Run the shipped Files bundle against generated folders in Kit's headless Linux session."""
 from pathlib import Path
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -892,6 +893,77 @@ def closed_during_copy(account, bundle):
               [bool(gone), during])
         check("files-home.close-copy-ends", wait_for(lambda: there("Big 2") == 12000, 600) and app.p.poll() is None,
               [there("Big 2"), app.p.poll()])
+    finally:
+        if app:
+            app.stop()
+        # So that the temporary folder can be removed.
+        account.chmod(0o755)
+
+
+def can_share(folder):
+    """Whether the disk under `folder` shares a file's data with its copy: asked by doing it."""
+    source, target = folder / "source", folder / "target"
+    source.write_bytes(b"x" * 4096)
+    try:
+        with open(source, "rb") as read, open(target, "wb") as written:
+            fcntl.ioctl(written.fileno(), 0x40049409, read.fileno())  # FICLONE
+        return True
+    except OSError:
+        return False
+    finally:
+        source.unlink()
+        target.unlink(missing_ok=True)
+
+
+def shared_copy(account, bundle):
+    """T3189. A folder of many small files copied on a disk that shares data: the line and the bar go
+    by items, with no rate. Where the disk cannot, a stand-in says that each copy was shared."""
+    home = account / "files"
+    folder = home / "Many"
+    folder.mkdir(parents=True)
+    count = 3000
+    for number in range(count):
+        (folder / f"item-{number:04}").write_bytes(b"x" * 4096)
+    env = {**account_folder(account), "KIT_LANG": "en"}
+    if can_share(account):
+        print("NOTE files-home.shared-copy: a real copy, on a disk that shares data", flush=True)
+    else:
+        print("NOTE files-home.shared-copy: this disk shares nothing; sharedDisk.cjs stands in", flush=True)
+        env["NODE_OPTIONS"] = f"--require={APP / 'test' / 'sharedDisk.cjs'}"
+
+    def there():
+        return len(os.listdir(home / "Many 2")) if (home / "Many 2").is_dir() else 0
+
+    app = None
+    try:
+        app = App(bundle=bundle, cwd=APP, size=None, env=env)
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        account.chmod(0o555)
+        click(app, "files-table-Many")
+        key("ctrl+c")
+        key("ctrl+v")
+        samples, said, end = [], set(), time.monotonic() + 90
+        while time.monotonic() < end and not (there() == count and not node(app, "files-transfer-window")):
+            shown = walk(node(app, "files-transfer-window"))
+            labels = [str(item.get("label")) for item in shown if item.get("label")]
+            bars = [item.get("value") for item in shown if str(item.get("id", "")).startswith("progress-")
+                    and item.get("role") == "progressbar"]
+            lines = [found for found in (re.fullmatch(rf"([\d,]+) of {count:,} items", label) for label in labels) if found]
+            if lines and bars:
+                samples.append((int(lines[0][1].replace(",", "")), bars[0]))
+                said.update(label for label in labels if "/s" in label or "bytes" in label)
+            time.sleep(0.05)
+        seen = sorted({done for done, _ in samples})
+        check("files-home.shared-copy-line", len(seen) >= 3 and seen[0] < count / 2, samples[:20])
+        check("files-home.shared-copy-bar", bool(samples) and all(
+            value is not None and abs(int(value) - done * 100 / count) <= 1 for done, value in samples)
+            and [int(value or 0) for _, value in samples] == sorted(int(value or 0) for _, value in samples), samples)
+        check("files-home.shared-copy-no-rate", bool(samples) and not said, sorted(said))
+        check("files-home.shared-copy-whole", there() == count and not node(app, "files-transfer-window"), there())
+        print(f"NOTE files-home.shared-copy: {len(samples)} looks, {len(seen)} counts, "
+              f"from {samples[:3]} to {samples[-3:]}", flush=True)
     finally:
         if app:
             app.stop()
@@ -2218,7 +2290,8 @@ def main():
     # Copy and Paste have a run of their own (T3072): `check.py copy`.
     if sys.argv[1:] == ["copy"]:
         for prefix, scene in (("files-copy-", copied_and_pasted), ("files-clipboard-", through_the_clipboard),
-                              ("files-quit-", closed_during_copy)):
+                              ("files-quit-", closed_during_copy),
+                              ("files-shared-", shared_copy)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
         return

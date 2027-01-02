@@ -20,6 +20,7 @@ import {
   copyAttributes, copyWithoutReplacing, createFolder, identifyEntries, openFolder, type Folder, type NotKept, type OpenDirectory,
 } from "@rouge-kit/fs";
 import { nameKey } from "./byteNames.ts";
+import type { ByItems } from "./transferProgress.ts";
 
 /** What the destination folder holds, once Files has made it (or may have). */
 export interface FolderCounts {
@@ -58,6 +59,8 @@ export interface FolderCopyProgress {
   readonly totalBytes?: number;
   /** Files and links. While discovering, the total grows. */
   readonly items: { readonly copied: number; readonly total?: number };
+  /** Set from the first file whose data was shared, to the end of the copy. */
+  readonly byItems?: ByItems;
   /** The identity of the folder made, in hex, as soon as there is one: a copy that is cut off
    *  leaves nothing else to find it by. */
   readonly item?: string;
@@ -162,7 +165,8 @@ export function folderCopier(ops: typeof kit = kit) {
     const notKept = new Set<NotKept>();
     let special = 0;
     let copied = 0;
-    let isShared = false;
+    // Where the progress went over from bytes to items: the items copied by then, and how far the bar was.
+    let sharedFrom: { readonly copied: number; readonly fraction: number } | undefined;
     let isCountUnknown = false;
     let totalItems = 0;
     let totalBytes = 0;
@@ -181,14 +185,18 @@ export function folderCopier(ops: typeof kit = kit) {
       if (!onProgress || signal.aborted || (!force && now - reportedAt < PROGRESS_MS)) return;
       reportedAt = now;
       const isKnown = phase !== "discovering" && !isCountUnknown;
+      const total = isCountUnknown ? undefined : phase === "discovering" ? totalItems : Math.max(totalItems, copied);
+      // The bar goes on from where the bytes had it, and covers the rest by items: never back, never a jump.
+      const byItems: ByItems | undefined = sharedFrom && {
+        fraction: total === undefined ? undefined
+          : sharedFrom.fraction + (1 - sharedFrom.fraction) * (copied - sharedFrom.copied) / (total - sharedFrom.copied),
+      };
       onProgress({
         phase,
         completedBytes: shownBytes,
         totalBytes: isKnown ? Math.max(totalBytes, shownBytes) : undefined,
-        items: {
-          copied,
-          total: isCountUnknown ? undefined : phase === "discovering" ? totalItems : Math.max(totalItems, copied),
-        },
+        items: { copied, total },
+        ...(byItems && { byItems }),
         ...(topIdentity && { item: hex(topIdentity) }),
       });
     }
@@ -338,7 +346,8 @@ export function folderCopier(ops: typeof kit = kit) {
       }
       for (const lost of result.notKept) notKept.add(lost);
       if (result.isShared) {
-        isShared = true;
+        // Shared data is not written, so the bytes no longer say how far the copy is (D518).
+        sharedFrom ??= { copied, fraction: totalBytes > 0 ? Math.min(shownBytes / totalBytes, 1) : 0 };
         totalBytes -= size;
       } else {
         writtenBytes += result.completedBytes;
@@ -620,7 +629,7 @@ export function folderCopier(ops: typeof kit = kit) {
       return {
         kind: "copied",
         completedBytes: writtenBytes,
-        isShared: isShared && !writtenBytes,
+        isShared: !!sharedFrom && !writtenBytes,
         ...((!isThere || isMoved) && { isFolderUnverified: true }),
         ...(notKept.size && { notKept: Array.from(notKept) }),
         folder: counts(),
