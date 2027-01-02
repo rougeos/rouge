@@ -37,3 +37,5 @@ The form is in the Files spec, under "Proposed desktop interface". It waits for 
 - 2027-01-02T08:12Z blocked: Waiting for Kit's channel between the dock and Files (T2884)
 - 2027-01-02T08:12Z Agreed with Kit as far as it goes: Files publishes the state, the dock sends two requests, and a drop is taken only when Files offered it in that drag.
   - Proposed to Kit, not answered yet: Files also says whether the drag going on may go to the Trash, so that the dock's Trash opens for no other.
+- 2027-01-02T08:12Z Kit agreed to the whole form, the word about the drag included. When the state is not known or the Trash not reachable, the dock keeps the last picture, gives no count and offers no Empty Trash.
+  - Opening and emptying come first, dropping after. Kit sends its branch when the channel is on it.
