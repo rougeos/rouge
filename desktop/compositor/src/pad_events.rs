@@ -63,6 +63,17 @@ impl Comp {
                 match told {
                     Told::Gone(device) => self.hold_device_removed(&device),
                     Told::Event { device, is_live, made } => {
+                        if !is_live {
+                            continue;
+                        }
+                        static LAST: std::sync::Mutex<(String, u64)> = std::sync::Mutex::new((String::new(), 0));
+                        {
+                            let mut last = LAST.lock().unwrap();
+                            if matches!(made.event.what, What::Button { .. }) && last.0 != device && made.event.t.saturating_sub(last.1) < 50_000 {
+                                continue;
+                            }
+                            *last = (device.clone(), made.event.t);
+                        }
                         // (A touch alone does nothing that the input library tells of either.)
                         if is_live && made.event.what != What::Touched {
                             self.person_input(false);
