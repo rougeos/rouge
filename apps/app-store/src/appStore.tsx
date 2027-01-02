@@ -630,12 +630,10 @@ export const AppStore: FC<AppStoreProps> = props => {
         )}
         <StoreCommands
           canGoBack={canGoBack && !isCovered}
-          canReload={!!live && !live.store.isLoading && !isCovered}
           // A wide window always shows the sidebar: there is nothing to hide or show.
           canToggleSidebar={isCompact && !isEmpty && !isCovered}
           isSidebarShown={isCompact ? isBrowsing && !isEmpty : !isEmpty}
           onBack={back}
-          onReload={() => live?.store.reload()}
           onToggleSidebar={toggleBrowse}
         />
       </WindowFrame>

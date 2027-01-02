@@ -69,7 +69,7 @@ test("the bar has Software's menus", async t => {
     ["Software", ["Quit Mod+Q"]],
     ["File", ["Close Window Mod+W"]],
     ["Edit", ["Undo Mod+Z", "Redo Shift+Mod+Z", "Cut Mod+X", "Copy Mod+C", "Paste Mod+V", "Select All Mod+A", "Find Mod+F"]],
-    ["View", ["Reload Mod+R", "Hide Sidebar Alt+Mod+S"]],
+    ["View", [`Hide Sidebar ${registry.platform === "mac" ? "Ctrl+Mod+S" : "Alt+Mod+S"}`]],
     ["Go", ["Back Mod+["]],
   ]);
 });
@@ -138,30 +138,27 @@ test("with nothing in the catalog the search field is off, and so is Find", asyn
 
 // Both choices of shortcut key: Command, and Control (`registry.platform` "other").
 for (const isControl of [false, true]) {
-  test(`Reload and Show Sidebar run by their keys with ${isControl ? "Control" : "Command"}, from the field too`, async t => {
+  test(`Show Sidebar runs by its key with ${isControl ? "Control" : "Command"}, from the field too`, async t => {
     const platform = isControl ? "other" : "mac";
     t.mock.getter(CommandRegistry.prototype, "platform", () => platform);
-    let reloaded = 0;
     // A narrow window, which hides the sidebar.
-    const store = { reload: () => reloaded++, isLoading: false, isStale: false };
-    const live = { store, actions: { catalogs: {} }, total: 1, stateOf: () => "installed", selectionFor: () => undefined, updates: {} };
-    const { key, field, states, ran } = await open(t, { live }, { width: 700 });
-    assert.deepEqual(states("View"), { Reload: true, "Show Sidebar": true });
+    const { key, field, states } = await open(t, {}, { width: 700 });
+    assert.deepEqual(states("View"), { "Show Sidebar": true });
+    // Control-Command-S with Command chosen, Control-Option-S with Control.
+    const held = isControl ? { alt: true } : { ctrl: true };
     for (const isInUse of [false, true]) {
       await field(isInUse);
-      assert.equal(await key("r"), true);
-      assert.equal(await key("s", { alt: true }), true);
-      assert.deepEqual(states("View"), { Reload: true, "Hide Sidebar": true });
-      assert.equal(await key("s", { alt: true }), true);
-      assert.deepEqual(states("View"), { Reload: true, "Show Sidebar": true });
+      assert.equal(await key("s", held), true);
+      assert.deepEqual(states("View"), { "Hide Sidebar": true });
+      assert.equal(await key("s", held), true);
+      assert.deepEqual(states("View"), { "Show Sidebar": true });
     }
-    assert.equal(reloaded, 2);
   });
 }
 
-test("Reload is off with nothing to read, and a wide window's sidebar is not hidden", async t => {
+test("a wide window's sidebar is not hidden", async t => {
   const { states, key } = await open(t);
-  assert.deepEqual(states("View"), { Reload: false, "Hide Sidebar": false });
-  assert.equal(await key("r"), false);
+  assert.deepEqual(states("View"), { "Hide Sidebar": false });
   assert.equal(await key("s", { alt: true }), false);
+  assert.equal(await key("s", { ctrl: true }), false);
 });
