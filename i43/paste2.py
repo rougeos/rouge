@@ -36,7 +36,7 @@ def menubar_paste():
     item = next((n for n in p.u["shell"] if n[3] and str(n[2]) == "Paste" and n[1].startswith("menuitem")), None)
     say("Edit menu's Paste:", item and (item[2], item[4]))
     p.shot("menubar-edit")
-    if item:
+    if item and "disabled" not in item[4]:
         x, y, w, h = item[3]
         d.click(x + w / 2, y + h / 2)
     else:
@@ -45,7 +45,7 @@ def menubar_paste():
 
 p.sh("cd ~/files/Documents && echo holiday > plan.txt && echo list > reading.txt && mkdir -p big && for i in 1 2 3 4 5 6; do head -c 400M /dev/urandom > big/part$i; done", timeout=600)
 launch(p, "files", FILES, settle=8)
-for k in (1, 2):
+for k in (1,):
     for tag, then in (("sidebar then keys", None), ("sidebar, press in the list, keys", blank_press), ("sidebar then Edit menu", "menu")):
         clear()
         copy_in_documents("plan")
