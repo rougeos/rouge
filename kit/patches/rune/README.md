@@ -4127,3 +4127,8 @@ base; the new commits keep their subjects.
 - A popup's scale is read from its layer surface again at each open, as our dropped patch had it;
   upstream reads it when the host is bound. It is part of "a fitted popup is measured at the
   overlay's current scale".
+- A surface's frame pushed as the window settles: upstream looks once more only where its first look
+  found nothing, and lost 4 to 16 of 3,000 second frames in `surface-late-frame.check.rs`; ours looks
+  in both cases.
+- A collection of fonts with more than 1,024 faces is cut to that number, not refused (upstream's
+  limit); a stroke of an enormous curve is bounded by upstream's own limit on its steps too.

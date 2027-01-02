@@ -17,10 +17,13 @@ fn a_stroke_has_a_limit_on_its_pieces() {
         let mut path = PathBuilder::new();
         path.move_to(from.0, from.1);
         path.quad_to(by.0, by.1, to.0, to.1);
-        PathStroker::default().stroke_into(&path.finish().unwrap(), &Stroke::new(width), 1.0, &mut Default::default())
+        let mut out = Default::default();
+        let is_drawn = PathStroker::default().stroke_into(&path.finish().unwrap(), &Stroke::new(width), 1.0, &mut out);
+        is_drawn.then(|| out.points().len())
     };
-    assert!(strokes((4.0, 60.0), (32.0, -20.0), (60.0, 60.0), 4.0));
-    assert!(!strokes((0.0, 0.0), (0.0, 1e9), (1e9, 0.0), 1e9));
+    assert!(strokes((4.0, 60.0), (32.0, -20.0), (60.0, 60.0), 4.0).is_some());
+    // Refused, or drawn in few pieces: never as many as the curve's size would ask for.
+    assert!(strokes((0.0, 0.0), (0.0, 1e9), (1e9, 0.0), 1e9).is_none_or(|points| points < 50_000));
 }
 
 /// A collection that names `count` faces.
@@ -74,7 +77,7 @@ fn kerning(named: u16, lookups: u16) -> Vec<u8> {
 #[test]
 fn a_collection_has_a_limit_on_its_faces() {
     assert_eq!(rune_font::face_count(&collection(4)).ok(), Some(4));
-    assert!(rune_font::face_count(&collection(2000)).is_err());
+    assert!(rune_font::face_count(&collection(2000)).is_ok_and(|faces| faces <= 1024));
 }
 
 #[test]
