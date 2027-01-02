@@ -239,6 +239,10 @@ fn package(xml: &[u8]) -> Option<Vec<MimeType>> {
         let is_empty = matches!(event, Event::Empty(_));
         match event {
             Event::Start(e) | Event::Empty(e) => {
+                // Any attribute that is broken, or there twice.
+                if e.attributes().any(|a| a.is_err()) {
+                    return None;
+                }
                 let name = e.name().as_ref().to_owned();
                 match path.len() {
                     0 if has_root || name != "mime-info" => return None,
@@ -287,7 +291,7 @@ fn package(xml: &[u8]) -> Option<Vec<MimeType>> {
 
 fn add(comment: &mut Option<(String, String)>, text: &str) {
     if let Some((_, said)) = comment {
-        said.extend(text.chars().take(COMMENT_MAX.saturating_sub(said.len())));
+        said.extend(text.chars().take(COMMENT_MAX.saturating_sub(said.chars().count())));
     }
 }
 
@@ -461,6 +465,24 @@ mod tests {
         // One app's says nothing of the next.
         let two = format!(r#"<c><component><custom>{yes}</custom><bundle type="flatpak">app/org.example.Y/a/b</bundle></component><component><bundle type="flatpak">app/org.example.X/a/b</bundle></component></c>"#);
         assert_eq!(find(two.as_bytes(), "org.example.X").unwrap()[0].confirmed, None);
+    }
+
+    #[test]
+    fn a_comment_is_cut_by_its_characters() {
+        let mut comment = Some((String::new(), String::new()));
+        add(&mut comment, &"é".repeat(300));
+        add(&mut comment, &"é".repeat(300));
+        assert_eq!(comment.unwrap().1.chars().count(), COMMENT_MAX);
+    }
+
+    #[test]
+    fn an_attribute_that_is_broken_or_twice_makes_no_description() {
+        let of = |element: &str| package(format!("<mime-info><mime-type type=\"a/b\">{element}</mime-type></mime-info>").as_bytes());
+        assert!(of(r#"<glob pattern="*.a"/>"#).is_some());
+        for bad in [r#"<glob pattern="*.a" pattern="*.b"/>"#, r#"<glob pattern="*.a" broken/>"#, r#"<comment xml:lang="fr" x=1>n</comment>"#, r#"<other a="1" a="2"/>"#] {
+            assert_eq!(of(bad), None, "{bad}");
+        }
+        assert_eq!(package(br#"<mime-info><mime-type type="a/b" type="a/c"/></mime-info>"#), None);
     }
 
     #[test]

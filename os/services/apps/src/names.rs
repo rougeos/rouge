@@ -69,10 +69,20 @@ impl Names {
 /// in it. What turns the text around it, or is not seen at all, is taken out;
 /// what Persian, emoji and mixed directions need stays.
 pub fn clean(text: &str) -> Option<String> {
-    let is_out = |c: &char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}' | '\u{2060}' | '\u{feff}');
+    clean_to(text, NAME_MAX)
+}
+
+/// The same, cut to `most` characters: what is to be seen is looked for in
+/// what stays.
+pub fn clean_to(text: &str, most: usize) -> Option<String> {
+    let is_out = |c: &char| {
+        matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}' | '\u{2060}' | '\u{feff}')
+            || matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{2061}'..='\u{2064}' | '\u{206a}'..='\u{206f}' | '\u{e0000}'..='\u{e007f}')
+    };
     let text: String = text.chars().filter(|c| !is_out(c)).collect();
     let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect();
-    let line: String = words.join(" ").chars().take(NAME_MAX).collect();
+    let line: String = words.join(" ").chars().take(most).collect();
+    let line = line.trim_end().to_string();
     line.contains(|c| !matches!(c, ' ' | '\u{200c}'..='\u{200f}')).then_some(line)
 }
 
@@ -116,35 +126,57 @@ impl Listed {
 pub fn ask(helper: &Path, catalogue: &Path, id: &str) -> Listed {
     let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(catalogue.join("appstream.xml.gz"));
     let Ok(file) = file else { return Listed::none("no-catalogue") };
-    let said = run(helper, ("ID", id), file, ANSWER_MAX).and_then(|answer| serde_json::from_slice(&answer).map_err(|_| "no answer".into()));
+    let said = run(helper, ("ID", id), file, ANSWER_MAX, TIME).map_err(|e| e.to_string());
+    let said = said.and_then(|answer| serde_json::from_slice(&answer).map_err(|_| "no answer".into()));
     Listed(said.map_err(|e| {
         rouge_peer::log!("rouge-apps: the catalogue could not be read for {id}: {e}");
         "not-listed"
     }))
 }
 
+/// Why the helper gave no answer.
+#[derive(Debug)]
+pub enum NoAnswer {
+    /// It could not be started: nothing is known of the input.
+    NotStarted(std::io::Error),
+    /// It ran and did not end well: by itself, by a limit or by the time.
+    Failed(String),
+}
+
+impl std::fmt::Display for NoAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            NoAnswer::NotStarted(e) => write!(f, "its reader could not be started: {e}"),
+            NoAnswer::Failed(how) => write!(f, "its reader failed: {how}"),
+        }
+    }
+}
+
 /// What the helper writes of `input`, at most `most` bytes: started with
-/// nothing but `what` in its environment, and ended after a time.
-pub fn run(helper: &Path, what: (&str, &str), input: std::fs::File, most: u64) -> Result<Vec<u8>, String> {
-    let text = |e: std::io::Error| e.to_string();
-    let mut child = Command::new(helper).env_clear().env(what.0, what.1).stdin(input).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(text)?;
+/// nothing but `what` in its environment, and ended after `time`.
+pub fn run(helper: &Path, what: (&str, &str), input: std::fs::File, most: u64, time: Duration) -> Result<Vec<u8>, NoAnswer> {
+    let mut child = Command::new(helper).env_clear().env(what.0, what.1).stdin(input).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(NoAnswer::NotStarted)?;
     let out = child.stdout.take();
     let (read, over) = mpsc::channel::<()>();
     let mut answer = Vec::new();
-    let result = std::thread::scope(|s| {
-        s.spawn(move || {
+    let (result, ended) = std::thread::scope(|s| {
+        let ended = s.spawn(move || {
             // Ended by the end of its answer or by the time; either way it
             // has nothing more to do.
-            let _ = over.recv_timeout(TIME);
+            let _ = over.recv_timeout(time);
             let _ = child.kill();
-            let _ = child.wait();
+            child.wait()
         });
-        let result = out.ok_or("no output".to_string()).and_then(|o| o.take(most).read_to_end(&mut answer).map_err(text));
+        let result = out.ok_or("no output".to_string()).and_then(|o| o.take(most).read_to_end(&mut answer).map_err(|e| e.to_string()));
         drop(read);
-        result
+        (result, ended.join())
     });
-    result?;
-    Ok(answer)
+    result.map_err(NoAnswer::Failed)?;
+    match ended {
+        Ok(Ok(status)) if status.success() => Ok(answer),
+        Ok(Ok(status)) => Err(NoAnswer::Failed(status.to_string())),
+        _ => Err(NoAnswer::Failed("how it ended is not known".into())),
+    }
 }
 
 #[cfg(test)]
@@ -202,5 +234,9 @@ mod tests {
         }
         assert_eq!(clean("\u{200c}\u{200d} \u{200e}\u{200f}\u{202e}"), None);
         assert_eq!(clean(&("\u{200d}".repeat(NAME_MAX) + "x")), None);
+        assert_eq!(clean("a\u{ad}\u{34f}\u{61c}\u{2061}\u{2064}\u{206a}\u{206f}\u{e0000}\u{e0041}\u{e007f}b").as_deref(), Some("ab"));
+        // What is to be seen is looked for in what stays after the cut.
+        assert_eq!(clean_to(&("\u{200f}".repeat(120) + "x"), 120), None);
+        assert_eq!(clean_to("ab cd", 3).as_deref(), Some("ab"));
     }
 }

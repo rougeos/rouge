@@ -9,14 +9,18 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::ErrorKind;
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 /// An app's packages in its build.
 const PACKAGES: &str = "export/share/mime/packages";
 /// The most one of them may be, and the most of an app's that are read.
 const FILE_MAX: u64 = 64 << 10;
 const FILES_MAX: usize = 8;
+/// How long the helper has for one of them.
+const FILE_TIME: Duration = Duration::from_secs(2);
 /// The most names of that folder that are looked at.
 const NAMES_MAX: usize = 1024;
 /// The most the helper says of one file: every byte of it written as `\u0000`.
@@ -202,8 +206,17 @@ fn system(mime: &Path, defaults: &Path) -> std::io::Result<System> {
     // Only an image has this list; its kinds are the database's own too.
     match read(defaults) {
         Ok(list) => {
-            let refused = list.lines().filter_map(|l| l.split_once('=')).filter(|(_, entry)| entry.trim_end_matches(';') == NOT_OPENED);
-            kinds.extend(refused.map(|(kind, _)| kind.trim().to_lowercase()));
+            let mut is_defaults = false;
+            for line in list.lines().map(str::trim) {
+                if line.starts_with('[') {
+                    is_defaults = line == "[Default Applications]";
+                    continue;
+                }
+                let Some((kind, entries)) = line.split_once('=').filter(|_| is_defaults) else { continue };
+                if entries.split(';').next().map(str::trim) == Some(NOT_OPENED) {
+                    kinds.insert(kind.trim().to_lowercase());
+                }
+            }
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {}
         Err(e) => return Err(e),
@@ -226,13 +239,15 @@ fn is_extension(extension: &str) -> bool {
 }
 
 /// The kinds of one app that keep to the rules, in their order; and whether
-/// each file was looked at, so that they need not be read again.
+/// nothing failed that can pass, so that they need not be read again.
 fn read(helper: &Path, app: &AppBuild, system: &System) -> (Vec<Kind>, bool) {
-    let (said, is_whole) = said(helper, app);
-    if said.is_empty() {
-        return (Vec::new(), is_whole);
+    // The entries first: an app that opens nothing brings nothing.
+    let (opened, is_known) = links::opened(&app.build, &app.id);
+    if opened.is_empty() {
+        return (Vec::new(), is_known);
     }
-    let Ok(opened) = links::opened(&app.build, &app.id) else { return (Vec::new(), false) };
+    let (said, is_read) = said(helper, app);
+    let is_whole = is_known && is_read;
     let mut kinds: BTreeMap<String, Kind> = BTreeMap::new();
     for said in said {
         let kind = said.kind.to_ascii_lowercase();
@@ -241,7 +256,7 @@ fn read(helper: &Path, app: &AppBuild, system: &System) -> (Vec<Kind>, bool) {
         }
         let known = kinds.entry(kind.clone()).or_insert_with(|| Kind { kind, ..Kind::default() });
         for glob in &said.globs {
-            let Some(extension) = glob.strip_prefix("*.").map(str::to_lowercase) else { continue };
+            let Some(extension) = glob.strip_prefix("*.").map(str::to_ascii_lowercase) else { continue };
             let is_new = !known.extensions.contains(&extension) && known.extensions.len() < EXTENSIONS_MAX;
             if is_new && is_extension(&extension) && !system.extensions.contains(&extension) {
                 known.extensions.push(extension);
@@ -250,8 +265,7 @@ fn read(helper: &Path, app: &AppBuild, system: &System) -> (Vec<Kind>, bool) {
         for (language, text) in &said.comments {
             // As the files write it (`pt_BR`), and `en` for none.
             let tag = if language.is_empty() { "en".into() } else { language.replace('_', "-").to_ascii_lowercase() };
-            let Some(text) = names::clean(text).filter(|_| description::is_tag(&tag)) else { continue };
-            let text = text.chars().take(NAME_MAX).collect::<String>().trim_end().to_string();
+            let Some(text) = names::clean_to(text, NAME_MAX).filter(|_| description::is_tag(&tag)) else { continue };
             // The one without a language is the English one, whatever else
             // says so.
             if language.is_empty() || (known.names.len() < LANGUAGES_MAX && !known.names.contains_key(&tag)) {
@@ -263,30 +277,31 @@ fn read(helper: &Path, app: &AppBuild, system: &System) -> (Vec<Kind>, bool) {
     (kinds, is_whole)
 }
 
-/// What the helper reads of the app's files, and whether it was asked of each.
+/// What the helper reads of the app's files, and whether nothing failed that
+/// can pass.
 fn said(helper: &Path, app: &AppBuild) -> (Vec<Said>, bool) {
-    let folder = app.build.join(PACKAGES);
-    let is_own = |name: &str| name.strip_prefix(app.id.as_str()).is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".xml"));
-    let listed = match std::fs::read_dir(&folder) {
+    let mut all = Vec::new();
+    // No link is followed in any part of the way to them.
+    let folder = File::open(&app.build).and_then(|build| description::open_beneath(&build, PACKAGES, libc::O_RDONLY | libc::O_DIRECTORY, 0));
+    // What is listed is the folder that was opened, whatever has its name now.
+    let listed = folder.and_then(|folder| Ok((std::fs::read_dir(format!("/proc/self/fd/{}", folder.as_raw_fd()))?, folder)));
+    let (listed, folder) = match listed {
         Ok(listed) => listed,
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return (Vec::new(), true),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return (all, true),
         Err(e) => {
             rouge_peer::log!("rouge-apps: the kinds of file of {} cannot be read: {e}", app.id);
-            return (Vec::new(), false);
+            return (all, !links::can_pass(&e));
         }
     };
+    let is_own = |name: &str| name.strip_prefix(app.id.as_str()).is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".xml"));
     let mut files: Vec<String> = listed.take(NAMES_MAX).filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| is_own(n)).collect();
     files.sort();
     files.truncate(FILES_MAX);
-    let (mut all, mut is_whole) = (Vec::new(), true);
-    let build = match File::open(&app.build) {
-        Ok(build) => build,
-        Err(_) => return (all, false),
-    };
+    let mut is_whole = true;
     for name in files {
         let broken = |why: &str| rouge_peer::log!("rouge-apps: {}: {} of its kinds of file is passed over: {why}", app.id, name.escape_debug());
-        // No link is followed, and a pipe does not hold the open up.
-        let file = description::open_beneath(&build, &format!("{PACKAGES}/{name}"), libc::O_RDONLY | libc::O_NONBLOCK, 0);
+        // A pipe does not hold the open up.
+        let file = description::open_beneath(&folder, &name, libc::O_RDONLY | libc::O_NONBLOCK, 0);
         let file = match file.and_then(|f| Ok((f.metadata()?, f))) {
             Ok((about, file)) if about.is_file() && about.len() <= FILE_MAX => file,
             Ok(_) => {
@@ -295,17 +310,20 @@ fn said(helper: &Path, app: &AppBuild) -> (Vec<Said>, bool) {
             }
             Err(e) => {
                 broken(&format!("it cannot be opened: {e}"));
+                is_whole &= !links::can_pass(&e);
                 continue;
             }
         };
-        let said = names::run(helper, ("MIME", "1"), file, SAID_MAX).and_then(|answer| serde_json::from_slice::<Option<Vec<Said>>>(&answer).map_err(|_| "no answer".into()));
-        match said {
-            Ok(Some(said)) => all.extend(said),
-            Ok(None) => broken("it is not a description of kinds of file"),
-            // Not the file's fault, or not known to be: asked again.
+        match names::run(helper, ("MIME", "1"), file, SAID_MAX, FILE_TIME) {
+            Ok(answer) => match serde_json::from_slice::<Option<Vec<Said>>>(&answer) {
+                Ok(Some(said)) => all.extend(said),
+                Ok(None) => broken("it is not a description of kinds of file"),
+                Err(_) => broken("its reader gave no answer that can be read"),
+            },
+            // The file's fault, if it ran.
             Err(e) => {
-                broken(&e);
-                is_whole = false;
+                broken(&e.to_string());
+                is_whole &= !matches!(e, names::NoAnswer::NotStarted(_));
             }
         }
     }
@@ -438,7 +456,8 @@ mod tests {
         let long = "a".repeat(25);
         let (fits, long) = (format!("*.{}", "a".repeat(24)), format!("*.{long}"));
         // Refused one by one; the rest of the kind stays.
-        let globs = ["*.dxf", "*.DXF", "*.txt", "*.onlyglob", "*.a.b", "*.", "*.a b", "*.é", &long, "name", "*.[ch]", "*ext", "*.x*", &fits, "*.ok_-+1"];
+        // The Kelvin sign is no "k".
+        let globs = ["*.\u{212a}ey", "*.dxf", "*.DXF", "*.txt", "*.onlyglob", "*.a.b", "*.", "*.a b", "*.é", &long, "name", "*.[ch]", "*ext", "*.x*", &fits, "*.ok_-+1"];
         let app = table.studio(&(mime_type("application/x-a", &globs) + &mime_type("application/x-none", &["*.json"])), &["application/x-a", "application/x-none"]);
         assert_eq!(table.ask(&[app], &[]), [one("application/x-a", &[&"a".repeat(24), "ok_-+1"])]);
     }
@@ -542,6 +561,10 @@ mod tests {
             let other = table.0.join(format!("linked-{}", part.len()));
             std::fs::create_dir_all(other.join(part).parent().unwrap()).unwrap();
             std::os::unix::fs::symlink(app.build.join(part), other.join(part)).unwrap();
+            // With an entry of its own, where the link leaves room for one.
+            if other.join("export/share").symlink_metadata().is_ok_and(|m| m.is_dir()) {
+                table.put(&format!("linked-{}/export/share/applications/{APP}.desktop", part.len()), &format!("[Desktop Entry]\nType=Application\nMimeType={};\n", opens.join(";")));
+            }
             assert_eq!(table.ask(&[AppBuild { id: APP.into(), build: other }], &[]), [Value::Null; 0], "{part}");
         }
         // Eight files, in the order of their names.
@@ -591,6 +614,59 @@ mod tests {
         // The list of default apps is an image's alone.
         std::fs::remove_file(table.0.join("mimeapps.list")).unwrap();
         assert_eq!(table.kinds().answer(&crate::tests::built("rouge-apps-names"), &[], &[]).err(), None);
+    }
+
+    // A link in the place of the folder, here one to itself: nothing, and not
+    // looked at again.
+    #[test]
+    fn a_link_in_the_place_of_the_folder_brings_nothing_and_is_kept() {
+        let table = Fixture::new();
+        let app = table.app("loop", APP, &[(&format!("{APP}.xml"), &package(&mime_type("application/x-a", &["*.a"])))], &["application/x-a"]);
+        let folder = app.build.join(PACKAGES);
+        std::fs::remove_dir_all(&folder).unwrap();
+        std::os::unix::fs::symlink("packages", &folder).unwrap();
+        let kinds = table.kinds();
+        assert_eq!(ask(&kinds, std::slice::from_ref(&app), &[]), [Value::Null; 0]);
+        assert_eq!(kinds.kept.lock().unwrap().apps.len(), 1);
+        // And one to a folder elsewhere with a file of the app's name.
+        std::fs::remove_file(&folder).unwrap();
+        table.put(&format!("elsewhere/{APP}.xml"), &package(&mime_type("application/x-a", &["*.a"])));
+        std::os::unix::fs::symlink(table.0.join("elsewhere"), &folder).unwrap();
+        assert_eq!(table.ask(&[app], &[]), [Value::Null; 0]);
+    }
+
+    // The shell as the helper, which takes the file for its script.
+    #[test]
+    fn a_helper_that_ran_and_failed_is_the_files_fault() {
+        let table = Fixture::new();
+        let said = r#"echo '[{"kind":"application/x-a","globs":["*.a"],"comments":[]}]'"#;
+        let ask = |build: &str, script: &str, opens: &[&str], helper: &str| {
+            let app = table.app(build, APP, &[(&format!("{APP}.xml"), script)], opens);
+            let kinds = table.kinds();
+            let given = kinds.answer(Path::new(helper), std::slice::from_ref(&app), &[]).unwrap().kinds.len();
+            let kept = kinds.kept.lock().unwrap().apps.len();
+            (given, kept)
+        };
+        let opens = ["application/x-a"];
+        assert_eq!(ask("good", said, &opens, "/bin/sh"), (1, 1));
+        for (n, script) in [format!("{said}; exit 4"), "exit 4".into(), "echo nonsense".into(), "exec sleep 30".into()].iter().enumerate() {
+            let start = std::time::Instant::now();
+            assert_eq!(ask(&format!("bad{n}"), script, &opens, "/bin/sh"), (0, 1), "{script}");
+            assert!(start.elapsed() < Duration::from_secs(15), "{script}");
+        }
+        assert_eq!(ask("none", said, &opens, "/nonexistent"), (0, 0));
+        // An app that opens nothing: no helper is started.
+        assert_eq!(ask("silent", said, &[], "/nonexistent"), (0, 1));
+    }
+
+    #[test]
+    fn the_images_list_refuses_by_its_defaults_alone() {
+        let table = Fixture::new();
+        table.put("mimeapps.list", "[Added Associations]\napplication/x-added=rouge-not-opened.desktop\n [Default Applications] \n application/x-spaced = rouge-not-opened.desktop \napplication/x-first=rouge-not-opened.desktop;other.desktop;\napplication/x-second=other.desktop;rouge-not-opened.desktop;\n[Removed Associations]\napplication/x-removed=rouge-not-opened.desktop\n");
+        let all = ["application/x-added", "application/x-first", "application/x-removed", "application/x-second", "application/x-spaced"];
+        let types: String = all.iter().enumerate().map(|(n, k)| mime_type(k, &[&format!("*.e{n}")])).collect();
+        let app = table.studio(&types, &all);
+        assert_eq!(kinds_of(&table.ask(&[app], &[])), ["application/x-added", "application/x-removed", "application/x-second"]);
     }
 
     // Names give way before kinds do, and the answer is one a reader takes.
