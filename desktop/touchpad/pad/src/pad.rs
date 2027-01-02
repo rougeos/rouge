@@ -5,7 +5,7 @@
 //! long enough to be a hold, and then still move and be something else.
 
 use crate::{
-    Button, Description, Event, Fact, Frame, Hold, Pinch, Settings, Swipe, What,
+    Button, Description, Event, Fact, Frame, Hold, Pinch, SecondaryClick, Settings, Swipe, What,
     clock::Clock,
     contacts::{Finger, follow},
     pointer,
@@ -46,13 +46,25 @@ const REST_US: u64 = 100_000;
 /// A frame this much older than the last is a clock that started over: what
 /// was going on is ended. A lesser step back is taken as no time at all.
 const STARTED_OVER_US: u64 = 1_000_000;
+/// With the button down, and just after it is let go, the fingers move the
+/// pointer only once one has gone this far: a tip that presses or lets go
+/// rolls a little, and a click must stay where it was aimed (our choice, to
+/// be felt).
+const CLICK_STILL_MM: f64 = 1.5;
+/// The bottom of the pad, where a thumb presses: so high, or this share of a
+/// low pad's height (geometry: a thumb's tip and a little; our choice).
+const LOW_MM: f64 = 15.0;
+const LOW_SHARE: f64 = 0.25;
+/// A bottom corner for the secondary click is the bottom, this share of the
+/// width from its side (our choice: under half, so the middle stays primary).
+const CORNER_SHARE: f64 = 0.4;
 
 #[derive(Clone, Copy, Debug)]
 enum Doing {
     /// Nothing is on the pad.
     Nothing,
     /// Fingers that have not said what they are doing.
-    Open { since: u64, may_hold: bool, is_held: bool },
+    Open { since: u64, may_hold: bool, is_held: bool, least_mm: f64 },
     Pointer { owed: Vector },
     Scroll { owed: Vector },
     Swipe { owed: Vector },
@@ -60,6 +72,9 @@ enum Doing {
     /// Fingers left over from a gesture: nothing, until all lift or one more
     /// comes. A single one is open again from `free_at`, an even time.
     Spent { free_at: Option<u64> },
+    /// A button is down: the finger that has gone farthest moves the pointer,
+    /// and nothing else happens, however many rest beside it.
+    Drag { is_moving: bool, owed: Vector },
 }
 
 /// One touchpad's fingers, frame by frame.
@@ -70,7 +85,12 @@ pub struct Pad {
     /// How many are on the pad, tracked or not.
     count: u32,
     doing: Doing,
-    is_down: bool,
+    /// The buttons the pad itself reports, at the last frame.
+    pressed: Vec<Button>,
+    /// What a press of a pad that is one button was told as.
+    told_as: Option<Button>,
+    /// The pad's width and height, in millimeters.
+    size: Vector,
     clock: Clock,
     /// The last frame's arrival.
     got: u64,
@@ -82,7 +102,11 @@ pub struct Pad {
 impl Pad {
     pub fn new(description: &Description, settings: Settings) -> Pad {
         let clock = Clock::new(description.header.msc);
-        Pad { description: description.clone(), settings, fingers: Vec::new(), count: 0, doing: Doing::Nothing, is_down: false, clock, got: 0, t: 0, even: 0 }
+        let axes = &description.header.axes;
+        let mm = |a: &rouge_touchpad_trace::Axis| f64::from(a.max.saturating_sub(a.min)) / f64::from(a.res.max(1));
+        let size = [mm(&axes.x), mm(&axes.y)];
+        let (fingers, pressed) = (Vec::new(), Vec::new());
+        Pad { description: description.clone(), settings, fingers, count: 0, doing: Doing::Nothing, pressed, told_as: None, size, clock, got: 0, t: 0, even: 0 }
     }
 
     /// One whole frame, its own time in microseconds; what it made is added
@@ -106,26 +130,38 @@ impl Pad {
         let tracked = self.fingers.len() as u32;
         let count = tracked.max(frame.n.saturating_sub(left_out));
         let before = std::mem::replace(&mut self.count, count);
-        let is_down = !frame.btn.is_empty();
         // Every finger new, and none unseen: the ones before have lifted.
-        let is_touch = before == 0 || (count == tracked && self.fingers.iter().all(|f| f.is_new));
+        let is_touch = count > 0 && (before == 0 || (count == tracked && self.fingers.iter().all(|f| f.is_new)));
+        let is_pressing = self.pressed.is_empty() && !frame.btn.is_empty();
+        let is_let_go = !self.pressed.is_empty() && frame.btn.is_empty();
 
-        if count == 0 {
-            self.close(false, out);
-        } else if is_touch {
+        if is_pressing {
+            // What was going on ends, and no glide comes of it.
+            self.close(true, out);
+        }
+        if is_touch {
             self.close(false, out);
             self.tell(What::Touched, out);
-            self.open(is_down);
+        }
+        if !frame.btn.is_empty() || is_let_go {
+            if is_pressing {
+                self.start_drag();
+            }
+            self.drag(out);
+        } else if count == 0 {
+            self.close(false, out);
+        } else if is_touch {
+            self.open(0.0);
         } else if count > before {
             self.close(true, out);
-            self.open(is_down);
+            self.open(0.0);
         } else if count < before {
             let is_left_over = matches!(self.doing, Doing::Scroll { .. } | Doing::Swipe { .. } | Doing::Pinch { .. } | Doing::Spent { .. });
             self.close(false, out);
             if is_left_over {
                 self.doing = Doing::Spent { free_at: (count == 1).then(|| self.even + REST_US) };
             } else {
-                self.open(is_down);
+                self.open(0.0);
             }
         } else {
             if let Doing::Spent { free_at: Some(free_at) } = self.doing
@@ -136,31 +172,100 @@ impl Pad {
                 for f in &mut self.fingers {
                     f.anchor = sub(f.at, f.step);
                 }
-                self.doing = Doing::Open { since: self.t, may_hold: false, is_held: false };
+                self.doing = Doing::Open { since: self.t, may_hold: false, is_held: false, least_mm: 0.0 };
             }
             self.moved(out);
         }
 
-        if is_down != self.is_down {
-            self.is_down = is_down;
-            if let Doing::Open { since, is_held, .. } = self.doing
-                && is_down
-            {
-                // A press is no rest.
-                if is_held {
-                    self.tell(What::Hold(Hold::End { is_cancelled: true }), out);
-                }
-                self.doing = Doing::Open { since, may_hold: false, is_held: false };
+        self.buttons(&frame.btn, out);
+        if is_let_go {
+            self.close(false, out);
+            if count > 0 {
+                self.open(CLICK_STILL_MM);
             }
-            self.tell(What::Button { which: Button::Left, is_down }, out);
         }
+    }
+
+    /// Tells what the buttons did. A pad with a right button of its own says
+    /// which is which; one that is a single button is told apart here.
+    fn buttons(&mut self, now: &[Button], out: &mut Vec<Event>) {
+        if self.description.header.buttons.contains(&Button::Right) {
+            for which in [Button::Left, Button::Right, Button::Middle] {
+                let is_down = now.contains(&which);
+                if is_down != self.pressed.contains(&which) {
+                    self.tell(What::Button { which, is_down }, out);
+                }
+            }
+        } else if now.is_empty() {
+            if let Some(which) = self.told_as.take() {
+                self.tell(What::Button { which, is_down: false }, out);
+            }
+        } else if self.told_as.is_none() {
+            let which = self.which();
+            self.told_as = Some(which);
+            self.tell(What::Button { which, is_down: true }, out);
+        }
+        self.pressed = now.to_vec();
+    }
+
+    /// Which button a press of the whole pad means.
+    fn which(&self) -> Button {
+        let is_right_corner = match self.settings.secondary_click {
+            SecondaryClick::TwoFingers => {
+                return match self.count {
+                    2 => Button::Right,
+                    3 => Button::Middle,
+                    _ => Button::Left,
+                };
+            }
+            SecondaryClick::BottomRight => true,
+            SecondaryClick::BottomLeft => false,
+        };
+        // The finger that presses is the lowest.
+        let Some(at) = self.every_finger().map(|f| f.at).max_by(|a, b| a[1].total_cmp(&b[1])) else { return Button::Left };
+        let from_side = if is_right_corner { self.size[0] - at[0] } else { at[0] };
+        if self.is_low(at) && from_side <= self.size[0] * CORNER_SHARE { Button::Right } else { Button::Left }
+    }
+
+    fn is_low(&self, at: Vector) -> bool {
+        at[1] >= self.size[1] - LOW_MM.min(self.size[1] * LOW_SHARE)
+    }
+
+    fn every_finger(&self) -> impl Iterator<Item = &Finger> {
+        self.fingers.iter()
+    }
+
+    /// A button went down: the fingers drag from where they are.
+    fn start_drag(&mut self) {
+        for f in &mut self.fingers {
+            f.anchor = f.at;
+        }
+        self.doing = Doing::Drag { is_moving: false, owed: [0.0; 2] };
+    }
+
+    /// The finger that has gone farthest since it landed or the button went
+    /// down moves the pointer.
+    fn drag(&mut self, out: &mut Vec<Event>) {
+        let Doing::Drag { mut is_moving, mut owed } = self.doing else { return };
+        let far = |f: &Finger| length(sub(f.at, f.anchor));
+        let Some(mover) = self.every_finger().max_by(|a, b| far(a).total_cmp(&far(b))) else { return };
+        let (step, speed) = (mover.step, mover.speed);
+        if !is_moving && far(mover) >= CLICK_STILL_MM {
+            (is_moving, owed) = (true, sub(sub(mover.at, mover.anchor), step));
+        }
+        if is_moving && step != [0.0; 2] {
+            let raw_mm = repay(&mut owed, step);
+            let points = times(raw_mm, pointer::gain(speed, self.settings.speed));
+            self.tell(What::Motion { points, raw_mm }, out);
+        }
+        self.doing = Doing::Drag { is_moving, owed };
     }
 
     /// Time passed with no frame.
     pub fn tick(&mut self, now_us: u64, out: &mut Vec<Event>) {
         let Some(due) = self.wake_at().filter(|due| *due <= now_us) else { return };
-        let Doing::Open { since, may_hold, .. } = self.doing else { return };
-        self.doing = Doing::Open { since, may_hold, is_held: true };
+        let Doing::Open { since, may_hold, least_mm, .. } = self.doing else { return };
+        self.doing = Doing::Open { since, may_hold, is_held: true, least_mm };
         // Due before now, and never before what was told last.
         self.t = self.t.max(due);
         self.even = self.even.max(self.even + due.saturating_sub(self.got));
@@ -170,7 +275,7 @@ impl Pad {
     /// When it wants a tick, if nothing comes before.
     pub fn wake_at(&self) -> Option<u64> {
         match self.doing {
-            Doing::Open { since, may_hold: true, is_held: false } if self.count <= 4 => Some(since.saturating_add(HOLD_US)),
+            Doing::Open { since, may_hold: true, is_held: false, .. } if self.count <= 4 => Some(since.saturating_add(HOLD_US)),
             _ => None,
         }
     }
@@ -189,9 +294,7 @@ impl Pad {
         self.t = now_us.max(self.t);
         self.even += now_us.saturating_sub(self.got);
         self.close(true, out);
-        if std::mem::take(&mut self.is_down) {
-            self.tell(What::Button { which: Button::Left, is_down: false }, out);
-        }
+        self.buttons(&[], out);
         self.fingers.clear();
         self.count = 0;
         self.clock.forget();
@@ -213,12 +316,13 @@ impl Pad {
         self.tell(what, out);
     }
 
-    /// The fingers begin something new, from where they are.
-    fn open(&mut self, is_down: bool) {
+    /// The fingers begin something new, from where they are, once they have
+    /// gone `least_mm` (or the gesture's own travel, if that is more).
+    fn open(&mut self, least_mm: f64) {
         for f in &mut self.fingers {
             f.anchor = f.at;
         }
-        self.doing = Doing::Open { since: self.t, may_hold: !is_down, is_held: false };
+        self.doing = Doing::Open { since: self.t, may_hold: least_mm == 0.0, is_held: false, least_mm };
     }
 
     /// The same fingers as a frame ago.
@@ -269,18 +373,19 @@ impl Pad {
 
     /// What open fingers are doing, if they have gone far enough to tell.
     fn decide(&self) -> Option<Doing> {
+        let Doing::Open { least_mm, .. } = self.doing else { return None };
         let gone = |f: &Finger| sub(f.at, f.anchor);
         let middle = mean(self.fingers.iter().map(gone));
         // Owed: the way up to the frame before this one, whose own step is
         // paid in full.
         let owed = mean(self.fingers.iter().map(|f| sub(gone(f), f.step)));
         match (self.count, &self.fingers[..]) {
-            (1, [_]) => (length(middle) >= POINTER_MM).then_some(Doing::Pointer { owed }),
+            (1, [_]) => (length(middle) >= POINTER_MM.max(least_mm)).then_some(Doing::Pointer { owed }),
             (2, [a, b]) => {
                 let (u, v) = (gone(a), gone(b));
                 let is_one_way = length(u) >= EACH_MM && length(v) >= EACH_MM && dot(u, v) >= SAME_WAY * length(u) * length(v);
                 if is_one_way {
-                    return (length(middle) >= SCROLL_MM).then_some(Doing::Scroll { owed });
+                    return (length(middle) >= SCROLL_MM.max(least_mm)).then_some(Doing::Scroll { owed });
                 }
                 let (was, is) = (sub(b.anchor, a.anchor), sub(b.at, a.at));
                 let apart = (length(is) - length(was)).abs() / 2.0;
@@ -288,7 +393,7 @@ impl Pad {
                 (apart.max(around) >= PINCH_MM).then_some(Doing::Pinch { scale: 1.0 })
             }
             // A pad that tracks one of the two.
-            (2, [_]) => (length(middle) >= SCROLL_MM).then_some(Doing::Scroll { owed }),
+            (2, [_]) => (length(middle) >= SCROLL_MM.max(least_mm)).then_some(Doing::Scroll { owed }),
             (3 | 4, [_, ..]) => (length(middle) >= SWIPE_MM).then_some(Doing::Swipe { owed }),
             _ => None,
         }

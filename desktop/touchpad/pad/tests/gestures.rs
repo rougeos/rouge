@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use rouge_touchpad_pad::{Button, Description, Event, Hold, Pad, Pinch, Settings, Swipe, What};
+use rouge_touchpad_pad::{Button, Description, Event, Hold, Pad, Pinch, SecondaryClick, Settings, Swipe, What};
 use rouge_touchpad_trace::synth::{self, Finger, Step};
 
 /// A finger that goes 20 mm down the pad from `x`, down from `from` to `to`.
@@ -172,10 +172,11 @@ fn the_button_passes_through_and_a_press_can_drag() {
 
 #[test]
 fn an_end_ends_all_and_the_next_touch_is_new() {
+    // With the button down from the first frame, any number of fingers drag.
     let cases: [(u32, &[&str]); 4] = [
         (1, &["touched", "down", "motion", "up"]),
-        (2, &["touched", "down", "scroll", "scroll cancelled", "up"]),
-        (3, &["touched", "down", "swipe 3", "swiping", "swipe cancelled", "up"]),
+        (2, &["touched", "down", "motion", "up"]),
+        (3, &["touched", "down", "motion", "up"]),
         (0, &[]),
     ];
     for (fingers, want) in cases {
@@ -209,4 +210,89 @@ fn a_hold_with_no_frames_comes_by_the_tick() {
     pad.tick(1_250_000, &mut out);
     assert_eq!(out[1], Event { t: 1_180_000, even: 1_180_000, what: What::Hold(Hold::Begin { fingers: 2 }) });
     assert_eq!(pad.wake_at(), None);
+}
+
+/// A click by `fingers` side by side at `at`: the pad pressed once they are
+/// down, let go before they lift.
+fn click(fingers: u32, at: (f64, f64), settings: Settings) -> Vec<Event> {
+    let t = invented(&[Step::Rest { fingers, at, ms: 300 }]);
+    let mut all = frames(&t);
+    for f in &mut all[5..15] {
+        f.btn = vec![Button::Left];
+    }
+    play_frames(&t, &all, settings)
+}
+
+fn buttons(events: &[Event]) -> Vec<(Button, bool)> {
+    events.iter().filter_map(|e| if let What::Button { which, is_down } = e.what { Some((which, is_down)) } else { None }).collect()
+}
+
+#[test]
+fn which_button_by_the_fingers_or_by_the_corner() {
+    use Button::{Left, Middle, Right};
+    let set = |secondary_click| Settings { secondary_click, ..Settings::default() };
+    for (fingers, want) in [(1, Left), (2, Right), (3, Middle), (4, Left)] {
+        assert_eq!(buttons(&click(fingers, (50.0, 30.0), set(SecondaryClick::TwoFingers))), [(want, true), (want, false)], "{fingers}");
+    }
+    // The invented pad is 100 by 60 mm: a corner is 40 wide and 15 high.
+    for (method, at, want) in [
+        (SecondaryClick::BottomRight, (80.0, 52.0), Right),
+        (SecondaryClick::BottomRight, (55.0, 52.0), Left),
+        (SecondaryClick::BottomRight, (80.0, 40.0), Left),
+        (SecondaryClick::BottomRight, (20.0, 52.0), Left),
+        (SecondaryClick::BottomLeft, (20.0, 52.0), Right),
+        (SecondaryClick::BottomLeft, (80.0, 52.0), Left),
+    ] {
+        assert_eq!(buttons(&click(1, at, set(method))), [(want, true), (want, false)], "{method:?} {at:?}");
+    }
+    // Two fingers away from the corner are no secondary click then.
+    assert_eq!(buttons(&click(2, (50.0, 30.0), set(SecondaryClick::BottomRight))), [(Left, true), (Left, false)]);
+}
+
+#[test]
+fn a_pad_with_its_own_buttons_passes_them() {
+    let mut t = invented(&[Step::Rest { fingers: 2, at: (50.0, 30.0), ms: 300 }]);
+    t.header.buttons = vec![Button::Left, Button::Right, Button::Middle];
+    t.header.props = vec![];
+    let mut all = frames(&t);
+    for (i, f) in all.iter_mut().enumerate().take(20).skip(5) {
+        f.btn = if i < 10 { vec![Button::Left] } else if i < 15 { vec![Button::Left, Button::Right] } else { vec![Button::Middle] };
+    }
+    use Button::{Left, Middle, Right};
+    let want = [(Left, true), (Right, true), (Left, false), (Right, false), (Middle, true), (Middle, false)];
+    assert_eq!(buttons(&play_frames(&t, &all, Settings::default())), want);
+}
+
+#[test]
+fn a_pressed_pad_drags_by_the_finger_that_moves_and_never_scrolls_or_pinches() {
+    // A thumb that presses and stays, and a finger that moves: up, sideways,
+    // away from the thumb.
+    for by in [(0.0, -20.0), (20.0, 0.0), (20.0, -20.0)] {
+        let t = invented(&[Step::Hand { fingers: vec![still(30.0, 0, 600), Finger::line((55.0, 30.0), by, 0, 600)] }]);
+        let mut all = frames(&t);
+        for f in &mut all[3..55] {
+            f.btn = vec![Button::Left];
+        }
+        let events = play_frames(&t, &all, Settings::default());
+        let told = story(&events);
+        assert_eq!(told[..3], ["touched", "down", "motion"], "{by:?} {told:?}");
+        assert!(!told.iter().any(|s| s == "scroll" || s == "pinch"), "{by:?} {told:?}");
+        // About what the moving finger went while pressed, not the mean of the two.
+        let went = length(sum(motions(&events).into_iter().map(|m| m.1)));
+        let whole = f64::hypot(by.0, by.1) * 52.0 / 60.0;
+        assert!((went - whole).abs() < 1.5, "{by:?}: {went} {whole}");
+    }
+}
+
+#[test]
+fn a_click_stays_where_it_was_aimed() {
+    // The tip rolls a millimeter as it presses and as it lets go.
+    let t = invented(&[Step::Hand {
+        fingers: vec![Finger { through: vec![(0, (50.0, 30.0)), (100, (50.0, 30.0)), (140, (50.0, 31.0)), (300, (50.0, 31.0)), (340, (50.0, 30.0)), (500, (50.0, 30.0))] }],
+    }]);
+    let mut all = frames(&t);
+    for f in &mut all[10..32] {
+        f.btn = vec![Button::Left];
+    }
+    assert_eq!(story(&play_frames(&t, &all, Settings::default())), ["touched", "down", "up"]);
 }

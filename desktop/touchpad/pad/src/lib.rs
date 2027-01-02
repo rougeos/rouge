@@ -42,6 +42,8 @@ pub struct Settings {
     pub tap_and_drag: bool,
     pub natural_scrolling: bool,
     pub disable_while_typing: bool,
+    /// How a pad that is one button is told a secondary click from a primary.
+    pub secondary_click: SecondaryClick,
     /// The pointer's speed, from -1 to 1, 0 the middle.
     pub speed: f64,
 }
@@ -50,8 +52,20 @@ impl Default for Settings {
     /// The session's start values (../../compositor/src/touchpad.rs), and
     /// natural scrolling on.
     fn default() -> Settings {
-        Settings { tap_to_click: true, tap_and_drag: false, natural_scrolling: true, disable_while_typing: true, speed: 0.0 }
+        Settings { tap_to_click: true, tap_and_drag: false, natural_scrolling: true, disable_while_typing: true, secondary_click: SecondaryClick::TwoFingers, speed: 0.0 }
     }
+}
+
+/// A pad with real left and right buttons passes those as they are, whatever
+/// is set here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SecondaryClick {
+    /// A press with two fingers is secondary, with three the middle button.
+    #[default]
+    TwoFingers,
+    /// A press in that bottom corner, by any number of fingers.
+    BottomRight,
+    BottomLeft,
 }
 
 /// What is known from outside the pad.
