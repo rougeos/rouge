@@ -5,7 +5,7 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T03:40Z
+updated: 2027-01-02T04:59Z
 parent: T385
 ---
 
@@ -62,3 +62,7 @@ The desktop stays on today's version until all of it is green and measured (D215
 - 2027-01-02T02:56Z Step 3 second run: tooltips are read again (that case passes). Lists and sidebar fail on removal (30 checks with sidebar rows' keyboard ring); running the same parts on the old pin, and on the new one without my list change, to see which is ours.
 - 2027-01-02T03:29Z Removed rows held their space: one of our carried patches (a row that leaves at once) looked for the removed row in the new tree. Fixed on the fork; lists and sidebar collapse pass (286 pass, 12 fail). Left: the sidebar's keyboard ring (11) and one popup's teardown order.
 - 2027-01-02T03:40Z The popup's teardown order: upstream now destroys a window's popups before the app's release hook; on the fork the hook runs first. Re-running the menu and popup parts; the sidebar's keyboard ring is the one left.
+- 2027-01-02T04:09Z Step 5: main with desktop 97 is merged, the licence check passes, the fork commit is tagged pin-2027-01-02a. First whole runs started: kit 53245993612, desktop 53246026876. Known before them: 13 behaviour checks fail on the new pin, 11 for the sidebar's keyboard ring and 2 for a menu row's ring.
+- 2027-01-02T04:15Z Rings: cause found. Upstream now waits to show a keyboard ring until focus moves or a control acts, so a list or sidebar that handles its arrows itself never shows one. A small commit of ours puts back the old rule; trying it on hosted runners, both processors, beside the old pin.
+- 2027-01-02T04:58Z Both whole runs read. Desktop: green in every job. Kit: red in 7 of 10 behaviour parts, pictures on both processors, and macOS; many more reds than the 13 known, since the earlier trial ran only some parts. The ring repair is in (kit f038d88bdb, fork 0c2dbd0079, tag pin-2027-01-02b): 998 pass, 0 fail in the parts tried on arm64. Now running the failed parts again with it, to see which reds remain.
+- 2027-01-02T04:59Z Second cause found: upstream now leaves a labelled button's other words out of the accessibility tree (a select's value, the text of a row) unless the view asks to keep them. Kit now asks (79385d89d8); trying the parts that read the tree.

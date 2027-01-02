@@ -1,11 +1,11 @@
 ---
 id: T2859
 title: Web view: an app's shortcuts over a page that has no use for them
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2027-01-02T02:20Z
+updated: 2027-01-02T04:50Z
 ---
 
 ## Goal
@@ -32,3 +32,9 @@ To decide first: which commands are in the first kind for a browser and for an a
 - 2027-01-02T02:20Z Agreed with Apps, the list for Cosmos included. One case more for the checks, from Apps: a page that hangs never says whether it used a key, and that is when a person wants Reload.
   - Lean: while the page is known not to answer, Reload, Stop, Back and Forward go to the app at once
   - No key acts twice: an answer that comes late changes nothing any more
+- 2027-01-02T04:13Z started
+- 2027-01-02T04:13Z Agent t2859-page-keys begins: reading T2852's code and the command registry, then the rules agreed in this log.
+- 2027-01-02T04:21Z First version pushed (962cd8be80): a page is given a key first and gives back what it did not use; Close Window, Quit and the app's named commands never reach it; a page that does not answer for 2 s leaves Reload, Stop, Back and Forward to the app.
+  - Command tests pass here (81). Three hosted arm64 jobs started: Rust tests and lints, the web-view part with the stand-in engine, and web_keys.py with the real engine.
+- 2027-01-02T04:50Z Hosted arm64 at 383c5fc87b: Rust tests and lints passed. Web-view part with the stand-in engine: one failure, a wrong expectation of the check (with the logo key as command key the app does a field's Undo itself), corrected in 634b9fa0d5.
+  - Running: the real-engine check on arm64, and the web-view part on x86_64.

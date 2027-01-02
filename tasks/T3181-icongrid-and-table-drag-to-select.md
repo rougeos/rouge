@@ -1,11 +1,11 @@
 ---
 id: T3181
 title: IconGrid and Table: drag-to-select multiple items (marquee in IconGrid, Finder-style without rect in Table)
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T01:43Z
+updated: 2027-01-02T04:40Z
 ---
 
 ## Goal
@@ -45,3 +45,7 @@ Behavior (classic macOS Finder / D63):
   - While the pointer moves each change is drawn, and the app is told which one is the last, so that it saves once. Escape gives back the selection from before
   - A sweep with the edge scrolling is measured at 10,000 rows
   - Nothing of it where one item alone can be chosen
+- 2027-01-02T04:15Z started
+- 2027-01-02T04:15Z Started by t3181-drag-select. IconGrid's rectangle first: the press is followed with the element's track event, which needs Shift and Command added to it; the list is scrolled from JavaScript while the pointer is held at an edge.
+- 2027-01-02T04:40Z IconGrid and Table are both on kit/t3181-drag-select (38fe32a9d5); behaviour checks running in hosted jobs on both processors, not yet passed.
+  - For Apps (T3182): onSelectionChange(keys, isFinal) - isFinal is false while a sweep goes on, true once at its end; the grid sweeps from the empty ground when selectionMode is multiple. Entry: kit/docs/changes/2027-01-02-T3181.md.
