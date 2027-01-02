@@ -85,7 +85,7 @@ const Count = tiwi.text`
 //
 
 /** What the dialog has besides its picture, and the room that it leaves at the window's edges. */
-const FRAME = { across: 80, down: 120 } as const;
+const FRAME = { across: 80, down: 100 } as const;
 
 /** One picture of an app as large as the window lets it be, with the others a press away. */
 export const PictureDialog: FC<PictureDialogProps> = props => {

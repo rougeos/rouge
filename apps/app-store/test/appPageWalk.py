@@ -82,7 +82,7 @@ class Walk:
     def press(self, what, x=None):
         if not self.wait(what):
             raise RuntimeError(f"no {what}; labels: {[n.get('label') for n in self.all() if n.get('role') == 'button'][:60]}")
-        b = self.reach(what)
+        b = self.find(what)["bounds"] if what == "Back" else self.reach(what)
         self.at(b[0] + (b[2] / 2 if x is None else x), b[1] + b[3] / 2)
         pointer("click")
         time.sleep(0.4)
@@ -226,7 +226,7 @@ def others():
         w.app.stop()
     w = Walk("keys", 82)
     try:
-        search_to(w, "atlas", "Star Atlas")
+        search_to(w, "star atlas", "Star Atlas")
         seen = w.tab_to("app-install")
         w.check("reach-install", seen is not None, w.focused())
         print("NOTE tab order to Install:", seen, flush=True)
@@ -252,7 +252,7 @@ def others():
 def fails():
     w = Walk("fail", 83, installs="fail")
     try:
-        search_to(w, "atlas", "Star Atlas")
+        search_to(w, "star atlas", "Star Atlas")
         top = w.heading_top()
         install(w, False)
         w.check("fails", w.wait("Try Again", 15))
@@ -268,7 +268,7 @@ def fails():
         w.app.stop()
     w = Walk("offline", 84, installs="offline")
     try:
-        search_to(w, "atlas", "Star Atlas")
+        search_to(w, "star atlas", "Star Atlas")
         w.shot("offline")
         w.press("app-install")
         w.check("offline.nothing-starts", not w.find("app-progress"))

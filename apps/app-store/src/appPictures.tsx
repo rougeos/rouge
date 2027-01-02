@@ -23,8 +23,6 @@ interface AppPicturesProps {
 const Strip = tiwi.scroll`
   w-full
   shrink-0
-  rounded-xl
-  corner-continuous
 `;
 
 const Pictures = tiwi.view`
@@ -69,7 +67,6 @@ const Edge = tiwi.view`
 export const AppPictures: FC<AppPicturesProps> = props => {
   const { pictures, height, onEnlarge } = props;
   const total = pictures.length;
-
   const only = total === 1 ? pictures[0] : undefined;
 
   // One picture takes the column's width, unless it is upright.
