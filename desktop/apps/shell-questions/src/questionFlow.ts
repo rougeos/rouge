@@ -21,13 +21,14 @@
 // - An app that needs the computer's commands and is not linked is asked about in the same way (D585),
 //   with the link dialog's card. For `link` the environments are watched while it stands, and it is seen
 //   once they are known. "Link" is the one yes: the link is made first, and the question is answered once
-//   that says done. A card whose environments change drops a press that is not judged yet. Only an
-//   environment that is ready is offered; with none, the card says so and leads to Settings, which closes
-//   the question, as "Don't Open" does. `no_dev_mode` can only be closed, or lead to Settings' Account
+//   that says done. Every environment is offered, a ready one first. For one whose image is not there the
+//   card says so, and once linked its download is started. A card that comes to say something else drops
+//   a press that is not judged yet; a download's progress is not part of it. With no environment, the card
+//   says so and leads to Settings, which closes the question, as "Don't Open" does. `no_dev_mode` can only be closed, or lead to Settings' Account
 //   page in the same way. Nothing of the two is kept as a no: the next start asks again.
 import { IN_SIGHT } from "@rouge-kit/components/in-sight";
 import type { PermissionEnd, PermissionQuestion, PermissionQuestions } from "@rouge-kit/system";
-import type { DevelopmentEnvironment, Environment, LinkChange } from "@rouge-kit/system/environments";
+import type { DevelopmentEnvironment, Environment, EnvironmentChange, LinkChange, SetupFailure } from "@rouge-kit/system/environments";
 import type { Press } from "@rouge-kit/apps";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine, WaitingPlace } from "@rouge-kit/shell-feed";
@@ -39,16 +40,25 @@ import { pressRefusal } from "./pressRefusal.ts";
 // Types.
 //
 
+export interface LinkDownload {
+  readonly state: "waiting" | "fetching" | "failed";
+  /** Why the last one did not finish, with `failed`. */
+  readonly reason?: SetupFailure;
+  /** The connection is one where data costs money or is counted. */
+  readonly isMetered: boolean;
+}
+
 /** What the card of a `link` question offers. */
 export interface AskedLink {
-  /** `needed`: there is an environment to link to. Else none is ready: there is none, one is being
-   *  set up, or none has been. */
-  readonly stage: "needed" | "noEnvironment" | "preparing" | "unready";
-  /** Those that are ready. */
+  /** `needed`: there is an environment to link to. */
+  readonly stage: "needed" | "noEnvironment";
   readonly environments: readonly Environment[];
   /** The one that "Link" takes. */
   readonly chosen: Environment | undefined;
   readonly failure: LinkFailure | undefined;
+  /** Of the chosen one, while its image is not there: what the card says of it. No bytes are here, so
+   *  that a download's progress changes nothing of the card. */
+  readonly download?: LinkDownload;
 }
 
 export interface QuestionView {
@@ -85,7 +95,7 @@ export interface QuestionFlow {
   readonly answer: (input: InputBegan | undefined) => void;
   /** `link`: the environment that "Link" will take. */
   readonly choose: (environment: string, input: InputBegan | undefined) => void;
-  /** `link` with no environment that is ready, or `no_dev_mode`: Settings, and the question is closed.
+  /** `link` with no environment, or `no_dev_mode`: Settings, and the question is closed.
    *  `press` is what Settings is opened with, taken as the person pressed. */
   readonly showSettings: (input: InputBegan | undefined, press: Press) => void;
   /** The other button: Don't Allow for an `alone` question, else as `close`. */
@@ -108,6 +118,11 @@ export interface QuestionSurroundings {
    *  each change. Returns the end of the watch. */
   readonly watchEnvironments: (listener: (environments: readonly DevelopmentEnvironment[]) => void) => () => void;
   readonly link: (app: string, environment: string) => Promise<LinkChange>;
+  /** Starts the download of an environment's image, on any connection, and returns at once. */
+  readonly fetch: (environment: string) => Promise<EnvironmentChange>;
+  /** For a `link` question, while it stands: whether the connection is metered, once that is known and
+   *  at each change. Returns the end of the watch. */
+  readonly watchMetered: (listener: (isMetered: boolean) => void) => () => void;
   /** A link was made here. */
   readonly linked: (app: string) => void;
   readonly openSettings: (page: "environments" | "account", press: Press) => void;
@@ -175,6 +190,8 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     readonly id: string; readonly kind: PermissionQuestion["kind"]; readonly answers: Parameters<PermissionQuestions["answer"]>[1];
     /** What is linked before the answer is said. */
     readonly environment?: string;
+    /** The card said that the environment's image is not there yet. */
+    readonly isDownloadNeeded?: boolean;
     /** Opened once the press counts. */
     readonly settings?: Press;
     isSent: boolean; isLinked?: boolean; isUpSaid: boolean; stop?: () => void;
@@ -184,6 +201,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
   let listed: readonly DevelopmentEnvironment[] | undefined;
   let chosen: string | undefined;
   const removed = new Set<string>();
+  let isMetered = false;
   let linkFailure: LinkFailure | undefined;
   let unwatch: (() => void) | undefined;
   /** Lines of an end that could not be written yet. */
@@ -202,21 +220,33 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       return undefined;
     }
     const left = listed.filter(({ id }) => !removed.has(id));
-    const environments = left.filter(({ setup }) => setup.kind === "ready").map(({ id, name, color }) => ({ id, name, ...(color && { color }) }));
-    const stage = environments.length ? "needed" : left.some(({ setup }) => setup.kind === "fetching") ? "preparing" : left.length ? "unready" : "noEnvironment";
-    return { stage, environments, chosen: environments.find(({ id }) => id === chosen) ?? environments[0], failure: linkFailure };
+    const environments = left.map(({ id, name, color }) => ({ id, name, ...(color && { color }) }));
+    // The one that the person chose, and at first one that is there.
+    const picked = left.find(({ id }) => id === chosen) ?? left.find(({ setup }) => setup.kind === "ready") ?? left[0];
+    const setup = picked?.setup;
+    const download = setup && setup.kind !== "ready"
+      ? { state: setup.kind, ...(setup.kind === "failed" && { reason: setup.reason }), isMetered: isMetered || (setup.kind === "waiting" && setup.isMetered === true) }
+      : undefined;
+    return { stage: picked ? "needed" : "noEnvironment", environments, chosen: environments.find(({ id }) => id === picked?.id), download, failure: linkFailure };
   };
 
-  const seeEnvironments = (environments: readonly DevelopmentEnvironment[]) => {
+  /** What the card is drawn from has changed: a card that says something else is armed anew. */
+  const seeAnew = (change: () => void) => {
     const was = askedLink();
-    const offered = (card: AskedLink | undefined) => JSON.stringify([card?.stage, card?.environments, card?.chosen]);
-    listed = environments;
-    if (offered(was) !== offered(askedLink())) {
+    const said = (card: AskedLink | undefined) => JSON.stringify([card?.stage, card?.environments, card?.chosen, card?.download]);
+    change();
+    const now = askedLink();
+    // The one that is chosen stays chosen.
+    chosen = now?.chosen?.id ?? chosen;
+    if (said(was) !== said(now)) {
       dropUnjudged();
       startAgain();
       publish();
     }
   };
+
+  const seeEnvironments = (environments: readonly DevelopmentEnvironment[]) => seeAnew(() => (listed = environments));
+  const seeMetered = (is: boolean) => seeAnew(() => (isMetered = is));
 
   /** A press belongs to what was on the card when it was made: one the compositor has not judged
    *  yet is dropped when that changes, and the service is told nothing of it. */
@@ -285,6 +315,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     listed = undefined;
     chosen = undefined;
     removed.clear();
+    isMetered = false;
     linkFailure = undefined;
   };
 
@@ -347,7 +378,8 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     isHidden = false;
     question = kept;
     if (isNew && kept.kind === "link") {
-      unwatch = around.watchEnvironments(seeEnvironments);
+      const ends = [around.watchEnvironments(seeEnvironments), around.watchMetered(seeMetered)];
+      unwatch = () => ends.forEach((end) => end());
     }
     sayUp();
     publish();
@@ -438,6 +470,15 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     }
     mine.isLinked = true;
     around.linked(app);
+    // A download that an app's command starts is not shown in the list: it is started here, so that it
+    // is seen, and not waited for. The link stands whatever becomes of it.
+    if (mine.isDownloadNeeded) {
+      void around.fetch(environment).then((result) => {
+        if (result.kind !== "done") {
+          log(`[questions] the download was not started: ${result.kind === "notKnown" ? "not known" : result.reason}`);
+        }
+      });
+    }
     ended(mine, await service.answer(mine.number, []));
   };
 
@@ -472,7 +513,7 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     }
   };
 
-  const send = (input: InputBegan | undefined, isYes: boolean, isKept: boolean, more: { readonly environment?: string; readonly settings?: Press } = {}) => {
+  const send = (input: InputBegan | undefined, isYes: boolean, isKept: boolean, more: { readonly environment?: string; readonly isDownloadNeeded?: boolean; readonly settings?: Press } = {}) => {
     if (!isArmed(input)) {
       return;
     }
@@ -550,17 +591,17 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     },
     answer: (input) => {
       if (question?.kind === "link") {
-        const environment = askedLink()?.chosen?.id;
+        const link = askedLink();
+        const environment = link?.chosen?.id;
         if (environment !== undefined) {
-          send(input, true, true, { environment });
+          send(input, true, true, { environment, isDownloadNeeded: link?.download !== undefined });
         }
       } else if (question?.kind !== "no_dev_mode") {
         send(input, true, true);
       }
     },
     showSettings: (input, press) => {
-      const stage = askedLink()?.stage;
-      if (question?.kind === "no_dev_mode" || (stage !== undefined && stage !== "needed")) {
+      if (question?.kind === "no_dev_mode" || askedLink()?.stage === "noEnvironment") {
         send(input, false, false, { settings: press });
       }
     },

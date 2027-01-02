@@ -6,8 +6,8 @@ import { openSettings, takePress } from "@rouge-kit/apps";
 import { controller, log } from "@rouge-kit/react";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import { sayOfQuestion, watchQuestionFeed, watchWaitingKey } from "@rouge-kit/shell-feed";
-import { accounts, apps, permissionQuestions, useSystemValue, type AppIconFile } from "@rouge-kit/system";
-import { developmentEnvironments, environmentLinksService } from "@rouge-kit/system/environments";
+import { accounts, apps, network, permissionQuestions, useSystemValue, type AppIconFile } from "@rouge-kit/system";
+import { developmentEnvironments, developmentEnvironmentsService, environmentLinksService } from "@rouge-kit/system/environments";
 import { asker, plain } from "@rouge-kit/open-with/plain-text";
 import { isAsking, questionFlow, type QuestionFlow, type QuestionView } from "./questionFlow.ts";
 import type { LinkQuestion } from "./useLinkQuestion.ts";
@@ -74,6 +74,12 @@ function theFlow(): QuestionFlow {
           () => log("[questions] the environments could not be read"),
         ),
         link: environmentLinksService.link,
+        fetch: developmentEnvironmentsService.fetch,
+        watchMetered: (listener) => network.state.observe(
+          (state) => listener(state.isMetered === true),
+          () => listener(false),
+          () => listener(false),
+        ),
         linked: (app) => linkedListeners.forEach((listener) => listener(app)),
         openSettings: (page, press) => {
           openSettings({ page }, { press }).then(
@@ -132,6 +138,7 @@ function linkQuestionOf(view: QuestionView, installed: { readonly names: Readonl
     stage: link?.stage ?? "noDevMode",
     environments: link?.environments.map(named) ?? [],
     chosen: link?.chosen && named(link.chosen),
+    download: link?.download,
     isOpen: false,
     isSettingsOffered: link ? link.stage !== "needed" : isAdministrator,
     isAdministrator,

@@ -10,6 +10,7 @@ import { x } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import type { SetupFailure } from "@rouge-kit/system/environments";
 import type { LinkFailure } from "./linkFlow.ts";
 import type { LinkQuestion } from "./useLinkQuestion.ts";
 
@@ -133,7 +134,7 @@ const Last = tiwi.view`
 
 export const LinkCard: FC<LinkCardProps> = props => {
   const { question, onChoose, onLink, onRefuse, onClose, onStartAgain, onOpenSettings, onMove } = props;
-  const { appName, icon, stage, environments, chosen, isOpen, failure, isSettingsOffered, isAdministrator, isAsked, reached } = question;
+  const { appName, icon, stage, environments, chosen, download, isOpen, failure, isSettingsOffered, isAdministrator, isAsked, reached } = question;
   const inside = useRef<HostNode>(null);
   const last = useRef<HostNode>(null);
   const isTakingFocus = isAsked === true || reached > 0;
@@ -147,7 +148,21 @@ export const LinkCard: FC<LinkCardProps> = props => {
   const hasChoice = stage === "asking" || stage === "needed";
   const environment = chosen?.name ?? "";
   const grants = t.string`${appName} can read and change everything in “${environment}”, including what you type in its terminals.`;
-  const needs = t.string`${appName} needs a development environment to work.`;
+  // Why the last download did not finish, where that is known.
+  const reasons: Readonly<Record<SetupFailure, string | undefined>> = {
+    noNetwork: t.string`There was no network.`,
+    diskFull: t.string`There was not enough space.`,
+    notFound: t.string`The image was not found.`,
+    broken: t.string`The image was damaged.`,
+    failed: undefined,
+  };
+  const reason = download?.reason && reasons[download.reason];
+  const state = download && {
+    waiting: t.string`“${environment}” is downloaded first. ${appName} opens right away, and its commands wait until then.`,
+    fetching: t.string`“${environment}” is still downloading. ${appName} opens right away, and its commands wait until then.`,
+    failed: t.string`“${environment}” could not be downloaded last time and is tried again. ${appName} opens right away, and its commands wait until then.`,
+  }[download.state];
+  const downloads = state ? [state, ...(reason ? [reason] : []), ...(download?.isMetered ? [t.string`This connection is metered, so the download uses data.`] : [])] : [];
   const words: Readonly<Record<LinkQuestion["stage"], { readonly title: Text; readonly sentences: readonly string[] }>> = {
     asking: { title: t`Link to an Environment?`, sentences: [grants] },
     linked: {
@@ -157,10 +172,8 @@ export const LinkCard: FC<LinkCardProps> = props => {
         ...(isOpen ? [t.string`${appName} gets the folders of “${environment}” when it starts again.`] : []),
       ],
     },
-    needed: { title: t`This App Needs an Environment`, sentences: [t.string`${appName} needs a development environment to work. It opens once it is linked to one.`, grants] },
-    noEnvironment: { title: t`This App Needs an Environment`, sentences: [needs, t.string`There is none yet. You can make one in Settings.`] },
-    preparing: { title: t`This App Needs an Environment`, sentences: [needs, t.string`Yours is still being set up. Open the app again once it is ready.`] },
-    unready: { title: t`This App Needs an Environment`, sentences: [needs, t.string`None is ready yet. You can finish setting one up in Settings.`] },
+    needed: { title: t`This App Needs an Environment`, sentences: [t.string`${appName} needs a development environment to work. It opens once it is linked to one.`, grants, ...downloads] },
+    noEnvironment: { title: t`This App Needs an Environment`, sentences: [t.string`${appName} needs a development environment to work.`, t.string`There is none yet. You can make one in Settings.`] },
     noDevMode: {
       title: t`This App Needs Developer Mode`,
       sentences: [t.string`${appName} runs commands on the computer, and that needs Developer Mode.`, isAdministrator ? t.string`You can turn it on in Settings.` : t.string`An administrator can turn it on in Settings.`],

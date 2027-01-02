@@ -12,6 +12,7 @@ import { apps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
 import { environments } from "@rouge-kit/system/environments";
 import { linkFlow, type LinkFailure, type LinkFlow } from "./linkFlow.ts";
 import { asker, plain } from "@rouge-kit/open-with/plain-text";
+import type { LinkDownload } from "./questionFlow.ts";
 import { diskQuestionStands, watchDiskQuestion } from "./useDiskQuestion.ts";
 import { questionStands, watchLinkedByQuestion, watchQuestion } from "./useQuestion.ts";
 import { watchWebLinkQuestion, webLinkQuestionStands } from "./useWebLinkQuestion.ts";
@@ -31,16 +32,18 @@ export interface LinkQuestion {
   readonly appName: Text;
   readonly icon: AppIconFile | undefined;
   /** `asking`, `linked`: an app that asked to run a command. The rest: an app that was opened and needs
-   *  an environment to work (D585): `needed` can link it; `noEnvironment`, `preparing` and `unready`
-   *  have none that is ready; `noDevMode` has Developer Mode off. */
-  readonly stage: "asking" | "linked" | "needed" | "noEnvironment" | "preparing" | "unready" | "noDevMode";
+   *  an environment to work (D585): `needed` can link it; `noEnvironment` has none to link to;
+   *  `noDevMode` has Developer Mode off. */
+  readonly stage: "asking" | "linked" | "needed" | "noEnvironment" | "noDevMode";
   readonly environments: readonly LinkEnvironment[];
   /** Left out where there is none to link to. */
   readonly chosen: LinkEnvironment | undefined;
+  /** `needed`: of the chosen one, while its image is not there. */
+  readonly download?: LinkDownload;
   /** The app has a window. */
   readonly isOpen: boolean;
   readonly failure: LinkFailure | undefined;
-  /** `noEnvironment`, `preparing`, `unready`, `noDevMode`: the card has a button to Settings. */
+  /** `noEnvironment`, `noDevMode`: the card has a button to Settings. */
   readonly isSettingsOffered?: boolean;
   /** `noDevMode`: the person can turn Developer Mode on. */
   readonly isAdministrator?: boolean;

@@ -100,7 +100,7 @@ class Environments:
                     reply = {"error": NAME + ".Refused", "parameters": {"reason": self.refusal}}
                     self.refusal = None
                 else:
-                    self.asking = [a for a in self.asking if a != parameters["app"]]
+                    self.asking = [a for a in self.asking if a != parameters.get("app")]
                     after = self.changed
         try:
             caller.sendall(json.dumps(reply).encode() + b"\0")

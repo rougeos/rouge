@@ -46,6 +46,10 @@ const Desks = tiwi(Row)`
   gap-3
 `;
 
+const Rows = tiwi(Column)`
+  gap-3
+`;
+
 const Screen = tiwi(Column)`
   w-[432px]
   h-[480px]
@@ -108,11 +112,17 @@ export const AppThatNeedsAnEnvironment = entry("An app that needs an environment
 
 export const AppThatNeedsAnEnvironmentMore = entry("An app that needs an environment, more states", () => (
   <Preview>
-    <Desks role="none">
-      <Desk first={{ ...NEEDED, environments: ENVIRONMENTS }} />
-      <Desk first={{ ...NONE, stage: "preparing" }} />
-      <Desk first={{ ...NONE, stage: "unready" }} />
-      <Desk first={{ ...NEEDED, failure: "notLinked" }} />
-    </Desks>
+    <Rows role="none">
+      <Desks role="none">
+        <Desk first={{ ...NEEDED, environments: ENVIRONMENTS }} />
+        <Desk first={{ ...NEEDED, download: { state: "waiting", isMetered: false } }} />
+        <Desk first={{ ...NEEDED, download: { state: "waiting", isMetered: true } }} />
+      </Desks>
+      <Desks role="none">
+        <Desk first={{ ...NEEDED, download: { state: "fetching", isMetered: false } }} />
+        <Desk first={{ ...NEEDED, download: { state: "failed", reason: "diskFull", isMetered: false } }} />
+        <Desk first={{ ...NEEDED, failure: "notLinked" }} />
+      </Desks>
+    </Rows>
   </Preview>
 ), { group: "Desktop/Questions", size: "content" });

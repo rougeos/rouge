@@ -6,8 +6,10 @@ com.rougeos.Environments, in the words of the base system's form:
 - `link`: the link dialog's card, which says that the app needs an environment; a press that comes at once
   does nothing; Link makes the link and then answers; a link that fails answers nothing; Don't Open closes;
   the dialog for the app's own command waits behind it;
-- with no environment, or none that is ready, the card says so, and Open Settings opens Environments and
-  closes the question; one that is renamed or becomes ready is shown anew;
+- one whose image is not there is offered: the card says so, says on a metered line that this uses data,
+  and Link makes the link and then starts the download; a download's progress changes nothing;
+- with no environment the card says so, and Open Settings opens Environments and closes the question; one
+  that is renamed or becomes ready is shown anew;
 - `no_dev_mode`: a message with Close; an administrator is also led to Account;
 - a kind that is not known is neither drawn nor told Shown.
 
@@ -35,6 +37,8 @@ APP = "org.example.Editor"
 WORK, HOME = {"id": "0123456789ab", "name": "work"}, {"id": "ba9876543210", "name": "home-server"}
 # Where the program reads the list of accounts (packages/system/src/accountsList.ts), here a folder of the check's.
 LISTS = "/run/rouge/accounts-list/"
+# And where it reads how the computer is connected, here a file of the check's.
+NETWORK = "/run/rouge/network/state.json"
 
 
 def asked(number, kind, token=None):
@@ -54,11 +58,13 @@ class Needs:
             self.image, self.lists = desktop.at("settings-image"), desktop.at("lists")
             os.makedirs(self.image)
             os.makedirs(self.lists, mode=0o700)
+            self.network = desktop.at("network.json")
+            self.is_metered(False)
             env.update(settings_env(self.image))
             with open(BUNDLE) as f:
                 program = f.read()
             with open(self.bundle, "w") as f:
-                f.write(program.replace(LISTS, self.lists + "/"))
+                f.write(program.replace(LISTS, self.lists + "/").replace(NETWORK, self.network))
             self.permissions = Permissions(desktop.at("rouge-permissions", "questions"))
             self.environments = Environments(desktop.at("rouge-environments"))
             self.environments.environments = []
@@ -67,6 +73,11 @@ class Needs:
 
         self.d = Desktop(self.bundle, env, prepare=prepare)
         self.up = bool(wait_for(lambda: self.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: self.permissions.watcher, 10))
+
+    def is_metered(self, metered):
+        with open(self.network + ".new", "w") as f:
+            json.dump({"version": 1, "internet": "online", "kept": True, "metered": metered, "saved": 0, "cable": "joined"}, f)
+        os.rename(self.network + ".new", self.network)
 
     def has(self, *environments):
         self.environments.environments = list(environments)
@@ -157,11 +168,42 @@ def the_cards(q, opened):
     went = bool(wait_for(lambda: "rouge-settings:environments" in opened(), 5, 0.05))
     check("needs-link.with-no-environment-settings", came and nothing and closed and gone and went and not q.answered("4"), {"opened": opened(), **q.seen()})
 
-    q.has(dict(WORK, setup={"state": "fetching"}))
-    came = q.comes("5", "link", "Yours is still being set up.")
+    q.environments.calls.clear()
+    q.has(dict(WORK, setup={"state": "waiting"}))
+    came = q.comes("5", "link", "is downloaded first.")
+    plain = "metered" not in q.card()
+    q.is_metered(True)
+    metered = q.says("This connection is metered, so the download uses data.")
+    q.is_metered(False)
+    check("needs-link.one-that-is-not-there-says-so", came and plain and metered and "opens right away" in q.card() and q.d.node("link-confirm") is not None, q.seen())
+
+    time.sleep(0.8)
+    q.press("link-confirm")
+    answered = q.sent("Answer", "5")
+    fetched = bool(wait_for(lambda: q.environments.of("Fetch"), 5, 0.02))
+    check("needs-link.link-then-fetch", answered and fetched and q.goes() and [m for m, _ in q.environments.calls] == ["Link", "Fetch"]
+          and q.environments.of("Fetch") == [{"environment": WORK["id"]}], q.seen())
+
+    q.environments.calls.clear()
+    q.has(dict(WORK, setup={"state": "fetching", "received": 1, "total": 100}))
+    came = q.comes("9", "link", "is still downloading.")
+    # Bytes that come in are no change of the card: a press between two of them counts.
+    q.has(dict(WORK, setup={"state": "fetching", "received": 50, "total": 200}))
+    time.sleep(0.2)
+    q.press("link-confirm")
+    check("needs-link.progress-does-not-hold-a-press", came and q.sent("Answer", "9") and q.goes() and [m for m, _ in q.environments.calls] == ["Link", "Fetch"], q.seen())
+
+    q.environments.calls.clear()
+    q.has(dict(WORK, setup={"state": "failed", "reason": "disk_full"}))
+    came = q.comes("10", "link", "could not be downloaded last time")
+    why = "There was not enough space." in q.card()
     q.has(WORK)
-    ready = q.says("It opens once it is linked to one.")
-    check("needs-link.one-that-becomes-ready-is-offered", came and ready and q.d.node("link-confirm") is not None, q.seen())
+    ready = bool(wait_for(lambda: "downloaded" not in q.card(), 8, 0.05))
+    time.sleep(0.8)
+    q.press("link-confirm")
+    check("needs-link.one-that-becomes-ready-needs-no-download", came and why and ready and q.sent("Answer", "10") and q.goes()
+          and [m for m, _ in q.environments.calls] == ["Link"], q.seen())
+    q.environments.calls.clear()
 
     # Developer Mode goes off while it stands: the question ends and comes again under a new number.
     came = q.comes("6", "no_dev_mode", "An administrator can turn it on in Settings.")
