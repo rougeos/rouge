@@ -1,6 +1,54 @@
 {
   "language": "de",
   "messages": {
+    "24Wj0ywY": {
+      "source": "Files couldn’t copy these items. Try again.",
+      "where": [
+        "src/clipboardText.ts:9"
+      ],
+      "state": "draft",
+      "translation": "Dateien konnte diese Objekte nicht kopieren. Versuche es erneut."
+    },
+    "k-YSpGF1": {
+      "source": "There are too many items to copy at once. Copy fewer items and try again.",
+      "where": [
+        "src/clipboardText.ts:10"
+      ],
+      "state": "draft",
+      "translation": "Es sind zu viele Objekte, um sie auf einmal zu kopieren. Kopiere weniger Objekte und versuche es erneut."
+    },
+    "J5ao7eWB": {
+      "source": "Only items in your Files folder can be pasted here.",
+      "where": [
+        "src/clipboardText.ts:11"
+      ],
+      "state": "draft",
+      "translation": "Hier können nur Objekte aus deinem Ordner „Dateien“ eingefügt werden."
+    },
+    "Hx-Y_XAd": {
+      "source": "Too much was copied to paste at once. Copy fewer items and try again.",
+      "where": [
+        "src/clipboardText.ts:12"
+      ],
+      "state": "draft",
+      "translation": "Es wurde zu viel kopiert, um es auf einmal einzufügen. Kopiere weniger Objekte und versuche es erneut."
+    },
+    "EiqCsHSB": {
+      "source": "One of the copied names can’t be read, so nothing was pasted.",
+      "where": [
+        "src/clipboardText.ts:13"
+      ],
+      "state": "draft",
+      "translation": "Einer der kopierten Namen kann nicht gelesen werden, deshalb wurde nichts eingefügt."
+    },
+    "NttYQJF8": {
+      "source": "The app you copied from didn’t answer. Copy again, then paste.",
+      "where": [
+        "src/clipboardText.ts:14"
+      ],
+      "state": "draft",
+      "translation": "Die App, aus der du kopiert hast, hat nicht geantwortet. Kopiere erneut und füge dann ein."
+    },
     "1TNIigcr": {
       "source": "Open",
       "where": [
@@ -52,10 +100,18 @@
       "state": "draft",
       "translation": "In den Papierkorb legen"
     },
+    "je64NNQ-": {
+      "source": "Delete Immediately…",
+      "where": [
+        "src/commands.ts:17"
+      ],
+      "state": "draft",
+      "translation": "Sofort löschen …"
+    },
     "7PTKnzYg": {
       "source": "Enclosing Folder",
       "where": [
-        "src/commands.ts:17"
+        "src/commands.ts:18"
       ],
       "state": "draft",
       "translation": "Übergeordneter Ordner"
@@ -65,7 +121,7 @@
       "context": "menu title",
       "note": "Title of the menu containing Close Window.",
       "where": [
-        "src/commands.ts:50"
+        "src/commands.ts:52"
       ],
       "state": "draft",
       "translation": "Datei"
@@ -74,7 +130,7 @@
       "source": "Edit",
       "context": "menu title",
       "where": [
-        "src/commands.ts:54"
+        "src/commands.ts:56"
       ],
       "state": "draft",
       "translation": "Bearbeiten"
@@ -82,8 +138,8 @@
     "10kqOpJT": {
       "source": "Read Only",
       "where": [
-        "src/dialogTable.tsx:69",
-        "src/dialogTable.tsx:70"
+        "src/dialogTable.tsx:70",
+        "src/dialogTable.tsx:71"
       ],
       "state": "draft",
       "translation": "Schreibgeschützt"
@@ -208,15 +264,18 @@
       "source": "Files",
       "where": [
         "src/fileDialog.tsx:213",
-        "src/filesBrowser.tsx:42",
-        "src/filesBrowser.tsx:449",
+        "src/filesBrowser.tsx:49",
+        "src/filesBrowser.tsx:480",
         "src/filesColumn.tsx:64",
         "src/main.tsx:35",
         "src/places.ts:9",
+        "src/removalDialog.tsx:34",
         "src/saveFields.tsx:89",
-        "src/startFiles.tsx:528",
+        "src/startFiles.tsx:541",
         "src/transferRow.tsx:136",
-        "src/transferText.ts:16"
+        "src/transferText.ts:16",
+        "src/trashDialog.tsx:46",
+        "src/trashTable.tsx:21"
       ],
       "state": "draft",
       "translation": "Dateien"
@@ -242,7 +301,7 @@
       "source": "Favorites",
       "where": [
         "src/fileDialog.tsx:232",
-        "src/files.tsx:88"
+        "src/files.tsx:92"
       ],
       "state": "draft",
       "translation": "Favoriten"
@@ -409,7 +468,7 @@
       "source": "Places",
       "where": [
         "src/fileDialog.tsx:448",
-        "src/filesBrowser.tsx:419"
+        "src/filesBrowser.tsx:447"
       ],
       "state": "draft",
       "translation": "Orte"
@@ -502,7 +561,7 @@
       },
       "where": [
         "src/fileDialog.tsx:530",
-        "src/filesBrowser.tsx:388"
+        "src/filesBrowser.tsx:416"
       ],
       "state": "draft",
       "translation": {
@@ -644,7 +703,7 @@
     "lQj8ZIwW": {
       "source": "Eject “{$name}”",
       "where": [
-        "src/files.tsx:32"
+        "src/files.tsx:34"
       ],
       "state": "draft",
       "translation": "„{$name}“ auswerfen"
@@ -652,7 +711,7 @@
     "mrkj3U79": {
       "source": "Eject Disk {$number}",
       "where": [
-        "src/files.tsx:32"
+        "src/files.tsx:34"
       ],
       "state": "draft",
       "translation": "Laufwerk {$number} auswerfen"
@@ -660,7 +719,7 @@
     "pYMCmL-M": {
       "source": "External Disks",
       "where": [
-        "src/files.tsx:95"
+        "src/files.tsx:99"
       ],
       "state": "draft",
       "translation": "Externe Laufwerke"
@@ -668,7 +727,7 @@
     "0FnJnBQv": {
       "source": "Disk {$number}",
       "where": [
-        "src/files.tsx:104"
+        "src/files.tsx:108"
       ],
       "state": "draft",
       "translation": "Laufwerk {$number}"
@@ -676,8 +735,8 @@
     "aoDtaWe7": {
       "source": "Eject Disk",
       "where": [
-        "src/files.tsx:116",
-        "src/filesToolbar.tsx:90"
+        "src/files.tsx:120",
+        "src/filesToolbar.tsx:95"
       ],
       "state": "draft",
       "translation": "Laufwerk auswerfen"
@@ -685,7 +744,7 @@
     "yD_wHrtC": {
       "source": "An item with this name already exists.",
       "where": [
-        "src/filesBrowser.tsx:46",
+        "src/filesBrowser.tsx:53",
         "src/rename.ts:66"
       ],
       "state": "draft",
@@ -694,7 +753,7 @@
     "VovQJ0AW": {
       "source": "This name contains an invalid character.",
       "where": [
-        "src/filesBrowser.tsx:47",
+        "src/filesBrowser.tsx:54",
         "src/rename.ts:56"
       ],
       "state": "draft",
@@ -703,7 +762,7 @@
     "BndyfWH1": {
       "source": "Choose a shorter name.",
       "where": [
-        "src/filesBrowser.tsx:48",
+        "src/filesBrowser.tsx:55",
         "src/rename.ts:57"
       ],
       "state": "draft",
@@ -712,7 +771,7 @@
     "XTajKNwP": {
       "source": "The folder or item has changed. Check the folder and try again.",
       "where": [
-        "src/filesBrowser.tsx:49"
+        "src/filesBrowser.tsx:56"
       ],
       "state": "draft",
       "translation": "Der Ordner oder das Objekt hat sich geändert. Prüfe den Ordner und versuche es erneut."
@@ -720,7 +779,9 @@
     "samzAiLp": {
       "source": "You don’t have permission to make this change.",
       "where": [
-        "src/filesBrowser.tsx:50"
+        "src/filesBrowser.tsx:57",
+        "src/removalDialog.tsx:18",
+        "src/trashDialog.tsx:20"
       ],
       "state": "draft",
       "translation": "Du hast keine Berechtigung für diese Änderung."
@@ -728,7 +789,8 @@
     "P8VnhtA4": {
       "source": "There isn’t enough space on the disk.",
       "where": [
-        "src/filesBrowser.tsx:51"
+        "src/filesBrowser.tsx:58",
+        "src/trashDialog.tsx:21"
       ],
       "state": "draft",
       "translation": "Auf dem Laufwerk ist nicht genug Speicherplatz frei."
@@ -736,7 +798,7 @@
     "N54kf1DZ": {
       "source": "This location doesn’t support this change.",
       "where": [
-        "src/filesBrowser.tsx:52"
+        "src/filesBrowser.tsx:59"
       ],
       "state": "draft",
       "translation": "An diesem Ort ist diese Änderung nicht möglich."
@@ -744,7 +806,8 @@
     "9AwCZciS": {
       "source": "Files couldn’t make the change. Check the folder and try again.",
       "where": [
-        "src/filesBrowser.tsx:53"
+        "src/filesBrowser.tsx:60",
+        "src/trashDialog.tsx:23"
       ],
       "state": "draft",
       "translation": "Dateien konnte die Änderung nicht vornehmen. Prüfe den Ordner und versuche es erneut."
@@ -752,7 +815,7 @@
     "7EZXQUz1": {
       "source": "Files made the change but couldn’t save your new selection.",
       "where": [
-        "src/filesBrowser.tsx:54"
+        "src/filesBrowser.tsx:61"
       ],
       "state": "draft",
       "translation": "Dateien hat die Änderung vorgenommen, konnte aber deine neue Auswahl nicht sichern."
@@ -760,7 +823,7 @@
     "KCa1EGz6": {
       "source": "Files made the change, but a different item now has that name.",
       "where": [
-        "src/filesBrowser.tsx:55"
+        "src/filesBrowser.tsx:62"
       ],
       "state": "draft",
       "translation": "Dateien hat die Änderung vorgenommen, aber jetzt trägt ein anderes Objekt diesen Namen."
@@ -768,7 +831,7 @@
     "H--j0Zrd": {
       "source": "Files made the change but couldn’t verify the result. Check the folder.",
       "where": [
-        "src/filesBrowser.tsx:56"
+        "src/filesBrowser.tsx:63"
       ],
       "state": "draft",
       "translation": "Dateien hat die Änderung vorgenommen, konnte das Ergebnis aber nicht überprüfen. Prüfe den Ordner."
@@ -776,7 +839,10 @@
     "9XXJemvf": {
       "source": "Files can’t access Trash for this account. Try signing out and back in.",
       "where": [
-        "src/filesBrowser.tsx:71"
+        "src/filesBrowser.tsx:79",
+        "src/removalDialog.tsx:20",
+        "src/trashDialog.tsx:13",
+        "src/trashTable.tsx:118"
       ],
       "state": "draft",
       "translation": "Dateien kann für dieses Konto nicht auf den Papierkorb zugreifen. Melde dich ab und wieder an."
@@ -784,7 +850,7 @@
     "91l-92dV": {
       "source": "Another item has the same name in the original folder. Rename that item, then choose Undo again.",
       "where": [
-        "src/filesBrowser.tsx:72"
+        "src/filesBrowser.tsx:80"
       ],
       "state": "draft",
       "translation": "Im ursprünglichen Ordner gibt es bereits ein Objekt mit diesem Namen. Benenne es um und wähle erneut „Widerrufen“."
@@ -792,7 +858,7 @@
     "-QiPs6JO": {
       "source": "Files couldn’t verify the original folder.",
       "where": [
-        "src/filesBrowser.tsx:73"
+        "src/filesBrowser.tsx:81"
       ],
       "state": "draft",
       "translation": "Dateien konnte den ursprünglichen Ordner nicht bestätigen."
@@ -800,7 +866,8 @@
     "OINEuWHL": {
       "source": "Files couldn’t verify where to put this item back.",
       "where": [
-        "src/filesBrowser.tsx:74"
+        "src/filesBrowser.tsx:82",
+        "src/trashDialog.tsx:16"
       ],
       "state": "draft",
       "translation": "Dateien konnte nicht feststellen, wohin das Objekt zurückgelegt werden soll."
@@ -808,7 +875,8 @@
     "qv-TKbwa": {
       "source": "Files moved the item out of Trash but couldn’t verify it in the original folder. Check the folder.",
       "where": [
-        "src/filesBrowser.tsx:76"
+        "src/filesBrowser.tsx:84",
+        "src/trashDialog.tsx:18"
       ],
       "state": "draft",
       "translation": "Dateien hat das Objekt aus dem Papierkorb bewegt, konnte es aber im ursprünglichen Ordner nicht bestätigen. Prüfe den Ordner."
@@ -816,7 +884,7 @@
     "gtQK2Uh6": {
       "source": "Files moved the item but couldn’t verify it in Trash. Check the original folder.",
       "where": [
-        "src/filesBrowser.tsx:78"
+        "src/filesBrowser.tsx:86"
       ],
       "state": "draft",
       "translation": "Dateien hat das Objekt bewegt, konnte aber nicht bestätigen, dass es im Papierkorb liegt. Prüfe den ursprünglichen Ordner."
@@ -824,7 +892,7 @@
     "GhultQhD": {
       "source": "Files couldn’t confirm whether the item moved. Check the original folder.",
       "where": [
-        "src/filesBrowser.tsx:90"
+        "src/filesBrowser.tsx:98"
       ],
       "state": "draft",
       "translation": "Dateien konnte nicht feststellen, ob das Objekt bewegt wurde. Prüfe den ursprünglichen Ordner."
@@ -832,7 +900,7 @@
     "ILvpVl0t": {
       "source": "You left the folder before it finished.",
       "where": [
-        "src/filesBrowser.tsx:91"
+        "src/filesBrowser.tsx:99"
       ],
       "state": "draft",
       "translation": "Du hast den Ordner verlassen, bevor der Vorgang fertig war."
@@ -840,7 +908,7 @@
     "3FgyTNQT": {
       "source": "Put back {$done} of {$total} items.",
       "where": [
-        "src/filesBrowser.tsx:105"
+        "src/filesBrowser.tsx:113"
       ],
       "state": "draft",
       "translation": "{$done} von {$total} Objekten zurückgelegt."
@@ -848,7 +916,7 @@
     "fEzpWF4e": {
       "source": "Nothing was put back.",
       "where": [
-        "src/filesBrowser.tsx:105"
+        "src/filesBrowser.tsx:113"
       ],
       "state": "draft",
       "translation": "Es wurde nichts zurückgelegt."
@@ -856,7 +924,7 @@
     "qcvQn1TY": {
       "source": "Moved {$done} of {$total} items to Trash.",
       "where": [
-        "src/filesBrowser.tsx:106"
+        "src/filesBrowser.tsx:114"
       ],
       "state": "draft",
       "translation": "{$done} von {$total} Objekten in den Papierkorb gelegt."
@@ -864,7 +932,7 @@
     "w12wSgRt": {
       "source": "Nothing was moved to Trash.",
       "where": [
-        "src/filesBrowser.tsx:106"
+        "src/filesBrowser.tsx:114"
       ],
       "state": "draft",
       "translation": "Es wurde nichts in den Papierkorb gelegt."
@@ -872,7 +940,8 @@
     "uy8dxqfd": {
       "source": "“{$name}” is still in Trash.",
       "where": [
-        "src/filesBrowser.tsx:107"
+        "src/filesBrowser.tsx:115",
+        "src/removalDialog.tsx:66"
       ],
       "state": "draft",
       "translation": "„{$name}“ liegt noch im Papierkorb."
@@ -880,7 +949,7 @@
     "wMIDMlM9": {
       "source": "Stopped at “{$name}”.",
       "where": [
-        "src/filesBrowser.tsx:107"
+        "src/filesBrowser.tsx:115"
       ],
       "state": "draft",
       "translation": "Bei „{$name}“ angehalten."
@@ -888,15 +957,27 @@
     "2BYoz1KU": {
       "source": "{$summary} {$place} {$reason}",
       "where": [
-        "src/filesBrowser.tsx:108"
+        "src/filesBrowser.tsx:116"
       ],
       "state": "draft",
       "translation": "{$summary} {$place} {$reason}"
     },
+    "GQ3O425M": {
+      "source": "Trash",
+      "where": [
+        "src/filesBrowser.tsx:194",
+        "src/filesBrowser.tsx:450",
+        "src/filesBrowser.tsx:747",
+        "src/trashDialog.tsx:64",
+        "src/trashTable.tsx:106"
+      ],
+      "state": "draft",
+      "translation": "Papierkorb"
+    },
     "6RS7qTur": {
       "source": "New name",
       "where": [
-        "src/filesBrowser.tsx:306"
+        "src/filesBrowser.tsx:330"
       ],
       "state": "draft",
       "translation": "Neuer Name"
@@ -904,7 +985,8 @@
     "598XO1hq": {
       "source": "Opening…",
       "where": [
-        "src/filesBrowser.tsx:382"
+        "src/filesBrowser.tsx:407",
+        "src/filesBrowser.tsx:410"
       ],
       "state": "draft",
       "translation": "Wird geöffnet …"
@@ -912,42 +994,19 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/filesBrowser.tsx:383"
+        "src/filesBrowser.tsx:407",
+        "src/filesBrowser.tsx:411"
       ],
       "state": "draft",
       "translation": "Nicht verfügbar"
     },
-    "lX1IJYBd": {
-      "source": "Sorting by size…",
+    "gXQX4xkt": {
+      "source": "Deleting…",
       "where": [
-        "src/filesBrowser.tsx:384"
+        "src/filesBrowser.tsx:408"
       ],
       "state": "draft",
-      "translation": "Nach Größe sortieren …"
-    },
-    "q72xV-AB": {
-      "source": "Sorting by date…",
-      "where": [
-        "src/filesBrowser.tsx:385"
-      ],
-      "state": "draft",
-      "translation": "Nach Datum sortieren …"
-    },
-    "YMwvW5zo": {
-      "source": "Sort stopped. Showing name order.",
-      "where": [
-        "src/filesBrowser.tsx:386"
-      ],
-      "state": "draft",
-      "translation": "Sortierung gestoppt. Nach Namen sortiert."
-    },
-    "wbQ98Lys": {
-      "source": "Some details unavailable",
-      "where": [
-        "src/filesBrowser.tsx:387"
-      ],
-      "state": "draft",
-      "translation": "Einige Angaben fehlen"
+      "translation": "Wird gelöscht …"
     },
     "TQ-bAXky": {
       "source": {
@@ -958,7 +1017,8 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/filesBrowser.tsx:389"
+        "src/filesBrowser.tsx:409",
+        "src/filesBrowser.tsx:417"
       ],
       "state": "draft",
       "translation": {
@@ -969,10 +1029,42 @@
         "other": "{$count} Objekte"
       }
     },
+    "lX1IJYBd": {
+      "source": "Sorting by size…",
+      "where": [
+        "src/filesBrowser.tsx:412"
+      ],
+      "state": "draft",
+      "translation": "Nach Größe sortieren …"
+    },
+    "q72xV-AB": {
+      "source": "Sorting by date…",
+      "where": [
+        "src/filesBrowser.tsx:413"
+      ],
+      "state": "draft",
+      "translation": "Nach Datum sortieren …"
+    },
+    "YMwvW5zo": {
+      "source": "Sort stopped. Showing name order.",
+      "where": [
+        "src/filesBrowser.tsx:414"
+      ],
+      "state": "draft",
+      "translation": "Sortierung gestoppt. Nach Namen sortiert."
+    },
+    "wbQ98Lys": {
+      "source": "Some details unavailable",
+      "where": [
+        "src/filesBrowser.tsx:415"
+      ],
+      "state": "draft",
+      "translation": "Einige Angaben fehlen"
+    },
     "j4meFHHv": {
       "source": "Read Only · {$counts}",
       "where": [
-        "src/filesBrowser.tsx:391"
+        "src/filesBrowser.tsx:419"
       ],
       "state": "draft",
       "translation": "Schreibgeschützt · {$counts}"
@@ -980,16 +1072,24 @@
     "uWi2Q-sG": {
       "source": "Sidebar",
       "where": [
-        "src/filesBrowser.tsx:400",
-        "src/filesToolbar.tsx:76"
+        "src/filesBrowser.tsx:428",
+        "src/filesToolbar.tsx:81"
       ],
       "state": "draft",
       "translation": "Seitenleiste"
     },
+    "VppBoUUd": {
+      "source": "Locations",
+      "where": [
+        "src/filesBrowser.tsx:449"
+      ],
+      "state": "draft",
+      "translation": "Orte"
+    },
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/filesBrowser.tsx:625"
+        "src/filesBrowser.tsx:677"
       ],
       "state": "draft",
       "translation": "Dateiendung ändern?"
@@ -997,7 +1097,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/filesBrowser.tsx:625"
+        "src/filesBrowser.tsx:677"
       ],
       "state": "draft",
       "translation": "Dateiendung entfernen?"
@@ -1005,7 +1105,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:627"
+        "src/filesBrowser.tsx:679"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ oder „{$both}“ umbenennen? Durch die Änderung der Endung wird die Datei nicht konvertiert."
@@ -1013,7 +1113,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:628"
+        "src/filesBrowser.tsx:680"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ umbenennen? Durch die Änderung der Endung wird die Datei nicht konvertiert."
@@ -1021,7 +1121,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/filesBrowser.tsx:629"
+        "src/filesBrowser.tsx:681"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ umbenennen? Ohne „{$previousExtension}“ erkennen Apps die Datei möglicherweise nicht."
@@ -1029,7 +1129,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/filesBrowser.tsx:630"
+        "src/filesBrowser.tsx:682"
       ],
       "state": "draft",
       "translation": "Endung entfernen"
@@ -1037,7 +1137,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/filesBrowser.tsx:631"
+        "src/filesBrowser.tsx:683"
       ],
       "state": "draft",
       "translation": "Neue Endung verwenden"
@@ -1045,7 +1145,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/filesBrowser.tsx:631"
+        "src/filesBrowser.tsx:683"
       ],
       "state": "draft",
       "translation": "„{$nextExtension}“ verwenden"
@@ -1053,7 +1153,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/filesBrowser.tsx:634"
+        "src/filesBrowser.tsx:686"
       ],
       "state": "draft",
       "translation": "„{$bothExtensions}“ behalten"
@@ -1061,7 +1161,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/filesBrowser.tsx:634"
+        "src/filesBrowser.tsx:686"
       ],
       "state": "draft",
       "translation": "Beide Endungen behalten"
@@ -1069,7 +1169,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:653"
+        "src/filesBrowser.tsx:705"
       ],
       "state": "draft",
       "translation": "„{$proposed}“ wird bereits verwendet."
@@ -1077,7 +1177,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:654"
+        "src/filesBrowser.tsx:706"
       ],
       "state": "draft",
       "translation": "„{$both}“ wird bereits verwendet."
@@ -1085,7 +1185,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/filesBrowser.tsx:675"
+        "src/filesBrowser.tsx:727"
       ],
       "state": "draft",
       "translation": "Änderung vorgenommen"
@@ -1093,8 +1193,8 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/filesBrowser.tsx:675",
-        "src/filesBrowser.tsx:685"
+        "src/filesBrowser.tsx:727",
+        "src/filesBrowser.tsx:737"
       ],
       "state": "draft",
       "translation": "Änderung fehlgeschlagen"
@@ -1102,18 +1202,13 @@
     "p5eAqLz4": {
       "source": "Trash Unavailable",
       "where": [
-        "src/filesBrowser.tsx:695"
+        "src/filesBrowser.tsx:747",
+        "src/removalDialog.tsx:135",
+        "src/trashDialog.tsx:64",
+        "src/trashTable.tsx:114"
       ],
       "state": "draft",
       "translation": "Papierkorb nicht verfügbar"
-    },
-    "GQ3O425M": {
-      "source": "Trash",
-      "where": [
-        "src/filesBrowser.tsx:695"
-      ],
-      "state": "draft",
-      "translation": "Papierkorb"
     },
     "uiZ1--d-": {
       "source": "Remove from Dock",
@@ -1139,10 +1234,24 @@
       "state": "draft",
       "translation": "Dateiaktionen"
     },
+    "Ef7StMIK": {
+      "source": "Unknown",
+      "where": [
+        "src/filesTable.tsx:34",
+        "src/filesTable.tsx:48",
+        "src/filesTable.tsx:58",
+        "src/removalDialog.tsx:33",
+        "src/removalDialog.tsx:35",
+        "src/trashTable.tsx:20",
+        "src/trashTable.tsx:25"
+      ],
+      "state": "draft",
+      "translation": "Unbekannt"
+    },
     "6YtxFjtz": {
       "source": "Name",
       "where": [
-        "src/filesTable.tsx:34",
+        "src/filesTable.tsx:40",
         "src/nameDialog.tsx:70"
       ],
       "state": "draft",
@@ -1151,7 +1260,7 @@
     "tgWuMBYi": {
       "source": "Modified",
       "where": [
-        "src/filesTable.tsx:38"
+        "src/filesTable.tsx:44"
       ],
       "state": "draft",
       "translation": "Geändert"
@@ -1159,26 +1268,17 @@
     "YIDRsnGW": {
       "source": "…",
       "where": [
-        "src/filesTable.tsx:41",
-        "src/filesTable.tsx:53"
+        "src/filesTable.tsx:47",
+        "src/filesTable.tsx:57"
       ],
       "state": "draft",
       "translation": "…"
     },
-    "Ef7StMIK": {
-      "source": "Unknown",
-      "where": [
-        "src/filesTable.tsx:42",
-        "src/filesTable.tsx:44",
-        "src/filesTable.tsx:54"
-      ],
-      "state": "draft",
-      "translation": "Unbekannt"
-    },
     "Cj2Gtdnw": {
       "source": "Size",
       "where": [
-        "src/filesTable.tsx:49"
+        "src/filesTable.tsx:53",
+        "src/trashTable.tsx:28"
       ],
       "state": "draft",
       "translation": "Größe"
@@ -1186,7 +1286,8 @@
     "h47p9LbO": {
       "source": "—",
       "where": [
-        "src/filesTable.tsx:51"
+        "src/filesTable.tsx:55",
+        "src/trashTable.tsx:29"
       ],
       "state": "draft",
       "translation": "—"
@@ -1194,7 +1295,7 @@
     "KSCnVQSs": {
       "source": "Kind",
       "where": [
-        "src/filesTable.tsx:59"
+        "src/filesTable.tsx:63"
       ],
       "state": "draft",
       "translation": "Art"
@@ -1202,7 +1303,7 @@
     "kNqMMdfv": {
       "source": "Folder",
       "where": [
-        "src/filesTable.tsx:62"
+        "src/filesTable.tsx:66"
       ],
       "state": "draft",
       "translation": "Ordner"
@@ -1210,7 +1311,7 @@
     "KLXi-rZH": {
       "source": "Symbolic link",
       "where": [
-        "src/filesTable.tsx:63"
+        "src/filesTable.tsx:67"
       ],
       "state": "draft",
       "translation": "Symbolischer Link"
@@ -1218,7 +1319,7 @@
     "CcK-Ft_X": {
       "source": "PDF",
       "where": [
-        "src/filesTable.tsx:66"
+        "src/filesTable.tsx:70"
       ],
       "state": "draft",
       "translation": "PDF"
@@ -1226,7 +1327,7 @@
     "jumlv71V": {
       "source": "JPEG",
       "where": [
-        "src/filesTable.tsx:68"
+        "src/filesTable.tsx:72"
       ],
       "state": "draft",
       "translation": "JPEG"
@@ -1234,7 +1335,7 @@
     "QYvhhqD7": {
       "source": "ZIP",
       "where": [
-        "src/filesTable.tsx:69"
+        "src/filesTable.tsx:73"
       ],
       "state": "draft",
       "translation": "ZIP"
@@ -1242,7 +1343,7 @@
     "u6Hp4NSJ": {
       "source": "Markdown",
       "where": [
-        "src/filesTable.tsx:70"
+        "src/filesTable.tsx:74"
       ],
       "state": "draft",
       "translation": "Markdown"
@@ -1250,7 +1351,7 @@
     "xeiujyTX": {
       "source": "Text",
       "where": [
-        "src/filesTable.tsx:71"
+        "src/filesTable.tsx:75"
       ],
       "state": "draft",
       "translation": "Text"
@@ -1258,7 +1359,7 @@
     "fUbSaQKD": {
       "source": "GPX",
       "where": [
-        "src/filesTable.tsx:72"
+        "src/filesTable.tsx:76"
       ],
       "state": "draft",
       "translation": "GPX"
@@ -1266,7 +1367,7 @@
     "6N5Lt-yR": {
       "source": "CSV",
       "where": [
-        "src/filesTable.tsx:73"
+        "src/filesTable.tsx:77"
       ],
       "state": "draft",
       "translation": "CSV"
@@ -1274,7 +1375,7 @@
     "xuQc2MMB": {
       "source": "PNG",
       "where": [
-        "src/filesTable.tsx:74"
+        "src/filesTable.tsx:78"
       ],
       "state": "draft",
       "translation": "PNG"
@@ -1282,7 +1383,7 @@
     "p8IXMDOL": {
       "source": "AVIF",
       "where": [
-        "src/filesTable.tsx:75"
+        "src/filesTable.tsx:79"
       ],
       "state": "draft",
       "translation": "AVIF"
@@ -1290,7 +1391,7 @@
     "JpWn8Ifs": {
       "source": "SVG",
       "where": [
-        "src/filesTable.tsx:76"
+        "src/filesTable.tsx:80"
       ],
       "state": "draft",
       "translation": "SVG"
@@ -1298,7 +1399,7 @@
     "MK0iF4-g": {
       "source": "WebP",
       "where": [
-        "src/filesTable.tsx:77"
+        "src/filesTable.tsx:81"
       ],
       "state": "draft",
       "translation": "WebP"
@@ -1306,7 +1407,7 @@
     "wRkP2dgp": {
       "source": "GIF",
       "where": [
-        "src/filesTable.tsx:78"
+        "src/filesTable.tsx:82"
       ],
       "state": "draft",
       "translation": "GIF"
@@ -1316,7 +1417,7 @@
       "context": "file kind",
       "note": "Regular file in the Kind column.",
       "where": [
-        "src/filesTable.tsx:79"
+        "src/filesTable.tsx:83"
       ],
       "state": "draft",
       "translation": "Datei"
@@ -1324,7 +1425,7 @@
     "_IX_7x3-": {
       "source": "Other",
       "where": [
-        "src/filesTable.tsx:81"
+        "src/filesTable.tsx:85"
       ],
       "state": "draft",
       "translation": "Andere"
@@ -1332,15 +1433,32 @@
     "UxKoFfFM": {
       "source": "Navigation",
       "where": [
-        "src/filesToolbar.tsx:82"
+        "src/filesToolbar.tsx:87"
       ],
       "state": "draft",
       "translation": "Navigation"
     },
+    "tnBefcEz": {
+      "source": "Put Back",
+      "where": [
+        "src/filesToolbar.tsx:101",
+        "src/trashTable.tsx:88"
+      ],
+      "state": "draft",
+      "translation": "Zurücklegen"
+    },
+    "g-yFxPK8": {
+      "source": "Empty Trash…",
+      "where": [
+        "src/filesToolbar.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "Papierkorb leeren …"
+    },
     "jpctdhTj": {
       "source": "View",
       "where": [
-        "src/filesToolbar.tsx:97"
+        "src/filesToolbar.tsx:111"
       ],
       "state": "draft",
       "translation": "Ansicht"
@@ -1348,7 +1466,7 @@
     "DZGO9gF3": {
       "source": "Large Icons",
       "where": [
-        "src/filesToolbar.tsx:100"
+        "src/filesToolbar.tsx:114"
       ],
       "state": "draft",
       "translation": "Große Symbole"
@@ -1356,7 +1474,7 @@
     "2BBAbcv7": {
       "source": "List",
       "where": [
-        "src/filesToolbar.tsx:101"
+        "src/filesToolbar.tsx:115"
       ],
       "state": "draft",
       "translation": "Liste"
@@ -1364,7 +1482,7 @@
     "jEu4bBOG": {
       "source": "Columns",
       "where": [
-        "src/filesToolbar.tsx:102"
+        "src/filesToolbar.tsx:116"
       ],
       "state": "draft",
       "translation": "Spalten"
@@ -1372,7 +1490,7 @@
     "osj-gbrr": {
       "source": "Show Simple Dialog",
       "where": [
-        "src/filesToolbar.tsx:111"
+        "src/filesToolbar.tsx:125"
       ],
       "state": "draft",
       "translation": "Einfachen Dialog anzeigen"
@@ -1412,7 +1530,8 @@
     "o7sWa9eS": {
       "source": "No Matching Items",
       "where": [
-        "src/folderStatus.tsx:35"
+        "src/folderStatus.tsx:35",
+        "src/trashTable.tsx:116"
       ],
       "state": "draft",
       "translation": "Keine Treffer"
@@ -1430,6 +1549,7 @@
       "where": [
         "src/folderStatus.tsx:44",
         "src/transferRow.tsx:291",
+        "src/trashTable.tsx:124",
         "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
@@ -1725,6 +1845,289 @@
       ],
       "state": "draft",
       "translation": "Projekte"
+    },
+    "XO5V5vv9": {
+      "source": "The item in Trash has changed. Check Trash and try again.",
+      "where": [
+        "src/removalDialog.tsx:16",
+        "src/trashDialog.tsx:14"
+      ],
+      "state": "draft",
+      "translation": "Das Objekt im Papierkorb wurde geändert. Prüfe den Papierkorb und versuche es erneut."
+    },
+    "IMtUcF94": {
+      "source": "It was changed while Files was deleting it, and what is new was kept.",
+      "where": [
+        "src/removalDialog.tsx:17"
+      ],
+      "state": "draft",
+      "translation": "Es wurde beim Löschen geändert. Das Neue wurde behalten."
+    },
+    "kwbnBzLH": {
+      "source": "Part of it is on another disk.",
+      "where": [
+        "src/removalDialog.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "Ein Teil davon liegt auf einem anderen Laufwerk."
+    },
+    "4MLgd8k2": {
+      "source": "Check Trash and try again.",
+      "where": [
+        "src/removalDialog.tsx:21"
+      ],
+      "state": "draft",
+      "translation": "Prüfe den Papierkorb und versuche es erneut."
+    },
+    "WakjrXtk": {
+      "source": "{$text} {$next}",
+      "where": [
+        "src/removalDialog.tsx:27"
+      ],
+      "state": "draft",
+      "translation": "{$text} {$next}"
+    },
+    "xQ7eft7d": {
+      "source": "Original folder: {$folder}.",
+      "where": [
+        "src/removalDialog.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "Ursprünglicher Ordner: {$folder}."
+    },
+    "KLdtnQmV": {
+      "source": "Date trashed: {$date}.",
+      "where": [
+        "src/removalDialog.tsx:37"
+      ],
+      "state": "draft",
+      "translation": "Im Papierkorb seit: {$date}."
+    },
+    "5_ybNt42": {
+      "source": "Files couldn’t delete everything.",
+      "where": [
+        "src/removalDialog.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Dateien konnte nicht alles löschen."
+    },
+    "__vV9SJH": {
+      "source": "Some items may be gone or missing contents.",
+      "where": [
+        "src/removalDialog.tsx:47"
+      ],
+      "state": "draft",
+      "translation": "Manche Objekte sind vielleicht weg oder unvollständig."
+    },
+    "RcmN-wOl": {
+      "source": "Check Trash.",
+      "where": [
+        "src/removalDialog.tsx:48",
+        "src/removalDialog.tsx:57",
+        "src/removalDialog.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Prüfe den Papierkorb."
+    },
+    "7bvE-JlH": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "Files didn’t delete {$count} item.",
+        "other": "Files didn’t delete {$count} items."
+      },
+      "where": [
+        "src/removalDialog.tsx:56"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "Dateien hat {$count} Objekt nicht gelöscht.",
+        "other": "Dateien hat {$count} Objekte nicht gelöscht."
+      }
+    },
+    "D8wNjl9o": {
+      "source": "Files couldn’t confirm whether “{$name}” was deleted.",
+      "where": [
+        "src/removalDialog.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "Dateien konnte nicht bestätigen, ob „{$name}“ gelöscht wurde."
+    },
+    "ctQHSvQd": {
+      "source": "Files didn’t delete “{$name}”.",
+      "where": [
+        "src/removalDialog.tsx:66"
+      ],
+      "state": "draft",
+      "translation": "Dateien hat „{$name}“ nicht gelöscht."
+    },
+    "xdcWEQz8": {
+      "source": "Some of its contents may already be deleted.",
+      "where": [
+        "src/removalDialog.tsx:67"
+      ],
+      "state": "draft",
+      "translation": "Ein Teil des Inhalts ist möglicherweise schon gelöscht."
+    },
+    "wgPc-Zn6": {
+      "source": "“{$name}” was no longer in Trash.",
+      "where": [
+        "src/removalDialog.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ war nicht mehr im Papierkorb."
+    },
+    "6QXTBeM_": {
+      "source": "Files didn’t delete it.",
+      "where": [
+        "src/removalDialog.tsx:71"
+      ],
+      "state": "draft",
+      "translation": "Dateien hat es nicht gelöscht."
+    },
+    "qbcKC-nj": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} item was no longer in Trash.",
+        "other": "{$count} items were no longer in Trash."
+      },
+      "where": [
+        "src/removalDialog.tsx:75"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} Objekt war nicht mehr im Papierkorb.",
+        "other": "{$count} Objekte waren nicht mehr im Papierkorb."
+      }
+    },
+    "bxSRLVQu": {
+      "source": "Files didn’t delete them.",
+      "where": [
+        "src/removalDialog.tsx:76"
+      ],
+      "state": "draft",
+      "translation": "Dateien hat sie nicht gelöscht."
+    },
+    "nyzCq0Ys": {
+      "source": "The first is “{$name}”.",
+      "where": [
+        "src/removalDialog.tsx:77"
+      ],
+      "state": "draft",
+      "translation": "Das erste ist „{$name}“."
+    },
+    "9-m25_0g": {
+      "source": "Empty Trash?",
+      "where": [
+        "src/removalDialog.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "Papierkorb leeren?"
+    },
+    "RFxsokos": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} folder in Trash will be permanently deleted, including everything in it when deletion starts. You can’t undo this.",
+        "other": "All {$count} items in Trash will be permanently deleted, including everything in each folder when deletion starts. You can’t undo this."
+      },
+      "where": [
+        "src/removalDialog.tsx:108"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} Ordner im Papierkorb wird endgültig gelöscht, mit allem, was beim Start des Löschens darin ist. Das kann nicht widerrufen werden.",
+        "other": "Alle {$count} Objekte im Papierkorb werden endgültig gelöscht, mit allem, was beim Start des Löschens in jedem Ordner ist. Das kann nicht widerrufen werden."
+      }
+    },
+    "1wrMyb8m": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} item in Trash will be permanently deleted. You can’t undo this.",
+        "other": "All {$count} items in Trash will be permanently deleted. You can’t undo this."
+      },
+      "where": [
+        "src/removalDialog.tsx:111"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} Objekt im Papierkorb wird endgültig gelöscht. Das kann nicht widerrufen werden.",
+        "other": "Alle {$count} Objekte im Papierkorb werden endgültig gelöscht. Das kann nicht widerrufen werden."
+      }
+    },
+    "cHYx4EKX": {
+      "source": "Empty Trash",
+      "where": [
+        "src/removalDialog.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "Papierkorb leeren"
+    },
+    "tlCUdTkG": {
+      "source": "Delete Immediately?",
+      "where": [
+        "src/removalDialog.tsx:123"
+      ],
+      "state": "draft",
+      "translation": "Sofort löschen?"
+    },
+    "y9XNQqEu": {
+      "source": "The folder “{$name}” will be permanently deleted, including everything in it when deletion starts.",
+      "where": [
+        "src/removalDialog.tsx:125"
+      ],
+      "state": "draft",
+      "translation": "Der Ordner „{$name}“ wird endgültig gelöscht, mit allem, was beim Start des Löschens darin ist."
+    },
+    "arQcDKhp": {
+      "source": "“{$name}” will be permanently deleted.",
+      "where": [
+        "src/removalDialog.tsx:126"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ wird endgültig gelöscht."
+    },
+    "ty19s6R4": {
+      "source": "You can’t undo this.",
+      "where": [
+        "src/removalDialog.tsx:126"
+      ],
+      "state": "draft",
+      "translation": "Das kann nicht widerrufen werden."
+    },
+    "ibndNM3C": {
+      "source": "Delete Immediately",
+      "where": [
+        "src/removalDialog.tsx:127"
+      ],
+      "state": "draft",
+      "translation": "Sofort löschen"
+    },
+    "gCeeYJYR": {
+      "source": "Couldn’t Delete",
+      "where": [
+        "src/removalDialog.tsx:135"
+      ],
+      "state": "draft",
+      "translation": "Löschen nicht möglich"
     },
     "KmFagXS4": {
       "source": "Enter a name.",
@@ -2040,7 +2443,8 @@
     "7L6E9JoD": {
       "source": "Keep Both",
       "where": [
-        "src/transferRow.tsx:271"
+        "src/transferRow.tsx:271",
+        "src/trashDialog.tsx:57"
       ],
       "state": "draft",
       "translation": "Beide behalten"
@@ -2450,6 +2854,118 @@
       ],
       "state": "draft",
       "translation": "Danach beenden"
+    },
+    "j4ut2F55": {
+      "source": "Files can’t put this item back because its original folder is gone or has been replaced.",
+      "where": [
+        "src/trashDialog.tsx:15"
+      ],
+      "state": "draft",
+      "translation": "Dateien kann dieses Objekt nicht zurücklegen, weil der ursprüngliche Ordner nicht mehr vorhanden ist oder ersetzt wurde."
+    },
+    "CbPq1fPa": {
+      "source": "Files couldn’t confirm whether the item was put back. Check Trash and the original folder.",
+      "where": [
+        "src/trashDialog.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "Dateien konnte nicht bestätigen, ob das Objekt zurückgelegt wurde. Prüfe den Papierkorb und den ursprünglichen Ordner."
+    },
+    "DtkUGzSG": {
+      "source": "Files can’t keep both because the new name would be too long.",
+      "where": [
+        "src/trashDialog.tsx:22"
+      ],
+      "state": "draft",
+      "translation": "Dateien kann nicht beide behalten, weil der neue Name zu lang wäre."
+    },
+    "kH3Plp7R": {
+      "source": "Keep Both Items?",
+      "where": [
+        "src/trashDialog.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Beide Objekte behalten?"
+    },
+    "mf2VGjJD": {
+      "source": "Keep Both Files?",
+      "where": [
+        "src/trashDialog.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "Beide Dateien behalten?"
+    },
+    "UiLxLcES": {
+      "source": "“{$name}” already exists in {$folder}. Put back the folder from Trash as “{$otherName}”?",
+      "where": [
+        "src/trashDialog.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ ist in {$folder} bereits vorhanden. Den Ordner aus dem Papierkorb als „{$otherName}“ zurücklegen?"
+    },
+    "7yZucKMh": {
+      "source": "“{$name}” already exists in {$folder}. Put back the file from Trash as “{$otherName}”?",
+      "where": [
+        "src/trashDialog.tsx:56"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ ist in {$folder} bereits vorhanden. Die Datei aus dem Papierkorb als „{$otherName}“ zurücklegen?"
+    },
+    "Zz3S7e7g": {
+      "source": "Original Folder",
+      "where": [
+        "src/trashTable.tsx:19"
+      ],
+      "state": "draft",
+      "translation": "Ursprünglicher Ordner"
+    },
+    "38aFay7W": {
+      "source": "Date Trashed",
+      "where": [
+        "src/trashTable.tsx:24"
+      ],
+      "state": "draft",
+      "translation": "Im Papierkorb seit"
+    },
+    "ZkDTp2B2": {
+      "source": "Trash Actions",
+      "where": [
+        "src/trashTable.tsx:81"
+      ],
+      "state": "draft",
+      "translation": "Papierkorbaktionen"
+    },
+    "VE209HjT": {
+      "source": "Can’t Open Trash",
+      "where": [
+        "src/trashTable.tsx:115"
+      ],
+      "state": "draft",
+      "translation": "Papierkorb kann nicht geöffnet werden"
+    },
+    "InHkJyeD": {
+      "source": "Trash Is Empty",
+      "where": [
+        "src/trashTable.tsx:116"
+      ],
+      "state": "draft",
+      "translation": "Der Papierkorb ist leer"
+    },
+    "QWfD_y36": {
+      "source": "Files can’t put this item back because its original folder is unknown.",
+      "where": [
+        "src/trashTable.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "Dateien kann dieses Objekt nicht zurücklegen, weil der ursprüngliche Ordner unbekannt ist."
+    },
+    "PW3pFSUW": {
+      "source": "Some of its contents may be missing. Deleting it was interrupted.",
+      "where": [
+        "src/trashTable.tsx:141"
+      ],
+      "state": "draft",
+      "translation": "Ein Teil des Inhalts fehlt möglicherweise. Das Löschen wurde unterbrochen."
     },
     "S54j7k19": {
       "source": "Still Can’t Save This Window",

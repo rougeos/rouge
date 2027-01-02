@@ -128,7 +128,9 @@ def run(work, upower):
     for program, threads in sorted(woke.items(), key=lambda r: -sum(r[1].values())):
         print(f"FIGURE at-rest.wakes {sum(threads.values()):5d} a minute, {program}: {', '.join(f'{t} {n}' for t, n in threads.most_common() if n)}", flush=True)
     total = {program: sum(threads.values()) for program, threads in woke.items()}
-    nodes = {program: n for program, n in total.items() if program.startswith("node ")}
+    # Without a graphics card the processor draws, in threads of the driver's that wake 20 to 130 times for
+    # one frame, by how busy the machine is. They are no timer, and what is drawn is counted below.
+    nodes = {program: sum(n for t, n in threads.items() if not t.startswith("llvmpipe")) for program, threads in woke.items() if program.startswith("node ")}
     others = {program: n for program, n in total.items() if program not in nodes}
     check("at-rest.the-pieces-run", set(nodes) == {"node shell", "node shell-painter", "node lock"}, sorted(total))
     check("at-rest.helpers-bus-and-compositor-sleep", all(n < MOST for n in others.values()), others)

@@ -24,6 +24,15 @@ instances of the app, and a program of another kind that speaks Wayland itself (
 - `silent`: a program that never answers: the read is refused, and the app draws and answers meanwhile;
 - `gone`: once the program that copied is gone, there is nothing.
 
+And on sway, one app of two windows, where the second wholly covers the first, which sway then gives no
+frames (T3135): what is asked of the clipboard goes through the window in front.
+
+- `front.covered`: a copy, a read and what is offered are answered;
+- `front.elsewhere`: the same with the first window on another desktop;
+- `front.copy-then-close`: a copy whose window closes in the same turn is made, and answered;
+- `front.read-then-close`: a read whose window closes in the same turn is answered, and the next one too;
+- `front.first-closed`: the same with the app's first window closed.
+
     python3 packages/components/test/clipboard.py   # after building test/app/clipboard.tsx
 
 On macOS, by hand or a hosted job: one app, the system's pasteboard and posted keys (`clipboard.mac.…`).
@@ -42,13 +51,13 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask  # noqa: E402
 from edit_menu import OursHand  # noqa: E402
-from kitapp import App, find  # noqa: E402
+from kitapp import App, InspectError, find, send_input  # noqa: E402
 from reading import out  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "clipboard.mjs")
 PEER = os.path.join(HERE, "clipboard_peer.py")
 # Evdev's codes.
-CTRL, G, T, R, L, U, B, M, N = 29, 34, 20, 19, 38, 22, 48, 50, 49
+CTRL, G, T, R, L, U, B, M, N, J, K, O = 29, 34, 20, 19, 38, 22, 48, 50, 49, 36, 37, 24
 URIS, TEXT = "text/uri-list", "text/plain;charset=utf-8"
 MIB = 1 << 20
 
@@ -329,6 +338,98 @@ def checks(desk):
     desk.end_peer(silent)
 
 
+def sway_windows(app):
+    """The app's windows on sway by title: each one's id and rectangle."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+    found, stack = {}, [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == app.p.pid and n.get("type") in ("con", "floating_con"):
+            r = n["rect"]
+            found[n["name"]] = {"id": n["id"], "box": [r["x"], r["y"], r["x"] + r["width"], r["y"] + r["height"]]}
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return found
+
+
+def sway(window, *what):
+    subprocess.run(["swaymsg", f"[con_id={window['id']}]", *what], capture_output=True, timeout=5, check=True)
+
+
+def front(files):
+    """Two windows of one app on sway, `b` wholly over `a`."""
+    env = {"CLIP_FILES": json.dumps(files), "CLIP_TWO": "1", "KIT_NEW_INSTANCE": "1"}
+    app = App(bundle=BUNDLE, size=None, cwd=KIT, env=env)
+    titles = ["Clipboard a", "Clipboard b"]
+
+    def key(code):
+        # (Of the window in front alone: a covered one that has something to draw never comes to rest.)
+        app.inspect.idle(5, surface="b" if "Clipboard b" in sway_windows(app) else "a")
+        # (A virtual keyboard says its held modifiers itself: 4 is Control.)
+        send_input(f"key {CTRL} down\nmods 4\nkey {code} down\nkey {code} up\nmods 0\nkey {CTRL} up\n")
+
+    def cover():
+        """`a`, and `b` over it with the keyboard; both are there first."""
+        assert until(lambda: sorted(sway_windows(app)), titles, 20) == titles, ("windows", sway_windows(app))
+        time.sleep(0.5)
+        now = sway_windows(app)
+        a, b = now["Clipboard a"], now["Clipboard b"]
+        sway(a, "move", "position", "60", "80")
+        sway(b, "move", "position", "40", "40")
+        sway(b, "focus")
+        time.sleep(0.5)
+        now = sway_windows(app)
+        a, b = now["Clipboard a"]["box"], now["Clipboard b"]["box"]
+        assert b[0] <= a[0] and b[1] <= a[1] and b[2] >= a[2] and b[3] >= a[3], ("a is not covered", a, b)
+
+    def said(name, want):
+        return until(lambda: out(app, name), want, 6.0)
+
+    def read():
+        before = int(out(app, "reads"))
+        key(R)
+        said("reads", str(before + 1))
+        return out(app, "read") if out(app, "reads") == str(before + 1) else "not answered"
+
+    def round_trip(code, copied, kinds, want):
+        key(code)
+        got = [said("copy", copied), said("kinds", kinds), read()]
+        return got == [copied, kinds, want], {"got": got, "want": [copied, kinds, want]}
+
+    words = '{"files":[],"text":"words"}'
+    whole = json.dumps({"files": files, "text": "a b.txt\né#?%.txt"}, separators=(",", ":"), ensure_ascii=False)
+    try:
+        app.wait_first_frame(30)
+        app.wait_sockets()
+        cover()
+        check("clipboard.front.covered", *round_trip(T, "text", ",text", words))
+        sway(sway_windows(app)["Clipboard a"], "move", "container", "to", "workspace", "9")
+        time.sleep(0.5)
+        check("clipboard.front.elsewhere", *round_trip(G, "files", "files,text", whole))
+        # (Back to this workspace, and under `b` again.)
+        sway(sway_windows(app)["Clipboard a"], "move", "container", "to", "workspace", "current")
+        cover()
+        key(J)
+        got = [said("copy", "parting"), sorted(sway_windows(app)), read()]
+        want = ["parting", titles[:1], '{"files":[],"text":"parting"}']
+        check("clipboard.front.copy-then-close", got == want, {"got": got, "want": want})
+        key(O)
+        cover()
+        before = int(out(app, "reads"))
+        key(K)
+        got = [said("reads", str(before + 1)), out(app, "read"), sorted(sway_windows(app)), read()]
+        want = [str(before + 1), '{"files":[],"text":"parting"}', titles[:1], '{"files":[],"text":"parting"}']
+        check("clipboard.front.read-then-close", got == want, {"got": got, "want": want})
+        key(O)
+        cover()
+        sway(sway_windows(app)["Clipboard a"], "kill")
+        assert until(lambda: sorted(sway_windows(app)), titles[1:]) == titles[1:], ("a stayed", sway_windows(app))
+        check("clipboard.front.first-closed", *round_trip(T, "text", ",text", words))
+    except (AssertionError, InspectError) as e:
+        check("clipboard.front.stuck", False, {"why": str(e)})
+    finally:
+        app.stop()
+
+
 # macOS's codes for the keys of the same letters.
 MAC_G, MAC_R = 5, 15
 MAC_NAMES = ("not-pressed", "copy", "read", "elsewhere")
@@ -388,6 +489,7 @@ def main():
     if not os.path.exists(BUNDLE):
         check("clipboard.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
+    front(["/tmp/clip/a b.txt", "/tmp/clip/é#?%.txt"])
     if not os.access(COMPOSITOR, os.X_OK):
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
             check("clipboard", False, {"error": "no compositor, and this run must have one"})
