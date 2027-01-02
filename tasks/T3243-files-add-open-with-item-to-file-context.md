@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T10:55Z
+updated: 2027-01-02T11:15Z
 parent: T644
 ---
 
@@ -37,3 +37,9 @@ Details:
 - 2027-01-02T10:55Z Accepted by the apps coordinator, at f40408e07e. I read the code and looked at the pictures.
   - The dialog lists Suggested apps only, as it does at a first open. Other Apps is a task of its own (T2996).
   - Given to Kit for desktop 101. Open: the window check test/open.py is in no part of the workflow yet. Not tried in the real menu bar or on an image.
+- 2027-01-02T11:07Z Window check of opening and Open With… is a part, files-open, in shard 8 and in apps-screens (9c4b63b12d).
+  - Hosted part: gh-53287772846 (arm64) and gh-53287778895 (x86_64) passed, 66 PASS, none unjudged, 112 s on each.
+  - unit-first passed at f40408e07e (gh-53287616573) and at 9c4b63b12d (gh-53287784920), arm64.
+- 2027-01-02T11:15Z The opening check is split in two parts, files-open (shard 8) and files-open-choices (shard 10), at 3edd330141.
+  - arm64 and x86_64: files-open 43 PASS in 57 s, files-open-choices 23 PASS in 55 to 56 s; the 66 names are the same as before.
+  - Runs: gh-53288850379, gh-53288859457, gh-53288867342, gh-53288876032; unit-first gh-53288885843 (arm64) passed.

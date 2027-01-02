@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2026-12-31T09:42Z
+updated: 2027-01-02T11:14Z
 blocked: waits for the owner's answer in T2909, where the question is asked now
 parent: T2143
 ---
@@ -45,3 +45,4 @@ D454 and T2334 cover incoming connections. Check what apps with internet access 
 - 2026-12-31T09:42Z Coordinator: the question is taken back here and asked within T2909, together with apps that other devices find and connect to, so that the owner answers once. This task goes on from that answer.
 - 2026-12-31T09:42Z blocked: waits for the owner's answer in T2909, where the question is asked now
 - 2026-12-31T09:42Z question withdrawn: asked again within T2909, together with apps that other devices find and connect to; the answer there counts for this task too
+- 2027-01-02T11:14Z Decided on T2909 (D587): going to other devices is a permission of its own in the system, asked for in one line together with being found by them.

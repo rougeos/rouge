@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T10:56Z
+updated: 2027-01-02T11:18Z
 parent: T2983
 preview: canvas kit/t2985-places: Apps/Files/Places/Folder signs; Apps/Files/Places/Home and Apps; Apps/Files/Places/Apps
 priority: high
@@ -218,3 +218,22 @@ Lean: 1
 - 2027-01-02T10:54Z The owner, 2027-01-02 10:52Z, on iteration 8: "Ok that's good. Ship it."
   - The design is right. The build of the places, the signs, the Trash drawing and the icons starts from the design branch.
 - 2027-01-02T10:56Z Build started on kit/t2985-build: the design branch with main and Open With… (T3243) merged. The one conflict in the command list keeps both.
+- 2027-01-02T11:12Z Home, Apps, Config and the signs are built on kit/t2985-build. Paths inside Files are stored as before; a window outside Files saves its place beside an empty path, so an earlier Files opens it at the top of Files. Writes there are refused where they are made. Types and Files' node tests pass on the Mac. Next: tests of the refusals, window checks on both processors, pictures.
+- 2027-01-02T11:16Z Pushed kit/t2985-build (e86d363b6c). The dock's Trash as it moved, and main, are merged again. Started on hosted runners: Files' window checks with a new one for Home, Apps and Config (arm64 and x86_64), and unit-first.
+- 2027-01-02T11:18Z Handover. All work is committed and pushed on kit/t2985-build (e86d363b6c).
+  - Done:
+  - Home, Apps, Config, the Go menu, signs by place, refusal of writes where they are made, saved windows.
+  - Dock Trash branch (as of c9eb8d4049) and main merged.
+  - German and Korean for Home, Apps, Config. Spec, README, kit/docs/changes note.
+  - Window check `check.py places`, added to the files-home part.
+  - Checks:
+  - On the Mac: types pass. Files node tests passed, then accountPlaces (7) and filesEditsUI (90) after their fixes; the whole suite was not rerun after the last merge.
+  - Hosted, result NOT read, still running: gh-53289620842 (arm64: files-home, files-drag, show-in-files), gh-53289665718 (x86_64: files-home, show-in-files, after a build), gh-53289683406 (unit-first, arm64). The new window check has never run yet.
+  - Not done:
+  - Pictures: none. snapshot-mac needs --build here (no kept module); the build lock does not run on the Mac.
+  - files-drag on x86_64: not run.
+  - Next:
+  - Read the three runs with `kit/tests/tools/remote wait ID`; fix what is red, above all the new places check.
+  - Take pictures of the canvas entries Home, Apps, Config and Folder signs, light and dark, English and German.
+  - Merge the dock Trash branch again if it moved.
+  - T771 (kit/t771-build) also edits home.canvas.tsx and filesBrowser.tsx: whoever merges it keeps this branch's places and calls useAppsPlace(!volume && path === APPS_PATH) with isApps = !!apps.

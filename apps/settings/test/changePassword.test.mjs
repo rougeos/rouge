@@ -21,6 +21,7 @@ await build({
     contents: `export { Settings } from "./settings.tsx";
       export { useChangePassword } from "./useChangePassword.ts";
       export { useBatteryStatus } from "./useBatteryStatus.ts";
+      export { useSettingsWindow } from "./useSettingsWindow.ts";
       export { useSleepTimes } from "./useSleepTimes.ts";
       export { fake, Fakes, realOf, render } from "@rouge-kit/react";`,
     resolveDir: join(app, "src"),
@@ -32,6 +33,8 @@ await build({
 });
 
 const ops = [];
+// The window's places: the sidebar's rows are the core's, so a test goes to a page as a press on one does.
+let nav;
 let send;
 globalThis.__kitHost = {
   connect(listener) { send = event => listener(JSON.stringify(event)); },
@@ -47,7 +50,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const { Settings, useChangePassword, useBatteryStatus, useSleepTimes, fake, Fakes, realOf, render } =
+const { Settings, useChangePassword, useBatteryStatus, useSleepTimes, useSettingsWindow, fake, Fakes, realOf, render } =
   await import(pathToFileURL(bundle).href);
 
 const fields = ["current", "new", "repeat"];
@@ -94,6 +97,10 @@ async function open(t, service) {
     },
   };
   const fakes = [
+    fake(useSettingsWindow, (...args) => {
+      nav = realOf(useSettingsWindow)(...args);
+      return nav;
+    }),
     fake(useBatteryStatus, () => ({ status: "unknown" })),
     fake(useSleepTimes, () => ({ state: { status: "checking" } })),
     fake(useChangePassword, (...args) => {
@@ -103,7 +110,7 @@ async function open(t, service) {
   ];
   await act(async () => render(createElement(Fakes, { fakes }, createElement(Settings, { accounts, accountsService }))));
   t.after(async () => act(async () => render(null)));
-  await act(async () => press("area-password"));
+  await act(async () => nav.show({ page: "password" }));
   assert.equal(page.state.status, "unknown");
   await act(async () => page.report());
   assert.equal(page.state.status, "ready");
@@ -213,8 +220,8 @@ test("reopening Password preserves a pending call and the required wait, without
   const page = await open(t);
   t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
   await act(async () => { complete(); click(); });
-  await act(async () => press("area-battery"));
-  await act(async () => press("area-password"));
+  await act(async () => nav.show({ page: "battery" }));
+  await act(async () => nav.show({ page: "password" }));
   assertEmpty(page.state);
   assert.equal(page.state.isPending, true);
   await act(async () => page.answer({ kind: "refused", reason: "wrong", seconds: 2 }));

@@ -18,7 +18,7 @@ from checks import check, failures
 from driving import click, key, typed, wait_for
 from kitapp import App, CLI, NODE, find, run_folder, window_rect
 from password import PLAIN, scan
-from reading import node
+from reading import node, bounds
 
 FIELDS = {"current": "Current Password", "new": "New Password", "repeat": "Repeat New Password"}
 PREFIX = "settings-password-"
@@ -34,11 +34,24 @@ def reading(family, source, value):
     ], "then": "wait"}
 
 
+def computer_readings():
+    """A computer in English whose clock is Zurich's."""
+    def answered(value):
+        return {"state": "value", "value": {"inForce": value, "kept": {"kind": "answered", "value": value}}}
+
+    return {"lines": [
+        {"family": "computer", "protocol": 1},
+        {"source": "computer.keyboard", "state": "noService", "value": None},
+        {"source": "computer.language", **answered("en_US.UTF-8")},
+        {"source": "computer.timeZone", **answered("Europe/Zurich")},
+    ], "then": "wait"}
+
+
 def expect(app, name, item, label):
     def actual():
         words = node(app, "settings-" + item).get("label")
-        if item == "sound-device-detail" and words:
-            # Kit isolates a device's own name with two invisible direction marks.
+        if words and (item == "sound-device-detail" or item == "language-own-value"):
+            # Kit isolates a name put into a text with two invisible direction marks.
             return words.removeprefix("\u2068").removesuffix("\u2069")
         return words
 
@@ -54,7 +67,13 @@ def capture(app, name):
     (folder / f"{name}.json").write_text(json.dumps(app.tree(), indent=2))
 
 
-def launch(home, desktop, accounts_socket=None, *, device=None, language="en", page=None):
+def open_password(app):
+    """The password page, a step in from the account."""
+    click(app, "settings-area-account")
+    click(app, "settings-password-open")
+
+
+def launch(home, desktop, accounts_socket=None, *, device=None, language="en", page=None, battery=None, session=None):
     data = home / "apps" / "com.rougeos.Settings" / "data"
     reserved = data.parent / "reserved"
     for folder in (data, reserved):
@@ -66,9 +85,11 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en", p
         "keyboard": reading("keyboard", "keyboard.settings", {
             "methods": [{"typing": "korean"}, {"layout": "fr"}, {"typing": "pinyin"}],
         } if desktop else None),
-        "computer": reading("computer", "computer.keyboard", None),
+        "computer": computer_readings() if session else reading("computer", "computer.keyboard", None),
         "reopen": reading("reopen", "reopen.settings", {} if desktop else None),
-        "power": reading("power", "power.battery", {"isPresent": False} if desktop else None),
+        "appearance": reading("appearance", "appearance.settings", {} if desktop else None),
+        "wallpaper": reading("wallpaper", "wallpaper.settings", {} if desktop else None),
+        "power": reading("power", "power.battery", battery or ({"isPresent": False} if desktop else None)),
         "sound": reading("sound", "sound.output", {
             "isPresent": True, "volume": 0.4, "isMuted": False, **device,
         } if desktop else None),
@@ -84,6 +105,7 @@ def launch(home, desktop, accounts_socket=None, *, device=None, language="en", p
         "FAKE_HELPER_PLAN": str(plan), "FAKE_HELPER_LOG": str(home / "readings.log"),
         "KIT_TEST_PASSWORD_SOCKET": accounts_socket,
         "XDG_CURRENT_DESKTOP": None,  # Standalone test session without the system accounts service.
+        **(session or {}),
     })
 
 
@@ -97,34 +119,98 @@ def exercise(home, desktop):
         if not desktop:
             rect = window_rect(app.p.pid)
             check("settings.size", rect and [rect["width"], rect["height"]] == [980, 680], rect)
+            # With no saved place the window opens on the account.
+            expect(app, "first-place", "header-title", "Account")
+            click(app, "settings-area-power")
             expect(app, "no-power", "battery-status-label", "Battery service unavailable")
-            expect(app, "unknown-hardware", "title", "Battery")
+            expect(app, "unknown-hardware", "header-title", "Battery")
             capture(app, "unavailable")
-            click(app, "settings-area-password")
+            open_password(app)
             expect(app, "no-accounts", "password-status-label", "Accounts service unavailable")
             check("settings.no-password-form", not node(app, PREFIX + "submit"), "no service")
-            click(app, "settings-area-general")
-            expect(app, "no-reopen-service", "title", "General")
+            click(app, "settings-area-apps")
+            expect(app, "no-reopen-service", "header-title", "Apps")
+            click(app, "settings-area-appearance")
+            expect(app, "no-appearance", "appearance-status-label", "Appearance settings unavailable")
             click(app, "settings-area-sound")
-            expect(app, "sound", "title", "Sound")
+            expect(app, "sound", "header-title", "Sound")
             expect(app, "no-sound", "sound-status-label", "Sound service unavailable")
             controls = [key for key in ("settings-sound-volume-knob", "settings-sound-mute") if node(app, key)]
             check("settings.no-controls", not controls, controls)
         else:
-            expect(app, "reopen", "title", "Sound")
+            expect(app, "reopen", "header-title", "Sound")
             expect(app, "level", "sound-volume-row-value", "40%")
             for key in ("settings-sound-volume-knob", "settings-sound-mute"):
                 bounds = wait_for(lambda: node(app, key).get("bounds"), tries=40)
                 check(key, bounds and min(bounds[2:]) > 0, bounds)
             capture(app, "sound")
-            click(app, "settings-area-general")
-            expect(app, "general", "title", "General")
+            click(app, "settings-area-apps")
+            expect(app, "general", "header-title", "Apps")
             expect(app, "general.reopen", "reopen", "Open Apps Again When You Sign In")
             capture(app, "general")
-            click(app, "settings-area-battery")
-            expect(app, "desktop", "title", "Power")
+            click(app, "settings-area-power")
+            expect(app, "desktop", "header-title", "Power")
             expect(app, "no-battery", "battery-status-label", "No battery detected")
             capture(app, "power")
+    finally:
+        app.stop()
+
+
+def appearance(home):
+    app = launch(home, desktop=True)
+    mode, accent, picture = "settings-appearance-mode-", "settings-appearance-accent-", "settings-wallpaper-"
+
+    def chosen(name, item):
+        check("settings." + name, wait_for(lambda: "selected" in node(app, item).get("states", []), tries=40),
+              node(app, item).get("states"))
+
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        click(app, "settings-area-appearance")
+        expect(app, "appearance.title", "header-title", "Appearance")
+        chosen("appearance.automatic", mode + "auto")
+        names = [node(app, mode + one).get("label") for one in ("auto", "light", "dark")]
+        check("settings.appearance.names", names == ["Automatic", "Light", "Dark"], names)
+        capture(app, "appearance-theme")
+        click(app, mode + "dark")
+        chosen("appearance.dark", mode + "dark")
+        # The keys: an arrow moves along the row, Return chooses.
+        app.action(mode + "dark", "focus")
+        key("Left")
+        key("Return")
+        chosen("appearance.keys", mode + "light")
+        click(app, accent + "teal")
+        chosen("appearance.accent", accent + "teal")
+        app.action(accent + "teal", "focus")
+        key("Right")
+        key("space")
+        chosen("appearance.accent-keys", accent + "green")
+        click(app, "settings-appearance-match")
+        check("settings.appearance.match", wait_for(lambda: "checked" in node(app, "settings-appearance-match").get("states", [])),
+              node(app, "settings-appearance-match").get("states"))
+        click(app, "settings-tabs-wallpaper")
+        chosen("wallpaper.gradient", picture + "gradient")
+        click(app, picture + "Glacier")
+        chosen("wallpaper.glacier", picture + "Glacier")
+        capture(app, "appearance-wallpaper")
+        # The row scrolls to the picture the keys reach.
+        app.action(picture + "Glacier", "focus")
+        for _ in range(4):
+            key("Right")
+        key("Return")
+        chosen("wallpaper.keys", picture + "gradient")
+        app.inspect.call("resize", width=720, height=480)
+        check("settings.wallpaper.minimum", wait_for(lambda: app.inspect.call("layout")["window"] == [720, 480]),
+              app.inspect.call("layout")["window"])
+        capture(app, "appearance-wallpaper-small")
+        click(app, "settings-tabs-theme")
+        # Not which one is chosen: the stand-in forgets what was written once no page watches it.
+        check("settings.appearance.theme-small", wait_for(lambda: all(
+            (box := bounds(app, mode + one)) and box[0] + box[2] <= 720 for one in ("auto", "light", "dark")), tries=40),
+              [bounds(app, mode + one) for one in ("auto", "light", "dark")])
+        capture(app, "appearance-theme-small")
     finally:
         app.stop()
 
@@ -135,20 +221,22 @@ def status_menus(home):
     try:
         app.wait_first_frame()
         app.wait_sockets()
-        expect(app, "wifi.first", "title", "Wi-Fi")
+        expect(app, "wifi.first", "header-title", "Network")
         expect(app, "wifi.unavailable", "wifi-status-label", "Network service unavailable")
         capture(app, "wifi")
         env = {k: v for k, v in os.environ.items() if k != "KIT_NEW_INSTANCE"}
-        for page, title in (("wifi", "Wi-Fi"), ("bluetooth", "Bluetooth"), ("keyboard", "Keyboard"),
-                            ("battery", "Power"), ("sound", "Sound")):
+        # The link's page, its area in the sidebar, and the title over it.
+        for page, area, title in (("wifi", "network", "Network"), ("bluetooth", "devices", "Devices"),
+                                  ("keyboard", "input", "Keyboard & Mouse"), ("battery", "power", "Power"),
+                                  ("sound", "sound", "Sound")):
             click(app, "settings-search")
             typed("password")
-            check(f"settings.{page}.filtered", wait_for(lambda: not node(app, "settings-area-" + page)), page)
+            check(f"settings.{page}.filtered", wait_for(lambda: not node(app, "settings-area-" + area)), page)
             again = subprocess.run([NODE, CLI, "start", "--bundle", "dist/app.mjs", "--uris", "rouge-settings:" + page],
                                    cwd=APP, env=env, capture_output=True, text=True, timeout=10)
             check(f"settings.{page}.delivered", again.returncode == 0, again.stderr)
-            expect(app, page + ".existing", "title", title)
-            check(f"settings.{page}.visible", wait_for(lambda: node(app, "settings-area-" + page)
+            expect(app, page + ".existing", "header-title", title)
+            check(f"settings.{page}.visible", wait_for(lambda: node(app, "settings-area-" + area)
                   and not node(app, "settings-search").get("value")), page)
             if page == "bluetooth":
                 expect(app, "bluetooth.unavailable", "bluetooth-status-label", "Bluetooth service unavailable")
@@ -158,6 +246,58 @@ def status_menus(home):
                 expect(app, "keyboard.pinyin", "keyboard-pinyin-label", "Pinyin")
                 expect(app, "keyboard.shortcut", "keyboard-key-value", "Control-Space")
                 capture(app, "keyboard")
+    finally:
+        app.stop()
+
+
+def places(home):
+    """Tabs by pointer and by keys, Back and Forward, and the place kept over a restart."""
+    home.mkdir(mode=0o700)
+    battery = {"isPresent": True, "percentage": 72, "state": "discharging", "health": 93, "chargeCycles": 124}
+
+    def shows(name, there, gone):
+        def matches():
+            return bool(node(app, "settings-" + there)) and not node(app, "settings-" + gone)
+
+        check("settings.places." + name, wait_for(matches, tries=40), {"wanted": there, "gone": gone})
+
+    app = launch(home, desktop=True, battery=battery)
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        click(app, "settings-area-sound")
+        expect(app, "places.sound", "header-title", "Sound")
+        check("settings.places.one-part-no-tabs", not node(app, "settings-tabs"), "Sound")
+        click(app, "settings-area-power")
+        shows("usage", "battery-status-label", "battery-health-label")
+        click(app, "settings-tabs-health")
+        shows("pointer", "battery-health-label", "battery-status-label")
+        # The keyboard is on the pressed tab: an arrow goes to the next, Space chooses it.
+        app.action("settings-tabs-health", "focus")
+        key("Right")
+        key("space")
+        shows("keys", "sleep-status-label", "battery-health-label")
+        capture(app, "places-sleep")
+        # A tab takes no step of its own: Back leaves the area.
+        click(app, "settings-nav-back")
+        expect(app, "places.back", "header-title", "Sound")
+        click(app, "settings-nav-forward")
+        expect(app, "places.forward", "header-title", "Battery")
+        shows("forward-tab", "sleep-status-label", "battery-status-label")
+        app.inspect.idle(5)
+    finally:
+        app.stop()
+    app = launch(home, desktop=True, battery=battery)
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        expect(app, "places.restart", "header-title", "Battery")
+        shows("restart-tab", "sleep-status-label", "battery-status-label")
+        app.inspect.call("resize", width=720, height=480)
+        check("settings.places.minimum", wait_for(lambda: app.inspect.call("layout")["window"] == [720, 480]),
+              app.inspect.call("layout")["window"])
+        capture(app, "places-small")
     finally:
         app.stop()
 
@@ -176,6 +316,68 @@ def sound_names(home):
             app.inspect.idle(5)
             click(app, "settings-area-sound")
             expect(app, "sound." + case, "sound-device-detail", label)
+        finally:
+            app.stop()
+
+
+def language_time(home, listener):
+    """Language & Time over a made-up account and image, with no service to save anything."""
+    home.mkdir(mode=0o700)
+    for name in ("de_CH.utf8", "en_US.utf8", "fr_FR.utf8", "ko_KR.utf8"):
+        (home / "locales" / name).mkdir(parents=True)
+        (home / "locales" / name / "LC_CTYPE").touch()
+    (home / "accounts.json").write_text(json.dumps({"version": 1, "complete": True, "accounts": [{
+        "account": "test-account", "name": "tester", "own": True, "signed_in": True, "revision": 3,
+        "display_name": "Tester", "administrator": False, "may": ["change"],
+        "language": "de_CH.UTF-8", "more_languages": ["ko_KR.UTF-8"],
+    }]}))
+    # What this made-up sign-in set.
+    session = {"LANG": "en_US.UTF-8", "LANGUAGE": None, "PANGO_LANGUAGE": None, "LC_TIME": None}
+    row = "settings-language-"
+    change, dialog = row + "region-change", row + "dialog"
+    for language in ("en", "de", "ko"):
+        app = launch(home, desktop=True, accounts_socket=listener.getsockname(), language=language, session=session)
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            app.inspect.idle(5)
+            click(app, "settings-area-language")
+            expect(app, language + ".saved", "language-own-value",
+                   {"en": "German (Switzerland)", "de": "Deutsch (Schweiz)", "ko": "독일어(스위스)"}[language])
+            capture(app, "language-" + language)
+            if language != "en":
+                app.inspect.call("resize", width=720, height=480)
+                check("settings.language.narrow." + language,
+                      wait_for(lambda: app.inspect.call("layout")["window"] == [720, 480]), "size")
+                capture(app, "language-small-" + language)
+                continue
+            expect(app, "language.waiting", "language-own-detail", "Waits until you sign in again")
+            for item in ("more-ko_KR.UTF-8-label", "formats", "date-value", "time-value", "number-value"):
+                check("settings.language." + item, wait_for(lambda: node(app, row + item), tries=40), item)
+            check("settings.language.typing", node(app, "settings-keyboards"), "the shared section")
+            # By keys alone: open the region's list, type a name, Return.
+            app.action(change, "focus")
+            key("space")
+            check("settings.language.dialog", wait_for(lambda: node(app, dialog + "-list")), "opened")
+            check("settings.language.search-focus",
+                  wait_for(lambda: "focused" in node(app, dialog + "-search").get("states", []), tries=40),
+                  node(app, dialog + "-search").get("states"))
+            typed("french")
+            capture(app, "language-choosing")
+            key("Return")
+            check("settings.language.chosen", wait_for(lambda: not node(app, dialog + "-list")), "closed")
+            # Nothing answers here: the choice is not shown as saved.
+            expect(app, "language.not-saved", "language-choice-label", "Region: French (France)")
+            expect(app, "language.kept", "language-region-value", "Follows the Language")
+            capture(app, "language-not-saved")
+            click(app, "settings-tabs-time")
+            expect(app, "language.zone", "time-zone-value", "Zurich")
+            check("settings.language.no-zone-control", not node(app, "settings-time-zone-change"), "read only")
+            capture(app, "time")
+            click(app, "settings-search")
+            typed("time zone")
+            check("settings.language.search", wait_for(lambda: node(app, "settings-area-language")
+                  and not node(app, "settings-area-sound")), node(app, "settings-search").get("value"))
         finally:
             app.stop()
 
@@ -317,8 +519,8 @@ def app_permissions(home, listener):
         app.wait_first_frame()
         app.wait_sockets()
         app.inspect.idle(5)
-        click(app, "settings-area-permissions")
-        expect(app, "identity.title", "title", "App Permissions")
+        click(app, "settings-area-privacy")
+        expect(app, "identity.title", "header-title", "Privacy")
         expect(app, "microphone.section", "microphone", "Microphone")
         expect(app, "microphone.label", "microphone-org.example.Browser-switch", "Allow Browser to use the microphone")
         expect(app, "identity.section", "identity", "Ask you to confirm it’s you")
@@ -356,8 +558,8 @@ def app_permissions(home, listener):
         controls("identity.saved", calendar_allowed=True, mic_allowed=False)
         click(app, "settings-search")
         typed("microphone")
-        check("settings.microphone.search", wait_for(lambda: node(app, "settings-area-permissions")
-              and not node(app, "settings-area-password")), node(app, "settings-search").get("value"))
+        check("settings.microphone.search", wait_for(lambda: node(app, "settings-area-privacy")
+              and not node(app, "settings-area-account")), node(app, "settings-search").get("value"))
     finally:
         app.stop()
 
@@ -374,7 +576,7 @@ def developer_mode(home, listener):
         click(app, "settings-search")
         typed("developer")
         key("Return")
-        expect(app, "developer.search", "title", "Account")
+        expect(app, "developer.search", "header-title", "Account")
         expect(app, "developer.switch", "developer-mode", "Developer Mode")
         click(app, switch)
         expect(app, "developer.warning", "developer-enable", "Turn On Developer Mode?")
@@ -427,9 +629,9 @@ def password(home, listener):
         click(app, "settings-search")
         typed("account")
         key("Return")
-        expect(app, "account", "title", "Account")
+        expect(app, "account", "header-title", "Account")
         check("settings.account.standard", not node(app, "settings-developer-mode"), "standard account")
-        click(app, "settings-area-password")
+        open_password(app)
         expect(app, "password-denied", "password-status-label", "You can’t change your password.")
         check("settings.password.no-right", not node(app, PREFIX + "submit"), "no permission")
         account(home, 7, ["password"])
@@ -499,7 +701,7 @@ def password(home, listener):
             if page == "sound":
                 fields(app, "leaving", ("empty", "filled", "filled"))
                 click(app, "settings-area-sound")
-                expect(app, "password-closed", "title", "Sound")
+                expect(app, "password-closed", "header-title", "Sound")
             click(app, "settings-search")
             typed(PLAIN)
             visible = wait_for(lambda: node(app, "settings-search").get("value") == PLAIN)
@@ -523,7 +725,7 @@ def password(home, listener):
             key("Escape")
             app.inspect.idle(5)
 
-        click(app, "settings-area-password")
+        open_password(app)
         fields(app, "reopened", empty)
         check("settings.password.no-resubmit", not select.select([listener], [], [], 0)[0], "after reopening")
 
@@ -545,20 +747,32 @@ def password(home, listener):
 
 
 if __name__ == "__main__":
+    # Three parts, side by side in the shards: `pages` (links, places, hardware states), and on the bundle
+    # of test/password.tsx `account` (Developer Mode, the password, app permissions) and `language`.
+    part = sys.argv[1] if len(sys.argv) > 1 else None
+    if part not in ("pages", "account", "language"):
+        sys.exit("usage: check.py pages|account|language")
     if any(Path(path).exists() for path in ("/run/rouge/accounts-list", "/run/rouge/accounts-ask", "/run/rouge-idle-guard/socket",
                                           "/run/rouge/network", "/run/rouge-bluetooth/socket")):
         sys.exit("Settings check requires an isolated Linux session without system accounts or sleep services.")
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD, prefix="settings-") as root:
-        exercise(Path(root), desktop=False)
-        exercise(Path(root), desktop=True)
-        status_menus(Path(root))
-        sound_names(Path(root))
+        if part == "pages":
+            exercise(Path(root), desktop=False)
+            exercise(Path(root), desktop=True)
+            status_menus(Path(root))
+            places(Path(root) / "places")
+            sound_names(Path(root))
+            appearance(Path(root))
+            sys.exit(len(failures))
         with tempfile.TemporaryDirectory(dir=run_folder()) as run, socket.socket(socket.AF_UNIX) as listener:
             listener.bind(str(Path(run) / "accounts"))
             listener.listen()
             listener.settimeout(6)
-            developer_mode(Path(root) / "developer", listener)
-            password(Path(root) / "account", listener)
-            app_permissions(Path(root) / "permissions", listener)
+            if part == "language":
+                language_time(Path(root) / "language", listener)
+            else:
+                developer_mode(Path(root) / "developer", listener)
+                password(Path(root) / "account", listener)
+                app_permissions(Path(root) / "permissions", listener)
     sys.exit(len(failures))

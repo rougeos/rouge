@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T09:49Z
+updated: 2027-01-02T11:18Z
 ---
 
 ## Goal
@@ -33,3 +33,13 @@ What may be behind it, not measured yet:
 - 2027-01-02T09:47Z started
 - 2027-01-02T09:49Z started
 - 2027-01-02T09:49Z Reading done. Writing a probe that sends 60 pinch steps 8 ms apart under our compositor and reads the window's recorded frames; figures to come from hosted runners.
+- 2027-01-02T10:59Z Measured on a hosted runner (software drawing, so only the shares count), 60 pinch steps 8 ms apart on the focused canvas:
+  - Trash large page: app code 318 ms a step, 13.1 of its 15.8 s in drawing the page's own SVG pictures, made anew in the entry's render (534 times). Still 15.9 s after the last step.
+  - The same page without its pictures: 24 ms a step, still 2.0 s after. A plain page: 27 ms a step, 1.4 s.
+  - Layout and paint are a few ms; the dock's material makes no difference.
+  - Cause: each step renders the whole canvas, entry and thread with it, and steps are queued one by one. Repair is in the canvas: at most a step a frame, and the entry is not rendered by a zoom.
+- 2027-01-02T11:18Z Repair is in and holds on the hosted runner, old and new in alternating rounds (software drawing):
+  - Trash large page: still 15 to 16 s after the last step before, 1.5 s now, with one commit after it (59 before).
+  - Plain page: 1.4 s before, 0.15 s now.
+  - The check's own page: 49 to 50 commits after the last step and the entry drawn 122 times before; 1 and 0 now. The check fails without the repair, and with the coalescing alone taken out.
+  - The existing zoom check passes. Running: the new check as the suite runs it, pan and the focused canvas.

@@ -21,7 +21,7 @@ export const BluetoothPage: FC<BluetoothPageProps> = props => {
   const { bluetooth } = props;
   const { value, isOn, pending, failure, warning, onPower, onDevice, onConfirm, onCancel } = useBluetoothPage(bluetooth);
   const details = value.kind === "value" ? value.value : undefined;
-  const picture = <AreaTile area="bluetooth" hasNoBattery={false} isLarge />;
+  const picture = <AreaTile area="devices" />;
   const note = pending?.kind === "power" ? (pending.isOn ? t`Turning Bluetooth on…` : t`Turning Bluetooth off…`)
     : failure?.kind === "notKnown" ? t`The Bluetooth service did not confirm the change.`
     : failure?.kind === "refused" ? t`The Bluetooth service refused the change.`

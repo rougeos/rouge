@@ -5,7 +5,9 @@ status: in-progress
 owner: t3025-port
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T09:33Z
+updated: 2027-01-02T10:42Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T385
 ---
 
@@ -20,6 +22,21 @@ Our changes, about 200, are carried over to upstream's version of 2 January one 
 After that comes the speed of long lists. Switching from one to another was 15 to 35% slower in the plain new version, 0.2 to 0.8 thousandths of a second.
 
 The desktop stays on today's version until all of it is green and measured (D215).
+
+## Choice
+
+The desktop's drawing engine is ready to move to its January version. All checks are green on Linux (both processors) and the Mac. One thing looks different: underlines now leave a small gap around letters that hang below the line, like g, p and y. You see it on links, in text and in Terminal, as on a Mac. Keep the gaps, or have the line drawn through as today?
+
+What else changes:
+- Lists scroll as well as before or a little better: a fast scroll in a large window takes 22 ms a picture, before 25
+- A key typed beside a very long list (1,600 rows) takes 4.0 ms, before 3.1. Nobody feels that; it has its own task
+- Each app's file grows by about 4 MB
+- The swipe back with its tap, and your swipe between the launcher's pages, can build on it
+
+My pick: keep the gaps. Your yes to that is all that is missing; then it goes in by itself, apart from other changes.
+
+1. Keep the gaps
+2. Line drawn through, as today
 
 ## Done when
 
@@ -89,3 +106,9 @@ The desktop stays on today's version until all of it is green and measured (D215
   - The macOS parts that wait for a frame passed (first content, present, kept size, view size, several windows, row menu, reader rows, first click, first size, scroll into view), on the pin before the wheel call.
   - Linux parts with actions: 65/0. Web view 160/0 on both processors; dock and menu keys 161/0 on both.
   - The wheel call the back swipe needs is carried (wheel-declined-but-heard); the swipe's own 12 tests pass against it.
+- 2027-01-02T10:41Z Whole runs on the branch's head (c322f92c92, renderer pin 3db4aeae, with kit/joint-99 merged):
+  - kit 53280049433 passed on both processors with the macOS job, the flick included; desktop 53280291711 passed, 8 of 8 parts on each.
+  - No FAIL line in any log. UNJUDGED: the two framework dialog lines of the desktop run, one disk test, and on macOS the two display-scale checks (the runner's screen has one scale).
+  - Lists (large window fling and page down) and the key beside 1,600 rows did not move since be936c3f20.
+  - Pictures against kit/joint-99's: 1,466 the same, 180 differ. The change to see: underlines now leave gaps around letters that go below the line, and the terminal's wavy underline is drawn longer. The rest I looked at is timing or edges.
+- 2027-01-02T10:42Z asked: The desktop's drawing engine is ready to move to its January version. All checks are green on Linux (both processors) and the Mac. One thing looks different: underlines now leave a small gap around letters that hang below the line, like g, p and y. You see it on links, in text and in Terminal, as on a Mac. Keep the gaps, or have the line drawn through as today? What else changes: - Lists scroll as well as before or a little better: a fast scroll in a large window takes 22 ms a picture, before 25 - A key typed beside a very long list (1,600 rows) takes 4.0 ms, before 3.1. Nobody feels that; it has its own task - Each app's file grows by about 4 MB - The swipe back with its tap, and your swipe between the launcher's pages, can build on it My pick: keep the gaps. Your yes to that is all that is missing; then it goes in by itself, apart from other changes. (1: Keep the gaps; 2: Line drawn through, as today)

@@ -1506,7 +1506,7 @@ const SETTINGS_SCHEME: &str = "rouge-settings";
 const SETTINGS_LINKS: &str = "x-scheme-handler/rouge-settings";
 
 /// The pages of Settings that a link may name (packages/apps/src/settingsLink.ts has the same).
-const SETTINGS_PAGES: [&str; 7] = ["apps.defaults", "battery", "sound", "wifi", "bluetooth", "keyboard", "storage"];
+const SETTINGS_PAGES: [&str; 9] = ["apps.defaults", "battery", "sound", "wifi", "bluetooth", "keyboard", "storage", "account", "environments"];
 
 /// The page of one app's own settings (D578): `rouge-settings:apps?app=ID&row=ROW`. Not for a link from
 /// a sandbox: an app asks for its own by a call, where the system says who it is.

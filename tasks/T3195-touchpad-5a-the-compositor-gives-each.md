@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T09:59Z
+updated: 2027-01-02T11:27Z
 parent: T3194
 ---
 
@@ -42,3 +42,4 @@ Design: desktop/compositor/docs/proposals/touchpad.md, sections 6.1 and 10.2. Wh
   - Full checks green on x86_64 and arm64 (53276758089, 53276760401).
   - Still unexplained: a keyboard plugged in later stayed dark twice in early runs, and not once in 32 runs since.
   - To be tried on a real computer before this is closed: keyboard, mouse, touchpad, plugging in and out, sleep.
+- 2027-01-02T11:27Z On main with desktop 100 (e53e7a2665), its checks green on both processors (53288253972). Our own reader is in it and off. It stays open until it was tried on the M1 Air: typing, the touchpad, a mouse plugged in and out, the lid, sleep and wake.

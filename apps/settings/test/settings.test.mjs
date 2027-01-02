@@ -370,7 +370,7 @@ test("a lost save and a refusal both trigger a reread, never a second write", as
   assert.deepEqual(calls.map(call => call.method), ["Watch", "SetTimes", "Watch", "Watch", "SetTimes", "Watch"]);
 });
 
-const linkedAreas = ["sound", "wifi", "bluetooth", "keyboard", "battery"];
+const linkedAreas = ["sound", "wifi", "bluetooth", "keyboard", "battery", "account", "environments"];
 
 test("the window restores only a selected page and size, and works without a state folder", async t => {
   // The headless app check uses the reserved folder. Exercise the same
@@ -380,24 +380,24 @@ test("the window restores only a selected page and size, and works without a sta
     return "reason" in db ? db : { db };
   });
   let saved = await openWindowState();
-  assert.equal(saved.area, "battery");
-  for (const area of [...linkedAreas, "general", "account", "password", "environments", "permissions"]) {
+  assert.equal(saved.place.page, "account");
+  for (const area of [...linkedAreas, "general", "password", "permissions"]) {
     await mount(t, () => useSettingsWindow(saved, () => {}));
-    assert.equal(page.area, saved.area);
+    assert.equal(page.place.page, saved.place.page);
     await act(async () => {
-      page.open(area);
+      page.show({ page: area });
       page.keep({ width: 840, height: 550 });
     });
     saved.db.raw.close();
     saved = await openWindowState();
-    assert.equal(saved.area, area);
+    assert.equal(saved.place.page, area);
     assert.deepEqual(saved.size, { width: 840, height: 550 });
-    assert.deepEqual({ ...saved.db.get("SELECT * FROM windows") }, { id: 1, area, width: 840, height: 550 });
+    assert.deepEqual({ ...saved.db.get("SELECT * FROM windows") }, { id: 1, area, tab: null, width: 840, height: 550, sidebar: null });
   }
   saved.db.raw.exec("UPDATE windows SET area = 'unknown'");
   saved.db.raw.close();
   saved = await openWindowState();
-  assert.equal(saved.area, "battery");
+  assert.equal(saved.place.page, "account");
   assert.deepEqual(saved.size, { width: 840, height: 550 });
   saved.db.raw.exec("PRAGMA user_version = 2");
   saved.db.raw.close();
@@ -416,7 +416,7 @@ test("a window database that the last start still holds is asked for again, and 
   open.mock.resetCalls();
   open.mock.mockImplementationOnce(async () => ({ reason: "inUse" }));
   const saved = await openWindowState();
-  assert.equal(saved?.area, "sound");
+  assert.equal(saved?.place.page, "sound");
   assert.deepEqual(saved.size, { width: 840, height: 550 });
   assert.equal(open.mock.callCount(), 2);
 });
@@ -434,15 +434,15 @@ test("saving the page and size keeps a window detail added by a newer Settings",
   const saved = await openWindowState();
   db.raw.exec("ALTER TABLE windows ADD COLUMN sidebar_width INTEGER NOT NULL DEFAULT 200");
   await mount(t, () => useSettingsWindow(saved, () => {}));
-  await act(async () => page.open("sound"));
+  await act(async () => page.show({ page: "sound" }));
   assert.equal(db.get("SELECT sidebar_width FROM windows WHERE id = 1").sidebar_width, 200);
   db.raw.exec("UPDATE windows SET sidebar_width = 260 WHERE id = 1");
   await act(async () => {
-    page.open("wifi");
+    page.show({ page: "wifi" });
     page.keep({ width: 830, height: 550 });
   });
   assert.deepEqual({ ...db.get("SELECT * FROM windows") }, {
-    id: 1, area: "wifi", width: 830, height: 550, sidebar_width: 260,
+    id: 1, area: "wifi", tab: null, width: 830, height: 550, sidebar: null, sidebar_width: 260,
   });
   assert.equal(db.get("PRAGMA user_version").user_version, 1);
 });
@@ -453,17 +453,17 @@ for (const area of linkedAreas) {
     const clearSearch = t.mock.fn();
     const writes = [];
     const size = { width: 840, height: 550 };
-    const saved = { db: { run: (_, values) => writes.push(values) }, area: "password", size };
+    const saved = { db: { run: (_, values) => writes.push(values) }, place: { page: "password" }, size };
     // The launch that started the app waits for the window's handler.
     assert.equal(runLaunch(link), false);
     await mount(t, () => useSettingsWindow(saved, clearSearch));
-    assert.equal(page.area, area);
+    assert.equal(page.place.page, area);
     assert.deepEqual(page.size, size);
     assert.equal(clearSearch.mock.callCount(), 1);
-    assert.deepEqual(writes, [[area, 840, 550]]);
+    assert.deepEqual(writes, [[area, null, 840, 550, null]]);
 
     await act(async () => { runLaunch(link); });
-    assert.equal(page.area, area);
+    assert.equal(page.place.page, area);
     assert.equal(clearSearch.mock.callCount(), 2);
     assert.equal(writes.length, 1);
   });
@@ -472,23 +472,23 @@ for (const area of linkedAreas) {
 test("the running window follows menu links without a state folder and ignores unrelated launches", async t => {
   const clearSearch = t.mock.fn();
   await mount(t, () => useSettingsWindow(undefined, clearSearch));
-  assert.equal(page.area, "battery");
+  assert.equal(page.place.page, "account");
   for (const area of linkedAreas) {
     await act(async () => { runLaunch({ kind: "link", uri: `rouge-settings:${area}` }); });
-    assert.equal(page.area, area);
+    assert.equal(page.place.page, area);
   }
-  await act(async () => page.open("password"));
+  await act(async () => page.show({ page: "password" }));
   assert.equal(clearSearch.mock.callCount(), linkedAreas.length + 1);
   for (const launch of [
     { kind: "activate", isByPress: true }, { kind: "restore", windows: [] },
     { kind: "action", name: "wifi" }, { kind: "open", paths: ["rouge-settings:bluetooth"] },
-    ...["rouge-settings:apps.defaults", "rouge-settings:account", "rouge-settings:password", "rouge-settings:permissions", "rouge-settings:accounts",
+    ...["rouge-settings:apps.defaults", "rouge-settings:password", "rouge-settings:permissions", "rouge-settings:accounts",
       "rouge-settings://wifi", "rouge-settings:keyboard/extra", "https:sound"].map(uri => ({ kind: "link", uri })),
   ]) {
     const answers = [];
     await act(async () => { runLaunch(launch, answer => answers.push(answer)); });
     assert.deepEqual(answers, [launch.kind === "link" ? false : undefined]);
-    assert.equal(page.area, "password");
+    assert.equal(page.place.page, "password");
     assert.equal(clearSearch.mock.callCount(), linkedAreas.length + 1);
   }
 });

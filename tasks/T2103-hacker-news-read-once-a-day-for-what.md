@@ -5,7 +5,7 @@ status: in-progress
 owner: t-daily-news
 area: os
 created: 2026-12-27
-updated: 2027-01-01T17:33Z
+updated: 2027-01-02T09:56Z
 blocked: The next reading is on 2026-12-31.
 ---
 
@@ -65,3 +65,5 @@ The rule stands in `agents/coordinators.md`. One agent reads for all areas; the 
 - 2027-01-01T17:32Z Daily reading for 2027-01-01 done: 162 stories fetched, 43 unseen, 4 finds (branding, mac, os) and 3 read-and-dropped; file build/news/2027-01-01.md, seen list updated.
 - 2027-01-01T17:32Z Correction to the end entry: the reading for 2027-01-01 has 3 finds, not 4 (branding, mac, os).
 - 2027-01-01T17:33Z Coordinator: the reading of 1 January is in and passed on. 43 new stories, three finds: a statement of American agencies on kinds of keys (T3084, being read at its source), a small virtual machine program for Apple computers (to the Mac coordinator), and a report about another maker's desktop app (to the lead and to branding).
+- 2027-01-02T09:56Z Coordinator: the reading of 2 January is in and passed on. 52 new stories, no find that changes our work. Two notes went to the lead: coding agents that add tracking to a program without being asked, and a service that went down since its domain was held by the registrar.
+- 2027-01-02T09:56Z Correction: in the test about tracking the program had been asked to collect data; newer models did it more often. Nothing for us to change.

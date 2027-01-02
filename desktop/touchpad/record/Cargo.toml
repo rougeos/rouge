@@ -18,6 +18,7 @@ rouge-touchpad-trace.workspace = true
 libc.workspace = true
 
 # The stock input library, for `--lib`: the same crate and version the
-# compositor links (MIT). Linux only.
+# compositor links (MIT). Linux only. No default features: the compositor
+# builds this crate's library too, and its own build of `input` must not change.
 [target.'cfg(target_os = "linux")'.dependencies]
-input = "0.10"
+input = { version = "0.10", default-features = false, features = ["udev", "libinput_1_19"] }
