@@ -28,6 +28,8 @@ export interface CurrentColumn {
   readonly hasListFocus: boolean;
   readonly canOpen: (keys: readonly string[]) => boolean;
   readonly onOpen: (keys: readonly string[]) => void;
+  readonly canOpenWith: (keys: readonly string[]) => boolean;
+  readonly onOpenWith: (keys: readonly string[]) => void;
   readonly onRename: ((keys: readonly string[]) => void) | undefined;
   readonly onRenameSelection: (() => void) | undefined;
   readonly onSelect: ((keys: string[]) => void) | undefined;
@@ -89,7 +91,10 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
   return (
     <FilesMenu
       byName={current?.byName ?? byName}
-      open={current && { canOpen: current.canOpen, onOpen: current.onOpen }}
+      open={current && {
+        selection: current.selected, canOpen: current.canOpen, onOpen: current.onOpen,
+        canOpenWith: current.canOpenWith, onOpenWith: current.onOpenWith,
+      }}
       trash={current?.trash}
       clipboard={current?.clipboard}
       hasListFocus={current?.hasListFocus}

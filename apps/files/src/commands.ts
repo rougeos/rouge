@@ -9,6 +9,7 @@ import { t } from "@rouge-kit/intl";
 //
 
 export const Open = command("file.open", { title: t`Open` });
+export const OpenWith = command("file.openWith", { title: t`Open With…` });
 export const NewWindow = command("file.newWindow", { title: t`New Window` });
 export const NewFolder = command("file.newFolder", { title: t`New Folder` });
 export const Rename = command("file.rename", { title: t`Rename` });
@@ -64,9 +65,10 @@ export const FILES_KEYMAP = defineShortcuts(COMMANDS, SHORTCUTS, ALTERNATES);
 
 /** The browser window's own keys as well. A key that deletes or moves acts once a press. */
 export const BROWSER_KEYMAP = defineShortcuts([
-  ...COMMANDS, Cut, ToggleSidebar, GoFiles, PutBack, EmptyTrash, Eject, ViewAsIcons, ViewAsList, ViewAsColumns,
+  ...COMMANDS, OpenWith, Cut, ToggleSidebar, GoFiles, PutBack, EmptyTrash, Eject, ViewAsIcons, ViewAsList, ViewAsColumns,
 ], {
   ...SHORTCUTS,
+  "file.openWith": "none",
   "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
   "view.toggleSidebar": SHARED_SHORTCUTS["view.toggleSidebar"],
   "go.files": "Mod+Shift+H",
@@ -84,7 +86,7 @@ export const BROWSER_MENUS: readonly MenuBarMenu[] = [
   {
     title: FILE_MENU,
     items: [
-      item(NewWindow), item(NewFolder), item(Open), item(Rename), separator,
+      item(NewWindow), item(NewFolder), item(Open), item(OpenWith), item(Rename), separator,
       item(MoveToTrash), item(PutBack), item(DeleteImmediately), item(EmptyTrash), separator,
       item(Eject), separator, role("close"),
     ],

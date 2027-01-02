@@ -42,6 +42,7 @@ await build({
       export { useFileClipboard } from "./src/useFileClipboard.ts";
       export { useSystemClipboard } from "./src/useSystemClipboard.ts";
       export { OpenWithFiles } from "@rouge-kit/open-with";
+      export { OpenWith } from "./src/commands.ts";
       export { useOpenWithFiles } from "../../desktop/apps/open-with/src/useOpenWithFiles.ts";
       export { ContextMenu, Dialog, EmptyState, Sidebar, Table } from "@rouge-kit/components";`,
     resolveDir: app,
@@ -59,7 +60,7 @@ await build({
 const {
   Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb, FilesToolbar, CommandWindow,
   ContextMenu, Dialog, EmptyState, Sidebar, Table, native, BROWSER_KEYMAP, FILES_KEYMAP, FILES_MENUS, PLACE_SETTLE_MS,
-  fake, Fakes, realOf, OpenWithFiles, useOpenWithFiles, useFileClipboard, useSystemClipboard,
+  fake, Fakes, realOf, OpenWith, OpenWithFiles, useOpenWithFiles, useFileClipboard, useSystemClipboard,
 } = await import(pathToFileURL(bundle).href);
 
 // A press here is made in a window that has been in sight: what asks mayConfirm() takes it.
@@ -423,6 +424,7 @@ test("opening is off in Trash, and what it asks waits behind the Trash's own que
   await until(() => ui.table().rows.length === 4);
   assert.equal(ui.table().onOpen, undefined, "no double press or Return opens");
   await ui.select("Report.pdf");
+  assert.equal(ui.registry.stateOf(OpenWith).isEnabled, false, "nor is Open With… offered");
   await ui.putBack();
   await until(() => ui.dialogs().length === 1);
   const viewer = { id: "sample.view", name: "Preview" };
@@ -1423,7 +1425,8 @@ test("the menu bar has every command, with its key under Command and under Contr
   const listed = published.flatMap(menu => menu.items.filter(entry => entry.kind !== "separator")
     .map(entry => [menu.title, entry.title, entry.id]));
   const expected = [
-    ["File", "New Window", "Mod+N"], ["File", "New Folder", "Shift+Mod+N"], ["File", "Open", "Mod+O"], ["File", "Rename", "Enter"],
+    ["File", "New Window", "Mod+N"], ["File", "New Folder", "Shift+Mod+N"], ["File", "Open", "Mod+O"], ["File", "Open With…", undefined],
+    ["File", "Rename", "Enter"],
     ["File", "Move to Trash", "Mod+Backspace"], ["File", "Put Back", "Mod+Backspace"],
     ["File", "Delete Immediately…", "Alt+Mod+Backspace"], ["File", "Empty Trash…", "Shift+Mod+Backspace"],
     ["File", "Eject", "Mod+E"], ["File", "Close Window", "Mod+W"],
@@ -1437,7 +1440,7 @@ test("the menu bar has every command, with its key under Command and under Contr
   for (const [index, [, title, id]] of listed.entries()) {
     for (const platform of ["mac", "other"]) {
       const key = expected[index][2];
-      assert.equal(BROWSER_KEYMAP.shortcut(id, platform), key[platform] ?? key, `${title} (${platform})`);
+      assert.equal(BROWSER_KEYMAP.shortcut(id, platform), key?.[platform] ?? key, `${title} (${platform})`);
     }
   }
   // With nothing selected, in the top folder, with no disk and no history.
@@ -1702,7 +1705,7 @@ test("Select All after the sidebar selects the folder shown and takes the keyboa
 
 test("an Open or Save dialog has no key or menu item of the browser's", () => {
   const added = [...BROWSER_KEYMAP.commands.keys()].filter(id => !FILES_KEYMAP.commands.has(id));
-  assert.deepEqual(added, ["edit.cut", "view.toggleSidebar", "go.files", "file.putBack", "file.emptyTrash", "file.eject",
+  assert.deepEqual(added, ["file.openWith", "edit.cut", "view.toggleSidebar", "go.files", "file.putBack", "file.emptyTrash", "file.eject",
     "view.asIcons", "view.asList", "view.asColumns"]);
   assert.deepEqual(FILES_MENUS.map(menu => menu.items.map(entry => entry.role)), [["close"]]);
 });

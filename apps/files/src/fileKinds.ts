@@ -12,6 +12,14 @@ export function suffix(name: string) {
   return dot === -1 ? "" : leaf.slice(dot + 1).toLowerCase();
 }
 
+// Extensions that are two spellings of one kind.
+const SPELLINGS: Readonly<Record<string, string>> = { jpg: "jpeg", htm: "html", tif: "tiff", yml: "yaml" };
+
+/** By their names, which is all a menu can know at once. What reads the files has the last word. */
+export function isOneKind(names: readonly string[]): boolean {
+  return new Set(names.map(name => SPELLINGS[suffix(name)] ?? suffix(name))).size === 1;
+}
+
 function supportedKind(extension: string) {
   const kind = extension === "jpg" ? "jpeg" : extension;
   return THUMBNAIL_KINDS.find(value => value === kind);

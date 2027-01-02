@@ -70,6 +70,15 @@ def opens(app, home, log, view):
         got = after(log, count)
         check(f"files-open.{view}-{route}", got == [["Viewer", path, "picture"]], got)
 
+    # Open With… is right below Open in the menu of the file.
+    point(app, f"{pane}-{PICTURE}", "rclick")
+    first, below = f"{pane}-context-menu-open", f"{pane}-context-menu-openWith"
+    shown = wait_for(lambda: node(app, first) and node(app, below))
+    check(f"files-open.{view}-menu-open-with", shown and node(app, first)["bounds"][1] < node(app, below)["bounds"][1],
+          [node(app, first), node(app, below)])
+    key("Escape")
+    wait_for(lambda: not node(app, below))
+
     count = len(received(log))
     point(app, f"{pane}-{PICTURE}", "rclick")
     item = f"{pane}-context-menu-open"
@@ -325,6 +334,60 @@ def open_with(app, home, log, account):
     check("files-open.open-with-silent", not node(app, "files-open-problem"), dialog(app))
 
 
+def choose_open_with(app, log):
+    """A right press on the file and Open With…, which asks although the file has a default."""
+    time.sleep(0.6)
+    count = len(received(log))
+    point(app, "files-table-Table.csv", "rclick")
+    item = "files-table-context-menu-openWith"
+    wait_for(lambda: node(app, item))
+    click(app, item)
+    wait_for(lambda: node(app, "open-with-confirm"), 40)
+    return count
+
+
+def open_with_command(app, home, log, account):
+    """Open With… (T3243) on a file that has a default: Escape, Open Once and Always Open."""
+    path = str(home / "Table.csv")
+    saved = account / "config" / "mimeapps.list"
+    closed = lambda: wait_for(lambda: not node(app, "open-with-confirm"))
+    kept = next(name for name in ("Sheets", "Tables") if f"text/csv=org.example.{name}.desktop" in saved.read_text())
+    other = "Tables" if kept == "Sheets" else "Sheets"
+    rows = lambda: {name: next((n for n in walk(app.tree()) if str(n.get("id", "")).startswith(f"open-with-org.example.{name}")), None)
+                    for name in (kept, other)}
+    before = saved.read_text()
+
+    count = choose_open_with(app, log)
+    found = rows()
+    check("files-open.with-command-shows-the-default", found[kept] and found[other]
+          and "selected" in found[kept].get("states", []) and "Your default" in str(found[kept].get("label"))
+          and "Your default" not in str(found[other].get("label")) and received(log)[count:] == [], found)
+    for dark in (True, False):
+        app.inspect.call("appearance", dark=dark)
+        capture(app, f"open-with-default-{'dark' if dark else 'light'}")
+    key("Escape")
+    check("files-open.with-command-cancel", closed() and after(log, count, 4) == [] and saved.read_text() == before
+          and selected(app, "files-table", "Table.csv") and wait_for(lambda: focused(app) == ["files-table"]),
+          [focused(app), received(log)[count:]])
+
+    for route, button in (("once", "open-with-confirm"), ("always", "open-with-alternate")):
+        count = choose_open_with(app, log)
+        click(app, rows()[other]["id"])
+        click(app, button)
+        got = after(log, count)
+        default = kept if route == "once" else other
+        check(f"files-open.with-command-{route}", closed() and got == [[other, path, "a,b"]]
+              and f"text/csv=org.example.{default}.desktop" in saved.read_text(), [got, saved.read_text()])
+
+    time.sleep(0.6)
+    count = len(received(log))
+    point(app, "files-table-Table.csv")
+    pointer("click")
+    got = after(log, count)
+    check("files-open.with-command-new-default", not node(app, "open-with-confirm")
+          and [line[0] for line in got] == [other], got)
+
+
 def messages(app, home, log):
     cases = (
         ("no-app", "Sound.zip", "Couldn’t Open", "No installed app can open “Sound.zip”."),
@@ -389,6 +452,7 @@ def main():
             replaced(app, home, log)
             messages(app, home, log)
             open_with(app, home, log, account)
+            open_with_command(app, home, log, account)
             columns(app, home, log)
             in_columns(app, home, log)
         finally:

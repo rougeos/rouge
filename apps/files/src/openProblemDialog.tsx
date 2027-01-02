@@ -80,7 +80,9 @@ function description(problem: OpenProblem) {
     case "file": return sentence(problem.name, problem.failure);
     case "files": return groupSentence(problem.total, problem.failures);
     case "notKept": return t`Files couldn’t confirm that your choice of default app was saved.`;
-    case "severalKinds": return t`No default app is chosen for these files, and they are of different kinds.`;
+    case "severalKinds":
+      return problem.isAsked ? t`These files are of different kinds. Choose files of one kind to use Open With…`
+        : t`No default app is chosen for these files, and they are of different kinds.`;
   }
 }
 
