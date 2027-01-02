@@ -62,7 +62,7 @@ type SetupReason (metered, no_network, disk_full, not_found, broken, failed)
 type Setup (state: SetupState, reason: ?SetupReason, received: ?int, total: ?int)
 
 # A Rebuild: fetching (the newest build is downloaded), making (the new
-# container is made beside the old one), exchanging (about a second), or failed.
+# container is made beside the old one), exchanging (a few seconds), or failed.
 # phase failed stays until the next Rebuild, Stop or sign-out. reason,
 # received and total: as in Setup; with fetching, reason no_network while the
 # network is awaited.
@@ -159,19 +159,21 @@ method SetFolders(environment: string, folders: []string) -> (restart_needed: bo
 # container anew. The home, Homebrew, folders, links and name stay; all else
 # that was installed or changed in it goes. Returns at once: follow List.
 # Development mode has to be on. Nothing happens while one goes on. Sessions and
-# apps' commands run in the old one until the exchange, which ends them, and
-# wait during it. SetFolders is Refused "rebuilding" meanwhile; Stop and Remove
-# cancel it. Refused: not_in_dev_mode, no_environment, cannot_rebuild, failed.
+# apps' commands run in the old one until the exchange, which ends them; new
+# ones wait from making on. SetFolders is Refused "rebuilding" meanwhile; Stop
+# and Remove cancel the download, and after it wait for the end. A failure
+# leaves the environment as it was (the newer image may stay downloaded), but
+# one in the exchange ends the sessions. Refused: not_in_dev_mode, no_environment, cannot_rebuild, failed.
 method Rebuild(environment: string) -> ()
-# Cancels in fetching and making; nothing to cancel is no error. Refused:
-# no_environment, too_late (the exchange has begun).
+# Cancels in fetching; nothing to cancel is no error. Refused: no_environment,
+# too_late (the download is over).
 method CancelRebuild(environment: string) -> ()
 # Ends what runs in it, sessions and apps' commands with it, after asking them
 # to end (up to 10 s), and a download. Records, folders and images stay.
 method Stop(environment: string) -> ()
 # Stops it, deletes its record, store, home and Homebrew, and removes the links
-# to it. The person's folders stay. It does not come back by itself. The files
-# are deleted after the answer.
+# to it. The person's folders stay. It does not come back by itself. Before the
+# answer the folder of all this is renamed; its files are deleted after it.
 method Remove(environment: string) -> ()
 # Downloads the image where it is not there, and returns at once: follow List.
 # Also the retry of a failed one. Nothing happens when it is fetching or ready.
