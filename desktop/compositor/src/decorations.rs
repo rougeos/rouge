@@ -406,10 +406,53 @@ impl Comp {
             let start = bar.loc + Point::from((BAR_PAD, BAR_PAD));
             return [0, 1, 2].map(|i| Some(light(start, i)).filter(|r| r.loc.x + r.size.w <= bar.loc.x + bar.size.w));
         }
+        // TRIAL, never to land (T3178): our lights inside a GTK app's own header bar.
+        if let Some((x, y, n)) = self.trial_lights(w) {
+            return [0, 1, 2].map(|i| (i < n).then(|| light(content.loc + Point::from((x, y)), i)));
+        }
         // The block is inside the window geometry (shape.rs clamps it, and
         // gives none for a window smaller than it), relative to its origin.
         let Some(block) = self.controls_rect(w) else { return none };
         [0, 1, 2].map(|i| Some(light(content.loc + block.loc, i)))
+    }
+
+    /// TRIAL, never to land (T3178): where `ROUGE_TRIAL_LIGHTS` puts our lights in a GTK window that
+    /// draws its own frame, in points from its geometry: `title:x,y,n` entries joined by `;`, `*` for
+    /// any title. An `n` of 0 is what a compositor can tell: one for a window with a parent, two for
+    /// one of a fixed size, else three.
+    fn trial_lights(&self, w: &Window) -> Option<(i32, i32, i32)> {
+        static TABLE: std::sync::OnceLock<Vec<(String, [i32; 3])>> = std::sync::OnceLock::new();
+        let table = TABLE.get_or_init(|| {
+            let said = std::env::var("ROUGE_TRIAL_LIGHTS").unwrap_or_default();
+            said.split(';')
+                .filter_map(|e| {
+                    let (title, rest) = e.rsplit_once(':')?;
+                    let v: Vec<i32> = rest.split(',').filter_map(|v| v.parse().ok()).collect();
+                    Some((title.to_owned(), <[i32; 3]>::try_from(v).ok()?))
+                })
+                .collect()
+        });
+        let tl = w.toplevel()?;
+        if table.is_empty() || decorated(tl) {
+            return None;
+        }
+        let toolkit = crate::toolkit::learned(tl.wl_surface());
+        if !matches!(toolkit, crate::toolkit::Toolkit::Gtk3 | crate::toolkit::Toolkit::Gtk4) {
+            return None;
+        }
+        let title = Self::title_of(tl);
+        let [x, y, mut n] = table.iter().find(|(t, _)| *t == title).or_else(|| {
+            let any = if toolkit == crate::toolkit::Toolkit::Gtk3 { "*3" } else { "*" };
+            table.iter().find(|(t, _)| t == any)
+        }).map(|(_, v)| *v)?;
+        if n == 0 {
+            let (min, max) = with_states(tl.wl_surface(), |s| {
+                let mut c = s.cached_state.get::<smithay::wayland::shell::xdg::SurfaceCachedState>();
+                (c.current().min_size, c.current().max_size)
+            });
+            n = if tl.parent().is_some() { 1 } else if min.w > 0 && min == max { 2 } else { 3 };
+        }
+        Some((x, y, n))
     }
 
     /// What is under a point among the windows, front to back: a window's

@@ -124,6 +124,8 @@ start)
     "${mounts[@]}" -w /src/kit "$image" sleep infinity >/dev/null
   docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
   echo "box: ready in $(( $(date +%s) - t )) s"
+  # TRIAL, never to land (T3178): the GTK apps and the compositor's libraries.
+  docker exec "$name" bash /src/kit/tests/trial-t3178/prepare.sh
   if [ "$image" = "$prepared" ]; then output box=prepared; else output box=installed; fi
   ;;
 run)
