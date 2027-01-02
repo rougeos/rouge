@@ -4688,6 +4688,7 @@ fn main() {
                     }
                     if let Some(bytes) = word.strip_prefix("long=") {
                         cx.state.copied = "a".repeat(bytes.parse().expect("a size"));
+                        source.offer("text/plain;charset=utf-8".into());
                     }
                     if let Some(bytes) = word.strip_prefix("picture=") {
                         source.offer("image/png".into());

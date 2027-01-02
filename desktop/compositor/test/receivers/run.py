@@ -143,7 +143,8 @@ def once(args, name, payload):
         if RECEIVERS[name][1] == "none":
             told = source("drag-cancelled")
             return ("OK" if got is None and told == "cancelled 1" else "FAIL") + f" accepted nothing: got {got}, source {told}"
-        ok = got is not None and int(got) == size
+        # (Qt gives a list of files back with its own line end.)
+        ok = got is not None and int(got) in ((size, size + 2) if payload == "files" else (size,))
         return f"{'OK' if ok else 'FAIL'} got {got} of {size}" + (f", {took} ms after the release" if got else "")
     finally:
         if source:
