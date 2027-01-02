@@ -543,7 +543,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
               return EDIT_ITEMS;
             };
             return (
-              <Pane key={keyOf(pair)} role="none" $selected={hasSplit && isSelected}
+              <Pane key={keyOf(pair)} role="none" $selected={hasSplit && isSelected} testID={`terminal-pane-${pair.session}`}
                 onFocusWithin={hasFocus => {
                   if (hasFocus) {
                     keyboardAt.current = "shell";

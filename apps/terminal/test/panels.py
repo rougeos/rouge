@@ -120,6 +120,78 @@ def double_press(a, column):
     time.sleep(1)
 
 
+# The cards' gaps, which are the same however many columns: at the window's start, between two, at
+# its end.
+START, BETWEEN, END = 8, 8, 10
+
+
+def card(a, session):
+    return (a.inspect.drawn(f"terminal-pane-{session}") or {}).get("bounds") or [0, 0, 0, 0]
+
+
+def cards(a, label, width, columns, equal=None):
+    """The columns' cards in a window `width` wide: their gaps, and those at `equal` (by their
+    places) as wide as each other."""
+    drawn = [card(a, c) for c in columns]
+    got = [round(d[2], 2) for d in drawn]
+    gaps = [round(drawn[0][0], 2)] + [round(b[0] - (p[0] + p[2]), 2) for p, b in zip(drawn, drawn[1:])] \
+        + [round(width - drawn[-1][0] - drawn[-1][2], 2)]
+    print(f"cards {label}: window {width}, widths {got}, gaps {gaps}", flush=True)
+    alike = [got[i] for i in (range(len(got)) if equal is None else equal)]
+    check(f"terminal-panels.cards.{label}.equal", max(alike) - min(alike) <= 1, got)
+    check(f"terminal-panels.cards.{label}.gaps", near(gaps, [START] + [BETWEEN] * (len(columns) - 1) + [END], 0.6), gaps)
+    return got
+
+
+def cards_checks(home):
+    """T3163: the cards' edges, fresh from Split Right, after a double press on each divider, in
+    other windows, and opened again."""
+    two, three = ["s0", "new1"], ["s0", "new1", "new2"]
+    with terminal(home, 879, ["s0"]) as a:
+        a.action("terminal-split-right")
+        until(lambda: rect(a, "new1"))
+        time.sleep(1)
+        cards(a, "two.fresh", 879, two)
+        drag(a, "s0", 60)
+        double_press(a, "s0")
+        cards(a, "two.even", 879, two)
+        resize(a, 1079)
+        cards(a, "two.wider", 1079, two)
+        resize(a, 701)
+        cards(a, "two.narrower", 701, two)
+    with terminal(home, 1079, two, "s0,new1") as a:
+        cards(a, "two.reopen", 1079, two)
+    with tempfile.TemporaryDirectory(prefix="kit-terminal-panels-") as other:
+        with terminal(os.path.realpath(other), 879, ["s0"]) as a:
+            a.action("terminal-split-right")
+            until(lambda: rect(a, "new1"))
+            time.sleep(0.5)
+            a.action("terminal-split-right")
+            until(lambda: rect(a, "new2"))
+            time.sleep(1)
+            cards(a, "three.fresh", 879, three)
+            resize(a, 1079)
+            cards(a, "three.wider", 1079, three)
+            drag(a, "s0", 60)
+            drag(a, "new1", 100)
+            before = [card(a, c)[2] for c in three]
+            double_press(a, "s0")
+            got = cards(a, "three.even-first", 1079, three, equal=(0, 1))
+            check("terminal-panels.cards.three.even-first.third-stays", near(got[2:], before[2:], 0.6), [before, got])
+            drag(a, "s0", 60)
+            before = [card(a, c)[2] for c in three]
+            double_press(a, "new1")
+            got = cards(a, "three.even-second", 1079, three, equal=(1, 2))
+            check("terminal-panels.cards.three.even-second.first-stays", near(got[:1], before[:1], 0.6), [before, got])
+            # Panes one above another stand in the same edges.
+            a.action("terminal-split-below")
+            until(lambda: card(a, "new3")[2])
+            time.sleep(1)
+            session = next(c for c in three if abs(card(a, c)[0] - card(a, "new3")[0]) < 0.6)
+            check("terminal-panels.cards.stacked", abs(card(a, session)[2] - card(a, "new3")[2]) < 0.6
+                  and card(a, "new3")[1] > card(a, session)[1], [card(a, session), card(a, "new3")])
+
+
 def kept_checks(home):
     with terminal(home, 1000, ["s0"]) as a:
         a.action("terminal-split-right")
@@ -171,7 +243,7 @@ def old_checks(home):
 
 
 def main():
-    for run in (kept_checks, old_checks):
+    for run in (cards_checks, kept_checks, old_checks):
         with tempfile.TemporaryDirectory(prefix="kit-terminal-panels-") as home:
             run(os.path.realpath(home))
     sys.exit(len(failures))
