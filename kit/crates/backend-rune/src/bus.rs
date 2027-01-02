@@ -2069,6 +2069,38 @@ impl Deliver for Apps {
         }
     }
 
+    /// As [`Self::on_bus`] reaches an app of the image's, with `ActivateAction` and no input.
+    fn action(&self, id: &str, action: &str, handing: &Handing) -> Handed {
+        let not_asked = |why: &str| {
+            eprintln!("kit: {} was not asked for {}: {why}", launch::printable(id), launch::printable(action));
+        };
+        let Some(path) = object_path(id) else {
+            not_asked("its id is not a bus name");
+            return Handed::NotStarted;
+        };
+        let times = Times { name: UNIT_WITHIN, all: UNIT_WITHIN + FORWARD_OPEN_WITHIN, until: None };
+        let reached = reach_owner(id, true, handing, times, |conn, owner, was_started, left, platform_data| {
+            let within = if was_started { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
+            match send_in(conn, owner, &path, Sending::Action(action), platform_data, within.min(left), handing) {
+                Some(Handed::Taken) if !was_started => Some(Handed::TakenByRunning),
+                reply => reply,
+            }
+        });
+        match reached {
+            Ok(reply) => reply,
+            Err(Unreached::GivenUp) => Handed::NotHanded,
+            Err(Unreached::Failed(why)) => {
+                not_asked(&why);
+                Handed::NotStarted
+            }
+            // Asked to start, with no answer that says it will not: it may have it.
+            Err(Unreached::Unseen(why)) => {
+                not_asked(&why);
+                Handed::NoAnswer
+            }
+        }
+    }
+
     fn show(&self, id: &str, is_image: bool, item: &ShowRequest, handing: &Handing, until: Instant) -> Shown {
         let not_shown = |why: &str| {
             eprintln!("kit: {} was not asked to show an item: {why}", launch::printable(id));
@@ -2267,16 +2299,35 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
 /// Sent again to one that is busy, unless the request was given up meanwhile. None when it is known not to
 /// have reached the app, which was ending: another process may take its name.
 fn open_in(conn: &Connection, owner: &str, path: &str, uris: &[String], platform_data: &VarDict, within: Duration, handing: &Handing) -> Option<Handed> {
+    let what = if uris.is_empty() { Sending::Activate } else { Sending::Open(uris) };
+    send_in(conn, owner, path, what, platform_data, within, handing)
+}
+
+/// What one call of [`send_in`] asks of an app.
+#[derive(Clone, Copy)]
+enum Sending<'a> {
+    Activate,
+    Open(&'a [String]),
+    /// One of its actions, with no input.
+    Action(&'a str),
+}
+
+/// The call `what` on the app's process `owner`, sent again while the app says that it is busy. None:
+/// it is known not to have reached the app, which was ending.
+fn send_in(conn: &Connection, owner: &str, path: &str, what: Sending, platform_data: &VarDict, within: Duration, handing: &Handing) -> Option<Handed> {
     let first_sent = Instant::now();
     loop {
         if !handing.may_go() {
             return Some(Handed::NotHanded);
         }
         let left = within.saturating_sub(first_sent.elapsed());
-        let answer: Result<(), _> = if uris.is_empty() {
-            conn.call(Some(owner), path, Some(APPLICATION), "Activate", &(platform_data.clone(),), left)
-        } else {
-            conn.call(Some(owner), path, Some(APPLICATION), "Open", &(uris.to_vec(), platform_data.clone()), left)
+        let answer: Result<(), _> = match what {
+            Sending::Activate => conn.call(Some(owner), path, Some(APPLICATION), "Activate", &(platform_data.clone(),), left),
+            Sending::Open(uris) => conn.call(Some(owner), path, Some(APPLICATION), "Open", &(uris.to_vec(), platform_data.clone()), left),
+            Sending::Action(name) => {
+                let parameter: Vec<Value> = Vec::new();
+                conn.call(Some(owner), path, Some(APPLICATION), "ActivateAction", &(name.to_string(), parameter, platform_data.clone()), left)
+            }
         };
         let Err(e) = answer else { return Some(Handed::Taken) };
         let name = call_error(&e);

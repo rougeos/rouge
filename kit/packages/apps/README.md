@@ -39,6 +39,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `openFiles(paths, options?)` | Opens each file in the default app for its kind: Return on a selection. One answer for each path, in their order. |
 | `openFilesWith(paths, appId, options?)` | The same, all in this app, once. |
 | `startApp(appId, options?)` | Starts an app, or has the one that runs come forward: a press on its icon. The section "Starting an app" has the rest. |
+| `askApp(appId, action, options?)` | Asks one of the image's apps for an action it declares, and starts it if need be. For the desktop's parts and the apps we ship; its answers are `startApp`'s. |
 | `openOwnSettings(row?)` | Opens Settings at this app's own page, for an app that declares `kit.hasSettings`. The section "The app's own settings". |
 | `openSettings({ page, kind? })` | Opens Settings at a page, for the person to change something there. The section "A page of Settings" has the rest. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |

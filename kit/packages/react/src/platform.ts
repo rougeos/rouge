@@ -218,6 +218,7 @@ export interface NativeHost {
   openOwnSettings?(row: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
   startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  askApp?(appId: string, action: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Takes the press that the app is answering, for a request's `press`. */
   takePress?(): NativePress;
   /** Matches `count` names, each ended by a zero byte, against a file dialog's filters, off this thread

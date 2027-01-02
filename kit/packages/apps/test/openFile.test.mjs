@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp, takePress } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, appsForKind, askApp, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp, takePress } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -1122,6 +1122,31 @@ test("an app is started by its id, with no file, or comes forward when it runs",
   forget(line);
   assert.deepEqual(await startApp(line), { kind: "appMissing" });
   process.kill(pid, "SIGKILL");
+});
+
+test("an app of the image is asked for one of its actions, and no other app is", options, async () => {
+  const id = "org.example.Asked";
+  const app = { id, name: id };
+  const takes = `[Desktop Entry]\nType=Application\nName=${id}\nDBusActivatable=true\n`;
+  // The person's own entry: never asked, whatever it is called.
+  put(at("data/applications", `${id}.desktop`), takes);
+  assert.deepEqual(await askApp(id, "open-trash"), { kind: "appMissing" });
+  const own = put(at("image/applications", `${id}.desktop`), takes);
+  put(at("image/units", `app-${id}.service`), "");
+  Object.assign(process.env, { KIT_TEST_IMAGE_UNITS: at("image/units"), KIT_TEST_OWNER_UNCHECKED: "1" });
+  try {
+    const running_ = await running(id, KIND, { KIT_ACTIONS: "open-trash", KIT_TEST_OWN_UNIT: "1" });
+    assert.deepEqual(await askApp(id, "open-trash"), { kind: "activated", app });
+    // One it does not declare, and a name that is none.
+    assert.deepEqual(await askApp(id, "empty-trash"), { kind: "refused", reason: "byApp", app });
+    assert.deepEqual(await askApp(id, "empty trash"), { kind: "appMissing" });
+    running_.kill("SIGKILL");
+  } finally {
+    delete process.env.KIT_TEST_IMAGE_UNITS;
+    delete process.env.KIT_TEST_OWNER_UNCHECKED;
+    rmSync(own);
+    rmSync(at("data/applications", `${id}.desktop`));
+  }
 });
 
 test("the press's token goes to the app that is opened, by each of the three ways", options, async () => {

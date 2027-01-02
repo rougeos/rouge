@@ -2,6 +2,7 @@
 export { openFile, openFileWith } from "./openFile.ts";
 export { MAX_FILES, openFiles, openFilesWith } from "./openFiles.ts";
 export { startApp } from "./startApp.ts";
+export { askApp } from "./askApp.ts";
 export { takePress, type Press } from "./takePress.ts";
 export { openSettings, type SettingsResult } from "./openSettings.ts";
 export { openOwnSettings, type OwnSettingsResult } from "./openOwnSettings.ts";
