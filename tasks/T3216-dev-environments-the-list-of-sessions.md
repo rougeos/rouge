@@ -1,11 +1,11 @@
 ---
 id: T3216
 title: Dev environments: the list of sessions says when it is not whole
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T09:07Z
+updated: 2027-01-02T10:44Z
 ---
 
 ## Goal
@@ -18,6 +18,14 @@ Reported by the apps' coordinator, 2027-01-02. Seen in the code, not on a comput
 
 ## Done when
 
-- [ ] The answer says when a session's holder did not answer in time, and the example and the page of the interface show it
-- [ ] A test with a holder that does not answer for a while is red without the change
+- [x] The answer says when a session's holder did not answer in time, and the example and the page of the interface show it
+- [x] A test with a holder that does not answer for a while is red without the change
 - [ ] Apps knows the field's name and the image that has it
+
+## Log
+
+- 2027-01-02T10:05Z started
+- 2027-01-02T10:43Z On a local branch, not pushed: the answers now name the sessions that did not answer in time (unanswered), and silent ones cost half a second together. The new test passes on arm64 and fails on the code before.
+- 2027-01-02T10:44Z Built and read: the list names a session whose holder did not answer in time (field unanswered), and asks all holders at once, so that several silent ones cost half a second together. A test with a silent holder is red without it. Apps has the field's name and an example. Planned for image 49, together with the network of its own (T3199).
+- 2027-01-02T10:44Z checked: The answer says when a session's holder did not answer in time, and the example and the page of the interface show it
+- 2027-01-02T10:44Z checked: A test with a holder that does not answer for a while is red without the change

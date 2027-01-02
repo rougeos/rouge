@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T09:15Z
+updated: 2027-01-02T10:07Z
 parent: T2980
 ---
 
@@ -37,3 +37,6 @@ The system's half of D585. The owner, 2027-01-02: "I think we should add a flatp
 - 2027-01-02T08:51Z Review repairs committed on base/host-commands, not pushed. The image test F42 had wrong expectations and setup and is repaired; it has still not run on an image.
 - 2027-01-02T08:51Z The system's half is accepted. It is being joined with the folders of T2882 for image 49; then two outside readings, and the test on a real image, which has not run yet.
 - 2027-01-02T09:15Z Joining the host-commands and make-folder branches for image 49: patches and services merged; checks running.
+- 2027-01-02T09:54Z Joined branch for image 49: both Flatpak scripts, element builds of Flatpak and the two services with their tests, and the source checks pass; not pushed.
+- 2027-01-02T09:54Z Joined with the folders of T2882 for image 49, with a test of both together. Two readers from outside read it now. After that: the test on a built image.
+- 2027-01-02T10:07Z the readings are done
