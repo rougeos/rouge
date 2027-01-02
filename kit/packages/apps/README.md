@@ -145,7 +145,8 @@ who asked, since it cannot know. It looks the kind up with `appsForKind`.
 
 An app with settings of its own says `"hasSettings": true` under `kit` in its package.json. They are
 shown on its page in Settings (D578). The Settings command and Command-comma open it where the app
-handles neither; a button or an item of the app's own calls `openOwnSettings`:
+handles neither (the key only where Command is the shortcut key; where the person chose Control, the
+menu's command alone); a button or an item of the app's own calls `openOwnSettings`:
 
 ```ts
 const result = await openOwnSettings("text-size"); // The row is optional.

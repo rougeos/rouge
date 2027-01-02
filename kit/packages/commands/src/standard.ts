@@ -50,7 +50,7 @@ export const STANDARD_SHORTCUTS = {
   "edit.selectAll": "Mod+A",
   "go.back": "Mod+[",
   "go.forward": "Mod+]",
-  "app.settings": "Mod+,",
+  "app.settings": { mac: "Mod+,", default: "none" },
   "app.hide": { mac: "Mod+H", default: "none" },
   // Elsewhere than macOS, Alt+F4 closes the window through the window manager, not the app.
   "app.quit": "Mod+Q",

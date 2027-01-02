@@ -29,12 +29,13 @@ const calls = [];
 const warnings = [];
 let send;
 let answer = "delivered";
+let isCommandLogo = true;
 const host = {
   connect(cb) { send = (e) => cb(JSON.stringify(e)); },
   apply() {},
   request: () => "null",
   dropBytes() {},
-  isCommandLogo: () => true,
+  isCommandLogo: () => isCommandLogo,
   OpenRequest: class {},
   openOwnSettings: async (row) => {
     calls.push(row);
@@ -68,6 +69,13 @@ test("Command-comma that nothing took asks the desktop for the app's settings, o
   for (const other of [{ cmd: false }, { shift: true }, { alt: true }, { repeat: true }, { key: "." }]) {
     assert.equal(await press({ ...COMMA, ...other }), 0, JSON.stringify(other));
   }
+});
+
+test("where Control is the shortcut key, no key asks for them", async () => {
+  isCommandLogo = false;
+  // (There the event says both.)
+  assert.equal(await press({ ...COMMA, ctrl: true }), 0);
+  isCommandLogo = true;
 });
 
 test("a listener that takes it keeps it, and an app without settings asks for nothing", async () => {

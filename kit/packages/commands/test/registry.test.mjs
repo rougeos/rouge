@@ -851,17 +851,16 @@ test("a table that gives Command-comma to another command, or Settings another k
   }
 });
 
-test("Command-comma opens an app's settings where Control is the shortcut key too", () => {
+test("where Control is the shortcut key, no key opens an app's settings, and the menu's command does", () => {
   const NAMED = defineShortcuts([Settings], { "app.settings": STANDARD_SHORTCUTS["app.settings"] });
-  for (const keymap of [NAMED, defineShortcuts([NewFile], { "file.new": "Mod+N" })]) {
-    const opened = [];
-    const r = new CommandRegistry({ keymap, platform: "other" });
-    r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
-    const comma = { ...cmd(","), ctrl: true };
-    assert.equal(r.key(comma), true);
-    assert.equal(r.key({ ...comma, repeat: true }), true);
-    assert.deepEqual(opened, ["desktop"]);
-  }
+  const opened = [];
+  const r = new CommandRegistry({ keymap: NAMED, menus: [{ title: "App", items: [role("settings")] }], platform: "other" });
+  r.setWindowActions({ quit: () => {}, close: () => {}, isQuitByClose: false, isQuitByKey: true, settings: () => opened.push("desktop") });
+  assert.equal(r.shortcutOf(Settings), undefined);
+  assert.equal(r.key({ ...cmd(","), ctrl: true }), false);
+  assert.deepEqual(opened, []);
+  assert.equal(r.invoke(Settings, undefined, undefined, true), true);
+  assert.deepEqual(opened, ["desktop"]);
 });
 
 test("with a modal scope open, the desktop's Settings waits as an app's own would", () => {
