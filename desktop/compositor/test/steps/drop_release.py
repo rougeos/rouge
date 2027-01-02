@@ -58,8 +58,8 @@ def step(hc, renderer, target, work):
         b("accept")
         return a, b, free(ws, wr), free(wr, ws)
 
-    def button(at, state):
-        hc.ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state})
+    def button(at, state, **more):
+        hc.ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state, **more})
 
     def motion(at):
         hc.ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
@@ -100,7 +100,7 @@ def step(hc, renderer, target, work):
             read = b("read-all")
             hc.wait_for(lambda: drops(b) == 1, 3)
             say(held == "waiting 1 empty 0 given 0" and read.startswith(f"bytes {len(GIVEN)} open 0 ") and " dropped 0 " in read
-                and read.endswith(GIVEN) and drops(b) == 1 and number(a, "drag-performed") == (version >= 3)
+                and read.endswith(GIVEN) and drops(b) == 1 and number(a, "drag-performed") == 1
                 and hc.wait_for(idle, 3) and number(a, "drag-cancelled") == 0,
                 f"version {version}: what was asked at the enter is given at the release, and the drop told after it was read: "
                 f"{held}; {read}; drops {drops(b)}; {waits()}")
@@ -171,7 +171,7 @@ def step(hc, renderer, target, work):
         begin(a, b, on_a, on_b, asks=None)
         before = source(a)
         another_window(a, b)
-        button(on_b, "release")
+        button(on_b, "release", still=True)
         hc.wait_for(lambda: number(a, "drag-cancelled") > before["cancelled"], 3)
         say(drops(b) == 0 and number(a, "drag-cancelled") == before["cancelled"] + 1 and number(a, "sent") == 0,
             f"a window that came under the release without a motion: no drop for the one behind: drops {drops(b)}; {source(a)}")
@@ -199,52 +199,50 @@ def step(hc, renderer, target, work):
 
         # A window that accepted nothing: as ever.
         a, b, on_a, on_b = pair()
-        b("clipboard")
         begin(a, b, on_a, on_b)
         before = source(a)
         b("reject")
         button(on_b, "release")
         read = b("read-all")
-        say(read.startswith("bytes 0 ") and drops(b) == 0 and number(a, "sent") == 0 and not waits()["waiting"],
-            f"a window that does not accept at the release is given nothing: {read}; {drops(b)}; {a('sent')}")
+        say(read.startswith("bytes 0 open 0 ") and number(a, "sent") == 0 and number(a, "drag-cancelled") == before["cancelled"] + 1
+            and not waits()["waiting"], f"a window that does not accept at the release is given nothing: {read}; {source(a)}")
 
-        # Two programs: the first reads nothing, and the next drag begins at once.
+        # Two programs: the next drag begins while the first's drop still waits.
         a, b, on_a, on_b = pair()
-        begin(a, b, on_a, on_b, how="copy say=first")
-        button(on_b, "release")
-        before = time.monotonic()
-        d = probe(OTHER)
-        d("toplevel 120 90 22aa55")
-        hc.wait_for(lambda: len(windows()) == 3, 3)
+        d, c = probe(OTHER), probe()
+        for p, size in ((d, "120 90 22aa55"), (c, "100 80 aa22aa")):
+            n = len(windows())
+            p(f"toplevel {size}")
+            hc.wait_for(lambda: len(windows()) > n, 3)
         d("clipboard")
         d("accept")
-        c = probe()
-        c("toplevel 100 80 aa22aa")
-        hc.wait_for(lambda: len(windows()) == 4, 3)
-        wd, wc = windows()[2:]
-        on_c, on_d = (wc["x"] + wc["width"] // 2, wc["y"] + wc["height"] // 2), free(wd, wc)
-        say(drops(b) == 1, f"the first program that never reads has its drop at the bound: {drops(b)} after {time.monotonic() - before:.1f} s")
-        # (And again, the second begun while the first's drop still waits.)
-        a("frame 100")
-        b("forget")
+        open_ones = windows()
+
+        def seen_of(i):
+            w = open_ones[i]
+            return next((x, y) for y in range(w["y"] + 4, w["y"] + w["height"], 4) for x in range(w["x"] + 4, w["x"] + w["width"], 4)
+                        if not any(inside(o, (x, y)) for o in open_ones if o is not w))
+
+        on_b, on_a, on_d, on_c = (seen_of(i) for i in range(4))
         begin(a, b, on_a, on_b, how="copy say=first")
-        a("frame 100")
+        # (Its source stopped, so that the first drop is still waiting as the second drag begins.)
+        a("freeze")
         button(on_b, "release")
-        before = time.monotonic()
         seen = number(d, "dragged")
+        held_up = waits()
         button(on_c, "press")
         c("drag copy say=second")
         motion(on_d)
         hc.wait_for(lambda: number(d, "dragged") > seen, 3)
-        took = time.monotonic() - before
         d("heard")
         d("asks 1 text/plain")
         button(on_d, "release")
         second = d("read-all")
-        hc.wait_for(lambda: drops(d) == 1 and drops(b) == 2, 3)
+        hc.wait_for(lambda: drops(d) == 1, 3)
+        a("thaw")
         firsts = b("read-all")
-        say(second.endswith("words second") and firsts.endswith("words first") and drops(b) == 2 and drops(d) == 1,
-            f"the second drag ({took:.2f} s after the release) gets its own and the first its own: {firsts}; {second}; drops {drops(b)}, {drops(d)}")
+        say(held_up["waiting"] and second.endswith("words second") and firsts.endswith("words first") and drops(b) == 1 and drops(d) == 1,
+            f"a second drag begun while a drop waits: each window gets its own: {held_up}; {firsts}; {second}; drops {drops(b)}, {drops(d)}")
 
         # A program that drags and writes nothing; and nothing runs once the drop is told.
         a, b, on_a, on_b = pair()

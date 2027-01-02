@@ -151,9 +151,12 @@ def step(hc, renderer, target, work):
         hc.wait_for(lambda: number(b, "dragged") == dragged + 2, 3)
         b("heard")
         b("asks 1 text/uri-list")
+        told = number(b, "dragged", 3)
         button(on_b, "release")
         a("frame 100")
         after = answers(b, "waiting 0 empty 0 given 1")
+        # (The drop of a read that waited comes after what was read: let_go.rs.)
+                hc.wait_for(lambda: number(b, "dragged", 3) > told, 3)
         say(number(a, "finished") == over and after == "waiting 0 empty 0 given 1",
             f"a finish while the drag only hovers is not passed on, and the drag goes on to a drop: {r}, {after}, {a('finished')}")
         b("finish")
