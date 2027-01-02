@@ -61,25 +61,22 @@ export const AskedList: FC<AskedListProps> = props => {
     notifications: t`Send you notifications`,
     background: t`Keep running when closed`,
   };
-  const made = t.string`This folder will be created`;
   const rows = permissions.filter(p => DRAWN_WORDS.includes(p.word)).flatMap(({ word, reason: given }) => {
     const said = given === undefined ? undefined : quoted(given);
     const reason = said === undefined ? undefined : t.string`“${said}”`;
     if (word !== "files" || separate === undefined) {
-      return [{ word, id: word, label: words[word]!, icon: GLYPH[word]!, detail: reason }];
+      return [{ word, id: word, label: words[word]!, icon: GLYPH[word]!, detail: reason, isFolder: false }];
     }
     return separate.map((folder, index) => {
-      const own = folderWord(folder.name);
       // The app's reason is about its files: it is said once, under the first.
-      const lines = [index === 0 ? reason : undefined, folder.willBeMade && allowed.has(own) ? made : undefined].filter(line => line !== undefined);
-      return { word: own, id: `folder-${index}`, label: folderRowWords(folder), icon: GLYPH.files!, detail: lines.length ? lines.join("\n") : undefined };
+      return { word: folderWord(folder.name), id: `folder-${index}`, label: folderRowWords(folder), icon: GLYPH.files!, detail: index === 0 ? reason : undefined, isFolder: true };
     });
   });
 
   return (
     <Section title={t`App permissions:`} testID="question-list">
-      {rows.map(({ word, id, label, icon, detail }) => (
-        <SectionRow key={word} label={label} isLabelOfControl detail={detail} isDetailClamped
+      {rows.map(({ word, id, label, icon, detail, isFolder }) => (
+        <SectionRow key={word} label={label} isLabelOfControl isLabelCut={isFolder} detail={detail} isDetailClamped
           picture={<Glyph role="none"><Icon icon={icon} size={16} stroke={1.75} /></Glyph>} testID={`question-${id}`}>
           <Switch label={label} isChecked={allowed.has(word)} testID={`question-${id}-switch`} onChange={isAllowed => onChange(word, isAllowed)} />
         </SectionRow>

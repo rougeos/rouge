@@ -196,36 +196,36 @@
       "state": "draft",
       "translation": "“{$inner}”"
     },
-    "U_ojl58K": {
-      "source": "“{$inner}” in {$folder}",
+    "P6AITDOR": {
+      "source": "Create folder {$changeable}",
+      "note": "A switch: the app gets a new folder. The folder's name comes last, for a long one is cut at its end",
       "where": [
-        "src/folderAccess.ts:55",
-        "src/folderAccess.ts:66"
+        "src/folderAccess.ts:76"
       ],
       "state": "draft",
-      "translation": "{$folder}의 “{$inner}”"
+      "translation": "폴더 만들기: {$changeable}"
     },
     "ZzEiyiVF": {
       "source": "Read and write files in {$changeable}",
       "where": [
-        "src/folderAccess.ts:77",
-        "src/folderAccess.ts:112"
+        "src/folderAccess.ts:78",
+        "src/folderAccess.ts:113"
       ],
       "state": "draft",
-      "translation": "{$changeable}의 파일 읽기 및 쓰기"
+      "translation": "파일 읽기 및 쓰기: {$changeable}"
     },
     "jK5LvfuF": {
       "source": "Only read files in {$visible}",
       "where": [
-        "src/folderAccess.ts:77"
+        "src/folderAccess.ts:78"
       ],
       "state": "draft",
-      "translation": "{$visible}의 파일 읽기만"
+      "translation": "파일 읽기만: {$visible}"
     },
     "He_dbWUB": {
       "source": "the rest of {$folder}",
       "where": [
-        "src/folderAccess.ts:94"
+        "src/folderAccess.ts:95"
       ],
       "state": "draft",
       "translation": "{$folder}의 나머지"
@@ -233,7 +233,7 @@
     "l63CGKrA": {
       "source": "Read and write files in your folders",
       "where": [
-        "src/folderAccess.ts:100"
+        "src/folderAccess.ts:101"
       ],
       "state": "draft",
       "translation": "내 폴더의 파일 읽기 및 쓰기"
@@ -241,7 +241,7 @@
     "Y4jJRfLe": {
       "source": "Read files in your folders",
       "where": [
-        "src/folderAccess.ts:103"
+        "src/folderAccess.ts:104"
       ],
       "state": "draft",
       "translation": "내 폴더의 파일 읽기"
@@ -249,7 +249,7 @@
     "OC9Dcu-A": {
       "source": "Read and write files in {$changeable}\nOnly read files in your other folders",
       "where": [
-        "src/folderAccess.ts:104"
+        "src/folderAccess.ts:105"
       ],
       "state": "draft",
       "translation": "{$changeable}의 파일 읽기 및 쓰기\n다른 폴더의 파일은 읽기만"
@@ -257,7 +257,7 @@
     "6EAxwdi0": {
       "source": "Read and write files in {$changeable}\nOnly read files in {$visible}",
       "where": [
-        "src/folderAccess.ts:109"
+        "src/folderAccess.ts:110"
       ],
       "state": "draft",
       "translation": "{$changeable}의 파일 읽기 및 쓰기\n{$visible}의 파일은 읽기만"
@@ -271,7 +271,7 @@
         "other": "Use files in {$count} of your folders"
       },
       "where": [
-        "src/folderAccess.ts:110"
+        "src/folderAccess.ts:111"
       ],
       "state": "draft",
       "translation": {
@@ -284,7 +284,7 @@
     "Y5PSszXy": {
       "source": "Read and write: {$changeable}\nOnly read: {$visible}",
       "where": [
-        "src/folderAccess.ts:110"
+        "src/folderAccess.ts:111"
       ],
       "state": "draft",
       "translation": "읽기 및 쓰기: {$changeable}\n읽기만: {$visible}"
@@ -292,7 +292,7 @@
     "VNVHclDf": {
       "source": "Read files in {$visible}",
       "where": [
-        "src/folderAccess.ts:112"
+        "src/folderAccess.ts:113"
       ],
       "state": "draft",
       "translation": "{$visible}의 파일 읽기"

@@ -49,18 +49,10 @@
       "state": "draft",
       "translation": "Nach dem Schließen weiterlaufen"
     },
-    "swlcMKx2": {
-      "source": "This folder will be created",
-      "where": [
-        "src/askedList.tsx:64"
-      ],
-      "state": "draft",
-      "translation": "Dieser Ordner wird angelegt"
-    },
     "moVHQxiP": {
       "source": "“{$said}”",
       "where": [
-        "src/askedList.tsx:67"
+        "src/askedList.tsx:66"
       ],
       "state": "draft",
       "translation": "„{$said}“"
@@ -68,7 +60,7 @@
     "2_C4d1wE": {
       "source": "App permissions:",
       "where": [
-        "src/askedList.tsx:80"
+        "src/askedList.tsx:77"
       ],
       "state": "draft",
       "translation": "Berechtigungen der App:"
@@ -285,7 +277,7 @@
       "where": [
         "src/diskQuestionDialog.tsx:96",
         "src/linkCard.tsx:184",
-        "src/questionCard.tsx:282"
+        "src/questionCard.tsx:287"
       ],
       "state": "draft",
       "translation": "Nicht jetzt"
@@ -382,7 +374,7 @@
       "source": "Not saved. Try again.",
       "where": [
         "src/linkCard.tsx:151",
-        "src/questionCard.tsx:223",
+        "src/questionCard.tsx:226",
         "src/questionNotice.tsx:99"
       ],
       "state": "draft",
@@ -441,7 +433,7 @@
       "source": "Done",
       "where": [
         "src/linkCard.tsx:187",
-        "src/questionCard.tsx:286"
+        "src/questionCard.tsx:291"
       ],
       "state": "draft",
       "translation": "Fertig"
@@ -645,7 +637,7 @@
     "rXGUnqLF": {
       "source": "Packaged by {$source}.",
       "where": [
-        "src/questionCard.tsx:233"
+        "src/questionCard.tsx:236"
       ],
       "state": "draft",
       "translation": "Paketiert von {$source}."
@@ -653,7 +645,7 @@
     "OrOk7wt_": {
       "source": "From {$source}.",
       "where": [
-        "src/questionCard.tsx:233"
+        "src/questionCard.tsx:236"
       ],
       "state": "draft",
       "translation": "Von {$source}."
@@ -661,7 +653,7 @@
     "CR_YbTWR": {
       "source": "Published by {$publisher}, confirmed.",
       "where": [
-        "src/questionCard.tsx:234"
+        "src/questionCard.tsx:237"
       ],
       "state": "draft",
       "translation": "Herausgegeben von {$publisher}, bestätigt."
@@ -669,7 +661,7 @@
     "wVp7Rkbx": {
       "source": "Asks for no permissions.",
       "where": [
-        "src/questionCard.tsx:235"
+        "src/questionCard.tsx:238"
       ],
       "state": "draft",
       "translation": "Möchte keine Berechtigungen."
@@ -677,8 +669,8 @@
     "QIif0z7M": {
       "source": "Its ID is {$appId}.",
       "where": [
-        "src/questionCard.tsx:236",
-        "src/questionCard.tsx:237",
+        "src/questionCard.tsx:239",
+        "src/questionCard.tsx:240",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -687,7 +679,7 @@
     "6jcTK3Fa": {
       "source": "The app calls itself {$name}.",
       "where": [
-        "src/questionCard.tsx:237",
+        "src/questionCard.tsx:240",
         "src/questionNotice.tsx:106"
       ],
       "state": "draft",
@@ -696,7 +688,7 @@
     "vPGvwLVU": {
       "source": "This App Asks for More",
       "where": [
-        "src/questionCard.tsx:239"
+        "src/questionCard.tsx:242"
       ],
       "state": "draft",
       "translation": "Diese App möchte mehr"
@@ -704,7 +696,7 @@
     "hNuXh_ME": {
       "source": "Open New App",
       "where": [
-        "src/questionCard.tsx:239"
+        "src/questionCard.tsx:242"
       ],
       "state": "draft",
       "translation": "Neue App öffnen"
@@ -712,7 +704,7 @@
     "vkQaoOdi": {
       "source": "This app can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:244"
+        "src/questionCard.tsx:247"
       ],
       "state": "draft",
       "translation": "Diese App kann deine Dateien beim nächsten Öffnen verwenden."
@@ -720,7 +712,7 @@
     "2Mkbeyw4": {
       "source": "This app can use those files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:245"
+        "src/questionCard.tsx:248"
       ],
       "state": "draft",
       "translation": "Diese App kann diese Dateien beim nächsten Öffnen verwenden."
@@ -728,7 +720,7 @@
     "HjrY_s-5": {
       "source": "Packaged by {$source}",
       "where": [
-        "src/questionCard.tsx:261"
+        "src/questionCard.tsx:264"
       ],
       "state": "draft",
       "translation": "Paketiert von {$source}"
@@ -736,7 +728,7 @@
     "EdYkfkUc": {
       "source": "From {$source}",
       "where": [
-        "src/questionCard.tsx:261"
+        "src/questionCard.tsx:264"
       ],
       "state": "draft",
       "translation": "Von {$source}"
@@ -744,7 +736,7 @@
     "GmTiKecA": {
       "source": "Published by {$drawnPublisher}, confirmed",
       "where": [
-        "src/questionCard.tsx:262"
+        "src/questionCard.tsx:265"
       ],
       "state": "draft",
       "translation": "Herausgegeben von {$drawnPublisher}, bestätigt"
@@ -752,7 +744,7 @@
     "HXzdwiyU": {
       "source": "{$name} can use your files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:273"
+        "src/questionCard.tsx:278"
       ],
       "state": "draft",
       "translation": "{$name} kann deine Dateien beim nächsten Öffnen verwenden."
@@ -760,7 +752,7 @@
     "S00UhCfU": {
       "source": "{$name} can use those files the next time you open it.",
       "where": [
-        "src/questionCard.tsx:274"
+        "src/questionCard.tsx:279"
       ],
       "state": "draft",
       "translation": "{$name} kann diese Dateien beim nächsten Öffnen verwenden."
@@ -768,7 +760,7 @@
     "P2p6E97G": {
       "source": "Asks for no permissions",
       "where": [
-        "src/questionCard.tsx:278"
+        "src/questionCard.tsx:283"
       ],
       "state": "draft",
       "translation": "Möchte keine Berechtigungen"
@@ -776,7 +768,7 @@
     "DoPI_oIz": {
       "source": "Don’t Open",
       "where": [
-        "src/questionCard.tsx:282"
+        "src/questionCard.tsx:287"
       ],
       "state": "draft",
       "translation": "Nicht öffnen"
@@ -784,7 +776,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/questionCard.tsx:286"
+        "src/questionCard.tsx:291"
       ],
       "state": "draft",
       "translation": "Öffnen"

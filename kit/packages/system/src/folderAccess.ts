@@ -40,6 +40,12 @@ function appText(text: string): string {
 // run into the next name. A left-to-right mark on each side of the app's text holds it in its place.
 const held = (text: string): string => `${LTR}${text}${LTR}`;
 
+/** A folder in one of the person's, as a path: where it is comes first, so that a long name cut at its
+ *  end still says it. */
+function folderInside(folder: string, below: string): string {
+  return held(appText(`${folder}/${foreignName(below) === undefined ? "…" : below}`));
+}
+
 function folderName(name: string): string {
   const parts = name.split("/").filter(part => part !== "");
   const isOwn = parts.length > 2 && parts[0] === "~" && parts[1] === "files";
@@ -47,33 +53,28 @@ function folderName(name: string): string {
   const standard = standardName(parts.slice(0, depth).join("/"));
   const below = parts.slice(depth).join("/");
   if (standard !== undefined) {
-    if (below === "") {
-      return String(standard);
-    }
-    const inner = foreignName(below) ?? "…";
-    const folder = String(standard);
-    return held(t.string`“${inner}” in ${folder}`);
+    return below === "" ? String(standard) : folderInside(String(standard), below);
   }
   // A folder of the person's that is no standard one is said without `~/files`; anything else as it is.
   if (!isOwn) {
     return held(appText(name));
   }
-  if (below === "") {
-    return held(appText(parts[2]!));
-  }
-  const inner = foreignName(below) ?? "…";
-  const folder = appText(parts[2]!);
-  return held(t.string`“${inner}” in ${folder}`);
+  return below === "" ? held(appText(parts[2]!)) : folderInside(parts[2]!, below);
 }
 
 /** Whether the question is about all of the person's folders. */
 export const isEveryFolder = (folders: readonly AskedFolder[] | undefined): boolean =>
   folders === undefined || folders.length === 0 || folders.some(folder => folder.name === "files");
 
-/** One folder's own row, where each has its switch (T2891). */
-export function folderRowWords({ name, level }: AskedFolder): Msg {
+/** One folder's own row, where each has its switch (T2891). It is on one line: in every language the
+ *  folder comes last, so that what is cut of a long name is its end and never what the app may do. A
+ *  folder that is made is for the app to read and write. */
+export function folderRowWords({ name, level, willBeMade }: AskedFolder): Msg {
   const changeable = folderName(name);
   const visible = changeable;
+  if (willBeMade) {
+    return t({ note: "A switch: the app gets a new folder. The folder's name comes last, for a long one is cut at its end" })`Create folder ${changeable}`;
+  }
   return level === "write" ? t`Read and write files in ${changeable}` : t`Only read files in ${visible}`;
 }
 

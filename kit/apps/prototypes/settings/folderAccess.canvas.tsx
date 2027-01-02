@@ -123,10 +123,12 @@ const TILES: readonly { readonly title: string; readonly id: FolderCaseId; reado
   { title: FOLDER_CASES.downloads.title, id: "downloads" },
   { title: FOLDER_CASES.two.title, id: "two" },
   { title: FOLDER_CASES.new.title, id: "new" },
-  { title: "One switch off: nothing is created", id: "new", off: "xdg-videos" },
+  { title: FOLDER_CASES.newInside.title, id: "newInside" },
+  { title: FOLDER_CASES.newLong.title, id: "newLong" },
+  { title: "One switch off: nothing is created", id: "newInside", off: "xdg-videos/Photos" },
+  { title: FOLDER_CASES.eight.title, id: "eight" },
   { title: FOLDER_CASES.five.title, id: "five", off: "xdg-pictures" },
   { title: FOLDER_CASES.publisher.title, id: "publisher" },
-  { title: FOLDER_CASES.long.title, id: "long" },
   { title: "A very long publisher", id: "downloads" },
   { title: FOLDER_CASES.all.title, id: "all" },
   { title: FOLDER_CASES.none.title, id: "none" },
@@ -144,7 +146,19 @@ export const Dialogs = entry("Folder access: the dialog, every case", () => (
       </Case>
     ))}
   </Sheet>
-), { group: GROUP, size: [1272, 3264], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1272, 3900], padding: 24, background: "sunken" });
+
+export const LongNames = entry("Folder access: new folders and long names", () => (
+  <Sheet role="none">
+    {(["newInside", "newLong"] as const).map((id) => (
+      <QuestionScreen key={id} w={TILE_W} h={TILE_H} asks={FOLDER_CASES[id].asks} publisher="example.org" />
+    ))}
+  </Sheet>
+), { group: GROUP, size: [1272, 648], padding: 24, background: "sunken" });
+
+export const Many = entry("Folder access: eight folders, the list scrolls", () => (
+  <QuestionScreen w={TILE_W} h={TILE_H} asks={FOLDER_CASES.eight.asks} publisher="example.org" />
+), { group: GROUP, size: [TILE_W + 48, TILE_H + 48], padding: 24, background: "sunken" });
 
 export const Small = entry("Folder access: eight folders at 1024 by 640", () => (
   <QuestionScreen w={1024} h={640} asks={FOLDER_CASES.eight.asks} publisher="invent.kde.org/teams/flathub" isAskingMore />

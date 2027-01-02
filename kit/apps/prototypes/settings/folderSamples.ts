@@ -8,7 +8,7 @@ import { COMPUTER, type InstalledApp } from "./useSystem.ts";
 // Types.
 //
 
-export type FolderCaseId = "downloads" | "two" | "new" | "five" | "eight" | "long" | "publisher" | "all" | "none";
+export type FolderCaseId = "downloads" | "two" | "new" | "newInside" | "newLong" | "five" | "eight" | "long" | "publisher" | "all" | "none";
 
 /** What Add offers in Settings. */
 export type FolderOffers = "any" | "asked";
@@ -44,6 +44,11 @@ export const FOLDER_CASES: Record<FolderCaseId, FolderCase> = {
   downloads: { title: "Downloads only", asks: write("xdg-download") },
   two: { title: "Downloads, and Documents to read", asks: TWO_FOLDERS },
   new: { title: "A folder that will be created", asks: NEW_FOLDER },
+  newInside: { title: "Its own folder in Videos", asks: [...write("xdg-download"), { name: "xdg-videos/Photos", level: "write", willBeMade: true }] },
+  newLong: { title: "Long names, one of a new folder", asks: [
+    ...write("~/files/Photographs from the family reunion in Lisbon"), read("xdg-documents/Everything this application has ever exported for you"),
+    { name: "xdg-videos/Photos and recordings from every device you own", level: "write", willBeMade: true },
+  ] },
   five: { title: "Five folders", asks: FIVE_FOLDERS },
   eight: { title: "Eight folders", asks: EIGHT_FOLDERS },
   long: { title: "A long folder name", asks: write("xdg-download", "~/files/Photographs from the family reunion in Lisbon") },

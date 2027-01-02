@@ -196,36 +196,36 @@
       "state": "draft",
       "translation": "“{$inner}”"
     },
-    "U_ojl58K": {
-      "source": "“{$inner}” in {$folder}",
+    "P6AITDOR": {
+      "source": "Create folder {$changeable}",
+      "note": "A switch: the app gets a new folder. The folder's name comes last, for a long one is cut at its end",
       "where": [
-        "src/folderAccess.ts:55",
-        "src/folderAccess.ts:66"
+        "src/folderAccess.ts:76"
       ],
       "state": "draft",
-      "translation": "{$folder}中的“{$inner}”"
+      "translation": "新建文件夹：{$changeable}"
     },
     "ZzEiyiVF": {
       "source": "Read and write files in {$changeable}",
       "where": [
-        "src/folderAccess.ts:77",
-        "src/folderAccess.ts:112"
+        "src/folderAccess.ts:78",
+        "src/folderAccess.ts:113"
       ],
       "state": "draft",
-      "translation": "读取和写入{$changeable}中的文件"
+      "translation": "读取和写入文件：{$changeable}"
     },
     "jK5LvfuF": {
       "source": "Only read files in {$visible}",
       "where": [
-        "src/folderAccess.ts:77"
+        "src/folderAccess.ts:78"
       ],
       "state": "draft",
-      "translation": "仅读取{$visible}中的文件"
+      "translation": "仅读取文件：{$visible}"
     },
     "He_dbWUB": {
       "source": "the rest of {$folder}",
       "where": [
-        "src/folderAccess.ts:94"
+        "src/folderAccess.ts:95"
       ],
       "state": "draft",
       "translation": "{$folder}的其余部分"
@@ -233,7 +233,7 @@
     "l63CGKrA": {
       "source": "Read and write files in your folders",
       "where": [
-        "src/folderAccess.ts:100"
+        "src/folderAccess.ts:101"
       ],
       "state": "draft",
       "translation": "读取和写入你文件夹中的文件"
@@ -241,7 +241,7 @@
     "Y4jJRfLe": {
       "source": "Read files in your folders",
       "where": [
-        "src/folderAccess.ts:103"
+        "src/folderAccess.ts:104"
       ],
       "state": "draft",
       "translation": "读取你文件夹中的文件"
@@ -249,7 +249,7 @@
     "OC9Dcu-A": {
       "source": "Read and write files in {$changeable}\nOnly read files in your other folders",
       "where": [
-        "src/folderAccess.ts:104"
+        "src/folderAccess.ts:105"
       ],
       "state": "draft",
       "translation": "读取和写入{$changeable}中的文件\n仅读取其他文件夹中的文件"
@@ -257,7 +257,7 @@
     "6EAxwdi0": {
       "source": "Read and write files in {$changeable}\nOnly read files in {$visible}",
       "where": [
-        "src/folderAccess.ts:109"
+        "src/folderAccess.ts:110"
       ],
       "state": "draft",
       "translation": "读取和写入{$changeable}中的文件\n仅读取{$visible}中的文件"
@@ -271,7 +271,7 @@
         "other": "Use files in {$count} of your folders"
       },
       "where": [
-        "src/folderAccess.ts:110"
+        "src/folderAccess.ts:111"
       ],
       "state": "draft",
       "translation": {
@@ -284,7 +284,7 @@
     "Y5PSszXy": {
       "source": "Read and write: {$changeable}\nOnly read: {$visible}",
       "where": [
-        "src/folderAccess.ts:110"
+        "src/folderAccess.ts:111"
       ],
       "state": "draft",
       "translation": "读取和写入：{$changeable}\n仅读取：{$visible}"
@@ -292,7 +292,7 @@
     "VNVHclDf": {
       "source": "Read files in {$visible}",
       "where": [
-        "src/folderAccess.ts:112"
+        "src/folderAccess.ts:113"
       ],
       "state": "draft",
       "translation": "读取{$visible}中的文件"

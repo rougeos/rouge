@@ -2,7 +2,7 @@
 // warn of, the switches and the two buttons. It is the library's Dialog with what Dialog lacks: an
 // icon, no default button, and not taking the keyboard by itself.
 import { useEffect, useRef, type FC } from "react";
-import { AppIcon, Button, Column, Row } from "@rouge-kit/components";
+import { AppIcon, Button, Column, CutTextTooltip, Row } from "@rouge-kit/components";
 import { Tr, t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { isEveryFolder } from "@rouge-kit/system";
@@ -135,12 +135,14 @@ const Nothing = tiwi.text`
   whitespace-normal
 `;
 
-// The switches scroll when the screen is too low; what is above and below them stays in sight.
+// Six rows stand whole; from the seventh on they scroll, and half a row at the edge says so. They scroll
+// sooner when the screen is too low. What is above and below them stays in sight.
 const Middle = tiwi.scroll`
   flex
   flex-col
   shrink
   min-h-0
+  max-h-[296px]
   px-6
   gap-2
   scroll-fade
@@ -267,7 +269,9 @@ export const QuestionCard: FC<QuestionCardProps> = props => {
         {risks.length ? <Warned role="none"><RiskWarning risks={risks} isAlone={false} isInset={false} /></Warned> : undefined}
         {permissions.length ? (
           <Middle testID="question-middle">
-            <AskedList permissions={permissions} allowed={allowed} onChange={change} />
+            <CutTextTooltip isEnabled testID="question-cut">
+              <AskedList permissions={permissions} allowed={allowed} onChange={change} />
+            </CutTextTooltip>
             {hasNote ? (
               <Note>
                 {isAllFolders
