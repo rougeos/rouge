@@ -3,6 +3,12 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
 use std::time::Duration;
 
+/// `connection` with places of its own.
+fn served(person: &Person, who: Who, conn: UnixStream) {
+    let place = Place::take(&Arc::new(AtomicUsize::new(0)), 1).unwrap();
+    connection(person, who, conn, &Arc::new(AtomicUsize::new(0)), place);
+}
+
 fn scratch(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("re-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -222,7 +228,7 @@ fn attached_to(name: &str, sizes: Value, make: impl FnOnce(&Path)) -> (Value, Ve
     make(&holders(&person, &id));
     let (mut window, ours) = UnixStream::pair().unwrap();
     window.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-    let serving = std::thread::spawn(move || connection(&person, Who::Person, ours));
+    let serving = std::thread::spawn(move || served(&person, Who::Person, ours));
     let call = json!({"method": format!("{INTERFACE}.Attach"), "upgrade": true,
                       "parameters": {"environment": id, "session": "aaaaaaaaaaaa", "rows": 24, "columns": 80, "sizes": sizes}});
     window.write_all(format!("{call}\0").as_bytes()).unwrap();
@@ -455,7 +461,7 @@ fn the_terminal_has_its_calls_and_no_other() {
     assert!(declared.len() > 12, "{declared:?}");
     let may = |m: &str| Who::Terminal.may_call(&format!("{INTERFACE}.{m}"));
     let its: Vec<&str> = declared.iter().copied().filter(|m| may(m)).collect();
-    assert_eq!(its, ["List", "Sessions", "NewSession", "EndSession", "Attach"]);
+    assert_eq!(its, ["List", "Sessions", "NewSession", "EndSession", "Watch", "Attach"]);
     assert!(declared.iter().all(|m| Who::Person.may_call(&format!("{INTERFACE}.{m}"))));
     assert!(Who::Terminal.may_call("org.varlink.service.GetInfo"));
     assert!(!Who::Terminal.may_call("Create") && !Who::Terminal.may_call("com.example.List"));
@@ -470,7 +476,7 @@ fn called(name: &str, who: Who, method: &str) -> (Value, bool) {
     caller.write_all(format!("{call}\0").as_bytes()).unwrap();
     caller.shutdown(std::net::Shutdown::Write).unwrap();
     let kept = person.folder_of(&id);
-    connection(&person, who, ours);
+    served(&person, who, ours);
     let heard = all(&caller);
     let end = heard.iter().position(|&b| b == 0).unwrap();
     let there = kept.join("environment.json").exists();
@@ -500,4 +506,46 @@ fn create_takes_an_id_of_the_list_and_the_default_without_one() {
     assert_eq!(of(json!({"image": 1})), Err(bad()));
     // A list that cannot be read is no fault of the word.
     assert_eq!(image_of(Err("no list".into()), &json!({"image": "one"})), Ok(Err("no list".into())));
+}
+
+#[test]
+fn a_watch_is_asked_with_more_takes_no_connections_place_and_there_are_only_so_many() {
+    let _no_teller = watch::TELLER_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (top, person, _) = someone("watch");
+    let person = Arc::new(person);
+    let connections = Arc::new(AtomicUsize::new(0));
+    let watching = Arc::new(AtomicUsize::new(0));
+    // What a call of `Watch` is answered with, and the places held then.
+    let call = |more: bool, most_taken: bool| {
+        let (mut caller, ours) = UnixStream::pair().unwrap();
+        let place = Place::take(&connections, CONNECTIONS).unwrap();
+        watching.store(if most_taken { WATCHERS } else { 0 }, Ordering::Relaxed);
+        let (person, watching_there) = (Arc::clone(&person), Arc::clone(&watching));
+        let serving = std::thread::spawn(move || connection(&person, Who::Terminal, ours, &watching_there, place));
+        let said = json!({"method": format!("{INTERFACE}.Watch"), "more": more, "parameters": {}});
+        caller.write_all(format!("{said}\0").as_bytes()).unwrap();
+        caller.shutdown(std::net::Shutdown::Write).unwrap();
+        let said = all(&caller);
+        serving.join().unwrap();
+        let said: Value = serde_json::from_slice(said.strip_suffix(b"\0").unwrap()).unwrap();
+        said["error"].as_str().map(|e| e.rsplit('.').next().unwrap().to_owned() + &said["parameters"]["reason"].to_string())
+    };
+    assert_eq!(call(false, false).as_deref(), Some("BadRequestnull"));
+    assert_eq!(call(true, true).as_deref(), Some("Refused\"busy\""));
+    // No teller in a test: refused, having taken and given back its places.
+    assert_eq!(call(true, false).as_deref(), Some("Refused\"failed\""));
+    assert_eq!((connections.load(Ordering::Relaxed), watching.load(Ordering::Relaxed)), (0, 0));
+    std::fs::remove_dir_all(top).unwrap();
+}
+
+#[test]
+fn the_terminals_connections_take_no_place_of_the_persons_programs() {
+    let held = Held::default();
+    let take = |who| Place::take(held.of(who), CONNECTIONS);
+    for (full, other) in [(Who::Terminal, Who::Person), (Who::Person, Who::Terminal)] {
+        let all: Vec<_> = (0..CONNECTIONS).map(|_| take(full).unwrap()).collect();
+        assert!(take(full).is_none());
+        assert!(take(other).is_some(), "{full:?} left no place");
+        drop(all);
+    }
 }
