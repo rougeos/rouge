@@ -18,7 +18,9 @@
 //
 // No service, no file and no environment are ordinary. No app's, folder's and environment's name is in a
 // log line.
+import { changesOf } from "./environmentsChanges.ts";
 import { environmentsListOf } from "./environmentsList.ts";
+import { CLOCK, pause, retries, type Clock } from "./retry.ts";
 import { followStateFile, reread, type Followed } from "./stateFile.ts";
 import type { OwnSource } from "./sources.ts";
 import { callService, type ServiceMethod, type ServiceResult } from "./serviceCall.ts";
@@ -48,6 +50,9 @@ export interface EnvironmentImage {
   readonly image: string;
   readonly isDefault: boolean;
 }
+
+/** An image that was offered once. */
+export type PastEnvironmentImage = Pick<EnvironmentImage, "name" | "image">;
 
 /** Why the image's last download did not finish. `failed`: all else, and a reason that this file does
  *  not know. */
@@ -132,8 +137,9 @@ export type EnvironmentAnswer<Answer extends object> =
   /** It could not be read this time. `reason` is a word for a log, not for the person. */
   | { readonly kind: "notRead"; readonly reason: string };
 
-/** `images`: in the order to show, one of them the default. */
-export type EnvironmentImagesRead = EnvironmentAnswer<{ readonly images: readonly EnvironmentImage[] }>;
+/** `images`: in the order to show, one of them the default. `past`: those offered once, for the name of
+ *  an environment made from one; none can be chosen. Empty from a service before image 44. */
+export type EnvironmentImagesRead = EnvironmentAnswer<{ readonly images: readonly EnvironmentImage[]; readonly past: readonly PastEnvironmentImage[] }>;
 
 /** `apps`: the ids of the installed apps whose package asks to run commands, sorted. */
 export type LinkableAppsRead = EnvironmentAnswer<{ readonly apps: readonly string[] }>;
@@ -193,7 +199,8 @@ export type EnvironmentsRead =
 export interface DevelopmentEnvironments {
   /** All environments, read again at each change of the service's `requests` file, and about once a
    *  second while an image is being downloaded. Nothing is asked while nothing watches it. In a
-   *  sandbox the file is not there: read again with `refresh` when the window becomes active. */
+   *  sandbox the file is not there: the service says when to read (`Watch`). An older image has no
+   *  such word: there, read again with `refresh` when the window becomes active. */
   readonly list: OwnSource<EnvironmentsState>;
   /** As `EnvironmentLinks.refresh`. */
   readonly refresh: () => Promise<{ readonly isCurrent: boolean }>;
@@ -313,19 +320,11 @@ export interface Environments {
   readonly dismiss: (app: string) => Promise<LinkEnd>;
 }
 
-/** Time as `waitForSetup` reads it. */
-export interface EnvironmentsClock {
-  /** Milliseconds from any start, never back. */
-  readonly now: () => number;
-  /** Ends after `ms`, or at once when `signal` aborts. */
-  readonly pause: (ms: number, signal?: AbortSignal) => Promise<void>;
-}
-
 export interface EnvironmentsPlaces {
   readonly file: string;
   readonly socket: { readonly path: string } | { readonly perPerson: string };
-  /** A test's own, which it moves itself. */
-  readonly clock?: EnvironmentsClock;
+  /** For every wait here: a test's own, which it moves itself. */
+  readonly clock?: Clock;
 }
 
 const NAME = "com.rougeos.Environments";
@@ -334,8 +333,6 @@ const METHOD_NOT_FOUND = "org.varlink.service.MethodNotFound";
 
 /** Where the service listens, in the person's runtime folder. */
 export const ENVIRONMENTS_SOCKET = "rouge-environments/sessions.sock";
-const FIRST_PAUSE_MS = 1000;
-const LAST_PAUSE_MS = 30_000;
 const NONE: LinkRequests = { apps: [], environments: [] };
 /** How often a download is asked about. */
 const SETUP_PAUSE_MS = 1000;
@@ -343,18 +340,6 @@ const SETUP_PAUSE_MS = 1000;
 const APPS_MS = 60_000;
 /** How long readings may fail in a row before the wait ends: a service that restarts is back well within. */
 const LOST_MS = 15_000;
-const CLOCK: EnvironmentsClock = {
-  now: () => performance.now(),
-  pause: (ms, signal) => new Promise((resolve) => {
-    const end = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", end);
-      resolve();
-    };
-    const timer = setTimeout(end, ms);
-    signal?.addEventListener("abort", end);
-  }),
-};
 
 const READ_REFUSALS: Readonly<Record<string, LinksReadRefusal>> = { not_in_dev_mode: "notInDevMode", not_allowed: "notAllowed", failed: "failed" };
 const SETUP_FAILURES: Readonly<Record<string, SetupFailure>> = {
@@ -400,7 +385,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
   const foldersSet = long("SetFolders", (o) => ({ isRestartNeeded: truthOf(fieldsOf(o).restart_needed) }));
   const [renamed, stopped, removed] = ["Rename", "Stop", "Remove"].map((name) => long(name, () => ({})));
   const colored = method("SetColor", () => ({}));
-  const images = method("Images", (o) => ({ images: listOf(fieldsOf(o).images, imageOf) }));
+  const images = method("Images", (o) => ({ images: listOf(fieldsOf(o).images, imageOf), past: pastImagesOf(fieldsOf(o).past) }));
   // The service asks Flatpak about each installed app.
   const apps: ServiceMethod<object, { readonly apps: readonly string[] }> = {
     ...method("Apps", (o) => ({ apps: listOf(fieldsOf(o).apps, textOf) })), timeoutMs: APPS_MS,
@@ -411,6 +396,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
     return result.kind === "failed" && result.error === METHOD_NOT_FOUND ? { kind: "unsupported" } : notRead(result);
   };
   const fetched = method("Fetch", () => ({}));
+  const changes = changesOf({ ...method("Watch", () => null), timeoutMs: Infinity }, clock);
   const following = new Set<Followed>();
   const listFollowing = new Set<Followed>();
   const rereadAll = () => reread([...following, ...listFollowing]);
@@ -451,7 +437,7 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
         lostSince ??= began;
         if (clock.now() - lostSince >= LOST_MS) return { kind: "unavailable", reason: read.reason };
       }
-      await clock.pause(SETUP_PAUSE_MS, signal);
+      await pause(SETUP_PAUSE_MS, signal, clock);
     }
     return { kind: "aborted" };
   };
@@ -479,11 +465,11 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
 
   return {
     links: {
-      list: environmentsListOf("environments.links", file, () => readLinks(), following),
+      list: environmentsListOf("environments.links", file, () => readLinks(), following, clock, changes),
       refresh: refreshOf(following),
     },
     developmentEnvironments: {
-      list: environmentsListOf("environments.list", file, () => readEnvironments(), listFollowing),
+      list: environmentsListOf("environments.list", file, () => readEnvironments(), listFollowing, clock, changes),
       refresh: refreshOf(listFollowing),
     },
     developmentEnvironmentsService: {
@@ -515,33 +501,31 @@ export function environmentsAt({ file, socket, clock = CLOCK }: EnvironmentsPlac
       let isOver = false;
       /** Another with each read: an older one says nothing. */
       let turn = 0;
-      let retry: ReturnType<typeof setTimeout> | undefined;
-      let pauseMs = FIRST_PAUSE_MS;
+      const pauses = retries({ clock });
       const read = async () => {
-        clearTimeout(retry);
+        pauses.cancel();
         const mine = ++turn;
         const asked = await callService(requests, {});
         // With no request too: a dialog that says a link was made still names an environment.
         const listed = asked.kind === "done" ? await callService(list, {}) : undefined;
         if (isOver || mine !== turn) return;
         if (asked.kind === "done" && listed?.kind === "done") {
-          pauseMs = FIRST_PAUSE_MS;
+          pauses.reset();
           onRequests({ apps: asked.value, environments: listed.value.environments.map(namedOf) });
         } else {
-          retry = setTimeout(read, pauseMs);
-          pauseMs = Math.min(LAST_PAUSE_MS, pauseMs * 2);
+          pauses.later(read);
         }
       };
       const none = () => {
         turn += 1;
-        clearTimeout(retry);
+        pauses.cancel();
         onRequests(NONE);
       };
       // The file's content means nothing, but that it is another at each change.
       const followed = followStateFile({ file, maxBytes: 256, read: (text) => text }, () => void read(), none, none);
       return () => {
         isOver = true;
-        clearTimeout(retry);
+        pauses.cancel();
         followed.end();
       };
     },
@@ -578,6 +562,18 @@ function environmentOf(item: unknown): DevelopmentEnvironment {
 /** An environment as the links and the requests name it. */
 function namedOf({ id, name, color }: Environment): Environment {
   return { id, name, ...(color && { color }) };
+}
+
+/** Names alone: a list that is not there or not understood is empty, and takes nothing else with it. */
+function pastImagesOf(value: unknown): PastEnvironmentImage[] {
+  try {
+    return listOf(value, (item) => {
+      const { name, image } = fieldsOf(item);
+      return { name: textOf(name), image: textOf(image) };
+    });
+  } catch {
+    return [];
+  }
 }
 
 function imageOf(item: unknown): EnvironmentImage {

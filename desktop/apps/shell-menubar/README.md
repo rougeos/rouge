@@ -13,10 +13,10 @@ stands at the bar's end, with their icons side by side and a menu with a section
 that was open closes. Its check is `test/not_answering.py`, its canvas entries are in `src/stuckApps.canvas.tsx`.
 
 The middle shows Caps Lock, from the compositor's feed, and the default sound output's volume and
-mute, from the system's values (`@rouge-kit/system`, `sound.output`), whoever changes them. It also
+mute, from the system's values (`@rouge-kit/system`, `sound.output`), after their keys. It also
 shows the display's brightness and the keyboard's light after their keys: each key asks the power
 service (`com.rougeos.Power`) for a step, and the pill shows the level it answers. A change that no
-key made shows nothing. The
+key made (a slider on screen, an app) shows nothing, of the volume as of the lights. The
 volume keys reach the bar on the feed (its piece file says `keys = system`), and the bar sets the
 volume through the system's write; the pill shows the value read back, never the one asked. So the
 bar needs the system helper (`desktop/system`), found as `packages/system/README.md` says. In the

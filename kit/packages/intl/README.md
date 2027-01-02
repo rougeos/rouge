@@ -49,6 +49,12 @@ language's; the region and the 12- or 24-hour clock are those of the person's fo
 `LC_TIME`, `LANG`), so English with German formats reads "Thu 15 Jan" and "16:40". English is written
 without commas, but for the one the language puts before a year: "Thu Jan 15", "Thu Jan 15, 2026". No table of names and no "AM" or "PM" is written in an app's own code.
 
+## Comparing text in a search
+
+`searchKey(text, language?)` gives the form a search compares text in: composed (NFC) and lower-cased by
+the app's language, so that a name whose accents are stored apart is found by typing it. Bring both
+the text and the query to it. Accents stay: one who searches without them does not find them. In a `useMemo` put `useLocale().language` among its dependencies.
+
 ## Translations
 
 How a language is added to a package is in [making-an-app.md](../../docs/making-an-app.md),

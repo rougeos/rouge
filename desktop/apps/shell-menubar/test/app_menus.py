@@ -48,8 +48,8 @@ sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-launcher", 
 from commands import ONCE, QUIET_S, WRITER, Commands, Writer, missing_for_commands, settled  # noqa: E402 (it sets the paths to the rest)
 from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from launcher import ENTER, ESC, LOGO, ask_ok  # noqa: E402
-from painter import ask, wait_for  # noqa: E402
+from desktop import ENTER, ESC, LOGO, ask_ok  # noqa: E402
+from compositor import ask, wait_for  # noqa: E402
 
 CTRL, KEY_N, GRAVE, LEFT, RIGHT, UP = 29, 49, 41, 105, 106, 103
 TAB, KEY_H, KEY_M, KEY_Q = 15, 35, 50, 16
@@ -72,6 +72,9 @@ def walk(node):
 
 class Bar(Commands):
     """The desktop, and its bar's part at the start."""
+
+    # (The compositor says each order to hide or show that the bar gives it, and why it did nothing: T3104.)
+    compositor = {**Commands.compositor, "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::minimize=debug,rouge_compositor::feed=debug"}
 
     def titles(self, tree=None):
         """The titles in their order, each with its id."""
@@ -506,6 +509,8 @@ def name_menu(d):
     Path(declarations, "writer", "package.json").write_text(json.dumps({"kit": {"id": WRITER, "hasWindow": True}}))
     ask_ok(d.ctl, {"cmd": "test_units", "entries": entries, "declarations": declarations, "group": f"/user.slice/user-1000.slice/user@1000.service/app.slice/app-{WRITER}@1.service"})
     apps = []
+    # What each choice of a row did, the newest last: the name and the rows it found, and where it pressed.
+    choices = []
 
     def window(title):
         return next((w for w in d.windows() if w["title"] == title), None)
@@ -519,7 +524,11 @@ def name_menu(d):
         return bool(wait_for(lambda: state() == want, 5, 0.02))
 
     def front(title):
-        d.front(title)
+        # Looked at (T3104): where the window does not get the keyboard, what the next key does goes to another one,
+        # and the checks after fail with nothing of why.
+        if not d.front(title):
+            check("name-menu.front", False, {"wanted": title, "in front": d.in_front(), "windows": state(),
+                  "menu open": bool(d.node("menu-bar-app-menu-name-menu"))})
         settled(d)
 
     def opens(name):
@@ -533,6 +542,8 @@ def name_menu(d):
     def chooses(name, row):
         rows = opens(name)
         node = next((n for n in walk(d.tree()) if n.get("label") == row and "menu-bar-app-menu-name-menu" in (n.get("id") or "")), None)
+        choices.append({"name": name, "row": row, "name then": (d.node("menu-bar-app-menu-name") or {}).get("label"),
+                        "rows": rows, "at": node and node["bounds"]})
         if node:
             d.click(node)
         return bool(node)
@@ -566,8 +577,14 @@ def name_menu(d):
         check("name-menu.held-row", bool(row) and held, {"row": row, "windows": state()})
         d.key(ESC)
         front("Window c")
-        chooses("Once", "Show All")
-        becomes(a="there", b="there", c="there")
+        # Looked at (T3104): with the two still hidden, all that comes after goes wrong, and says nothing of why.
+        mark = len(d.text())
+        chosen = chooses("Once", "Show All")
+        back = becomes(a="there", b="there", c="there")
+        check("name-menu.show-all-after-held", chosen and back, {
+            "choice": choices[-1] if choices else None, "windows": state(), "in front": d.in_front(),
+            "menu still open": bool(d.node("menu-bar-app-menu-name-menu")),
+            "log": [line for line in d.text()[mark:].splitlines() if any(w in line for w in ("hide", "hidden", "press", "menu"))][-20:]})
 
         front("Window b")
         d.hold(LOGO, KEY_M)

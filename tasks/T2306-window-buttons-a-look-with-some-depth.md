@@ -5,9 +5,10 @@ status: in-progress
 owner: t2306-window-lights
 area: kit
 created: 2026-12-28
-updated: 2026-12-31T01:50Z
+updated: 2027-01-01T21:19Z
 waiting: the owner
 preview: canvas kit/t2306-window-lights: Window buttons: gray, see-through
+priority: high
 ---
 
 ## Goal
@@ -66,6 +67,17 @@ Lean: 5
   - On a see-through window, solid gray can vanish or look pasted on. The see-through ones take the color of what is under them.
   - Rich stands beside the gray in the front window. A window behind gets its colors back while the pointer is over its buttons, as today.
   - your turn: Which strength? (my pick: B. A gets lost on a see-through window, and in C the signs are hard to read in dark). Then Rich and the gray go into the desktop together.
+- 2027-01-01T21:01Z owner: I like A and B. Haven't decided yet but we can restrict the choice.
+  - Two issues:
+  - 1. On light mode, the grey blends too much into the background at the top. We need a stronger border or stronger top highlight.
+  - 2. For the colorful pills, the top highlights is very visible in dark mode (good!) but not at all in light mode. We need to tweak.
+- 2027-01-01T21:01Z agent, state: Seen: A and B stay, C goes. Working on a top edge that shows in light mode, on the gray and on the colored buttons
+- 2027-01-01T21:01Z agent, state: seen: working on the gray's top edge and the colored buttons' highlight in light
+- 2027-01-01T21:04Z agent, state: A first version is drawn. The edge was too thick and too gray on the colors; being made finer before you see it
+- 2027-01-01T21:06Z agent, iteration 3: Light mode: the top of the buttons now has a fine darker edge, with a light line just under it, on the gray and on the colored ones (colored: both in the button's own color). Dark is unchanged.
+  - Open Preview: the first table is gray, the second the colors, each beside today's; then both in windows.
+  - On a screen at 100 percent the lines are half a pixel, so there the difference to today is small.
+  - your turn: soft or clear? And B or A, or not yet? (my pick: clear, and B)
 
 ## Done when
 
@@ -101,3 +113,8 @@ Lean: 5
 - 2026-12-31T01:49Z Gray round seen in the focused canvas with the thread at 1440 x 900, light and dark, on a hosted runner (gh-52881227383): solid gray and the pick B are both on the first screen; the three wallpapers, the appearance switch, the signs on hover and a held press on Peek's close worked with a real pointer. Head 965614d6b.
 - 2026-12-31T01:50Z preview: canvas kit/t2306-window-lights: Window buttons: gray, see-through
 - 2026-12-31T01:50Z Iteration 2 of the thread posted at 965614d6bc, looked at by the coordinator in the focused canvas (gh-52881227383).
+- 2027-01-01T19:58Z priority: high
+- 2027-01-01T21:01Z The owner's words of 2027-01-01T21:01Z, settled: the choice is between A and B. In light mode the gray blends into the background at the top and needs a stronger border or highlight, and the colored buttons' top highlight does not show in light mode at all; in dark mode it is good as it is. With an agent now
+- 2027-01-01T21:06Z The owner in the thread, 2027-01-01T21:01Z: 'I like A and B. Haven't decided yet but we can restrict the choice.', then: 'On light mode, the grey blends too much into the background at the top. We need a stronger border or stronger top highlight.' and 'For the colorful pills, the top highlights is very visible in dark mode (good!) but not at all in light mode. We need to tweak.'
+  - Drawn on kit/t2306-window-lights (0141093fe0): in light, a fine darker rim at the top with a light line under it, soft and clear beside today's, on gray A and B and on Rich; dark pixel-identical. Top edge against the bar at 2x: gray 1.16 today, 1.38 soft, 1.52 clear; yellow 1.74, 3.24, 4.17. At scale 1 the half-point lines nearly vanish. Stills looked at off screen; sent to the coordinator before posting.
+- 2027-01-01T21:19Z Iteration 3 of the thread posted at 0141093fe0. The focused canvas opened on a hosted runner at 1440 x 900 (gh-53200708385): light, 100%, the gray table at the top of the first screen with the colored one under it; dark switches. No pointer driven this time. Waiting for the owner.

@@ -3,6 +3,7 @@
 // That an app opens, how long it has, and that it does not answer come from the compositor and the service
 // manager (useAppStates). Of a press only the last start is kept, to say that nothing came of it (T2848).
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocale } from "@rouge-kit/intl";
 import { controller, log } from "@rouge-kit/react";
 import { useAppStates } from "@rouge-kit/shell-app-states";
 import { useInstalledNames } from "@rouge-kit/shell-app-states/names";
@@ -58,6 +59,7 @@ const NOT_OPENED: ReadonlySet<DockCondition> = new Set(["unopened", "unasked", "
 export const useDockApps = controller(function useDockApps(isHiding: boolean): DockAppsController {
   const { isRead, kept, onKeep } = useDockSettings();
   const installed = useInstalledNames();
+  const { language } = useLocale();
   const { states, focused, ask, dismiss, end } = useAppStates();
   const { windows, onBring, onMove } = useDockWindows();
   const [hasWaited, setHasWaited] = useState(false);
@@ -70,7 +72,7 @@ export const useDockApps = controller(function useDockApps(isHiding: boolean): D
   const names = isRead && installed.kind === "value" && (installed.value.isWhole || hasWaited) ? installed.value : undefined;
   const apps = useMemo(() => names && dockRow(kept, names, states, focused, windows), [kept, names, states, focused, windows]);
 
-  const minimized = useMemo(() => (names ? minimizedWindows(names, windows) : []), [names, windows]);
+  const minimized = useMemo(() => (names ? minimizedWindows(names, windows) : []), [names, windows, language]);
 
   // One that hides is shown for a moment as an app gets its mark: whoever opened it from elsewhere would
   // hear nothing. Not for a mark that is there as the dock is first drawn.

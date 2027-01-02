@@ -5,7 +5,7 @@ status: in-progress
 owner: lead-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T10:31Z
+updated: 2027-01-01T21:52Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ Each sweep:
 
 - 2026-12-31T10:28Z Started Sweep #1 (2026-12-23 through 2026-12-31 owner feedback across tasks/): scanning Threads, Answers, and logged remarks to extract net-new deterministic checks and concise guidelines.
 - 2026-12-31T10:31Z Sweep #1 complete (scanned all 2,928 tasks: 567 owner Thread messages across 134 tasks + 235 Answers, Dec 23-31). Proposed 5 deterministic checks (1: extend component-structure/spacing/style-rules tests to apps/*; 2: text-sizes.test.mjs enforcing 13pt text-xs standard; 3: tabular-nums allow-list check; 4: tools/task thread iteration pre-flight preview/worktree/entry check; 5: expand checks.mjs to apps/* + lint FieldReason/OK-only dialogs/?-titles) and 5 concise doc guidelines (plain-language questions + macOS prior art; visual self-review & interactive previews; reuse shared controls; local-first SQLite + jargon/semicolon-free copy; conditional disambiguation/unbounded lists last/focus stability/contrast). Presented to owner for green-light.
+- 2027-01-01T21:52Z Pattern captured from T2891 owner feedback (2027-01-01): (1) Settings & app sub-page design previews must always show the full app window with the real navigation path to the page, never an isolated sub-page alone in a tiny frame; (2) connected user flows (e.g. first-launch permission dialog -> Settings page) should be previewed together as one flow; (3) watch for visual clutter ('too busy, too much text, too many fonts'). Encode in kit/docs/design-rounds.md in the next T2928 generalization pass.

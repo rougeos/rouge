@@ -8,5 +8,5 @@ export { Back, CloseQuickLook, CloseWindow, Copy, Cut, Forward, Hide, Minimize, 
 export { item, itemAt, valueOf, role, separator, submenu, ROLE_COMMANDS, type ItemOptions, type MenuBarMenu, type MenuItem, type MenuRole, type PublishedMenuItem, type ResolvedMenuItem } from "./menu.ts";
 export { CommandRegistry, CommandScopeNode, type CommandConflict, type CommandErrorKind, type CommandErrorRecord, type CommandState, type CommandsDocument, type HandlerState, type Registration, type RegistryOptions } from "./registry.ts";
 export { CommandPlaceContext, useCommand, useCommandHandler, useCommandPlace, useCommandRegistry, useRegistryVersion, type CommandControl, type CommandPlace } from "./hooks.ts";
-export { CommandWindow, type CommandWindowProps } from "./commandWindow.tsx";
+export { CommandWindow, FrontWindowContext, type CommandWindowProps } from "./commandWindow.tsx";
 export { CommandScope, type CommandScopeProps } from "./commandScope.tsx";

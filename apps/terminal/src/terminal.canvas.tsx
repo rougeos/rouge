@@ -17,7 +17,7 @@ import { useSessions, type Download } from "./useSessions.ts";
 
 const HOSTS = [{ id: "web", name: "Web", state: "running" }, { id: "rust", name: "Rust", state: "running" }] as const;
 const TEST_RUN = { environment: "web", session: "check" };
-const SESSIONS: readonly WorkspaceSession[] = [
+export const SESSIONS: readonly WorkspaceSession[] = [
   {
     id: "web:docs", environment: "web", title: "Documentation", activeTab: "docs",
     tabs: [{
@@ -60,7 +60,7 @@ const NONE: readonly Fake[] = [
     };
   }),
 ];
-const SAMPLE: readonly Fake[] = [
+export const SAMPLE: readonly Fake[] = [
   fake(useSessions, function useSampleSessions() {
     const serial = useRef(0);
     return {

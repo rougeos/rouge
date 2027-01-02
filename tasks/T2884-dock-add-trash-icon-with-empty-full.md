@@ -1,14 +1,14 @@
 ---
 id: T2884
 title: Dock: add Trash icon with empty/full state, drag-to-trash, and Empty Trash menu
-status: queued
+status: in-progress
 owner: t2884-dock-trash
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T22:31Z
+updated: 2027-01-01T21:55Z
 waiting: the owner
 parent: T780
-preview: canvas kit/t2884-dock-trash: Desktop/Dock/Trash in the dock (T2884): try it; Desktop/Dock/Trash in the dock (T2884): the three ideas
+preview: canvas kit/t2884-dock-trash: Trash in the dock (T2884): large; Trash in the dock (T2884): try it; Trash in the dock (T2884): every size
 priority: high
 ---
 
@@ -34,6 +34,15 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - Nothing touches real files yet. The question before emptying is only a placeholder: Files will ask it.
   - In the real dock, opening and emptying come first. Dropping files on it follows, once files can be dragged out of Files.
   - Your turn: A, B or C?
+- 2027-01-01T21:27Z owner: I don't like any of these icon options. Get the agent that drew the folders + the file icons to draw one. Looks at the macOS trash bin for reference.
+- 2027-01-01T21:28Z agent, state: Seen: none of the three. Finding whoever drew the folders and the file icons
+- 2027-01-01T21:29Z agent, state: A new drawing, by the folders' and files' rules, looking at the Mac's bin
+- 2027-01-01T21:41Z agent, state: One repair in the drawing, then it is with you
+- 2027-01-01T21:42Z agent, iteration 2: One new Trash, drawn by the rules of the folders and the files, with the Mac's trash as the reference: light and open, so that you look into it.
+  - Full, white crumpled paper stands a little over the rim. With a file held over it, its mouth opens wider.
+  - It is there in two versions: 1 is frosted, and the paper shows softly through it. 2 is solid, with three grooves pressed in. We would take 1.
+  - 'Large' shows both beside a folder, a file and two apps. In 'Try it' you can drag a file onto it; the two switches at the top of the page change between 1 and 2, and between empty and full. 'Every size' shows it in the dock.
+  - Your turn: 1 or 2, or what would you change?
 
 ## Done when
 
@@ -56,3 +65,22 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - Still a design round over made-up data, nothing wired. The text for iteration 1 is not posted.
 - 2026-12-31T11:35Z Empty Trash in the dock's menu waits for permanent removal (T2889), which is being redesigned. The Trash icon, opening it and the look that the owner chooses do not wait for it.
 - 2026-12-31T22:31Z priority: high
+- 2027-01-01T21:28Z started
+- 2027-01-01T21:29Z The owner's word of 2027-01-01T21:27Z: none of the three icons. It is drawn anew in the hand of the folders and the file icons, with the Mac's trash as the reference for how it reads, and nothing copied from it.
+  - Who drew the folders is in a session that has ended. A new agent learns from those drawings, their rules and what the owner said of them
+- 2027-01-01T21:40Z preview: canvas kit/t2884-dock-trash: Trash in the dock (T2884): large; Trash in the dock (T2884): try it; Trash in the dock (T2884): every size
+- 2027-01-01T21:40Z A new drawing of the Trash is on kit/t2884-dock-trash at 4748adc3a8, by the folders' and files' rules. With the coordinator for a look first; not posted to the owner.
+  - A light open bin, seen from the front and a little from above. Full, white paper is crumpled in it and stands a little over the rim. Not in the accent, no lid.
+  - One thing is shown in two versions: frosted, with the paper seen softly through the wall (my pick), or solid with three grooves pressed in like a folder's sign.
+  - Under a held file the mouth is wider and a soft plate stands behind it. At 16 it is redrawn on whole pixels.
+  - kit/joint-94 is merged in, and the three old drawings are gone from the branch.
+  - Looked at off screen: large, and in the real dock at 48, 40, 32, 24 and 16, light and dark, over four wallpapers. Types pass. Not seen: the preview's own window, Linux, the dock's real see-through material.
+- 2027-01-01T21:43Z Iteration 2 of the thread posted at 835d42e71b, after the coordinator's two looks. Behind the frosted wall the paper is now seen as crumpled paper, and the page has its own switches for 1 and 2, and for empty and full.
+  - A check on a hosted runner is running: Open Preview's canvas, and in each version a file dragged onto the Trash and its menu.
+- 2027-01-01T21:50Z The hosted check of iteration 2 passed at 835d42e71b (run gh-53204122746, Linux), and its pictures were looked at.
+  - The canvas opens on Large, and the other two pages open from it.
+  - In each version a file dragged onto the Trash went in, the Trash became full, its menu opened, Empty Trash asked first, and the Trash was empty again.
+  - Found and repaired at 4d5c849e25: Large and Every size were wider than the preview's window, so part of them was cut off. Large is now smaller, and Every size shows empty and full side by side with the wallpaper as a switch. The drawings are unchanged.
+  - The same check runs again on the new commit.
+- 2027-01-01T21:55Z The hosted check passed again at 4d5c849e25 (run gh-53204917997, Linux): Large and Every size now show whole in the preview's window, and dragging, the menu and emptying work in both versions.
+  - Iteration 2 waits for the owner's answer in the thread.

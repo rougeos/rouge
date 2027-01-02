@@ -37,7 +37,8 @@ import compositor  # noqa: E402
 import shape  # noqa: E402
 from checks import check, failures  # noqa: E402
 from kitapp import CLI, NODE, App, Inspect, line_call  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "presented.mjs")
 # As the app has them (app/presented.tsx).

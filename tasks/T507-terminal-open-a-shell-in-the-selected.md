@@ -5,12 +5,9 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-01T12:12Z
-blocked: Which text size should Terminal use by default with Commit Mono? In Open Preview, compare 12 pt on the left with the current 11 pt on the right. Use 100% zoom on a Retina display to see the difference.
-waiting: the owner
+updated: 2027-01-02T01:34Z
 parent: T118
 preview: canvas kit/t507-mono: Apps/Terminal/Text size
-priority: high
 ---
 
 ## Goal
@@ -115,6 +112,7 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
   - In the Tasks app, click Open Preview. Both windows show the same command and results. Compare them at 100% zoom on a Retina display, such as a MacBook’s built-in screen. The text looks identical at both sizes on a standard 1× display.
   - On the left, 12 pt gives you larger letters. In this preview it fits 9 lines of 52 characters each. On the right, the current 11 pt fits 10 lines of 56 characters each.
   - your turn: Reply in this task’s thread with “11 pt” or “12 pt”.
+- 2027-01-02T01:34Z agent, state: no answer needed: Answered elsewhere: you asked on 1 January to try 12 pt. It is on main with desktop 96 and comes with the next image; say so if it is not right once you have used it.
 
 ## Done when
 
@@ -565,3 +563,9 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2027-01-01T08:32Z On image 38 a press on the tab already in front, and the X of a tab behind, still take the keyboard from the shell, on both processors. Both repairs are on main (58d9383cfd) and come with image 39. To check there, with the context menu and the menus in the bar.
 - 2027-01-01T10:39Z Image 39, x86_64 (run 53109605417, tree of main 523e09fb31 but for Markdown): the menu over the shell shows Copy, Paste, Select All, Clear History; Copy works and typing goes on; Escape gives the keyboard back. Bar menus: New Tab, Copy, Clear History work. Runs gh-53125607587 (17/17) and gh-53123173607. Paste and Select All from the menus not checked. arm64 not checked yet.
 - 2027-01-01T12:12Z Seen on the M1 Air with image 39: a press opens a shell in 2.3 seconds, it has the keyboard, and tabs, the window’s size and the menus work, 18 of 18. With the run on x86_64 both processors are checked. The text size is still the owner’s to choose.
+- 2027-01-01T19:30Z priority: cleared
+- 2027-01-02T00:24Z unblocked
+- 2027-01-02T00:24Z Owner answered (2027-01-01): "ALso, let's try 12pt for the in terminal font size." Switch Terminal's default text size with Commit Mono from 11 pt to 12 pt (and use 12 pt as the default for T3098).
+- 2027-01-02T00:26Z 12 points, as the owner said, in 6d079071dc on kit/t507-12pt. Terminal’s tests 99 of 99. Offered to Kit for desktop 96. Once Terminal’s text size can be set in Settings (T3109), 12 is its default.
+- 2027-01-02T01:33Z On main with desktop 96 (042263a54c). Left: a look at it on an installed image, 46.
+- 2027-01-02T01:34Z no answer needed: Answered elsewhere: you asked on 1 January to try 12 pt. It is on main with desktop 96 and comes with the next image; say so if it is not right once you have used it.

@@ -34,6 +34,14 @@ interface Listing {
   readonly isDeveloperModeOn?: boolean;
 }
 
+// What Terminal shows of an environment. Its sessions and their windows change with every attach.
+function isSame(shown: Listing["environments"], next: Listing["environments"]) {
+  const text = (rows: Listing["environments"]) => JSON.stringify(
+    rows.map(({ id, name, state, folders, needsDownload }) => [id, name, state, folders, !!needsDownload]),
+  );
+  return text(shown) === text(next);
+}
+
 export interface SessionsController extends Listing {
   readonly download?: Download;
   readonly refresh: () => void;
@@ -57,17 +65,23 @@ export const useSessions = controller(function useSessions(
   const shown = useRef<Listing>(listing);
   // A list asked for before the second request for a shell must not replace its outcome.
   const turn = useRef(0);
+  // The window came back and the list has not been read since.
+  const isOwed = useRef(false);
+  // The list that a read on the way back replaced: a press made on it still counts.
+  const replaced = useRef<Listing>(undefined);
   const developerMode = useRef<boolean>(undefined);
   const surface = useContext(SurfaceContext);
 
   function show(environments: Listing["environments"], problem?: Listing["problem"]) {
     const next = { environments, problem, isBusy: false, isDeveloperModeOn: developerMode.current };
+    replaced.current = undefined;
     ready.current = next;
     shown.current = next;
     setListing(next);
   }
 
   async function read(signal: AbortSignal, previous: Listing) {
+    isOwed.current = false;
     const mine = ++turn.current;
     const result = await service?.list(signal).catch(() => undefined);
     if (signal.aborted || mine !== turn.current) {
@@ -99,25 +113,49 @@ export const useSessions = controller(function useSessions(
     };
   }, [service]);
 
-  // In the sandbox nothing tells of a change. With nothing listed, an environment added elsewhere, or
-  // Developer Mode switched, is read on the way back, with what is shown left up until the answer.
-  const comeBack = useEffectEvent(async () => {
+  // In the sandbox nothing tells of a change, so the list is read again on the way back. What is
+  // shown stays until the answer, and stays as it is if the answer says nothing new or does not come.
+  // A list asked for during a press or a download is read once that is over.
+  const catchUp = useEffectEvent(async () => {
     const signal = life.current;
     const before = ready.current;
-    if (!signal || !before || before.environments.length || before.problem) {
+    if (!isOwed.current || !signal || signal.aborted || !before || isWaiting.current
+      || before.problem === "uncertain" || before.problem === "uncertainUnavailable") {
       return;
     }
     const mine = ++turn.current;
     const result = await service?.list(signal).catch(() => undefined);
-    if (signal.aborted || mine !== turn.current || ready.current !== before || result?.kind !== "done") {
+    if (signal.aborted || mine !== turn.current) {
       return;
     }
+    if (ready.current !== before || isWaiting.current) {
+      void catchUp();
+      return;
+    }
+    isOwed.current = false;
+    if (result?.kind !== "done") {
+      return;
+    }
+    // What a press was refused for is still true of it. A list that could not be read is read now.
+    const problem = before.problem === "failed" || before.problem === "missing" ? before.problem : undefined;
+    const isUnchanged = problem === before.problem && developerMode.current === result.isDeveloperModeOn
+      && isSame(before.environments, result.value);
     developerMode.current = result.isDeveloperModeOn;
-    if (result.value.length) {
+    if (isUnchanged) {
+      return;
+    }
+    // Only a first environment brings its shells with it. With some listed, no tab is closed from
+    // here: a shell tells of its own end, and Refresh then takes its tab.
+    if (!before.environments.length && result.value.length) {
       onList(result.value, false);
     }
-    show(result.value);
+    show(result.value, problem);
+    replaced.current = before;
   });
+  // A read that had to wait for a press or a download.
+  useLayoutEffect(() => {
+    void catchUp();
+  }, [listing, download]);
   useLayoutEffect(() => {
     if (!surface) {
       return;
@@ -126,29 +164,39 @@ export const useSessions = controller(function useSessions(
     let isOld = true;
     const unfocus = addWindowSignalListener(({ kind }) => {
       if (kind === "focus" && !isOld) {
-        void comeBack();
+        isOwed.current = true;
+        void catchUp();
       }
     }, surface);
     isOld = false;
     return unfocus;
   }, [surface]);
 
+  // The list a press acts on: the one on screen when it was made, or what a read on the way back
+  // has put in its place since.
+  function pressed() {
+    const current = ready.current;
+    return current && (current === listing || replaced.current === listing) ? current : undefined;
+  }
+
   // Consume the press before scheduling React's next render. A delayed second press belongs
   // to the previous list, even when the service has answered in the meantime.
   function begin() {
     const signal = life.current;
-    if (!signal || signal.aborted || ready.current !== listing) {
+    const current = pressed();
+    if (!signal || signal.aborted || !current) {
       return;
     }
     ready.current = undefined;
-    setListing({ ...listing, isBusy: true });
-    return signal;
+    replaced.current = undefined;
+    setListing({ ...current, isBusy: true });
+    return { signal, current };
   }
 
   function refresh() {
-    const signal = begin();
-    if (signal) {
-      void read(signal, listing);
+    const press = begin();
+    if (press) {
+      void read(press.signal, press.current);
     }
   }
 
@@ -173,6 +221,8 @@ export const useSessions = controller(function useSessions(
         }
       },
     }).catch(() => ({ kind: "unavailable", reason: "failed" }) as const);
+    // Before what the end changes is drawn: a read that had to wait is made then.
+    isWaiting.current = false;
     if (signal.aborted || end.kind === "aborted") {
       return false;
     }
@@ -197,13 +247,14 @@ export const useSessions = controller(function useSessions(
     if (isWaiting.current) {
       return;
     }
-    const signal = begin();
-    if (!signal) {
+    const press = begin();
+    if (!press) {
       return;
     }
-    let hosts = listing.environments;
-    if (!service || !hosts.some(row => row.id === id) || listing.problem === "uncertainUnavailable") {
-      show(hosts, listing.problem ?? "missing");
+    const { signal, current } = press;
+    let hosts = current.environments;
+    if (!service || !hosts.some(row => row.id === id) || current.problem === "uncertainUnavailable") {
+      show(hosts, current.problem ?? "missing");
       return;
     }
     if (download?.environment !== id) {
@@ -213,7 +264,6 @@ export const useSessions = controller(function useSessions(
     if (!signal.aborted && isPreparing(result)) {
       isWaiting.current = true;
       const isReady = await waitForDownload(id, signal);
-      isWaiting.current = false;
       if (!isReady) {
         return;
       }
@@ -249,8 +299,9 @@ export const useSessions = controller(function useSessions(
   }
 
   function acknowledge() {
-    if (ready.current === listing && listing.problem && listing.problem !== "uncertainUnavailable") {
-      show(listing.environments);
+    const current = pressed();
+    if (current?.problem && current.problem !== "uncertainUnavailable") {
+      show(current.environments);
     }
   }
 

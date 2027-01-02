@@ -54,7 +54,7 @@ const OFF: Aids = { isContrastHigh: false, isMotionReduced: false };
 
 const app = (name: string, isStopped = false): KeepAwakeApp => ({ id: `org.example.${name}`, name, icon: undefined, isStopped });
 
-const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, awake: [], network: "Home" };
+export const LAPTOP: Machine = { caption: "A laptop", isDark: true, aids: OFF, battery: BATTERY, brightness: 0.75, volume: 0.56, awake: [], network: "Home" };
 
 const CASES: readonly Machine[] = [
   LAPTOP,
@@ -112,7 +112,7 @@ const Caption = tiwi.text`
 //
 
 /** The controllers of a machine whose settings are changed by the column itself. */
-const fakesOf = (machine: Machine): readonly Fake[] => [
+export const fakesOf = (machine: Machine): readonly Fake[] => [
   fake(useDoNotDisturb, () => {
     const [isOn, set] = useState(false);
     return { isOn, set };

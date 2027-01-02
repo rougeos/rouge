@@ -5,7 +5,7 @@ status: in-progress
 owner: t3006-web-cursors
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-02T01:17Z
 ---
 
 ## Goal
@@ -80,3 +80,12 @@ This applies to our current web view and is a hard requirement for the from-sour
   - Left: desktop 93 on main, and seen once on an image
 - 2027-01-01T18:57Z Desktop 93's whole run: the test of a pointer picture's bounds failed on arm64 and on macOS. It multiplies the largest sizes and overflows in its own sum, before it asks the code anything. The code refuses such sizes first, so the product is right. Repaired in the test (db63b2df28); the lines after that place run for the first time now
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T20:56Z Landed with desktop 93. Open until it has been seen on image 43 on the M1 Air
+- 2027-01-01T22:36Z On main with desktop 93, and image 43 that carries it was released today. Nothing is being worked on here: it waits to be seen once on image 43. The test PC is paused by the owner, so that look is on the M1 Air, once it has that image
+- 2027-01-02T00:16Z No work is going on here: it is on main, and waits to be looked at on the test PC's next image, after the turns of OS and Apps
+- 2027-01-02T00:38Z Image 43, x86_64 VM, page typed into Cosmos from the person's own loopback: over a real page 34 CSS cursor values show Rouge's own shapes and none shows nothing (gh-53221474413).
+  - The page's own picture (cursor: url) showed the arrow at the one look taken. Being repeated before it is called a fault.
+  - Correction: my earlier white view was from a server at the guest's own address, which Cosmos did not reach in 4 of 4 tries. It is not the image: image 40's Cosmos check passes 13 of 13 on 43 (gh-53219723131), and the page painted 12 of 12 from the loopback.
+- 2027-01-02T00:54Z Image 43, x86_64 VM: a page's own picture (cursor: url) showed our arrow at every look, 17 of 17, the picture inside the page and as a file of the server (gh-53221474413, gh-53224146376). The desktop commit of the image holds the feature. Cause not known.
+- 2027-01-02T01:12Z Image 43, x86_64 VM: Cosmos reaches another machine on a private network (ports 80 and 8000). It does not reach this computer's own address, as the person's network is designed: white and loading for over 150 s, then the error page (gh-53225950226).
+- 2027-01-02T01:17Z Image 43, x86_64 VM: why the page's own picture shows our arrow: it does so only while the window is framed (rim drawn), 4 of 4; with the window filling the screen the picture shows, 4 of 4 (gh-53227074519). Task T3177 (kit).

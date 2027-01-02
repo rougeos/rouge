@@ -18,10 +18,15 @@ export type WindowChromePreview = "surface-3" | "no-card-line";
  *  manager's own windows are moved by the window manager) gives the frames inside it: a
  *  material to paint the unified layout's background with (a style: a translucent fill over a
  *  backdrop blur), in place of the chrome tone, and a ref that the frame fills with its title
- *  bar, the handle to drag the window by (`Draggable`). Nothing by default. */
+ *  bar, the handle to drag the window by (`Draggable`). For an app that draws its own frame, also
+ *  whether its window is the front one (what the frame is given wins) and what its close and minimize
+ *  controls do (these win over the frame's). Nothing by default. */
 export interface WindowChrome {
   readonly material?: Record<string, unknown>;
   readonly barRef?: RefObject<HostNode | null>;
+  readonly isActive?: boolean;
+  readonly onClose?: () => void;
+  readonly onMinimize?: () => void;
 }
 
 /** The window's corner radius in points: the `rounded-window` token (design/theme.css,

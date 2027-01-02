@@ -11,9 +11,12 @@ def load(name, path):
     spec.loader.exec_module(mod)
     return mod
 
-launcher = load("launcher_check", os.path.join(KIT, "../desktop/apps/shell-launcher/test/launcher.py"))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+import desktop as fixture  # noqa: E402
+from compositor import ask, wait_for  # noqa: E402
+from kitapp import find  # noqa: E402
+from sway import window  # noqa: E402
 lock = load("lock_check", os.path.join(KIT, "../desktop/apps/lock/test/lock.py"))
-ask, wait_for, window, find = launcher.ask, launcher.wait_for, launcher.window, launcher.find
 TICK = os.sysconf("SC_CLK_TCK")
 ROUNDS = int(os.environ.get("ROUNDS", "3"))
 
@@ -81,7 +84,7 @@ def act(picture, pid, cache, do, quiet=0.7, limit=20):
 def desktop(cache):
     env = {"XDG_CACHE_HOME": cache}
     began = time.monotonic()
-    d = launcher.Desktop(launcher.BUNDLE, env, compositor_env=env)
+    d = fixture.Desktop(fixture.BUNDLE, env, compositor_env=env)
     said, opened = {}, []
     try:
         at = {}
@@ -92,7 +95,7 @@ def desktop(cache):
                     at.setdefault(what, round((time.monotonic() - began) * 1000))
             time.sleep(0.005)
         time.sleep(8)
-        pid = pid_of(launcher.BUNDLE)
+        pid = pid_of(fixture.BUNDLE)
         said["start"] = {"bar_ms": at.get("bar"), "panel_ms": at.get("panel"), "cpu_ms": cpu_ms(pid), **grew({}, kept(cache)), **memory(pid)}
 
         def click(id):
@@ -114,7 +117,7 @@ def desktop(cache):
         step("column-open", lambda: click("menu-bar-clock"))
         step("column-close", lambda: click("menu-bar-clock"))
         step("system-menu-open", lambda: click("menu-bar-system"))
-        step("system-menu-close", lambda: d.key(launcher.ESC))
+        step("system-menu-close", lambda: d.key(fixture.ESC))
         try:
             opened += [window(d.ours), window(d.ours)]
         except Exception as e:
@@ -122,11 +125,11 @@ def desktop(cache):
         time.sleep(3)
 
         def switch():
-            d.key(launcher.LOGO, "press")
-            d.key(launcher.TAB)
+            d.key(fixture.LOGO, "press")
+            d.key(fixture.TAB)
 
         step("switcher-open", switch)
-        step("switcher-close", lambda: d.key(launcher.LOGO, "release"))
+        step("switcher-close", lambda: d.key(fixture.LOGO, "release"))
         step("volume-pill", lambda: d.key(115), quiet=2.5)
 
         def dock():

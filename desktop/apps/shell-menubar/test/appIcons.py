@@ -61,9 +61,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
-from switcher import Window  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
+from desktop import BUNDLE, Desktop, ask_ok, Window  # noqa: E402
 
 # The clock moves the items before it only as its hour gains or loses a figure, or the date changes: a zone in
 # which the hour goes on for half an hour at least.

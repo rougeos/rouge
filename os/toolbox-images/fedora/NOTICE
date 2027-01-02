@@ -1,0 +1,7 @@
+The files in this folder are not under the licence of Rouge's own code.
+
+Dockerfile and packages are written by us from Fedora's image description, fedora-kiwi-descriptions
+(https://forge.fedoraproject.org/releng/kiwi-descriptions, branch f45: teams/cloud/container.xml
+and config.sh), which is under the GNU General Public License, version 3 or, at your option, any
+later version. Its text is in COPYING, as that repository ships it. Our two files are under the same
+licence. The note `upstream` says which commit they were written from.

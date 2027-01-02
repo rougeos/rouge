@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useLocale } from "@rouge-kit/intl";
 import { controller } from "@rouge-kit/react";
 import type { EntryDetails, FolderCache, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { folderRows } from "./folderRows.ts";
@@ -19,11 +20,13 @@ export const useListOrder = controller(function useListOrder(
   const subscribe = useCallback((notify: () => void) => cache && listing
     ? cache.subscribeSort(path, listing, notify) : () => {}, [cache, path, listing]);
   const details = useSyncExternalStore(subscribe, () => cache && listing ? cache.sortReading(path, listing) : "pending");
+  // Names that tie are in the order of the app's language, which can change.
+  const { language } = useLocale();
   return useMemo(() => {
     if (typeof details === "string") return { kind: details };
     if (!listing) return { kind: "pending" } as const;
     return listOrder(listing, search, column, direction, details);
-  }, [listing, search, column, direction, details]);
+  }, [listing, search, column, direction, details, language]);
 });
 
 export function listOrder(

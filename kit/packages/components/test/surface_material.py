@@ -36,8 +36,9 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import CLI, Inspect, NODE  # noqa: E402
 from checks import check, failures  # noqa: E402
-import painter  # noqa: E402
-from painter import COMPOSITOR, ask, near, png_rows, wait_for  # noqa: E402
+import compositor  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, png_rows  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "surfaceMaterial.mjs")
 RED, BLUE, CHROME = (255, 0, 0), (0, 0, 255), (0xE5, 0xE5, 0xE5)
@@ -68,7 +69,7 @@ def run(scale, work):
 
     say(isShown=False)
     insp = os.path.join(work, f"inspect-{scale}.sock")
-    comp, log, log_path, ctl = painter.start(scale, work, f"surface-{scale}", f"{NODE} {CLI} start --bundle {BUNDLE}",
+    comp, log, log_path, ctl = compositor.start(scale, work, f"surface-{scale}", f"{NODE} {CLI} start --bundle {BUNDLE}",
                                              {"KIT_SHELL": "1", "KIT_INSPECT": insp, "MATERIAL_STATE": state})
     app = Inspect(insp)
     text = lambda: open(log_path, errors="replace").read()
@@ -225,7 +226,7 @@ def run(scale, work):
     except Exception as e:
         check(tag, False, {"error": repr(e)[:600], "log": text()[-1500:]})
     finally:
-        painter.stop(comp, log, log_path, f"surface-material-{scale}.log")
+        compositor.stop(comp, log, log_path, f"surface-material-{scale}.log")
 
 
 def main():

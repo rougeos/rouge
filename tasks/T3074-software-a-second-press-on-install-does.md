@@ -2,10 +2,10 @@
 id: T3074
 title: Software: a second press on Install does not cancel it
 status: in-progress
-owner: apps-software
+owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:14Z
+updated: 2027-01-01T20:56Z
 parent: T851
 ---
 
@@ -40,3 +40,4 @@ The look stays as it is.
 - 2027-01-01T18:14Z In kit/joint-93 (2c3d1832d1). Nobody works on it now: it waits for desktop 93 to be on main, and then to be seen on an installed image.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797), which comes with image 43. To be seen there.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
+- 2027-01-01T20:56Z started

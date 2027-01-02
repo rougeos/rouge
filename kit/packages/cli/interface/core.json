@@ -7,13 +7,13 @@
     {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["an",true],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["zt",6,"fit"],["zt",6,1.5,[1.5,2.5]],["zm",6,1.5,2.5,true],["zm",6,null,2.5,false],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["ed",5,"taskList"],["cp",5],["rv",4],["sa",4,"said"],["fl",4,-400.0],["ff",1,7],["fp",1,8],["pi",1,9],["hd",10],["rs"],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}],["cm",{"menus":[]},1]]}
   ],
   "counts": {
-    "events": 65,
+    "events": 67,
     "examples": 115,
     "fields": 353,
     "kinds": 14,
     "listen": 26,
     "operations": 29,
-    "requests": 24,
+    "requests": 26,
     "words": 130
   },
   "events": {
@@ -36,6 +36,13 @@
     ],
     "altkey": [
       {"held":true,"id":7,"t":"altkey"}
+    ],
+    "clipboard": [
+      {"hasFiles":true,"hasText":false,"t":"clipboard"}
+    ],
+    "clipboardread": [
+      {"files":["/a"],"req":2,"t":"clipboardread","text":"a"},
+      {"error":"noAnswer","files":[],"req":2,"t":"clipboardread"}
     ],
     "closed": [
       {"t":"closed"}
@@ -772,6 +779,9 @@
     {"op":"activationToken","req":3},
     {"canOpenNothing":true,"op":"activationToken","req":3},
     {"op":"copy","req":2,"text":"84"},
+    {"files":["/a"],"op":"copy","req":2,"text":"b"},
+    {"op":"readClipboard","req":2},
+    {"on":true,"op":"watchClipboard"},
     {"op":"heldWindows","req":4},
     {"copies":[["0123456789abcdef0123456789abcdef"]],"op":"quitCopies","req":6,"within":3000},
     {"op":"unfinished","summary":"Copying","window":"transfer"},

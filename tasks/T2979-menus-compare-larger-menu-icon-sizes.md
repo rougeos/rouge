@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T23:29Z
+updated: 2027-01-01T21:34Z
 waiting: the owner
 preview: canvas kit/t2979-menu-icons: Menu bar: icon size
 ---
@@ -66,3 +66,4 @@ The icons inside dropdown and context menus stay as they are. The shipped bar do
   - Checked off screen: type check passes, the menu bar's 65 unit tests pass, the existing menu bar pictures are the same as without the change. Waiting for the coordinator to look; no preview set, nothing posted in the thread.
 - 2026-12-31T23:29Z assigned: kit-coordinator
 - 2026-12-31T23:29Z preview: canvas kit/t2979-menu-icons: Menu bar: icon size
+- 2027-01-01T21:34Z Open Preview works again: it refused the owner's press on branches with the window rule of T2924, since the Tasks app has been open from before that rule. Repaired on main (85199e2de9)

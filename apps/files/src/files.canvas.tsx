@@ -1,6 +1,7 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type FC } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { Dialog, Preview } from "@rouge-kit/components";
+import { CommandScope } from "@rouge-kit/commands";
+import { Column, CutTextTooltip, Dialog, Preview, WindowFrame } from "@rouge-kit/components";
 import { t } from "@rouge-kit/intl";
 import type { OpenWithFile } from "@rouge-kit/open-with/asked";
 import { OpenWithDialog } from "@rouge-kit/open-with/dialog";
@@ -9,20 +10,34 @@ import { tiwi } from "@rouge-kit/style";
 import { isInDock, type DockFolder } from "@rouge-kit/system/dock-folders";
 import { Files, type FilesProps } from "./files.tsx";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
+import type { FolderCopyResult } from "./folderCopy.ts";
+import { isConfirmed, numberedName, TransferQueue, type QueuedTransfer, type TransferProducer } from "./transferQueue.ts";
+import { TransferRow } from "./transferRow.tsx";
+import { transferCount } from "./transferText.ts";
+import { useIsTransferWindowDue } from "./useIsTransferWindowDue.ts";
+import { useTransfers, type TransferEvidence } from "./useTransfers.ts";
+import { useTransferWindow } from "./useTransferWindow.ts";
 import { renameTarget } from "./folderRows.ts";
 import { useDockFolders } from "./useDockFolders.ts";
 import { useFileOpening, type OpenProblem } from "./useFileOpening.ts";
 import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
+import { clipboardText, type ClipboardProblem } from "./clipboardText.ts";
+import type { ClipboardWriter } from "./useFileClipboard.ts";
+import { useSystemClipboard, type SystemClipboardController } from "./useSystemClipboard.ts";
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
+import { useTrash, type DiscardedItem, type TrashQuestion } from "./useTrash.ts";
+import { useTrashPlace } from "./useTrashPlace.ts";
+import { useTrashRemoval, type RemovalQuestion } from "./useTrashRemoval.ts";
 import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
-import type { FilesView, WindowState } from "./windowState.ts";
+import { TRASH_PATH, type FilesView, type WindowState } from "./windowState.ts";
+import { FilesWindowDialog } from "./filesWindow.tsx";
 import { WindowStorageDialog } from "./windowStorageDialog.tsx";
 
 //
@@ -122,11 +137,31 @@ function openingFake(
 }
 
 const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
-const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
+export const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
 const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
 const MINIMUM = [680, 360] as const;
 const COMPACT = { ...WINDOW, size: [728, 408] } as const;
 const DISK_STAGE = { ...WINDOW, group: "Apps/Files/External disks" } as const;
+
+// T2885. Two reports of one name, notes with no record and a folder whose
+// removal was interrupted.
+const TRASH_STAGE = { ...WINDOW, group: "Apps/Files/Trash" } as const;
+const IN_TRASH: WindowState = { ...HOME, path: TRASH_PATH, selected: ["Report 2.pdf"] };
+
+function discardedItem(
+  id: string, name: string, folder: string | undefined, trashedAt: number, size: number | undefined,
+): DiscardedItem {
+  const kind = size === undefined ? "directory" : "file";
+  return { id, name, folder, trashedAt, size, kind, identity: undefined, target: undefined };
+}
+
+const DISCARDED: readonly DiscardedItem[] = [
+  discardedItem("Report.pdf", "Report.pdf", "Documents", stamp(29, 9, 12), 820000),
+  discardedItem("Report 2.pdf", "Report.pdf", "Downloads", stamp(28, 16, 32), 1650000),
+  discardedItem("Meeting notes.txt", "Meeting notes.txt", undefined, stamp(27, 14, 5), 1824),
+  { ...discardedItem("Trip photos", "Trip photos", "", stamp(23, 9, 55), undefined), isPartial: true },
+  discardedItem("Garden plan.pdf", "Garden plan.pdf", "", stamp(22, 11, 47), 3200000),
+];
 
 // T2032. The sample service has confirmed that Travel is safe to unplug.
 const DISKS: readonly ExternalDisk[] = [
@@ -176,7 +211,7 @@ const MATCHING_DISKS: readonly ExternalDisk[] = [
 // Open folders and neighboring columns must read the same snapshot.
 function sampleCache(
   folders: ReadonlyMap<string, readonly FolderEntry[]>,
-  source: FolderPictures,
+  source: FolderPictures & { readonly clipboard?: ClipboardWriter },
   problem?: { readonly path: string; readonly issue: NonNullable<SampleFilesProps["initialIssue"]> },
 ): NonNullable<ContextType<typeof FolderCacheContext>> {
   const listings = new Map(Array.from(folders, ([path, items]) => [path, { entries: items }]));
@@ -227,6 +262,125 @@ const VOLUMES = new Map([
   })],
 ]);
 
+// What Files says when the clipboard or what is on it stops a Copy or a Paste, for the owner's look.
+const REFUSALS: readonly ClipboardProblem[] = ["notCopied", "tooMany", "tooLarge", "unreadableName", "noAnswer", "outside"];
+
+// The samples keep what is copied to themselves: nothing reaches the clipboard of the computer that
+// shows them, and their made-up files are on no disk.
+let sampleCopied: readonly string[] = [];
+const sampleListeners = new Set<() => void>();
+
+function subscribeSampleClipboard(notify: () => void) {
+  sampleListeners.add(notify);
+  return () => { sampleListeners.delete(notify); };
+}
+
+function useSampleClipboard(): SystemClipboardController {
+  const hasFiles = useSyncExternalStore(subscribeSampleClipboard, () => sampleCopied.length > 0);
+  return {
+    hasFiles,
+    copy: async files => {
+      sampleCopied = [...files];
+      sampleListeners.forEach(notify => notify());
+      return true;
+    },
+    read: async () => ({ files: sampleCopied, text: undefined }),
+  };
+}
+
+// T3072. A made-up disk that Copy and Paste work on, with the app's own queue, menus and rows. How a
+// copy goes is chosen by its name: nothing is read or written.
+const TRY: ReadonlyMap<string, readonly FolderEntry[]> = new Map([
+  ["", entries(["Backups/", "Documents/", "Photos/", "Projects/", "Holiday plan.pdf", "Large recording.mov", "Reading list.txt"])],
+  ["Backups", []],
+  ["Documents", entries(["Reading list.txt"])],
+  ["Photos", entries(["Beach.jpg", "Dunes.jpg"])],
+  ["Projects", entries(["Notes.md"])],
+]);
+const PROOF = new Uint8Array(1);
+
+// How long each takes, in steps of a tenth of a second. Anything else is done at once.
+const SLOW = new Map([["Large recording.mov", 100], ["Projects", 150], ["Photos", 30]]);
+
+function sampleWorld(delay: number) {
+  let folders = TRY;
+  let show: ((next: typeof TRY) => void) | undefined;
+  const add = (destination: string, source: string, name: string, targetName: string) => {
+    const kind = folders.get(source)?.find(entry => entry.name === name)?.kind ?? "file";
+    const next = new Map(folders);
+    next.set(destination, [...(next.get(destination) ?? []), { name: targetName, kind }]);
+    if (kind === "directory") {
+      const from = source ? `${source}/${name}` : name;
+      next.set(destination ? `${destination}/${targetName}` : targetName, next.get(from) ?? []);
+    }
+    folders = next;
+    show?.(next);
+  };
+  const copy: TransferProducer = async ({ source, destination, name, targetName }, { signal, onProgress }) => {
+    if (folders.get(destination)?.some(entry => entry.name === targetName)) {
+      return { kind: "exists" };
+    }
+    const steps = SLOW.get(name) ?? 2;
+    const isFolder = folders.get(source)?.find(entry => entry.name === name)?.kind === "directory";
+    const total = 100;
+    const size = 1_800_000_000;
+    let step = 0;
+    for (; step < steps && !signal.aborted; step++) {
+      onProgress({
+        phase: "copying", completedBytes: size * step / steps, totalBytes: size,
+        items: isFolder ? { copied: Math.round(total * step / steps), total } : undefined,
+      });
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const counts = (copied: number, failures: number): FolderCopyResult["folder"] => ({
+      copied, total, special: 0, failures,
+      missing: failures ? [{ path: "Last summer/Evening at the harbor.jpg", reason: "EACCES" }] : [],
+    });
+    if (signal.aborted) {
+      if (!isFolder) return { kind: "canceled" };
+      add(destination, source, name, targetName);
+      return { kind: "canceled", folder: counts(Math.round(total * step / steps), 0) };
+    }
+    add(destination, source, name, targetName);
+    // The folder of photos is the one that cannot all be read.
+    return name === "Photos"
+      ? { kind: "failed", folder: counts(96, 4) }
+      : { kind: "copied", completedBytes: size, isShared: false };
+  };
+  const queue = new TransferQueue(copy);
+  return {
+    home: "/sample",
+    queue,
+    ...(delay > 0 && { whenCopied: (ids: readonly string[]) => queue.whenCopied(ids) }),
+    watch(next: (folders: typeof TRY) => void) {
+      show = next;
+      return () => { show = undefined; };
+    },
+    keep(current: typeof TRY) {
+      folders = current;
+    },
+    async paste(files: readonly string[], destination: string) {
+      const group = queue.beginGroup();
+      const taken = new Set([...(folders.get(destination) ?? []).map(entry => entry.name), ...queue.targets(destination)]);
+      for (const file of files) {
+        const parts = file.split("/");
+        const name = parts.pop()!;
+        const source = parts.join("/");
+        const isFolder = folders.get(source)?.find(entry => entry.name === name)?.kind === "directory";
+        let targetName = name;
+        if (source === destination) {
+          for (let number = 2; taken.has(targetName); number++) targetName = numberedName(name, number, isFolder);
+          taken.add(targetName);
+        }
+        group.add({ operation: "copy", source, destination, name, targetName, ...(isFolder && { isFolder: true as const }) },
+          { sourceParent: PROOF, destinationParent: PROOF, item: PROOF });
+      }
+      const ids = group.admit();
+      return ids ? { kind: "queued", ids } as const : { kind: "canceled" } as const;
+    },
+  };
+}
+
 //
 // Props.
 //
@@ -240,6 +394,17 @@ interface SampleFilesProps {
   readonly initialSearch?: string;
   readonly size?: FilesProps["size"];
   readonly locations?: Fake;
+  readonly world?: ReturnType<typeof sampleWorld>;
+  /** The sample account's Trash. "unavailable" has none. */
+  readonly trashStage?: "list" | "conflict" | "unavailable" | "delete" | "empty" | "left" | "mixed" | "twin";
+}
+
+interface TryTransfersProps {
+  readonly queue: TransferQueue;
+  /** How long a paste runs before its window shows, in milliseconds. */
+  readonly delay: number;
+  /** What an earlier run left half copied. */
+  readonly cut?: readonly TransferEvidence[];
 }
 
 interface DiskPreviewProps {
@@ -262,6 +427,13 @@ interface EjectPreviewProps {
   readonly isFailing?: boolean;
 }
 
+function confirmed({ id, name, label, kind }: DiscardedItem) {
+  return { key: id, name: label ?? name, isFolder: kind === "directory", proof: "unsupported" as const };
+}
+
+// The second of two reports, told apart by the folder it came from.
+const TWIN = { show: "folder" as const, folder: "Downloads", trashedAt: undefined };
+
 //
 // Style.
 //
@@ -280,24 +452,103 @@ const WindowOverlay = tiwi.view`
   overflow-hidden
 `;
 
+const Floating = tiwi.view`
+  absolute
+  right-6
+  bottom-6
+`;
+
+const Rows = tiwi(Column)`
+  px-4
+  pb-3
+  gap-3
+`;
+
 //
 // Component.
 //
 
 // Each preview owns a tree shared by the Files folder and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
-const SampleFiles: FC<SampleFilesProps> = props => {
-  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations } = props;
+export const SampleFiles: FC<SampleFilesProps> = props => {
+  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations, world, trashStage } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [folders, setFolders] = useState(source);
   const [editing, setEditing] = useState<FolderEntry | "newFolder">();
   const [issue, setIssue] = useState(initialIssue);
+  useEffect(() => world?.watch(setFolders), [world]);
+  useEffect(() => world?.keep(folders), [world, folders]);
   const cache = useMemo(() => sampleCache(
-    folders, { readThumbnail: async () => undefined }, issue && { path: initial.path, issue },
-  ), [folders, initial.path, issue]);
+    folders, { readThumbnail: async () => undefined, clipboard: world }, issue && { path: initial.path, issue },
+  ), [folders, initial.path, issue, world]);
+  const [discarded, setDiscarded] = useState(DISCARDED);
+  const restore = (item: DiscardedItem, name: string, onRestored: (folder: string, name: string) => void) => {
+    const target = item.folder ?? "";
+    setFolders(new Map(folders).set(target, [...folders.get(target) ?? [], { name, kind: item.kind }]));
+    setDiscarded(discarded.filter(row => row !== item));
+    onRestored(target, name);
+  };
   const fakes = [
+    fake(useTrashPlace, () => trashStage !== undefined && trashStage !== "unavailable"),
+    fake(useTrash, function usePreviewTrash(isShown, _selected, onRestored) {
+      const [question, ask] = useState<TrashQuestion | undefined>(() => trashStage === "conflict"
+        ? { item: DISCARDED[4], otherName: "Garden plan 2.pdf", otherLabel: "Garden plan 2.pdf" } : undefined);
+      const isUnavailable = trashStage === "unavailable";
+      return {
+        status: isUnavailable ? "unavailable" : "ready",
+        items: isShown && !isUnavailable ? discarded : [],
+        isPending: false,
+        question,
+        problem: undefined,
+        putBack(item) {
+          if (folders.get(item.folder ?? "")?.some(row => row.name === item.name)) {
+            const otherName = item.name.replace(/(\.[^.]*)?$/, " 2$1");
+            ask({ item, otherName, otherLabel: otherName });
+          } else {
+            restore(item, item.name, onRestored);
+          }
+        },
+        confirm() {
+          if (question) restore(question.item, question.otherName, onRestored);
+          ask(undefined);
+        },
+        cancel: () => ask(undefined),
+        retry: () => {},
+      };
+    }),
+    fake(useTrashRemoval, function usePreviewRemoval() {
+      const [question, ask] = useState<RemovalQuestion | undefined>(() => trashStage === "delete"
+        ? { kind: "delete", items: [confirmed(DISCARDED[3])] }
+        : trashStage === "twin" ? { kind: "delete", items: [{ ...confirmed(DISCARDED[1]), twin: TWIN }] }
+        : trashStage === "empty" ? { kind: "empty", items: DISCARDED.map(confirmed) } : undefined);
+      const [problem, say] = useState(() => trashStage === "left" ? {
+        removed: DISCARDED.slice(0, 3).map(confirmed),
+        gone: [],
+        left: [{ item: confirmed(DISCARDED[3]), reason: "denied" as const, isPartly: true }],
+      } : trashStage === "mixed" ? {
+        removed: [],
+        gone: [confirmed(DISCARDED[2])],
+        left: [
+          { item: { ...confirmed(DISCARDED[1]), twin: TWIN }, reason: "unknown" as const, isPartly: false },
+          { item: confirmed(DISCARDED[3]), reason: "stopped" as const, isPartly: true },
+          { item: confirmed(DISCARDED[4]), reason: "stopped" as const, isPartly: false },
+        ],
+      } : undefined);
+      return {
+        isPending: !!question, isRemoving: false, question, problem,
+        askToDelete: item => ask({ kind: "delete", items: [confirmed(item)] }),
+        askToEmpty: items => ask({ kind: "empty", items: items.map(confirmed) }),
+        confirm() {
+          const gone = new Set(question?.items.map(item => item.key));
+          setDiscarded(current => current.filter(item => !gone.has(item.id)));
+          ask(undefined);
+        },
+        cancel: () => { ask(undefined); say(undefined); },
+      };
+    }),
     locations ?? fake(useExternalDisks, () => undefined),
+    fake(useSystemClipboard, useSampleClipboard),
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
     })),
@@ -383,6 +634,97 @@ const SampleFiles: FC<SampleFilesProps> = props => {
         <Files initialColumn={initialColumn} size={size} testID="files" />
       </FolderCacheContext>
     </Fakes>
+  );
+};
+
+const NO_CUT: readonly TransferEvidence[] = [];
+
+// A folder copy that a sign-out cut off, as the next start says it: once with the count that was
+// saved, once from a run that ended before it had made its folder.
+const cutCopy = (name: string, count?: readonly [number, number]): TransferEvidence => ({
+  request: { operation: "copy", source: "", destination: "Backups", name, targetName: name, id: name, attempt: 1, isFolder: true },
+  status: "uncertain",
+  isCutFolder: true,
+  progress: undefined,
+  result: {
+    kind: "canceled",
+    ...(count && { folder: { copied: count[0], total: count[1], special: 0, failures: 0, missing: [] } }),
+  },
+});
+
+const CUT: readonly TransferEvidence[] = [cutCopy("Photos", [56, 6000]), cutCopy("Projects")];
+
+// The transfer window, drawn in the entry: its rows and what their buttons do are the app's own.
+const TryTransfers: FC<TryTransfersProps> = props => {
+  const { queue, delay, cut = NO_CUT } = props;
+  const [notices, setNotices] = useState(cut);
+  const { transfers } = useTransfers(queue);
+  const { act, clearFinished } = useTransferWindow(queue, false);
+  const isDue = useIsTransferWindowDue(transfers, true, notices.length > 0, delay);
+  // As in Files, another copy's progress does not restart a finished row's pause.
+  const deadlines = useRef(new Map<QueuedTransfer["id"], number>());
+  useEffect(() => {
+    transfers.filter(row => row.conflict && !row.conflict.proposal).forEach(row => act(row, "suggest"));
+    const done = transfers.filter(row => isConfirmed(row.result));
+    const now = performance.now();
+    const pending = new Map(done.map(row => [row.id, deadlines.current.get(row.id) ?? now + 3000]));
+    deadlines.current = pending;
+    if (!done.length) {
+      return;
+    }
+    const earliest = Math.min(...pending.values());
+    const timer = setTimeout(() => {
+      const elapsed = Math.max(earliest, performance.now());
+      clearFinished(done.filter(row => (pending.get(row.id) ?? 0) <= elapsed));
+    }, Math.max(0, Math.ceil(earliest - now)));
+    return () => clearTimeout(timer);
+  }, [transfers, act, clearFinished]);
+  const rows = [...transfers, ...notices];
+  if (!rows.length || !isDue) {
+    return undefined;
+  }
+  return (
+    <Floating role="none">
+      <WindowFrame
+        title={transferCount(rows.length)}
+        toolbarSize="small"
+        isClosable={false}
+        isMinimizable={false}
+        layout="unified"
+        width={428}
+        height={44 + Math.min(rows.length, 4) * 74}
+        testID="try-transfers"
+      >
+        <CutTextTooltip isEnabled testID="try-transfers-names">
+          <Rows role="none">
+            {rows.map(transfer => (
+              <TransferRow
+                key={"request" in transfer ? transfer.request.id : transfer.id}
+                transfer={transfer}
+                isNew={false}
+                canRetry
+                isLost={false}
+                isNotKeptSaid
+                onAction={act}
+                onDismissNotice={notice => setNotices(shown => shown.filter(other => other !== notice))}
+                onShow={() => {}}
+              />
+            ))}
+          </Rows>
+        </CutTextTooltip>
+      </WindowFrame>
+    </Floating>
+  );
+};
+
+const TryPaste: FC<{ readonly delay: number; readonly cut?: readonly TransferEvidence[] }> = props => {
+  const { delay, cut } = props;
+  const [world] = useState(() => sampleWorld(delay));
+  return (
+    <Scene role="none">
+      <SampleFiles initial={HOME} folders={TRY} world={world} />
+      <TryTransfers queue={world.queue} delay={delay} cut={cut} />
+    </Scene>
   );
 };
 
@@ -641,6 +983,47 @@ const OpenPreview: FC<OpenPreviewProps> = props => {
 // Entries.
 //
 
+export const PutBack = entry("Put Back", () => <SampleFiles initial={IN_TRASH} trashStage="list" />, TRASH_STAGE);
+export const OriginalFolders = entry("Original folders", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: ["Meeting notes.txt"] }} trashStage="list" />
+), TRASH_STAGE);
+export const Incomplete = entry("Folder that may be incomplete", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: ["Trip photos"] }} trashStage="list" />
+), TRASH_STAGE);
+export const KeepBoth = entry("Keep both files", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Garden plan.pdf"] }} trashStage="conflict" />
+  </Preview>
+), TRASH_STAGE);
+export const DeleteNow = entry("Delete Immediately", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Trip photos"] }} trashStage="delete" />
+  </Preview>
+), TRASH_STAGE);
+export const EmptyTrash = entry("Empty Trash", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="empty" />
+  </Preview>
+), TRASH_STAGE);
+export const LeftInTrash = entry("Part of Trash could not be deleted", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Trip photos"] }} trashStage="left" />
+  </Preview>
+), TRASH_STAGE);
+export const SeveralLeft = entry("Several left in Trash", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="mixed" />
+  </Preview>
+), TRASH_STAGE);
+export const OneOfTwoNames = entry("Delete one of two equal names", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Report 2.pdf"] }} trashStage="twin" />
+  </Preview>
+), TRASH_STAGE);
+export const NoTrash = entry("Trash unavailable", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="unavailable" />
+), TRASH_STAGE);
+
 export const BrowseFiles = entry("Browse Files", () => <SampleFiles initial={HOME} />, WINDOW);
 
 // Both menus share just this sample list. Downloads starts in the dock.
@@ -675,7 +1058,7 @@ const STOPPED: readonly Fake[] = [
     });
     return {
       canMove: false, canUndo: true, isPending: false, answer, returned: undefined, canMoveItems: () => false,
-      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined),
+      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined), forget: () => {},
     };
   }),
 ];
@@ -824,3 +1207,36 @@ export const OpenDenied = entry("Open: no permission to read", () => (
     problem={{ kind: "file", name: "Weekend notes.md", failure: { kind: "fileUnreadable", code: "EACCES" } }}
   />
 ), OPENING);
+
+// One refusal after another, each said as Files says a paste that failed.
+const TryRefusals: FC = () => {
+  const [shown, setShown] = useState(0);
+  return (
+    <FilesWindowDialog.Provider
+      value={
+        <CommandScope name="paste" isModal>
+          <Dialog
+            key={shown}
+            title={t`Couldn’t Make Change`}
+            description={clipboardText(REFUSALS[shown])}
+            testID="proposed-paste-problem"
+            onConfirm={() => setShown((shown + 1) % REFUSALS.length)}
+          />
+        </CommandScope>
+      }
+    >
+      {/* A dialog of Files' own draws over its window only inside a preview. */}
+      <Preview>
+        <SampleFiles initial={HOME} folders={TRY} />
+      </Preview>
+    </FilesWindowDialog.Provider>
+  );
+};
+
+export const ProposedSentences = entry("Proposed: when the clipboard refuses", () => <TryRefusals />, WINDOW);
+
+export const TryCopy = entry("Try Copy and Paste", () => <TryPaste delay={0} />, WINDOW);
+
+export const TryQuietCopy = entry("Try it with no window for a quick paste", () => <TryPaste delay={500} />, WINDOW);
+
+export const TryCutCopy = entry("A folder copy cut off by a sign-out, at the next start", () => <TryPaste delay={0} cut={CUT} />, WINDOW);
