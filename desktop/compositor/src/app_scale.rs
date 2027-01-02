@@ -556,9 +556,24 @@ impl DndFocus<Comp> for Under {
         if let Some(drag) = &data.drag {
             drag.reads.close();
         }
+        // Another program's drag that was never offered to this window (held.rs): it is told neither
+        // that it moves, nor that it leaves, nor that it is dropped.
+        if offer.is_none() && data.is_dragging_from_a_source() {
+            return;
+        }
         DndFocus::<Comp>::leave(&self.0, data, offer, seat)
     }
     fn drop<S: Source>(&self, data: &mut Comp, mut offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
+        // A window that is gone gets no drop, and nothing is read for it.
+        if !self.0.alive()
+            && let Some(drag) = &data.drag
+        {
+            drag.reads.refuse();
+            return;
+        }
+        if offer.is_none() && data.is_dragging_from_a_source() {
+            return;
+        }
         if let Some((location, time)) = data.behind.untold_place(&self.0) {
             DndFocus::<Comp>::motion(&self.0, data, offer.as_deref_mut(), seat, div(location, of(&self.0)), time);
         }

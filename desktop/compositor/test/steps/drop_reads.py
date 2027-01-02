@@ -8,7 +8,7 @@ SECONDS = (25, 0)
 
 APP, OTHER = "org.example.App", "org.example.Other"
 ESC, V = 1, 47
-HOLDS = 8
+HOLDS = 64  # held.rs
 
 
 def step(hc, renderer, target, work):
@@ -128,6 +128,101 @@ def step(hc, renderer, target, work):
         a("frame 100")
         r = answers(b, f"waiting 0 empty 0 given {HOLDS}")
         say(r == f"waiting 0 empty 0 given {HOLDS}", f"and the drop answers those: {r}")
+
+        # Readers that went away make room.
+        begin(a, b, on_a, on_b)
+        b(f"asks {HOLDS} text/plain")
+        b("forget")
+        b("asks 1 text/plain")
+        r = b("answers")
+        say(r == "waiting 1 empty 0 given 0", f"with {HOLDS} held whose reader is gone, a new read waits: {r}")
+        button(on_b, "release")
+        a("frame 100")
+        answers(b, "waiting 0 empty 0 given 1")
+
+        # Finished before any drop.
+        over, dragged = number(a, "finished"), number(b, "dragged")
+        begin(a, b, on_a, on_b)
+        b("asks 1 text/uri-list")
+        b("finish")
+        motion(desk)
+        r = answers(b, "waiting 0 empty 1 given 0")
+        motion(on_b)
+        hc.wait_for(lambda: number(b, "dragged") == dragged + 2, 3)
+        b("heard")
+        b("asks 1 text/uri-list")
+        button(on_b, "release")
+        a("frame 100")
+        after = answers(b, "waiting 0 empty 0 given 1")
+        say(number(a, "finished") == over and after == "waiting 0 empty 0 given 1",
+            f"a finish while the drag only hovers is not passed on, and the drag goes on to a drop: {r}, {after}, {a('finished')}")
+        b("finish")
+        a("frame 100")
+        say(number(a, "finished") == over + 1, f"the finish after the drop is: {a('finished')}")
+
+        # Of an offer the drag had left.
+        over, dragged = number(a, "finished"), number(b, "dragged")
+        begin(a, b, on_a, on_b)
+        motion(desk)
+        motion(on_b)
+        hc.wait_for(lambda: number(b, "dragged") == dragged + 2, 3)
+        b("heard")
+        button(on_b, "release")
+        b("finish left")
+        a("frame 100")
+        say(number(a, "finished") == over, f"after the drop, a finish of an offer the drag had left is not passed on: {a('finished')}")
+        b("finish")
+        a("frame 100")
+        say(number(a, "finished") == over + 1, f"and that of the dropped one is: {a('finished')}")
+
+        # The source destroyed with the button held.
+        sent = number(a, "sent")
+        begin(a, b, on_a, on_b)
+        b("asks 1 text/uri-list")
+        a("drag-cancel")
+        r = answers(b, "waiting 0 empty 1 given 0")
+        button(on_b, "release")
+        say(r == "waiting 0 empty 1 given 0" and number(a, "sent") == sent, f"a source destroyed while its program goes on: the read is closed at once: {r}")
+
+        # A source with no copy among its actions, and receivers of both kinds.
+        for version in (2, 3):
+            a, b = probe(), probe(APP)
+            b(f"clipboard {version}")
+            on_a, on_b, desk = pair(a, b)
+            over, left, sent = b("dragged"), b("drag-left"), number(a, "sent")
+            cancelled = number(a, "drag-cancelled")
+            button(on_a, "press")
+            a("drag move-only files")
+            motion(on_b)
+            b("frame 300")
+            button(on_b, "release")
+            a("frame 100")
+            hc.wait_for(lambda: number(a, "drag-cancelled") > cancelled, 3)
+            say(b("dragged") == over and b("drag-left") == left and number(a, "drag-cancelled") == cancelled + 1 and number(a, "sent") == sent,
+                f"version {version}: a drag that may only move is not offered to it, and the drop is cancelled: {b('dragged')}, {a('drag-cancelled')}")
+
+        # An older receiver and a copy.
+        a, b = probe(), probe(APP)
+        b("clipboard 2")
+        on_a, on_b, desk = pair(a, b)
+        begin(a, b, on_a, on_b)
+        b("asks 1 text/uri-list")
+        r = b("answers")
+        button(on_b, "release")
+        a("frame 100")
+        after = answers(b, "waiting 0 empty 0 given 1")
+        say(r == "waiting 1 empty 0 given 0" and after == "waiting 0 empty 0 given 1", f"version 2: a copy waits for the drop: {r}, {after}")
+
+        # The window under the drag destroyed just before the release.
+        a, b = probe(), probe(APP)
+        on_a, on_b, desk = pair(a, b)
+        sent = number(a, "sent")
+        begin(a, b, on_a, on_b)
+        b("asks 1 text/uri-list")
+        b("drop-main")
+        button(on_b, "release")
+        r = answers(b, "waiting 0 empty 1 given 0")
+        say(r == "waiting 0 empty 1 given 0" and number(a, "sent") == sent, f"the window under the drag is gone at the release: nothing is read for it: {r}, {a('sent')}")
 
         # A second drag while the first's reads wait.
         begin(a, b, on_a, on_b)

@@ -49,6 +49,11 @@ impl Comp {
         }
     }
 
+    /// Whether what is dragged has a source: not a drag within one app.
+    pub fn is_dragging_from_a_source(&self) -> bool {
+        self.drag.as_ref().is_some_and(|d| d.source.is_some())
+    }
+
     /// The grab is over, however it ended.
     pub fn drag_ended(&mut self) {
         self.drag = None;

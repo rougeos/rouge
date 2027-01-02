@@ -483,7 +483,8 @@ shares no build with the renderer.
     right after a press ("Security notes", T781).
   - **Dragging into a sandboxed app** (T3147; `src/held.rs`). Over a window of another app's drag,
     the drag is a copy, and what the window reads is answered at the drop, or closed with nothing
-    when the drag leaves or is cancelled; 8 reads are held at once. Of another app's copy it is not
+    when the drag leaves or is cancelled; `held::HOLDS` (64) reads are held at once. A drag
+    that may only move is not offered to such a window. Of another app's copy it is not
     told the types that hand over files (`held::FILE_TYPES`), so it pastes no files from it; text is
     pasted as ever. Programs outside a sandbox, and an app's own drags and copies, are as before.
     No sandboxed app of ours pastes another app's files today: Files runs outside a sandbox, and the

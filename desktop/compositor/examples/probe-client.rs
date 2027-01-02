@@ -69,12 +69,17 @@
 //!   drag [SERIAL] [popup] [nosource]             wl_data_device.start_drag from the window (`popup`:
 //!                                                from the open popup) with the last press's serial;
 //!                                                `nosource`: a drag within the app; "ok"
-//!                                                `files`: it offers text/uri-list first; `move`: a copy or a move
+//!                                                `files`: it offers text/uri-list first; `move`: a copy or a move;
+//!                                                `move-only`: a move and no copy
 //!   asks N TYPE [copy]                           asks N times for TYPE of what is dragged over it (`copy`:
 //!                                                of what is copied), and keeps the pipes: "asked"
 //!   answers                                      "waiting W empty E given G": those of `asks` that are
 //!                                                not answered, closed with nothing, and answered; and
 //!                                                forgets all but those that wait
+//!   finish [left]                                wl_data_offer.finish on the drag over it (`left`: on the one
+//!                                                before): "ok"
+//!   finished                                     "finished N": how often it was told that a drag of its is over
+//!   forget                                       closes its end of every pipe `asks` keeps: "ok"
 //!   sent                                         "sent N": how often it was asked for what it drags or copied
 //!   actions                                      "actions N": what the source of the last drag over it
 //!                                                allows, as wl_data_offer.source_actions says it
@@ -823,6 +828,9 @@ struct State {
     /// last press's serial at the last.
     pastings: Vec<std::io::PipeReader>,
     drag_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    /// The one of the drag that came over a window of ours before.
+    left_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    finished: u32,
     offers: (u32, u32),
     release_serial: u32,
     keys: u32,
@@ -4649,6 +4657,9 @@ fn main() {
                 if with.contains(&"copy") {
                     source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
                 }
+                if with.contains(&"move-only") {
+                    source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Move);
+                }
                 if with.contains(&"move") {
                     use wayland_client::protocol::wl_data_device_manager::DndAction;
                     source.set_actions(DndAction::Copy | DndAction::Move);
@@ -4664,7 +4675,14 @@ fn main() {
             }
             // The clipboard (T609): what is copied is given to it at each
             // focus from now on, as to a toolkit.
-            ["clipboard"] => {
+            ["clipboard", version @ ..] => {
+                if let Some(v) = version.first() {
+                    let v = v.parse().unwrap();
+                    let mgr: WlDataDeviceManager = cx.globals.bind(&cx.qh, v..=v, ()).expect("wl_data_device_manager");
+                    let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
+                    cx.state.clipboard = Some((mgr, dev));
+                    cx.roundtrip();
+                }
                 cx.clipboard();
                 "ok".into()
             }
@@ -4723,6 +4741,20 @@ fn main() {
                 let n = waiting.len();
                 cx.state.pastings = waiting;
                 format!("waiting {n} empty {empty} given {given}")
+            }
+            ["finish", which @ ..] => {
+                let offer = if which == ["left"] { &cx.state.left_offer } else { &cx.state.drag_offer };
+                offer.as_ref().expect("a drag over it").finish();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["finished"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("finished {}", cx.state.finished)
+            }
+            ["forget"] => {
+                cx.state.pastings.clear();
+                "ok".into()
             }
             ["sent"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -5587,7 +5619,7 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
                 st.older = std::mem::replace(&mut st.selection, id);
             }
             wayland_client::protocol::wl_data_device::Event::Enter { serial, x, y, id, .. } => {
-                st.drag_offer = id.clone();
+                st.left_offer = std::mem::replace(&mut st.drag_offer, id.clone());
                 st.dragged.0 += 1;
                 st.drag_at = (x, y);
                 if let Some(offer) = id.filter(|_| st.accepts) {
@@ -5615,6 +5647,7 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
     fn event(st: &mut Self, source: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
+            wayland_client::protocol::wl_data_source::Event::DndFinished => st.finished += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
                 st.sends += 1;
                 // (No byte of the picture is text's.)
