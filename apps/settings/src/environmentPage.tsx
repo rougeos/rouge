@@ -263,6 +263,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
               {restartNeeded.includes(item.id) && (
                 <EnvironmentRestart
                   name={environmentName}
+                  hasFolders={item.folders.length > 0}
                   work={itemWork}
                   ending={ending}
                   testID={`${testID}-restart`}
@@ -287,7 +288,6 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                 key={`${item.id}-end`}
                 name={environmentName}
                 hasFolders={item.folders.length > 0}
-                homeSize={work.homeSizeOf(item.id)}
                 work={itemWork}
                 ending={ending}
                 testID={testID}
@@ -296,6 +296,7 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                     ? () => work.rebuild?.(item.id)
                     : undefined
                 }
+                onCancelRebuild={work.cancelRebuild && (() => work.cancelRebuild?.(item.id))}
                 onRemove={() => {
                   navigate((current) => ({ ...current, isRemoving: true }));
                   work.remove?.(item.id);

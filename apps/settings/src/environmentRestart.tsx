@@ -1,8 +1,9 @@
 // The last row of an environment's folders while what runs there has the old ones (T3016, T3155).
 import { useState, type FC } from "react";
-import { Button, Dialog, SectionRow, Spinner } from "@rouge-kit/components";
+import { Button, SectionRow, Spinner } from "@rouge-kit/components";
 import { t, Tr } from "@rouge-kit/intl";
 import { mayConfirm } from "@rouge-kit/react";
+import { EnvironmentQuestion } from "./environmentQuestion.tsx";
 import type { EnvironmentWork } from "./useEnvironmentWork.ts";
 
 //
@@ -11,6 +12,7 @@ import type { EnvironmentWork } from "./useEnvironmentWork.ts";
 
 interface EnvironmentRestartProps {
   readonly name: string;
+  readonly hasFolders: boolean;
   readonly work: EnvironmentWork | undefined;
   /** What ends with it. */
   readonly ending: string | undefined;
@@ -22,14 +24,14 @@ interface EnvironmentRestartProps {
 // Style.
 //
 
-// SectionRow and Dialog supply the layout.
+// SectionRow supplies the layout.
 
 //
 // Component.
 //
 
 export const EnvironmentRestart: FC<EnvironmentRestartProps> = (props) => {
-  const { name, work, ending, testID, onRestart } = props;
+  const { name, hasFolders, work, ending, testID, onRestart } = props;
   const [isAsking, setAsking] = useState(false);
 
   return (
@@ -61,11 +63,11 @@ export const EnvironmentRestart: FC<EnvironmentRestartProps> = (props) => {
         )}
       </SectionRow>
       {isAsking && onRestart && (
-        <Dialog
-          title={t`Restart Environment?`}
-          description={ending}
-          confirmLabel={t`Restart`}
-          loss="chosen"
+        <EnvironmentQuestion
+          about="restart"
+          name={name}
+          hasFolders={hasFolders}
+          ending={ending}
           testID={`${testID}-question`}
           onConfirm={() => {
             if (mayConfirm()) {

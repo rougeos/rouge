@@ -1,19 +1,17 @@
-// The question before an environment is rebuilt or removed: what stays and what goes, then what is at
-// work and stops (T3041, T3153, T3155).
+// The question before an environment is restarted, rebuilt or removed: what stays and what goes, and
+// what is at work and stops (T3016, T3041, T3153, T3155).
 import type { FC } from "react";
 import { Dialog } from "@rouge-kit/components";
-import { formatSize, t } from "@rouge-kit/intl";
+import { t } from "@rouge-kit/intl";
 
 //
 // Props.
 //
 
 interface EnvironmentQuestionProps {
-  readonly about: "rebuild" | "remove";
+  readonly about: "restart" | "rebuild" | "remove";
   readonly name: string;
   readonly hasFolders: boolean;
-  /** The size of its home in bytes, once it is known. */
-  readonly homeSize: number | undefined;
   /** What ends with it. */
   readonly ending: string | undefined;
   readonly testID: string;
@@ -32,25 +30,28 @@ interface EnvironmentQuestionProps {
 //
 
 export const EnvironmentQuestion: FC<EnvironmentQuestionProps> = (props) => {
-  const { about, name, hasFolders, homeSize, ending, testID, onConfirm, onCancel } = props;
-  const home = homeSize === undefined ? undefined : formatSize(homeSize);
+  const { about, name, hasFolders, ending, testID, onConfirm, onCancel } = props;
   const what =
     about === "rebuild"
       ? t.string`${name} keeps its home folder, settings and Homebrew software. Everything else installed in it is deleted.`
-      : home === undefined
-        ? hasFolders
-          ? t.string`${name} is deleted with its home folder. Your shared folders stay.`
-          : t.string`${name} is deleted with its home folder and all files in it.`
+      : about === "restart"
+        ? t.string`${name} starts again the next time you use it.`
         : hasFolders
-          ? t.string`${name} is deleted with its home folder (${home}). Your shared folders stay.`
-          : t.string`${name} is deleted with its home folder (${home}) and all files in it.`;
+          ? t.string`${name} is deleted with its home folder. Your shared folders stay.`
+          : t.string`${name} is deleted with its home folder and all files in it.`;
 
   return (
     <Dialog
-      title={about === "rebuild" ? t`Rebuild Environment?` : t`Remove Environment?`}
+      title={
+        about === "restart"
+          ? t`Restart Environment?`
+          : about === "rebuild"
+            ? t`Rebuild Environment?`
+            : t`Remove Environment?`
+      }
       // Two paragraphs, each of whole sentences.
       description={ending === undefined ? what : `${what}\n\n${ending}`}
-      confirmLabel={about === "rebuild" ? t`Rebuild` : t`Remove`}
+      confirmLabel={about === "restart" ? t`Restart` : about === "rebuild" ? t`Rebuild` : t`Remove`}
       loss="chosen"
       testID={testID}
       onConfirm={onConfirm}

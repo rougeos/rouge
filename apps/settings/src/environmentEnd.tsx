@@ -16,14 +16,13 @@ import type { EnvironmentWork } from "./useEnvironmentWork.ts";
 interface EnvironmentEndProps {
   readonly name: string;
   readonly hasFolders: boolean;
-  /** The size of its home in bytes, once it is known. */
-  readonly homeSize: number | undefined;
   readonly work: EnvironmentWork | undefined;
   /** What ends with either. */
   readonly ending: string | undefined;
   readonly testID: string;
   /** Undefined where it cannot be rebuilt: its row is then left out. */
   readonly onRebuild: (() => void) | undefined;
+  readonly onCancelRebuild: (() => void) | undefined;
   readonly onRemove: () => void;
 }
 
@@ -38,7 +37,7 @@ interface EnvironmentEndProps {
 //
 
 export const EnvironmentEnd: FC<EnvironmentEndProps> = (props) => {
-  const { name, hasFolders, homeSize, work, ending, testID, onRebuild, onRemove } = props;
+  const { name, hasFolders, work, ending, testID, onRebuild, onCancelRebuild, onRemove } = props;
   const [question, ask] = useState<"rebuild" | "remove">();
   const isAtWork =
     work?.kind === "restarting" || work?.kind === "rebuilding" || work?.kind === "removing";
@@ -67,16 +66,26 @@ export const EnvironmentEnd: FC<EnvironmentEndProps> = (props) => {
                     : undefined
                 }
               />
+              {/* No question: nothing is lost by it. */}
+              {work.phase !== "replacing" && onCancelRebuild && (
+                <Button
+                  label={t`Cancel rebuilding ${name}`}
+                  testID={`${testID}-rebuild-cancel`}
+                  onPress={onCancelRebuild}
+                >
+                  <Tr>Cancel</Tr>
+                </Button>
+              )}
             </SectionRow>
           ) : work?.kind === "rebuildFailed" ? (
             <SectionRow
               label={t`Couldn’t rebuild`}
               detail={
                 work.reason === "noNetwork"
-                  ? t`There’s no internet connection. Nothing was changed.`
+                  ? t`There’s no internet connection. The environment wasn’t changed.`
                   : work.reason === "diskFull"
-                    ? t`There isn’t enough space. Nothing was changed.`
-                    : t`Nothing was changed.`
+                    ? t`There isn’t enough space. The environment wasn’t changed.`
+                    : t`The environment wasn’t changed.`
               }
               isStatus
               testID={`${testID}-rebuild`}
@@ -128,7 +137,6 @@ export const EnvironmentEnd: FC<EnvironmentEndProps> = (props) => {
           about={question}
           name={name}
           hasFolders={hasFolders}
-          homeSize={homeSize}
           ending={ending}
           testID={`${testID}-question`}
           onConfirm={() => {

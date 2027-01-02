@@ -43,6 +43,8 @@ const SERVICES = {
 const nothing = () => {};
 const ENDING = whatStops(DEVELOPMENT, [{ id: "code", name: "Visual Studio Code", isRunning: true, linked: ["development"], hasRefused: false }]);
 
+const CHANGED = { ...DEVELOPMENT, folders: [...DEVELOPMENT.folders, "/home/ada/files/Downloads"], isRestartNeeded: true };
+
 const STARTS = {
   several: { label: "Three environments", environments: ENVIRONMENTS },
   none: { label: "None yet", environments: [] },
@@ -147,24 +149,47 @@ export const Ordinary = entry("Environment: an ordinary one", () => <Still selec
 export const NoFolders = entry("Environment: no folders", () => <Still selected="experiments" />, PAGE);
 
 export const Downloading = entry("Environment: being downloaded", () => (
-  <Still environments={[DEVELOPMENT, WEBSITE, { ...EXPERIMENTS, setup: DOWNLOADING, homeSize: undefined }]} selected="experiments" />
+  <Still environments={[DEVELOPMENT, WEBSITE, { ...EXPERIMENTS, setup: DOWNLOADING }]} selected="experiments" />
 ), { ...PAGE, moving: true });
 
 export const Restart = entry("Environment: restart needed", () => (
-  <Still environments={[{ ...DEVELOPMENT, folders: [...DEVELOPMENT.folders, "/home/ada/files/Downloads"], isRestartNeeded: true }, WEBSITE, EXPERIMENTS]}
-    selected="development" />
+  <Still environments={[CHANGED, WEBSITE, EXPERIMENTS]} selected="development" />
 ), PAGE);
 
-export const Rebuild = entry("Environment: the question of Rebuild", () => (
-  <Still selected="development">
-    <EnvironmentQuestion about="rebuild" name="Development" hasFolders homeSize={undefined} ending={ENDING}
+export const RestartQuestion = entry("Environment: the question of Restart", () => (
+  <Still environments={[CHANGED, WEBSITE, EXPERIMENTS]} selected="development">
+    <EnvironmentQuestion about="restart" name="Development" hasFolders ending={ENDING}
       testID="environment-question" onConfirm={nothing} onCancel={nothing} />
   </Still>
 ), PAGE);
 
+export const Rebuild = entry("Environment: the question of Rebuild", () => (
+  <Still selected="development">
+    <EnvironmentQuestion about="rebuild" name="Development" hasFolders ending={ENDING}
+      testID="environment-question" onConfirm={nothing} onCancel={nothing} />
+  </Still>
+), PAGE);
+
+export const Rebuilding = entry("Environment: being rebuilt, the download", () => (
+  <Still environments={[{ ...DEVELOPMENT, work: { kind: "rebuilding", phase: "downloading", received: 96_000_000, total: 388_000_000 } }, WEBSITE, EXPERIMENTS]}
+    selected="development" />
+), { ...PAGE, moving: true });
+
+export const Building = entry("Environment: being rebuilt, no numbers", () => (
+  <Still environments={[{ ...DEVELOPMENT, work: { kind: "rebuilding", phase: "building" } }, WEBSITE, EXPERIMENTS]} selected="development" />
+), { ...PAGE, moving: true });
+
+export const Replacing = entry("Environment: being rebuilt, the last moment", () => (
+  <Still environments={[{ ...DEVELOPMENT, work: { kind: "rebuilding", phase: "replacing" } }, WEBSITE, EXPERIMENTS]} selected="development" />
+), { ...PAGE, moving: true });
+
+export const RebuildFailed = entry("Environment: the rebuild failed", () => (
+  <Still environments={[{ ...DEVELOPMENT, work: { kind: "rebuildFailed", reason: "diskFull" } }, WEBSITE, EXPERIMENTS]} selected="development" />
+), PAGE);
+
 export const Remove = entry("Environment: the question of Remove", () => (
   <Still selected="development">
-    <EnvironmentQuestion about="remove" name="Development" hasFolders homeSize={2_400_000_000} ending={ENDING}
+    <EnvironmentQuestion about="remove" name="Development" hasFolders ending={ENDING}
       testID="environment-question" onConfirm={nothing} onCancel={nothing} />
   </Still>
 ), PAGE);

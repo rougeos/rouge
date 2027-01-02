@@ -24,7 +24,8 @@ export type SampleDownloads = "work" | "fail" | "offline";
 
 interface SampleEnvironment extends DevelopmentEnvironment {
   readonly work?: EnvironmentWork;
-  readonly homeSize?: number;
+  /** The moments left of a phase that has no amounts. */
+  readonly left?: number;
   /** From before homes were kept apart, and not started since. */
   readonly isOlder?: boolean;
 }
@@ -57,6 +58,9 @@ const APPS = [
 const TOTAL = 388_000_000;
 const STEP = 16_000_000;
 const TICK_MS = 300;
+// How many moments the new system takes to be built, and then to take the old one's place.
+const BUILDING = 20;
+const REPLACING = 8;
 
 const environment = (
   id: string, name: string, color: EnvironmentColor, image: string, folders: readonly string[],
@@ -69,13 +73,9 @@ export const DEVELOPMENT: SampleEnvironment = {
   ...environment("development", "Development", "blue", "example/debian:13", [PROJECTS]),
   state: "running",
   sessions: [{ id: "one", name: "Shell", windows: 1, folder: PROJECTS }],
-  homeSize: 2_400_000_000,
 };
 export const WEBSITE = environment("website", "Website", "green", "example/ubuntu:26.04", [`${PROJECTS}/website`, `${HOME}/files/Downloads`]);
-export const EXPERIMENTS: SampleEnvironment = {
-  ...environment("experiments", "Experiments", "orange", "example/fedora:45", []),
-  homeSize: 640_000_000,
-};
+export const EXPERIMENTS = environment("experiments", "Experiments", "orange", "example/fedora:45", []);
 export const ENVIRONMENTS: readonly SampleEnvironment[] = [DEVELOPMENT, WEBSITE, EXPERIMENTS];
 export const DOWNLOADING: EnvironmentSetup = { kind: "fetching", received: 96_000_000, total: TOTAL };
 
@@ -133,10 +133,10 @@ const FAKES: readonly Fake[] = [
     return {
       workOf: id => find(id)?.work,
       canRebuild: id => !find(id)?.isOlder,
-      homeSizeOf: id => find(id)?.homeSize,
       download: id => change(id, { setup: { kind: "fetching" } }),
       restart: id => change(id, { work: { kind: "restarting" } }),
-      rebuild: id => change(id, { work: { kind: "rebuilding" } }),
+      rebuild: id => change(id, { work: { kind: "rebuilding", phase: "downloading" } }),
+      cancelRebuild: id => change(id, { work: undefined, left: undefined }),
       remove: id => change(id, { work: { kind: "removing" } }),
     };
   }),
@@ -177,6 +177,19 @@ function moved(one: SampleEnvironment, downloads: SampleDownloads): SampleEnviro
     return { ...stopped, work: undefined };
   }
   const isRebuilding = work?.kind === "rebuilding";
+  if (isRebuilding && work.phase !== "downloading") {
+    const left = (one.left ?? 0) - 1;
+    if (downloads === "fail") {
+      return { ...one, left: undefined, work: { kind: "rebuildFailed", reason: "failed" } };
+    }
+    if (left > 0) {
+      return { ...one, left };
+    }
+    // What runs is ended now, and not before.
+    return work.phase === "building"
+      ? { ...stopped, left: REPLACING, work: { kind: "rebuilding", phase: "replacing" } }
+      : { ...one, left: undefined, work: undefined };
+  }
   const at = isRebuilding ? work : setup.kind === "fetching" ? setup : undefined;
   if (!at) {
     return one;
@@ -188,12 +201,14 @@ function moved(one: SampleEnvironment, downloads: SampleDownloads): SampleEnviro
       : { ...one, setup: { kind: "failed", reason: "diskFull" } };
   }
   if (received >= TOTAL) {
-    return isRebuilding ? { ...stopped, work: undefined } : { ...one, setup: { kind: "ready" } };
+    return isRebuilding
+      ? { ...one, left: BUILDING, work: { kind: "rebuilding", phase: "building" } }
+      : { ...one, setup: { kind: "ready" } };
   }
   const far = downloads === "offline"
     ? { received: at.received, total: at.total, isWaitingForNetwork: true as const }
     : { received, total: TOTAL };
-  return isRebuilding ? { ...one, work: { kind: "rebuilding", ...far } } : { ...one, setup: { kind: "fetching", ...far } };
+  return isRebuilding ? { ...one, work: { kind: "rebuilding", phase: "downloading", ...far } } : { ...one, setup: { kind: "fetching", ...far } };
 }
 
 export const EnvironmentSamples: FC<EnvironmentSamplesProps> = props => {

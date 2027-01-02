@@ -11,14 +11,17 @@ import type { SetupFailure } from "@rouge-kit/system/environments";
 export type EnvironmentWork =
   | { readonly kind: "restarting" }
   | { readonly kind: "restartFailed" }
-  /** The new system is on its way, told as a new environment's download is. The old one stays in use. */
+  /** The new system is downloaded, then built, and the old one stays in use with all that runs in it.
+   *  What runs is ended only as the new one takes its place ("replacing"), which is short and can't
+   *  be canceled. Only the download has amounts. */
   | {
       readonly kind: "rebuilding";
+      readonly phase: "downloading" | "building" | "replacing";
       readonly received?: number;
       readonly total?: number;
       readonly isWaitingForNetwork?: true;
     }
-  /** The environment is as it was. */
+  /** The environment is as it was, but what ran in it may have been ended. */
   | { readonly kind: "rebuildFailed"; readonly reason: SetupFailure }
   | { readonly kind: "removing" }
   | { readonly kind: "removeFailed" };
@@ -28,11 +31,12 @@ export interface EnvironmentWorkController {
   readonly workOf: (environment: string) => EnvironmentWork | undefined;
   /** False for one from before homes were kept apart, until it has started once. */
   readonly canRebuild: (environment: string) => boolean;
-  /** The size of its home in bytes, which can come late or never. */
-  readonly homeSizeOf: (environment: string) => number | undefined;
   readonly download: ((environment: string) => void) | undefined;
+  /** Ends what runs in it. It starts again only at its next use, so nothing may say that it runs. */
   readonly restart: ((environment: string) => void) | undefined;
   readonly rebuild: ((environment: string) => void) | undefined;
+  /** Until the new system takes the old one's place. */
+  readonly cancelRebuild: ((environment: string) => void) | undefined;
   readonly remove: ((environment: string) => void) | undefined;
 }
 
@@ -43,10 +47,10 @@ export interface EnvironmentWorkController {
 const NOTHING: EnvironmentWorkController = {
   workOf: () => undefined,
   canRebuild: () => false,
-  homeSizeOf: () => undefined,
   download: undefined,
   restart: undefined,
   rebuild: undefined,
+  cancelRebuild: undefined,
   remove: undefined,
 };
 
