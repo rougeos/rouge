@@ -16,15 +16,26 @@ Wayland side is told that the drag is accepted, that there can be a drop. At
 the drop the requests are answered. A window that had said yes then gets
 XdndDrop at once: an app may use only what has come by then. Another is sent
 one more XdndPosition, once it has stopped asking, and again after each no:
-yes gives XdndDrop; ten noes, or 2 seconds, give XdndLeave and the offer is
-destroyed unfinished.
+yes gives XdndDrop; ten noes, or 2 seconds without a yes or a read (12 after
+the drop at most), give XdndLeave and the offer is destroyed unfinished.
+
+Of two requests into one property the older is refused; with no window under
+the drag that takes one, each is. Nothing is written on the root or on a
+window of the program's own. Each drag has a new source window, so that what
+comes late for the last one is not taken for the present one. An
+XdndFinished that says no (version 5) leaves the offer unfinished, as does
+none within 60 seconds of XdndDrop and of the window's last read.
+
+One read takes 256 MiB at most, and so do all pieces kept together. The
+clipboard's reads have the same limit and 30 seconds, and give nothing rather
+than a part. Of the offered types 256 are told, each 255 bytes long at most.
 
 A source that stays silent for 2 seconds gets the request refused, never part
 of the data, and is not waited for again; all the reads of one drag have 10
 seconds together. Data too large for one request goes in pieces, which are
-forgotten when their requestor's window is gone, 10 seconds after their drag,
-or when the selection is taken anew. An XdndFinished before XdndDrop can only
-be the last drag's and is passed over.
+forgotten when their requestor's window is gone, when the property is asked
+into anew, when the drop is turned down, 10 seconds after their drag, or when
+another client takes the selection.
 
 diff --git a/src/lib.rs b/src/lib.rs
 index 7eb42d4..3b01d31 100644
@@ -49,7 +60,7 @@ index 7eb42d4..3b01d31 100644
              Ok(_) => {
                  if !fds[3].revents().is_empty() {
 diff --git a/src/server/dnd.rs b/src/server/dnd.rs
-index c7dab82..9d996c2 100644
+index c7dab82..cc03ed0 100644
 --- a/src/server/dnd.rs
 +++ b/src/server/dnd.rs
 @@ -9,6 +9,7 @@ use rustix::event::{PollFd, PollFlags, poll};
@@ -60,17 +71,21 @@ index c7dab82..9d996c2 100644
  use wayland_client::Proxy;
  use xcb::x;
  
-@@ -30,12 +31,21 @@ pub enum DndEvent {
+@@ -30,12 +31,25 @@ pub enum DndEvent {
  
  /// Read a Wayland transfer to the end, giving up if the source goes quiet: a stuck source
  /// must not freeze every X client.
 -pub(crate) fn read_pipe(mut pipe: ReadPipe) -> Vec<u8> {
-+pub(crate) fn read_pipe(pipe: ReadPipe) -> Vec<u8> {
-+    read_pipe_checked(pipe, Duration::MAX).0
++pub(crate) fn read_pipe(pipe: ReadPipe) -> Option<Vec<u8>> {
++    let (data, whole) = read_pipe_checked(pipe, Duration::from_secs(30), MAX_BYTES);
++    whole.then_some(data)
 +}
 +
-+/// As [`read_pipe`], giving up after `limit` too, and saying whether the end was reached.
-+fn read_pipe_checked(mut pipe: ReadPipe, limit: Duration) -> (Vec<u8>, bool) {
++/// The most that one read takes, and that all the drops' pieces kept may be together.
++pub(crate) const MAX_BYTES: usize = 256 << 20;
++
++/// As [`read_pipe`], with limits of time and size, and saying whether the end was reached.
++fn read_pipe_checked(mut pipe: ReadPipe, limit: Duration, room: usize) -> (Vec<u8>, bool) {
 +    let start = Instant::now();
      let mut data = Vec::new();
      let mut buf = [0; 65536];
@@ -85,7 +100,7 @@ index c7dab82..9d996c2 100644
              Ok(0) => {
                  warn!("Wayland data source timed out after {} bytes", data.len());
                  break;
-@@ -48,7 +58,10 @@ pub(crate) fn read_pipe(mut pipe: ReadPipe) -> Vec<u8> {
+@@ -48,7 +62,14 @@ pub(crate) fn read_pipe(mut pipe: ReadPipe) -> Vec<u8> {
              }
          }
          match pipe.read(&mut buf) {
@@ -94,10 +109,14 @@ index c7dab82..9d996c2 100644
 +                whole = true;
 +                break;
 +            }
++            Ok(n) if n > room - data.len() => {
++                warn!("Wayland data source sent more than {room} bytes");
++                break;
++            }
              Ok(n) => data.extend_from_slice(&buf[..n]),
              Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
              Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-@@ -58,7 +71,7 @@ pub(crate) fn read_pipe(mut pipe: ReadPipe) -> Vec<u8> {
+@@ -58,7 +79,7 @@ pub(crate) fn read_pipe(mut pipe: ReadPipe) -> Vec<u8> {
              }
          }
      }
@@ -106,7 +125,28 @@ index c7dab82..9d996c2 100644
  }
  
  impl<S: X11Selection> InnerServerState<S> {
-@@ -118,15 +131,22 @@ impl<S: X11Selection> InnerServerState<S> {
+@@ -93,7 +114,10 @@ impl<S: X11Selection> InnerServerState<S> {
+                             x,
+                             y,
+                         }),
+-                        None => self.dnd_surface = None,
++                        None => {
++                            offer.destroy();
++                            self.dnd_surface = None;
++                        }
+                     }
+                 }
+                 WlDndEvent::Motion(x, y) => {
+@@ -111,6 +135,8 @@ impl<S: X11Selection> InnerServerState<S> {
+                 WlDndEvent::Drop(offer) => {
+                     if self.dnd_surface.is_some() {
+                         out.push(DndEvent::Drop(offer));
++                    } else {
++                        offer.destroy();
+                     }
+                 }
+             }
+@@ -118,15 +144,23 @@ impl<S: X11Selection> InnerServerState<S> {
          out
      }
  
@@ -117,12 +157,13 @@ index c7dab82..9d996c2 100644
 +        offer: &DragOffer,
 +        mime: String,
 +        limit: Duration,
++        room: usize,
 +    ) -> Option<Vec<u8>> {
          match offer.receive(mime) {
              Ok(pipe) => {
                  self.flush_wayland();
 -                read_pipe(pipe)
-+                let (data, whole) = read_pipe_checked(pipe, limit);
++                let (data, whole) = read_pipe_checked(pipe, limit, room);
 +                whole.then_some(data)
              }
              Err(e) => {
@@ -132,12 +173,84 @@ index c7dab82..9d996c2 100644
              }
          }
      }
+@@ -137,3 +171,26 @@ impl<S: X11Selection> InnerServerState<S> {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::io::Write;
++
++    #[test]
++    fn a_read_cut_short_is_not_whole() {
++        let read = |limit, room, closes: bool| {
++            let (reader, mut writer) = std::io::pipe().unwrap();
++            writer.write_all(b"0123456789").unwrap();
++            let open = (!closes).then_some(writer);
++            let pipe = ReadPipe::from(std::os::fd::OwnedFd::from(reader));
++            let read = read_pipe_checked(pipe, limit, room);
++            drop(open);
++            read
++        };
++        let second = Duration::from_secs(1);
++        assert_eq!(read(second, 10, true), (b"0123456789".to_vec(), true));
++        assert!(!read(second, 9, true).1);
++        assert!(!read(Duration::from_millis(100), 10, false).1);
++    }
++}
+diff --git a/src/server/selection.rs b/src/server/selection.rs
+index 05079e6..fa1426a 100644
+--- a/src/server/selection.rs
++++ b/src/server/selection.rs
+@@ -156,10 +156,10 @@ impl<T: SelectionType> ForeignSelection<T> {
+         &self,
+         mime_type: String,
+         state: &ServerState<impl XConnection>,
+-    ) -> Vec<u8> {
++    ) -> Option<Vec<u8>> {
+         let Ok(pipe) = T::receive_offer(&self.inner, mime_type) else {
+             warn!("Could not receive selection data from Wayland");
+-            return Vec::new();
++            return None;
+         };
+         state.queue.flush().unwrap();
+         super::dnd::read_pipe(pipe)
+diff --git a/src/server/tests.rs b/src/server/tests.rs
+index fa70c7d..b23080a 100644
+--- a/src/server/tests.rs
++++ b/src/server/tests.rs
+@@ -1579,7 +1579,7 @@ fn copy_from_wayland<T: SelectionTest>() {
+             selection.receive(mime.mime_type.clone(), &f.satellite)
+         });
+         f.run();
+-        assert_eq!(data, mime.data);
++        assert_eq!(data.as_deref(), Some(&mime.data[..]));
+     }
+ }
+ 
+@@ -1640,7 +1640,7 @@ fn selection_x11_then_wayland<T: SelectionTest>() {
+             selection.receive(mime.mime_type.clone(), &f.satellite)
+         });
+         f.run();
+-        assert_eq!(data, mime.data);
++        assert_eq!(data.as_deref(), Some(&mime.data[..]));
+     }
+ }
+ 
 diff --git a/src/xstate/dnd.rs b/src/xstate/dnd.rs
-index f70fa1c..48f028c 100644
+index f70fa1c..1568ddb 100644
 --- a/src/xstate/dnd.rs
 +++ b/src/xstate/dnd.rs
-@@ -5,11 +5,45 @@ use crate::RealServerState;
- use crate::server::dnd::DndEvent;
+@@ -1,15 +1,59 @@
+ //! Wayland -> X11 drag and drop: satellite plays the XDND source for a Wayland drag that hovers
+ //! one of our X windows, and feeds the drop from the Wayland data offer.
++use super::selection::add_event_mask;
+ use super::{XState, get_atom_name};
+ use crate::RealServerState;
+-use crate::server::dnd::DndEvent;
++use crate::server::dnd::{DndEvent, MAX_BYTES};
  use log::{debug, warn};
  use smithay_client_toolkit::data_device_manager::data_offer::DragOffer;
 +use std::time::{Duration, Instant};
@@ -156,7 +269,14 @@ index f70fa1c..48f028c 100644
 +const DECIDING: Duration = Duration::from_secs(2);
 +const AGAIN: Duration = Duration::from_millis(100);
 +const NOES: u8 = 10;
-+/// How long after its drag a transfer in pieces is kept.
++/// However long the window goes on reading, the wait for its yes ends this long after the drop.
++const LONGEST: Duration = Duration::from_secs(12);
++/// For XdndFinished, since the XdndDrop or the window's last read.
++const UNFINISHED: Duration = Duration::from_secs(if cfg!(feature = "test-hold") { 5 } else { 60 });
++/// The most types of one drag that the window is told of, and the longest name of one.
++const TYPES: usize = 256;
++const TYPE_NAME: usize = 255;
++/// How long after its drag a transfer in pieces is kept, unless the drop was turned down.
 +const LEFTOVER: Duration = Duration::from_secs(10);
  
 +/// A SelectionRequest for XdndSelection.
@@ -174,6 +294,8 @@ index f70fa1c..48f028c 100644
 +    r#type: x::Atom,
 +    data: Vec<u8>,
 +    sent: usize,
++    /// The drag's source window.
++    source: x::Window,
 +    /// Set once its drag is over.
 +    until: Option<Instant>,
 +}
@@ -182,7 +304,7 @@ index f70fa1c..48f028c 100644
  struct Target {
      /// Window named in XDND messages.
      window: x::Window,
-@@ -18,6 +52,14 @@ struct Target {
+@@ -18,6 +62,16 @@ struct Target {
      version: u32,
  }
  
@@ -192,12 +314,14 @@ index f70fa1c..48f028c 100644
 +    until: Instant,
 +    ask_at: Option<Instant>,
 +    noes: u8,
++    /// `until` is never moved past this.
++    last: Instant,
 +}
 +
  struct WlDrag {
      offer: DragOffer,
      /// Wayland mime type and its X target atom.
-@@ -27,13 +69,24 @@ struct WlDrag {
+@@ -27,37 +81,60 @@ struct WlDrag {
      target: Option<Target>,
      awaiting_status: bool,
      moved_while_waiting: bool,
@@ -213,29 +337,89 @@ index f70fa1c..48f028c 100644
 +    /// What is left of [`READING`].
 +    reading: Duration,
 +    deciding: Option<Deciding>,
++    /// Set by XdndDrop.
++    finish_by: Option<Instant>,
  }
  
  pub(super) struct Dnd {
++    /// The source window of the drag, new for each: what comes late for the last one is not
++    /// taken for the present one.
      window: x::Window,
      drag: Option<WlDrag>,
 +    incr: Vec<Incr>,
  }
  
  impl Dnd {
-@@ -54,7 +107,11 @@ impl Dnd {
-                 value_list: &[],
-             })
-             .expect("Couldn't create window for drag and drop");
+     pub fn new(connection: &xcb::Connection, root: x::Window) -> Self {
+-        let window = connection.generate_id();
+-        connection
+-            .send_and_check_request(&x::CreateWindow {
+-                wid: window,
+-                width: 1,
+-                height: 1,
+-                depth: 0,
+-                parent: root,
+-                x: 0,
+-                y: 0,
+-                border_width: 0,
+-                class: x::WindowClass::InputOnly,
+-                visual: x::COPY_FROM_PARENT,
+-                value_list: &[],
+-            })
+-            .expect("Couldn't create window for drag and drop");
 -        Self { window, drag: None }
 +        Self {
-+            window,
++            window: new_source(connection, root),
 +            drag: None,
 +            incr: Vec::new(),
 +        }
      }
  }
  
-@@ -193,14 +250,14 @@ impl XState {
++fn new_source(connection: &xcb::Connection, root: x::Window) -> x::Window {
++    let window = connection.generate_id();
++    connection
++        .send_and_check_request(&x::CreateWindow {
++            wid: window,
++            width: 1,
++            height: 1,
++            depth: 0,
++            parent: root,
++            x: 0,
++            y: 0,
++            border_width: 0,
++            class: x::WindowClass::InputOnly,
++            visual: x::COPY_FROM_PARENT,
++            value_list: &[],
++        })
++        .expect("Couldn't create window for drag and drop");
++    window
++}
++
+ fn send_xdnd(
+     connection: &xcb::Connection,
+     source: x::Window,
+@@ -108,6 +185,10 @@ impl XState {
+                 long_length: 1,
+             }))
+             .ok()?;
++        // The type filters, the format does not: any client may set any.
++        if reply.format() != 32 {
++            return None;
++        }
+         reply.value::<u32>().first().copied()
+     }
+ 
+@@ -125,7 +206,7 @@ impl XState {
+         })
+     }
+ 
+-    /// The deepest XdndAware window under the root position, starting at our toplevel.
++    /// The first XdndAware window under the root position, from our toplevel inwards.
+     fn find_xdnd_target(&self, toplevel: x::Window, (x, y): (i16, i16)) -> Option<Target> {
+         let mut window = toplevel;
+         loop {
+@@ -193,14 +274,14 @@ impl XState {
          };
          if !same {
              if let Some(old) = &drag.target {
@@ -257,7 +441,7 @@ index f70fa1c..48f028c 100644
              if let Some(target) = &new {
                  let types: Vec<u32> = drag.mimes.iter().map(|(_, a)| a.resource_id()).collect();
                  let more = (types.len() > 3) as u32;
-@@ -220,17 +277,100 @@ impl XState {
+@@ -220,17 +301,115 @@ impl XState {
              let drag = self.dnd.drag.as_mut().unwrap();
              drag.target = new;
              drag.awaiting_status = false;
@@ -302,7 +486,10 @@ index f70fa1c..48f028c 100644
 +        server_state.flush_wayland();
 +    }
 +
-+    fn send_drop(&self, target: &Target) {
++    fn send_drop(&mut self, target: &Target) {
++        if let Some(drag) = &mut self.dnd.drag {
++            drag.finish_by = Some(Instant::now() + UNFINISHED);
++        }
 +        debug!("XDND drop on {:?}", target.window);
 +        send_xdnd(
 +            &self.connection,
@@ -328,6 +515,7 @@ index f70fa1c..48f028c 100644
 +        let deciding = self.dnd.drag.iter().filter_map(|d| d.deciding);
 +        deciding
 +            .map(|d| d.ask_at.map_or(d.until, |t| t.min(d.until)))
++            .chain(self.dnd.drag.iter().filter_map(|d| d.finish_by))
 +            .chain(self.dnd.incr.iter().filter_map(|i| i.until))
 +            .min()
 +            .map(|until| until.saturating_duration_since(Instant::now()))
@@ -336,15 +524,26 @@ index f70fa1c..48f028c 100644
 +    fn end_overdue(&mut self) {
 +        let now = Instant::now();
 +        self.dnd.incr.retain(|i| i.until.is_none_or(|t| t > now));
++        let finish_by = self.dnd.drag.as_ref().and_then(|d| d.finish_by);
++        if finish_by.is_some_and(|t| t <= now) {
++            self.reject();
++        }
 +        let Some(deciding) = self.dnd.drag.as_mut().and_then(|d| d.deciding.as_mut()) else {
 +            return;
 +        };
 +        if deciding.until <= now {
-+            self.end_drag();
++            self.reject();
 +        } else if deciding.ask_at.is_some_and(|t| t <= now) {
 +            deciding.ask_at = None;
 +            self.send_position();
 +        }
++    }
++
++    /// The drop was turned down, or never finished: its pieces go with it.
++    fn reject(&mut self) {
++        let window = self.dnd.window;
++        self.dnd.incr.retain(|i| i.source != window);
++        self.end_drag();
 +    }
 +
 +    /// A drop that the window has not taken yet is taken back with XdndLeave, and its offer
@@ -363,16 +562,53 @@ index f70fa1c..48f028c 100644
              drag.offer.destroy();
          }
      }
-@@ -245,6 +385,8 @@ impl XState {
+@@ -245,23 +424,28 @@ impl XState {
                      y,
                  } => {
                      self.end_drag();
-+                    // The selection has a new owner from here.
-+                    self.dnd.incr.clear();
-                     let mut mimes: Vec<(String, x::Atom)> = offer
-                         .with_mime_types(|m| m.to_vec())
+-                    let mut mimes: Vec<(String, x::Atom)> = offer
+-                        .with_mime_types(|m| m.to_vec())
++                    let last = self.dnd.window;
++                    self.dnd.window = new_source(&self.connection, self.root);
++                    let mut names = offer.with_mime_types(|m| m.to_vec());
++                    names.retain(|m| m.len() <= TYPE_NAME);
++                    // Put the likely payload first: X targets often look at the first types only.
++                    if let Some(i) = names.iter().position(|m| m == "text/uri-list") {
++                        names.swap(0, i);
++                    }
++                    names.truncate(TYPES);
++                    let mut mimes: Vec<(String, x::Atom)> = names
                          .into_iter()
-@@ -286,8 +428,13 @@ impl XState {
+                         .map(|m| {
+                             let atom = self.intern(&m);
+                             (m, atom)
+                         })
++                        .filter(|(_, atom)| *atom != x::ATOM_NONE)
+                         .collect();
+                     if mimes.iter().any(|(m, _)| m == "text/plain;charset=utf-8")
+                         && !mimes.iter().any(|(m, _)| m == "UTF8_STRING")
+                     {
+                         mimes.push(("text/plain;charset=utf-8".into(), self.atoms.utf8_string));
+                     }
+-                    // Put the likely payload first: X targets often look at the first types only.
+-                    if let Some(i) = mimes.iter().position(|(m, _)| m == "text/uri-list") {
+-                        mimes.swap(0, i);
+-                    }
+                     let types: Vec<x::Atom> = mimes.iter().map(|(_, a)| *a).collect();
+                     let _ = self.connection.send_and_check_request(&x::ChangeProperty {
+                         mode: x::PropMode::Replace,
+@@ -277,6 +461,10 @@ impl XState {
+                             selection: self.atoms.xdnd_selection,
+                             time: x::CURRENT_TIME,
+                         });
++                    // After the selection has its new owner.
++                    let _ = self
++                        .connection
++                        .send_and_check_request(&x::DestroyWindow { window: last });
+                     debug!("Wayland drag entered {window:?} at {x},{y}");
+                     self.dnd.drag = Some(WlDrag {
+                         offer,
+@@ -286,8 +474,14 @@ impl XState {
                          target: None,
                          awaiting_status: false,
                          moved_while_waiting: false,
@@ -383,10 +619,11 @@ index f70fa1c..48f028c 100644
 +                        stalled: false,
 +                        reading: READING,
 +                        deciding: None,
++                        finish_by: None,
                      });
                      self.retarget(server_state);
                  }
-@@ -300,13 +447,7 @@ impl XState {
+@@ -300,13 +494,7 @@ impl XState {
                  DndEvent::Leave => {
                      if let Some(drag) = self.dnd.drag.as_ref().filter(|d| !d.dropped) {
                          if let Some(target) = &drag.target {
@@ -401,11 +638,12 @@ index f70fa1c..48f028c 100644
                          }
                          self.end_drag();
                      }
-@@ -319,26 +460,31 @@ impl XState {
+@@ -319,26 +507,34 @@ impl XState {
                      // The drop snapshot of the offer is the one that may still receive data.
                      drag.offer = offer;
                      drag.dropped = true;
 -                    match &drag.target {
++                    let last = Instant::now() + LONGEST;
 +                    match drag.target {
                          Some(target) if drag.accepted => {
 -                            debug!("XDND drop on {:?}", target.window);
@@ -416,7 +654,8 @@ index f70fa1c..48f028c 100644
 -                                self.atoms.xdnd_drop,
 -                                [0, x::CURRENT_TIME, 0, 0],
 -                            );
-+                            // Before XdndDrop: a target may use what it has when that arrives.
++                            // Before XdndDrop: a target may use what it has when that arrives (of
++                            // what is too large for one request, that is only the announcement).
 +                            for ask in std::mem::take(&mut drag.held) {
 +                                let property = self.convert_dnd(&ask, server_state);
 +                                self.answer(&ask, property);
@@ -432,6 +671,7 @@ index f70fa1c..48f028c 100644
 +                                    until: Instant::now() + DECIDING,
 +                                    ask_at: Some(Instant::now() + AGAIN),
 +                                    noes: 0,
++                                    last,
 +                                });
 +                                drag.awaiting_status = false;
 +                            }
@@ -449,7 +689,7 @@ index f70fa1c..48f028c 100644
                              }
                              self.end_drag();
                          }
-@@ -346,6 +492,7 @@ impl XState {
+@@ -346,6 +542,7 @@ impl XState {
                  }
              }
          }
@@ -457,7 +697,20 @@ index f70fa1c..48f028c 100644
          server_state.flush_wayland();
      }
  
-@@ -367,30 +514,36 @@ impl XState {
+@@ -355,6 +552,12 @@ impl XState {
+         event: &xcb::Event,
+         server_state: &mut RealServerState,
+     ) -> bool {
++        // A property asked into anew, for a drag or not, has no more of the pieces before.
++        if let xcb::Event::X(x::Event::SelectionRequest(e)) = event {
++            self.dnd
++                .incr
++                .retain(|i| i.requestor != e.requestor() || i.property != e.property());
++        }
+         match event {
+             xcb::Event::X(x::Event::ClientMessage(e)) if e.window() == self.dnd.window => {
+                 let x::ClientMessageData::Data32(data) = e.data() else {
+@@ -367,112 +570,275 @@ impl XState {
                      return true;
                  }
                  if e.r#type() == self.atoms.xdnd_status {
@@ -491,7 +744,7 @@ index f70fa1c..48f028c 100644
 +                            deciding.noes += 1;
 +                            deciding.ask_at = Some(Instant::now() + AGAIN);
 +                        } else {
-+                            self.end_drag();
++                            self.reject();
 +                        }
 +                    } else if !drag.dropped {
 +                        drag.says_yes = yes;
@@ -502,20 +755,34 @@ index f70fa1c..48f028c 100644
 +                        }
                      }
 -                } else if e.r#type() == self.atoms.xdnd_finished {
+-                    debug!("XDND finished");
+-                    if drag.dropped {
 +                } else if e.r#type() == self.atoms.xdnd_finished
 +                    && drag.dropped
 +                    && drag.deciding.is_none()
 +                {
-+                    // (Before a drop it can only be the last drag's, arriving late.)
-                     debug!("XDND finished");
--                    if drag.dropped {
--                        drag.offer.finish();
--                    }
-+                    drag.offer.finish();
-                     self.end_drag();
++                    // From version 5, bit 0 says whether the window took the drop.
++                    let took = data[1] & 1 != 0
++                        || drag.target.is_none_or(|t| t.version < 5);
++                    debug!("XDND finished: {data:?}");
++                    if took {
+                         drag.offer.finish();
++                        self.end_drag();
++                    } else {
++                        self.reject();
+                     }
+-                    self.end_drag();
                  }
                  server_state.flush_wayland();
-@@ -399,80 +552,198 @@ impl XState {
+                 true
+             }
++            // For the source window of a past drag.
++            xcb::Event::X(x::Event::ClientMessage(e))
++                if e.r#type() == self.atoms.xdnd_status
++                    || e.r#type() == self.atoms.xdnd_finished =>
++            {
++                true
++            }
              xcb::Event::X(x::Event::SelectionRequest(e))
                  if e.selection() == self.atoms.xdnd_selection =>
              {
@@ -543,15 +810,35 @@ index f70fa1c..48f028c 100644
 +                    },
 +                    time: e.time(),
 +                };
++                // Nothing is written on the root or on a window of this program's own.
++                let ours = [
++                    self.root,
++                    self.wm_window,
++                    self.dnd.window,
++                    self.selection_state.target_window,
++                    self.settings.window,
++                ];
++                // Asked of a past drag's source window.
++                if ours.contains(&ask.requestor) || e.owner() != self.dnd.window {
++                    self.answer(&ask, x::ATOM_NONE);
++                    return true;
++                }
 +                match self.dnd.drag.as_mut().filter(|d| !d.dropped) {
-+                    // A property asked into twice would be written twice.
-+                    Some(drag)
-+                        if drag.held.len() < HELD
-+                            && !drag.held.iter().any(|h| {
-+                                h.requestor == ask.requestor && h.property == ask.property
-+                            }) =>
-+                    {
-+                        drag.held.push(ask);
++                    // With no window under the drag, there is nobody to accept it.
++                    Some(drag) if drag.target.is_some() => {
++                        // A property asked into twice would be written twice: the newer stays.
++                        let same = drag.held.iter().position(|h| {
++                            h.requestor == ask.requestor && h.property == ask.property
++                        });
++                        let mut refused = same.map(|i| drag.held.remove(i));
++                        if drag.held.len() < HELD {
++                            drag.held.push(ask);
++                        } else {
++                            refused = Some(ask);
++                        }
++                        if let Some(ask) = refused {
++                            self.answer(&ask, x::ATOM_NONE);
++                        }
 +                        self.tell_accepted(server_state);
 +                    }
 +                    Some(_) => self.answer(&ask, x::ATOM_NONE),
@@ -566,6 +853,7 @@ index f70fa1c..48f028c 100644
 +            xcb::Event::X(x::Event::PropertyNotify(e)) if e.state() == x::Property::Delete => {
 +                self.continue_incr(e.window(), e.atom())
 +            }
++            // Another client took the selection, not a source window of ours.
              xcb::Event::X(x::Event::SelectionClear(e))
                  if e.selection() == self.atoms.xdnd_selection =>
              {
@@ -661,8 +949,10 @@ index f70fa1c..48f028c 100644
 +            let data = (!drag.stalled && !drag.reading.is_zero())
 +                .then(|| {
 +                    let start = Instant::now();
++                    let kept = self.dnd.incr.iter().map(|i| i.data.len()).sum();
++                    let room = MAX_BYTES.saturating_sub(kept);
 +                    let data =
-+                        server_state.receive_dnd(&drag.offer, mime.clone(), drag.reading);
++                        server_state.receive_dnd(&drag.offer, mime.clone(), drag.reading, room);
 +                    drag.reading = drag.reading.saturating_sub(start.elapsed());
 +                    data
 +                })
@@ -694,21 +984,13 @@ index f70fa1c..48f028c 100644
 -            Err(err) => {
 -                warn!("Failed to write dropped data: {err:?}");
 -                x::ATOM_NONE
--            }
 +        if written { ask.property } else { x::ATOM_NONE }
 +    }
 +
 +    fn start_incr(&mut self, ask: &Ask, data: Vec<u8>) -> bool {
-+        let watched = self
-+            .connection
-+            .send_and_check_request(&x::ChangeWindowAttributes {
-+                window: ask.requestor,
-+                // STRUCTURE_NOTIFY: to hear that it is gone.
-+                value_list: &[x::Cw::EventMask(
-+                    x::EventMask::PROPERTY_CHANGE | x::EventMask::STRUCTURE_NOTIFY,
-+                )],
-+            })
-+            .is_ok();
++        // STRUCTURE_NOTIFY: to hear that it is gone.
++        let mask = x::EventMask::PROPERTY_CHANGE | x::EventMask::STRUCTURE_NOTIFY;
++        let watched = add_event_mask(&self.connection, ask.requestor, mask);
 +        let size = [data.len() as u32];
 +        if !watched || !self.write_property(ask.requestor, ask.property, self.atoms.incr, &size) {
 +            return false;
@@ -725,22 +1007,28 @@ index f70fa1c..48f028c 100644
 +            r#type: ask.target,
 +            data,
 +            sent: 0,
-+            until: self
-+                .dnd
-+                .drag
-+                .is_none()
-+                .then(|| Instant::now() + LEFTOVER),
++            source: self.dnd.window,
++            until: None,
 +        });
 +        true
 +    }
 +
-+    /// A window that still reads after the drop is not asked yet.
++    /// A window that still reads after the drop is not asked yet, and has its time anew.
 +    fn still_reading(&mut self) {
-+        let deciding = self.dnd.drag.as_mut().and_then(|d| d.deciding.as_mut());
-+        if let Some(at) = deciding.and_then(|d| d.ask_at.as_mut()) {
-+            *at = Instant::now() + AGAIN;
++        let Some(drag) = &mut self.dnd.drag else {
++            return;
++        };
++        let now = Instant::now();
++        if let Some(finish_by) = &mut drag.finish_by {
++            *finish_by = now + UNFINISHED;
 +        }
-+    }
++        if let Some(deciding) = &mut drag.deciding {
++            deciding.until = (now + DECIDING).min(deciding.last);
++            if let Some(at) = &mut deciding.ask_at {
++                *at = now + AGAIN;
+             }
+         }
+     }
 +
 +    /// The next piece, or the empty one that ends a transfer. False if the property is not ours.
 +    fn continue_incr(&mut self, window: x::Window, property: x::Atom) -> bool {
@@ -753,21 +1041,99 @@ index f70fa1c..48f028c 100644
 +            return false;
 +        };
 +        let mut incr = self.dnd.incr.remove(at);
-+        let end = incr.data.len().min(incr.sent + self.max_req_bytes);
++        let end = incr.data.len().min(incr.sent.saturating_add(self.max_req_bytes));
 +        let piece = &incr.data[incr.sent..end];
++        // The last drag's pieces say nothing of this one's window.
++        let present = incr.source == self.dnd.window;
 +        if self.write_property(window, property, incr.r#type, piece) && !piece.is_empty() {
 +            incr.sent = end;
 +            self.dnd.incr.push(incr);
-         }
-+        self.still_reading();
++        }
++        if present {
++            self.still_reading();
++        }
 +        true
++    }
+ }
+diff --git a/src/xstate/selection.rs b/src/xstate/selection.rs
+index 822bf3f..8f9fcd0 100644
+--- a/src/xstate/selection.rs
++++ b/src/xstate/selection.rs
+@@ -223,6 +223,27 @@ impl Selection {
      }
  }
+ 
++/// Select `mask` on a window besides what this program already has on it.
++pub(super) fn add_event_mask(
++    connection: &xcb::Connection,
++    window: x::Window,
++    mask: x::EventMask,
++) -> bool {
++    let cookie = connection.send_request(&x::GetWindowAttributes { window });
++    connection
++        .wait_for_reply(cookie)
++        .and_then(|had| {
++            connection
++                .send_and_check_request(&x::ChangeWindowAttributes {
++                    window,
++                    value_list: &[x::Cw::EventMask(had.your_event_mask() | mask)],
++                })
++                .map_err(Into::into)
++        })
++        .inspect_err(|e| warn!("Failed to watch {window:?}: {e:?}"))
++        .is_ok()
++}
++
+ pub struct WaylandIncrInfo {
+     data: Vec<u8>,
+     start: usize,
+@@ -577,13 +598,13 @@ impl<T: SelectionType> SelectionDataImpl for SelectionData<T> {
+                 .as_ref()
+                 .cloned()
+                 .unwrap_or_else(|| target.name.clone());
+-            let data = inner.receive(mime_name, server_state);
++            // Never a part of it.
++            let Some(data) = inner.receive(mime_name, server_state) else {
++                return false;
++            };
+             if data.len() > max_req_bytes {
+-                if let Err(e) = connection.send_and_check_request(&x::ChangeWindowAttributes {
+-                    window: request.requestor(),
+-                    value_list: &[x::Cw::EventMask(x::EventMask::PROPERTY_CHANGE)],
+-                }) {
+-                    warn!("Failed to set up property change notifications: {e:?}");
++                let mask = x::EventMask::PROPERTY_CHANGE;
++                if !add_event_mask(connection, request.requestor(), mask) {
+                     return false;
+                 }
+                 if let Err(e) = connection.send_and_check_request(&x::ChangeProperty {
+@@ -631,7 +652,7 @@ impl<T: SelectionType> SelectionDataImpl for SelectionData<T> {
+ pub(super) struct SelectionState {
+     clipboard: SelectionData<Clipboard>,
+     primary: SelectionData<Primary>,
+-    target_window: x::Window,
++    pub(super) target_window: x::Window,
+ }
+ 
+ impl SelectionState {
+diff --git a/src/xstate/settings.rs b/src/xstate/settings.rs
+index afdafbd..f16685f 100644
+--- a/src/xstate/settings.rs
++++ b/src/xstate/settings.rs
+@@ -53,7 +53,7 @@ const GDK_WINDOW_SCALE: &str = "Gdk/WindowScalingFactor";
+ const GDK_UNSCALED_DPI: &str = "Gdk/UnscaledDPI";
+ 
+ pub(super) struct Settings {
+-    window: x::Window,
++    pub(super) window: x::Window,
+     serial: u32,
+     settings: HashMap<&'static str, IntSetting>,
+ }
 diff --git a/tests/integration.rs b/tests/integration.rs
-index 9954f94..8ce2c71 100644
+index 9954f94..92a2b8c 100644
 --- a/tests/integration.rs
 +++ b/tests/integration.rs
-@@ -1468,6 +1468,537 @@ fn drag_from_wayland() {
+@@ -1468,6 +1468,886 @@ fn drag_from_wayland() {
      assert!(f.testwl.drag_finished());
  }
  
@@ -1283,7 +1649,7 @@ index 9954f94..8ce2c71 100644
 +    d.f.wait_and_dispatch();
 +    d.message("XdndPosition");
 +    d.ask("text/uri-list", "XdndSelection");
-+    // The second asking is refused, which such a target passes over.
++    // The first asking is refused, which such a target passes over.
 +    d.answered(None);
 +    d.accept(d.window);
 +    std::thread::sleep(std::time::Duration::from_millis(2500));
@@ -1302,33 +1668,384 @@ index 9954f94..8ce2c71 100644
 +    assert_eq!(result.as_deref(), Some(URIS));
 +}
 +
++impl Drag {
++    /// Read and take away a property, without asking what came before.
++    fn property_type(&mut self, window: x::Window, property: &str) -> x::Atom {
++        self.f.wait_and_dispatch();
++        self.take(window, property).0
++    }
++
++    /// A drop of `text/plain`, too large for one request, whose announcement has been taken.
++    fn drop_in_pieces(&mut self, says_yes: bool) {
++        self.status(self.window, says_yes);
++        self.ask("text/plain", "plain");
++        self.drop_it();
++        self.answered(Some("plain"));
++        if says_yes {
++            self.message("XdndDrop");
++        } else {
++            self.message("XdndPosition");
++        }
++    }
++
++    fn masks(&self, window: x::Window) -> x::EventMask {
++        self.x
++            .get_reply(&x::GetWindowAttributes { window })
++            .all_event_masks()
++    }
++
++    /// A clipboard too large for one request, asked for into `property`.
++    fn paste_in_pieces(&mut self, property: &str) {
++        self.x
++            .get_selection_owner_change_events(true, self.window);
++        self.f.testwl.create_data_offer(vec![testwl::PasteData {
++            mime_type: "text/plain".into(),
++            data: vec![b'c'; 900],
++        }]);
++        self.x.await_selection_owner_change();
++        self.x
++            .get_selection_owner_change_events(false, self.window);
++        self.x
++            .send_and_check_request(&x::ConvertSelection {
++                requestor: self.window,
++                selection: self.x.atoms.clipboard,
++                target: self.atom("text/plain"),
++                property: self.atom(property),
++                time: x::CURRENT_TIME,
++            })
++            .unwrap();
++        self.f.wait_and_dispatch();
++        self.answered(Some(property));
++    }
++}
++
++#[test]
++fn clipboard_from_a_silent_source_gives_nothing() {
++    let mut d = Drag::new();
++    d.x.get_selection_owner_change_events(true, d.window);
++    d.f.testwl.create_data_offer(vec![testwl::PasteData {
++        mime_type: "text/plain".into(),
++        data: b"x".to_vec(),
++    }]);
++    d.x.await_selection_owner_change();
++    d.x.get_selection_owner_change_events(false, d.window);
++    d.f.testwl.silence_drag_source();
++    d.x.send_and_check_request(&x::ConvertSelection {
++        requestor: d.window,
++        selection: d.x.atoms.clipboard,
++        target: d.atom("text/plain"),
++        property: d.atom("dest"),
++        time: x::CURRENT_TIME,
++    })
++    .unwrap();
++    d.f.wait_and_dispatch();
++    std::thread::sleep(std::time::Duration::from_secs(2));
++    d.answered(None);
++}
++
++#[test]
++fn drag_keeps_no_more_than_its_room() {
++    let mut d = Drag::new();
++    d.f.testwl.leave_drag();
++    d.f.wait_and_dispatch();
++    d.message("XdndLeave");
++    d.enter(&vec![b'u'; 100 << 20]);
++    d.accept(d.window);
++    for name in ["one", "two", "three"] {
++        d.ask("text/uri-list", name);
++    }
++    d.drop_it();
++    d.answered(Some("one"));
++    d.answered(Some("two"));
++    d.answered(None);
++    d.message("XdndDrop");
++}
++
++#[test]
++fn drag_whose_window_still_reads_keeps_its_time() {
++    let mut d = Drag::new();
++    d.drop_undecided();
++    let pause = std::time::Duration::from_millis(1100);
++    std::thread::sleep(pause);
++    d.ask("text/uri-list", "more");
++    d.answered(Some("more"));
++    std::thread::sleep(pause);
++    d.accept(d.window);
++    d.message("XdndDrop");
++}
++
++#[test]
++fn drag_takes_nothing_late_from_the_last_one() {
++    let mut d = Drag::new();
++    let old = d.source;
++    d.goes_through(URIS);
++    d.enter(URIS);
++    assert_ne!(d.source, old);
++    // The last one's, late: a yes, and then, after this one's drop, its end.
++    let late = |d: &mut Drag, name: &str| {
++        let new = std::mem::replace(&mut d.source, old);
++        let r#type = d.atom(name);
++        let data = x::ClientMessageData::Data32([d.window.resource_id(), 1, 0, 0, 0]);
++        // Its window may be gone.
++        let _ = d.x.send_and_check_request(&x::SendEvent {
++            propagate: false,
++            destination: x::SendEventDest::Window(old),
++            event_mask: x::EventMask::empty(),
++            event: &x::ClientMessageEvent::new(old, r#type, data),
++        });
++        d.f.wait_and_dispatch();
++        d.source = new;
++    };
++    late(&mut d, "XdndStatus");
++    assert_eq!(d.f.testwl.drag_accepted(), None);
++    d.accept(d.window);
++    d.drop_it();
++    d.message("XdndDrop");
++    late(&mut d, "XdndFinished");
++    assert!(!d.f.testwl.drag_finished());
++}
++
++#[test]
++fn drag_pieces_go_on_into_the_next_drag() {
++    let mut d = Drag::new();
++    d.drop_in_pieces(true);
++    d.send("XdndFinished", [d.window.resource_id(), 1, 0, 0, 0]);
++    d.enter(URIS);
++    assert_eq!(d.property_type(d.window, "plain"), d.atom("INCR"));
++    let mut taken = 0;
++    loop {
++        d.f.wait_and_dispatch();
++        let piece = d.value("plain");
++        if piece.is_empty() {
++            break;
++        }
++        taken += piece.len();
++    }
++    assert_eq!(taken, 3000);
++}
++
++#[test]
++fn drag_finished_with_a_no_is_not_finished() {
++    let mut d = Drag::new();
++    d.goes_through(URIS);
++    d.send("XdndFinished", [d.window.resource_id(), 0, 0, 0, 0]);
++    assert!(!d.f.testwl.drag_finished());
++    assert_eq!(d.f.testwl.drag_offers_destroyed(), 1);
++}
++
++#[test]
++fn drag_never_finished_ends() {
++    let mut d = Drag::new();
++    d.goes_through(URIS);
++    let pause = std::time::Duration::from_secs(3);
++    std::thread::sleep(pause);
++    d.ask("text/uri-list", "late");
++    d.answered(Some("late"));
++    std::thread::sleep(pause);
++    d.f.wait_and_dispatch();
++    assert_eq!(d.f.testwl.drag_offers_destroyed(), 0);
++    std::thread::sleep(pause);
++    d.f.wait_and_dispatch();
++    assert_eq!(d.f.testwl.drag_offers_destroyed(), 1);
++    assert!(!d.f.testwl.drag_finished());
++}
++
++#[test]
++fn drag_pieces_leave_the_windows_events_selected() {
++    let mut d = Drag::new();
++    d.drop_in_pieces(true);
++    let watched = x::EventMask::PROPERTY_CHANGE | x::EventMask::STRUCTURE_NOTIFY;
++    assert_eq!(d.masks(d.window), watched);
++    d.paste_in_pieces("other");
++    assert_eq!(d.masks(d.window), watched);
++}
++
++#[test]
++fn drag_writes_nothing_on_the_root() {
++    let mut d = Drag::new();
++    d.accept(d.window);
++    d.ask_from(d.x.root, "text/uri-list", "dest");
++    d.drop_it();
++    d.message("XdndDrop");
++    assert_eq!(d.property_type(d.x.root, "dest"), x::ATOM_NONE);
++}
++
++#[test]
++fn drag_asked_twice_into_one_property_gives_the_newer() {
++    let mut d = Drag::new();
++    d.accept(d.window);
++    d.ask("text/uri-list", "dest");
++    d.ask("text/plain", "dest");
++    let refused = d.x.await_selection_notify();
++    assert_eq!(refused.property(), x::ATOM_NONE);
++    assert_eq!(refused.target(), d.atom("text/uri-list"));
++    d.drop_it();
++    let given = d.x.await_selection_notify();
++    assert_eq!(given.target(), d.atom("text/plain"));
++    d.message("XdndDrop");
++}
++
++#[test]
++fn drag_over_no_window_that_takes_one_holds_nothing() {
++    let mut d = Drag::new();
++    d.f.testwl.leave_drag();
++    d.f.wait_and_dispatch();
++    d.message("XdndLeave");
++    let aware = d.atom("XdndAware");
++    d.x.send_and_check_request(&x::DeleteProperty {
++        window: d.window,
++        property: aware,
++    })
++    .unwrap();
++    let offer = vec![testwl::PasteData {
++        mime_type: "text/uri-list".into(),
++        data: URIS.to_vec(),
++    }];
++    d.f.testwl.start_drag(d.surface, 5.0, 5.0, offer);
++    d.f.wait_and_dispatch();
++    d.ask("text/uri-list", "dest");
++    d.answered(None);
++    assert_eq!(d.f.testwl.drag_accepted(), None);
++}
++
++#[test]
++fn drag_into_a_paste_ends_its_pieces() {
++    let mut d = Drag::new();
++    d.drop_in_pieces(true);
++    assert_eq!(d.property_type(d.window, "plain"), d.atom("INCR"));
++    d.f.wait_and_dispatch();
++    d.value("plain");
++    d.paste_in_pieces("plain");
++    assert_eq!(d.property_type(d.window, "plain"), d.atom("INCR"));
++    let mut pasted = Vec::new();
++    loop {
++        d.f.wait_and_dispatch();
++        let piece = d.value("plain");
++        if piece.is_empty() {
++            break;
++        }
++        pasted.extend(piece);
++    }
++    assert_eq!(pasted, vec![b'c'; 900]);
++}
++
++#[test]
++fn drag_turned_down_takes_its_pieces_with_it() {
++    let mut d = Drag::new();
++    d.drop_in_pieces(false);
++    std::thread::sleep(std::time::Duration::from_secs(2));
++    d.message("XdndLeave");
++    assert_eq!(d.property_type(d.window, "plain"), d.atom("INCR"));
++    assert_eq!(d.property_type(d.window, "plain"), x::ATOM_NONE);
++}
++
++#[test]
++fn drag_over_a_window_with_a_property_of_another_format() {
++    let mut d = Drag::new();
++    d.f.testwl.leave_drag();
++    d.f.wait_and_dispatch();
++    d.message("XdndLeave");
++    let aware = d.atom("XdndAware");
++    d.x.set_property(d.window, x::ATOM_ATOM, aware, &[5u8]);
++    let offer = vec![testwl::PasteData {
++        mime_type: "text/uri-list".into(),
++        data: URIS.to_vec(),
++    }];
++    d.f.testwl.start_drag(d.surface, 5.0, 5.0, offer);
++    d.f.wait_and_dispatch();
++    d.f.testwl.leave_drag();
++    d.f.wait_and_dispatch();
++    d.aware(d.window);
++    d.enter(URIS);
++    d.goes_through(URIS);
++}
++
++#[test]
++fn drag_with_more_types_than_are_told() {
++    let mut d = Drag::new();
++    d.f.testwl.leave_drag();
++    d.f.wait_and_dispatch();
++    d.message("XdndLeave");
++    let long = "x/".to_string() + &"y".repeat(254);
++    let offer = std::iter::once(long.clone())
++        .chain((0..300).map(|i| format!("x/{i}")))
++        .chain(["text/uri-list".to_string()])
++        .map(|mime_type| testwl::PasteData {
++            mime_type,
++            data: URIS.to_vec(),
++        })
++        .collect();
++    d.f.testwl.start_drag(d.surface, 5.0, 5.0, offer);
++    d.f.wait_and_dispatch();
++    let source = <x::Window as xcb::XidNew>::new(d.message("XdndEnter")[0]);
++    let list = d.x.get_reply(&x::GetProperty {
++        delete: false,
++        window: source,
++        property: d.atom("XdndTypeList"),
++        r#type: x::ATOM_ATOM,
++        long_offset: 0,
++        long_length: 1000,
++    });
++    let list: &[x::Atom] = list.value();
++    assert_eq!(list.len(), 256);
++    assert_eq!(list[0], d.atom("text/uri-list"));
++    assert!(!list.contains(&d.atom(&long)));
++}
++
++/// A frame that the program draws itself is no window to drop on.
++#[test]
++fn drag_onto_a_drawn_frame_gives_its_offer_back() {
++    let mut d = Drag::new();
++    d.f.testwl.leave_drag();
++    d.f.wait_and_dispatch();
++    d.message("XdndLeave");
++    let before = d.f.testwl.drag_offers_destroyed();
++    let known = d.f.testwl.created_surfaces().len();
++    d.f.testwl.force_decoration_mode(
++        d.surface,
++        wayland_protocols::xdg::decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode::ClientSide,
++    );
++    d.f.testwl.configure_toplevel(d.surface, 100, 100, vec![]);
++    d.f.wait_and_dispatch();
++    let frame = d.f.testwl.created_surfaces()[known];
++    let offer = vec![testwl::PasteData {
++        mime_type: "text/uri-list".into(),
++        data: URIS.to_vec(),
++    }];
++    d.f.testwl.start_drag(frame, 1.0, 1.0, offer);
++    d.f.wait_and_dispatch();
++    assert_eq!(d.f.testwl.drag_offers_destroyed(), before + 1);
++}
++
  #[test]
  fn incr_copy_from_wayland() {
      const BYTES: usize = 3000;
 diff --git a/testwl/src/lib.rs b/testwl/src/lib.rs
-index f6171d6..0a277d2 100644
+index f6171d6..410f97a 100644
 --- a/testwl/src/lib.rs
 +++ b/testwl/src/lib.rs
-@@ -283,6 +283,9 @@ struct State {
+@@ -283,6 +283,10 @@ struct State {
      data_device: Option<WlDataDevice>,
      drag_accepted: Option<String>,
      drag_finished: bool,
 +    drag_reads: usize,
++    drag_destroyed: usize,
 +    /// Set for a source that never writes: what it was asked for stays open.
 +    drag_silent: Option<Vec<OwnedFd>>,
      primary_man: Option<ZwpPrimarySelectionDeviceManagerV1>,
      primary_device: Option<ZwpPrimarySelectionDeviceV1>,
      xdg_activation: Option<XdgActivationV1>,
-@@ -319,6 +322,8 @@ impl Default for State {
+@@ -319,6 +323,9 @@ impl Default for State {
              data_device: None,
              drag_accepted: None,
              drag_finished: false,
 +            drag_reads: 0,
++            drag_destroyed: 0,
 +            drag_silent: None,
              xdg_activation: None,
              valid_tokens: HashSet::new(),
              token_counter: 0,
-@@ -865,6 +870,39 @@ impl Server {
+@@ -865,6 +872,44 @@ impl Server {
          self.display.flush_clients().unwrap();
      }
  
@@ -1346,6 +2063,11 @@ index f6171d6..0a277d2 100644
 +    /// How many times data was asked of any offer.
 +    pub fn drag_reads(&self) -> usize {
 +        self.state.drag_reads
++    }
++
++    /// How many offers the client has destroyed.
++    pub fn drag_offers_destroyed(&self) -> usize {
++        self.state.drag_destroyed
 +    }
 +
 +    pub fn silence_drag_source(&mut self) {
@@ -1368,7 +2090,7 @@ index f6171d6..0a277d2 100644
      /// The mime type the drag target last accepted.
      pub fn drag_accepted(&self) -> Option<&str> {
          self.state.drag_accepted.as_deref()
-@@ -1368,6 +1406,10 @@ impl Dispatch<WlDataOffer, Vec<PasteData>> for State {
+@@ -1368,12 +1413,17 @@ impl Dispatch<WlDataOffer, Vec<PasteData>> for State {
      ) {
          match request {
              wl_data_offer::Request::Receive { mime_type, fd } => {
@@ -1379,3 +2101,20 @@ index f6171d6..0a277d2 100644
                  let pos = data
                      .iter()
                      .position(|data| data.mime_type == mime_type)
+                     .unwrap_or_else(|| panic!("Invalid mime type: {mime_type}"));
+ 
+-                TransferFd::from(fd).write_all(&data[pos].data).unwrap();
++                // The reader may stop before the end.
++                let _ = TransferFd::from(fd).write_all(&data[pos].data);
+             }
+             wl_data_offer::Request::Accept { mime_type, .. } => {
+                 state.drag_accepted = mime_type;
+@@ -1382,7 +1432,7 @@ impl Dispatch<WlDataOffer, Vec<PasteData>> for State {
+             wl_data_offer::Request::Finish => {
+                 state.drag_finished = true;
+             }
+-            wl_data_offer::Request::Destroy => {}
++            wl_data_offer::Request::Destroy => state.drag_destroyed += 1,
+             other => todo!("unhandled request: {other:?}"),
+         }
+     }

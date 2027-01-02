@@ -16,7 +16,8 @@ in /usr/share/licenses/xwayland-satellite/.
         project's, two of their waits made longer,
         and two of their tests made to wait for a click before asking for a move. Not reported; the owner decides.
   0004  ours: on top of 0001, what an X11 app asks of a drag is answered at the drop and not
-        before, and refused when the drag leaves; drops too large for one request go in pieces.
+        before, and refused when the drag leaves; drops too large for one request go in pieces;
+        limits on what is read from Wayland, the clipboard's too.
         Its tests among the project's, and what the test compositor needs for them. Not reported; the
         owner decides.
 
