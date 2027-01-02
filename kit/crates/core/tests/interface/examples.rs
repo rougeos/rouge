@@ -340,6 +340,7 @@ pub fn events() -> Vec<Event> {
     let zoomed = |zoom| Event::Zoomed { id: 7, shown: Shown { zoom, scale: 1.5, visible: [1.5, 2.5, 30.5, 40.5], center: [15.5, 20.5] } };
     let track = |phase| Event::Track { id: 7, phase, x: 1.5, y: 2.5, w: 30.5, h: 40.5, dx: 5.5, dy: 6.5, canceled: false, input: 9, shift: phase == "down", cmd: phase == "down", early: (phase == "up").then_some("focus"), activating: phase != "move" };
     let swipe = |phase| Event::Swipe { id: 7, phase, dx: -5.5, w: 30.5 };
+    let back_swipe = |phase| Event::BackSwipe { id: 7, phase, x: -5.5, y: 1.5, speed: -30.5 };
     let drag = |phase| Event::Drag { id: 7, phase, placed: [1.5, 2.5], room: [30.5, 40.5], canceled: false, input: 9 };
     let adjust = |step, limit, value| Event::Adjust { id: 7, step, limit, value };
     let mut all = vec![
@@ -448,6 +449,10 @@ pub fn events() -> Vec<Event> {
         swipe("down"),
         swipe("move"),
         swipe("up"),
+        back_swipe("begin"),
+        back_swipe("move"),
+        back_swipe("end"),
+        back_swipe("cancel"),
         Event::Pointer { id: 7, x: 1.5, y: 2.5 },
         Event::AltKey { id: 7, held: true },
         Event::SystemMenuClosed { id: 3, value: Some("copy".into()), early: Some("shown") },

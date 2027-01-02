@@ -14,6 +14,8 @@ import type { SleepTimesController } from "./useSleepTimes.ts";
 export interface PowerPageProps {
   readonly battery: BatteryStatusController;
   readonly times: SleepTimesController;
+  /** The tab shown; `all` where there are no tabs. */
+  readonly part: "usage" | "health" | "sleep" | "all";
 }
 
 //
@@ -39,9 +41,9 @@ const Charge = tiwi.view`
 //
 
 export const PowerPage: FC<PowerPageProps> = props => {
-  const { battery, times } = props;
+  const { battery, times, part } = props;
   const info = battery.status === "battery" ? battery : undefined;
-  const picture = <AreaTile area="battery" hasNoBattery={battery.status === "noBattery"} isLarge />;
+  const picture = <AreaTile area="power" />;
   const level = info?.level === undefined ? undefined : Math.round(info.level);
   const health = info?.health === undefined ? undefined : Math.round(info.health);
   const seconds = info?.state === "charging" ? info.timeToFull
@@ -58,7 +60,7 @@ export const PowerPage: FC<PowerPageProps> = props => {
 
   return (
     <>
-      <Section>
+      {(part === "usage" || part === "all") && <Section>
         {info ? (
           <SectionRow label={level === undefined ? t`Charge unknown` : t`${level}% Charged`} picture={picture}
             detail={t`${select(state, {
@@ -80,16 +82,16 @@ export const PowerPage: FC<PowerPageProps> = props => {
           <SectionRow label={state === "charging" ? t`Time to Full` : t`Time Remaining`}
             value={estimate} testID="settings-battery-time" />
         )}
-      </Section>
-      {(health !== undefined || info?.chargeCycles !== undefined) && (
-        <Section title={t`Battery Health`}>
+      </Section>}
+      {(part === "health" || part === "all") && (health !== undefined || info?.chargeCycles !== undefined) && (
+        <Section title={part === "all" ? t`Battery Health` : undefined}>
           {health !== undefined && <SectionRow label={t`Maximum Capacity`} value={t`${health}%`} testID="settings-battery-health" />}
           {info?.chargeCycles !== undefined && (
             <SectionRow label={t`Cycle Count`} value={String(info.chargeCycles)} testID="settings-battery-cycles" />
           )}
         </Section>
       )}
-      <SleepSettings hasBattery={info !== undefined} times={times} />
+      {(part === "sleep" || part === "all") && <SleepSettings hasBattery={info !== undefined} times={times} />}
     </>
   );
 };

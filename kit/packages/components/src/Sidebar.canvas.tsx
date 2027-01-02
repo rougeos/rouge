@@ -5,7 +5,7 @@ import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { t } from "@rouge-kit/intl";
 import {
-  archive, clock, cloud, download, eject, ellipsis, fileText, folder, folderX, hardDrive, house, inbox, minusCircle, plus, send, star, trash,
+  archive, clock, cloud, download, eject, ellipsis, fileText, folder, folderX, hardDrive, house, inbox, minusCircle, monitor, plus, send, star, trash, wifi,
 } from "@rouge-kit/icons";
 import { Sidebar, type SidebarAction, type SidebarItem, type SidebarProps, type SidebarSection } from "./sidebar.tsx";
 import { Preview } from "./preview.tsx";
@@ -67,6 +67,17 @@ const states: [string, Partial<SidebarProps>, boolean][] = [
 ];
 
 // Favorites with a disk that is away: it opens nothing and keeps its menu.
+const PICTURED: SidebarSection[] = [
+  { id: "own", items: [{ id: "you", label: "Account", initials: "AM" }] },
+  { id: "connect", isApart: true, items: [{ id: "network", label: "Network", icon: wifi, tile: "blue" }, { id: "devices", label: "Devices", icon: hardDrive, tile: "indigo" }] },
+  { id: "you-see", isApart: true, items: [{ id: "screen", label: "Screen", icon: monitor, tile: "sky" }, { id: "sound", label: "Sound", icon: inbox, tile: "pink" }, { id: "notices", label: "Notifications", icon: star, tile: "red" }] },
+  { id: "keep", isApart: true, items: [{ id: "storage", label: "Storage", icon: archive, tile: "graphite" }, { id: "power", label: "Battery", icon: send, tile: "green" }] },
+];
+const PICTURED_TITLED: SidebarSection[] = [
+  { id: "library", title: "Library", items: [{ id: "photos", label: "Photos", icon: star, tile: "amber" }, { id: "files", label: "Files", icon: fileText }] },
+  { id: "shared", title: "Shared", isApart: true, items: [{ id: "team", label: "Team", initials: "T" }] },
+];
+
 const FAVORITES: SidebarSection[] = [{ id: "favorites", title: "Favorites", items: [
   { id: "home", label: "Home", icon: house },
   { id: "documents", label: "Documents", icon: fileText },
@@ -347,6 +358,23 @@ export const SidebarStates = entry("Sidebar: states", () => (
     </Panes>
   </Preview>
 ), { group: "Components/Sidebar", size: [960, 500] });
+
+// Rows with a picture: an icon on a tile of a color, or a person's initials, and sections that
+// stand apart (T372; owner, 2026-12-31).
+export const SidebarPictures = entry("Sidebar: colored icons and groups", () => (
+  <Preview>
+    <Panes>
+      <Labeled>
+        <Caption>Tiles, initials, groups apart</Caption>
+        <StatePane><Sidebar label="Areas" sections={PICTURED} defaultSelected="network" testID="sb-pictures" /></StatePane>
+      </Labeled>
+      <Labeled>
+        <Caption>A group with a title, apart</Caption>
+        <StatePane><Sidebar label="Places" sections={PICTURED_TITLED} defaultSelected="photos" testID="sb-pictures-titled" /></StatePane>
+      </Labeled>
+    </Panes>
+  </Preview>
+), { group: "Components/Sidebar", size: [520, 500] });
 
 // No row matches what is shown (T2560): the ring is on the first row, never around the sidebar, where
 // it read as the focused divider beside it. Tab goes on to that divider.

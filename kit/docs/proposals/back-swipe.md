@@ -23,7 +23,8 @@ these hold; otherwise it scrolls as it does today.
 1. **It starts sideways.** The rule the framework has for a stroke's axis: the first movement is more
    sideways than up or down.
 2. **Nothing under the pointer can move that way.** Every area there that scrolls sideways is at its
-   end in that direction already. A stroke that reaches the end on its way stretches there, as now.
+   end in that direction already, or within 2 pt of it (a glide can stop a fraction short, unseen).
+   A stroke that reaches the end on its way stretches there, as now.
 3. **The command can run.** The window has an enabled Back (or Forward), as its last published
    commands say. Otherwise the stroke does what it does today.
 4. **Nothing is in the way:** no button held, no menu or popover open.

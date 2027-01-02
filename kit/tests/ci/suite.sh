@@ -188,6 +188,8 @@ pictures)
   stage switches "bash apps/canvas/test/switches.sh" || failed=1
   # A movement's pictures at exact times: the renderer's off-screen host, no compositor (T2924).
   stage film "node packages/canvas/test/film.check.mjs" || failed=1
+  # A cross-fading segmented control's words stay in its track, on the way too (T372).
+  stage tabs-clip "node packages/components/test/tabs-clip.check.mjs" || failed=1
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;

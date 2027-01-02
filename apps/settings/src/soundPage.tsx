@@ -32,7 +32,7 @@ export const SoundPage: FC<SoundPageProps> = props => {
   const device = value.kind === "value" && value.value.isPresent ? value.value : undefined;
   const volume = device?.volume;
   const percent = volume !== undefined ? Math.round(volume * 100) : undefined;
-  const picture = <AreaTile area="sound" hasNoBattery={false} isLarge />;
+  const picture = <AreaTile area="sound" />;
   const note = isPending ? t`Changing sound output…`
     : refusal?.kind === "unknown" ? t`The sound service did not confirm the change.`
     : refusal?.kind === "unavailable" ? t`The change could not be sent.`

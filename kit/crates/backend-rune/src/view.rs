@@ -261,7 +261,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 let snap = rune::ScrollSnapType::Mandatory(rune::ScrollSnapAxis::Y);
                 s = s.scroll_snap_type(snap).scroll_padding_sides([strip, 0.0, strip, 0.0]);
             }
-            s
+            if p.horizontal { crate::back_swipe::has_room(s, id) } else { s }
         }
         Kind::VList => {
             let count = p.count.unwrap_or(0);
@@ -956,6 +956,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     e = crate::range::range_control(e, id, p);
     e = crate::swipe::swiped(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
+    e = crate::back_swipe::back_swipes(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed
     // (group_press.rs).
     if let Some(g) = st.group_press.as_ref() {

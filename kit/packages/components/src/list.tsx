@@ -883,7 +883,7 @@ export const List: FC<ListProps> = props => {
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const shut = useMemo(() => new Set(isOpenable ? items.filter((i) => !isOpenable(i)).map((i) => i.id) : []), [items, isOpenable]);
   const s = useSelectable({
-    order, disabled, rowHeight, isUneven: isFramed, inset: ends, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row",
+    order, disabled, rowHeight, isUneven: isFramed, inset: ends, mode: selectionMode, selected, defaultSelected, onSelectionChange, hasFirstSpot: focusRing === "row", isFaded: isInSidebar,
     text: (k) => String(byKey.get(k)?.title ?? ""),
   });
   const isPreview = useFocusPreview();

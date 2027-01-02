@@ -38,6 +38,7 @@ const NAMES = new Set([...readFileSync(join(root, "kit/design/theme.css"), "utf8
 /** Colors with no name, on purpose: [file, color, why]. */
 const UNNAMED = [
   ["components/src/playbackBar.tsx", "white/50", "the times on a dark ground, such as the menu bar's black panel"],
+  ["components/src/sidebar.tsx", "white", "a row's initials, on their gray disc, white in light and dark"],
   ["components/src/appIconVeil.tsx", "white", "on the black veil over an app's icon"],
   ["shell-menubar/src/clock.tsx", "white/90", "on the wallpaper, white in light and dark"],
   ["shell-menubar/src/appMenus.tsx", "white/90", "on the bar's black, white in light and dark"],
