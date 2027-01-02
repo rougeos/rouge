@@ -13,18 +13,18 @@ const { controllers } = await bundleControllers("commands", `
   export { AppTile } from "./src/appTile.tsx";
   export { Product } from "./src/product.tsx";
   export { useMarket } from "./src/useMarket.ts";
-  export { CommandWindow } from "@rouge-kit/commands";
+  export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
   export { Dialog, Sidebar } from "@rouge-kit/components";
   export { fake, Fakes, native } from "@rouge-kit/react";
 `, [styleCompilerEsbuild()]);
-const { AppStore, AppTile, Product, useMarket, CommandWindow, Sidebar, fake, Fakes, native } = controllers;
+const { AppStore, AppTile, Product, useMarket, CommandRegistry, CommandWindow, Sidebar, fake, Fakes, native } = controllers;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const app = { id: "org.example.Editor", name: "Editor", category: 3, summary: "" };
 // What a text field with the keyboard says it can do.
 const FIELD = { can: ["copy", "paste", "selectAll"] };
 
-async function open(t, market = {}) {
+async function open(t, market = {}, size = {}) {
   const fakes = [fake(useMarket, () => ({ apps: [app], state: { [app.id]: "installed" }, jobs: [], recent: [], ...market }))];
   const ran = [];
   let screen;
@@ -32,7 +32,7 @@ async function open(t, market = {}) {
   t.mock.method(native, "publishCommands", () => {});
   await act(() => {
     screen = create(createElement(Fakes, { fakes }, createElement(AppStore, {
-      testID: "software", isAppWindow: true, defaultSection: "library",
+      testID: "software", isAppWindow: true, defaultSection: "library", ...size,
       // Only the text fields are there to be given the keyboard: nothing else of a test's renderer is
       // a node of a window.
     })), { createNodeMock: element => element.type === "input" ? { testID: element.props.testID } : null });
@@ -69,6 +69,7 @@ test("the bar has Software's menus", async t => {
     ["Software", ["Quit Mod+Q"]],
     ["File", ["Close Window Mod+W"]],
     ["Edit", ["Undo Mod+Z", "Redo Shift+Mod+Z", "Cut Mod+X", "Copy Mod+C", "Paste Mod+V", "Select All Mod+A", "Find Mod+F"]],
+    ["View", ["Reload Mod+R", "Hide Sidebar Alt+Mod+S"]],
     ["Go", ["Back Mod+["]],
   ]);
 });
@@ -133,4 +134,34 @@ test("with nothing in the catalog the search field is off, and so is Find", asyn
   const { states, key } = await open(t, { apps: [], state: {} });
   assert.equal(states("Edit").Find, false);
   assert.equal(await key("f"), false);
+});
+
+// Both choices of shortcut key: Command, and Control (`registry.platform` "other").
+for (const isControl of [false, true]) {
+  test(`Reload and Show Sidebar run by their keys with ${isControl ? "Control" : "Command"}, from the field too`, async t => {
+    const platform = isControl ? "other" : "mac";
+    t.mock.getter(CommandRegistry.prototype, "platform", () => platform);
+    let reloaded = 0;
+    // A narrow window, which hides the sidebar.
+    const store = { reload: () => reloaded++, isLoading: false, isStale: false };
+    const live = { store, actions: { catalogs: {} }, total: 1, stateOf: () => "installed", selectionFor: () => undefined, updates: {} };
+    const { key, field, states, ran } = await open(t, { live }, { width: 700 });
+    assert.deepEqual(states("View"), { Reload: true, "Show Sidebar": true });
+    for (const isInUse of [false, true]) {
+      await field(isInUse);
+      assert.equal(await key("r"), true);
+      assert.equal(await key("s", { alt: true }), true);
+      assert.deepEqual(states("View"), { Reload: true, "Hide Sidebar": true });
+      assert.equal(await key("s", { alt: true }), true);
+      assert.deepEqual(states("View"), { Reload: true, "Show Sidebar": true });
+    }
+    assert.equal(reloaded, 2);
+  });
+}
+
+test("Reload is off with nothing to read, and a wide window's sidebar is not hidden", async t => {
+  const { states, key } = await open(t);
+  assert.deepEqual(states("View"), { Reload: false, "Hide Sidebar": false });
+  assert.equal(await key("r"), false);
+  assert.equal(await key("s", { alt: true }), false);
 });

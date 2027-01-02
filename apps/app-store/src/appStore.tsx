@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FC } from "react";
-import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
+import { CommandWindow, Find, useCommandRegistry } from "@rouge-kit/commands";
 import { AppIcon, Button, Column, Dialog, Icon, IconButton, Pressable, Row, SearchField, Sidebar, Spinner, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { chartColumnIncreasing, chevronLeft, chevronRight, compass, libraryBig, packageOpen, searchX, panelLeft, refreshCw } from "@rouge-kit/icons";
 import { native, useViewSize, type HostNode } from "@rouge-kit/react";
@@ -12,7 +12,7 @@ import { ScreenshotDialog } from "./screenshotDialog.tsx";
 import { JobNotice } from "./jobNotice.tsx";
 import { Product } from "./product.tsx";
 import { categories, selections } from "./categories.ts";
-import { FindApps, STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
+import { STORE_KEYMAP, STORE_MENUS } from "./commands.ts";
 import { StoreCommands } from "./storeCommands.tsx";
 import { useMarket, type Action, type Listing, type Selection, type LiveMarket } from "./useMarket.ts";
 
@@ -443,7 +443,7 @@ export const AppStore: FC<AppStoreProps> = props => {
             {live && <IconButton label={t`Reload`} icon={refreshCw}
               isDisabled={live.store.isLoading} onPress={live.store.reload} />}
             <SearchBox>
-              <SearchField findCommand={isCovered ? undefined : FindApps} isDisabled={isEmpty} value={query}
+              <SearchField findCommand={isCovered ? undefined : Find} isDisabled={isEmpty} value={query}
                 label={t`Search apps`} variant="light" testID={`${testID}-search`} onChange={search} />
             </SearchBox>
           </Toolbar>
@@ -628,7 +628,16 @@ export const AppStore: FC<AppStoreProps> = props => {
             onCancel={() => setConfirmation(undefined)}
           />
         )}
-        <StoreCommands canGoBack={canGoBack && !isCovered} onBack={back} />
+        <StoreCommands
+          canGoBack={canGoBack && !isCovered}
+          canReload={!!live && !live.store.isLoading && !isCovered}
+          // A wide window always shows the sidebar: there is nothing to hide or show.
+          canToggleSidebar={isCompact && !isEmpty && !isCovered}
+          isSidebarShown={isCompact ? isBrowsing && !isEmpty : !isEmpty}
+          onBack={back}
+          onReload={() => live?.store.reload()}
+          onToggleSidebar={toggleBrowse}
+        />
       </WindowFrame>
     </CommandWindow>
   );

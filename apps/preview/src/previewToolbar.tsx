@@ -1,9 +1,8 @@
 import type { FC } from "react";
-import { NextPage, PreviousPage, useCommandHandler, useCommandPlace } from "@rouge-kit/commands";
+import { ActualSize, NextPage, PreviousPage, useCommandHandler, useCommandPlace, ZoomIn, ZoomOut, ZoomToFit } from "@rouge-kit/commands";
 import { Button, CommandButton, CommandIconButton, CommandMenuBar, IconButton, JoinedButtons, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { panelLeft, maximize, zoomIn, zoomOut } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
-import { ActualSize, ZoomIn, ZoomOut, ZoomToFit } from "./commands.ts";
 
 //
 // Props.

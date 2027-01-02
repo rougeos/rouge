@@ -16,8 +16,11 @@ const SHARED = [Find, Reload, ZoomIn, ZoomOut, ActualSize, ToggleSidebar];
 const press = (platform, key, more = {}) => ({ key, shift: false, cmd: true, alt: false, ctrl: platform === "other", ...more });
 const PRESSES = [
   ["edit.find", "f"], ["view.reload", "r"], ["view.zoomIn", "+"], ["view.zoomIn", "="], ["view.zoomOut", "-"],
-  ["view.actualSize", "0"], ["view.toggleSidebar", "s", { alt: true }],
+  ["view.actualSize", "0"],
 ];
+// Control-Command-S with Command chosen, and Control-Option-S with Control: Command-Option-S is the
+// screen reader's.
+const SIDEBAR = { mac: ["view.toggleSidebar", "s", { ctrl: true }], other: ["view.toggleSidebar", "s", { alt: true }] };
 const everything = (registry, commands) => {
   const ran = [];
   for (const c of commands) {
@@ -30,7 +33,7 @@ test("each shared command has its key with Command and with Control", () => {
   for (const platform of ["mac", "other"]) {
     const registry = new CommandRegistry({ keymap: defineShortcuts(SHARED, SHARED_SHORTCUTS, SHARED_ALTERNATES), platform });
     const ran = everything(registry, SHARED);
-    for (const [id, key, more] of PRESSES) {
+    for (const [id, key, more] of [...PRESSES, SIDEBAR[platform]]) {
       assert.ok(registry.key(press(platform, key, more)), `${platform} ${id}`);
       assert.equal(ran.at(-1), id, platform);
     }
@@ -41,11 +44,17 @@ test("an app that takes the standard table gets none of their keys", () => {
   for (const platform of ["mac", "other"]) {
     const registry = new CommandRegistry({ keymap: defineShortcuts(STANDARD_COMMANDS, STANDARD_SHORTCUTS, STANDARD_ALTERNATES), platform });
     const ran = everything(registry, STANDARD_COMMANDS);
-    for (const [id, key, more] of [...PRESSES, ["view.zoomToFit", "9"]]) {
+    for (const [id, key, more] of [...PRESSES, SIDEBAR[platform], ["view.zoomToFit", "9"]]) {
       assert.ok(!registry.key(press(platform, key, more)), `${platform} ${id}`);
     }
     assert.deepEqual(ran, []);
   }
+});
+
+test("Command-Option-S is no app's: the sidebar's key leaves it to the screen reader", () => {
+  const registry = new CommandRegistry({ keymap: defineShortcuts(SHARED, SHARED_SHORTCUTS, SHARED_ALTERNATES), platform: "mac" });
+  everything(registry, SHARED);
+  assert.ok(!registry.key(press("mac", "s", { alt: true })));
 });
 
 test("the shared table is taken entry by entry, and Zoom to Fit's key is the app's", () => {

@@ -1,16 +1,18 @@
 import {
-  CloseWindow, command, Copy, Cut, defineShortcuts, item, Paste, Quit, Redo, role, SelectAll, separator,
-  STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, type MenuBarMenu,
+  CloseWindow, command, Copy, Cut, defineShortcuts, Find, item, Paste, Quit, Redo, role, SelectAll, separator,
+  SHARED_SHORTCUTS, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, ToggleSidebar, Undo, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
 export const NewNote = command("file.newNote", { title: t`New Note` });
 
-export const Find = command("edit.find", { title: t`Find` });
+export const Checklist = command("format.checklist", { title: t`Checklist` });
 
-export const NOTES_KEYMAP = defineShortcuts([NewNote, Find, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit], {
+export const NOTES_KEYMAP = defineShortcuts([NewNote, Find, Checklist, ToggleSidebar, Undo, Redo, Cut, Copy, Paste, SelectAll, CloseWindow, Quit], {
   "file.newNote": "Mod+N",
-  "edit.find": "Mod+F",
+  "edit.find": SHARED_SHORTCUTS["edit.find"],
+  "format.checklist": "Shift+Mod+L",
+  "view.toggleSidebar": SHARED_SHORTCUTS["view.toggleSidebar"],
   "edit.undo": STANDARD_SHORTCUTS["edit.undo"],
   "edit.redo": STANDARD_SHORTCUTS["edit.redo"],
   "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
@@ -33,4 +35,6 @@ export const NOTES_MENUS: readonly MenuBarMenu[] = [
       item(Find),
     ],
   },
+  { title: t({ context: "menu title" })`Format`, items: [item(Checklist)] },
+  { title: t({ context: "menu title" })`View`, items: [item(ToggleSidebar)] },
 ];

@@ -37,7 +37,6 @@ export const CloseQuickLook = command("file.closeQuickLook", { title: t`Close Qu
 export const PreviousPage = command("go.previousPage", { title: t`Previous Page` });
 export const NextPage = command("go.nextPage", { title: t`Next Page` });
 
-
 // Commands that many apps have and not every app: an app that has one declares it from here, and
 // takes its key, one entry at a time, from SHARED_SHORTCUTS. They are in neither STANDARD_COMMANDS
 // nor STANDARD_SHORTCUTS, so an app that spreads those gets none of their keys.
@@ -89,7 +88,7 @@ export const STANDARD_ALTERNATES = {
   "go.forward": { mac: "none", default: "Alt+Right" },
 } as const;
 
-/** The keys of the shared commands, the same on every platform. Not to be spread: an app names the
+/** The keys of the shared commands. Not to be spread: an app names the
  *  entry of each command it has (a table that names a command the app did not declare throws). */
 export const SHARED_SHORTCUTS = {
   "edit.find": "Mod+F",
@@ -97,7 +96,9 @@ export const SHARED_SHORTCUTS = {
   "view.zoomIn": "Mod++",
   "view.zoomOut": "Mod+-",
   "view.actualSize": "Mod+0",
-  "view.toggleSidebar": "Alt+Mod+S",
+  // With Command chosen, Command-Option-S is the desktop's switch for the screen reader (D478),
+  // which the compositor takes before any app: the key is Control-Command-S there.
+  "view.toggleSidebar": { mac: "Ctrl+Mod+S", default: "Alt+Mod+S" },
 } as const;
 
 /** Zoom In is also the key with = on it, without Shift. */
