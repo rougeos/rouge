@@ -3,6 +3,7 @@
 // back-swipe/). The stroke goes to the page first: what it has no use for reaches the area around the
 // view (`hasFreeStrokes`, docs/web-view.md), as a stroke beside the page does.
 import { useRef, useState, type FC } from "react";
+import { tapOnSwipeArm } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";
 import { chevronLeft, chevronRight, rotateCw } from "@rouge-kit/icons";
 import { IconButton, JoinedButtons, TextInput, Toolbar, WindowContent, WindowFrame } from "@rouge-kit/components";
@@ -86,7 +87,7 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
     if (hasCounted) {
       step(way);
     }
-  });
+  }, tapOnSwipeArm);
 
   return (
     <WindowFrame

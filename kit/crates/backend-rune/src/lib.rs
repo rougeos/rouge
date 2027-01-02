@@ -46,6 +46,7 @@ mod front;
 mod graphics_drivers;
 mod group_focus;
 mod group_press;
+mod haptic;
 mod caret;
 mod carried;
 mod document;

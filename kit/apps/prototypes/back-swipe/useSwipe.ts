@@ -1,6 +1,6 @@
 // What a sideways stroke means while the fingers are down, and at the lift
 // (docs/proposals/back-swipe.md, "When it counts"). The values are the entry's sliders.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addKeyListener, instantly, type SwipeEvent } from "@rouge-kit/react";
 
 //
@@ -59,14 +59,15 @@ const NONE = { way: -1 as SwipeWay, travel: 0 };
 //
 
 /** Follows the strokes of an element's `onSwipe`, and tells how each one ended: `onEnd` comes in the
-    same change that takes `travel` back to 0. */
-export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted: boolean) => void): SwipeController {
+    same change that takes `travel` back to 0. `onArm` is called in the commit that first shows the
+    swipe armed, and again only after the fingers have gone back under the line. */
+export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted: boolean) => void, onArm: (() => void) | undefined): SwipeController {
   const [moved, setMoved] = useState(NONE);
   const [isArmed, setIsArmed] = useState(false);
   const [result, setResult] = useState<SwipeResult>();
-  // The stroke under way: its way once it has moved, whether it has passed the line, and
-  // whether lifting would count.
-  const stroke = useRef<{ way?: SwipeWay; isFar: boolean; isArmed: boolean } | undefined>(undefined);
+  // The stroke under way: its way once it has moved, whether it has passed the line, whether
+  // lifting would count, and whether `onArm` was called since it last passed the line.
+  const stroke = useRef<{ way?: SwipeWay; isFar: boolean; isArmed: boolean; isTold: boolean } | undefined>(undefined);
 
   const ended = useRef(onEnd);
   useEffect(() => {
@@ -83,6 +84,15 @@ export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted:
     }
   };
 
+  // Before the commit is sent, so that what `onArm` asks for travels with it.
+  useLayoutEffect(() => {
+    const s = stroke.current;
+    if (isArmed && s && !s.isTold) {
+      s.isTold = true;
+      onArm?.();
+    }
+  }, [isArmed]);
+
   useEffect(() => addKeyListener(k => {
     if (k.key === "Escape" && stroke.current) {
       drop(false);
@@ -91,7 +101,7 @@ export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted:
 
   const onSwipe = (e: SwipeEvent) => {
     if (e.phase === "begin") {
-      stroke.current = { isFar: false, isArmed: false };
+      stroke.current = { isFar: false, isArmed: false, isTold: false };
       return;
     }
     const s = stroke.current;
@@ -104,6 +114,7 @@ export function useSwipe(values: SwipeValues, onEnd: (way: SwipeWay, hasCounted:
     const travel = Math.max(0, -way * e.x);
     const isSideways = Math.abs(e.x) >= SIDEWAYS * Math.abs(e.y);
     s.isFar = travel >= values.distance - (s.isFar ? TAKEN_BACK : 0);
+    s.isTold &&= s.isFar;
     if (e.phase === "move") {
       instantly(() => setMoved({ way, travel }));
       if (s.isArmed !== (s.isFar && isSideways)) {

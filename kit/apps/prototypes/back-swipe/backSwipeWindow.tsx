@@ -6,7 +6,7 @@
 //   it is covered. The page on top stays as it is, with the corners of the window's card, so that they
 //   show only while it moves.
 import { useEffect, useState, type FC } from "react";
-import { instantly } from "@rouge-kit/react";
+import { instantly, tapOnSwipeArm } from "@rouge-kit/react";
 import { t } from "@rouge-kit/intl";
 import { chevronLeft, chevronRight } from "@rouge-kit/icons";
 import { IconButton, JoinedButtons, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
@@ -125,7 +125,7 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
       setHistory({ stack, at: at + way });
     }
   };
-  const { swipe: followed, result, onSwipe } = useSwipe(values, end);
+  const { swipe: followed, result, onSwipe } = useSwipe(values, end, look === "arrow" ? tapOnSwipeArm : undefined);
   const swipe = held ?? followed;
 
   useEffect(() => {

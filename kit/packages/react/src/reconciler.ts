@@ -271,6 +271,13 @@ export function surfacesHanded(): Promise<{ readonly isHanded: boolean }> {
 let committed = false;
 let instantDepth = 0;
 
+/** PROTOTYPE (T973): one tap of the trackpad, for a swipe that has just armed (macOS only, so
+ *  far). Called from a layout effect, it travels with the commit that shows it armed. */
+export function tapOnSwipeArm() {
+  ops.push(["hp"]);
+  scheduleFlush();
+}
+
 /**
  * Runs `fn` and commits what it changed at once, without motion: a hot reload, a reset.
  * React commits before `instantly` returns; the batch goes out at the end of the task (flush).

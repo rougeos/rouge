@@ -68,6 +68,8 @@ The first values to try. None is measured: they are for the owner's hand on the 
 - **Taking it back.** Move the fingers back under the line and lift. Escape, a button or a third
   finger ends it with nothing run. So does the command becoming disabled.
 - **Resting fingers change nothing.** Armed stays armed, and the lift counts.
+- **A tap as it arms.** On a Mac the trackpad taps once as the arrow shows that lifting will count
+  (the prototype, T973). It taps again only after the fingers have gone back under the line.
 - **Which way.** Fingers to the right go back, as if pulling the page aside to see the one before it.
   It follows the scroll direction setting, and turns round in a language written from right to left.
 

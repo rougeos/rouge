@@ -164,6 +164,9 @@ pub enum Op {
     /// at once, and what an earlier batch set moving is at its end too, what was leaving gone. In
     /// everything the program draws, also where the batch changes nothing.
     Rest,
+    /// PROTOTYPE (T973): one tap of the trackpad, for a swipe that has just armed; in no
+    /// window in particular. The backend does it where it can.
+    Haptic,
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Record>, drawings: Vec<Arc<Drawing>> },
@@ -503,6 +506,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             "pi" => Op::PresentedIn { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "hd" => Op::Handed { ask: u64_at(a, 1) },
             "rs" => Op::Rest,
+            "hp" => Op::Haptic,
             "rd" => {
                 let mut records = records.take().ok_or("rd: records must be an array")?;
                 let drawings = styles.expand_records(&mut records);
@@ -556,6 +560,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::PresentedIn { id, ask } => json!(["pi", id, ask]),
             Op::Handed { ask } => json!(["hd", ask]),
             Op::Rest => json!(["rs"]),
+            Op::Haptic => json!(["hp"]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { root: ROOT, doc } => json!(["cm", doc]),
