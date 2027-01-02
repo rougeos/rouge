@@ -39,6 +39,10 @@ const HOLD_US: u64 = 180_000;
 /// back: at most this share of the step's own length, in the direction the
 /// fingers first went. So it is paid only while they move.
 const REPAID: f64 = 0.5;
+/// One finger left of a gesture points again once it has been alone this long,
+/// from where it is then: within it nothing moves, so that fingers that lift
+/// unevenly never nudge the pointer (our choice, to be felt).
+const REST_US: u64 = 100_000;
 /// A frame this much older than the last is a clock that started over: what
 /// was going on is ended. A lesser step back is taken as no time at all.
 const STARTED_OVER_US: u64 = 1_000_000;
@@ -54,8 +58,8 @@ enum Doing {
     Swipe { owed: Vector },
     Pinch { scale: f64 },
     /// Fingers left over from a gesture: nothing, until all lift or one more
-    /// comes.
-    Spent,
+    /// comes. A single one is open again from `free_at`, an even time.
+    Spent { free_at: Option<u64> },
 }
 
 /// One touchpad's fingers, frame by frame.
@@ -116,14 +120,24 @@ impl Pad {
             self.close(true, out);
             self.open(is_down);
         } else if count < before {
-            let is_left_over = matches!(self.doing, Doing::Scroll { .. } | Doing::Swipe { .. } | Doing::Pinch { .. } | Doing::Spent);
+            let is_left_over = matches!(self.doing, Doing::Scroll { .. } | Doing::Swipe { .. } | Doing::Pinch { .. } | Doing::Spent { .. });
             self.close(false, out);
             if is_left_over {
-                self.doing = Doing::Spent;
+                self.doing = Doing::Spent { free_at: (count == 1).then(|| self.even + REST_US) };
             } else {
                 self.open(is_down);
             }
         } else {
+            if let Doing::Spent { free_at: Some(free_at) } = self.doing
+                && self.even >= free_at
+            {
+                // From where it was before this frame's step; and no hold of
+                // it, which would stop a glide in other toolkits' apps.
+                for f in &mut self.fingers {
+                    f.anchor = sub(f.at, f.step);
+                }
+                self.doing = Doing::Open { since: self.t, may_hold: false, is_held: false };
+            }
             self.moved(out);
         }
 
@@ -191,7 +205,7 @@ impl Pad {
     fn close(&mut self, is_cancelled: bool, out: &mut Vec<Event>) {
         let what = match std::mem::replace(&mut self.doing, Doing::Nothing) {
             Doing::Open { is_held: true, .. } => What::Hold(Hold::End { is_cancelled }),
-            Doing::Scroll { .. } => What::ScrollLifted { is_cancelled: false },
+            Doing::Scroll { .. } => What::ScrollLifted { is_cancelled },
             Doing::Swipe { .. } => What::Swipe(Swipe::End { is_cancelled }),
             Doing::Pinch { .. } => What::Pinch(Pinch::End { is_cancelled }),
             _ => return,

@@ -34,6 +34,13 @@ The workspace is its own: its own `Cargo.toml` and lock file, a member of neithe
 compositor's workspace nor kit's. So it shares no build with the compositor or the renderer, and
 it is built and tested alone. It is MIT, as the whole repository is (D122).
 
+## Left open for T3197
+
+Beside taps, clicks, palms and typing:
+
+- With the button pressed and two fingers down, one still (a thumb that presses) and one
+  moving, it is a drag by the moving finger, not a pinch.
+
 ## Clean room
 
 Every value and rule here comes from public documentation and from behavior observed from outside,

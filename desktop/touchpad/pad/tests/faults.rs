@@ -285,6 +285,8 @@ fn the_same_frames_give_the_same_events_on_every_machine() {
         Step::Hand { fingers: vec![across(30.0, -7.0, 0), across(60.0, 9.0, 10)] },
         Step::Hand { fingers: vec![across(20.0, 11.0, 0), across(40.0, 11.0, 0), across(60.0, 11.0, 0)] },
         Step::Pinch { at: (50.0, 30.0), from: 20.0, to: 43.0, ms: 300 },
+        // One lifts, and the other goes on.
+        Step::Hand { fingers: vec![across(30.0, 8.0, 0), Finger::line((60.0, 40.0), (3.0, -30.0), 0, 500)] },
     ]);
     let mut events = play(&t);
     t.header.msc = false;
