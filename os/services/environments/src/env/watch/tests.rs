@@ -273,3 +273,67 @@ fn the_teller_wakes_for_the_file_and_replaces_it_for_what_only_it_sees() {
     assert_eq!(after(&|| bell.ring()), 0);
     std::fs::remove_dir_all(top).unwrap();
 }
+
+#[test]
+fn a_sessions_folder_written_without_end_keeps_nobody_from_hearing() {
+    let top = temp("flood");
+    let sessions = top.join("run/run-0123456789ab/sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let places = Places { runtime: top.join("run"), computer: top.join("rouge"), apps: None };
+    let teller = Teller::new(places).unwrap();
+    let bell = Bell::new().unwrap();
+    let woken = Arc::new(Bell::new().unwrap());
+    let rung = Arc::clone(&woken);
+    std::thread::spawn(move || {
+        tell(teller, &bell, || (Some(true), false), Downloads::default, move || rung.ring(), || {})
+    });
+    let is_over = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // Names that a session's holder could have, made and taken away.
+    let flood: Vec<_> = (0..16)
+        .map(|n| {
+            let (sessions, is_over) = (sessions.clone(), Arc::clone(&is_over));
+            std::thread::spawn(move || {
+                let mut turn = 0u32;
+                while !is_over.load(std::sync::atomic::Ordering::Relaxed) {
+                    turn = turn.wrapping_add(1);
+                    let name = sessions.join(format!("{n:04x}{turn:08x}"));
+                    let _ = std::fs::File::create(&name);
+                    let _ = std::fs::remove_file(&name);
+                }
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_millis(500));
+    woken.hear();
+    std::fs::write(top.join("new"), "x").unwrap();
+    std::fs::rename(top.join("new"), top.join("run/requests")).unwrap();
+    let mut polled = [libc::pollfd { fd: woken.0.as_raw_fd(), events: libc::POLLIN, revents: 0 }];
+    poll(&mut polled, Some(Instant::now() + Duration::from_secs(1)));
+    is_over.store(true, std::sync::atomic::Ordering::Relaxed);
+    flood.into_iter().for_each(|f| f.join().unwrap());
+    assert!(polled[0].revents != 0, "not heard");
+    std::fs::remove_dir_all(top).unwrap();
+}
+
+#[test]
+fn one_turn_takes_only_so_much_and_a_write_into_a_holders_file_is_no_event() {
+    let top = temp("turn");
+    let sessions = top.join("run/run-0123456789ab/sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let places = Places { runtime: top.join("run"), computer: top.join("rouge"), apps: None };
+    let mut teller = Teller::new(places).unwrap();
+    let file = sessions.join("aaaaaaaaaaaa");
+    std::fs::write(&file, "").unwrap();
+    assert!(teller.take().is_session);
+    std::fs::write(&file, "written again").unwrap();
+    assert!(!teller.take().is_session, "a write is told of");
+    // More than one turn's worth, and the file replaced behind it.
+    for n in 0..4000 {
+        std::fs::write(sessions.join(format!("{n:012x}")), "").unwrap();
+    }
+    std::fs::write(top.join("new"), "x").unwrap();
+    std::fs::rename(top.join("new"), top.join("run/requests")).unwrap();
+    assert!(!teller.take().is_replaced, "all was taken in one turn");
+    assert!((0..8).any(|_| teller.take().is_replaced), "and then the rest");
+    std::fs::remove_dir_all(top).unwrap();
+}

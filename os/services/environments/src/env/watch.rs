@@ -27,12 +27,15 @@ use std::time::{Duration, Instant};
 
 /// Changes this close together come as one answer.
 const TOGETHER: Duration = Duration::from_millis(50);
+/// The most reads of events in one turn of the teller: a folder that is written
+/// without end must not keep it from waking the watchers.
+const READS: usize = 16;
 /// The least time between two replacements for how far a download is. Nothing
 /// else waits for it.
 const PROGRESS: Duration = Duration::from_secs(1);
 /// The same for sessions that begin and end by themselves: programs of an
 /// environment can write that folder without end. The first is told at once.
-const SESSIONS: Duration = Duration::from_millis(100);
+const SESSIONS: Duration = Duration::from_millis(500);
 
 /// A descriptor that wakes a sleeper, however often it is rung meanwhile.
 pub struct Bell(File);
@@ -209,13 +212,17 @@ impl Teller {
 
     fn add(&mut self, folder: &Path, what: What) -> bool {
         let Ok(path) = CString::new(folder.as_os_str().as_bytes()) else { return false };
-        let mut mask = libc::IN_MOVED_TO | libc::IN_ONLYDIR | libc::IN_DONT_FOLLOW;
-        if what != What::Runtime {
-            mask |= libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_FROM | libc::IN_CLOSE_WRITE;
-        }
-        if what == What::Apps {
-            mask |= libc::IN_ATTRIB;
-        }
+        let mask = libc::IN_ONLYDIR | libc::IN_DONT_FOLLOW | libc::IN_MOVED_TO;
+        // Only names that come and go where programs of an environment can
+        // write: a write into a file there is no news.
+        let names = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_FROM;
+        let mask = mask
+            | match what {
+                What::Runtime => 0,
+                What::Sessions => names,
+                What::Computer => names | libc::IN_CLOSE_WRITE,
+                What::Apps => names | libc::IN_CLOSE_WRITE | libc::IN_ATTRIB,
+            };
         // SAFETY: a descriptor that is open and a text that lives through it.
         let added = unsafe { libc::inotify_add_watch(self.events.as_raw_fd(), path.as_ptr(), mask) };
         if added >= 0 {
@@ -244,11 +251,13 @@ impl Teller {
         }
     }
 
-    /// What the events that have come say.
+    /// What the events that have come say, as far as `READS` go: what is left is
+    /// there at the next look.
     fn take(&mut self) -> Said {
         let mut said = Said::default();
         let mut bytes = [0u8; 4096];
-        while let Ok(n @ 1..) = (&self.events).read(&mut bytes) {
+        for _ in 0..READS {
+            let Ok(n @ 1..) = (&self.events).read(&mut bytes) else { break };
             let mut at = 0;
             const HEAD: usize = std::mem::size_of::<libc::inotify_event>();
             while at + HEAD <= n {
@@ -260,7 +269,9 @@ impl Teller {
                 let name = OsStr::from_bytes(name);
                 at = end;
                 if event.mask & libc::IN_Q_OVERFLOW != 0 {
-                    (said.is_replaced, said.is_computer, said.is_app, said.is_session) = (true, true, true, true);
+                    // Anything may be among what was lost. Told as a
+                    // session's change is, so no faster than that.
+                    (said.is_computer, said.is_session, said.is_lost) = (true, true, true);
                     continue;
                 }
                 let Some(&what) = self.watched.get(&event.wd) else { continue };
@@ -293,6 +304,8 @@ struct Said {
     is_app: bool,
     /// A holder's socket came or went.
     is_session: bool,
+    /// There were more events than are kept.
+    is_lost: bool,
 }
 
 /// How the computer stands, as far as our answers go by it.
@@ -348,6 +361,8 @@ fn tell(
     // What was said of the downloads, and when one may fall silent.
     let (mut told, mut quiet) = (Downloads::default(), None::<Instant>);
     let (mut sessions, mut progress) = (Paced::new(SESSIONS), Paced::new(PROGRESS));
+    // The file's own event may be among those lost.
+    let mut is_lost = false;
     loop {
         // None where nothing is to be said and no download may fall silent.
         let until = [sessions.at(), progress.at(), quiet].into_iter().flatten().min();
@@ -379,6 +394,7 @@ fn tell(
             }
             is_now |= said.is_app;
             sessions.is_due |= said.is_session;
+            is_lost |= said.is_lost;
         }
         if look {
             let now = downloads();
@@ -400,7 +416,12 @@ fn tell(
                 told = now;
             }
         }
-        is_now |= sessions.take();
+        if sessions.take() {
+            is_now = true;
+            if std::mem::take(&mut is_lost) {
+                woken();
+            }
+        }
         if is_now {
             changed();
         }
