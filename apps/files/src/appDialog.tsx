@@ -51,6 +51,20 @@ export const AppDialog: FC<AppDialogProps> = props => {
     };
   }, []);
   const name = current.name;
+  if (question === "uninstalled" || question === "startFailed" || question === "noAnswer") {
+    return (
+      <CommandScope name="app-confirmation" isModal>
+        <Dialog
+          title={question === "noAnswer" ? t`No Answer` : t`Couldn’t Open`}
+          description={question === "uninstalled" ? t`“${name}” is uninstalled. Its data is still kept.`
+            : question === "noAnswer" ? t`“${name}” didn’t answer. It may still open.`
+            : t`“${name}” couldn’t be started.`}
+          testID={`${testID}-problem`}
+          onConfirm={apps.cancel}
+        />
+      </CommandScope>
+    );
+  }
   if (question === "showData") {
     return (
       <CommandScope name="app-confirmation" isModal>
@@ -64,12 +78,14 @@ export const AppDialog: FC<AppDialogProps> = props => {
             apps.cancel();
           }}
           onConfirm={() => {
-            if (!isOpen.current || !current.hasData) return;
+            if (!isOpen.current || current.hasData === false) return;
             isOpen.current = false;
             onShowFolder(current);
             apps.cancel();
           }}
-        />
+        >
+          {current.hasData === undefined ? <Note><Tr>Files can’t tell whether this app has saved data.</Tr></Note> : undefined}
+        </Dialog>
       </CommandScope>
     );
   }
@@ -79,7 +95,7 @@ export const AppDialog: FC<AppDialogProps> = props => {
   const saved = !current.isInstalled;
   const canChoose = current.isInstalled && !reset && current.hasData !== false;
   const removeData = saved || (canChoose && choice === "delete");
-  const publisher = current.publisher;
+  const publisher = current.publisher ?? "";
   const title = reinstall ? t`Reinstall App?` : reset ? t`Reset App?` : saved ? t`Delete Saved Data?` : t`Remove App?`;
   const confirm = reinstall ? t`Reinstall` : reset ? t`Reset App` : saved ? t`Delete Data`
     : removeData ? t`Remove App and Data` : canChoose ? t`Remove App Only` : t`Remove App`;
@@ -127,7 +143,6 @@ export const AppDialog: FC<AppDialogProps> = props => {
             <Note><Tr>“Keep nothing” deletes the app’s data, settings and any documents saved in App Home.</Tr></Note>
           </>
         ) : undefined}
-        <Note><Tr>Preview only. No apps or files will change.</Tr></Note>
       </Dialog>
     </CommandScope>
   );
