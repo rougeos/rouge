@@ -2712,7 +2712,7 @@ impl Comp {
             }
             InputEvent::DeviceRemoved { device } => {
                 // A key held on it never sends its release: a system key's
-                // repeat ends now (state.rs, `key_repeat_start`), and so does
+                // repeat ends now (keys.rs, `key_repeat_start`), and so does
                 // a choice of an app, with nothing switched (switcher.rs).
                 if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
                     self.key_repeat_stop();

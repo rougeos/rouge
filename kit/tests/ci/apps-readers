@@ -25,6 +25,8 @@ kit/packages/canvas/node/cli.mjs apps-screens
 kit/packages/cli/node/create.mjs apps-screens
 # Entries that draw a part of Files, Preview and Software: typed in `unit`, drawn here.
 kit/apps/canvas/entries/appIcons.canvas.tsx apps-screens
+kit/apps/prototypes/current-desktop/currentDesktop.canvas.tsx apps-screens
+kit/apps/prototypes/current-desktop/desktopApp.tsx apps-screens
 tools/website-shots/src/files.canvas.tsx apps-screens
 tools/website-shots/src/preview.canvas.tsx apps-screens
 kit/packages/components/test/starts_gone.py none

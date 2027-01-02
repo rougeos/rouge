@@ -104,7 +104,7 @@ tree is laid out:
 - **Nothing that takes the person out of an app passes through the queue.** The queue sits in the
   renderer's host, after the compositor (or AppKit) has decided that an event is the window's
   content's. The paths:
-  - **On our compositor.** `desktop/compositor/src/state.rs`, `button_input` **(D)**:
+  - **On our compositor.** `desktop/compositor/src/pointer.rs`, `button_input` **(D)**:
     - the modifier press (the person's way out, `take_out`) is handled first, whatever grab a
       client holds, and goes to no client;
     - a press on the window's server frame (its controls, its edges) goes to `frame_press` and to

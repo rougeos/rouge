@@ -6,9 +6,13 @@
 //! as it leaves ([`note`]), and a read is refused when the last is older than [`PRESS_LIFE`]. The
 //! desktop has its own rule, which ours does not replace (desktop/compositor/src/pasted.rs). Reading
 //! and waiting for the app that copied are the renderer's, on a thread of its own.
+//!
+//! The renderer answers with the next frame of the window it was asked in, and a window that is covered,
+//! minimized or on another desktop may get none. So each question goes to the window the person used last
+//! (T3135), and is asked again of another if that one closes before it has answered.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -16,7 +20,8 @@ use kit_core::clipboard::{MAX_TEXT, Refused, files_kind, files_of, text_kind};
 use kit_core::protocol::Event;
 use rune::{ClipboardContent, ClipboardSubscription, Tx};
 
-use crate::{HANDLE, emit, view::Host};
+use crate::host::{OWN_WINDOW, Slot};
+use crate::{HANDLE, emit, view::Host, windows};
 
 /// How long after the last press, key or command a read is taken: as long as the desktop gives an
 /// app what is copied after a press.
@@ -29,6 +34,46 @@ static LAST_PERSON: Mutex<Option<Instant>> = Mutex::new(None);
 static WATCH: Mutex<Option<ClipboardSubscription>> = Mutex::new(None);
 static KINDS_ASKED: Latest = Latest(AtomicU64::new(0));
 static WAITING: Waiting = Waiting(Mutex::new(Vec::new()));
+static ASKED: Asked = Asked(Mutex::new((0, Vec::new())));
+
+type Job = Arc<dyn Fn(u64, &mut Tx) + Send + Sync>;
+/// A question not yet answered: its number, the window it was asked in once that is chosen, and how to
+/// ask it.
+type Question = (u64, Option<Slot>, Job);
+
+/// What is asked of a window and not yet answered, and the number given last.
+struct Asked(Mutex<(u64, Vec<Question>)>);
+
+impl Asked {
+    fn add(&self, job: Job) -> u64 {
+        let mut asked = self.0.lock().unwrap();
+        asked.0 += 1;
+        let number = asked.0;
+        asked.1.push((number, None, job));
+        number
+    }
+
+    /// `number` is asked in the window `slot`. None: it is answered already.
+    fn place(&self, number: u64, slot: Slot) -> Option<Job> {
+        let mut asked = self.0.lock().unwrap();
+        let (_, at, job) = asked.1.iter_mut().find(|(n, ..)| *n == number)?;
+        *at = Some(slot);
+        Some(job.clone())
+    }
+
+    /// The answer to `number` is in. False: one was before.
+    fn take(&self, number: u64) -> bool {
+        let mut asked = self.0.lock().unwrap();
+        let before = asked.1.len();
+        asked.1.retain(|(n, ..)| *n != number);
+        asked.1.len() < before
+    }
+
+    /// Those asked in the window `slot`.
+    fn of(&self, slot: Slot) -> Vec<u64> {
+        self.0.lock().unwrap().1.iter().filter(|(_, at, _)| *at == Some(slot)).map(|(n, ..)| *n).collect()
+    }
+}
 
 /// The reads that wait for the one that is on its way: one at a time, since each takes a turn of the
 /// renderer's one clipboard thread, and a held key would have a silent program keep it for minutes.
@@ -106,17 +151,52 @@ fn later(f: impl FnOnce(&mut Tx) + Send + 'static) -> Result<(), String> {
     Ok(())
 }
 
+/// `job` asks the renderer in the window in front, and takes its number from [`ASKED`] as it answers.
+fn ask(job: impl Fn(u64, &mut Tx) + Send + Sync + 'static) -> Result<(), String> {
+    let number = ASKED.add(Arc::new(job));
+    send(number).inspect_err(|_| {
+        ASKED.take(number);
+    })
+}
+
+fn send(number: u64) -> Result<(), String> {
+    // (Chosen on the drawing thread, after what was queued before: a window closed by then is not it.)
+    later(move |tx| {
+        let front = windows::used_last();
+        let Some(job) = ASKED.place(number, front.as_ref().map_or(OWN_WINDOW, |(slot, _)| *slot)) else { return };
+        match front {
+            Some((_, window)) => window.update_if(move |_, tx| {
+                job(number, tx);
+                false
+            }),
+            // With no window open there is the app's own state.
+            None => job(number, tx),
+        }
+    })
+}
+
+/// The window `slot` has closed, or is hidden: what it was asked and has not answered is asked again.
+pub(crate) fn window_closed(slot: Slot) {
+    for number in ASKED.of(slot) {
+        let _ = send(number);
+    }
+}
+
 /// [`kit_core::protocol::Request::Copy`]: `files` checked and `text` filled in by the decoding.
 pub(crate) fn copy(req: u64, text: String, files: Vec<String>) -> Result<(), String> {
     if !files.is_empty() && is_sandboxed() {
         emit(Event::Copied { req, taken: false });
         return Ok(());
     }
-    later(move |tx| {
-        let told = move |_: &mut Host, result: Result<(), rune::CopyError>, _: &mut Tx| emit(Event::Copied { req, taken: result.is_ok() });
+    ask(move |number, tx| {
+        let told = move |_: &mut Host, result: Result<(), rune::CopyError>, _: &mut Tx| {
+            if ASKED.take(number) {
+                emit(Event::Copied { req, taken: result.is_ok() })
+            }
+        };
         match files.is_empty() {
-            true => tx.copy_then(text, told),
-            false => tx.copy_rich_then(ClipboardContent::new(text).with_files(files.into_iter().map(PathBuf::from)), told),
+            true => tx.copy_then(text.clone(), told),
+            false => tx.copy_rich_then(ClipboardContent::new(text.clone()).with_files(files.iter().map(PathBuf::from)), told),
         }
     })
 }
@@ -143,13 +223,15 @@ pub(crate) fn read(req: u64) -> Result<(), String> {
     if !WAITING.join(req) {
         return Ok(());
     }
-    later(|tx| begin(false, tx)).inspect_err(|_| drop(WAITING.take()))
+    ask(|number, tx| begin(number, false, tx)).inspect_err(|_| drop(WAITING.take()))
 }
 
 /// One try at a read. The kinds, the list and the text are each asked of what is copied at that
 /// moment, so what is copied meanwhile would mix two copies: the renderer counts the changes while
 /// something watches (`revision`), and a try that saw one is thrown away.
 struct Try {
+    /// The read's number in [`ASKED`].
+    number: u64,
     /// Whether it is the second: after it there is none.
     is_again: bool,
     watching: ClipboardSubscription,
@@ -157,10 +239,10 @@ struct Try {
     at: Option<u64>,
 }
 
-fn begin(is_again: bool, tx: &mut Tx) {
+fn begin(number: u64, is_again: bool, tx: &mut Tx) {
     // (Watched first: on Linux there is no count without it.)
     let watching = rune::clipboard::on_changed(|| {});
-    let this = Try { is_again, watching, at: rune::clipboard::revision() };
+    let this = Try { number, is_again, watching, at: rune::clipboard::revision() };
     tx.clipboard_formats(move |_: &mut Host, kinds, tx| read_files(this, kinds, tx));
 }
 
@@ -202,19 +284,22 @@ fn with_text(files: Vec<String>, bytes: Option<Vec<u8>>) -> Found {
 fn end(this: Try, found: Found, tx: &mut Tx) {
     let is_changed = rune::clipboard::revision() != this.at;
     drop(this.watching);
-    match (is_changed, this.is_again) {
-        (false, _) => answer(found),
-        (true, false) => begin(true, tx),
-        (true, true) => answer(Err(UNREAD)),
+    let found = match (is_changed, this.is_again) {
+        (false, _) => found,
+        (true, false) => return begin(this.number, true, tx),
+        (true, true) => Err(UNREAD),
+    };
+    if ASKED.take(this.number) {
+        answer(found);
     }
 }
 
 /// Tells the app the kinds that the clipboard offers now.
 fn tell() {
     let number = KINDS_ASKED.ask();
-    let _ = later(move |tx| {
+    let _ = ask(move |asked, tx| {
         tx.clipboard_formats(move |_: &mut Host, kinds, _| {
-            if KINDS_ASKED.is_newest(number) {
+            if ASKED.take(asked) && KINDS_ASKED.is_newest(number) {
                 let has_files = files_kind(&kinds).is_some() && !is_sandboxed();
                 emit(Event::Clipboard { has_files, has_text: text_kind(&kinds).is_some() })
             }
@@ -287,6 +372,22 @@ mod tests {
         assert!(!waiting.join(3));
         assert_eq!(waiting.take(), [1, 2, 3]);
         assert!(waiting.join(4));
+    }
+
+    #[test]
+    fn what_a_closed_window_was_asked_is_asked_again_and_answered_once() {
+        let asked = Asked(Mutex::new((0, Vec::new())));
+        let first = asked.add(Arc::new(|_, _| {}));
+        let second = asked.add(Arc::new(|_, _| {}));
+        assert_eq!(asked.of(1), [] as [u64; 0]);
+        assert!(asked.place(first, 1).is_some());
+        assert!(asked.place(second, 2).is_some());
+        assert_eq!(asked.of(1), [first]);
+        assert!(asked.place(first, 2).is_some());
+        assert_eq!(asked.of(2), [first, second]);
+        assert!(asked.take(first));
+        assert!(!asked.take(first));
+        assert!(asked.place(first, 1).is_none());
     }
 
     #[test]

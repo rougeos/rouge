@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType, type FC } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { CommandScope } from "@rouge-kit/commands";
 import { Column, CutTextTooltip, Dialog, Preview, WindowFrame } from "@rouge-kit/components";
@@ -21,17 +21,22 @@ import { renameTarget } from "./folderRows.ts";
 import { useDockFolders } from "./useDockFolders.ts";
 import { useFileOpening, type OpenProblem } from "./useFileOpening.ts";
 import { useExternalDisks, type ExternalDisk } from "./useExternalDisks.ts";
+import { clipboardText, type ClipboardProblem } from "./clipboardText.ts";
 import type { ClipboardWriter } from "./useFileClipboard.ts";
+import { useSystemClipboard, type SystemClipboardController } from "./useSystemClipboard.ts";
 import { useFileEdits } from "./useFileEdits.ts";
 import { FolderCacheContext, useFolder, type FolderPictures } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
+import { useTrash, type DiscardedItem, type TrashQuestion } from "./useTrash.ts";
+import { useTrashPlace } from "./useTrashPlace.ts";
+import { useTrashRemoval, type RemovalQuestion } from "./useTrashRemoval.ts";
 import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVisibleDetails } from "./useVisibleDetails.ts";
 import { useWindowState } from "./useWindowState.ts";
-import type { FilesView, WindowState } from "./windowState.ts";
+import { TRASH_PATH, type FilesView, type WindowState } from "./windowState.ts";
 import { FilesWindowDialog } from "./filesWindow.tsx";
 import { WindowStorageDialog } from "./windowStorageDialog.tsx";
 
@@ -132,11 +137,31 @@ function openingFake(
 }
 
 const HOME: WindowState = { path: "", selected: [], direction: "ascending" };
-const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
+export const LIST: WindowState = { path: "Downloads", selected: ["Coast map 11.pdf"], direction: "ascending" };
 const WINDOW = { group: "Apps/Files", size: [1028, 648], padding: 24, background: "sunken" } as const;
 const MINIMUM = [680, 360] as const;
 const COMPACT = { ...WINDOW, size: [728, 408] } as const;
 const DISK_STAGE = { ...WINDOW, group: "Apps/Files/External disks" } as const;
+
+// T2885. Two reports of one name, notes with no record and a folder whose
+// removal was interrupted.
+const TRASH_STAGE = { ...WINDOW, group: "Apps/Files/Trash" } as const;
+const IN_TRASH: WindowState = { ...HOME, path: TRASH_PATH, selected: ["Report 2.pdf"] };
+
+function discardedItem(
+  id: string, name: string, folder: string | undefined, trashedAt: number, size: number | undefined,
+): DiscardedItem {
+  const kind = size === undefined ? "directory" : "file";
+  return { id, name, folder, trashedAt, size, kind, identity: undefined, target: undefined };
+}
+
+const DISCARDED: readonly DiscardedItem[] = [
+  discardedItem("Report.pdf", "Report.pdf", "Documents", stamp(29, 9, 12), 820000),
+  discardedItem("Report 2.pdf", "Report.pdf", "Downloads", stamp(28, 16, 32), 1650000),
+  discardedItem("Meeting notes.txt", "Meeting notes.txt", undefined, stamp(27, 14, 5), 1824),
+  { ...discardedItem("Trip photos", "Trip photos", "", stamp(23, 9, 55), undefined), isPartial: true },
+  discardedItem("Garden plan.pdf", "Garden plan.pdf", "", stamp(22, 11, 47), 3200000),
+];
 
 // T2032. The sample service has confirmed that Travel is safe to unplug.
 const DISKS: readonly ExternalDisk[] = [
@@ -237,16 +262,31 @@ const VOLUMES = new Map([
   })],
 ]);
 
-// Sentences proposed for a refusal of the clipboard (T3076), for the owner's look, in this order:
-// Copy was refused; more was copied than can be read; a copied name is not text; the app that copied
-// did not answer. None is in the app yet: until one is approved, a refusal is said in the words of a
-// change that failed.
-const PROPOSED = [
-  "Files couldn’t copy these items. Try again.",
-  "Too much was copied to paste at once. Copy fewer items and try again.",
-  "One of the copied names can’t be read, so nothing was pasted.",
-  "The app you copied from didn’t answer. Copy again, then paste.",
-];
+// What Files says when the clipboard or what is on it stops a Copy or a Paste, for the owner's look.
+const REFUSALS: readonly ClipboardProblem[] = ["notCopied", "tooMany", "tooLarge", "unreadableName", "noAnswer", "outside"];
+
+// The samples keep what is copied to themselves: nothing reaches the clipboard of the computer that
+// shows them, and their made-up files are on no disk.
+let sampleCopied: readonly string[] = [];
+const sampleListeners = new Set<() => void>();
+
+function subscribeSampleClipboard(notify: () => void) {
+  sampleListeners.add(notify);
+  return () => { sampleListeners.delete(notify); };
+}
+
+function useSampleClipboard(): SystemClipboardController {
+  const hasFiles = useSyncExternalStore(subscribeSampleClipboard, () => sampleCopied.length > 0);
+  return {
+    hasFiles,
+    copy: async files => {
+      sampleCopied = [...files];
+      sampleListeners.forEach(notify => notify());
+      return true;
+    },
+    read: async () => ({ files: sampleCopied, text: undefined }),
+  };
+}
 
 // T3072. A made-up disk that Copy and Paste work on, with the app's own queue, menus and rows. How a
 // copy goes is chosen by its name: nothing is read or written.
@@ -355,6 +395,8 @@ interface SampleFilesProps {
   readonly size?: FilesProps["size"];
   readonly locations?: Fake;
   readonly world?: ReturnType<typeof sampleWorld>;
+  /** The sample account's Trash. "unavailable" has none. */
+  readonly trashStage?: "list" | "conflict" | "unavailable" | "delete" | "empty" | "left" | "mixed" | "twin";
 }
 
 interface TryTransfersProps {
@@ -384,6 +426,13 @@ interface EjectPreviewProps {
   /** Travel has already failed to eject, and fails again at each try. */
   readonly isFailing?: boolean;
 }
+
+function confirmed({ id, name, label, kind }: DiscardedItem) {
+  return { key: id, name: label ?? name, isFolder: kind === "directory", proof: "unsupported" as const };
+}
+
+// The second of two reports, told apart by the folder it came from.
+const TWIN = { show: "folder" as const, folder: "Downloads", trashedAt: undefined };
 
 //
 // Style.
@@ -421,8 +470,8 @@ const Rows = tiwi(Column)`
 
 // Each preview owns a tree shared by the Files folder and the current folder. All
 // changes, including moving a directory's children, stay in this tree.
-const SampleFiles: FC<SampleFilesProps> = props => {
-  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations, world } = props;
+export const SampleFiles: FC<SampleFilesProps> = props => {
+  const { initial, initialView = "list", folders: source = FOLDERS, initialColumn, initialIssue, initialSearch, size, locations, world, trashStage } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [folders, setFolders] = useState(source);
@@ -433,8 +482,73 @@ const SampleFiles: FC<SampleFilesProps> = props => {
   const cache = useMemo(() => sampleCache(
     folders, { readThumbnail: async () => undefined, clipboard: world }, issue && { path: initial.path, issue },
   ), [folders, initial.path, issue, world]);
+  const [discarded, setDiscarded] = useState(DISCARDED);
+  const restore = (item: DiscardedItem, name: string, onRestored: (folder: string, name: string) => void) => {
+    const target = item.folder ?? "";
+    setFolders(new Map(folders).set(target, [...folders.get(target) ?? [], { name, kind: item.kind }]));
+    setDiscarded(discarded.filter(row => row !== item));
+    onRestored(target, name);
+  };
   const fakes = [
+    fake(useTrashPlace, () => trashStage !== undefined && trashStage !== "unavailable"),
+    fake(useTrash, function usePreviewTrash(isShown, _selected, onRestored) {
+      const [question, ask] = useState<TrashQuestion | undefined>(() => trashStage === "conflict"
+        ? { item: DISCARDED[4], otherName: "Garden plan 2.pdf", otherLabel: "Garden plan 2.pdf" } : undefined);
+      const isUnavailable = trashStage === "unavailable";
+      return {
+        status: isUnavailable ? "unavailable" : "ready",
+        items: isShown && !isUnavailable ? discarded : [],
+        isPending: false,
+        question,
+        problem: undefined,
+        putBack(item) {
+          if (folders.get(item.folder ?? "")?.some(row => row.name === item.name)) {
+            const otherName = item.name.replace(/(\.[^.]*)?$/, " 2$1");
+            ask({ item, otherName, otherLabel: otherName });
+          } else {
+            restore(item, item.name, onRestored);
+          }
+        },
+        confirm() {
+          if (question) restore(question.item, question.otherName, onRestored);
+          ask(undefined);
+        },
+        cancel: () => ask(undefined),
+        retry: () => {},
+      };
+    }),
+    fake(useTrashRemoval, function usePreviewRemoval() {
+      const [question, ask] = useState<RemovalQuestion | undefined>(() => trashStage === "delete"
+        ? { kind: "delete", items: [confirmed(DISCARDED[3])] }
+        : trashStage === "twin" ? { kind: "delete", items: [{ ...confirmed(DISCARDED[1]), twin: TWIN }] }
+        : trashStage === "empty" ? { kind: "empty", items: DISCARDED.map(confirmed) } : undefined);
+      const [problem, say] = useState(() => trashStage === "left" ? {
+        removed: DISCARDED.slice(0, 3).map(confirmed),
+        gone: [],
+        left: [{ item: confirmed(DISCARDED[3]), reason: "denied" as const, isPartly: true }],
+      } : trashStage === "mixed" ? {
+        removed: [],
+        gone: [confirmed(DISCARDED[2])],
+        left: [
+          { item: { ...confirmed(DISCARDED[1]), twin: TWIN }, reason: "unknown" as const, isPartly: false },
+          { item: confirmed(DISCARDED[3]), reason: "stopped" as const, isPartly: true },
+          { item: confirmed(DISCARDED[4]), reason: "stopped" as const, isPartly: false },
+        ],
+      } : undefined);
+      return {
+        isPending: !!question, isRemoving: false, question, problem,
+        askToDelete: item => ask({ kind: "delete", items: [confirmed(item)] }),
+        askToEmpty: items => ask({ kind: "empty", items: items.map(confirmed) }),
+        confirm() {
+          const gone = new Set(question?.items.map(item => item.key));
+          setDiscarded(current => current.filter(item => !gone.has(item.id)));
+          ask(undefined);
+        },
+        cancel: () => { ask(undefined); say(undefined); },
+      };
+    }),
     locations ?? fake(useExternalDisks, () => undefined),
+    fake(useSystemClipboard, useSampleClipboard),
     fake(useWindowState, () => ({
       state, get: () => state, update: change => setState(current => ({ ...current, ...change })),
     })),
@@ -869,6 +983,47 @@ const OpenPreview: FC<OpenPreviewProps> = props => {
 // Entries.
 //
 
+export const PutBack = entry("Put Back", () => <SampleFiles initial={IN_TRASH} trashStage="list" />, TRASH_STAGE);
+export const OriginalFolders = entry("Original folders", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: ["Meeting notes.txt"] }} trashStage="list" />
+), TRASH_STAGE);
+export const Incomplete = entry("Folder that may be incomplete", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: ["Trip photos"] }} trashStage="list" />
+), TRASH_STAGE);
+export const KeepBoth = entry("Keep both files", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Garden plan.pdf"] }} trashStage="conflict" />
+  </Preview>
+), TRASH_STAGE);
+export const DeleteNow = entry("Delete Immediately", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Trip photos"] }} trashStage="delete" />
+  </Preview>
+), TRASH_STAGE);
+export const EmptyTrash = entry("Empty Trash", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="empty" />
+  </Preview>
+), TRASH_STAGE);
+export const LeftInTrash = entry("Part of Trash could not be deleted", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Trip photos"] }} trashStage="left" />
+  </Preview>
+), TRASH_STAGE);
+export const SeveralLeft = entry("Several left in Trash", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="mixed" />
+  </Preview>
+), TRASH_STAGE);
+export const OneOfTwoNames = entry("Delete one of two equal names", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: ["Report 2.pdf"] }} trashStage="twin" />
+  </Preview>
+), TRASH_STAGE);
+export const NoTrash = entry("Trash unavailable", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="unavailable" />
+), TRASH_STAGE);
+
 export const BrowseFiles = entry("Browse Files", () => <SampleFiles initial={HOME} />, WINDOW);
 
 // Both menus share just this sample list. Downloads starts in the dock.
@@ -903,7 +1058,7 @@ const STOPPED: readonly Fake[] = [
     });
     return {
       canMove: false, canUndo: true, isPending: false, answer, returned: undefined, canMoveItems: () => false,
-      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined),
+      move: async () => {}, undo: async () => {}, clearAnswer: () => setAnswer(undefined), forget: () => {},
     };
   }),
 ];
@@ -1063,9 +1218,9 @@ const TryRefusals: FC = () => {
           <Dialog
             key={shown}
             title={t`Couldn’t Make Change`}
-            description={PROPOSED[shown]}
+            description={clipboardText(REFUSALS[shown])}
             testID="proposed-paste-problem"
-            onConfirm={() => setShown((shown + 1) % PROPOSED.length)}
+            onConfirm={() => setShown((shown + 1) % REFUSALS.length)}
           />
         </CommandScope>
       }
