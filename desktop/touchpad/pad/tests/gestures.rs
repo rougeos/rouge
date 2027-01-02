@@ -1,0 +1,167 @@
+//! What fingers are doing, as they come and go.
+
+mod common;
+
+use common::*;
+use rouge_touchpad_pad::{Button, Description, Event, Hold, Pad, Pinch, Settings, Swipe, What};
+use rouge_touchpad_trace::synth::{self, Finger, Step};
+
+/// A finger that goes 20 mm down the pad from `x`, down from `from` to `to`.
+fn down(x: f64, from: u64, to: u64) -> Finger {
+    Finger::line((x, 10.0), (0.0, 20.0), from, to)
+}
+
+fn still(x: f64, from: u64, to: u64) -> Finger {
+    Finger::line((x, 30.0), (0.0, 0.0), from, to)
+}
+
+#[test]
+fn a_finger_left_over_after_a_scroll_moves_nothing() {
+    // The second lifts half way; the first goes on.
+    let events = hand(vec![down(40.0, 0, 400), down(60.0, 0, 200)]);
+    assert_eq!(story(&events), ["touched", "scroll", "lifted"]);
+    // Until another comes: then they scroll again.
+    let events = hand(vec![down(40.0, 0, 600), down(60.0, 0, 200), down(70.0, 300, 600)]);
+    assert_eq!(story(&events), ["touched", "scroll", "lifted", "scroll", "lifted"]);
+}
+
+#[test]
+fn a_second_finger_turns_the_pointer_into_a_scroll() {
+    let events = hand(vec![down(40.0, 0, 400), Finger::line((60.0, 20.0), (0.0, 10.0), 200, 400)]);
+    assert_eq!(story(&events), ["touched", "motion", "scroll", "lifted"]);
+    // Fingers that come one just after another scroll at once, and move no pointer.
+    let events = hand(vec![down(40.0, 0, 300), down(60.0, 30, 300)]);
+    assert_eq!(story(&events), ["touched", "scroll", "lifted"]);
+}
+
+#[test]
+fn three_and_four_fingers_swipe() {
+    let events = hand(vec![down(30.0, 0, 300), down(45.0, 10, 300), down(60.0, 20, 300)]);
+    assert_eq!(story(&events), ["touched", "swipe 3", "swiping", "swipe end"]);
+    let events = hand(vec![down(30.0, 0, 300), down(45.0, 0, 300), down(60.0, 0, 300), down(75.0, 0, 300)]);
+    assert_eq!(story(&events), ["touched", "swipe 4", "swiping", "swipe end"]);
+    // A fourth lands: the swipe of three is cancelled. One lifts: the swipe is
+    // over, and the three left do nothing.
+    let events = hand(vec![down(30.0, 0, 400), down(45.0, 0, 400), down(60.0, 0, 400), down(75.0, 150, 300)]);
+    assert_eq!(story(&events), ["touched", "swipe 3", "swiping", "swipe cancelled", "swipe 4", "swiping", "swipe end"]);
+    // Up and down alike, and not turned about by natural scrolling.
+    let first = events.iter().find_map(|e| if let What::Swipe(Swipe::Update { mm }) = e.what { Some(mm) } else { None }).unwrap();
+    assert!(first[1] > 0.0);
+    let five: Vec<Finger> = (0..5).map(|i| down(20.0 + 14.0 * f64::from(i), 0, 300)).collect();
+    assert_eq!(story(&hand(five)), ["touched"]);
+}
+
+#[test]
+fn a_pad_with_fewer_slots_than_fingers() {
+    let pad = synth::Pad { slots: 2, ..synth::Pad::invented() };
+    let events = play(&trace(&pad, &[Step::Hand { fingers: vec![down(30.0, 0, 300), down(45.0, 0, 300), down(60.0, 0, 300)] }]));
+    assert_eq!(story(&events), ["touched", "swipe 3", "swiping", "swipe end"]);
+    let pad = synth::Pad { slots: 1, ..synth::Pad::invented() };
+    let events = play(&trace(&pad, &[Step::Hand { fingers: vec![down(40.0, 0, 300), down(60.0, 0, 300)] }]));
+    assert_eq!(story(&events), ["touched", "scroll", "lifted"]);
+}
+
+#[test]
+fn two_fingers_that_part_pinch() {
+    let apart = |x: f64, by: f64| Finger::line((x, 30.0), (by, 0.0), 0, 300);
+    let events = hand(vec![apart(40.0, -10.0), apart(60.0, 10.0)]);
+    assert_eq!(story(&events), ["touched", "pinch", "pinching", "pinch end"]);
+    let scales: Vec<f64> = events.iter().filter_map(|e| if let What::Pinch(Pinch::Update { scale, .. }) = e.what { Some(scale) } else { None }).collect();
+    // From 20 mm apart to 40; the few millimeters before it was known a pinch are left out.
+    assert!(scales[0] < 1.06 && (1.7..2.0).contains(scales.last().unwrap()), "{scales:?}");
+    assert!(scales.windows(2).all(|w| w[1] > w[0]), "{scales:?}");
+    // One still, the other drawing away.
+    let events = hand(vec![still(40.0, 0, 300), apart(60.0, 12.0)]);
+    assert_eq!(story(&events)[..2], ["touched", "pinch"]);
+}
+
+#[test]
+fn two_fingers_that_go_round_each_other_turn() {
+    // A quarter turn clockwise about (50, 30), 12 mm out.
+    let round = |sign: f64| Finger {
+        through: (0..=20u64)
+            .map(|k| {
+                let s = k as f64 / 20.0;
+                let (c, si) = ((1.0 - s * s) / (1.0 + s * s), 2.0 * s / (1.0 + s * s));
+                (k * 20, (50.0 + sign * 12.0 * c, 30.0 + sign * 12.0 * si))
+            })
+            .collect(),
+    };
+    let events = hand(vec![round(1.0), round(-1.0)]);
+    assert_eq!(story(&events), ["touched", "pinch", "pinching", "pinch end"]);
+    let turned: f64 = events.iter().filter_map(|e| if let What::Pinch(Pinch::Update { rotation, .. }) = e.what { Some(rotation) } else { None }).sum();
+    assert!((75.0..=90.0).contains(&turned), "{turned}");
+}
+
+#[test]
+fn fingers_that_rest_are_a_hold_and_a_touch_is_said_at_once() {
+    for fingers in 1..=4 {
+        let events = play(&invented(&[Step::Rest { fingers, at: (50.0, 30.0), ms: 500 }, Step::Wait { ms: 100 }]));
+        assert_eq!(story(&events), ["touched".to_owned(), format!("hold {fingers}"), "hold end".to_owned()]);
+        assert_eq!((events[0].t, events[1].t), (1_000_000, 1_180_000));
+    }
+    // Less than a hold's time: nothing but the touch (a tap is T3197's).
+    assert_eq!(story(&play(&invented(&[Step::Tap { fingers: 2, at: (50.0, 30.0), ms: 100 }]))), ["touched"]);
+    // A hold that then moves.
+    let moved = |x: f64| Finger { through: vec![(0, (x, 40.0)), (300, (x, 40.0)), (500, (x, 20.0))] };
+    assert_eq!(story(&hand(vec![moved(40.0), moved(60.0)])), ["touched", "hold 2", "hold cancelled", "scroll", "lifted"]);
+    // Another finger comes onto a hold, and one lifts from it.
+    let events = hand(vec![still(40.0, 0, 800), still(60.0, 300, 800)]);
+    assert_eq!(story(&events), ["touched", "hold 1", "hold cancelled", "hold 2", "hold end"]);
+    let events = hand(vec![still(40.0, 0, 800), still(60.0, 0, 300)]);
+    assert_eq!(story(&events), ["touched", "hold 2", "hold end", "hold 1", "hold end"]);
+}
+
+#[test]
+fn the_button_passes_through_and_a_press_can_drag() {
+    let events = play(&invented(&[Step::Click { at: (50.0, 30.0), ms: 500 }]));
+    assert_eq!(story(&events), ["touched", "down", "up"]);
+    assert!(events.iter().any(|e| e.what == What::Button { which: Button::Left, is_down: true }));
+    let t = invented(&[Step::Stroke { fingers: 1, at: (20.0, 30.0), by: (40.0, 0.0), ms: 300 }]);
+    let mut all = frames(&t);
+    for f in &mut all[..20] {
+        f.btn = vec![Button::Left];
+    }
+    assert_eq!(story(&play_frames(&t, &all, Settings::default())), ["touched", "down", "motion", "up", "motion"]);
+}
+
+#[test]
+fn an_end_ends_all_and_the_next_touch_is_new() {
+    let cases: [(u32, &[&str]); 4] = [
+        (1, &["touched", "down", "motion", "up"]),
+        (2, &["touched", "down", "scroll", "lifted", "up"]),
+        (3, &["touched", "down", "swipe 3", "swiping", "swipe cancelled", "up"]),
+        (0, &[]),
+    ];
+    for (fingers, want) in cases {
+        let t = invented(&[Step::Stroke { fingers: fingers.max(1), at: (40.0, 20.0), by: (10.0, 10.0), ms: 200 }]);
+        let mut pad = Pad::new(&Description { header: t.header.clone(), is_built_in: false }, Settings::default());
+        let mut out: Vec<Event> = Vec::new();
+        for mut f in frames(&t).into_iter().take(if fingers == 0 { 0 } else { 10 }) {
+            f.btn = vec![Button::Left];
+            pad.frame(&f, &mut out);
+        }
+        pad.end(2_000_000, &mut out);
+        assert_eq!(story(&out), want);
+        assert_eq!(pad.wake_at(), None);
+        out.clear();
+        pad.end(2_000_000, &mut out);
+        assert!(out.is_empty(), "{out:?}");
+        pad.frame(&frames(&t)[0], &mut out);
+        assert_eq!(story(&out), ["touched"]);
+    }
+}
+
+#[test]
+fn a_hold_with_no_frames_comes_by_the_tick() {
+    let t = invented(&[Step::Rest { fingers: 2, at: (50.0, 30.0), ms: 500 }]);
+    let mut pad = Pad::new(&Description { header: t.header.clone(), is_built_in: true }, Settings::default());
+    let mut out = Vec::new();
+    pad.frame(&frames(&t)[0], &mut out);
+    assert_eq!(pad.wake_at(), Some(1_180_000));
+    pad.tick(1_179_999, &mut out);
+    assert_eq!(out.len(), 1);
+    pad.tick(1_250_000, &mut out);
+    assert_eq!(out[1], Event { t: 1_180_000, what: What::Hold(Hold::Begin { fingers: 2 }) });
+    assert_eq!(pad.wake_at(), None);
+}

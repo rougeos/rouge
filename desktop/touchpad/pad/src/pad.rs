@@ -1,28 +1,282 @@
-use crate::{Description, Event, Fact, Frame, Settings};
+//! What the fingers are doing.
+//!
+//! It is decided once for a number of fingers, by what they do first, and
+//! stands until that number changes. Before that they are open: they may rest
+//! long enough to be a hold, and then still move and be something else.
+
+use crate::{
+    Button, Description, Event, Fact, Frame, Hold, Pinch, Settings, Swipe, What,
+    clock::Clock,
+    contacts::{Finger, follow},
+    pointer,
+    vector::{Vector, add, cross, dot, length, mean, sub, times, turn},
+};
+
+// The travel that says what fingers are doing, in millimeters from where they
+// were when they began. All ours, to be felt: the shorter, the sooner the
+// content moves, and the more a resting or landing finger's wobble counts.
+
+/// One finger moves the pointer.
+const POINTER_MM: f64 = 0.3;
+/// Two scroll: their middle has gone so far, both the same way.
+const SCROLL_MM: f64 = 0.6;
+/// For "both the same way": each has gone at least this,
+const EACH_MM: f64 = 0.2;
+/// and their ways are within 60 degrees of each other (this is its cosine).
+const SAME_WAY: f64 = 0.5;
+/// Two pinch: not going the same way, each is this much nearer to or farther
+/// from their middle, or has gone this far around it. More than a scroll's, as
+/// a finger that lags in a scroll changes the gap too.
+const PINCH_MM: f64 = 1.5;
+/// Three or four swipe: their middle has gone so far (more fingers wobble
+/// more, and a swipe is long).
+const SWIPE_MM: f64 = 1.5;
+/// Fingers that have rested so long are a hold (a person's finger: longer
+/// than a tap takes).
+const HOLD_US: u64 = 180_000;
+/// The travel up to the threshold is not thrown in at the first step, which
+/// would jump, nor dropped. It is owed, and each later step pays some of it
+/// back: at most this share of the step's own length, in the direction the
+/// fingers first went. So it is paid only while they move.
+const REPAID: f64 = 0.5;
+/// A frame this much older than the last is a clock that started over: what
+/// was going on is ended. A lesser step back is taken as no time at all.
+const STARTED_OVER_US: u64 = 1_000_000;
+
+#[derive(Clone, Copy, Debug)]
+enum Doing {
+    /// Nothing is on the pad.
+    Nothing,
+    /// Fingers that have not said what they are doing.
+    Open { since: u64, may_hold: bool, is_held: bool },
+    Pointer { owed: Vector },
+    Scroll { owed: Vector },
+    Swipe { owed: Vector },
+    Pinch { scale: f64 },
+    /// Fingers left over from a gesture: nothing, until all lift or one more
+    /// comes.
+    Spent,
+}
 
 /// One touchpad's fingers, frame by frame.
-pub struct Pad {}
+pub struct Pad {
+    description: Description,
+    settings: Settings,
+    fingers: Vec<Finger>,
+    /// How many are on the pad, tracked or not.
+    count: u32,
+    doing: Doing,
+    is_down: bool,
+    clock: Clock,
+    /// The last frame's arrival, and the latest time given to anything.
+    got: u64,
+    t: u64,
+}
 
 impl Pad {
-    pub fn new(_description: &Description, _settings: Settings) -> Pad {
-        Pad {}
+    pub fn new(description: &Description, settings: Settings) -> Pad {
+        let clock = Clock::new(description.header.msc);
+        Pad { description: description.clone(), settings, fingers: Vec::new(), count: 0, doing: Doing::Nothing, is_down: false, clock, got: 0, t: 0 }
     }
 
     /// One whole frame, its own time in microseconds; what it made is added
     /// to `out`.
-    pub fn frame(&mut self, _frame: &Frame, _out: &mut Vec<Event>) {}
+    pub fn frame(&mut self, frame: &Frame, out: &mut Vec<Event>) {
+        if frame.t.saturating_add(STARTED_OVER_US) < self.got {
+            self.end(self.t, out);
+        }
+        let got = frame.t.max(self.got);
+        self.tick(got, out);
+        let time = self.clock.read(got, frame.msc);
+        // How long since the last frame: by either clock, the longer.
+        let gap = (got - self.got).max(time.at.saturating_sub(self.t));
+        self.got = got;
+        let t = time.at.max(self.t);
+        self.t = t;
+
+        let (fingers, left_out) = follow(&mut self.fingers, &frame.c, &self.description, &time, gap);
+        self.fingers = fingers;
+        let tracked = self.fingers.len() as u32;
+        let count = tracked.max(frame.n.saturating_sub(left_out));
+        let before = std::mem::replace(&mut self.count, count);
+        let is_down = !frame.btn.is_empty();
+        // Every finger new, and none unseen: the ones before have lifted.
+        let is_touch = before == 0 || (count == tracked && self.fingers.iter().all(|f| f.is_new));
+
+        if count == 0 {
+            self.close(t, false, out);
+        } else if is_touch {
+            self.close(t, false, out);
+            out.push(Event { t, what: What::Touched });
+            self.open(t, is_down);
+        } else if count > before {
+            self.close(t, true, out);
+            self.open(t, is_down);
+        } else if count < before {
+            let is_left_over = matches!(self.doing, Doing::Scroll { .. } | Doing::Swipe { .. } | Doing::Pinch { .. } | Doing::Spent);
+            self.close(t, false, out);
+            if is_left_over {
+                self.doing = Doing::Spent;
+            } else {
+                self.open(t, is_down);
+            }
+        } else {
+            self.moved(t, out);
+        }
+
+        if is_down != self.is_down {
+            self.is_down = is_down;
+            if let Doing::Open { since, is_held, .. } = self.doing
+                && is_down
+            {
+                // A press is no rest.
+                if is_held {
+                    out.push(Event { t, what: What::Hold(Hold::End { is_cancelled: true }) });
+                }
+                self.doing = Doing::Open { since, may_hold: false, is_held: false };
+            }
+            out.push(Event { t, what: What::Button { which: Button::Left, is_down } });
+        }
+    }
 
     /// Time passed with no frame.
-    pub fn tick(&mut self, _now_us: u64, _out: &mut Vec<Event>) {}
+    pub fn tick(&mut self, now_us: u64, out: &mut Vec<Event>) {
+        let Some(due) = self.wake_at().filter(|due| *due <= now_us) else { return };
+        let Doing::Open { since, may_hold, .. } = self.doing else { return };
+        self.doing = Doing::Open { since, may_hold, is_held: true };
+        self.t = self.t.max(due);
+        out.push(Event { t: due, what: What::Hold(Hold::Begin { fingers: self.count }) });
+    }
 
     /// When it wants a tick, if nothing comes before.
     pub fn wake_at(&self) -> Option<u64> {
-        None
+        match self.doing {
+            Doing::Open { since, may_hold: true, is_held: false } if self.count <= 4 => Some(since.saturating_add(HOLD_US)),
+            _ => None,
+        }
     }
 
-    pub fn fact(&mut self, _fact: Fact, _now_us: u64, _out: &mut Vec<Event>) {}
+    pub fn fact(&mut self, fact: Fact, _now_us: u64, _out: &mut Vec<Event>) {
+        match fact {
+            Fact::Settings(settings) => self.settings = settings,
+            // Disabling while typing and with the lid closed: T3197.
+            Fact::Key | Fact::Lid(_) => {}
+        }
+    }
 
     /// A pause, sleep or a hand-over: everything in progress is ended, and
     /// the state is empty.
-    pub fn end(&mut self, _now_us: u64, _out: &mut Vec<Event>) {}
+    pub fn end(&mut self, now_us: u64, out: &mut Vec<Event>) {
+        let t = now_us.max(self.t);
+        self.close(t, true, out);
+        if std::mem::take(&mut self.is_down) {
+            out.push(Event { t, what: What::Button { which: Button::Left, is_down: false } });
+        }
+        self.fingers.clear();
+        self.count = 0;
+        self.clock.forget();
+        (self.got, self.t) = (0, 0);
+    }
+
+    /// What is going on ends.
+    fn close(&mut self, t: u64, is_cancelled: bool, out: &mut Vec<Event>) {
+        let what = match std::mem::replace(&mut self.doing, Doing::Nothing) {
+            Doing::Open { is_held: true, .. } => What::Hold(Hold::End { is_cancelled }),
+            Doing::Scroll { .. } => What::ScrollLifted,
+            Doing::Swipe { .. } => What::Swipe(Swipe::End { is_cancelled }),
+            Doing::Pinch { .. } => What::Pinch(Pinch::End { is_cancelled }),
+            _ => return,
+        };
+        out.push(Event { t, what });
+    }
+
+    /// The fingers begin something new, from where they are.
+    fn open(&mut self, t: u64, is_down: bool) {
+        for f in &mut self.fingers {
+            f.anchor = f.at;
+        }
+        self.doing = Doing::Open { since: t, may_hold: !is_down, is_held: false };
+    }
+
+    /// The same fingers as a frame ago.
+    fn moved(&mut self, t: u64, out: &mut Vec<Event>) {
+        if self.fingers.iter().all(|f| f.step == [0.0; 2]) {
+            return;
+        }
+        let step = mean(self.fingers.iter().filter(|f| !f.is_new).map(|f| f.step));
+        if let Doing::Open { is_held, .. } = self.doing {
+            let Some(doing) = self.decide() else { return };
+            if is_held {
+                out.push(Event { t, what: What::Hold(Hold::End { is_cancelled: true }) });
+            }
+            self.doing = doing;
+            match doing {
+                Doing::Swipe { .. } => out.push(Event { t, what: What::Swipe(Swipe::Begin { fingers: self.count }) }),
+                Doing::Pinch { .. } => out.push(Event { t, what: What::Pinch(Pinch::Begin) }),
+                _ => {}
+            }
+        }
+        let what = match &mut self.doing {
+            Doing::Pointer { owed } if step != [0.0; 2] => {
+                let raw_mm = repay(owed, step);
+                let speed = self.fingers.first().map_or(0.0, |f| f.speed);
+                What::Motion { points: times(raw_mm, pointer::gain(speed, self.settings.speed)), raw_mm }
+            }
+            Doing::Scroll { owed } if step != [0.0; 2] => {
+                let about = if self.settings.natural_scrolling { -1.0 } else { 1.0 };
+                What::Scroll { mm: times(repay(owed, step), about) }
+            }
+            Doing::Swipe { owed } if step != [0.0; 2] => What::Swipe(Swipe::Update { mm: repay(owed, step) }),
+            Doing::Pinch { scale } => {
+                let [a, b] = &self.fingers[..] else { return };
+                let (was, is) = (sub(sub(b.at, b.step), sub(a.at, a.step)), sub(b.at, a.at));
+                // Fingers a millimeter apart have no gap to speak of.
+                if a.is_new || b.is_new || length(was) < 1.0 || length(is) < 1.0 {
+                    return;
+                }
+                *scale *= length(is) / length(was);
+                What::Pinch(Pinch::Update { scale: *scale, rotation: turn(was, is), mm: step })
+            }
+            _ => return,
+        };
+        out.push(Event { t, what });
+    }
+
+    /// What open fingers are doing, if they have gone far enough to tell.
+    fn decide(&self) -> Option<Doing> {
+        let gone = |f: &Finger| sub(f.at, f.anchor);
+        let middle = mean(self.fingers.iter().map(gone));
+        // Owed: the way up to the frame before this one, whose own step is
+        // paid in full.
+        let owed = mean(self.fingers.iter().map(|f| sub(gone(f), f.step)));
+        match (self.count, &self.fingers[..]) {
+            (1, [_]) => (length(middle) >= POINTER_MM).then_some(Doing::Pointer { owed }),
+            (2, [a, b]) => {
+                let (u, v) = (gone(a), gone(b));
+                let is_one_way = length(u) >= EACH_MM && length(v) >= EACH_MM && dot(u, v) >= SAME_WAY * length(u) * length(v);
+                if is_one_way {
+                    return (length(middle) >= SCROLL_MM).then_some(Doing::Scroll { owed });
+                }
+                let (was, is) = (sub(b.anchor, a.anchor), sub(b.at, a.at));
+                let apart = (length(is) - length(was)).abs() / 2.0;
+                let around = cross(was, is).abs() / (2.0 * length(was).max(1.0));
+                (apart.max(around) >= PINCH_MM).then_some(Doing::Pinch { scale: 1.0 })
+            }
+            // A pad that tracks one of the two.
+            (2, [_]) => (length(middle) >= SCROLL_MM).then_some(Doing::Scroll { owed }),
+            (3 | 4, [_, ..]) => (length(middle) >= SWIPE_MM).then_some(Doing::Swipe { owed }),
+            _ => None,
+        }
+    }
+}
+
+/// A step, with what it pays of the owed travel.
+fn repay(owed: &mut Vector, step: Vector) -> Vector {
+    let all = length(*owed);
+    if all == 0.0 {
+        return step;
+    }
+    let paid = times(*owed, (REPAID * length(step) / all).min(1.0));
+    *owed = sub(*owed, paid);
+    add(step, paid)
 }

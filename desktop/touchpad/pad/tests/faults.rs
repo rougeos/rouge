@@ -1,0 +1,244 @@
+//! What a pad and its way to us can do wrong, and that whatever comes, every
+//! begin has one end.
+
+mod common;
+
+use common::*;
+use rouge_touchpad_pad::{Button, Contact, Description, Event, Frame, Hold, Pad, Pinch, Settings, Swipe, Tool, What};
+use rouge_touchpad_trace::synth::{self, Finger, Step};
+
+fn one_stroke(fingers: u32) -> (rouge_touchpad_trace::Trace, Vec<Frame>) {
+    let t = invented(&[Step::Stroke { fingers, at: (40.0, 10.0), by: (0.0, 40.0), ms: 400 }]);
+    let f = frames(&t);
+    (t, f)
+}
+
+#[test]
+fn lost_frames_lose_no_distance() {
+    for fingers in [1, 2] {
+        let (t, mut all) = one_stroke(fingers);
+        all.drain(10..18);
+        let events = play_frames(&t, &all, Settings::default());
+        assert_eq!(story(&events).len(), if fingers == 1 { 2 } else { 3 }, "{:?}", story(&events));
+        let far = sum(motions(&events).into_iter().map(|m| m.1).chain(scrolls(&events)));
+        assert!((length(far) - 40.0).abs() < 0.2, "{fingers} {far:?}");
+    }
+}
+
+#[test]
+fn a_contact_that_jumps_is_a_new_touch() {
+    let (t, mut all) = one_stroke(1);
+    // 50 mm sideways from one frame to the next, with the same slot and id.
+    for f in &mut all[20..] {
+        f.c.iter_mut().for_each(|c| c.x += 50 * 40);
+    }
+    let events = play_frames(&t, &all, Settings::default());
+    assert_eq!(story(&events), ["touched", "motion", "touched", "motion"]);
+    assert!(motions(&events).iter().all(|m| length(m.1) < 2.0));
+}
+
+#[test]
+fn an_id_used_again_joins_nothing() {
+    let steps = [
+        Step::Stroke { fingers: 1, at: (10.0, 10.0), by: (10.0, 0.0), ms: 100 },
+        Step::Stroke { fingers: 1, at: (80.0, 40.0), by: (10.0, 0.0), ms: 100 },
+    ];
+    let t = invented(&steps);
+    let mut all = frames(&t);
+    all.iter_mut().flat_map(|f| &mut f.c).for_each(|c| c.id = 7);
+    let events = play_frames(&t, &all, Settings::default());
+    assert_eq!(story(&events), ["touched", "motion", "touched", "motion"]);
+    // And with the lift between them lost too.
+    all.retain(|f| !f.c.is_empty());
+    let events = play_frames(&t, &all, Settings::default());
+    assert_eq!(story(&events), ["touched", "motion", "touched", "motion"]);
+    assert!(motions(&events).iter().all(|m| length(m.1) < 2.0));
+}
+
+#[test]
+fn time_that_goes_back() {
+    let (t, mut all) = one_stroke(2);
+    // A little: taken as no time.
+    all[20].t = all[19].t - 3_000;
+    let events = play_frames(&t, &all, Settings::default());
+    assert_eq!(story(&events), ["touched", "scroll", "lifted"]);
+    assert!(events.windows(2).all(|w| w[0].t <= w[1].t));
+    // Far: the clock started over, and so does the pad.
+    let (t, mut all) = one_stroke(2);
+    all.iter_mut().for_each(|f| f.t += 10_000_000);
+    all[20..].iter_mut().for_each(|f| f.t -= 9_000_000);
+    let events = play_frames(&t, &all, Settings::default());
+    assert_eq!(story(&events), ["touched", "scroll", "lifted", "touched", "scroll", "lifted"]);
+}
+
+/// A generator of numbers that is the same everywhere (xorshift).
+struct Dice(u64);
+
+impl Dice {
+    fn up_to(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+}
+
+#[derive(Default)]
+struct Open {
+    gesture: Option<&'static str>,
+    is_down: bool,
+}
+
+impl Open {
+    fn take(&mut self, e: &Event, seed: u64) {
+        let mut step = |kind: &'static str, begins: bool, ends: bool| {
+            if begins {
+                assert_eq!(self.gesture, None, "seed {seed}: {kind} begins within another, at {}", e.t);
+                self.gesture = Some(kind);
+            }
+            assert_eq!(self.gesture, Some(kind), "seed {seed}: {:?} at {}", e.what, e.t);
+            if ends {
+                self.gesture = None;
+            }
+        };
+        match e.what {
+            What::Touched | What::Motion { .. } => assert_eq!(self.gesture, None, "seed {seed}: {:?} at {}", e.what, e.t),
+            What::Button { is_down, .. } => {
+                assert_ne!(self.is_down, is_down, "seed {seed}");
+                self.is_down = is_down;
+            }
+            What::Scroll { mm } => {
+                assert!(mm.iter().all(|v| v.abs() < 200.0), "seed {seed}: {mm:?}");
+                let begins = self.gesture.is_none();
+                step("scroll", begins, false);
+            }
+            What::ScrollLifted => step("scroll", false, true),
+            What::Hold(Hold::Begin { .. }) => step("hold", true, false),
+            What::Hold(Hold::End { .. }) => step("hold", false, true),
+            What::Pinch(Pinch::Begin) => step("pinch", true, false),
+            What::Pinch(Pinch::Update { scale, rotation, .. }) => {
+                assert!(scale.is_finite() && scale > 0.0 && rotation.abs() <= 180.0, "seed {seed}: {scale} {rotation}");
+                step("pinch", false, false);
+            }
+            What::Pinch(Pinch::End { .. }) => step("pinch", false, true),
+            What::Swipe(Swipe::Begin { .. }) => step("swipe", true, false),
+            What::Swipe(Swipe::Update { .. }) => step("swipe", false, false),
+            What::Swipe(Swipe::End { .. }) => step("swipe", false, true),
+        }
+    }
+}
+
+#[test]
+fn for_any_frames_every_begin_has_one_end() {
+    let mut events_seen = [0usize; 2];
+    for seed in 1..4000u64 {
+        let mut dice = Dice(seed * 0x9e37_79b9_7f4a_7c15);
+        let slots = 1 + dice.up_to(10) as u32;
+        let mut header = trace(&synth::Pad { slots, ..synth::Pad::invented() }, &[]).header;
+        header.msc = dice.up_to(2) == 0;
+        let mut pad = Pad::new(&Description { header, is_built_in: true }, Settings::default());
+        let (mut out, mut open) = (Vec::new(), Open::default());
+        let mut t = 5_000_000u64;
+        let mut fingers: Vec<Contact> = Vec::new();
+        let mut way = (0i32, 0i32);
+        let mut btn = Vec::new();
+        for _ in 0..300 {
+            match dice.up_to(100) {
+                // Time: uneven, now and then a pause, now and then back.
+                0 => t = t.saturating_sub(dice.up_to(3_000_000)),
+                1..6 => t += dice.up_to(400_000),
+                6..20 => t += dice.up_to(500),
+                _ => t += 4_000 + dice.up_to(14_000),
+            }
+            match dice.up_to(100) {
+                0..5 if fingers.len() < slots as usize => {
+                    let s = (0..slots).find(|s| fingers.iter().all(|f| f.s != *s)).unwrap();
+                    // Ids from a handful, so that they come again.
+                    let (x, y) = (dice.up_to(4000) as i32, dice.up_to(2400) as i32);
+                    fingers.push(Contact { s, id: dice.up_to(4) as i32, x, y, p: None, maj: None, min: None, o: None, tool: Tool::Finger });
+                }
+                5..8 if !fingers.is_empty() => {
+                    fingers.remove(dice.up_to(fingers.len() as u64) as usize);
+                }
+                8..9 => fingers.clear(),
+                9..12 if !fingers.is_empty() => {
+                    let i = dice.up_to(fingers.len() as u64) as usize;
+                    fingers[i].x = dice.up_to(4000) as i32;
+                }
+                12..14 => btn = if btn.is_empty() { vec![Button::Left] } else { vec![] },
+                14..18 => way = (dice.up_to(81) as i32 - 40, dice.up_to(81) as i32 - 40),
+                _ => {}
+            }
+            // Together for the most, and each a little its own way.
+            for f in &mut fingers {
+                let own = if f.s % 2 == 0 && seed % 3 == 0 { -1 } else { 1 };
+                f.x += way.0 * own + dice.up_to(5) as i32 - 2;
+                f.y += way.1 * own + dice.up_to(5) as i32 - 2;
+            }
+            let n = (fingers.len() as u32 + u32::from(dice.up_to(50) == 0)).min(5);
+            match dice.up_to(100) {
+                0 => pad.tick(t, &mut out),
+                1 if dice.up_to(4) == 0 => pad.end(t, &mut out),
+                _ => pad.frame(&Frame { t, msc: Some(t % 5_000_000), c: fingers.clone(), btn: btn.clone(), n }, &mut out),
+            }
+            for e in out.drain(..) {
+                events_seen[usize::from(!matches!(e.what, What::Touched))] += 1;
+                open.take(&e, seed);
+            }
+        }
+        pad.end(t, &mut out);
+        out.drain(..).for_each(|e| open.take(&e, seed));
+        assert_eq!((open.gesture, open.is_down), (None, false), "seed {seed}");
+    }
+    assert!(events_seen[1] > 100_000, "{events_seen:?}");
+}
+
+#[test]
+fn the_same_frames_give_the_same_events_on_every_machine() {
+    let across = |x: f64, by: f64, from: u64| Finger::line((x, 40.0), (by, -17.0), from, from + 250);
+    let mut t = invented(&[
+        Step::Stroke { fingers: 1, at: (20.0, 20.0), by: (31.0, 17.0), ms: 230 },
+        Step::Stroke { fingers: 2, at: (60.0, 40.0), by: (-23.0, -29.0), ms: 170 },
+        Step::Rest { fingers: 2, at: (50.0, 30.0), ms: 400 },
+        Step::Hand { fingers: vec![across(30.0, -7.0, 0), across(60.0, 9.0, 10)] },
+        Step::Hand { fingers: vec![across(20.0, 11.0, 0), across(40.0, 11.0, 0), across(60.0, 11.0, 0)] },
+        Step::Pinch { at: (50.0, 30.0), from: 20.0, to: 43.0, ms: 300 },
+    ]);
+    let mut events = play(&t);
+    t.header.msc = false;
+    events.extend(play(&t));
+    // FNV-1a of the events as written: a number is written so that it reads back to the same bits.
+    let hash = format!("{events:?}").bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    // A change of any value changes this: take the new one from the failure,
+    // and it then holds on every machine or the library is not the same on all.
+    println!("events: {} hash {hash:#018x}", events.len());
+    assert_eq!(hash, 0x0, "{} events", events.len());
+}
+
+#[test]
+fn a_frame_takes_little_time() {
+    let five = |k: u64| (0..5).map(|i| Finger::line((15.0 + 16.0 * f64::from(i), 10.0), (5.0, 30.0), k, k + 2000)).collect();
+    for (name, steps) in [
+        ("one finger", vec![Step::Stroke { fingers: 1, at: (10.0, 10.0), by: (60.0, 40.0), ms: 20_000 }]),
+        ("two fingers", vec![Step::Stroke { fingers: 2, at: (30.0, 10.0), by: (20.0, 40.0), ms: 20_000 }]),
+        ("a pinch", vec![Step::Pinch { at: (50.0, 30.0), from: 20.0, to: 80.0, ms: 20_000 }]),
+        ("five", vec![Step::Hand { fingers: five(0) }]),
+    ] {
+        let t = invented(&steps);
+        let mut took = Vec::new();
+        for _ in 0..20 {
+            let mut pad = Pad::new(&Description { header: t.header.clone(), is_built_in: true }, Settings::default());
+            let mut out = Vec::with_capacity(16);
+            for f in frames(&t) {
+                out.clear();
+                let from = std::time::Instant::now();
+                pad.frame(&f, &mut out);
+                took.push(from.elapsed());
+            }
+        }
+        took.sort();
+        let p99 = took[took.len() * 99 / 100];
+        println!("time: {name}: {} frames, median {:?}, 99th {:?}", took.len(), took[took.len() / 2], p99);
+        assert!(p99.as_micros() < 200, "{name}: {p99:?}");
+    }
+}

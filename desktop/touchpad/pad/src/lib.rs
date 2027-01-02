@@ -7,15 +7,33 @@
 //! facts, so a recorded trace gives the same events everywhere, to the bit.
 //! Only `+ - * /` and square roots are used on a measure: other functions of
 //! the C library round differently from one machine to the next.
+//!
+//! Clean room (../README.md): every rule and value is ours or from public
+//! documentation, and each says which it is where it stands. All is judged in
+//! millimeters and seconds, so that no value leans on a pad's size or rate. A
+//! frame goes through: when it was (`clock`), which contacts count and the fingers followed (`contacts`), what
+//! they are doing (`pad`), and for one finger the pointer's curve (`pointer`).
 
+mod clock;
+mod contacts;
 mod pad;
+mod pointer;
+mod vector;
 
 pub use pad::Pad;
 pub use rouge_touchpad_trace::{Button, Contact, Frame, Header, Tool};
 
-/// What the pad is: the header of a trace (its axes, slots, properties and
-/// buttons), which a reader of a device fills the same way.
-pub type Description = Header;
+/// What a pad is. One `Pad` reads one device, and shares nothing with another.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Description {
+    /// A trace's header, which a reader of a device fills the same way: its
+    /// axes, slots, properties and buttons, and in `msc` whether it has a
+    /// clock of its own.
+    pub header: Header,
+    /// Whether it is the computer's own: typing and the lid concern only
+    /// those (T3197).
+    pub is_built_in: bool,
+}
 
 /// What a person has set.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,7 +64,9 @@ pub enum Fact {
     Settings(Settings),
 }
 
-/// Something the fingers did, at its time in microseconds.
+/// Something the fingers did, at its time in microseconds: when the fingers
+/// were there, as well as the pad can tell, which for frames that come unevenly
+/// is not when each came (up to 50 ms either side, ordinarily a few).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Event {
     pub t: u64,
