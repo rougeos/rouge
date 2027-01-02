@@ -355,8 +355,7 @@ const keywords = ["divider", "resizable panels", "splitter"];
 export const FilesPanels = entry("Panels: Files with a preview", () => <FilesSample width={980} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
 export const MessagesPanels = entry("Panels: Messages with a thread", () => <MessagesSample />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
 export const MailPanels = entry("Panels: Mail", () => <MailSample />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
-export const ThreePanels = entry("Panels: three that keep their shares", () => (
-  <Stack><ThreeSample width={1060} /><ThreeSample width={840} /><ThreeSample width={680} /></Stack>
-), { group, keywords, padding: 24, size: [1120, 1900], background: "sunken" });
+export const ThreePanels = entry("Panels: three that keep their shares", () => <ThreeSample width={1060} />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
+export const ThreePanelsNarrow = entry("Panels: three shares in a narrow window", () => <ThreeSample width={680} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
 export const NarrowPanels = entry("Panels: a narrow window", () => <FilesSample width={680} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
 export const AlonePanel = entry("Panels: one shown, the others hidden", () => <FilesSample width={980} isAlone />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
