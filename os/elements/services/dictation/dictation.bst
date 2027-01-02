@@ -2,7 +2,7 @@
 # os/services/dictation/README.md).
 #
 # Uses rouge-peer (os/peer/) for caller verification, OpenSSL libcrypto FFI for
-# Ed25519/SHA-256 verification, and pure-Rust std for log-mel extraction,
+# ML-DSA-65/SHA-256 verification, and pure-Rust std for log-mel extraction,
 # maker-agnostic accelerator backend dispatch, and FP16 NEON decoding. Only
 # `libc` (via rouge-peer) is vendored, enforced by the install-time crate
 # allowlist below.
@@ -82,12 +82,14 @@ config:
     assert symtabs, "expected SHT_SYMTAB in unstripped binary before symbol audit"
     assert dynsyms, "expected SHT_DYNSYM in unstripped binary before symbol audit"
     forbidden = (
-        "ed25519_sign",
+        "test_signing",
         "sign_manifest",
         "sign-manifest",
         "ROUGE_DICTATION_TEST_MOCK",
         "EVP_DigestSign",
         "EVP_PKEY_new_raw_private_key",
+        "EVP_PKEY_Q_keygen",
+        "EVP_PKEY_sign",
     )
     for _, sh_type, sh_off, sh_sz, sh_link, sh_entsize in symtabs + dynsyms:
         assert sh_entsize >= 24 and sh_link < len(shs)
@@ -196,10 +198,12 @@ config:
     for forbidden in \
       'sign-manifest' \
       'sign_manifest' \
-      'ed25519_sign' \
+      'test_signing' \
       'ROUGE_DICTATION_TEST_MOCK' \
       'EVP_DigestSign' \
-      'EVP_PKEY_new_raw_private_key'
+      'EVP_PKEY_new_raw_private_key' \
+      'EVP_PKEY_Q_keygen' \
+      'EVP_PKEY_sign'
     do
       rc=0
       grep -aFq -- "$forbidden" "$bin" || rc=$?

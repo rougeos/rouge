@@ -1060,7 +1060,7 @@ mod tests {
         BAR_ROLE_OUTPUT,
     };
     use crate::crypto::sha256_hex;
-    use crate::crypto::test_signing::{ed25519_public_key, ed25519_sign};
+    use crate::test_signing::TestKey;
     use crate::decoder::{CAD2_MAGIC, CAD2_VERSION};
     use crate::math::f32_to_f16;
     use crate::models::open_model_dir;
@@ -1171,9 +1171,8 @@ mod tests {
         fs::create_dir_all(&model_dir).unwrap();
         fs::create_dir_all(&keys_dir).unwrap();
 
-        let seed = [0x42u8; 32];
-        let pk = ed25519_public_key(&seed);
-        fs::write(keys_dir.join("test.pub"), pk).unwrap();
+        let key = TestKey::new();
+        fs::write(keys_dir.join("test.pub"), key.key_file()).unwrap();
 
         let anec = build_valid_anec(16, 128, 2, 4);
         let cad2 = build_minimal_cad2(12, 4, 4);
@@ -1208,7 +1207,7 @@ mod tests {
             sha256_hex(&tok),
             tok.len()
         );
-        let sig = ed25519_sign(&seed, manifest.as_bytes());
+        let sig = key.signature_file(b"rouge/model-manifest/v1", manifest.as_bytes());
         fs::write(model_dir.join("manifest.json"), manifest.as_bytes()).unwrap();
         fs::write(model_dir.join("manifest.sig"), sig).unwrap();
 

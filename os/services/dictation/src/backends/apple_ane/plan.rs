@@ -928,7 +928,7 @@ mod tests {
         pack_fp16_surface, unpack_fp16_surface, ANEC_HEADER_SIZE, ANEC_MAGIC, ANEC_VERSION,
     };
     use crate::crypto::sha256_hex;
-    use crate::crypto::test_signing::{ed25519_public_key, ed25519_sign};
+    use crate::test_signing::TestKey;
     use crate::models::{load_pinned_keys, open_model_dir, verify_manifest_in_dir, ManifestFileEntry};
     use std::fs;
     use std::os::fd::AsFd;
@@ -940,18 +940,21 @@ mod tests {
                 path: (*s).to_string(),
                 sha256: [0u8; 32],
                 size: 4160,
+                fsverity: None,
             })
             .collect();
         files.push(ManifestFileEntry {
             path: "plan.json".into(),
             sha256: [0u8; 32],
             size: 128,
+            fsverity: None,
         });
         if with_hc {
             files.push(ManifestFileEntry {
                 path: "host_consts.bin".into(),
                 sha256: [0u8; 32],
                 size: 16,
+                fsverity: None,
             });
         }
         ModelManifest {
@@ -1230,8 +1233,8 @@ mod tests {
         fs::create_dir_all(&model_dir).unwrap();
         fs::create_dir_all(&keys_dir).unwrap();
 
-        let seed = [0x33u8; 32];
-        fs::write(keys_dir.join("k.pub"), ed25519_public_key(&seed)).unwrap();
+        let key = TestKey::new();
+        fs::write(keys_dir.join("k.pub"), key.key_file()).unwrap();
 
         // Step 0: input_features [1, 4, 128] (seq_packed BAR 5)
         //      -> mid_seq [1, 2, 4] (seq_packed BAR 4) + mid_4d [1, 1, 2, 4] (nchw BAR 6)
@@ -1327,7 +1330,7 @@ mod tests {
         fs::write(model_dir.join("manifest.json"), manifest_json.as_bytes()).unwrap();
         fs::write(
             model_dir.join("manifest.sig"),
-            ed25519_sign(&seed, manifest_json.as_bytes()),
+            key.signature_file(b"rouge/model-manifest/v1", manifest_json.as_bytes()),
         )
         .unwrap();
 
@@ -1510,8 +1513,8 @@ mod tests {
         fs::create_dir_all(&model_dir).unwrap();
         fs::create_dir_all(&keys_dir).unwrap();
 
-        let seed = [0x44u8; 32];
-        fs::write(keys_dir.join("k.pub"), ed25519_public_key(&seed)).unwrap();
+        let key = TestKey::new();
+        fs::write(keys_dir.join("k.pub"), key.key_file()).unwrap();
 
         // Single step: mel [1, 4, 128] (512 f32 = 2048 B) -> out [1, 2, 256] (512 f32 = 2048 B)
         let sg0 = build_anec_for_surfaces(&[(5, [1, 128, 1, 4])], &[(4, [1, 256, 1, 2])]);
@@ -1560,7 +1563,7 @@ mod tests {
         fs::write(model_dir.join("manifest.json"), manifest_json.as_bytes()).unwrap();
         fs::write(
             model_dir.join("manifest.sig"),
-            ed25519_sign(&seed, manifest_json.as_bytes()),
+            key.signature_file(b"rouge/model-manifest/v1", manifest_json.as_bytes()),
         )
         .unwrap();
 

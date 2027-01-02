@@ -3,7 +3,7 @@
 //!
 //! Serves `com.rougeos.Dictation` over a socket-activated Unix socket,
 //! authenticating callers with `rouge-peer` and systemd-logind active-seat
-//! verification (`seat0`), verifying Ed25519-signed AOT model bundles via
+//! verification (`seat0`), verifying signed AOT model bundles via
 //! `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)` + OpenSSL `libcrypto`,
 //! dispatching inference through a maker-agnostic `AccelBackend` configured by
 //! `/usr/share/rouge/variants/*/dictation/*.json`, and executing each job in a
@@ -30,7 +30,11 @@ pub mod math;
 pub mod mel;
 pub mod models;
 pub mod policy;
+pub mod safe_fs;
 pub mod screen;
+pub mod signed;
+#[cfg(test)]
+mod test_signing;
 pub mod tokenizer;
 pub mod worker;
 
