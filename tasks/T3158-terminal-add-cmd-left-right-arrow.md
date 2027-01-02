@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T02:43Z
+updated: 2027-01-02T03:46Z
 parent: T507
 ---
 
@@ -42,3 +42,4 @@ Verify shortcuts work cleanly while a shell pane is focused (intercepted before 
 - 2027-01-02T02:43Z checked: Cmd+Left Arrow switches to the previous tab and Cmd+Right Arrow switches to the next tab in Terminal while keeping focus in the active shell
 - 2027-01-02T02:43Z checked: Verified with Terminal keyboard tests on both architectures
 - 2027-01-02T02:43Z The owner’s later words are what is built: Command with an arrow goes from panel to panel, up and down too, and at the edge on to the tab beside; with Shift from tab to tab. Green on both processors (53228586790). In kit/apps-97 for desktop 97. Left: a look at it on an installed image.
+- 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.

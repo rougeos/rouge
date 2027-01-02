@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T01:33Z
+updated: 2027-01-02T03:44Z
 waiting: the owner
 preview: canvas kit/files-copy-open: Try Copy and Paste; Try it with no window for a quick paste; A folder copy cut off by a sign-out, at the next start; A folder stopped, incomplete and out of space; Proposed: when the clipboard refuses
 ---
@@ -134,3 +134,7 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
 - 2027-01-02T00:40Z To and from other apps: given to Kit for desktop 96 at 192b9e122b. Green on both processors: 1,229 unit tests each (53222035738, 53222052887), 316 checks in the window each (53222030015, 53222817109); the last one read by the coordinator.
   - Left: the owner’s answer, a look at Paste with a covered window in Kit’s joint run, and the installed image.
 - 2027-01-02T01:33Z On main with desktop 96 (042263a54c). Left: a look at it on an installed image, 46.
+- 2027-01-02T02:25Z On the build of 53219419430, x86_64 VM: Copy and Paste by keys in one folder and by the menu into another are right. Command-V after choosing a folder in the sidebar does nothing (gh-53234012825).
+- 2027-01-02T03:11Z On the build of 53219419430, x86_64 VM (gh-53238264536): a name that is taken asks (Keep Both, Skip) and nothing is replaced; Keep Both makes 'reading 2'. After a place was chosen in the sidebar the keys and the Edit menu do not paste (T3185); after a press in the list they do. Stop and progress not judged yet: the 2.4 GB folder was copied at once.
+- 2027-01-02T03:44Z On the build of 53219419430, x86_64 VM (gh-53242195641), a folder of 120,000 small files: a window with Stop comes; Stop ends it and says 'Stopped · N of 120,000 copied', 2 of 2, nothing more is written; after Command-Q right after Paste the window stays and the copy goes on.
+  - The bar stays empty the whole time ('0 bytes of 12 MB', the total shrinking): shared data is not counted as written, and no count of files is shown.

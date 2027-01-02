@@ -1,11 +1,11 @@
 ---
 id: T3172
 title: A drag of very many files is refused by every window of ours, also by one that takes text
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T01:41Z
+updated: 2027-01-02T03:45Z
 parent: T3142
 ---
 
@@ -40,3 +40,8 @@ It is repaired before files can be dragged out of Files, so for Desktop 97.
 - 2027-01-02T01:41Z started
 - 2027-01-02T01:41Z Read by the coordinator and in the branch for Desktop 97 (kit/joint-97)
 - 2027-01-02T01:41Z unblocked
+- 2027-01-02T03:45Z done
+
+## Result
+
+On main with desktop 97 (6dded88ba7). A drag of more files than can be handed over is refused, its text too. Both processors green.

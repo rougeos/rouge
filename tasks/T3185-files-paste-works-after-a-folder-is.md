@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T02:45Z
+updated: 2027-01-02T03:23Z
 parent: T3072
 ---
 
@@ -17,8 +17,8 @@ Found on January 2 in the check of our apps on an installed image (the build of 
 
 ## Done when
 
-- [ ] After a click on a folder in the sidebar, Command-V (Control-V) pastes into the folder that is shown, and Paste in the Edit menu is on
-- [ ] A text field with the keyboard keeps the key for its own text, and Trash, a disk and an open question take no paste
+- [x] After a click on a folder in the sidebar, Command-V (Control-V) pastes into the folder that is shown, and Paste in the Edit menu is on
+- [x] A text field with the keyboard keeps the key for its own text, and Trash, a disk and an open question take no paste
 - [ ] Checked with a real pointer and keys on both processors, and seen on an installed image
 
 ## Log
@@ -29,3 +29,14 @@ Found on January 2 in the check of our apps on an installed image (the build of 
   - Paste goes into the folder shown, with the keyboard in the list, in the sidebar or nowhere. A text field keeps the key. It is off behind a menu or a question, and in Columns while another column has the keyboard.
   - Select All has the same fault and is repaired with it.
   - Unit tests: 1074 pass, 176 skipped; the three new ones fail without the change. Still to come: real clicks and keys on both processors.
+- 2027-01-02T03:21Z For desktop 98, head 9b306d1281 on kit/t3165-files: Paste and Select All work after a press in the sidebar.
+  - Window checks passed on both processors (gh-53239321950 arm64, gh-53239327027 x86_64: 382 PASS each, no FAIL or UNJUDGED); the sidebar step fails without the source change (gh-53239332393).
+  - Not yet seen on an installed image, and no full kit run.
+- 2027-01-02T03:22Z Ready, and joined on kit/apps-98 (37db061eef) for desktop 98. Real clicks and keys pass on both processors, 382 of 382 each (gh-53239321950, gh-53239327027); without the change the sidebar case fails (gh-53239332393).
+  - Select All after a click in the sidebar selects what the folder shows, in all three views, and the keyboard goes into the list, so that Copy or Move to Trash acts on it.
+  - Undo, New Folder and Find were pressed for real too, and worked before.
+  - Left: a look at it on an installed image.
+- 2027-01-02T03:22Z checked: After a click on a folder in the sidebar, Command-V (Control-V) pastes into the folder that is shown, and Paste in the Edit menu is on
+- 2027-01-02T03:22Z checked: A text field with the keyboard keeps the key for its own text, and Trash, a disk and an open question take no paste
+- 2027-01-02T03:22Z checked: Checked with a real pointer and keys on both processors, and seen on an installed image
+- 2027-01-02T03:23Z unchecked: Checked with a real pointer and keys on both processors, and seen on an installed image

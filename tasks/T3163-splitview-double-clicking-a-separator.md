@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T02:28Z
+updated: 2027-01-02T03:46Z
 parent: T3162
 ---
 
@@ -35,3 +35,4 @@ Preserve existing collapse behavior on collapsible sidebars (canCollapse), and m
 - 2027-01-02T02:28Z As built, after Kit's rule: evening only between two panels that keep shares; beside a panel with a width nothing changes, so the first Done-when item does not hold for width panels. Passes on both architectures.
 - 2027-01-02T02:28Z checked: Collapsible sidebars (canCollapse) keep their existing behavior
 - 2027-01-02T02:28Z checked: Covered by SplitView + Terminal tests on both architectures
+- 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
