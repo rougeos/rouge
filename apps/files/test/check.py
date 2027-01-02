@@ -21,6 +21,7 @@ from kitapp import App, CLI, NODE, centre, find, pointer, window_rect
 from checks import check, failures
 from driving import click, key, modclick, typed, wait_for
 from reading import focused, in_view, node, walk
+import desktop_keys
 
 
 MANIFEST = json.loads((APP / "package.json").read_text())
@@ -1747,6 +1748,9 @@ def main():
                               ("files-menu-", menu_keys)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
+        # T3165. The same keys under our compositor, which takes the desktop's before any app.
+        with tempfile.TemporaryDirectory(dir=output, prefix="files-keys-") as root:
+            desktop_keys.run(Path(root).resolve(), bundle, trash_account)
         return
     with tempfile.TemporaryDirectory(dir=output, prefix="files-home-") as root:
         account = Path(root).resolve()
