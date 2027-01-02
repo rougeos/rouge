@@ -18,6 +18,7 @@ import argparse
 import fcntl
 import glob
 import importlib.util
+import itertools
 import os
 import signal
 import socket
@@ -122,6 +123,12 @@ def reference(target):
     return sorted(said.stdout.split())
 
 
+# The number seatd gives each client it ever had, from 0: counted here, so that no session that
+# is not there is ever asked for (an error answered to the compositor, after which it was seen
+# not to hear that it had the session back).
+clients = itertools.count()
+
+
 class Seat:
     """The other client of the seat, to which the session is switched away. It is the seat's
     session until it ends, which gives the seat back to the compositor."""
@@ -132,25 +139,20 @@ class Seat:
         self.said = []
         threading.Thread(target=lambda: [self.said.append(line.strip()) for line in self.p.stdout], daemon=True).start()
         assert hc.wait_for(lambda: self.said, 10), "the other client does not start"
+        self.number = next(clients)
 
     def takes(self, keys):
-        """The keyboard asks for it. Its number is not known (seatd counts every client it ever
-        had, from 0), so each is pressed in turn: the reason the check wants a seatd of its own."""
-        for n in range(1, 11):
-            keys.switch_session(n)
-            if hc.wait_for(lambda: "active" in self.said, 0.5):
-                return True
-        return False
+        """The keyboard asks for it."""
+        keys.switch_session(self.number)
+        return bool(hc.wait_for(lambda: "active" in self.said, 5))
 
     def end(self):
-        # A moment first, as a person takes: the compositor closes its devices after it is told it
-        # lost the session, and is to have finished before it is given back.
-        time.sleep(2)
         self.p.kill()
         self.p.wait()
 
 
 def start(card, target, rt, env):
+    next(clients)
     path = os.path.join(rt, f"log-{time.monotonic_ns()}")
     log = open(path, "w")
     comp = subprocess.Popen(
