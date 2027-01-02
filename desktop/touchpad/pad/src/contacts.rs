@@ -183,7 +183,7 @@ pub fn counts(all: &mut [Finger], around: &Around) -> bool {
             leave(&mut all[i], Standing::Held(Held::Typing));
         } else if f.is_new && around.is_built_in && is_at_edge(f.born, around.size) && !has_neighbour(all, i, around.size) {
             leave(&mut all[i], Standing::Held(Held::Edge));
-        } else if !around.is_down && is_resting_thumb(all, i, around.size) {
+        } else if is_resting_thumb(all, i, around.size) {
             leave(&mut all[i], Standing::Held(Held::Thumb));
         }
     }

@@ -415,7 +415,7 @@ fn the_same_frames_give_the_same_events_on_every_machine() {
     // A change of any value changes this: take the new one from the failure,
     // and it then holds on every machine or the library is not the same on all.
     println!("events: {} hash {hash:#018x}", events.len());
-    assert_eq!(hash, 0x5ded_485e_a886_ece9, "{} events", events.len());
+    assert_eq!(hash, 0xced2_f58c_9235_0ac1, "{} events", events.len());
 }
 
 #[test]
