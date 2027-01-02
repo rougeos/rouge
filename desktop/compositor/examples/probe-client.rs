@@ -399,7 +399,7 @@
 //!                                                from the window, with the last button serial: "ok"
 //!   drag-draw RRGGBB W H [DX DY]                 the icon drawn again, moved by wl_surface.offset DX DY: "ok"
 //!   drag-child X Y W H RRGGBB                    a subsurface of the icon at (X, Y): "ok"
-//!   drag ... say=WORD picture=N                  what a read is answered with; an image/png of N bytes too
+//!   drag ... say=WORD long=N picture=N           what a read is answered with; N bytes of text; an image/png of N
 //!   asks-kept MIME | flags | read-all            a read whose writing end is kept, whether one was made not
 //!                                                to wait; all that was asked, read to its end (T3212)
 //!   reject | set-none | drag-performed           what is accepted, or the action, taken back; the drag's
@@ -4685,6 +4685,9 @@ fn main() {
                 for word in with {
                     if let Some(said) = word.strip_prefix("say=") {
                         cx.state.copied = said.to_string();
+                    }
+                    if let Some(bytes) = word.strip_prefix("long=") {
+                        cx.state.copied = "a".repeat(bytes.parse().expect("a size"));
                     }
                     if let Some(bytes) = word.strip_prefix("picture=") {
                         source.offer("image/png".into());
