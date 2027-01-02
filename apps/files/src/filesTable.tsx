@@ -2,7 +2,7 @@ import { useContext, useMemo, type FC, type ReactNode } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableEdit, type TableSort } from "@rouge-kit/components";
 import { currentLanguage, formatSize, languageTag, t, type Text } from "@rouge-kit/intl";
-import { useDisplayScale } from "@rouge-kit/react";
+import { useDisplayScale, type Offer } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
 import { fileIcon } from "./fileIcon.ts";
 import { suffix } from "./fileKinds.ts";
@@ -16,9 +16,20 @@ import { useVisiblePictures } from "./useVisiblePictures.ts";
 // Constants.
 //
 
-const LOCALE = languageTag(currentLanguage());
-const MODIFIED = new Intl.DateTimeFormat(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const OTHER_YEAR = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" });
+// A date in the app's language as it is now: one formatter for each language, made when first asked.
+const dates = (options: Intl.DateTimeFormatOptions) => {
+  const made = new Map<string, Intl.DateTimeFormat>();
+  return {
+    format(date: Date) {
+      const language = languageTag(currentLanguage());
+      const formatter = made.get(language) ?? new Intl.DateTimeFormat(language, options);
+      made.set(language, formatter);
+      return formatter.format(date);
+    },
+  };
+};
+const MODIFIED = dates({ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const OTHER_YEAR = dates({ dateStyle: "medium" });
 
 interface ListEntry extends FolderEntry {
   readonly details?: EntryDetails | "unknown" | "busy";
@@ -28,6 +39,12 @@ const rowKey = (entry: FolderEntry) => entry.name;
 const isFolder = (entry: FolderEntry) => entry.kind === "directory";
 const isFolderOrFile = (entry: FolderEntry) => entry.kind === "directory" || entry.kind === "file";
 const cannotOpen = () => false;
+
+export function fileDate(milliseconds: number) {
+  const date = new Date(milliseconds);
+  if (!Number.isFinite(date.getTime())) return t.string`Unknown`;
+  return date.getFullYear() === new Date().getFullYear() ? MODIFIED.format(date) : OTHER_YEAR.format(date);
+}
 
 export const FILE_COLUMNS = [
   {
@@ -40,9 +57,7 @@ export const FILE_COLUMNS = [
       if (!entry.details) return "";
       if (entry.details === "busy") return t.string`…`;
       if (entry.details === "unknown") return t.string`Unknown`;
-      const date = new Date(Number(entry.details.mtimeNs / 1_000_000n));
-      if (!Number.isFinite(date.getTime())) return t.string`Unknown`;
-      return date.getFullYear() === new Date().getFullYear() ? MODIFIED.format(date) : OTHER_YEAR.format(date);
+      return fileDate(Number(entry.details.mtimeNs / 1_000_000n));
     },
   },
   {
@@ -104,6 +119,8 @@ export interface FilesTableProps {
   readonly isBusy?: boolean;
   readonly hasFileOpening: boolean;
   readonly canOpenSelection: boolean;
+  /** What a row carries out of the window. Only a folder of the account's own has it. */
+  readonly offer: ((entry: FolderEntry) => Offer | undefined) | undefined;
   readonly emptyContent: ReactNode;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
@@ -118,7 +135,7 @@ export interface FilesTableProps {
 export const FilesTable: FC<FilesTableProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, details, byName, selected, reveal, sort, edit, isBusy,
-    hasFileOpening, canOpenSelection, emptyContent, testID, onSelect, onSort, onOpen,
+    hasFileOpening, canOpenSelection, offer, emptyContent, testID, onSelect, onSort, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(16 * useDisplayScale());
@@ -164,6 +181,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       selected={selected}
       sort={sort}
       edit={edit}
+      offer={offer}
       emptyContent={emptyContent}
       shouldBounce
       shouldAutoFocus

@@ -106,6 +106,37 @@ export function split(tab: Tab, pane: Session, direction: "right" | "below"): Ta
   return { ...tab, activePane: pane.session, columns };
 }
 
+// Where the keyboard goes from pane to pane (T3158). Columns are counted from the first, which is
+// at the left on a screen read from left to right. The panes of a column are all of one height.
+function placeOf(tab: Tab) {
+  const column = tab.columns.findIndex(item => item.panes.some(pane => pane.session === tab.activePane));
+  const { panes } = tab.columns[column];
+  return { column, row: panes.findIndex(pane => pane.session === tab.activePane), rows: panes.length };
+}
+
+// The one whose height holds the middle of the pane that is left; on the line between two, the upper.
+function beside(column: PaneColumn, from: Tab) {
+  const { row, rows } = placeOf(from);
+  return column.panes[Math.ceil((2 * row + 1) * column.panes.length / (2 * rows)) - 1];
+}
+
+/** The pane above (-1) or below (1) the one in use, in its column. */
+export function paneAlong(tab: Tab, by: -1 | 1): Session | undefined {
+  const { column, row } = placeOf(tab);
+  return tab.columns[column].panes[row + by];
+}
+
+/** The pane in the column before (-1) or after (1) that of the one in use. */
+export function paneAcross(tab: Tab, by: -1 | 1): Session | undefined {
+  const column = tab.columns[placeOf(tab).column + by];
+  return column && beside(column, tab);
+}
+
+/** Where `into` is come to from `from`, going by -1 or 1: its column at the near edge. */
+export function paneAtEdge(into: Tab, from: Tab, by: -1 | 1): Session {
+  return beside(into.columns[by > 0 ? 0 : into.columns.length - 1], from);
+}
+
 // A closed pane stays available as its own session. Rebase ids on the first remaining pane
 // so that opening that detached shell can never take another workspace's place.
 export function keepPanes(session: WorkspaceSession, keep: (pane: Session) => boolean): WorkspaceSession | undefined {

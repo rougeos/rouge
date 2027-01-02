@@ -20,7 +20,7 @@ from reopen import opened
 
 sys.path[:0] = [str(KIT / "packages/components/test")]
 from command_key import LOGO, N, Q, Person
-from painter import COMPOSITOR, wait_for
+from compositor import COMPOSITOR, wait_for
 from restore import Desk
 
 ID = MANIFEST["kit"]["id"]

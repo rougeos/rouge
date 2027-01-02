@@ -37,7 +37,7 @@ from kitapp import App, CLI, NODE, RUN, find, window_rect  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, ask, start, stop, wait_for  # noqa: E402
 from pixels import pixel, png_rows  # noqa: E402
-from shell import colour_at, near, output_size, shown_surface  # noqa: E402
+from sway import colour_at, near_on_screen as near, output_size, shown_surface  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "accent.mjs")
 SHELL = os.path.join(KIT, "..", "desktop", "apps", "shell")

@@ -1,11 +1,11 @@
 ---
 id: T2938
 title: Dialogs: which button is highlighted, and what Return does
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2027-01-01T22:09Z
+updated: 2027-01-01T23:23Z
 preview: canvas kit/dialog-main-button: Dialog: what the main button loses
 priority: high
 ---
@@ -46,9 +46,9 @@ Lean: 1
 
 ## Done when
 
-- [ ] The owner has settled the rule for which button of a dialog is highlighted
-- [ ] Dialog follows it, and its comment and kit/design/components.md say it; checks for Return, Escape and the highlight are red without the change
-- [ ] Every dialog of our apps and of the desktop is gone through against it, and Apps is told
+- [x] The owner has settled the rule for which button of a dialog is highlighted
+- [x] Dialog follows it, and its comment and kit/design/components.md say it; checks for Return, Escape and the highlight are red without the change
+- [x] Every dialog of our apps and of the desktop is gone through against it, and Apps is told
 
 ## Log
 
@@ -62,3 +62,11 @@ Lean: 1
 - 2027-01-01T21:34Z Open Preview works again: it refused the owner's press on branches with the window rule of T2924, since the Tasks app has been open from before that rule. Repaired on main (85199e2de9)
 - 2027-01-01T21:50Z answered: option 1 (No: in a warning no button is highlighted, Return does nothing, and the button that loses something is red)
 - 2027-01-01T21:58Z Built as the owner chose, in kit/joint-95: a warning highlights no button, Return does nothing, the losing button is red. That is how desktop 94 has it already; the comparison picture and the open question are gone
+- 2027-01-01T23:23Z checked: The owner has settled the rule for which button of a dialog is highlighted
+- 2027-01-01T23:23Z checked: Dialog follows it, and its comment and kit/design/components.md say it; checks for Return, Escape and the highlight are red without the change
+- 2027-01-01T23:23Z checked: Every dialog of our apps and of the desktop is gone through against it, and Apps is told
+- 2027-01-01T23:23Z done
+
+## Result
+
+On main with desktop 95 (238692235e); its whole run was green on both processors (53209731947). The owner chose: in a warning no button is highlighted, Return does nothing, and the button that loses something is red. Every dialog was gone through with T3097, and the rule is in kit/design/components.md

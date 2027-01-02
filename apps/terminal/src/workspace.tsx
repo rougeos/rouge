@@ -1,23 +1,38 @@
 // T507. Keep terminal hooks above the split view, which shows just one tab.
-import { useCallback, useLayoutEffect, useRef, useState, type FC } from "react";
-import { Copy, Paste, SelectAll, useCommandHandler } from "@rouge-kit/commands";
+import { useCallback, useContext, useLayoutEffect, useRef, useState, type FC } from "react";
+import { CloseWindow, Copy, Paste, SelectAll, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import {
   Button, Column, CommandContextMenu, Icon, IconButton, JoinedButtons, Menu, Pressable, Row, SplitView, Tabs, Toolbar,
   WindowContent, WindowFrame, useMetrics, type MenuEntry, type SplitViewPane,
 } from "@rouge-kit/components";
 import { chevronDown, columns2, plus, rows2, server, terminal, x } from "@rouge-kit/icons";
-import { t, Tr } from "@rouge-kit/intl";
-import { useViewSize, type HostNode } from "@rouge-kit/react";
+import { t, Tr, useLocale } from "@rouge-kit/intl";
+import { useViewSize, WindowActionsContext, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
-import { ClearHistory, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
+import {
+  ClearHistory, Close, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh, SelectPaneAbove, SelectPaneBelow,
+  SelectPaneLeft, SelectPaneRight, ShowNextTab, ShowPreviousTab,
+} from "./commands.ts";
 import { Connection, type OpenShell } from "./connection.tsx";
-import { defaultWidth, fromWidths, keyOf, keepPanes, leastWidth, newTab, panesOf, reconcile, resized, sharesOf, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
+import {
+  defaultWidth, fromWidths, keyOf, keepPanes, leastWidth, newTab, paneAcross, paneAlong, paneAtEdge, panesOf, reconcile, resized,
+  sharesOf, single, split, type Layout, type Tab, type WorkspaceSession,
+} from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
 import type { Session } from "./sessions.ts";
 import { Shell } from "./shell.tsx";
 import { useSessions, type Service } from "./useSessions.ts";
 import type { WindowState } from "./windowState.ts";
+
+//
+// Constants.
+//
+
+const CLOSE_PANE = t`Close Pane`;
+const CLOSE_TAB = t`Close Tab`;
+const PREVIOUS_TAB = t`Show Previous Tab`;
+const NEXT_TAB = t`Show Next Tab`;
 
 //
 // Props.
@@ -243,6 +258,22 @@ export const Workspace: FC<WorkspaceProps> = props => {
     setFocusRequest(request => request + 1);
   }
 
+  function closeActivePane() {
+    if (session) {
+      closePanes(panesOf(session).filter(pair => pair.session === tab?.activePane));
+    }
+  }
+
+  // The tab beside it is shown where the closed one was in front.
+  function closeTab(id: string, next: string) {
+    const closing = session?.tabs.find(item => item.id === id);
+    if (closing && tab) {
+      closePanes(closing.columns.flatMap(column => column.panes), tab.id === id ? next : tab.id);
+      // From the pointer or a key, the keyboard goes on in the shell, as in other terminals.
+      focusShell();
+    }
+  }
+
   // The menu gives the keyboard back to its button. A pointer opened it from a shell.
   function returnFromMenu(isOpen: boolean) {
     if (isOpen) {
@@ -312,6 +343,73 @@ export const Workspace: FC<WorkspaceProps> = props => {
     });
   }
 
+  // What Command-W closes now: the pane, its tab, or with nothing left before it the window (T3156).
+  // Sessions that are only in the menu do not count: a closed pane becomes one.
+  const shownTab = host ? tab : undefined;
+  const isLast = !shownTab || (!hasSplit && session!.tabs.length === 1);
+  // A shell may be about to arrive beside the only one: the key waits for it.
+  const isHeld = isLast && !!shownTab && isBusy;
+  const hasCloseKey = !!useCommand(Close).shortcut;
+  const actions = useContext(WindowActionsContext);
+  const closeWindow = () => service && actions ? actions.close() : setClosed(true);
+  function closeStep() {
+    if (isLast) {
+      closeWindow();
+    } else if (hasSplit) {
+      closeActivePane();
+      focusShell();
+    } else {
+      const ids = session!.tabs.map(item => item.id);
+      const at = ids.indexOf(shownTab.id);
+      closeTab(shownTab.id, ids[at + 1] ?? ids[at - 1]);
+    }
+  }
+  // One row says what the key does. With nothing before the window, that row is Close Window.
+  useCommandHandler(Close, closeStep, {
+    isEnabled: isLast ? !isHeld : !isBusy,
+    title: isLast ? undefined : hasSplit ? CLOSE_PANE : CLOSE_TAB,
+    isHidden: isHeld || (isLast && !hasCloseKey),
+  });
+  useCommandHandler(CloseWindow, closeWindow, { isHidden: isLast && !isHeld && hasCloseKey });
+  // Left and right are the screen's: what is read from the right has its columns and tabs mirrored.
+  const isMirrored = useLocale().direction === "rtl";
+  const leftward = isMirrored ? 1 : -1;
+  const rightward = isMirrored ? -1 : 1;
+  // The pane is the one in use, in its tab, which is shown, and the keyboard goes there.
+  function showPane(into: Tab, pane: Session) {
+    if (session) {
+      const tabs = session.tabs.map(item => item.id === into.id ? { ...item, activePane: pane.session } : item);
+      update({ ...session, activeTab: into.id, tabs });
+      focusShell();
+    }
+  }
+  // Round from the last tab to the first.
+  const tabBeside = (by: -1 | 1) => session!.tabs[(session!.tabs.findIndex(item => item.id === shownTab!.id) + by + session!.tabs.length) % session!.tabs.length];
+  const hasTabs = !!shownTab && session!.tabs.length > 1;
+  function stepTab(by: -1 | 1) {
+    const into = tabBeside(by);
+    showPane(into, into.columns.flatMap(column => column.panes).find(pane => pane.session === into.activePane)!);
+  }
+  // From the column at the edge, on into the tab beside, at its near edge.
+  function stepAcross(by: -1 | 1) {
+    const pane = paneAcross(shownTab!, by);
+    if (pane) {
+      showPane(shownTab!, pane);
+    } else {
+      const into = tabBeside(by);
+      showPane(into, paneAtEdge(into, shownTab!, by));
+    }
+  }
+  const canStepAcross = (by: -1 | 1) => !isBusy && !!shownTab && (hasTabs || !!paneAcross(shownTab, by));
+  const above = shownTab && paneAlong(shownTab, -1);
+  const below = shownTab && paneAlong(shownTab, 1);
+  useCommandHandler(SelectPaneAbove, () => showPane(shownTab!, above!), { isEnabled: !isBusy && !!above });
+  useCommandHandler(SelectPaneBelow, () => showPane(shownTab!, below!), { isEnabled: !isBusy && !!below });
+  useCommandHandler(SelectPaneLeft, () => stepAcross(leftward), { isEnabled: canStepAcross(leftward) });
+  useCommandHandler(SelectPaneRight, () => stepAcross(rightward), { isEnabled: canStepAcross(rightward) });
+  // The command of each side is named by the tab that stands there.
+  useCommandHandler(ShowPreviousTab, () => stepTab(leftward), { isEnabled: !isBusy && hasTabs, title: isMirrored ? NEXT_TAB : PREVIOUS_TAB });
+  useCommandHandler(ShowNextTab, () => stepTab(rightward), { isEnabled: !isBusy && hasTabs, title: isMirrored ? PREVIOUS_TAB : NEXT_TAB });
   useCommandHandler(NewTab, () => add("tab"), { isEnabled: canCreate && !!tab });
   useCommandHandler(NewSession, () => host && start(host.id), { isEnabled: canCreate && !!host });
   useCommandHandler(Refresh, refresh, { isEnabled: !isBusy });
@@ -437,7 +535,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
                       }
                     }}>
                     <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
-                      textSize={11} focusRequest={focusRequest} isInactive={!isSelected} isKeyboardElsewhere={isInTabs} onRefresh={refresh} />
+                      textSize={12} focusRequest={focusRequest} isInactive={!isSelected} isKeyboardElsewhere={isInTabs} onRefresh={refresh} />
                   </CommandContextMenu>
                 )}
               </Pane>
@@ -503,11 +601,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
                     }
                   }}
                   onClose={session.tabs.length > 1 ? (id, next) => {
-                    const closing = session.tabs.find(item => item.id === id);
-                    if (closing && next) {
-                      closePanes(closing.columns.flatMap(column => column.panes), tab.id === id ? next : tab.id);
-                      // From the pointer or a key, the keyboard goes on in the shell, as in other terminals.
-                      focusShell();
+                    if (next) {
+                      closeTab(id, next);
                     }
                   } : undefined}
                   onNew={() => add("tab")}
@@ -518,7 +613,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
                 </JoinedButtons>
                 <IconButton label={t`Close Pane`} icon={x} isBare
                   isDisabled={!hasSplit || isBusy} testID="terminal-close-pane"
-                  onPress={() => closePanes(panesOf(session).filter(pair => pair.session === tab.activePane))} />
+                  onPress={closeActivePane} />
               </>
             )}
           </Toolbar>

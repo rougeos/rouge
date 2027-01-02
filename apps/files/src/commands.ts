@@ -1,6 +1,6 @@
 import {
-  Back, CloseQuickLook, CloseWindow, command, Copy, defineShortcuts, Paste, Forward, item, NextPage, PreviousPage, role, SelectAll,
-  separator, ShowQuickLook, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, Undo, type MenuBarMenu,
+  Back, CloseQuickLook, CloseWindow, command, Copy, Cut, defineShortcuts, Find, Paste, Forward, item, NextPage, PreviousPage, role, SelectAll,
+  separator, SHARED_SHORTCUTS, ShowQuickLook, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, ToggleSidebar, Undo, type MenuBarMenu,
 } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 
@@ -11,24 +11,34 @@ import { t } from "@rouge-kit/intl";
 export const Open = command("file.open", { title: t`Open` });
 export const NewWindow = command("file.newWindow", { title: t`New Window` });
 export const NewFolder = command("file.newFolder", { title: t`New Folder` });
-export const Find = command("edit.find", { title: t`Find` });
 export const Rename = command("file.rename", { title: t`Rename` });
 export const MoveToTrash = command("file.moveToTrash", { title: t`Move to Trash` });
+export const DeleteImmediately = command("file.deleteImmediately", { title: t`Delete Immediately…` });
 export const EnclosingFolder = command("go.enclosingFolder", { title: t`Enclosing Folder` });
+export const GoFiles = command("go.files", { title: t`Files` });
+export const PutBack = command("file.putBack", { title: t`Put Back` });
+export const EmptyTrash = command("file.emptyTrash", { title: t`Empty Trash…` });
+export const Eject = command("file.eject", { title: t`Eject` });
+export const ViewAsIcons = command("view.asIcons", { title: t`as Icons` });
+export const ViewAsList = command("view.asList", { title: t`as List` });
+export const ViewAsColumns = command("view.asColumns", { title: t`as Columns` });
 
-export const FILES_KEYMAP = defineShortcuts([
-  Open, NewWindow, NewFolder, Find, Rename, MoveToTrash, Back, Forward, EnclosingFolder, Undo, Copy, Paste, SelectAll, CloseWindow,
+const COMMANDS = [
+  Open, NewWindow, NewFolder, Find, Rename, MoveToTrash, DeleteImmediately, Back, Forward, EnclosingFolder, Undo, Copy, Paste, SelectAll, CloseWindow,
   ShowQuickLook, CloseQuickLook, PreviousPage, NextPage,
-], {
+] as const;
+
+const SHORTCUTS = {
   "file.open": "Mod+O",
   "file.newWindow": { key: "n", modifiers: ["mod"], doesRepeat: false },
   "file.newFolder": "Mod+Shift+N",
-  "edit.find": "Mod+F",
+  "edit.find": SHARED_SHORTCUTS["edit.find"],
   "file.rename": "Enter",
   "file.moveToTrash": [
     { key: "Backspace", modifiers: ["mod"], doesRepeat: false },
     { key: "Delete", modifiers: [], doesRepeat: false },
   ],
+  "file.deleteImmediately": { key: "Backspace", modifiers: ["alt", "mod"], doesRepeat: false },
   "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
   "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
   "go.back": STANDARD_SHORTCUTS["go.back"],
@@ -41,15 +51,51 @@ export const FILES_KEYMAP = defineShortcuts([
   "edit.paste": STANDARD_SHORTCUTS["edit.paste"],
   "edit.selectAll": "Mod+A",
   "window.close": STANDARD_SHORTCUTS["window.close"],
-}, {
+} as const;
+
+const ALTERNATES = {
   "file.open": "Mod+Down",
   "go.back": STANDARD_ALTERNATES["go.back"],
   "go.forward": STANDARD_ALTERNATES["go.forward"],
-});
+} as const;
+
+/** The keys of every window of Files: Open and Save dialogs and the transfer window too. */
+export const FILES_KEYMAP = defineShortcuts(COMMANDS, SHORTCUTS, ALTERNATES);
+
+/** The browser window's own keys as well. A key that deletes or moves acts once a press. */
+export const BROWSER_KEYMAP = defineShortcuts([
+  ...COMMANDS, Cut, ToggleSidebar, GoFiles, PutBack, EmptyTrash, Eject, ViewAsIcons, ViewAsList, ViewAsColumns,
+], {
+  ...SHORTCUTS,
+  "edit.cut": STANDARD_SHORTCUTS["edit.cut"],
+  "view.toggleSidebar": SHARED_SHORTCUTS["view.toggleSidebar"],
+  "go.files": "Mod+Shift+H",
+  "file.putBack": { key: "Backspace", modifiers: ["mod"], doesRepeat: false },
+  "file.emptyTrash": { key: "Backspace", modifiers: ["shift", "mod"], doesRepeat: false },
+  "file.eject": { key: "e", modifiers: ["mod"], doesRepeat: false },
+  "view.asIcons": "Mod+1",
+  "view.asList": "Mod+2",
+  "view.asColumns": "Mod+3",
+}, ALTERNATES);
 
 const FILE_MENU = t({ context: "menu title", note: "Title of the menu containing Close Window." })`File`;
 export const FILES_MENUS: readonly MenuBarMenu[] = [{ title: FILE_MENU, items: [role("close")] }];
 export const BROWSER_MENUS: readonly MenuBarMenu[] = [
-  { title: FILE_MENU, items: [item(NewWindow), item(NewFolder), item(Open), separator, item(MoveToTrash), separator, role("close")] },
-  { title: t({ context: "menu title" })`Edit`, items: [role("undo"), separator, role("copy"), role("paste"), separator, item(Find)] },
+  {
+    title: FILE_MENU,
+    items: [
+      item(NewWindow), item(NewFolder), item(Open), item(Rename), separator,
+      item(MoveToTrash), item(PutBack), item(DeleteImmediately), item(EmptyTrash), separator,
+      item(Eject), separator, role("close"),
+    ],
+  },
+  {
+    title: t({ context: "menu title" })`Edit`,
+    items: [role("undo"), separator, role("cut"), role("copy"), role("paste"), role("selectAll"), separator, item(Find)],
+  },
+  { title: t({ context: "menu title" })`View`, items: [item(ViewAsIcons), item(ViewAsList), item(ViewAsColumns), separator, item(ToggleSidebar)] },
+  {
+    title: t({ context: "menu title" })`Go`,
+    items: [item(Back), item(Forward), item(EnclosingFolder), separator, item(GoFiles)],
+  },
 ];

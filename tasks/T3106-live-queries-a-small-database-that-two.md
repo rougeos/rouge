@@ -1,11 +1,11 @@
 ---
 id: T3106
 title: Live queries: a small database that two processes share and a full disk cannot end
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T22:06Z
+updated: 2027-01-01T23:22Z
 parent: T3098
 ---
 
@@ -38,3 +38,8 @@ Proposed: for this small store the older journal of SQLite, which has no such fi
   - Last: a whole kit run of the branch
 - 2027-01-01T22:06Z Whole kit run 53196812771 (head 7074b6a007, both processors): green but one check in behaviour-3 on x86_64, lock-move.gold.signs-in-again, seen before on other work (T1747, T2600).
   - The branch's head efc62b65a4 adds one line of docs after it. Ready for the coordinator to read and land
+- 2027-01-01T23:22Z done
+
+## Result
+
+On main with desktop 95 (238692235e); its whole run was green on both processors (53209731947)

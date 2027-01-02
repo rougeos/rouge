@@ -27,7 +27,7 @@ for com.rougeos.Permissions:
   is no answer; the desktop shows blurred behind it;
 - with long texts on a screen of 360 x 480, the card, its warnings and both buttons are in sight.
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py).
+The desktop is the one of kit/tests/lib/desktop.py.
 
     python3 ../desktop/apps/shell-questions/test/questions.py
 
@@ -40,11 +40,11 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "des
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Announced, Client, said  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
-from painter import COMPOSITOR, ask, pixel, wait_for  # noqa: E402
-from shell import window  # noqa: E402
-import launcher  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
-from switcher import Window  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import pixel  # noqa: E402
+from sway import window  # noqa: E402
+import desktop as fixture  # noqa: E402
+from desktop import BUNDLE, Desktop, ask_ok, Window  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800
 ENTER, ESC, TAB, SPACE = 28, 1, 15, 57
@@ -396,7 +396,7 @@ def switched_on():
         client = Window(q.d, "behind", (WIDTH, 700), "02000000")
         behind = wait_for(lambda: next((w for w in q.windows() if w["app_id"] == "behind" and w["mapped"]), None), 10)
         is_behind = behind["x"] <= x and behind["x"] + behind["width"] >= x + w and behind["y"] + 8 <= y + h
-        is_blurred, how = launcher.blur_behind(q.d, "question", [x, y, w, h, 14], (x, y), round(h) - 6)
+        is_blurred, how = fixture.blur_behind(q.d, "question", [x, y, w, h, 14], (x, y), round(h) - 6)
         check("questions.desktop-blurred-behind", is_behind and is_blurred, {"window": behind, **how})
         client.close()
         q.press("question-close")
@@ -878,7 +878,7 @@ def moved():
             rows[on] = (bool(heard), max(abs(p - r) for a, b in zip(row, row[1:]) for p, r in zip(a, b)), sorted(set(row))[:3])
         ask(q.d.ctl, {"cmd": "set_material", "on": True})
         check("questions.card-has-the-desktop-blurred-behind", up and bool(there) and came and shown and rows[True][0] and rows[True][1] <= 4
-              and launcher.OPAQUE not in rows[True][2] and rows[False][0] and rows[False][2] == [launcher.OPAQUE], rows)
+              and fixture.OPAQUE not in rows[True][2] and rows[False][0] and rows[False][2] == [fixture.OPAQUE], rows)
 
         def middle(id):
             bx, by, bw, bh = q.d.node(id)["bounds"]
@@ -964,7 +964,7 @@ def moved():
 
 def long_texts():
     """A screen of 360 x 480, and texts far longer than any that would be written."""
-    screen, launcher.SCREEN = launcher.SCREEN, (360, 480)
+    screen, fixture.SCREEN = fixture.SCREEN, (360, 480)
     q = Questions("rouge-flatpak-ceiling 1\nask files\n")
     try:
         up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
@@ -990,7 +990,7 @@ def long_texts():
             q.goes()
     finally:
         q.stop("questions-long")
-        launcher.SCREEN = screen
+        fixture.SCREEN = screen
 
 
 def main():

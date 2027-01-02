@@ -26,7 +26,7 @@ And the apps' (T1832), given by a stand-in for the portal's receiver on its sock
   also where the desktop's program started again in between;
 - a screen reader is told of the first, whose surface comes with it, and of the next.
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py). The services are the
+The desktop is the one of kit/tests/lib/desktop.py. The services are the
 system helper's own stand-ins, on buses of this check's: kit-system-fake-helper, -fake-units and
 -fake-power (desktop/system; taken from target/addon, or from cargo's release folder). The compositor's binary as for the painter's;
 without one all of it is UNJUDGED, except on arm64 in the workflow, where a missing one is a FAIL.
@@ -42,9 +42,10 @@ for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "des
     sys.path.insert(0, os.path.join(KIT, *folder))
 from atspi import Client, said  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
-from shell import window  # noqa: E402
-from launcher import BUNDLE, OPAQUE, Desktop, ask_ok  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from pixels import near, pixel, png_rows  # noqa: E402
+from sway import window  # noqa: E402
+from desktop import BUNDLE, OPAQUE, Desktop, ask_ok  # noqa: E402
 sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-menubar", "test"))
 from menubar import settings_stand_in  # noqa: E402
 

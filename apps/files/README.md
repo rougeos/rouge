@@ -56,9 +56,32 @@ Undo selects what it put back and scrolls to the first of them, when
 their folder is still shown and you haven’t selected something else
 since the move. Undo is off while items are still moving.
 
-Browsing Trash and emptying it are still unavailable.
+**Trash** under Locations in the sidebar lists what is there. Select an
+item and click **Put Back**, or choose it from the row's menu. A taken
+name offers to keep both. An item put back this way leaves the window's
+Undo. While Trash is shown, Move to Trash is off and Delete does nothing,
+and nothing is opened, copied or pasted there. Opening `~/trash` from
+elsewhere shows this view.
+
+**Delete Immediately** (the row's menu, or Option-Command-Delete) removes
+one item for good, and **Empty Trash** removes all of Trash, also what a
+search leaves out of the list. Both ask first, and neither can be undone.
+
+- Only what the question was about is removed. What arrives in Trash while
+  it is open stays, and so does an item that was replaced under the same
+  name.
+- What could not be removed is said afterwards, with whether part of it is
+  gone. Nothing is tried again by itself.
+- Move to Trash, Undo and Put Back are off in every window until the
+  removal ends.
+- Closing the window stops before the next file. What is left stays in
+  Trash, and a folder that was half removed is marked as one that may be
+  incomplete.
+
 An account without a private Trash gets an explanation. Files never
-deletes an item in place as a fallback.
+deletes an item in place as a fallback. The removal itself, and what it
+cannot promise, is described in
+[the proposal](../../kit/docs/proposals/trash-removal.md).
 
 ## Offline build
 
@@ -281,6 +304,18 @@ A match clears the filter and reveals the selected row. Files answers
 `shown` only after Kit reports a frame for that window and Files
 confirms the same visit and listing. Back returns to the previous
 search. The installed Settings action needs its own check (T802).
+
+## Copy and Paste
+
+Copy puts the selected files and folders on the system's clipboard, with their names as the text
+(T3072). Files keeps no memory of its own: Paste takes what the clipboard holds at that press, from
+any window or program, and copies what is at those paths then. Only items inside the Files folder
+can be pasted; if one of them cannot be, none is. Paste is offered when the clipboard has files and
+the open folder can be written to. There is no Cut.
+
+The clipboard belongs to the app that copied: after Files has quit, there is nothing to paste. A
+name that is not valid text cannot go on the clipboard, so such an item, and what is inside such a
+folder, has no Copy.
 
 ## Transfer status
 
