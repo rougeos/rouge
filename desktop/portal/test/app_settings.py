@@ -15,8 +15,9 @@ import argparse, json, os, platform, re, shlex, socket, subprocess, sys, tempfil
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.append(str(Path(__file__).resolve().parents[3] / "kit/tests/lib"))
 from check import SETTINGS as PORTAL_SETTINGS, Bus, Gio, GLib, check, failures, until  # noqa: E402
-from links import Compositor  # noqa: E402
+from press_compositor import Compositor  # noqa: E402
 
 NAME, PATH = "com.rougeos.AppSettings", "/com/rougeos/AppSettings"
 FILM, MUTE, OTHER = "org.example.Film", "org.example.Mute", "org.example.Talk"
