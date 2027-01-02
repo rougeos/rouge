@@ -78,7 +78,9 @@
 //!                                                forgets all but those that wait
 //!   finish [left]                                wl_data_offer.finish on the drag over it (`left`: on the one
 //!                                                before): "ok"
+//!   decline                                      the offer of the drag over it destroyed, finished or not: "ok"
 //!   finished                                     "finished N": how often it was told that a drag of its is over
+//!   drag-destroy                                 the data source of the last `drag` destroyed: "ok"
 //!   forget                                       closes its end of every pipe `asks` keeps: "ok"
 //!   sent                                         "sent N": how often it was asked for what it drags or copied
 //!   actions                                      "actions N": what the source of the last drag over it
@@ -4748,9 +4750,19 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["decline"] => {
+                cx.state.drag_offer.as_ref().expect("a drag over it").destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["finished"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("finished {}", cx.state.finished)
+            }
+            ["drag-destroy"] => {
+                drags.last().expect("a drag").0.destroy();
+                cx.roundtrip();
+                "ok".into()
             }
             ["forget"] => {
                 cx.state.pastings.clear();

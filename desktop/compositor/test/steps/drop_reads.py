@@ -179,10 +179,32 @@ def step(hc, renderer, target, work):
         sent = number(a, "sent")
         begin(a, b, on_a, on_b)
         b("asks 1 text/uri-list")
-        a("drag-cancel")
+        a("drag-destroy")
         r = answers(b, "waiting 0 empty 1 given 0")
         button(on_b, "release")
         say(r == "waiting 0 empty 1 given 0" and number(a, "sent") == sent, f"a source destroyed while its program goes on: the read is closed at once: {r}")
+
+        # A window that takes the drag and gives it up after the drop, and one that reads only then.
+        for what, reads in (("with nothing read", False), ("having read after the drop", True)):
+            over, cancelled, sent = number(a, "finished"), number(a, "drag-cancelled"), number(a, "sent")
+            begin(a, b, on_a, on_b)
+            button(on_b, "release")
+            if reads:
+                b("asks 1 text/uri-list")
+                a("frame 100")
+                r = answers(b, "waiting 0 empty 0 given 1")
+                say(r == "waiting 0 empty 0 given 1", f"a read first made after the drop is answered: {r}")
+            b("decline")
+            hc.wait_for(lambda: number(a, "drag-cancelled") > cancelled, 3)
+            say(number(a, "drag-cancelled") == cancelled + 1 and number(a, "finished") == over and number(a, "sent") == sent + reads,
+                f"its offer destroyed with no finish, {what}, the drag ends as cancelled: {a('drag-cancelled')}, {a('finished')}, {a('sent')}")
+        begin(a, b, on_a, on_b)
+        b("asks 1 text/uri-list")
+        r = b("answers")
+        hc.ask(ctl, {"cmd": "test_key", "code": ESC})
+        button(desk, "release")
+        answers(b, "waiting 0 empty 1 given 0")
+        say(r == "waiting 1 empty 0 given 0", f"and the next drag is as any: {r}")
 
         # A source with no copy among its actions, and receivers of both kinds.
         for version in (2, 3):
