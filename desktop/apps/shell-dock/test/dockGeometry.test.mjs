@@ -1,7 +1,7 @@
 // The dock's settled sizes, and what it does with more apps than fit (T780).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EDGE, END_SEPARATOR, layoutDock, metricsFor, reservedHeight, SEPARATOR, surfaceHeight } from "../src/dockGeometry.ts";
+import { EDGE, END_SEPARATOR, layoutDock, metricsFor, metricsOf, reservedHeight, SEPARATOR, surfaceHeight } from "../src/dockGeometry.ts";
 
 const keys = count => ["launcher", SEPARATOR, ...Array.from({ length: count }, (_, i) => `app-${i}`)];
 
@@ -29,14 +29,24 @@ test("each item is a gap after the one before, with the same room at both ends",
   assert.deepEqual([width, height], [145 + 48 + 12, 72]);
 });
 
-test("with more than fit, the tiles are the largest that do, and the room kept is the same", () => {
+test("with more than fit, the tiles are the largest that do, and the room follows them", () => {
   const many = keys(30);
   const metrics = metricsFor(48, many, 1280);
   assert.ok(metrics.tile < 48);
   assert.ok(layoutDock(many, metrics).width <= 1280 - 2 * EDGE);
-  const larger = { tile: metrics.tile + 1, gap: Math.round((metrics.tile + 1) / 4), inset: Math.round((metrics.tile + 1) / 4), radius: 0 };
-  assert.ok(layoutDock(many, larger).width > 1280 - 2 * EDGE);
-  assert.equal(metricsFor(48, keys(500), 1280).tile, 16);
+  assert.ok(layoutDock(many, metricsOf(metrics.tile + 1)).width > 1280 - 2 * EDGE);
+  assert.equal(reservedHeight(metrics.tile), EDGE + layoutDock(many, metrics).height + 1);
+});
+
+test("none leaves the screen, however many there are", () => {
+  for (const width of [1280, 1440]) {
+    for (const count of [15, 25, 40, 80, 200]) {
+      for (const size of [32, 48, 72]) {
+        const row = keys(count);
+        assert.ok(layoutDock(row, metricsFor(size, row, width)).width <= width - 2 * EDGE, `${count} at ${size} on ${width}`);
+      }
+    }
+  }
 });
 
 test("the folders and the minimized windows stand after a line of their own, with the same room (T774, T2390)", () => {

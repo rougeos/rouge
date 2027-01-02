@@ -8,6 +8,9 @@
 - another program sets the size, as a slider does (T3183): the dock follows each step, the windows' area
   once, after the last; 32 and 72 are the ends, and what is set is kept over a restart, from the first
   picture on; the settings are told with it;
+- with more items than fit (T3183), all are on the screen, drawn smaller; the room kept is that of the
+  size they are drawn at, changed once as an item comes or a window is minimized; the dock says that it
+  is full; the names at both ends are on the screen;
 - the kept apps that are installed, in their order, then the others that run, each for as long;
 - a press starts an app, which gets a token; its dot is there from then on, and after 0.3 s it is said to
   be opening; a press on one that opens, or on the app in front, starts nothing; a press on one behind
@@ -123,13 +126,15 @@ class Dock(Desktop):
     """The desktop with our apps installed, and the dock's file as `rows` have it, or as `file` is. With
     `downloads`, the person has that folder, and the function is given this to fill it before the start."""
 
-    def __init__(self, rows=None, file=None, downloads=None, bundle=BUNDLE, **more):
+    def __init__(self, rows=None, file=None, downloads=None, bundle=BUNDLE, extra=(), **more):
         def prepare(desktop):
             for id in KEPT:
                 command, _ = desktop.marks(id)
                 desktop.install(id, id.split(".")[-1], command, image=True)
             with open(desktop.at("image", "share", "applications", SETTINGS + ".desktop"), "a") as f:
                 f.write("DBusActivatable=true\n")
+            for id in extra:
+                desktop.install(id, id.split(".")[-1], image=True)
             # As the image has it: an app of its own that the bus reaches has a unit. None runs in one here.
             os.makedirs(desktop.at("units"))
             open(desktop.at("units", f"app-{SETTINGS}.service"), "w").close()
@@ -149,6 +154,9 @@ class Dock(Desktop):
                     db.executescript("CREATE TABLE dockApps (id TEXT PRIMARY KEY, position INTEGER NOT NULL);"
                                      "CREATE TABLE dockSettings (id TEXT PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version = 1;")
                     db.executemany("INSERT INTO dockSettings VALUES (?, ?)", rows)
+                    if extra:
+                        db.executemany("INSERT INTO dockApps VALUES (?, ?)", [(id, at) for at, id in enumerate([*KEPT, *extra])])
+                        db.execute("INSERT INTO dockSettings VALUES ('isArranged', 'yes')")
             with open(desktop.at("relay.py"), "w") as f:
                 f.write(RELAY)
             more["through"][:] = [sys.executable, desktop.at("relay.py"), desktop.at("cut")]
@@ -1487,6 +1495,76 @@ def sizes():
         d.stop("sizes-again")
 
 
+def crowd():
+    """More items than fit at the chosen size (T3183): all on the screen, and the room is that of the
+    size they are drawn at, changed once with each change of the row."""
+    extra = [f"org.example.App{i:02}" for i in range(30)]
+    d = Dock(rows=[], extra=extra, downloads=lambda desktop: None)
+    follower = None
+    try:
+        d.is_there()
+        wait_for(lambda: len(d.row()) == len(KEPT) + len(extra), 15)
+        tile = lambda: round((d.node(f"dock-{MAIL}") or {"bounds": [0, 0, 0, 0]})["bounds"][2])  # noqa: E731
+        keeps = lambda: 8 + tile() + 2 * int(tile() / 4 + 0.5) + 1  # noqa: E731
+        whole = lambda: d.bar()["bounds"]  # noqa: E731
+        inside = lambda b: b[0] >= 8 and b[0] + b[2] <= SCREEN[0] - 8  # noqa: E731
+
+        def folder(name):
+            save = os.environ.get("KIT_JOB_FILES")
+            if save:
+                with open(os.path.join(save, f"dock-crowd-{name}.png"), "wb") as f:
+                    f.write(ask(d.ctl, {"cmd": "picture"})["png"])
+
+        def rooms(do, there):
+            """What is kept, each value once as it comes, while `do` changes the row."""
+            seen = [d.usable()]
+            do()
+            end = time.monotonic() + 30
+            rest = None
+            while time.monotonic() < end and (rest is None or time.monotonic() < rest):
+                now = d.usable()
+                if now != seen[-1]:
+                    seen.append(now)
+                if rest is None and there():
+                    rest = time.monotonic() + 1.5
+            return seen
+
+        wait_for(lambda: d.usable() == keeps(), 5)
+        check("dock.a-full-dock-is-on-the-screen", tile() < 48 and inside(whole()), {"tile": tile(), "bar": whole()})
+        check("dock.a-full-dock-keeps-the-room-of-its-drawn-size", d.usable() == keeps(), {"kept": d.usable(), "tile": tile()})
+        says = subprocess.Popen([NODE, ASK, "settings"], cwd=KIT, env={**os.environ, **d.ours}, stdout=subprocess.PIPE, text=True)
+        follower = says
+        told = says.stdout.readline().strip()
+        check("dock.says-that-it-is-full", told.startswith("{") and json.loads(told) == {"size": 48, "isHiding": False, "isFull": True}, {"told": told})
+        folder("at-rest")
+
+        before, many = tile(), len(d.row())
+        window = []
+        seen = rooms(lambda: window.append(d.open(OTHER)), lambda: len(d.row()) == many + 1)
+        check("dock.the-room-changes-once-as-an-item-comes", len(seen) <= 2 and seen[-1] == keeps() and tile() <= before and inside(whole()), {"kept": seen, "tile": [before, tile()], "bar": whole()})
+        before = tile()
+        seen = rooms(lambda: window[0].say("minimize"), lambda: any((n.get("id") or "").startswith("dock-window-") for n in within(d.bar() or {})))
+        check("dock.the-room-changes-once-as-a-window-is-minimized", len(seen) <= 2 and seen[-1] == keeps() and inside(whole()), {"kept": seen, "tile": [before, tile()], "bar": whole()})
+
+        # The names at both ends, and a folder's card, are on the screen.
+        for id in ("launcher", "folder-downloads"):
+            d.over(*d.place(id))
+            name = wait_for(lambda: d.node(f"dock-{id}-name-tip"), 3, 0.02) or {"bounds": [-1, 0, 0, 0]}
+            left = name["bounds"][0]
+            check(f"dock.a-full-dock-names-{id}", left >= 0 and left + name["bounds"][2] <= SCREEN[0], {"name": name["bounds"]})
+            folder(f"name-{id}")
+        d.over(600, 200)
+        d.press("folder-downloads")
+        card = wait_for(lambda: d.node("dock-folder-downloads-card"), 5, 0.02)
+        time.sleep(1)
+        check("dock.a-full-dock-opens-a-folder", bool(card), {"card": card and card["bounds"]})
+        folder("card")
+    finally:
+        if follower:
+            follower.kill()
+        d.stop("crowd")
+
+
 def meets():
     """A maximized window ends where a dragged one lines up: a point over the dock's drawn edge, not over the
     room for its shadow (T2892). Both sizes, both renderers, the scales 1, 1.75 and 2."""
@@ -1542,7 +1620,7 @@ def main():
         required = os.path.exists(os.path.join(KIT, "target", "compositor", "required"))
         print(f"{'FAIL' if required else 'UNJUDGED'} dock: no compositor at {COMPOSITOR}", flush=True)
         return int(required)
-    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces, sizes, meets):
+    for part in (as_it_ships, after_a_restart, small, strip, hides, with_a_manager, quits, forces, sizes, crowd, meets):
         part()
     return len(failures)
 

@@ -42,9 +42,6 @@ const NAME_ROOM = 36;
 /** The drawn icons keep a margin in their file: the tile is 832 of 1024, and fills the dock's. */
 export const DRAWN = 1024 / 832;
 
-/** An icon is never smaller than this, however many there are. */
-const SMALLEST_TILE = 16;
-
 /** The keys of the lines after the launcher's button, and before the folders and the minimized windows;
  *  each is one point wide. */
 export const SEPARATOR = "separator", END_SEPARATOR = "end-separator";
@@ -64,10 +61,10 @@ export const reservedHeight = (size: number): number => EDGE + heightOf(metricsO
 export const surfaceHeight = (): number => EDGE + heightOf(metricsOf(DOCK_LARGEST)) + NAME_ROOM;
 
 /** The sizes for these items on a screen this wide: the chosen one's, or the largest at which they
- *  all fit. */
+ *  all fit. None leaves the screen, however many there are. */
 export function metricsFor(size: number, keys: readonly string[], width: number): DockMetrics {
   let tile = size;
-  while (tile > SMALLEST_TILE && layoutDock(keys, metricsOf(tile)).width > width - 2 * EDGE) {
+  while (tile > 1 && layoutDock(keys, metricsOf(tile)).width > width - 2 * EDGE) {
     tile -= 1;
   }
   return metricsOf(tile);

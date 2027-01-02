@@ -144,7 +144,7 @@ const Places: FC = () => (
         <Place>
           <Name>Dock</Name>
           <Dock role="none" style={{ w: 784, h: surfaceHeight() }}>
-            <DockBar size={48} isHiding={false} testID="dock" onHide={nothing} />
+            <DockBar size={48} isHiding={false} testID="dock" onHide={nothing} onTile={nothing} />
           </Dock>
         </Place>
       </Column>

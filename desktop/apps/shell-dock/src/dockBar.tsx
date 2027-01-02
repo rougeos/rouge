@@ -46,6 +46,8 @@ interface DockBarProps {
   readonly areFoldersOpen?: boolean;
   readonly testID: string;
   readonly onHide: (isHiding: boolean) => void;
+  /** The icon's size as it is drawn, once it is known and at each change. */
+  readonly onTile: (tile: number) => void;
 }
 
 //
@@ -103,7 +105,7 @@ const Separator = tiwi.view`
 //
 
 export const DockBar: FC<DockBarProps> = props => {
-  const { size, isHiding, areFoldersOpen, testID, onHide } = props;
+  const { size, isHiding, areFoldersOpen, testID, onHide, onTile } = props;
   const { apps, minimized, movingApp, onLauncher, onPress, onAsk, onBring, onMove, onKeep, onDismiss, onQuit, onForceQuit } = useDockApps(isHiding);
   const [isFull, setIsFull] = useState(false);
   const { folders, onOpenItem, onOpenFolder, onView, onRemove } = useDockFolders(isFull);
@@ -120,6 +122,13 @@ export const DockBar: FC<DockBarProps> = props => {
   const { tile, inset, radius } = metrics;
   const isShrunk = width !== undefined && tile < size;
   useLayoutEffect(() => setIsFull(isShrunk), [isShrunk]);
+  // Only of a dock that shows what is in it: until then the row is short.
+  const drawn = apps && folders && width !== undefined ? tile : undefined;
+  useLayoutEffect(() => {
+    if (drawn !== undefined) {
+      onTile(drawn);
+    }
+  }, [drawn]);
   const layout = layoutDock(keys, metrics);
   // On whole points: its width is odd, for the line in it, and on a half one the icons would be soft.
   const start = Math.floor(((width ?? 0) - layout.width) / 2);
