@@ -191,59 +191,77 @@
     "02wxf1bP": {
       "source": "“{$inner}”",
       "where": [
-        "src/folderAccess.ts:35"
+        "src/folderAccess.ts:39"
       ],
       "state": "draft",
       "translation": "«{$inner}»"
     },
-    "U_ojl58K": {
-      "source": "“{$inner}” in {$folder}",
+    "P6AITDOR": {
+      "source": "Create folder {$changeable}",
+      "note": "A switch: the app gets a new folder. The folder's name comes last, for a long one is cut at its end",
       "where": [
-        "src/folderAccess.ts:55",
-        "src/folderAccess.ts:66"
+        "src/folderAccess.ts:80"
       ],
       "state": "draft",
-      "translation": "«{$inner}» en {$folder}"
+      "translation": "Crear la carpeta {$changeable}"
+    },
+    "ZzEiyiVF": {
+      "source": "Read and write files in {$changeable}",
+      "where": [
+        "src/folderAccess.ts:82",
+        "src/folderAccess.ts:117"
+      ],
+      "state": "draft",
+      "translation": "Leer y escribir archivos en {$changeable}"
+    },
+    "VNVHclDf": {
+      "source": "Read files in {$visible}",
+      "where": [
+        "src/folderAccess.ts:82",
+        "src/folderAccess.ts:117"
+      ],
+      "state": "draft",
+      "translation": "Leer archivos en {$visible}"
     },
     "He_dbWUB": {
       "source": "the rest of {$folder}",
       "where": [
-        "src/folderAccess.ts:85"
+        "src/folderAccess.ts:99"
       ],
       "state": "draft",
       "translation": "el resto de {$folder}"
     },
-    "ptREeJcr": {
-      "source": "See and change files in your folders",
+    "l63CGKrA": {
+      "source": "Read and write files in your folders",
       "where": [
-        "src/folderAccess.ts:91"
+        "src/folderAccess.ts:105"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar archivos de tus carpetas"
+      "translation": "Leer y escribir archivos en tus carpetas"
     },
-    "OF-oDbDg": {
-      "source": "See files in your folders",
+    "Y4jJRfLe": {
+      "source": "Read files in your folders",
       "where": [
-        "src/folderAccess.ts:94"
+        "src/folderAccess.ts:108"
       ],
       "state": "draft",
-      "translation": "Ver archivos de tus carpetas"
+      "translation": "Leer archivos en tus carpetas"
     },
-    "VzhuY13O": {
-      "source": "See and change files in {$changeable}\nOnly see files in your other folders",
+    "C5UGVDfJ": {
+      "source": "Read and write files in {$changeable}\nRead files in your other folders",
       "where": [
-        "src/folderAccess.ts:95"
+        "src/folderAccess.ts:109"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar archivos en {$changeable}\nSolo ver archivos en tus otras carpetas"
+      "translation": "Leer y escribir archivos en {$changeable}\nLeer archivos en tus otras carpetas"
     },
-    "xrrWBtsX": {
-      "source": "See and change files in {$changeable}\nOnly see files in {$visible}",
+    "6YMIeZO7": {
+      "source": "Read and write files in {$changeable}\nRead files in {$visible}",
       "where": [
-        "src/folderAccess.ts:101"
+        "src/folderAccess.ts:114"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar archivos en {$changeable}\nSolo ver archivos en {$visible}"
+      "translation": "Leer y escribir archivos en {$changeable}\nLeer archivos en {$visible}"
     },
     "wTiclEQj": {
       "source": {
@@ -254,7 +272,7 @@
         "other": "Use files in {$count} of your folders"
       },
       "where": [
-        "src/folderAccess.ts:102"
+        "src/folderAccess.ts:115"
       ],
       "state": "draft",
       "translation": {
@@ -266,71 +284,13 @@
         "other": "Usar archivos de {$count} de tus carpetas"
       }
     },
-    "WHVDPC5W": {
-      "source": "See and change: {$changeable}\nOnly see: {$visible}",
+    "wiWas7gd": {
+      "source": "Read and write: {$changeable}\nRead: {$visible}",
       "where": [
-        "src/folderAccess.ts:102"
+        "src/folderAccess.ts:115"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar: {$changeable}\nSolo ver: {$visible}"
-    },
-    "hGlzTYRj": {
-      "source": "See and change files in {$changeable}",
-      "where": [
-        "src/folderAccess.ts:106"
-      ],
-      "state": "draft",
-      "translation": "Ver y cambiar archivos en {$changeable}"
-    },
-    "hpYGpQZd": {
-      "source": {
-        "match": [
-          "count"
-        ],
-        "one": "See and change files in {$count} of your folders",
-        "other": "See and change files in {$count} of your folders"
-      },
-      "where": [
-        "src/folderAccess.ts:107"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "count"
-        ],
-        "one": "Ver y cambiar archivos de {$count} de tus carpetas",
-        "many": "Ver y cambiar archivos de {$count} de tus carpetas",
-        "other": "Ver y cambiar archivos de {$count} de tus carpetas"
-      }
-    },
-    "d52YRAxW": {
-      "source": "See files in {$visible}",
-      "where": [
-        "src/folderAccess.ts:109"
-      ],
-      "state": "draft",
-      "translation": "Ver archivos en {$visible}"
-    },
-    "NAOzmvaG": {
-      "source": {
-        "match": [
-          "count"
-        ],
-        "one": "See files in {$count} of your folders",
-        "other": "See files in {$count} of your folders"
-      },
-      "where": [
-        "src/folderAccess.ts:109"
-      ],
-      "state": "draft",
-      "translation": {
-        "match": [
-          "count"
-        ],
-        "one": "Ver archivos de {$count} de tus carpetas",
-        "many": "Ver archivos de {$count} de tus carpetas",
-        "other": "Ver archivos de {$count} de tus carpetas"
-      }
+      "translation": "Leer y escribir: {$changeable}\nLeer: {$visible}"
     },
     "SwADpXYy": {
       "source": "Line Out",

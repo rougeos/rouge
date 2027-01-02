@@ -6,9 +6,9 @@ import type { AskedFolder } from "./permissionQuestions.ts";
 import { foreignName } from "./strangerName.ts";
 
 export interface FolderAccessWords {
-  /** What can be done and where: "See and change files in Downloads". It may have two lines. */
+  /** What can be done and where: "Read and write files in Downloads". It may have two lines. */
   readonly sentence: Msg;
-  /** With four folders or more the sentence counts them, and this names them: the line under it. */
+  /** With four folders or more, some of them only seen, the sentence counts them and this names them. */
   readonly names: Text | undefined;
 }
 
@@ -29,9 +29,13 @@ function standardName(base: string): Msg | undefined {
   }
 }
 
+/** How much of a path a folder's own row holds: all of any real one. The row draws what fits; the
+ *  tooltip and a screen reader have the rest, for the end can be the part that matters. */
+const ROW_MAX = 1000;
+
 /** A name that is the app's own text. */
-function appText(text: string): string {
-  const inner = foreignName(text) ?? "…";
+function appText(text: string, most: number | undefined): string {
+  const inner = foreignName(text, most) ?? "…";
   return t.string`“${inner}”`;
 }
 
@@ -40,35 +44,43 @@ function appText(text: string): string {
 // run into the next name. A left-to-right mark on each side of the app's text holds it in its place.
 const held = (text: string): string => `${LTR}${text}${LTR}`;
 
-function folderName(name: string): string {
+/** A folder in one of the person's, as a path: where it is comes first, so that a long name cut at its
+ *  end still says it. */
+function folderInside(folder: string, below: string, most: number | undefined): string {
+  return held(appText(`${folder}/${foreignName(below) === undefined ? "…" : below}`, most));
+}
+
+function folderName(name: string, most?: number): string {
   const parts = name.split("/").filter(part => part !== "");
   const isOwn = parts.length > 2 && parts[0] === "~" && parts[1] === "files";
   const depth = isOwn ? 3 : 1;
   const standard = standardName(parts.slice(0, depth).join("/"));
   const below = parts.slice(depth).join("/");
   if (standard !== undefined) {
-    if (below === "") {
-      return String(standard);
-    }
-    const inner = foreignName(below) ?? "…";
-    const folder = String(standard);
-    return held(t.string`“${inner}” in ${folder}`);
+    return below === "" ? String(standard) : folderInside(String(standard), below, most);
   }
   // A folder of the person's that is no standard one is said without `~/files`; anything else as it is.
   if (!isOwn) {
-    return held(appText(name));
+    return held(appText(name, most));
   }
-  if (below === "") {
-    return held(appText(parts[2]!));
-  }
-  const inner = foreignName(below) ?? "…";
-  const folder = appText(parts[2]!);
-  return held(t.string`“${inner}” in ${folder}`);
+  return below === "" ? held(appText(parts[2]!, most)) : folderInside(parts[2]!, below, most);
 }
 
 /** Whether the question is about all of the person's folders. */
 export const isEveryFolder = (folders: readonly AskedFolder[] | undefined): boolean =>
   folders === undefined || folders.length === 0 || folders.some(folder => folder.name === "files");
+
+/** One folder's own row, where each has its switch (T2891). It is on one line: in every language the
+ *  folder comes last, so that what is cut of a long name is its end and never what the app may do. A
+ *  folder that is made is for the app to read and write. */
+export function folderRowWords({ name, level, willBeMade }: AskedFolder): Msg {
+  const changeable = folderName(name, ROW_MAX);
+  const visible = changeable;
+  if (willBeMade) {
+    return t({ note: "A switch: the app gets a new folder. The folder's name comes last, for a long one is cut at its end" })`Create folder ${changeable}`;
+  }
+  return level === "write" ? t`Read and write files in ${changeable}` : t`Read files in ${visible}`;
+}
 
 /** `folders` is the permission service's list: none twice, none inside another of the same or a
  *  higher level, in the order to show them. `files` stands for all. Left out: all, to see and change. */
@@ -77,7 +89,9 @@ export function folderAccessWords(folders: readonly AskedFolder[] | undefined): 
   const named = folders?.filter(folder => folder.name !== "files") ?? [];
   const changed = named.filter(folder => folder.level === "write");
   const seen = named.filter(folder => folder.level === "read");
-  const list = new Intl.ListFormat(languageTag(currentLanguage()));
+  // Of four or more in one sentence: a plain list, without an "and", which is shorter.
+  const isPlain = named.length > 3 && (changed.length === 0 || seen.length === 0);
+  const list = new Intl.ListFormat(languageTag(currentLanguage()), isPlain ? { type: "unit", style: "short" } : undefined);
   const changeable = list.format(changed.map(folder => folderName(folder.name)));
   // A folder that one to be changed lies in is only seen apart from that one.
   const visible = list.format(seen.map(({ name }) => {
@@ -88,23 +102,17 @@ export function folderAccessWords(folders: readonly AskedFolder[] | undefined): 
 
   if (isEveryFolder(folders)) {
     if (every?.level !== "read") {
-      return one(t`See and change files in your folders`);
+      return one(t`Read and write files in your folders`);
     }
     return one(changed.length === 0
-      ? t`See files in your folders`
-      : t`See and change files in ${changeable}\nOnly see files in your other folders`);
+      ? t`Read files in your folders`
+      : t`Read and write files in ${changeable}\nRead files in your other folders`);
   }
   const count = named.length;
-  const isFew = count <= 3;
   if (changed.length > 0 && seen.length > 0) {
-    return isFew
-      ? one(t`See and change files in ${changeable}\nOnly see files in ${visible}`)
-      : { sentence: t`Use files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: t`See and change: ${changeable}\nOnly see: ${visible}` };
+    return count <= 3
+      ? one(t`Read and write files in ${changeable}\nRead files in ${visible}`)
+      : { sentence: t`Use files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: t`Read and write: ${changeable}\nRead: ${visible}` };
   }
-  if (changed.length > 0) {
-    return isFew
-      ? one(t`See and change files in ${changeable}`)
-      : { sentence: t`See and change files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: changeable };
-  }
-  return isFew ? one(t`See files in ${visible}`) : { sentence: t`See files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: visible };
+  return one(changed.length > 0 ? t`Read and write files in ${changeable}` : t`Read files in ${visible}`);
 }

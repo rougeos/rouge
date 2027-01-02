@@ -25,7 +25,11 @@ for com.rougeos.Permissions:
 - when the desktop's program ends while a question stands, the next one draws it and takes the answer;
 - the card is dragged by a part that is no control, stays whole on the screen under the menu bar, and a drag
   is no answer; the desktop shows blurred behind it;
-- with long texts on a screen of 360 x 480, the card, its warnings and both buttons are in sight.
+- with long texts on a screen of 360 x 480, the card, its warnings and both buttons are in sight;
+- each folder asked for has a row (T2891). A switch of its own only where the service says that it takes
+  each folder, else one switch for them all, and the answer names folders only in the first case; a cut
+  row says its whole name to assistive technology and in a tooltip under the pointer; from the seventh
+  row the list scrolls, with the wheel and with Tab.
 
 The desktop is the one of kit/tests/lib/desktop.py.
 
@@ -553,7 +557,8 @@ def without_the_keyboard():
     try:
         up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
         reader = Client(q.d.pid())
-        q.opened.append(window(q.d.ours))
+        # Wider than the card, so that some of it is beside the card to press.
+        q.opened.append(window(q.d.ours, size="700x500"))
         mine = wait_for(q.focused, 10)
 
         def pressed(name):
@@ -738,7 +743,7 @@ def heard():
                 wait_for(lambda: now()[-1:] == [last], 5)
             return now()
 
-        controls = ["See and change files in your folders", "Send you notifications", "Don\u2019t Open", "Open"]
+        controls = ["Read and write files in your folders", "Send you notifications", "Don\u2019t Open", "Open"]
         token = q.token()
         opens = told(lambda: q.service.ask(question("1", token)), controls[0])
         check("questions.heard.the-first-control-as-it-comes", up and opens[-1:] == controls[:1], {"told": opens})
@@ -993,6 +998,91 @@ def long_texts():
         fixture.SCREEN = screen
 
 
+def folders():
+    """The folders an app asks for, a row each (T2891). About 15 s."""
+    assistive(True)
+    q = Questions("rouge-flatpak-ceiling 1\nask files\nask notifications\n")
+    try:
+        up = bool(wait_for(lambda: q.d.node("menu-bar-clock"), 30)) and bool(wait_for(lambda: q.service.watcher, 10))
+        reader = Client(q.d.pid())
+        long = "Photographs from the family reunion in Lisbon"
+        names = ["~/files/" + long, "xdg-documents", "xdg-download", "xdg-pictures", "xdg-music", "xdg-videos", "xdg-desktop", "~/files/Scans"]
+        asked = [{"name": name, "level": "write"} for name in names]
+        whole = f"Read and write files in \u201c{long}\u201d"
+        # (The walk reads a name as the bus prints it, marks of direction as their codes.)
+        clean = lambda text: re.sub("[\u200e\u2068\u2069]|\\\\u(?:200e|206[89])", "", text or "")
+        named = lambda: [n["name"] for n in reader.walk() if clean(n["name"]) == whole]
+        switches = lambda: [i for i in range(len(names)) if q.d.node(f"question-folder-{i}-switch")]
+        notes = {"word": "notifications", "on": False}
+
+        def in_sight(id):
+            node, middle = q.d.node(id), q.d.node("question-middle")
+            if not node or not middle:
+                return False
+            (_, y, _, h), (_, top, _, height) = node["bounds"], middle["bounds"]
+            return y >= top and y + h <= top + height
+
+        def comes(number, **files):
+            q.service.ask(question(number, q.token(), permissions=[{"word": "files", "on": True, "folders": asked, **files}, notes]))
+            came = q.comes() and q.shown(number)
+            time.sleep(0.8)
+            return came
+
+        def answered(number):
+            q.press("question-answer")
+            q.goes()
+            return [p["answers"] for p, _ in q.service.of("Answer", number)]
+
+        # A service from before: one switch for all the folders, and no folder is named to it.
+        came = comes("50")
+        check("questions.folders.one-switch-without-the-service-s-word", up and came and switches() == [0], {"came": came, "switches": switches()})
+        x, y, w, h = q.d.node("question-folder-0-label")["bounds"]
+        ask_ok(q.d.ctl, {"cmd": "test_motion", "x": round(x + w / 2), "y": round(y + h / 2)})
+        tip = wait_for(lambda: q.d.node("question-cut-tip"), 5, 0.05)
+        check("questions.folders.a-cut-row-has-its-whole-text-under-the-pointer", bool(tip) and whole in clean(json.dumps(tip, ensure_ascii=False)), {"tip": tip})
+        q.press("question-folder-0-switch")
+        off = bool(wait_for(lambda: "checked" not in q.states("question-folder-0-switch"), 3))
+        answers = answered("50")
+        expected = [[{"word": "files", "yes": False}, {"word": "notifications", "yes": False}]]
+        check("questions.folders.the-one-switch-is-the-answer", off and answers == expected, {"off": off, "answers": answers})
+
+        # A service that takes each folder: a switch each, and the answer names them all.
+        came = comes("51", takes_each_folder=True)
+        heard_as = wait_for(named, 5)
+        check("questions.folders.a-cut-row-is-heard-whole", came and bool(heard_as), {"came": came, "named": [n["name"] for n in reader.walk() if long[:12] in n["name"]]})
+        all_on = switches() == list(range(8)) and all("checked" in q.states(f"question-folder-{i}-switch") for i in range(8))
+        check("questions.folders.a-switch-each-that-starts-as-the-service-says", all_on, {"switches": switches()})
+        q.press("question-folder-1-switch")
+        wait_for(lambda: "checked" not in q.states("question-folder-1-switch"), 3)
+        before = in_sight("question-folder-7-switch")
+        x, y, w, h = q.d.node("question-middle")["bounds"]
+        ask_ok(q.d.ctl, {"cmd": "test_motion", "x": round(x + w / 2), "y": round(y + h / 2)})
+        ask_ok(q.d.ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 600.0, "v120_y": 4800.0})
+        wheeled = bool(wait_for(lambda: in_sight("question-folder-7-switch"), 5))
+        check("questions.folders.the-eighth-row-comes-with-the-wheel", not before and wheeled, {"before": before, "after": wheeled})
+        time.sleep(0.5)
+        answers = answered("51")
+        said = [{"name": name, "yes": name != "xdg-documents"} for name in names]
+        expected = [[{"word": "files", "yes": True, "folders": said}, {"word": "notifications", "yes": False}]]
+        check("questions.folders.each-folder-is-in-the-answer", answers == expected, {"answers": answers})
+
+        came = comes("52", takes_each_folder=True)
+        before = in_sight("question-folder-7-switch")
+        for _ in range(14):
+            if "focused" in q.states("question-folder-7-switch"):
+                break
+            q.d.key(TAB)
+            time.sleep(0.15)
+        reached = "focused" in q.states("question-folder-7-switch")
+        seen = bool(wait_for(lambda: in_sight("question-folder-7-switch"), 3))
+        check("questions.folders.the-eighth-row-comes-with-tab", came and not before and reached and seen, {"before": before, "focused": reached, "in sight": seen})
+    except (LookupError, RuntimeError) as e:
+        check("questions.folders.run", False, {"error": str(e)})
+    finally:
+        q.stop("questions-folders")
+        assistive(False)
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("questions.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
@@ -1011,6 +1101,7 @@ def main():
         heard()
         moved()
         long_texts()
+        folders()
     print(f"{len(failures)} failures", flush=True)
     return len(failures)
 

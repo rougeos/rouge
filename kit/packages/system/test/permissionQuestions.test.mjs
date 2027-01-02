@@ -143,6 +143,26 @@ test("who made the package is read only of a confirmed maker, and only as a yes 
   }
 });
 
+test("whether each folder is taken, and which are made, are read, and each folder's answer is sent", async (t) => {
+  const first = EXAMPLES["watch-first"].answer.parameters.question;
+  const folders = [{ name: "xdg-download", level: "write" }, { name: "xdg-videos", level: "write", will_be_made: true }];
+  const said = [{ takes_each_folder: true }, { takes_each_folder: false }, {}].map((more) => ({ question: { ...first, permissions: [{ word: "files", on: true, folders, ...more }] } }));
+  for (const [at, expected] of [true, undefined, undefined].entries()) {
+    const { questions } = await serving(t, [said[at]]);
+    const { seen } = following(t, questions);
+    await until(() => seen.length === 1, "the question");
+    assert.equal(seen[0].permissions[0].takesEachFolder, expected);
+    assert.deepEqual(seen[0].permissions[0].folders, [{ name: "xdg-download", level: "write" }, { name: "xdg-videos", level: "write", willBeMade: true }]);
+  }
+  const { came, questions } = await serving(t, []);
+  await questions.answer("7", [{ word: "files", isYes: true, folders: [{ name: "xdg-download", isYes: true }, { name: "xdg-videos", isYes: false }] }]);
+  await questions.answer("7", [{ word: "files", isYes: false }]);
+  assert.deepEqual(came.map((call) => call.parameters.answers), [
+    [{ word: "files", yes: true, folders: [{ name: "xdg-download", yes: true }, { name: "xdg-videos", yes: false }] }],
+    [{ word: "files", yes: false }],
+  ]);
+});
+
 test("a question goes when the watch ends, and is asked for again", async (t) => {
   const { questions, watchers } = await serving(t, ["watch-first"]);
   const { seen } = following(t, questions);

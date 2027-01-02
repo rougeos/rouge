@@ -14,6 +14,8 @@ export interface AskedFolder {
    *  (`~/files/Projects`), or `files` for all. */
   readonly name: string;
   readonly level: "read" | "write";
+  /** The person has no such folder yet, and a yes makes it (T2882). */
+  readonly willBeMade?: boolean;
 }
 
 export interface AskedPermission {
@@ -27,6 +29,9 @@ export interface AskedPermission {
    *  see and change. For an `update`, only what is new. `not-known`: the service said one in a way
    *  that this file does not know; never show less than all then. */
   readonly folders?: readonly AskedFolder[] | "not-known";
+  /** Only with `files`: the system keeps an answer for each of `folders` (T3235). Left out: one answer
+   *  for all of them, and an answer that names folders is refused. */
+  readonly takesEachFolder?: boolean;
 }
 
 export interface PermissionQuestion {
@@ -61,6 +66,9 @@ export interface PermissionQuestion {
 export interface PermissionSaid {
   readonly word: string;
   readonly isYes: boolean;
+  /** Only with `files`, and only where the question says `takesEachFolder`: every folder of it. A
+   *  folder left out is a no. */
+  readonly folders?: readonly { readonly name: string; readonly isYes: boolean }[];
 }
 
 /** How a call about a question ended. */
@@ -112,7 +120,7 @@ export function permissionQuestionsAt(socket: { readonly path: string } | { read
       });
     },
     shown: async (number) => endOf(await callService(shown, { number })),
-    answer: async (number, answers) => endOf(await callService(answer, { number, answers: answers.map(({ word, isYes }) => ({ word, yes: isYes })) })),
+    answer: async (number, answers) => endOf(await callService(answer, { number, answers: answers.map(saidOnWire) })),
     close: async (number) => endOf(await callService(close, { number })),
   };
 }
@@ -121,6 +129,10 @@ export function permissionQuestionsAt(socket: { readonly path: string } | { read
 export const PERMISSIONS_SOCKET = "rouge-permissions/questions";
 
 export const permissionQuestions: PermissionQuestions = permissionQuestionsAt({ perPerson: PERMISSIONS_SOCKET });
+
+function saidOnWire({ word, isYes, folders }: PermissionSaid) {
+  return { word, yes: isYes, ...(folders && { folders: folders.map(({ name, isYes }) => ({ name, yes: isYes })) }) };
+}
 
 function endOf(result: ServiceResult<undefined>): PermissionEnd {
   switch (result.kind) {
@@ -139,8 +151,9 @@ function optional<T>(value: unknown, read: (value: unknown) => T): T | undefined
 function readPermission(item: unknown): AskedPermission {
   const o = fieldsOf(item);
   const word = textOf(o.word);
-  const folders = word === "files" ? optional(o.folders, (v) => foldersOf<AskedFolder>(v, (name, level) => ({ name, level }))) : undefined;
-  return { word, isOn: truthOf(o.on), reason: optional(o.reason, textOf), ...(folders === undefined ? {} : { folders }) };
+  const folders = word === "files" ? optional(o.folders, (v) => foldersOf<AskedFolder>(v, (name, level, o) => ({ name, level, ...(optional(o.will_be_made, truthOf) === true && { willBeMade: true }) }))) : undefined;
+  const takesEachFolder = word === "files" && optional(o.takes_each_folder, truthOf) === true;
+  return { word, isOn: truthOf(o.on), reason: optional(o.reason, textOf), ...(folders === undefined ? {} : { folders }), ...(takesEachFolder && { takesEachFolder }) };
 }
 
 function readQuestion(item: unknown): PermissionQuestion {

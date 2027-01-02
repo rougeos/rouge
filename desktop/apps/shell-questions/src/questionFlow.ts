@@ -32,6 +32,7 @@ import type { DevelopmentEnvironment, Environment, EnvironmentChange, LinkChange
 import type { Press } from "@rouge-kit/apps";
 import type { InputBegan } from "@rouge-kit/react/platform";
 import type { QuestionFeed, QuestionLine, WaitingPlace } from "@rouge-kit/shell-feed";
+import { filesSaid, folderWord } from "./folderChoice.ts";
 import type { LinkFailure } from "./linkFlow.ts";
 import { nextPress } from "./pressNumber.ts";
 import { pressRefusal } from "./pressRefusal.ts";
@@ -145,6 +146,18 @@ const ALONE_WORDS: readonly string[] = ["microphone"];
 
 /** The words that have a row here; any other is left out of the answer, which is a no. */
 export const DRAWN_WORDS: readonly string[] = ["files", "camera", "microphone", "reauthentication", "location", "notifications", "background"];
+
+/** Every switch that a question can have, and where it starts: a folder's starts as its `files` row does. */
+const switchesOf = (permissions: PermissionQuestion["permissions"]) => permissions.filter((p) => DRAWN_WORDS.includes(p.word)).flatMap(({ word, isOn, folders }) => [
+  { word, isOn },
+  ...(Array.isArray(folders) ? folders.map(({ name }) => ({ word: folderWord(name), isOn })) : []),
+]);
+
+/** What the service is told, from the switches as the card shows them. A word with no row is a no. */
+function answersOf({ kind, permissions }: PermissionQuestion, allowed: ReadonlySet<string>, isYes: boolean): Parameters<PermissionQuestions["answer"]>[1] {
+  return permissions.filter((p) => DRAWN_WORDS.includes(p.word)).map((p) =>
+    p.word === "files" ? filesSaid(p, allowed, isYes) : { word: p.word, isYes: isYes && (kind === "alone" || allowed.has(p.word)) });
+}
 
 //
 // The image's switch.
@@ -364,11 +377,12 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
       return publish();
     }
     if (!question) {
-      allowed = new Set(kept.permissions.filter((p) => p.isOn && DRAWN_WORDS.includes(p.word)).map((p) => p.word));
+      allowed = new Set(switchesOf(kept.permissions).filter((s) => s.isOn).map((s) => s.word));
       startAgain();
     } else if (asks(kept) !== asks(question)) {
-      const before = new Set(question.permissions.map((p) => p.word));
-      allowed = new Set(kept.permissions.filter((p) => (before.has(p.word) ? allowed.has(p.word) : p.isOn && DRAWN_WORDS.includes(p.word))).map((p) => p.word));
+      // A switch that was there stays as the person left it.
+      const before = new Set(switchesOf(question.permissions).map((s) => s.word));
+      allowed = new Set(switchesOf(kept.permissions).filter((s) => (before.has(s.word) ? allowed.has(s.word) : s.isOn)).map((s) => s.word));
       dropUnjudged();
       startAgain();
     } else if (isHidden) {
@@ -517,9 +531,9 @@ export function questionFlow(around: QuestionSurroundings): QuestionFlow {
     if (!isArmed(input)) {
       return;
     }
-    const { number, id, kind, permissions } = question!;
-    const answers = permissions.filter((p) => DRAWN_WORDS.includes(p.word))
-      .map((p) => ({ word: p.word, isYes: isYes && (kind === "alone" || allowed.has(p.word)) }));
+    const { number, id, kind } = question!;
+    // Taken here, at the press.
+    const answers = answersOf(question!, allowed, isYes);
     const mine: NonNullable<typeof sending> = { number, id, kind, answers, isStart: kind !== "alone", isYes, isKept, ...more, press: nextPress(), isSent: false, isUpSaid: false };
     sending = mine;
     isFailed = false;

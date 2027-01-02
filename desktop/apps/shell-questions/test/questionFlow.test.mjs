@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { IN_SIGHT, JUDGE_WAIT, REPLY_WAIT, isAsking, questionFlow } from "../src/questionFlow.ts";
+import { folderWord } from "../src/folderChoice.ts";
 import { nextPress } from "../src/pressNumber.ts";
 
 const question = (partial = {}) => ({
@@ -27,7 +28,10 @@ function desktop() {
     service: {
       watch: (on) => ((watched = on), () => {}),
       shown: (number) => call("shown", number),
-      answer: (number, answers) => call("answer", number, answers.map((a) => `${a.word}=${a.isYes}`).join(" ")),
+      answer: (number, answers) => {
+        d.answers = answers;
+        return call("answer", number, answers.map((a) => `${a.word}=${a.isYes}`).join(" "));
+      },
       close: (number) => call("close", number),
     },
     watchFeed: (on) => ((heard = on), { now: d.feed }),
@@ -548,4 +552,71 @@ test("a press that is not taken, and one that does not count, each write a line 
   d.judges = false;
   d.flow.answer();
   assert.equal(d.logged.at(-1), "[questions] a press did not count: the compositor says that it does not count");
+});
+
+// A choice for each folder (T2891, T3235).
+const ASKED = [{ name: "xdg-download", level: "write" }, { name: "xdg-videos", level: "write", willBeMade: true }];
+const asksFolders = (more = {}) => ({ permissions: [{ word: "files", isOn: true, folders: ASKED, ...more }] });
+const each = (...yes) => ASKED.map(({ name }, at) => ({ name, isYes: yes[at] }));
+
+async function answerTo(partial, turn = []) {
+  const d = desktop();
+  await d.ready(partial);
+  turn.forEach(([word, isAllowed]) => d.flow.change(word, isAllowed));
+  d.flow.answer();
+  return d.answers;
+}
+
+test("a service that says nothing of each folder, or no, is told of files alone", async () => {
+  for (const takesEachFolder of [undefined, false]) {
+    const partial = asksFolders(takesEachFolder === undefined ? {} : { takesEachFolder });
+    assert.deepEqual(await answerTo(partial), [{ word: "files", isYes: true }]);
+    assert.deepEqual(await answerTo(partial, [["files", false]]), [{ word: "files", isYes: false }]);
+    // A folder's own switch, which is not drawn, changes nothing.
+    assert.deepEqual(await answerTo(partial, [[folderWord("xdg-videos"), false]]), [{ word: "files", isYes: true }]);
+  }
+});
+
+test("a service that takes each folder is told of every one, and of files as a yes to any", async () => {
+  const partial = asksFolders({ takesEachFolder: true });
+  assert.deepEqual(await answerTo(partial), [{ word: "files", isYes: true, folders: each(true, true) }]);
+  assert.deepEqual(await answerTo(partial, [[folderWord("xdg-videos"), false]]), [{ word: "files", isYes: true, folders: each(true, false) }]);
+  assert.deepEqual(await answerTo(partial, ASKED.map(({ name }) => [folderWord(name), false])), [{ word: "files", isYes: false, folders: each(false, false) }]);
+});
+
+test("a folder's switch starts as its row does", async () => {
+  const d = desktop();
+  await d.ready(asksFolders({ isOn: false, takesEachFolder: true }));
+  assert.deepEqual([...d.flow.view().allowed], []);
+  d.flow.answer();
+  assert.deepEqual(d.answers, [{ word: "files", isYes: false, folders: each(false, false) }]);
+});
+
+test("all the folders as one row, where all are asked for, say what its switch says of each", async () => {
+  const folders = [{ name: "xdg-download", level: "write" }, { name: "files", level: "read" }];
+  const partial = { permissions: [{ word: "files", isOn: true, folders, takesEachFolder: true }] };
+  assert.deepEqual(await answerTo(partial, [["files", false]]), [{ word: "files", isYes: false, folders: [{ name: "xdg-download", isYes: false }, { name: "files", isYes: false }] }]);
+});
+
+test("what the folders' switches said at the press is the answer, and a press is dropped when the question changes", async () => {
+  const d = desktop();
+  d.judges = undefined;
+  await d.ready(asksFolders({ takesEachFolder: true }));
+  d.flow.change(folderWord("xdg-videos"), false);
+  d.flow.answer();
+  d.flow.change(folderWord("xdg-download"), false);
+  d.hears({ judged: { press: d.asked, counts: true } });
+  assert.deepEqual(d.answers, [{ word: "files", isYes: true, folders: each(true, false) }]);
+
+  const other = desktop();
+  other.judges = undefined;
+  await other.ready(asksFolders({ takesEachFolder: true }));
+  other.flow.change(folderWord("xdg-videos"), false);
+  other.flow.answer();
+  const press = other.asked;
+  other.asks(question(asksFolders({ takesEachFolder: true, reason: "New" })));
+  other.hears({ judged: { press, counts: true } });
+  assert.equal(of(other, "answer").length, 0);
+  // The switch stays as the person left it.
+  assert.equal(other.flow.view().allowed.has(folderWord("xdg-videos")), false);
 });

@@ -35,6 +35,11 @@ export interface SectionRowProps {
   /** The name of a row that opens, where its label says too little by itself ("Show All Apps"
    *  for a row that says "Show All"). */
   readonly spokenLabel?: Text;
+  /** The label takes one line and ends in an ellipsis where it is too long: for a row that names a
+   *  stranger's thing. (A name fades elsewhere; the ellipsis here is the owner's word, 2027-01-02,
+   *  T2891.) What the row is about comes first then, and a CutTextTooltip goes around the section,
+   *  so that what is cut can be read. */
+  readonly isLabelClamped?: boolean;
   /** A line under the label. */
   readonly detail?: Text;
   /** The detail takes three lines at most: for a stranger's text. */
@@ -151,9 +156,12 @@ const Labels = tiwi(Column)`
 const Label = tiwi.text`
   text-xs
   text-primary
-  whitespace-normal
 
   ${{
+    lines: {
+      one: "truncate",
+      any: "whitespace-normal",
+    },
     disabled: "opacity-disabled",
   }}
 `;
@@ -208,7 +216,7 @@ const Chevron = tiwi.view`
 // and controls (test/checks.mjs, rowCentring).
 
 export const SectionRow: FC<SectionRowProps> = props => {
-  const { label, spokenLabel, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, isAction, isStatus, forceState, testID, children, onPress } = props;
+  const { label, spokenLabel, isLabelClamped = false, detail, isDetailClamped, value, isAlignedNumber, picture, isWarning, isWide, isDisabled, isMarked, isLabelOfControl, isAction, isStatus, forceState, testID, children, onPress } = props;
   const place = useContext(SectionPlaceContext);
   // Read off the child itself, so that the row is right in its first frame.
   const hasField = !isWide && isValidElement<{ readonly variant?: unknown }>(children) && children.props.variant === "row";
@@ -218,7 +226,7 @@ export const SectionRow: FC<SectionRowProps> = props => {
       <Content role="group" testID={testID && `${testID}-content`}>
         {picture !== undefined && <Start role="none" $disabled={isDisabled}>{picture}</Start>}
         <Labels $field={hasField} role="group">
-          <Label role={isLabelOfControl ? "none" : isStatus && detail === undefined ? "status" : undefined} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
+          <Label role={isLabelOfControl ? "none" : isStatus && detail === undefined ? "status" : undefined} $lines={isLabelClamped ? "one" : "any"} $disabled={isDisabled} testID={testID && `${testID}-label`}>{label}</Label>
           {detail !== undefined && <Detail role={isStatus ? "status" : undefined} $warning={isWarning} $disabled={isDisabled} $clamped={isDetailClamped} testID={testID && `${testID}-detail`}>{detail}</Detail>}
           {isWide && <Under role="none">{children}</Under>}
         </Labels>
