@@ -50,7 +50,7 @@ const Picture = tiwi.view`
 //
 
 export const DockTrashItem: FC<DockTrashItemProps> = props => {
-  const { trash: { front, isFull, count, isTarget }, start, metrics, testID, onOpen, onEmpty } = props;
+  const { trash: { isNarrow, isFull, count, isTarget }, start, metrics, testID, onOpen, onEmpty } = props;
   const { tile, inset, radius } = metrics;
   const drawn = tile * DRAWN, margin = (tile - drawn) / 2;
   const description = !isFull ? t`Empty` : count === undefined ? t`Not Empty` : itemCount(count);
@@ -73,7 +73,7 @@ export const DockTrashItem: FC<DockTrashItemProps> = props => {
       }}
     >
       {isTarget ? <Plate role="none" style={{ abs: [-PLATE, -PLATE], w: tile + 2 * PLATE, h: tile + 2 * PLATE, radius: radius - inset + PLATE }} /> : undefined}
-      <Picture role="none" style={{ abs: [margin, margin] }}><TrashIcon front={front} size={drawn} isFull={isFull} isOpen={isTarget} testID={`${testID}-icon`} /></Picture>
+      <Picture role="none" style={{ abs: [margin, margin] }}><TrashIcon isNarrow={isNarrow} size={drawn} isFull={isFull} isOpen={isTarget} testID={`${testID}-icon`} /></Picture>
     </DockItem>
   );
 };
