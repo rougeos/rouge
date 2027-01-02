@@ -348,9 +348,15 @@ fn strict(replay: &[u8]) {
                     }
                     assert_eq!(rest.next(), Some('\\'));
                     let number: u32 = body.split(';').next().unwrap().parse().expect("a number");
-                    let allowed = [0, 1, 2, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 104, 133];
+                    let allowed = [0, 1, 2, 4, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 104, 133, 7501];
                     assert!(allowed.contains(&number) || (110..=119).contains(&number), "OSC {number}");
-                    if (4..=19).contains(&number) && !(7..=8).contains(&number) {
+                    if number == 9 {
+                        assert!(body.starts_with("9;4;"), "a notification: {body}");
+                    }
+                    if number == 7501 {
+                        assert!(body.starts_with("7501;state="), "a question: {body}");
+                    }
+                    if (4..=19).contains(&number) && !(7..=9).contains(&number) {
                         assert!(!body.contains('?'), "a colour asked: {body}");
                     }
                 }
@@ -402,7 +408,7 @@ fn any_output_gives_a_replay_of_allowed_things_only() {
         b"(", b";", b";", b":", b"0", b"1", b"2", b"4", b"5", b"6", b"9", b"10", b"52", b"1049", b"2048", b"h", b"h", b"l",
         b"m", b"n", b"c", b"t", b"q", b"p", b"r", b"u", b"7", b"8", b"B", b"Z", b"a", b"z", b"\x07", b"\x18", b"\x1a",
         b"\x00", b"\x05", b"\r", b"\n", b"\x7f", b"\xc2", b"\x9b", b"\x9d", b"\x9c", b"\xe6", b"\xbc", b"\xff",
-        b"\x1b[?1049h", b"\x1b[?1049l", b"\x1b]0;", b"\x1b]8;;", b"\x1b[?25", b"\x1bc",
+        b"\x1b[?1049h", b"\x1b[?1049l", b"\x1b]0;", b"\x1b]9;4;", b"\x1b]7501;state=", b"working", b"clear", b"=", b":id=", b"\x1b]133;A\x07", b"\x1b[?2004l", b"\x1b]8;;", b"\x1b[?25", b"\x1bc",
     ];
     for _ in 0..20_000 {
         let output: Vec<u8> = (0..random.below(60)).flat_map(|_| parts[random.below(parts.len())].to_vec()).collect();
@@ -591,4 +597,198 @@ fn of_too_many_sizes_the_oldest_go() {
     // All before is read at the size of the oldest that is left.
     assert!(kept[0].1.starts_with(&long));
     assert_eq!(kept[0].0, written[written.len() - MARKS].0);
+}
+
+/// A status as a window's terminal comes to it, by the rules Terminal reads it
+/// with (T3159): the records by id, and the progress.
+#[derive(Default, Debug, PartialEq)]
+struct Heard {
+    records: BTreeMap<String, (String, bool)>,
+    progress: Option<(String, bool)>,
+}
+
+/// Reads well formed output, whole or cut at its end.
+fn heard(output: &[u8]) -> Heard {
+    let (mut heard, mut is_full, mut has_paste) = (Heard::default(), false, false);
+    let text = String::from_utf8_lossy(output);
+    for sequence in text.split('\x1b').skip(1) {
+        let over = |heard: &mut Heard| *heard = Heard::default();
+        if let Some(osc) = sequence.strip_prefix(']') {
+            // Ended by BEL, or by the ESC that the next piece begins with.
+            let (body, is_ended) = match osc.split_once('\x07') {
+                Some((body, _)) => (body, true),
+                None => (osc, text.contains(&format!("]{osc}\x1b\\"))),
+            };
+            if !is_ended {
+                continue;
+            }
+            if body.starts_with("133;A") || body.starts_with("133;D") {
+                over(&mut heard);
+            } else if let Some(progress) = body.strip_prefix("9;4;") {
+                let state = progress.split(';').next().unwrap().to_owned();
+                heard.progress = (state != "0").then_some((state, is_full));
+            } else if let Some(report) = body.strip_prefix("7501;") {
+                let part = |key: &str| report.split(':').find_map(|p| p.strip_prefix(key));
+                let (Some(state), id) = (part("state="), part("id=").unwrap_or("")) else { continue };
+                if state != "clear" {
+                    heard.records.insert(id.to_owned(), (state.to_owned(), is_full));
+                } else if id.is_empty() {
+                    heard.records.clear();
+                } else {
+                    heard.records.retain(|old, _| old != id && !old.starts_with(&format!("{id}/")));
+                }
+            }
+        } else if sequence.starts_with('c') {
+            over(&mut heard);
+        } else if sequence.starts_with("[?1049h") {
+            is_full = true;
+        } else if sequence.starts_with("[?1049l") {
+            is_full = false;
+            heard.records.retain(|_, record| !record.1);
+            heard.progress.take_if(|p| p.1);
+        } else if sequence.starts_with("[?2004h") {
+            has_paste = true;
+        } else if sequence.starts_with("[?2004l") && std::mem::take(&mut has_paste) {
+            over(&mut heard);
+        }
+    }
+    heard
+}
+
+const W: &str = "\x1b]7501;state=working:app=codex\x07";
+const P: &str = "\x1b]9;4;3;\x07";
+
+#[test]
+fn a_window_that_attaches_hears_the_status_of_one_that_was_there() {
+    let rows = "a row of output\r\n".repeat(100);
+    let cases = [
+        W.into(),
+        format!("{P}text"),
+        // Blocked, then done; a second record; one cleared with what is under it.
+        format!("{W}\x1b]7501;state=blocked:kind=permission\x07\x1b]7501;state=done\x07"),
+        "\x1b]7501;state=working:id=a\x07\x1b]7501;state=idle:id=a/b\x07\x1b]7501;state=done:id=c\x07x\x1b]7501;state=clear:id=a\x07".into(),
+        format!("{W}{P}\x1b]9;4;0\x07"),
+        // A later prompt, a command's end, the next command, a reset.
+        format!("{W}{P}\x1b]133;A\x07$ "),
+        format!("{W}\x1b]133;D;0\x07"),
+        format!("\x1b[?2004h$ \x1b[?2004l{W}\x1b[?2004h$ \x1b[?2004l"),
+        format!("\x1b[?2004h$ \x1b[?2004lrun{W}{P}"),
+        format!("{W}{P}\x1bcnew"),
+        format!("{W}\x1b[H\x1b[2J\x1b[3Jcleared"),
+        format!("{W}\x1b[!p"),
+        // The full screen: said on it, said before and cleared or replaced on
+        // it, and before a prompt on it.
+        format!("\x1b[?1049h{W}{P}drawn"),
+        format!("\x1b[?1049h{W}{P}drawn\x1b[?1049l$ "),
+        format!("{W}\x1b[?1049h\x1b]7501;state=clear\x07\x1b[?1049l"),
+        format!("\x1b]7501;state=working:id=a\x07{W}\x1b[?1049h\x1b]7501;state=clear:id=a\x07\x1b[?1049l"),
+        format!("{W}{P}\x1b[?1049h\x1b]133;A\x07\x1b[?1049l"),
+        format!("\x1b[?2004h{W}\x1b[?1049h\x1b[?2004l\x1b[?2004h\x1b[?1049l"),
+        format!("{W}\x1b[?1049h{P}"),
+    ];
+    for case in &cases {
+        // As it is, with the start of the history cut off, and with the full
+        // screen's too.
+        for output in [case.clone(), format!("{case}{rows}"), format!("{rows}{case}{rows}")] {
+            let mut screen = Screen::new(300, 300, (24, 80));
+            screen.push(output.as_bytes());
+            assert_eq!(heard(&screen.replay()), heard(output.as_bytes()), "{output:?}");
+        }
+        // Cut at every byte: attached there, and the output in two reads.
+        for at in 0..=case.len() {
+            let (first, rest) = case.as_bytes().split_at(at);
+            let mut screen = Screen::new(HISTORY, FULL, (24, 80));
+            screen.push(first);
+            assert_eq!(heard(&screen.replay()), heard(first), "{case:?} at {at}");
+            screen.push(rest);
+            assert_eq!(heard(&screen.replay()), heard(case.as_bytes()), "{case:?} at {at}");
+        }
+    }
+}
+
+#[test]
+fn a_status_is_written_again_from_its_parts() {
+    for (said, again) in [
+        ("7501; state = working :x=1:progress=007:kind=auth:app=a b", "7501;state=working:progress=7"),
+        ("7501;msg=aGk=:state=blocked:kind=auth:id=a/b:app=cc:title=aGk", "7501;state=blocked:id=a/b:kind=auth:app=cc:title=aGk:msg=aGk="),
+        ("7501;state=clear:msg=:progress=1", "7501;state=clear"),
+        ("9;4;1;400", "9;4;1;100"),
+        ("9;4;0;", "9;4;0"),
+        ("9;4;3;50", "9;4;3"),
+    ] {
+        assert_eq!(kept(&[format!("\x1b]{said}\x07").as_bytes()]), format!("\x1b]{again}\x1b\\").into_bytes());
+    }
+    let long = |key: &str, n: usize| format!("7501;state=idle:{key}={}", "a".repeat(n));
+    for left_out in [
+        "7501;?".into(),
+        "7501;state=busy".into(),
+        "7501;app=a".into(),
+        "07501;state=idle".into(),
+        "7501;state=idle:id=a//b".into(),
+        "7501;state=idle:id=a b".into(),
+        "7501;state=idle:msg=a".into(),
+        "7501;state=idle:msg=Bw==".into(),
+        "7501;state=idle:msg=/w==".into(),
+        long("id", 33),
+        long("app", 33),
+        long("title", 260),
+        long("msg", 2736),
+        long("kkkkkkkkkkkkkkkkk", 1),
+        "9;4".into(),
+        "9;4;5".into(),
+        "9;4;1;x".into(),
+        "9;4;1;1;1".into(),
+        "9;4 done".into(),
+        "9;2;box".into(),
+    ] {
+        assert_eq!(kept(&[format!("\x1b]{left_out}\x07").as_bytes()]), b"", "{left_out}");
+    }
+}
+
+#[test]
+fn of_many_records_the_newest_are_said_again() {
+    let mut screen = Screen::new(100, 100, (24, 80));
+    for i in 0..1000 {
+        screen.push(format!("\x1b]7501;state=working:id=n{i}\x07").as_bytes());
+        screen.push(b"row\r\n");
+    }
+    screen.push("x\r\n".repeat(100).as_bytes());
+    let replay = screen.replay();
+    let records = heard(&replay).records;
+    assert_eq!(records.len(), RECORDS);
+    assert!(records.contains_key("n999") && records.contains_key("n984"), "{records:?}");
+    // The longest record there can be, of each, is what a cut adds at most.
+    assert!(replay.len() < 100 + 100 / 8 + RECORDS * 4096);
+}
+
+#[test]
+fn progress_without_end_takes_no_history() {
+    let mut screen = Screen::new(HISTORY, FULL, (24, 80));
+    screen.push(b"before\r\n");
+    let start = std::time::Instant::now();
+    for i in 0..100_000 {
+        screen.push(format!("\x1b]9;4;1;{}\x07{W}\x1b]7501;state=idle:id=b\x07", i % 101).as_bytes());
+    }
+    let replay = screen.replay();
+    // 300,000 commands, unoptimized: a few seconds.
+    assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
+    assert!(replay.starts_with(b"before\r\n") && replay.len() < 200, "{}", replay.len());
+    assert_eq!(heard(&replay).progress, Some(("1".into(), false)));
+    // A size between two is kept where it was.
+    screen.resize((24, 90));
+    screen.push(P.as_bytes());
+    assert_eq!(sized(&screen).len(), 2);
+    assert!(sized(&screen)[1].1.starts_with("\x1b]9;4;3"));
+}
+
+#[test]
+fn a_full_screen_that_was_left_is_cut_whole() {
+    // Output with no line to cut at, so that the oldest goes byte by byte.
+    let output = format!("$ \x1b[?1049h{W}{P}drawn\x1b[?1049l");
+    let mut screen = Screen::new(300, 300, (24, 80));
+    screen.push(output.as_bytes());
+    for i in 0..400 {
+        screen.push(b"ab\x1b[H");
+        assert_eq!(heard(&screen.replay()), Heard::default(), "after {i}");
+    }
 }
