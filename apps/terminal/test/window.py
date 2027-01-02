@@ -59,6 +59,15 @@ class Terminal:
     """One start of the app under a compositor of its own, with several lines on the clipboard."""
 
     def __init__(self, desktop="Rouge", **more):
+        self.app = self.peer = None
+        try:
+            self.start(desktop, more)
+        except Exception:
+            # Left running, they hold the job's output open until its limit.
+            self.stop()
+            raise
+
+    def start(self, desktop, more):
         place = tempfile.mkdtemp(prefix="tk-")
         env = dict(os.environ, XDG_RUNTIME_DIR=place, ROUGE_COMPOSITOR_TEST_INPUT="1")
         env.pop("WAYLAND_DISPLAY", None)
@@ -84,7 +93,8 @@ class Terminal:
                        env={**screen, "XDG_CURRENT_DESKTOP": desktop, **more})
         self.app.wait_first_frame(30)
         self.app.wait_sockets()
-        self.wait(lambda: self.has("terminal-screen-one"))
+        if not self.wait(lambda: self.has("terminal-screen-one")):
+            raise RuntimeError(f"no shell is shown: {self.screens()}, {open(self.app.err_path, errors='replace').read()[-2500:]}")
         self.settle()
         # The program that copied had the keyboard: a click into the shell brings it here.
         x, y, wide, high = self.where("terminal-screen-one")
@@ -98,9 +108,11 @@ class Terminal:
         return window["x"] + x, window["y"] + y, wide, high
 
     def stop(self):
-        self.app.stop()
-        self.peer.kill()
-        self.peer.wait()
+        if self.app:
+            self.app.stop()
+        if self.peer:
+            self.peer.kill()
+            self.peer.wait()
         self.compositor.send_signal(signal.SIGTERM)
         self.compositor.wait(10)
         self.log.close()

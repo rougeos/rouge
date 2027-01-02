@@ -5,6 +5,7 @@ import { render } from "@rouge-kit/react";
 import type { Environment, Session } from "../../src/sessions.ts";
 import { Terminal } from "../../src/terminal.tsx";
 import type { Service } from "../../src/useSessions.ts";
+import type { WindowState } from "../../src/windowState.ts";
 
 const say = (what: object) => console.error(`tk: ${JSON.stringify(what)}`);
 
@@ -60,4 +61,8 @@ const service: Service = {
   waitForSetup: async () => ({ kind: "ready" }),
 };
 
-render(<Terminal service={service} />);
+// Terminal starts a shell by itself, and so waits for one, only over a saved state it could open.
+// `saved` is that of a first start, and keeps nothing.
+const saved = isSilent ? { save: () => {}, keep: () => {} } as unknown as WindowState : undefined;
+
+render(<Terminal service={service} saved={saved} />);
