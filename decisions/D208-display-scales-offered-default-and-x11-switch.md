@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner on the orchestrator's proposal
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D285]
 refines: [D205]
 specs:
   - specs/02-desktop-environment.md
@@ -23,7 +23,7 @@ Whether the screen is reached by drawing at the exact scale (D205) or by drawing
 and shrinking it, as macOS does, is not decided: the compositor offers both, with a switch, so
 that the owner can compare them.
 
-**Status:** decided on 2026-12-21 by the owner, on the desktop coordinator's proposal. It refines
+**Status:** refined on 2027-01-01 by [D285](D285-display-sizes-are-real-resolutions-drawn-at-twice-and-shrunk.md) (the sizes offered are real resolutions, drawn larger and shrunk, for now). Decided on 2026-12-21 by the owner, on the desktop coordinator's proposal. It refines
 [D205](D205-display-scale-exact-drawing-and-whole-pixel-lines.md): D205's first trial (exact
 drawing) stands as a trial, now explicitly beside the other way. Nothing of it is built.
 
