@@ -3273,7 +3273,7 @@ mod tests {
         s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(8); print('ready', flush=True); time.sleep(60)\n";
 
     /// Runs `command` until it says that it listens, and gives a connection to it.
-    fn listener(command: &mut std::process::Command, path: &std::path::Path) -> (std::process::Child, std::os::unix::net::UnixStream) {
+    fn run_listener(command: &mut std::process::Command, path: &std::path::Path) -> (std::process::Child, std::os::unix::net::UnixStream) {
         use std::io::BufRead;
         let mut child = command.stdout(std::process::Stdio::piped()).spawn().expect("a listener");
         let mut said = String::new();
@@ -3282,7 +3282,7 @@ mod tests {
         (child, std::os::unix::net::UnixStream::connect(path).expect("a connection"))
     }
 
-    fn held(pid: u32) -> std::os::fd::OwnedFd {
+    fn process_of(pid: u32) -> std::os::fd::OwnedFd {
         // SAFETY: the call takes a number and flags, and makes a descriptor that nothing else owns.
         unsafe { std::os::fd::FromRawFd::from_raw_fd(libc::syscall(libc::SYS_pidfd_open, pid, 0) as i32) }
     }
@@ -3298,8 +3298,8 @@ mod tests {
         // The shell stands in for the compositor: the listener is its child, and not this process's.
         let mut command = std::process::Command::new("sh");
         command.args(["-c", "python3 -c \"$0\" \"$1\" & echo $! >\"$1.pid\"; wait", LISTENS]).arg(&path);
-        let (mut shell, connection) = listener(&mut command, &path);
-        let of = |pid: u32| super::Compositor { process: held(pid), group: group.clone() };
+        let (mut shell, connection) = run_listener(&mut command, &path);
+        let of = |pid: u32| super::Compositor { process: process_of(pid), group: group.clone() };
         let its_parent = of(shell.id());
         assert!(super::is_desktop(connection.as_fd(), &its_parent, own, &stuck), "the compositor's own child");
         assert!(!super::is_desktop(connection.as_fd(), &of(std::process::id()), own, &stuck), "the right group, another parent");
@@ -3319,7 +3319,7 @@ mod tests {
         let path = folder.join("s");
         let mut command = std::process::Command::new("python3");
         command.args(["-c", LISTENS]).arg(&path).arg("shut");
-        let (mut program, _connection) = listener(&mut command, &path);
+        let (mut program, _connection) = run_listener(&mut command, &path);
         let found = super::compositor_at(&path, super::own_uid());
         program.kill().expect("its end");
         program.wait().expect("its end");
