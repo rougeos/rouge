@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:12Z
+updated: 2027-01-02T02:54Z
 parent: T497
 ---
 
@@ -35,3 +35,8 @@ It is settled before the approved screens replace the stand-in in the image (T29
 - 2027-01-01T19:12Z Ready and handed to Kit for desktop 94: 7ef29c33fe. In the search for a time zone Return picks the first result and a second one continues. Until a result is picked, Continue is drawn without the accent colour, as it is not what Return does then.
 - 2027-01-01T19:12Z Kit: read at 7ef29c33fe and taken for desktop 94. The keyboard walk of Setup goes into a part of the kit run with it, so that this cannot come back unnoticed
 - 2027-01-01T19:12Z Kit has read it and taken it for desktop 94. The setup’s whole walk with real keys becomes part of Kit’s own checks with it, so that this can’t come back unnoticed.
+- 2027-01-01T20:44Z Looking into the one red setup-focus.ours.zones-late-moved (arm64 run of desktop 94): reading the code, then a hosted job that repeats the case with a trace.
+- 2027-01-01T20:55Z Reproduced the red check on a hosted arm64 runner: 3 of 60 runs with load, 0 of 20 without (gh-53197228618). The trace shows Continue disabled all along, and Tab still gives it the keyboard. So it is a fault of the product, older than desktop 94: by reading, the framework takes the new panel's disabled Continue for the focused button of the panel before (same test id). Proving it next.
+- 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
+- 2027-01-02T02:37Z On the build of 53219419430, x86_64 VM: with nothing picked, Return does not go on, 2 of 2 each with no city found and with many; with one city found the first Return picks it and stays (gh-53235537955).
+- 2027-01-02T02:54Z On the build of 53219419430, x86_64 VM (gh-53236839597): with one city found, the first Return picks it; a second and third Return from the search field do not press the highlighted Continue, 2 of 2.

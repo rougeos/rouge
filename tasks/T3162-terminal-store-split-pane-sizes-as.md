@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T02:28Z
+updated: 2027-01-02T03:46Z
 parent: T507
 ---
 
@@ -45,3 +45,4 @@ Migrate Terminal's saved layout (layout.ts / windowState.ts / workspace.tsx) cle
 - 2027-01-02T02:28Z Done on the branch and joined on kit/apps-97 (f7c789fd4b) for desktop 97, with T3163. The split view’s and Terminal’s window checks pass on both processors (arm64: run 53229251967; x86_64: gh-53233703074 and gh-53234708500).
   - Left: Kit’s full run for 97, then a look at it on an installed image with real shells.
   - Not handled: dragging a divider where the language is read from the right.
+- 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.

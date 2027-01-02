@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T02:45Z
+updated: 2027-01-02T03:46Z
 parent: T103
 ---
 
@@ -40,3 +40,5 @@ From reading the source, not shown yet: 500 × 320 is the size that fits the pic
 - 2027-01-02T02:19Z Cause shown, both architectures (runs 53233406445 x86_64, 53233408279 arm64; 32 busy loops on 4 processors). Without the repair: every loaded start of a 300x200 PNG, a turned PNG and a PDF opened 920x620 with 'initialContentSize ... came after the window was shown'; the helper's facts came 180 to 370 ms after the first commit. With it: pictures one size in all; the size from the file is in hand 20 to 60 ms after the first commit. A PDF is unchanged: 920x620 in 10 of 10 loaded starts, and only a late size taken by the window (Kit's) or a wait for the facts would repair it
 - 2027-01-02T02:19Z Kit run 53233626128 on 50f70fbfe5: unit-first red on one plan test of ours (the new behaviour part was not in kit/tests/ci/apps-readers). Fixed locally; waiting for the rest of the run before pushing
 - 2027-01-02T02:45Z In desktop 97 (29c366bd2c on kit/apps-97; Kit’s whole run is 53237510002). Pictures only: a PDF can still open at the standard size on a very busy computer, and a proposal for that goes to Kit.
+- 2027-01-02T02:50Z Kit run 53233626128 ended: arm64 all green but one FAIL, the missing apps-readers line (fixed in Kit's join, kit/apps-97 29c366bd2c); behaviour-9 passed the window check, no other FAIL in any job's log; x86_64 jobs did not run. Nothing more to push from this branch. Left: PDF (a proposal for Kit is in the report) and the sight on an installed image
+- 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
