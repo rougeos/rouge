@@ -1,6 +1,6 @@
 # The Branding part's plan, in order
 
-**Working plan, updated 2027-01-01.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
+**Working plan, updated 2027-01-02.** The [website spec](39-website.md) records the owner's choices. The board holds the state of each task.
 
 ## First review
 
@@ -8,6 +8,7 @@
 - **Cosmos (T1663).** Get the owner's approval on factual browser copy before adapting it for A, C or D. Explain how Cosmos handles open tabs and bookmarks. State performance targets clearly and give one example of a question an AI assistant could answer using selected pages. Keep tab placement secondary.
 - **Feature names (T1675).** Apply [D600](../decisions/D600-feature-names-across-languages.md) across the site, guide and desktop. T2828 asks separately about the name for the focused agent mode (Q600). The owner can leave it open until there is a prototype.
 - **Feature icons (T2374).** Six proposals are in the Settings example and tour. Keep their labels separate from the shared SVGs. Wait for visual approval before landing the artwork with Kit and Apps.
+- **Repository gallery (T3247).** While the website awaits review, prepare a local preview of the root README with a rotating set of desktop and app screenshots. Include both appearances, a still view for reduced motion and a link to the full pictures in the repository. Get the owner’s approval in Tasks before changing the README.
 - **Next.** Settle the home direction before adapting it for other audiences or building out the rest of the site. Leave the guide, audience pages and decision archive available for review on their own branches. Keep previews local under T1647.
 
 The owner, 2026-12-26: "As the branding coordinator, you'll also be responsible for the public website for rouge. This will be in the monorepo, deployed as a cloudlfare worker. We'll use tanstack start as the framework, with Vite/React. We're still quite a ways to a release, but we need to start the work now so that we can iterate."

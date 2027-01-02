@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T01:33Z
+updated: 2027-01-02T09:26Z
+blocked: The system applies a new language from the next sign-in, so this can't be seen with apps open
 ---
 
 ## Goal
@@ -42,3 +43,7 @@ Every place in the apps that keeps translated words this way is looked at, and a
 - 2027-01-01T23:23Z Notes, Task Manager, the dock and the switcher are on main with desktop 95 (238692235e). Files’ dates and order of names follow with desktop 96 (kit/t3130-files b8c3742019), then the look on an installed image.
 - 2027-01-02T01:33Z checked: Each such list shows the new language after a change, tested
 - 2027-01-02T01:33Z On main with desktop 96 (042263a54c). Left: a look at it on an installed image, 46.
+- 2027-01-02T07:23Z Installed image 46 and 47 (x86_64 VM): not seen. Settings still has no choice of language: General holds only reopening of apps, Keyboard only layouts and learned words, and a search for language finds Keyboard (gh-53263596404). Nothing was forced.
+- 2027-01-02T08:28Z blocked: An installed image has no way to change the language yet; it is looked at when Settings has one (T372)
+- 2027-01-02T09:26Z A correction: on an installed image a new language and new formats count from the next sign-in alone (spec 26, Accounts.Change), so nobody changes the language with apps open. The repair holds wherever an app's language changes while it runs, and its check stays. The last item can only be seen if the system one day applies a language at once.
+- 2027-01-02T09:26Z blocked: The system applies a new language from the next sign-in, so this can't be seen with apps open

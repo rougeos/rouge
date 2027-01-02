@@ -1,11 +1,11 @@
 ---
 id: T3199
 title: Dev environments: each has a network of its own, closed to the computer's programs and to each other
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T07:33Z
+updated: 2027-01-02T09:31Z
 parent: T2939
 ---
 
@@ -24,3 +24,10 @@ The trial showed how (T2939): a network for each environment, made when its engi
 - [ ] Names, downloads and other computers at home work from inside, also after a change of network and after sleep
 - [ ] List says when a port is not reached because another environment has it
 - [ ] Both outside readings are done and the specs say what is built
+
+## Log
+
+- 2027-01-02T07:50Z started
+- 2027-01-02T08:40Z Built on the branch, not pushed: each environment has its own network. Network tests pass on arm64 and fail on today's code; the rest of the environments tests are running.
+- 2027-01-02T09:29Z On the branch, not pushed: code and tests done on arm64; the environments tests EE1 to EE80 passed in groups on a build machine (EE39 skipped), with the new ones failing on today's code. Left: review, the List field, x86_64, a run on the Rouge image, the two outside readings.
+- 2027-01-02T09:31Z The code is read and accepted. Each environment has a network of its own; where it cannot be made, the environment does not start and says why. Left: a field that names the ports which are taken by another program, a try on an installed image, and two outside readings.

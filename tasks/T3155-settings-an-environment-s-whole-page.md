@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T07:35Z
+updated: 2027-01-02T09:31Z
 waiting: the owner
 parent: T3153
 preview: canvas kit/t3155-environment-page: Apps/Settings/Environment: Try it; Apps/Settings/Environment: the list; Apps/Settings/Environment: an ordinary one; Apps/Settings/Environment: no folders; Apps/Settings/Environment: a new one; Apps/Settings/Environment: being downloaded; Apps/Settings/Environment: restart needed; Apps/Settings/Environment: the question of Restart; Apps/Settings/Environment: being stopped for a restart; Apps/Settings/Environment: the question of Rebuild; Apps/Settings/Environment: being rebuilt, the download; Apps/Settings/Environment: being rebuilt, no numbers; Apps/Settings/Environment: being rebuilt, the last moment; Apps/Settings/Environment: the rebuild failed; Apps/Settings/Environment: the question of Remove
@@ -98,3 +98,6 @@ Cosmetic changes to those pieces are asked here, and no longer in their own task
 - 2027-01-02T07:35Z The owner decided that an environment is closed to the computer's programs and to other environments (D584, T2939). The page gets no switch and no list of ports for it.
   - Nothing drawn or shipped in Settings or Terminal says otherwise; looked through on main and on this task's branch.
   - Later the service says when a port is not reached because another environment has it (T3199). OS sends the form first.
+- 2027-01-02T09:31Z From OS (T3199, image 49 or later): each environment gets a network of its own. Two may use the same port; localhost leads to the first, and to the other once the first has stopped. The list will say which ports are in the way. Asked for: all open ports with that mark, and to be told of a change instead of asking in a loop.
+- 2027-01-02T09:31Z Taken back: the list of all open ports. The owner decided that this page has no list of ports (D584). It gets only the ones that are in the way (ports_taken), as OS proposed, for one line on the page.
+- 2027-01-02T09:31Z OS lets Watch tell of ports that are in the way, looked at every 2 seconds and only while somebody follows. The field may hold all open ports with a mark; the page shows only those in the way (D584).

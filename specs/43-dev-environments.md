@@ -52,6 +52,18 @@ Until then the download was made at the first use (T2867), so that nobody's line
 
 **An environment may have no folder of the person's** (owner, 2027-01-01, T3152: "There are use-cases for a 100% isolated env."; built). Its shells and its linked apps' commands then start in the home inside the container, and none of the person's files is mounted. Until D584 is built it is not apart from the network: it shares the person's, `localhost` included.
 
+**The home and Homebrew outlive the container** (owner, 2027-01-01, T3153: "we probably want to persist the user's home in the dev env, so that they can reset the env and still keep their brew software + config"; built on the system's side). `/root` and `/home/linuxbrew` lie beside the environment's record and are mounted into its container; everything else is in the container.
+
+| | Goes | Stays |
+| --- | --- | --- |
+| Stop | what runs | everything else |
+| Rebuild | what was installed or changed in the container outside the two | home, Homebrew, folders, links, name, the containers the person started |
+| Remove | all of the environment | the person's folders |
+
+- **Rebuild** takes the newest build of the same image. The release does not change. The old container can be used while the new one is downloaded; the exchange takes a few seconds and ends the sessions.
+- An environment from before this moves its home out at its next start. Where that cannot be done, it works as before and cannot be rebuilt.
+- After going back to an older system, an environment that has moved does not start there, unless its folders are changed there.
+
 **The helper replaces Flatpak's session helper.** Host commands are a D-Bus call to `org.freedesktop.Flatpak`. Flatpak's helper owns that name, runs such commands on the real host, and also answers `RequestSession`, which `flatpak run` needs. Ours takes the name, writes `RequestSession` itself (about 150 lines) and has no code that runs an app's program on the host. No patch. The image drops Flatpak's unit and activation file, and every build tests who owns the name.
 
 **Rules it keeps.**

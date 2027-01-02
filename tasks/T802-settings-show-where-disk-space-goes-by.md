@@ -5,11 +5,11 @@ status: in-progress
 owner: Settings storage agent
 area: apps
 created: 2026-12-23
-updated: 2027-01-01T21:40Z
+updated: 2027-01-01T22:58Z
 blocked: In Settings → Storage, does the order of the colored bar and the lists below help you find what’s taking up space? Try finding Projects on the shared computer and in “Storage for one person”.
 waiting: the owner
 parent: T498
-preview: canvas kit/t802-storage-preview: Storage when space is low; Storage when the disk is almost full; The notification when space is low; Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
+preview: canvas kit/t802-storage-window: Apps/Settings/Storage: Try it; Apps/Settings/Storage: space is low; Apps/Settings/Storage: the disk is almost full; Apps/Settings/Storage: one person; Apps/Settings/Storage: while measuring; Apps/Settings/Storage: the notification
 ---
 
 ## Goal
@@ -72,6 +72,14 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - The rest of the page is as you last asked for it: System, People, Your Files, then Apps, in the bar and below it. Does that order help you find what takes up space? Hover over Projects in the bar to see its label light up.
   - The figures are examples.
   - the canvas around it is older than main's
+- 2027-01-01T22:13Z agent, state: no answer needed: Storage is being shown in the whole Settings window, with the way to it. You are asked again when that is there; the design itself stays.
+- 2027-01-01T22:58Z agent, iteration 7: Is Storage right like this, now in the whole Settings window?
+  - In Open Preview, start with “Try it”: Settings opens on another page, and you go to Storage in the sidebar.
+  - Point at a part of the bar, or at its name below: both light up.
+  - Open Projects or an app. Back in the window’s title bar returns you to the same place.
+  - Above the window you can switch to 7.4 GB or 1.3 GB free, to see the two warnings you asked for, and to several people.
+  - “The notification” is what appears on the desktop when less than 10 GB is left.
+  - Two notes became shorter, to stay on one line. The warnings take two lines, as they say what can go wrong and what to do. The figures are examples.
 
 ## Done when
 
@@ -262,3 +270,13 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Changed after that: while sizes are being measured, the notice no longer says that the largest files are below.
   - The round goes to the owner as soon as Kit’s picture of the notification is here, so that one answer covers both.
 - 2027-01-01T21:39Z preview: canvas kit/t802-storage-preview: Storage when space is low; Storage when the disk is almost full; The notification when space is low; Storage; Storage for one person; Storage while measuring; Storage with account totals; Storage with missing figures
+- 2027-01-01T21:53Z Started the Storage preview inside the whole Settings window on kit/t802-storage-window, from the Settings design branch. The pane's branch stays as it is.
+- 2027-01-01T22:00Z The Storage pane now stands in the Settings window on kit/t802-storage-window. Types, Settings and prototype tests pass and seven entries draw in light and dark. Next: real presses on a hosted runner.
+- 2027-01-01T22:13Z no answer needed: Storage is being shown in the whole Settings window, with the way to it. You are asked again when that is there; the design itself stays.
+- 2027-01-01T22:34Z Real presses on a hosted runner (run gh-53207288943): sidebar to Storage, Projects, an app, Back and Forward, the free space and people controls and the Backup tab work, and Back keeps the scroll place.
+  - Failed: pointing at the bar does not light up its part. It is the same for the pane alone, outside the window, so the window is not the cause. Cause not found yet.
+  - The preview is not set and nothing was posted.
+- 2027-01-01T22:35Z Storage stands in the whole Settings window now (kit/t802-storage-window at 30d09e90d1), looked at by the coordinator. It does not go to the owner yet: pointing at the bar lights nothing up, in the window and in the earlier preview alike, though the owner asked for it and was told to try it. The cause is being looked for.
+- 2027-01-01T22:57Z Correction: the bar's highlight was never broken. My hosted drive moved the pointer without adding the window's place on the screen, so it pointed beside the bar (runs gh-53211294339 and gh-53211799014).
+  - Now pointing at a legend entry lights its segment too; apps/settings/test/storageBar.py checks every segment, entry and border (pass); the almost-full page says 1.3 GB; search shows no old storage figure. Head ecd51c66d1.
+- 2027-01-01T22:58Z preview: canvas kit/t802-storage-window: Apps/Settings/Storage: Try it; Apps/Settings/Storage: space is low; Apps/Settings/Storage: the disk is almost full; Apps/Settings/Storage: one person; Apps/Settings/Storage: while measuring; Apps/Settings/Storage: the notification

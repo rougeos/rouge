@@ -26,19 +26,20 @@ One test decides what comes next: **does it unblock someone who builds on top of
 
 ## Next, in order
 
-Brought up to 2027-01-01. What each image holds is in its task's list.
+Brought up to 2027-01-02. What each image holds is in its task's list.
 
 **First: an M1 laptop with Rouge as the machine on which Rouge is developed** (owner, 2026-12-29, through the lead coordinator). It needs the desktop, the browser, Files, Software, Terminal and development environments, on aarch64 with memory pages of 16 KiB. What is not on that way waits behind it.
 
 | # | What | What it unblocks or repairs |
 | --- | --- | --- |
-| 1 | The forty-second image on the M1 laptop, which takes each image as soon as the checks in a virtual Mac are green; then the forty-third, with the desktop's 93rd build | The laptop as the daily machine: documents open from Files (T2992), a quiet computer at rest (T2279, T3046), a terminal that says why it ends (T3082), Flatport's source with its own name (T3073). |
+| 1 | The forty-seventh image on the M1 laptop, in one step from the forty-second, once its build and the checks in a virtual Mac are green and the owner has freed the laptop; then the forty-eighth, with the desktop's 98th build | The laptop as the daily machine: documents open from Files (T2992), a terminal that says why it ends (T3082), Flatport's source with its own name (T3073), and a dev environment that is rebuilt with its home and Homebrew kept (T3153). |
 | 2 | Real editors in an environment on aarch64 (T2358): Visual Studio Code is through on x86_64 | Daily work on the laptop. |
-| 3 | Paid apps and purchases inside apps: the outline is written, the questions are with the owner (T3078) | Developers can plan for it; nothing is built before the answers. |
-| 4 | The Linux images of dev environments built and published by us, from copies of their makers' files (T3103), then a network of its own for each environment (T3199, D584), then the default one with Homebrew and containers in it (T3200) | Daily work in an environment; we can change the images ourselves. |
-| 5 | Swap files of our own: the service, then the measurement on the M1 (T2785) | A laptop with 8 GB keeps many more apps open. |
-| 6 | The next signing keys and the new names, after the owner's command (T2576, T2577) | The change of keys is tried before a first release. |
-| 7 | Hibernation of our own (T2713), after the swap files | A laptop that loses nothing in a week in a bag. |
+| 3 | Paid apps and purchases inside apps: the technical proposal is written ([46](46-paid-apps.md)), six questions are with the owner (T3078) | Developers can plan for it; nothing is built before the answers. |
+| 4 | A network of its own for each dev environment (T3199, D584), in work; then the default environment with Homebrew and containers in it (T3200). The images are ours since T3103 | Daily work in an environment that does not reach the computer's own programs. |
+| 5 | What an app's first start asks: apps that need commands on the computer (T3202, D585), and a named folder that is made after a yes (T2882, D586), both in work | The App Store can say which apps need Developer Mode, and an app gets only the folder it names. |
+| 6 | Swap files of our own: the service, then the measurement on the M1 (T2785) | A laptop with 8 GB keeps many more apps open. |
+| 7 | The next signing keys and the new names, after the owner's command (T2576, T2577) | The change of keys is tried before a first release. |
+| 8 | Hibernation of our own (T2713), after the swap files | A laptop that loses nothing in a week in a bag. |
 
 Behind it, in this order:
 
