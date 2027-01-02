@@ -7159,8 +7159,16 @@ def windows_come_back(renderer, target, work):
             """In the order of the alphabet, and then whether these were all."""
             return " ".join(sorted(text.split()[:-1]) + text.split()[-1:])
 
+        def asks_held(p, session=None):
+            """What it was told by the end of its own round trip, which may be nothing yet."""
+            return p(f"s held {session or ids[FILM]}")
+
         def held(p, session=None):
-            return told_held(p(f"s held {session or ids[FILM]}"))
+            """The whole answer: it is sent after the request was handled, and so may come after the
+            round trip that the request is followed by. Its last word says that it is whole."""
+            said = asks_held(p, session).split()
+            wait_for(lambda: said[-1:] in (["done"], ["unknown"]) or said.extend(p("s told").split()), 5)
+            return told_held(" ".join(said))
 
         fills()
         begin(every=600000)
@@ -7240,12 +7248,12 @@ def windows_come_back(renderer, target, work):
         fills()
         begin(slow=2500)
         film = app(FILM)
-        r = held(film), told_held(wait_for(lambda: film("s told"), 5) or "nothing")
+        r = asks_held(film), told_held(wait_for(lambda: film("s told"), 5) or "nothing")
         end()
         fills()
         begin(slow=5000, speed=20)
         film = app(FILM)
-        r = r, held(film), told_held(wait_for(lambda: film("s told"), 2) or "nothing"), len(json.loads(whole)["entries"]) == 5 and coming(FILM)
+        r = r, asks_held(film), told_held(wait_for(lambda: film("s told"), 2) or "nothing"), len(json.loads(whole)["entries"]) == 5 and coming(FILM)
         says(r == (("", BOTH), "", NOBODY, []), f"the answer waits until the last session is read, for 5 s at the most: {r}")
         end()
 
