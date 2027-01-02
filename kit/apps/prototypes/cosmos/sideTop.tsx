@@ -1,11 +1,11 @@
 // The top of the sidebar: the window's controls, Back, Forward and Reload, and the address. The
 // controls are as large as those of a window's bar.
 import { useState, type FC } from "react";
-import { Column, CommandIconButton, NavigationButtons, Row, Toolbar, WindowControl } from "@rouge-kit/components";
-import { bookmarkCheck, bookmarkPlus, house, rotateCw, x } from "@rouge-kit/icons";
+import { Column, CommandIconButton, IconButton, NavigationButtons, Row, Toolbar, Tooltip, WindowControl } from "@rouge-kit/components";
+import { panelLeft, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { Reload, SavedPageAgain, StopLoading, ToggleBookmark } from "./commands.ts";
+import { Reload, StopLoading } from "./commands.ts";
 import { UrlPill } from "./urlPill.tsx";
 
 //
@@ -15,13 +15,13 @@ import { UrlPill } from "./urlPill.tsx";
 interface SideTopProps {
   /** The current page's address; none on a new tab. */
   readonly address: string | undefined;
-  /** The pinned tab or bookmark has gone on from its saved page. */
-  readonly isAway: boolean;
-  readonly isBookmarked: boolean;
   /** How far the page is, while it loads. */
   readonly load: number | undefined;
   readonly isPaletteOpen: boolean;
+  /** The sidebar has gone, and is over the page for as long as the pointer is at it. */
+  readonly isPeeking: boolean;
   readonly onPressAddress: () => void;
+  readonly onToggleSidebar: () => void;
 }
 
 //
@@ -65,7 +65,7 @@ const Address = tiwi(Column)`
 //
 
 export const SideTop: FC<SideTopProps> = props => {
-  const { address, isAway, isBookmarked, load, isPaletteOpen, onPressAddress } = props;
+  const { address, load, isPaletteOpen, isPeeking, onPressAddress, onToggleSidebar } = props;
   const [isOver, setIsOver] = useState(false);
 
   return (
@@ -79,7 +79,9 @@ export const SideTop: FC<SideTopProps> = props => {
         <Space role="none" />
         <Controls role="none">
           <Toolbar label={t`Page`}>
-            {isAway && <CommandIconButton command={SavedPageAgain} icon={house} testID="cosmos-saved" />}
+            <Tooltip label={isPeeking ? t`Show Sidebar` : t`Hide Sidebar`}>
+              <IconButton label={isPeeking ? t`Show Sidebar` : t`Hide Sidebar`} icon={panelLeft} testID="cosmos-sidebar" onPress={onToggleSidebar} />
+            </Tooltip>
             <NavigationButtons testID="cosmos-navigation" />
             {load === undefined
               ? <CommandIconButton command={Reload} icon={rotateCw} testID="cosmos-reload" />
@@ -90,7 +92,6 @@ export const SideTop: FC<SideTopProps> = props => {
       <Address role="none">
         <Toolbar label={t`Address`}>
           <UrlPill address={address} load={load} isOpen={isPaletteOpen} onPress={onPressAddress} />
-          <CommandIconButton command={ToggleBookmark} icon={isBookmarked ? bookmarkCheck : bookmarkPlus} testID="cosmos-bookmark" />
         </Toolbar>
       </Address>
     </Layout>

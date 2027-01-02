@@ -2,6 +2,9 @@
 // The window's three controls stand in the sidebar's first row (sideTop.tsx). The library's
 // WindowFrame always draws a bar over its content, so the frame is drawn here, as WindowFrame draws
 // a unified one and WindowContent its card.
+//
+// Hidden, the sidebar leaves the page the window's width. At the window's edge the pointer brings it
+// back over the page, the window's controls with it, until it is off it.
 import type { FC, ReactNode } from "react";
 import { Column, Row } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
@@ -14,10 +17,15 @@ import { tiwi } from "@rouge-kit/style";
 interface SideWindowProps {
   readonly title: Text;
   readonly sidebar: ReactNode;
+  readonly sidebarWidth: number;
+  readonly isSidebarHidden: boolean;
+  /** Hidden, and over the page now. */
+  readonly isPeeking: boolean;
   readonly width: number;
   readonly height: number;
   readonly testID: string;
   readonly children: ReactNode;
+  readonly onPeekingChange: (isPeeking: boolean) => void;
 }
 
 //
@@ -31,6 +39,7 @@ const Shadow = tiwi.view`
 `;
 
 const Frame = tiwi(Row)`
+  relative
   w-full
   h-full
   overflow-hidden
@@ -39,6 +48,39 @@ const Frame = tiwi(Row)`
   ring-[0.5px]
   ring-window-rim
   bg-chrome
+`;
+
+// The sidebar's place beside the page, or the page's margin.
+const Room = tiwi.view`
+  shrink-0
+  motion-follow
+`;
+
+// Where the pointer has the sidebar: its edge while it is hidden, all of it while it is there.
+const Reach = tiwi.view`
+  absolute
+  top-0
+  bottom-0
+  start-0
+`;
+
+const Pane = tiwi(Column)`
+  absolute
+  top-0
+  bottom-0
+  bg-chrome
+  motion-follow
+
+  ${{
+    floating: `
+      top-2
+      bottom-2
+      overflow-hidden
+      rounded-window-card
+      corner-continuous
+      shadow-window
+    `,
+  }}
 `;
 
 const Card = tiwi(Column)`
@@ -55,17 +97,31 @@ const Card = tiwi(Column)`
 `;
 
 //
+// Constants.
+//
+
+/** The margin around the page's card. */
+const MARGIN = 8;
+
+//
 // Component.
 //
 
 export const SideWindow: FC<SideWindowProps> = props => {
-  const { title, sidebar, width, height, testID, children } = props;
+  const { title, sidebar, sidebarWidth, isSidebarHidden, isPeeking, width, height, testID, children, onPeekingChange } = props;
+  const isAway = isSidebarHidden && !isPeeking;
 
   return (
     <Shadow style={{ w: width, h: height }}>
       <Frame role="window" aria-label={title} testID={testID}>
-        {sidebar}
+        <Room role="none" style={{ w: isSidebarHidden ? MARGIN : sidebarWidth }} />
         <Card role="none">{children}</Card>
+        <Reach role="none" style={{ w: isAway ? MARGIN : sidebarWidth + (isPeeking ? 2 * MARGIN : 0) }} onHoverChange={isOver => onPeekingChange(isSidebarHidden && isOver)}>
+          <Pane role="none" $floating={isSidebarHidden} inert={isAway}
+            style={{ w: sidebarWidth, ml: isAway ? -sidebarWidth - 4 * MARGIN : isPeeking ? MARGIN : 0 }}>
+            {sidebar}
+          </Pane>
+        </Reach>
       </Frame>
     </Shadow>
   );

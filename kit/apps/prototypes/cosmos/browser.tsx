@@ -19,6 +19,8 @@ interface BrowserProps {
   readonly isPaletteInitiallyOpen?: boolean;
   /** Previews only: with the bookmarks' menu open, and this folder in it. */
   readonly previewFolder?: string;
+  /** Previews only, with the tabs on the left: the sidebar hidden, or hidden and over the page now. */
+  readonly previewSidebar?: "hidden" | "peeking";
   /** Previews only: tabs that load, and how far. They stay so. */
   readonly previewLoads?: Readonly<Record<string, number>>;
 }
@@ -28,7 +30,7 @@ interface BrowserProps {
 //
 
 export const Browser: FC<BrowserProps> = props => {
-  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder, previewLoads } = props;
+  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder, previewSidebar, previewLoads } = props;
   const registry = useCommandRegistry(KEYMAP);
 
   return (
@@ -39,6 +41,7 @@ export const Browser: FC<BrowserProps> = props => {
         isOnLeft={isOnLeft}
         isPaletteInitiallyOpen={isPaletteInitiallyOpen}
         previewFolder={previewFolder}
+        previewSidebar={previewSidebar}
         previewLoads={previewLoads}
       />
     </CommandWindow>

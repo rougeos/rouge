@@ -60,6 +60,17 @@ export const Bookmarks = entry(
   { ...WINDOW, size: [1328, 748] },
 );
 
+export const Hidden = entry(
+  "Cosmos: The sidebar hidden",
+  () => (
+    <Both>
+      <Browser pages={PAGES} profiles={PROFILES} isOnLeft previewSidebar="hidden" />
+      <Browser pages={PAGES} profiles={PROFILES} isOnLeft previewSidebar="peeking" />
+    </Both>
+  ),
+  { ...WINDOW, size: [1128, 1472] },
+);
+
 export const Loading = entry(
   "Cosmos: Loading",
   () => (

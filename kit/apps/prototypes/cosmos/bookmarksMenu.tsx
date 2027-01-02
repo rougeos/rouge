@@ -1,5 +1,5 @@
 // With the tabs across the top, the bookmarks are a menu beside the address, folders as submenus. It
-// only opens them: the button before it bookmarks the page.
+// only opens them: the button joined to it bookmarks the page (bookmarkButtons.tsx).
 import type { FC } from "react";
 import { IconButton, Menu, type MenuEntry } from "@rouge-kit/components";
 import { folder, library } from "@rouge-kit/icons";

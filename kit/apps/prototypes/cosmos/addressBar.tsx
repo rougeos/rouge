@@ -3,11 +3,11 @@
 // to this profile's tab (T2240): the owner keys the bar by both.
 import { useState, type FC, type ReactNode, type Ref } from "react";
 import { Column, CommandIconButton, NavigationButtons, TextInput, Toolbar } from "@rouge-kit/components";
-import { bookmarkCheck, bookmarkPlus, globe, house, rotateCw, x } from "@rouge-kit/icons";
+import { globe, house, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Reload, SavedPageAgain, StopLoading, ToggleBookmark } from "./commands.ts";
+import { Reload, SavedPageAgain, StopLoading } from "./commands.ts";
 import { LoadingLight } from "./loadingLight.tsx";
 
 //
@@ -18,7 +18,6 @@ interface AddressBarProps {
   readonly address: string;
   /** The pinned tab has gone on from its saved page. */
   readonly isAway: boolean;
-  readonly isBookmarked: boolean;
   /** How far the page is, while it loads. */
   readonly load: number | undefined;
   readonly fieldRef: Ref<HostNode>;
@@ -48,7 +47,7 @@ const Field = tiwi(Column)`
 //
 
 export const AddressBar: FC<AddressBarProps> = props => {
-  const { address, isAway, isBookmarked, load, fieldRef, children, onGo } = props;
+  const { address, isAway, load, fieldRef, children, onGo } = props;
   const [draft, setDraft] = useState<string>();
   const reset = () => setDraft(undefined);
 
@@ -87,7 +86,6 @@ export const AddressBar: FC<AddressBarProps> = props => {
           />
         </Field>
         {isAway && <CommandIconButton command={SavedPageAgain} icon={house} testID="cosmos-saved" />}
-        <CommandIconButton command={ToggleBookmark} icon={isBookmarked ? bookmarkCheck : bookmarkPlus} testID="cosmos-bookmark" />
         {children}
       </Toolbar>
     </Layout>

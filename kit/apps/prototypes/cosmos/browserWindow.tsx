@@ -5,13 +5,13 @@ import { Back, Forward, useCommandHandler } from "@rouge-kit/commands";
 import {
   Button, Column, CommandIconButton, Menu, Row, SegmentedControl, Spinner, Tabs, Toolbar, WindowContent, WindowFrame,
 } from "@rouge-kit/components";
-import { bookmark, globe, house, pin, pinOff, plus, rotateCw, x } from "@rouge-kit/icons";
+import { bookmark, globe, house, panelLeft, pin, pinOff, plus, rotateCw, x } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AddressBar } from "./addressBar.tsx";
 import { bookmarksOf } from "./bookmarks.ts";
-import { BookmarksMenu } from "./bookmarksMenu.tsx";
+import { BookmarkButtons } from "./bookmarkButtons.tsx";
 import { CommandPalette, type Action } from "./commandPalette.tsx";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CloseTab, NewTab, NextTab, OpenLocation, PreviousTab, Reload, ReopenTab,
@@ -45,6 +45,7 @@ interface BrowserWindowProps {
   readonly isOnLeft: boolean;
   readonly isPaletteInitiallyOpen?: boolean;
   readonly previewFolder?: string;
+  readonly previewSidebar?: "hidden" | "peeking";
   readonly previewLoads?: Readonly<Record<string, number>>;
 }
 
@@ -53,7 +54,7 @@ interface BrowserWindowProps {
 //
 
 const Sidebar = tiwi(Column)`
-  shrink-0
+  flex-1
   min-h-0
 `;
 
@@ -95,7 +96,7 @@ const PaletteSpot = tiwi.view`
 //
 
 export const BrowserWindow: FC<BrowserWindowProps> = props => {
-  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder, previewLoads = {} } = props;
+  const { pages, profiles, isOnLeft, isPaletteInitiallyOpen, previewFolder, previewSidebar, previewLoads = {} } = props;
   const browser = useBrowser(profiles, isOnLeft, previewLoads);
   const {
     profile, current, page, owner, openTabs, bookmark: saved, savedPage, tabOf, loadOf, reload, stop, selectProfile,
@@ -110,6 +111,8 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
   const [palette, setPalette] = useState<{ readonly at: string; readonly isForNewTab: boolean } | undefined>(
     isPaletteInitiallyOpen ? { at: here, isForNewTab: false } : undefined,
   );
+  const [isSidebarHidden, setIsSidebarHidden] = useState(previewSidebar !== undefined);
+  const [isPeeking, setIsPeeking] = useState(previewSidebar === "peeking");
   const address = useRef<HostNode>(null);
   const isAddressWanted = useRef(false);
   const isPaletteOpen = isOnLeft && palette?.at === here;
@@ -129,6 +132,12 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
       focusAddress();
     }
   }, [current.id]);
+
+  const toggleSidebar = () => {
+    setIsSidebarHidden(!isSidebarHidden);
+    // Hidden by its own button it goes at once, with the pointer still there.
+    setIsPeeking(false);
+  };
 
   const startTab = () => {
     if (isOnLeft) {
@@ -221,6 +230,10 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
           detail: title, run: toggleBookmark,
         },
       ] : []),
+      {
+        id: "sidebar", icon: panelLeft, title: isSidebarHidden ? t.string`Show Sidebar` : t.string`Hide Sidebar`,
+        detail: t.string`Window`, run: toggleSidebar,
+      },
       { id: `close:${current.id}`, icon: x, title: t.string`Close Tab`, detail: title, run: () => closeTab(current.id) },
       ...(profile.closed.length ? [{ id: "reopen", icon: rotateCw, title: t.string`Reopen Closed Tab`, detail: profile.name, run: reopenTab }] : []),
       ...browser.profiles.filter(item => item !== profile).map(item => ({
@@ -247,15 +260,19 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
         width={WIDTH}
         height={HEIGHT}
         testID="cosmos"
+        sidebarWidth={SIDEBAR}
+        isSidebarHidden={isSidebarHidden}
+        isPeeking={isPeeking}
+        onPeekingChange={setIsPeeking}
         sidebar={
           <Sidebar role="navigation" aria-label={t`Sidebar`} style={{ w: SIDEBAR }}>
             <SideTop
               address={page?.address}
-              isAway={!!savedPage}
-              isBookmarked={!!saved}
               load={load}
               isPaletteOpen={isPaletteOpen}
+              isPeeking={isPeeking}
               onPressAddress={() => setPalette({ at: here, isForNewTab: false })}
+              onToggleSidebar={toggleSidebar}
             />
             <ProfilePager
               index={index}
@@ -372,12 +389,12 @@ export const BrowserWindow: FC<BrowserWindowProps> = props => {
           key={here}
           address={page?.address ?? ""}
           isAway={!!savedPage}
-          isBookmarked={!!saved}
           load={load}
           fieldRef={address}
           onGo={go}
         >
-          <BookmarksMenu
+          <BookmarkButtons
+            isBookmarked={!!saved}
             bookmarks={profile.bookmarks}
             previewFolder={previewFolder}
             onOpen={openBookmark}
