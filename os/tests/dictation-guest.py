@@ -403,12 +403,17 @@ def check_dt2(V, ann, bob):
         return
 
     u_cmd = f"systemd-run -M {ann}@ --user --wait -q -P"
+    # The install asks the system's own sources too, Flatport and Flathub, for what
+    # the runtime may need. This machine has no network, and a name that no
+    # server answers for takes minutes to give up on; these two answer at once.
+    sh(f"cp -a /etc/hosts {RUN}/hosts && echo 127.0.0.1 dl.flathub.org dl.flatport.org >> /etc/hosts")
     rc, out, err = sh(
         f"{u_cmd} flatpak --user remote-delete --force dt 2>/dev/null || true; "
         f"{u_cmd} flatpak --user remote-add --gpg-import={RUN}/fr/key.gpg dt file://{RUN}/fr/repo && "
         f"{u_cmd} flatpak --user install -y --noninteractive dt {FLATPAK_APP}",
         timeout=300,
     )
+    sh(f"cp -a {RUN}/hosts /etc/hosts")
     if not V.note("DT2", "flatpak-install", rc == 0, f"rc={rc} {out[-200:]} {err[-300:]}"):
         return
 

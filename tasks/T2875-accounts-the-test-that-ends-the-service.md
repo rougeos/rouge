@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-31
-updated: 2026-12-31T11:59Z
+updated: 2027-01-02T01:29Z
 parent: T178
 ---
 
@@ -53,3 +53,4 @@ This task finds out why, and makes the test catch the moment again. If the cause
 - 2026-12-31T11:59Z assigned: os-coordinator
 - 2026-12-31T11:59Z checked: It turns red when the protection is taken out
 - 2026-12-31T11:59Z The repair is finished and waits in image 36, with the coordinator. The image's own runs on both processors give the repeats that are left (three of five are green).
+- 2027-01-02T01:29Z Seen in run 53215136108: the row was red in its own preparation, not in what it tests. In the third try the test's balance ended with 'Invalid argument', before the service was ended. If it comes again, the test prints the kernel's lines there and tries again with other chunks.

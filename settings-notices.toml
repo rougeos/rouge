@@ -71,7 +71,7 @@ text = [
 [[notice]]
 name = "The video translator, which players load into their own processes"
 license = "MIT OR Apache-2.0"
-used = "video decoding through VA-API"
+used = "video decoding through VA-API, on Macs (the dev image only so far)"
 keeper = "os"
 text = [
     "os/video-translator/LICENSE",
@@ -569,26 +569,23 @@ used = "the Apple variant's speaker protection"
 keeper = "mac"
 text = ["os/files/variants/apple/audio-dsp/NOTICE"]
 
-# The video translator (T2078), for Macs. No image and no package carries it yet; `ships` changes
-# with the package that does.
+# The video translator (T2078), for Macs: in the dev image for Macs only.
 
 [[notice]]
 name = "libva's interface, in the video translator"
 license = "MIT"
-used = "nothing we ship yet: video in apps, on Macs"
+used = "video in apps, on Macs (the dev image only so far)"
 keeper = "os"
 text = ["os/video-translator/NOTICE"]
 files = ["os/video-translator/src/border/va_abi.rs"]
-ships = false
 
 [[notice]]
 name = "The kernel's video interface, in the video translator"
 license = "BSD-3-Clause"
-used = "nothing we ship yet: video in apps, on Macs"
+used = "video in apps, on Macs (the dev image only so far)"
 keeper = "os"
 text = ["os/video-translator/NOTICE"]
 files = ["os/video-translator/src/border/kernel_abi.rs"]
-ships = false
 
 [[notice]]
 name = "Yarn"
@@ -781,9 +778,9 @@ ships = true
 keeper = "os"
 
 [[packages]]
-# In no image and no package yet (T2078).
+# In the dev image for Macs only (T2078).
 lock = "os/video-translator/Cargo.lock"
-ships = false
+ships = true
 keeper = "os"
 
 [[packages]]

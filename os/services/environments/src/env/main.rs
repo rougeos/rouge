@@ -104,8 +104,8 @@ fn said_why(person: &Person, id: &str) -> Option<String> {
 fn dev_mode_is_on(person: &Person) -> Res<()> {
     match dev_mode_of(person.uid) {
         Some(true) => Ok(()),
-        Some(false) => Err("dev mode is off for this account".into()),
-        None => Err("whether dev mode is on for this account is not known".into()),
+        Some(false) => Err("Developer Mode is off".into()),
+        None => Err("it is not known whether Developer Mode is on".into()),
     }
 }
 

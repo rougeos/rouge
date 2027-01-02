@@ -157,8 +157,8 @@ type Job (
   # service's own goes from preparing or downloading back to waiting when the
   # person asks for something, and begins again after it.
   step: (waiting, preparing, downloading, installing, removing, done, failed, cancelled),
-  # Another source that is asked for the runtime, by its name in `sources`: the
-  # app's own does not have it. There with `preparing` at the most.
+  # Another source than the app's own that is asked for the runtime, by its
+  # name in `sources`. There with `preparing` at the most.
   waits_for: ?string,
   # 0 to 100, never less than before unless the job waited again in between.
   # There with `downloading`, and only then.

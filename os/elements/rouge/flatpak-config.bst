@@ -196,17 +196,19 @@ config:
     done
   # The order, in the form that rouge-apps reads: with a fault in it no source of
   # others' would be used. No source twice, one line for each that is here, and
-  # Flatport's as it is decided (D459).
+  # Flatport's as it is decided (D459, T3093).
   - |
     set -eu
     test "$(head -n1 order)" = 'rouge-sources 1'
     sed '1d; /^#/d; /^$/d' order > order.lines
-    if grep -vEx '[a-z-]+( confirmed)?( apps-only)?' order.lines; then echo "order: not in its form"; exit 1; fi
+    if grep -vEx '[a-z-]+( confirmed)?' order.lines; then echo "order: not in its form"; exit 1; fi
     sed 's/ .*//' order.lines > order.names
     test -z "$(sort order.names | uniq -d)"
     for file in keys/*.gpg; do grep -qx "$(basename "$file" .gpg)" order.names; done
     for name in rouge flatport flathub; do grep -qx "$name" order.names; done
-    grep -qx 'flatport confirmed apps-only' order.lines
+    grep -qx 'flatport confirmed' order.lines
+    # Before Flathub: a runtime that both have is Flatport's.
+    test "$(sed '/^flathub$/q' order.names | grep -cx flatport)" = 1
 
   install-commands:
   - install -Dm644 settings "%{install-root}%{datadir}/rouge/flatpak/settings"

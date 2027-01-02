@@ -430,7 +430,7 @@ Each further language, and a language that only the formats have, costs about as
 | `AlreadyInstalled` | from this source |
 | `OtherSource` | installed, but from another source |
 | `Reserved` | the id is kept for the system's own apps, which come with the image and from no source |
-| `NoRuntime` | no source here has the runtime it needs. A source that gives [apps only](#a-source-that-gives-apps-only) is not asked |
+| `NoRuntime` | no source here has the runtime it needs |
 
 ## Access(id)
 
@@ -669,7 +669,7 @@ A call that changes something answers at once with a job, `{"job": "18c3d5e7a9b0
 | `source` | there exactly when `id` is |
 | `by` | who asked: `person`, or `itself` for the service's own updates. More values may come: read one you do not know as `person` |
 | `step` | `waiting`, `preparing` (asks the source what is needed), `downloading` (with `percent`, which never goes down unless the job waited again in between), `installing`, `removing`, then `done`, `failed` or `cancelled` |
-| `waits_for` | with `preparing`, while another source is asked: its name. Only when the app needs a runtime that is not here and that the app's own source does not have. Say that the job waits for that source: one that is silent is passed over for another after five seconds, but when no other has the runtime it holds the job for up to five minutes. `Cancel` ends it at once |
+| `waits_for` | with `preparing`, while another source is asked: its name. Only when the app needs a runtime that is not here, and it is any source but the app's own ([where it comes from](#where-the-runtime-comes-from)). Say that the job waits for that source: one that is silent is passed over for another after five seconds, but when no other has the runtime it holds the job for up to five minutes. `Cancel` ends it at once |
 | `changed` | with `done`: whether anything is different now |
 | `restart` | with `done`: the app is open with the build from before, its own or that of an extension it declares |
 | `error` | with `failed`: one of the [errors](#errors), by its name alone |
@@ -720,32 +720,13 @@ A job's `restart` is what was true when the job ended, and stays. What is true n
 
 ### Where the runtime comes from
 
-A runtime that an app needs and that is not here comes from the app's own source. When that one does not have it, the other sources are asked, one that gives [apps only](#a-source-that-gives-apps-only) never. Those that had it the last time go first, the rest in the order of the image.
+A runtime that an app needs and that is not here comes from **the first source in the [image's order](app-delivery.md#the-order-of-the-sources) that has it**, whatever source the app is from (T3093). So Flatport's is taken before Flathub's, also for an app from Flathub, and Flathub gives what Flatport lacks. What comes with the runtime comes from the same source.
 
-- The next is asked when the one before has answered, or after five seconds. Nobody waits for a silent source when another has the runtime (T1987).
-- A source that is late still counts when it answers. **The first that answers with the runtime is taken,** so a slow source that has it too can lose to one later in the order. What comes with the runtime comes from the same source.
-- The app itself comes from the source that was asked for, and an installed app or runtime stays with its own.
+- The sources are asked in that order, the app's own at its place in it: it has answered already. The next is asked when the one before has answered, or after five seconds. So a source that answers within that time is never passed over for a later one.
+- A source that is later than that still counts when it answers. **The first that answers with the runtime is taken,** so a slow source can lose to one later in the order. Nobody waits for a silent source when another has the runtime (T1987).
+- The app itself comes from the source that was asked for, and so does a part that only it brings. A part that comes with the runtime and that the app declares too, as Blender the graphics part, comes with the runtime: Flatpak alone would take it from the app's source. An installed app or runtime stays with its own source, and is updated from it. There is one copy of a runtime, whatever apps use it.
 - While none that answered has it, the call waits for the rest. `NoRuntime` says that all of them answered without it. A silent one ends a `Look` after 28 seconds and a job after five minutes, with `SourceDown` or `Offline`.
-
-### A source that gives apps only
-
-Such a source gives its own apps and what belongs to them (D459). It gives no app the runtime that it runs on, its own apps included, and nothing that another source's apps would use. The image says which one is so, in its [order](app-delivery.md#the-order-of-the-sources): Flatport.
-
-- An app of such a source gets its runtime from another source, as any app does whose own source lacks it. When no other has it, the answer is `NoRuntime`.
-- An install or an update that would break the rule ends with `Failed`, before anything is downloaded. The journal names the runtime or the part that is in the way.
-
-**Someone can still take a runtime or a part from such a source by hand**, with `flatpak install`. This service then does not update it, and:
-
-- an app that would use it and is not installed yet is not installed: `Failed`;
-- an app that uses it already is updated until the source has a newer build of it. From then on its updates end with `Failed`;
-- a shared runtime that would bring that newer build along is not updated. The others are.
-
-What the person does then:
-
-1. remove what the journal names: `flatpak uninstall --user --force-remove NAME`;
-2. try again, and do the same with each further one that the journal names.
-
-The update then brings it from another source.
+- The `flatpak` command takes the same one: the sign-in gives Flatport a higher priority in the account (`xa.prio`).
 
 ### Remove
 
@@ -854,7 +835,7 @@ All are `com.rougeos.Apps.<name>`, with empty parameters. The details are in the
 | `NotAllowed` | all | the caller is neither the person's own program nor Software, or Software may not make this call | |
 | `Failed` | all | anything else | "something went wrong" |
 
-For `Look` and for a job, `Offline`, `SourceDown` and `BadSignature` can also be about another source than the app's own. Both ask the others only when the app needs a runtime that is not here and that its own source does not have. The error does not say which source it was; the journal does, and a job says while it lasts which one it `waits_for`. So after a `Look` or a job, do not name the app's source in what you show.
+For `Look` and for a job, `Offline`, `SourceDown` and `BadSignature` can also be about another source than the app's own. Both ask other sources only when the app needs a runtime that is not here. The error does not say which source it was; the journal does, and a job says while it lasts which one it `waits_for`. So after a `Look` or a job, do not name the app's source in what you show.
 
 Two errors are Varlink's own. A method that does not exist gives `org.varlink.service.MethodNotFound`. A call to another interface gives `org.varlink.service.InterfaceNotFound`, with the name asked for in `interface`.
 

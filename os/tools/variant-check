@@ -176,6 +176,11 @@ EXACT = [
     "usr/share/polkit-1/actions/*.policy",
     # Firmware built from source by the variant itself, never a vendor's file.
     "usr/lib/firmware/{name}/*.bin",
+    # A VA-API driver of the variant's own (libva picks it by the name of the
+    # graphics driver), and the same for sandboxed apps: an unmanaged
+    # extension of their runtime's graphics extension point.
+    "usr/lib/*/dri/*_drv_video.so",
+    "usr/share/rouge/flatpak/core/extension/org.freedesktop.Platform.GL.host/*/*/lib/dri/*_drv_video.so",
 ]
 
 
