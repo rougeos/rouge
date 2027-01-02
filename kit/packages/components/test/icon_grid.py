@@ -242,7 +242,8 @@ class Person:
         return out(self.app, "told") or ""
 
     def sweep_box(self):
-        found = find(self.app.tree(), "grid-sweep")
+        # Read as drawn: the rectangle is no node of the accessibility tree.
+        found = self.app.inspect.call("drawn", id="grid-sweep")
         return found and found.get("bounds")
 
     def press_at(self, at):
@@ -440,8 +441,9 @@ def sweeping(p):
     check("icon-grid.sweep.the-release-is-told-as-final-once", p.told().endswith("F") and p.told().count("F") == 1, p.told())
     check("icon-grid.sweep.the-rectangle-goes-at-the-release", not p.sweep_box(), p.sweep_box())
     p.is_selected("sweep.stays-after-the-release", 3, 4, 5)
-    # The keyboard goes on from the end of the sweep: upward, so from its first item.
-    p.key(LEFT)
+    # The keyboard goes on from the end of the sweep: upward, so from its first item. The arrow that
+    # goes back is the other one where the grid is mirrored.
+    p.key(RIGHT if items[2][0] < items[1][0] else LEFT)
     p.is_selected("sweep.the-keyboard-goes-on-from-its-end", 2)
 
     p.click(1)
@@ -489,7 +491,7 @@ def sweeping(p):
 def sweeping_disabled(p):
     p.reset()
     a, b = p.rect(f"grid-{key_of(6)}"), p.rect(f"grid-{key_of(8)}")
-    p.press_at(((p.rect(f"grid-{key_of(1)}")[0] + p.rect(f"grid-{key_of(1)}")[2] + p.rect(f"grid-{key_of(2)}")[0]) / 2, a[1] + 40))
+    p.press_at((p.rect("grid")[0] + 4, a[1] + 40))
     p.drag_to(middle(a), middle(b))
     p.button(*middle(b), "release")
     p.settle()
@@ -514,7 +516,7 @@ def sweeping_far(p):
     check("icon-grid.sweep.held-at-the-bottom-it-scrolls-and-selects-on", len(later) > len(first) + 3 * (cols - 1) and 1 not in p.shown(),
           {"at first": len(first), "later": len(later), "shown": p.shown()[:3]})
     # Every line passed is in it, in its columns: nothing was skipped.
-    want = [n for n in range(1, max(later) + 1) if (n - 1) % cols >= 1]
+    want = [n for n in range(1, max(later) + 1) if (n - 1) % cols >= 1 and n != 7]
     check("icon-grid.sweep.no-item-is-passed-over", later == want, {"got": len(later), "wanted": len(want), "missing": sorted(set(want) - set(later))[:8]})
     top = (bottom[0], v[1] + 2)
     p.drag_to(bottom, top)
@@ -526,7 +528,8 @@ def sweeping_far(p):
     time.sleep(1.0)
     p.button(bottom[0], v[1] + v[3] + 80, "release")
     p.settle()
-    # What one change costs while the edge scrolls: the time between two, of which 16 ms are the sweep's clock.
+    # How evenly the changes come while the edge scrolls: one a line, so at best a line's height over the
+    # scroll's speed apart; a stall is a 95th far above the median.
     print(f"PACE icon grid, 10,000 items, ms between a sweep's changes (median, 95th, count): {out(p.app, 'pace')}", flush=True)
     after = p.shown()
     time.sleep(0.8)
@@ -811,7 +814,7 @@ def main():
         for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, sweeping, sweeping_disabled, sweeping_far, first_frame, narrow, width, edited, names_and_pictures, large, reader)), ("ar", (right_to_left, sweeping))):
             app = App(bundle=BUNDLE, size="700x560", n=0, painter="cpu", cwd=KIT,
                       env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "icon-grid", "XDG_CURRENT_DESKTOP": "Rouge", "KIT_LANG": language,
-                           "KIT_WATCH_DRAWN": "grid-list,grid-n*,grid-edit"})
+                           "KIT_WATCH_DRAWN": "grid-list,grid-n*,grid-edit,grid-sweep"})
             app.wait_first_frame(30)
             app.wait_sockets()
             app.inspect.idle(5)

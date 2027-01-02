@@ -186,7 +186,8 @@ def far(p):
     check("table-sweep.far.no-row-is-passed-over", later == want, {"got": len(later), "wanted": len(want), "missing": sorted(set(want) - set(later))[:8]})
     p.button(*bottom, "release")
     p.settle()
-    # What one change costs while the edge scrolls: the time between two, of which 16 ms are the sweep's clock.
+    # How evenly the changes come while the edge scrolls: one a row, so at best a row's height over the
+    # scroll's speed apart; a stall is a 95th far above the median.
     print(f"PACE table, 10,000 rows, ms between a sweep's changes (median, 95th, count): {out(p.app, 'pace')}", flush=True)
 
 
