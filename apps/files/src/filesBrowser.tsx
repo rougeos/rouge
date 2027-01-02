@@ -411,20 +411,21 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       onRetry={retry}
     />
   );
-  const selectedCount = shown.length;
+  const selectedCount = isInTrash ? chosen.length : shown.length;
   const count = isInTrash ? discardedRows.length : rows.length;
+  const tally = selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
+    : t`${plural(count, { one: "# item", other: "# items" })}`;
   const counts = isInTrash && discarded.status !== "ready"
     ? discarded.status === "loading" ? t`Opening…` : t`Unavailable`
     : isInTrash && removal.isRemoving ? t`Deleting…`
-    : isInTrash ? t`${plural(count, { one: "# item", other: "# items" })}`
+    : isInTrash ? tally
     : snapshot === undefined || opening.isOpening ? t`Opening…`
     : snapshot.error ? t`Unavailable`
     : status === "size" ? t`Sorting by size…`
     : status === "modified" ? t`Sorting by date…`
     : status === "stopped" ? t`Sort stopped. Showing name order.`
     : status === "partial" ? t`Some details unavailable`
-    : selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
-    : t`${plural(count, { one: "# item", other: "# items" })}`;
+    : tally;
 
   const subtitle = volume?.isReadOnly ? t`Read Only · ${counts}` : counts;
   const selectedVolume = volume && `disk-${volume.id}`;

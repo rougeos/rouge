@@ -305,8 +305,9 @@ export const useTrash = controller(function useTrash(
         return { kind: "restored" };
       }
       if (result.kind !== "exists") return left(problemOf(result), result.kind === "noTrash");
-      // The listing only proposes a name. The move at confirmation checks it.
-      await reader!.preload(target.path);
+      // The listing only proposes a name. The move at confirmation checks it, so one that cannot
+      // be read does not make this a move in doubt: this one was refused.
+      await reader!.preload(target.path).catch(() => {});
       tried.current.add(keptAs ?? item.name);
       return { kind: "exists" };
     } catch (error) {
@@ -342,7 +343,8 @@ export const useTrash = controller(function useTrash(
         window!.update({ selected: state.selected.filter(key => !went.has(key)) });
       }
     }
-    const isHalfDone = hasLeftView && arrived.length > 0;
+    // Where all went back there is nothing to say, also if the window left during the last move.
+    const isHalfDone = hasLeftView && arrived.length > 0 && arrived.length < total;
     if (total === 1) {
       if (left[0]?.problem) setProblem(left[0].problem);
     } else if (isHalfDone || left.some(entry => entry.problem)) {
@@ -400,6 +402,13 @@ export const useTrash = controller(function useTrash(
       if (!isCurrent()) hasLeftView = true;
       current.left.push(...[...current.waiting, ...current.taken].map(item => ({ item })));
       finish(current, hasLeftView);
+    } catch {
+      // A run always ends, or Put Back would take no other press. What still waits stays, and is said.
+      log("[Files] Unable to put back from Trash");
+      if (run.current === current) {
+        current.left.push(...[...current.waiting, ...current.taken].map(item => ({ item, problem: "failed" as const })));
+        finish(current, false);
+      }
     } finally {
       busy.current = false;
       setPending(false);

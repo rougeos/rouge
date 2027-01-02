@@ -397,7 +397,7 @@ test("opening is off in Trash, and what it asks waits behind the Trash's own que
   assert.ok(ui.asking(), "Open With follows");
 
   await act(() => ui.asking().onChosen(viewer.id));
-  assert.equal(String(ui.toolbar().subtitle), "4 items", "Trash counts its own items while a file opens");
+  assert.equal(String(ui.toolbar().subtitle), "1 item selected", "Trash keeps its own count while a file opens");
   await act(() => ui.asking().onDone({ kind: "canceled" }));
 
   await act(() => ui.sidebar().onSelect("/"));
@@ -1954,4 +1954,80 @@ test("a selected item that was replaced leaves the selection, and the others sta
   await until(() => ui.ids().includes("tick"));
   assert.deepEqual(ui.table().selected, ["Report 2.pdf"]);
   assert.deepEqual(ui.browser.get().selected, ["Report 2.pdf"]);
+});
+
+test("leaving Trash while the last move runs says nothing once all have gone back", async t => {
+  const account = await home(t);
+  const real = account.fs.putBack;
+  let release, calls = 0;
+  account.fs.putBack = t.mock.fn(async (...args) => {
+    const result = await real(...args);
+    if (++calls === 2) await new Promise(resolve => { release = resolve; });
+    return result;
+  });
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  await ui.putBack();
+  await until(() => release);
+  await act(() => ui.sidebar().onSelect("/"));
+  await act(() => release());
+  await act(() => new Promise(resolve => setTimeout(resolve, 100)));
+  assert.equal(ui.dialogs().length, 0);
+  assert.equal(ui.browser.get().path, "");
+  assert.deepEqual(await back(account), ["Documents/Report.pdf", "Downloads/Report.pdf"]);
+});
+
+for (const [name, keys, text] of [
+  ["one", ["Report.pdf"], "Files couldn’t make the change. Check the folder and try again."],
+  ["two", ["Report.pdf", "Report 2.pdf"], "Put back 1 of 2 items. Files didn’t put back “Report.pdf”. "
+    + "Files couldn’t make the change. Check the folder and try again."],
+]) {
+  test(`a folder's reader that throws at a taken name ends the run of ${name}, and Put Back works again`, async t => {
+    const account = await home(t);
+    const occupant = join(account.files, "Documents/Report.pdf");
+    await writeFile(occupant, "occupant");
+    const cache = account.openCache();
+    const get = cache.trashReader.get;
+    let isBroken = true;
+    cache.trashReader.get = path => {
+      if (isBroken) throw new Error("unreadable");
+      return get(path);
+    };
+    const ui = await trashScreen(t, account, cache);
+    await ui.select(...keys);
+    await ui.putBack();
+    assert.equal(await reported(ui), text);
+    await act(() => ui.dialog().onConfirm());
+    assert.equal(await readFile(occupant, "utf8"), "occupant");
+    isBroken = false;
+    await rm(occupant);
+    await until(() => ui.ids().join() === (keys.length === 1
+      ? "Report.pdf,Report 2.pdf,Photos,Notes.txt" : "Report.pdf,Photos,Notes.txt"));
+    await ui.select("Report.pdf");
+    await ui.putBack();
+    await until(() => ui.browser.get().path === "Documents");
+    assert.equal(await readFile(occupant, "utf8"), "draft");
+  });
+}
+
+test("a folder that cannot be loaded at a taken name still asks, and says nothing is in doubt", async t => {
+  const account = await home(t);
+  await writeFile(join(account.files, "Documents/Report.pdf"), "occupant");
+  const cache = account.openCache();
+  cache.trashReader.preload = async () => { throw new Error("unreadable"); };
+  const ui = await trashScreen(t, account, cache);
+  await ui.select("Report.pdf");
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1);
+  assert.equal(String(ui.dialog().title), "Keep Both Files?");
+});
+
+test("the subtitle in Trash counts what is selected, as a folder's does", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  assert.equal(String(ui.toolbar().subtitle), "4 items");
+  await ui.select("Report.pdf");
+  assert.equal(String(ui.toolbar().subtitle), "1 item selected");
+  await ui.select("Report.pdf", "Photos");
+  assert.equal(String(ui.toolbar().subtitle), "2 items selected");
 });

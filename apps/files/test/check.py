@@ -1373,6 +1373,55 @@ def selected_together(env, bundle, home, trash):
         app.inspect.idle(5)
         check("files-home.trash-several-quiet", not node(app, "files-restore"), focused(app))
 
+        # One of two names is taken: the other goes first, then the question about that one.
+        occupant, second = home / "A.txt", home / "Documents" / "B.txt"
+
+        def taken():
+            key("ctrl+shift+h")
+            wait_for(lambda: node(app, "files-table-Documents"))
+            click(app, "files-table-Documents")
+            key("ctrl+Down")
+            wait_for(lambda: node(app, "files-table-B.txt"))
+            throw("B.txt")
+            key("ctrl+shift+h")
+            wait_for(lambda: node(app, "files-table-A.txt"))
+            throw("A.txt")
+            occupant.write_bytes(b"occupant")
+            click(app, "files-sidebar-/trash")
+            wait_for(lambda: sorted(order()) == ["A.txt", "B.txt"])
+            click(app, "files-trash-A.txt")
+            modclick(app, "files-trash-B.txt", "ctrl")
+            click(app, "files-toolbar-put-back")
+            return wait_for(lambda: node(app, "files-restore"))
+
+        question = taken()
+        check("files-home.trash-several-taken-asks", question.get("label") == "Keep Both Files?"
+              and second.is_file() and held() == ["A.txt"] and occupant.read_bytes() == b"occupant",
+              [question.get("label"), held()])
+        click(app, "files-restore-confirm")
+        check("files-home.trash-several-taken-kept-both", wait_for(
+            lambda: (home / "A 2.txt").is_file() and held() == [] and order() == [])
+            and (home / "A 2.txt").read_bytes() == b"A.txt" and occupant.read_bytes() == b"occupant",
+            [held(), sorted(os.listdir(home))])
+        app.inspect.idle(5)
+        check("files-home.trash-several-taken-quiet", not node(app, "files-restore"), focused(app))
+        (home / "A 2.txt").unlink()
+        occupant.write_bytes(b"A.txt")
+
+        question = taken()
+        check("files-home.trash-several-taken-asks-again", question.get("label") == "Keep Both Files?", question)
+        key("Escape")
+        check("files-home.trash-several-taken-cancel", wait_for(
+            lambda: not node(app, "files-restore") and order() == ["A.txt"] and selected() == ["A.txt"])
+            and held() == ["A.txt"] and second.is_file() and occupant.read_bytes() == b"occupant",
+            [held(), order(), focused(app)])
+        # The run has ended: with the name free, the next press puts it back.
+        occupant.unlink()
+        click(app, "files-toolbar-put-back")
+        check("files-home.trash-several-after-cancel", wait_for(lambda: occupant.is_file() and held() == [])
+              and occupant.read_bytes() == b"A.txt", [held(), focused(app)])
+
+        wait_for(lambda: node(app, "files-table-A.txt"))
         key("ctrl+shift+h")
         (home / "E.txt").write_bytes(b"E.txt")
         wait_for(lambda: node(app, "files-table-E.txt"), 40)

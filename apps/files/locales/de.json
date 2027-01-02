@@ -114,7 +114,7 @@
         "src/commands.ts:18",
         "src/fileDialog.tsx:213",
         "src/filesBrowser.tsx:53",
-        "src/filesBrowser.tsx:507",
+        "src/filesBrowser.tsx:508",
         "src/filesColumn.tsx:64",
         "src/main.tsx:35",
         "src/places.ts:9",
@@ -566,7 +566,7 @@
       "source": "Places",
       "where": [
         "src/fileDialog.tsx:448",
-        "src/filesBrowser.tsx:477"
+        "src/filesBrowser.tsx:478"
       ],
       "state": "draft",
       "translation": "Orte"
@@ -659,7 +659,7 @@
       },
       "where": [
         "src/fileDialog.tsx:530",
-        "src/filesBrowser.tsx:426"
+        "src/filesBrowser.tsx:416"
       ],
       "state": "draft",
       "translation": {
@@ -1067,8 +1067,8 @@
       "source": "Trash",
       "where": [
         "src/filesBrowser.tsx:199",
-        "src/filesBrowser.tsx:480",
-        "src/filesBrowser.tsx:786",
+        "src/filesBrowser.tsx:481",
+        "src/filesBrowser.tsx:787",
         "src/trashDialog.tsx:108",
         "src/trashTable.tsx:126"
       ],
@@ -1083,32 +1083,6 @@
       "state": "draft",
       "translation": "Neuer Name"
     },
-    "598XO1hq": {
-      "source": "Opening…",
-      "where": [
-        "src/filesBrowser.tsx:417",
-        "src/filesBrowser.tsx:420"
-      ],
-      "state": "draft",
-      "translation": "Wird geöffnet …"
-    },
-    "jqzUyMi-": {
-      "source": "Unavailable",
-      "where": [
-        "src/filesBrowser.tsx:417",
-        "src/filesBrowser.tsx:421"
-      ],
-      "state": "draft",
-      "translation": "Nicht verfügbar"
-    },
-    "gXQX4xkt": {
-      "source": "Deleting…",
-      "where": [
-        "src/filesBrowser.tsx:418"
-      ],
-      "state": "draft",
-      "translation": "Wird gelöscht …"
-    },
     "TQ-bAXky": {
       "source": {
         "match": [
@@ -1118,8 +1092,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/filesBrowser.tsx:419",
-        "src/filesBrowser.tsx:427"
+        "src/filesBrowser.tsx:417"
       ],
       "state": "draft",
       "translation": {
@@ -1130,10 +1103,36 @@
         "other": "{$count} Objekte"
       }
     },
+    "598XO1hq": {
+      "source": "Opening…",
+      "where": [
+        "src/filesBrowser.tsx:419",
+        "src/filesBrowser.tsx:422"
+      ],
+      "state": "draft",
+      "translation": "Wird geöffnet …"
+    },
+    "jqzUyMi-": {
+      "source": "Unavailable",
+      "where": [
+        "src/filesBrowser.tsx:419",
+        "src/filesBrowser.tsx:423"
+      ],
+      "state": "draft",
+      "translation": "Nicht verfügbar"
+    },
+    "gXQX4xkt": {
+      "source": "Deleting…",
+      "where": [
+        "src/filesBrowser.tsx:420"
+      ],
+      "state": "draft",
+      "translation": "Wird gelöscht …"
+    },
     "lX1IJYBd": {
       "source": "Sorting by size…",
       "where": [
-        "src/filesBrowser.tsx:422"
+        "src/filesBrowser.tsx:424"
       ],
       "state": "draft",
       "translation": "Nach Größe sortieren …"
@@ -1141,7 +1140,7 @@
     "q72xV-AB": {
       "source": "Sorting by date…",
       "where": [
-        "src/filesBrowser.tsx:423"
+        "src/filesBrowser.tsx:425"
       ],
       "state": "draft",
       "translation": "Nach Datum sortieren …"
@@ -1149,7 +1148,7 @@
     "YMwvW5zo": {
       "source": "Sort stopped. Showing name order.",
       "where": [
-        "src/filesBrowser.tsx:424"
+        "src/filesBrowser.tsx:426"
       ],
       "state": "draft",
       "translation": "Sortierung gestoppt. Nach Namen sortiert."
@@ -1157,7 +1156,7 @@
     "wbQ98Lys": {
       "source": "Some details unavailable",
       "where": [
-        "src/filesBrowser.tsx:425"
+        "src/filesBrowser.tsx:427"
       ],
       "state": "draft",
       "translation": "Einige Angaben fehlen"
@@ -1165,7 +1164,7 @@
     "j4meFHHv": {
       "source": "Read Only · {$counts}",
       "where": [
-        "src/filesBrowser.tsx:429"
+        "src/filesBrowser.tsx:430"
       ],
       "state": "draft",
       "translation": "Schreibgeschützt · {$counts}"
@@ -1173,7 +1172,7 @@
     "uWi2Q-sG": {
       "source": "Sidebar",
       "where": [
-        "src/filesBrowser.tsx:458",
+        "src/filesBrowser.tsx:459",
         "src/filesToolbar.tsx:81"
       ],
       "state": "draft",
@@ -1182,7 +1181,7 @@
     "VppBoUUd": {
       "source": "Locations",
       "where": [
-        "src/filesBrowser.tsx:479"
+        "src/filesBrowser.tsx:480"
       ],
       "state": "draft",
       "translation": "Orte"
@@ -1190,7 +1189,7 @@
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/filesBrowser.tsx:716"
+        "src/filesBrowser.tsx:717"
       ],
       "state": "draft",
       "translation": "Dateiendung ändern?"
@@ -1198,7 +1197,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/filesBrowser.tsx:716"
+        "src/filesBrowser.tsx:717"
       ],
       "state": "draft",
       "translation": "Dateiendung entfernen?"
@@ -1206,7 +1205,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:718"
+        "src/filesBrowser.tsx:719"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ oder „{$both}“ umbenennen? Durch die Änderung der Endung wird die Datei nicht konvertiert."
@@ -1214,7 +1213,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:719"
+        "src/filesBrowser.tsx:720"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ umbenennen? Durch die Änderung der Endung wird die Datei nicht konvertiert."
@@ -1222,7 +1221,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/filesBrowser.tsx:720"
+        "src/filesBrowser.tsx:721"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ umbenennen? Ohne „{$previousExtension}“ erkennen Apps die Datei möglicherweise nicht."
@@ -1230,7 +1229,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/filesBrowser.tsx:721"
+        "src/filesBrowser.tsx:722"
       ],
       "state": "draft",
       "translation": "Endung entfernen"
@@ -1238,7 +1237,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/filesBrowser.tsx:722"
+        "src/filesBrowser.tsx:723"
       ],
       "state": "draft",
       "translation": "Neue Endung verwenden"
@@ -1246,7 +1245,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/filesBrowser.tsx:722"
+        "src/filesBrowser.tsx:723"
       ],
       "state": "draft",
       "translation": "„{$nextExtension}“ verwenden"
@@ -1254,7 +1253,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/filesBrowser.tsx:725"
+        "src/filesBrowser.tsx:726"
       ],
       "state": "draft",
       "translation": "„{$bothExtensions}“ behalten"
@@ -1262,7 +1261,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/filesBrowser.tsx:725"
+        "src/filesBrowser.tsx:726"
       ],
       "state": "draft",
       "translation": "Beide Endungen behalten"
@@ -1270,7 +1269,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:744"
+        "src/filesBrowser.tsx:745"
       ],
       "state": "draft",
       "translation": "„{$proposed}“ wird bereits verwendet."
@@ -1278,7 +1277,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:745"
+        "src/filesBrowser.tsx:746"
       ],
       "state": "draft",
       "translation": "„{$both}“ wird bereits verwendet."
@@ -1286,7 +1285,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/filesBrowser.tsx:766"
+        "src/filesBrowser.tsx:767"
       ],
       "state": "draft",
       "translation": "Änderung vorgenommen"
@@ -1294,8 +1293,8 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/filesBrowser.tsx:766",
-        "src/filesBrowser.tsx:776"
+        "src/filesBrowser.tsx:767",
+        "src/filesBrowser.tsx:777"
       ],
       "state": "draft",
       "translation": "Änderung fehlgeschlagen"
@@ -1303,7 +1302,7 @@
     "p5eAqLz4": {
       "source": "Trash Unavailable",
       "where": [
-        "src/filesBrowser.tsx:786",
+        "src/filesBrowser.tsx:787",
         "src/removalDialog.tsx:157",
         "src/trashDialog.tsx:108",
         "src/trashTable.tsx:133"

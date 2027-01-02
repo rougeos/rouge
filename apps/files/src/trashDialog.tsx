@@ -88,7 +88,7 @@ export const TrashDialog: FC<TrashDialogProps> = props => {
   const folder = question?.item.folder ? question.item.folder.split("/").map(keyLabel).join("/") : t.string`Files`;
   const otherName = question?.otherLabel ?? "";
   const isUnavailable = typeof problem === "object"
-    ? problem.left.every(entry => entry.problem === "noTrash") : problem === "noTrash";
+    ? problem.left.length > 0 && problem.left.every(entry => entry.problem === "noTrash") : problem === "noTrash";
 
   return (
     <CommandScope name="trash" isModal>
