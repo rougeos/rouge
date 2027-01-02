@@ -48,11 +48,26 @@ const DOING: { value: Doing; label: string }[] = [
 ];
 const LOOKS: { value: BusyLook; label: string }[] = [{ value: "dot", label: "Dot" }, { value: "ring", label: "Ring" }];
 
+// As each shell would look: some lines of before, then what it does now.
+const BEFORE = [
+  PROMPT + "ls", "README.md   package.json   \x1b[34msrc\x1b[0m   \x1b[34mtest\x1b[0m   yarn.lock", "",
+  PROMPT + "git status --short", " \x1b[31mM\x1b[0m src/header.ts", " \x1b[31mM\x1b[0m src/index.ts", "",
+];
 const OUTPUT: Record<Doing, readonly string[]> = {
-  rest: [PROMPT + "git status --short", " \x1b[31mM\x1b[0m src/index.ts", "", PROMPT],
-  command: [PROMPT + "yarn build", "", "  Bundling 214 modules", "  \x1b[32m✓\x1b[0m styles", "  \x1b[32m✓\x1b[0m pages", ""],
-  agent: [PROMPT + "agent", "", "  > Make the header smaller on phones", "", "  Reading src/header.ts", "  Thinking…", ""],
-  waiting: [PROMPT + "agent", "", "  > Make the header smaller on phones", "", "  May I run \x1b[1myarn test\x1b[0m?", "", "  1. Yes", "  2. No", ""],
+  rest: [...BEFORE, PROMPT],
+  command: [
+    ...BEFORE, PROMPT + "yarn build", "", "  Bundling 214 modules", "  \x1b[32m✓\x1b[0m styles      38 files",
+    "  \x1b[32m✓\x1b[0m pages       12 files", "  Writing images…", "",
+  ],
+  agent: [
+    ...BEFORE, PROMPT + "agent", "", "\x1b[1m> Make the header smaller on phones\x1b[0m", "",
+    "  I’ll look at how the header sets its height first.", "", "  \x1b[32m●\x1b[0m Read src/header.ts", "  \x1b[32m●\x1b[0m Read src/header.css", "",
+    "  \x1b[2mThinking…\x1b[0m", "",
+  ],
+  waiting: [
+    ...BEFORE, PROMPT + "agent", "", "\x1b[1m> Make the header smaller on phones\x1b[0m", "",
+    "  The header is 48 points tall on phones now.", "", "  May I run \x1b[1myarn test\x1b[0m?", "", "  1. Yes", "  2. No", "",
+  ],
 };
 
 const resize = async () => "written" as const;
