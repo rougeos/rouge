@@ -14,11 +14,31 @@ await mkdir(scratch, { recursive: true });
 const folder = await mkdtemp(join(scratch, "cosmos-"));
 after(() => rm(folder, { recursive: true, force: true }));
 const bundle = join(folder, "browser.mjs");
+// No engine: each page is the made-up one, and what it is asked to load is kept.
+const pages = {
+  name: "pages",
+  setup(build) {
+    build.onResolve({ filter: /^\.\/useWebPage\.ts$/ }, () => ({ path: "pages", namespace: "pages" }));
+    build.onLoad({ filter: /.*/, namespace: "pages" }, () => ({
+      resolveDir: join(import.meta.dirname, "../../../kit/packages/web/src"),
+      contents: `
+        import { useState } from "react";
+        import { fakeWebPage } from "./fakeWebPage.ts";
+        export const useWebPage = () => useState(() => {
+          const page = fakeWebPage();
+          const go = page.go;
+          page.go = (address) => { globalThis.cosmosLoads.push(address); go(address); };
+          return page;
+        })[0];`,
+    }));
+  },
+};
 await build({
   stdin: {
     contents: `
       export { Browser } from "./browser.tsx";
-      export { useBrowser } from "./useBrowser.ts";
+      export { typedAddress, useBrowser } from "./useBrowser.ts";
+      export { TextInput } from "@rouge-kit/components";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
       export { fake, Fakes, native, WindowActionsContext } from "@rouge-kit/react";
       export { fakeWebPage } from "@rouge-kit/web";`,
@@ -34,7 +54,7 @@ await build({
   banner: {
     js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
   },
-  plugins: [styleCompilerEsbuild()],
+  plugins: [pages, styleCompilerEsbuild()],
 });
 const bundled = await import(pathToFileURL(bundle).href);
 
@@ -90,6 +110,98 @@ test("Cosmos's menus and keys, and Quit with or without field focus", async (t) 
   await act(() => tree.update(createElement(WindowActionsContext, { value: undefined }, browser)));
   assert.equal(registry.key(shortcut), false);
   assert.equal(quit.mock.callCount(), 2);
+});
+
+// What is typed, and the address that is loaded for it. Without one, it is refused.
+const TYPED = [
+  ["http://example.com", "http://example.com/"],
+  ["  HTTPS://Example.com/A b ", "https://example.com/A%20b"],
+  ["https://intranet", "https://intranet/"],
+  ["example.com", "https://example.com/"],
+  [" Example.ORG ", "https://example.org/"],
+  ["example.com.", "https://example.com./"],
+  ["example.com/a/b?q=1#c", "https://example.com/a/b?q=1#c"],
+  ["example.com?q=a@b", "https://example.com/?q=a@b"],
+  ["example.com/@name", "https://example.com/@name"],
+  ["example.com:8080", "https://example.com:8080/"],
+  ["example.com:443/a", "https://example.com/a"],
+  ["bücher.example", "https://xn--bcher-kva.example/"],
+  ["192.168.1.10:3000/a", "https://192.168.1.10:3000/a"],
+  ["[2001:db8::1]:8080", "https://[2001:db8::1]:8080/"],
+  ["localhost", "http://localhost/"],
+  ["LocalHost:3000/a?b#c", "http://localhost:3000/a?b#c"],
+  ["localhost:443", "http://localhost:443/"],
+  ["app.localhost:5173", "http://app.localhost:5173/"],
+  ["127.0.0.1", "http://127.0.0.1/"],
+  ["127.8.9.10:8000", "http://127.8.9.10:8000/"],
+  ["[::1]", "http://[::1]/"],
+  ["[::1]:8080/a", "http://[::1]:8080/a"],
+  ["localhost.example.com", "https://localhost.example.com/"],
+  ["", undefined],
+  ["weather", undefined],
+  ["weather today", undefined],
+  ["what is example.com", undefined],
+  ["example.com/a b", undefined],
+  ["example.com\tb.com", undefined],
+  ["intranet:8080", undefined],
+  ["3.14", undefined],
+  ["127.1", undefined],
+  ["2130706433", undefined],
+  ["999.1.1.1", undefined],
+  ["::1", undefined],
+  [".com", undefined],
+  ["a..com", undefined],
+  ["hello.", undefined],
+  ["example.com:", undefined],
+  ["example.com:99999", undefined],
+  ["ex%61mple.com", undefined],
+  ["//example.com", undefined],
+  ["/etc/passwd", undefined],
+  ["javascript:alert(1)", undefined],
+  ["  JavaScript:alert('a.com')", undefined],
+  ["javascript://example.com/%0Aalert(1)", undefined],
+  ["FILE:///etc/passwd", undefined],
+  ["data:text/html,<p>a.com</p>", undefined],
+  ["about:blank", undefined],
+  ["mailto:user@example.com", undefined],
+  ["ftp://example.com", undefined],
+  ["https:example.com", undefined],
+  ["user@example.com", undefined],
+  ["user:pass@example.com", undefined],
+  ["@example.com", undefined],
+  ["example.com\\@other.example", undefined],
+  ["https://user:pass@example.com", undefined],
+];
+
+test("what a typed address loads", () => {
+  for (const [typed, loaded] of TYPED) {
+    assert.equal(bundled.typedAddress(typed), loaded, JSON.stringify(typed));
+  }
+});
+
+test("the field asks the page for the address, or says why not; other addresses stay strict", async (t) => {
+  const { Browser, TextInput, native } = bundled;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  globalThis.cosmosLoads = [];
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  // A first address without a scheme is not taken for one.
+  await act(() => { tree = create(createElement(Browser, { defaultAddress: "example.com", testID: "cosmos" })); });
+  t.after(() => act(() => tree.unmount()));
+  const field = () => tree.root.findByType(TextInput).props;
+  assert.equal(field().value, "");
+  const type = async (text) => {
+    await act(() => field().onChange(text));
+    await act(() => field().onSubmit(text));
+  };
+  await type("user:pass@example.com");
+  assert.deepEqual(globalThis.cosmosLoads, []);
+  assert.ok(field().error);
+  assert.equal(field().value, "user:pass@example.com");
+  await type("example.com");
+  assert.deepEqual(globalThis.cosmosLoads, ["https://example.com/"]);
+  assert.equal(field().error, undefined);
+  assert.equal(field().value, "https://example.com/");
 });
 
 // Each key under both choices of shortcut key (Command, and Control: `other`), and from the address

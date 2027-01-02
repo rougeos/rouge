@@ -204,7 +204,7 @@ export const Browser: FC<BrowserProps> = props => {
                   value={draft ?? idleAddress}
                   placeholder={t`Enter a web address`}
                   variant="light"
-                  error={isInvalid ? t`Enter an HTTP or HTTPS address without a username or password.` : undefined}
+                  error={isInvalid ? t`Enter a web address, such as example.com, without a username or password.` : undefined}
                   spelling="off"
                   shouldAutoFocus={isInitiallyBlank}
                   leading={globe}
