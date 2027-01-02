@@ -19,7 +19,9 @@ import { Settings, type SettingsProps } from "./settings.tsx";
 //
 
 const WINDOW = { width: 980, height: 680 };
-const PAGE = { group: "Apps/Settings", size: [WINDOW.width + 48, WINDOW.height + 48], padding: 24, background: "sunken" } as const;
+// Room for the window's shadow.
+const ROOM = 48;
+const PAGE = { group: "Apps/Settings", size: [WINDOW.width + 2 * ROOM, WINDOW.height + 2 * ROOM], padding: ROOM, background: "sunken" } as const;
 
 // No service is reached: what has a place is given one that is not there, and the rest is faked.
 const refuse = async () => { throw new Error("The canvas changes nothing."); };
@@ -135,7 +137,7 @@ const Still: FC<StillProps> = props => {
 //
 
 export const Try = entry("Environment: Try it", () => <TryIt />, {
-  ...PAGE, size: [WINDOW.width + 48, WINDOW.height + 88], moving: true,
+  ...PAGE, size: [WINDOW.width + 2 * ROOM, WINDOW.height + 2 * ROOM + 40], moving: true,
 });
 
 export const List = entry("Environment: the list", () => <Still />, PAGE);

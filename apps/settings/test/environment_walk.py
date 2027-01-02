@@ -48,14 +48,14 @@ def run(tag, script):
     def gone(id, seconds=20):
         end = time.time() + seconds
         while time.time() < end:
-            if id not in ids():
+            if not any(i.startswith(id) for i in ids()):
                 return
             time.sleep(0.3)
         raise RuntimeError(f"{id} is still there")
     def has(id, seconds=20):
         end = time.time() + seconds
         while time.time() < end:
-            if id in ids():
+            if any(i.startswith(id) for i in ids()):
                 return
             time.sleep(0.3)
         raise RuntimeError(f"{id} never came")

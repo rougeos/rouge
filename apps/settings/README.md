@@ -18,14 +18,15 @@ Turning Developer Mode off stops running environments and their
 Terminal sessions. Your folders remain.
 
 With Developer Mode on, open **Environments** to see Development and any
-other environments you’ve added. Choose **Add** to name an environment,
-select its base image and review the folders it can use. Projects starts
-selected when available. You can add folders when the system folder
-picker is available. Each environment needs at least one folder.
+other environments you’ve added. Choose **Add Environment…** to name an
+environment, select its base image and review the folders it can use.
+Projects starts selected when available. You can add folders when the
+system folder picker is available. An environment with no folders can’t
+see your files (the system accepts that once T3152 has landed).
 
 Open an environment to rename it, change its color or edit its folders.
 Restart a running environment and reopen linked apps to apply folder
-changes. Under **Apps**, only installed apps that ask to run commands
+changes. Under **Linked Apps**, only installed apps that ask to run commands
 appear. An app’s commands run in the first environment you linked.
 Switching it off in one environment keeps its other links. An open app
 keeps access to the old folders until it quits.

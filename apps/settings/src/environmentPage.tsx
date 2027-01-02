@@ -4,7 +4,6 @@ import { useState, type FC } from "react";
 import {
   Button,
   Column,
-  environmentColorName,
   EnvironmentIcon,
   Row,
   Section,
@@ -319,7 +318,8 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
               )}
               {environments.map((one) => {
                 const folders = one.folders.length;
-                const doing = work.workOf(one.id)?.kind;
+                const atWork = work.workOf(one.id);
+                const doing = atWork?.kind;
                 const hasFailed = one.setup.kind === "failed" || doing === "rebuildFailed";
                 return (
                   <SectionRow
@@ -330,8 +330,10 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                         ? t`Removing…`
                         : doing === "restarting"
                           ? t`Restarting…`
-                          : doing === "rebuilding"
-                            ? t`Rebuilding…`
+                          : atWork?.kind === "rebuilding"
+                            ? atWork.isWaitingForNetwork
+                              ? t`Waiting for the network…`
+                              : t`Rebuilding…`
                             : doing === "rebuildFailed"
                               ? t`Couldn’t rebuild`
                               : one.setup.kind === "fetching"
