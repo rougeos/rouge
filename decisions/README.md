@@ -570,3 +570,4 @@ Most of the desktop's and the UI framework's decisions are D40 to D99 and D200 t
 | [D283](D283-no-effect-in-the-framework-and-the-apps.md) | The framework and our apps do not use Effect | decided | 2027-01-01 |
 | [D284](D284-every-capable-touchpad-is-read-by-our-library.md) | Every touchpad that gives what our library needs is read by it, external ones too | decided | 2027-01-01 |
 | [D285](D285-display-sizes-are-real-resolutions-drawn-at-twice-and-shrunk.md) | The sizes a display is offered are real resolutions, drawn at the next whole scale and shrunk; 1440x900 is the default on the M1 Air | decided | 2027-01-01 |
+| [D287](D287-window-buttons-lit-from-above-without-a-border.md) | A window's three buttons are lit from above with no border, in neighbors of the accent; the gray ones are see-through | decided | 2027-01-02 |
