@@ -4,7 +4,8 @@ window or as a surface (packages/components/test/shell.py). `near_on_screen` all
 than pixels.near: 24 levels a channel, not 3."""
 import json, os, subprocess, time
 
-from kitapp import App, RUN, window_rect
+import kitapp
+from kitapp import App, window_rect
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 BUNDLE = os.path.join(KIT, "packages", "components", "test", "app", "dist", "shell.mjs")
@@ -22,7 +23,7 @@ def output_size():
 
 def pixels(rect=None):
     """The display as the compositor shows it (grim, PPM), as (width, height, bytes)."""
-    path = os.path.join(RUN, "shell.ppm")
+    path = os.path.join(kitapp.RUN, "shell.ppm")
     cmd = ["grim", "-t", "ppm"] + (["-g", "%d,%d %dx%d" % rect] if rect else []) + [path]
     subprocess.run(cmd, check=True, timeout=10)
     data = open(path, "rb").read()
