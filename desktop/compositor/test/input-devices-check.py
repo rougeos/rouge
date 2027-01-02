@@ -112,7 +112,7 @@ def mouse(name):
 def held(pid):
     """The event nodes the process has open (a copy of a device is the same one). Root reads them:
     the compositor lets nobody else (PR_SET_DUMPABLE)."""
-    said = subprocess.run(["sudo", "-n", "find", f"/proc/{pid}/fd", "-lname", "/dev/input/event*", "-printf", "%l\\n"],
+    said = subprocess.run(["sudo", "-n", "find", f"/proc/{pid}/fd", "-ignore_readdir_race", "-lname", "/dev/input/event*", "-printf", "%l\\n"],
                           capture_output=True, text=True, timeout=30, check=True)
     return sorted({os.path.basename(line.split()[0]) for line in said.stdout.splitlines()})
 
