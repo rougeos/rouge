@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::app_kinds;
 
 /// A link to a page, and one to write a mail: how an entry declares each. A browser declares http beside https,
 /// and the two are one choice, so http is no kind here.
@@ -76,9 +77,11 @@ fn read(asked: Option<&str>, places: &Places, disks: &Disks) -> Result<Vec<KindA
         let (asked, places) = (asked.map(str::to_string), Arc::clone(&places));
         move || {
             let kinds = Kinds::read(&places);
-            let mut known = kinds.known();
+            let asked = asked.map(|asked| entries::one_kind(&asked).map(|kind| kinds.mime.canonical(&kind)));
+            // The list has the kinds that apps define; one kind does when the system does not have it.
+            let is_apps = asked.as_ref().is_none_or(|kind| kind.as_ref().is_some_and(|kind| app_kinds::may_be_an_apps(&kinds.mime, kind)));
+            let mut known = kinds.known(is_apps);
             if let Some(asked) = &asked {
-                let asked = entries::one_kind(asked).map(|kind| kinds.mime.canonical(&kind));
                 known.retain(|kind| Some(&kind.name) == asked.as_ref());
             }
             let entries = Apps::entries(&known, None, &places);
@@ -87,8 +90,10 @@ fn read(asked: Option<&str>, places: &Places, disks: &Disks) -> Result<Vec<KindA
             known.retain(|kind| asked.is_some() || is_shown(kind));
             let mut endings = kinds.mime.endings();
             let described = known.into_iter().map(|kind| {
-                let name = entries::read_comment(&places.mime.join(kinds.mime.file_of(&kind.name)), &places.locale);
-                let extensions = endings.remove(&kind.name).unwrap_or_default();
+                let (name, extensions) = match kinds.apps.get().and_then(|apps| Some((apps, apps.extensions(&kind.name)?))) {
+                    Some((apps, extensions)) => (apps.name(&kind.name, &places.locale), extensions.to_vec()),
+                    None => (entries::read_comment(&places.mime.join(kinds.mime.file_of(&kind.name)), &places.locale), endings.remove(&kind.name).unwrap_or_default()),
+                };
                 (kind, name, extensions)
             });
             (described.collect::<Vec<_>>(), entries, saved, image)
@@ -105,10 +110,12 @@ fn read(asked: Option<&str>, places: &Places, disks: &Disks) -> Result<Vec<KindA
 }
 
 impl Kinds {
-    /// The kinds that a file can have here, by its name or as a folder, and those of the links.
-    fn known(&self) -> Vec<Kind> {
+    /// The kinds that a file can have here, by its name or as a folder, and those of the links. With
+    /// `is_apps`, those that apps define too, which asks for them.
+    fn known(&self, is_apps: bool) -> Vec<Kind> {
         let others = [opens::ANY_FILE, opens::FOLDER, WEB, MAIL].map(str::to_string);
-        let names: BTreeSet<String> = self.mime.kinds().chain(others).collect();
+        let apps = is_apps.then(|| self.apps()).into_iter().flat_map(|apps| apps.kinds().map(str::to_string));
+        let names: BTreeSet<String> = self.mime.kinds().chain(others).chain(apps).collect();
         names.into_iter().map(|name| self.kind(name)).collect()
     }
 }

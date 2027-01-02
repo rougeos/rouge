@@ -168,8 +168,8 @@ function readApp(dir, trialId) {
   const name = `${app.name} (Trial)`;
   Object.assign(pkg.kit, { id: trialId, name });
   // Those sockets are for ids of ours: a trial neither says that it uses one nor asks for it.
-  for (const field of Object.keys(SOCKETS)) delete pkg.kit[field];
-  return { ...app, id: trialId, name, usesAppsService: false, usesEnvironmentSessions: false, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
+  for (const field of [...Object.keys(SOCKETS), "hasSettings"]) delete pkg.kit[field];
+  return { ...app, id: trialId, name, usesAppsService: false, usesEnvironmentSessions: false, hasSettings: false, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
 }
 
 /**
@@ -240,7 +240,7 @@ devices=dri;
 ${filesystems(app) ? `filesystems=${filesystems(app)}\n` : ""}
 [Session Bus Policy]
 com.rougeos.Menus=see
-
+${app.hasSettings ? "com.rougeos.AppSettings=talk\n" : ""}
 ${extensions(app, framework).map(extensionGroup).join("\n")}
 [X-Rouge]
 follows-shortcut-key=true

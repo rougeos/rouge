@@ -343,6 +343,8 @@ pub struct Comp {
     pub pictures: crate::recognize::Pictures,
     /// The drag in progress, if there is one (drag.rs).
     pub drag: Option<crate::drag::Drag>,
+    /// The window under a program's drag that was not offered it (app_scale.rs). It outlives `drag`.
+    pub drag_unoffered: Option<WlSurface>,
     /// The file that says whose apps are drawn smaller (app_scale.rs).
     pub scale_switch: Option<std::path::PathBuf>,
     /// The renderer's largest texture side (the shrink way's bound; set
@@ -772,6 +774,7 @@ impl Comp {
             cursor_mark: Default::default(),
             pictures: crate::recognize::Pictures::off(),
             drag: None,
+            drag_unoffered: None,
             scale_switch: None,
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             backend,
@@ -2761,6 +2764,7 @@ impl WaylandDndGrabHandler for Comp {
                     return;
                 }
                 let data_source = (&source as &dyn std::any::Any).downcast_ref::<WlDataSource>().cloned();
+                let (source, reads) = crate::held::Held::new(source, crate::held::From::new(&self.dh, Some(client.clone())));
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
                 self.cancel_hold();
                 // The drag finds what is under the pointer, not the surface a
@@ -2769,7 +2773,7 @@ impl WaylandDndGrabHandler for Comp {
                 ptr.set_grab(self, grab, serial, Focus::Keep);
                 // Only now, the drag allowed: taking the grab ends one that was
                 // on, and its picture with it.
-                self.drag = Some(crate::drag::Drag { icon, offset: Default::default(), source: data_source });
+                self.drag = Some(crate::drag::Drag { icon, offset: Default::default(), source: data_source, reads });
                 self.schedule_redraw();
                 // A drag out of a window behind leaves it behind, through
                 // the drop (D213).

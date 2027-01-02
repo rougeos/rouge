@@ -1,11 +1,11 @@
 ---
 id: T3132
 title: Tests: the tools that tests borrow from each other get a place of their own
-status: in-progress
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T00:51Z
+updated: 2027-01-02T01:37Z
 parent: T3120
 ---
 
@@ -34,3 +34,8 @@ It is the first piece of the owner's list (T3120).
 - 2027-01-02T00:48Z checked: The same PASS, FAIL and UNJUDGED names in a whole run before and after, on both processors
 - 2027-01-02T00:51Z Agent's report read; its run on both processors has the same checks passing as the one before it, plus the new one. Joined with Desktop 96, no conflict, the import check and the plan's tests pass. A full run of that is started; it lands by itself once 96 is on main and this run is read.
   - Not met as written: tests still import 95 other module names from each other. The new check lists them and refuses any more; moving them is a piece of its own
+- 2027-01-02T01:37Z done
+
+## Result
+
+On main. What the tests shared by importing each other is in kit/tests/lib, and a new check refuses a new import of that kind. The whole run on both processors has the same checks as before (25,680, no failure). Tests still import 95 other names from each other, as the check lists; moving those is not planned now
