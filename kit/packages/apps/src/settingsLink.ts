@@ -33,7 +33,7 @@ export const PAGES: readonly string[] = ["apps.defaults", "battery", "sound", "w
  * The pages that Settings has now. The desktop's menus offer a row only for one of these, so that no
  * row opens a wrong page. Whoever brings a page to Settings adds its name here in the same commit.
  */
-export const BUILT_SETTINGS_PAGES = ["battery", "sound", "wifi", "bluetooth", "keyboard", "environments"] as const satisfies readonly SettingsPage["page"][];
+export const BUILT_SETTINGS_PAGES = ["battery", "sound", "wifi", "bluetooth", "keyboard", "account", "environments"] as const satisfies readonly SettingsPage["page"][];
 
 /** A kind as RFC 6838 names them: two parts, each a letter or a digit, then at most 126 of these. */
 const KIND = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}\/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}$/;
