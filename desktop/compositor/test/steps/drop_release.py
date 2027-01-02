@@ -234,7 +234,7 @@ def step(hc, renderer, target, work):
             return found[len(found) // 2]
 
         on_a, on_b, on_d, on_c = (seen_of(w) for w in open_ones)
-        begin(a, b, on_a, on_b, how="copy say=first")
+        begin(a, b, on_a, on_b, asks="text/plain", how="copy say=first")
         # (Its source stopped, so that the first drop is still waiting as the second drag begins.)
         a("freeze")
         button(on_b, "release")
