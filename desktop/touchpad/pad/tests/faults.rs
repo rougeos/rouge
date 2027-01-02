@@ -91,6 +91,7 @@ struct Open {
 
 impl Open {
     fn take(&mut self, e: &Event, seed: u64) {
+        let is_idle = self.gesture.is_none();
         let mut step = |kind: &'static str, begins: bool, ends: bool| {
             if begins {
                 assert_eq!(self.gesture, None, "seed {seed}: {kind} begins within another, at {}", e.t);
@@ -109,8 +110,7 @@ impl Open {
             }
             What::Scroll { mm } => {
                 assert!(mm.iter().all(|v| v.abs() < 200.0), "seed {seed}: {mm:?}");
-                let begins = self.gesture.is_none();
-                step("scroll", begins, false);
+                step("scroll", is_idle, false);
             }
             What::ScrollLifted => step("scroll", false, true),
             What::Hold(Hold::Begin { .. }) => step("hold", true, false),
