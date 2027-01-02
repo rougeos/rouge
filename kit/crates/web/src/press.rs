@@ -26,8 +26,8 @@ pub enum Sent {
 pub struct Presses {
     /// The oldest first: the press and the events of it that have not come back.
     waiting: VecDeque<(u32, VecDeque<Sent>)>,
-    /// The question whose answer is awaited.
-    asked: Option<u32>,
+    /// The question whose answer is awaited, and the press that it was asked after.
+    asked: Option<(u32, u32)>,
     questions: u32,
     is_silent: bool,
 }
@@ -55,20 +55,21 @@ impl Presses {
         })
     }
 
-    /// The number of a question to put to the page's process; none while one is open.
-    pub fn ask(&mut self) -> Option<u32> {
+    /// The number of a question to put to the page's process, after this press; none while one is open.
+    pub fn ask(&mut self, press: u32) -> Option<u32> {
         if self.asked.is_some() {
             return None;
         }
         self.questions = self.questions.wrapping_add(1);
-        self.asked = Some(self.questions);
-        self.asked
+        self.asked = Some((self.questions, press));
+        Some(self.questions)
     }
 
-    /// [`PAGE_ANSWER`] has passed since this question. True when the page is from now on taken not to answer.
-    /// The next press asks again.
-    pub fn is_late(&mut self, question: u32) -> bool {
-        self.asked.take_if(|asked| *asked == question).is_some() && !std::mem::replace(&mut self.is_silent, true)
+    /// [`PAGE_ANSWER`] has passed since this question. When the page is from now on taken not to answer, the press
+    /// that the question was asked after. The next press asks again.
+    pub fn is_late(&mut self, question: u32) -> Option<u32> {
+        let (_, press) = self.asked.take_if(|asked| asked.0 == question)?;
+        (!std::mem::replace(&mut self.is_silent, true)).then_some(press)
     }
 
     /// The page's process answered, whichever question. True when it had been taken not to.
@@ -129,14 +130,14 @@ mod tests {
     #[test]
     fn a_page_that_does_not_answer_in_time_is_silent_until_it_does() {
         let mut p = Presses::default();
-        let first = p.ask().unwrap();
-        assert_eq!(p.ask(), None);
+        let first = p.ask(1).unwrap();
+        assert_eq!(p.ask(2), None);
         assert!(!p.answered());
-        assert!(!p.is_late(first), "it was answered");
-        let second = p.ask().unwrap();
-        assert!(p.is_late(second));
-        let third = p.ask().unwrap();
-        assert!(!p.is_late(third), "said once");
+        assert_eq!(p.is_late(first), None, "it was answered");
+        let second = p.ask(3).unwrap();
+        assert_eq!(p.is_late(second), Some(3));
+        let third = p.ask(4).unwrap();
+        assert_eq!(p.is_late(third), None, "said once");
         assert!(p.answered());
         assert!(!p.starts_over());
     }

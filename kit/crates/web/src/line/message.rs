@@ -288,8 +288,8 @@ pub enum ToApp {
     /// Of [`ToEngine::Press`]: nothing in the page used the key. One that it used is not answered.
     Unused { page: u32, press: u32 },
     /// The page's own process has not answered a key press for [`PAGE_ANSWER`](crate::press::PAGE_ANSWER), or
-    /// answers again.
-    Answering { page: u32, answering: bool },
+    /// answers again. `since`: the press after which it stopped answering; what came before it was dealt with.
+    Answering { page: u32, answering: bool, since: u32 },
     /// The last word of a page, once, whoever closed it.
     Closed { page: u32 },
     #[serde(other, skip_serializing)]

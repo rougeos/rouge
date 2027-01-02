@@ -441,8 +441,11 @@ pub trait SurfaceHold: Send + Sync {
     /// The producer had no use for the key press that it was given under this number ([`SurfaceClient::press`]):
     /// the window's commands get it.
     fn unused(&self, _press: u64) {}
-    /// The producer's page does not answer any more, or answers again.
-    fn answering(&self, _is_answering: bool) {}
+    /// The producer's page does not answer any more: whether it used the presses from this number on is not
+    /// known.
+    fn silent(&self, _since: u64) {}
+    /// It answers again.
+    fn answers(&self) {}
     /// The producer gave up the keyboard (Tab past its last control, Shift-Tab past its
     /// first): move focus to the next (or previous) element of the window.
     fn focus_next(&self, forward: bool);

@@ -188,7 +188,7 @@ mod stand_in {
                     self.input(page, &input);
                     let Some(p) = self.pages.get(&page) else { return };
                     if p.has("stalls") {
-                        self.say(ToApp::Answering { page, answering: false });
+                        self.say(ToApp::Answering { page, answering: false, since: press });
                         std::thread::sleep(Duration::from_millis(300));
                         self.say(ToApp::Unused { page, press });
                     } else if p.has("leaves") {

@@ -11,7 +11,7 @@ use cef::*;
 use kit_core::surface::{self as ks, Alpha, Caret, CursorPicture, Frame as Picture, FrameHandle, Input, Layer, SurfaceSize};
 use kit_web::ViewOptions;
 use kit_web::focus::{Ask, Focus};
-use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Profile, written};
+use kit_web::line::message::{ADDRESS, Cause, Command as Do, Editing, Ended, Profile, ToApp, written};
 use kit_web::line::within;
 use kit_web::press::{PAGE_ANSWER, Presses, Sent as Pressed};
 use kit_web::pace::{PageCursor, Shape, Tell};
@@ -28,7 +28,7 @@ type NativeCursor = std::os::raw::c_ulong;
 #[cfg(target_os = "macos")]
 type NativeKey<'a> = *mut u8;
 #[cfg(not(target_os = "macos"))]
-type NativeKey<'a> = Option<&'a mut XEvent>;
+type NativeKey<'a> = Option<&'a mut cef::sys::XEvent>;
 
 /// What a page does.
 pub enum Event {
@@ -783,7 +783,7 @@ impl CefView {
     /// A key's press that is to be answered if the page has no use for it.
     pub fn press(self: &Arc<Self>, press: u32, input: Input) {
         self.takes(input, Some(press));
-        let question = self.presses.lock().unwrap().ask();
+        let question = self.presses.lock().unwrap().ask(press);
         let Some(question) = question else { return };
         self.with(|b| {
             if let Some(frame) = b.focused_frame().or_else(|| b.main_frame()) {
@@ -792,10 +792,8 @@ impl CefView {
         });
         let page = self.surface.page;
         on_ui_later(PAGE_ANSWER, Box::new(move || {
-            if let Some(view) = on(page)
-                && view.presses.lock().unwrap().is_late(question)
-            {
-                say(ToApp::Answering { page, answering: false });
+            if let Some(since) = on(page).and_then(|view| view.presses.lock().unwrap().is_late(question)) {
+                say(ToApp::Answering { page, answering: false, since });
             }
         }));
     }
@@ -814,7 +812,7 @@ impl CefView {
 
     fn answers(&self, is_again: bool) {
         if is_again {
-            say(ToApp::Answering { page: self.surface.page, answering: true });
+            say(ToApp::Answering { page: self.surface.page, answering: true, since: 0 });
         }
     }
 

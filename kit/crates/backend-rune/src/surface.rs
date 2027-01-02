@@ -540,16 +540,14 @@ impl RuneSurface {
 
     /// A page that does not answer leaves Reload, Stop, Back and Forward to the app, also those just pressed.
     /// What it says later of any press changes nothing.
-    fn answering(self: &Arc<Self>, is_answering: bool) {
+    fn silent(self: &Arc<Self>, since: u64) {
         let waiting = {
             let mut st = self.state.lock().unwrap();
-            st.is_silent = !is_answering;
-            if is_answering {
-                return;
-            }
+            st.is_silent = true;
             std::mem::take(&mut st.pressed)
         };
-        let waiting: Vec<_> = waiting.into_iter().filter(|p| p.at.elapsed() < 2 * ks::PAGE_ANSWER).collect();
+        // What was pressed before the page stopped answering was dealt with, by it or by the window.
+        let waiting: Vec<_> = waiting.into_iter().filter(|p| p.number >= since && p.at.elapsed() < 2 * ks::PAGE_ANSWER).collect();
         if !waiting.is_empty() {
             self.give_the_window(waiting, true);
         }
@@ -887,10 +885,14 @@ impl SurfaceHold for Hold {
         }
     }
 
-    fn answering(&self, is_answering: bool) {
+    fn silent(&self, since: u64) {
         if self.has(|_| ()).is_some() {
-            self.surface.answering(is_answering);
+            self.surface.silent(since);
         }
+    }
+
+    fn answers(&self) {
+        self.has(|s| s.state.lock().unwrap().is_silent = false);
     }
 
     fn copy(&self, text: String, then: Box<dyn FnOnce(bool) + Send>) {

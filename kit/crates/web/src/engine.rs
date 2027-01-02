@@ -260,7 +260,9 @@ enum ForSurface {
     Picture(Arc<dyn SurfaceHold>, u32, Arc<CursorPicture>, u64),
     /// The page had no use for the press that the surface gave under this number.
     Unused(Arc<dyn SurfaceHold>, u64),
-    Answering(Arc<dyn SurfaceHold>, bool),
+    Answers(Arc<dyn SurfaceHold>),
+    /// The page does not answer: since the press that the surface gave under this number.
+    Silent(Arc<dyn SurfaceHold>, u64),
     /// `cut`: the page and ticket of a cut, whose text goes from the page once the clipboard has it.
     Copy { surface: Arc<dyn SurfaceHold>, text: String, cut: Option<(u32, u64)> },
 }
@@ -1591,8 +1593,12 @@ impl Shared {
                 surface.unused(press);
                 return Ok(());
             }
-            Some(ForSurface::Answering(surface, is_answering)) => {
-                surface.answering(is_answering);
+            Some(ForSurface::Silent(surface, since)) => {
+                surface.silent(since);
+                return Ok(());
+            }
+            Some(ForSurface::Answers(surface)) => {
+                surface.answers();
                 return Ok(());
             }
             Some(ForSurface::Picture(surface, page, picture, newest)) => {
@@ -1820,8 +1826,14 @@ impl State {
                 let number = slot.presses.drain(..=at).next_back().map(|(_, number)| number);
                 return Ok(slot.hold.clone().zip(number).map(|(surface, number)| ForSurface::Unused(surface, number)));
             }
-            ToApp::Answering { answering, .. } => {
-                return Ok(slot.and_then(|slot| slot.hold.clone()).map(|surface| ForSurface::Answering(surface, answering)));
+            ToApp::Answering { answering, since, .. } => {
+                let Some((slot, surface)) = slot.and_then(|slot| slot.hold.clone().map(|surface| (slot, surface))) else { return Ok(None) };
+                return Ok(Some(if answering {
+                    ForSurface::Answers(surface)
+                } else {
+                    let since = slot.presses.iter().find(|(n, _)| *n >= since).map_or(u64::MAX, |(_, number)| *number);
+                    ForSurface::Silent(surface, since)
+                }));
             }
             ToApp::Stroke { stroke, free, .. } => {
                 // Once, and only while it is waited for.
