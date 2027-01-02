@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T10:53Z
+updated: 2027-01-02T11:18Z
 ---
 
 ## Goal
@@ -42,3 +42,8 @@ Verify whether desktop/portal already forwards everything needed (app, folder, f
   - Kit: folders.standard also gives pictures, music and videos where set.
   - Node tests and types pass locally; new window part files-dialog-folder; hosted runs next.
 - 2027-01-02T10:53Z Hosted runs started at 7e14f7e715: gh-53287325063 (arm64), gh-53287333946 (x86_64).
+- 2027-01-02T11:18Z Done. Branch kit/t3241-dialog-folder, head e32c323e1c, committed and pushed; no run is still going.
+  - gh-53287325063 (arm64) and gh-53287333946 (x86_64) at 7e14f7e715: tsc, Files' node tests, standardFolders test, parts files-home, files-drag, launches, show-in-files, app-menus, window-parent passed.
+  - The new part files-dialog-folder failed there on its restart step (a wait on a closed window, a fault in the check); fixed in e32c323e1c and green in gh-53289234901 (arm64) and gh-53289533525 (x86_64).
+  - UNJUDGED there: the four launches namespace checks and files-drag.gtk, as the job's box cannot decide them.
+  - Not done: unit-first (tests/ci/suite.sh unit-first, kit/docs/ci.md) and a workflow run to land on. Next step: run unit-first, then the coordinator's review and landing.

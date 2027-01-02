@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T10:55Z
+updated: 2027-01-02T11:07Z
 parent: T2058
 ---
 
@@ -46,3 +46,4 @@ The first half is on main with desktop 99 (T3211). Today anything else is refuse
   - 20 window checks pass on each processor at ff59c9efab; after it only the German wording changed.
   - Given to Kit for desktop 101. Not tried with the real web engine or on an image.
   - In the narrowest window the address field is about 50 pixels wide. The new design (T2058) replaces that bar, so it gets no repair of its own.
+- 2027-01-02T11:07Z unit-first on kit/t3234-cosmos-search (067e519f28), hosted arm64 gh-53287608876: passed. Nothing to repair.
