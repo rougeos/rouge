@@ -1330,9 +1330,39 @@ impl Comp {
         if let Some(d) = w.user_data().get::<std::cell::RefCell<WinData>>()
             && !std::mem::replace(&mut d.borrow_mut().attention, true)
         {
-            tracing::debug!("window {}: asks for attention ({why:?})", win_id(w));
+            // In an image's journal too: a window that should have had the keyboard is found there (T3213).
+            tracing::info!("window {}: asks for attention ({why:?})", win_id(w));
             self.feed_attention();
         }
+    }
+}
+
+impl Comp {
+    /// A window was just shown and no window has the keyboard: what holds it, for the journal. With
+    /// no window to take it from, a new one has it, but for a grab, a surface of the shell's or a
+    /// wait (T3213). Nothing of the window but its number.
+    pub(crate) fn log_shown_without_keyboard(&self, w: &Window) {
+        let kb = self.seat.get_keyboard().unwrap();
+        let focus = kb.current_focus();
+        if focus.as_ref().is_some_and(|f| self.window_of(f).is_some()) {
+            return;
+        }
+        let on = match &focus {
+            None => "nobody",
+            Some(f) if self.in_popup(f) => "a popup",
+            Some(f) if self.layer_root(f).is_some() => "a layer surface",
+            Some(_) => "another surface",
+        };
+        let waits = w.toplevel().is_some_and(|t| self.activation.is_open(t.wl_surface()));
+        tracing::info!(
+            "window {}: shown without the keyboard: it is on {on}; grabbed: keys {}, pointer {}; buttons down {}; held exclusively {}; an app opens {}; its press waits {waits}",
+            win_id(w),
+            kb.is_grabbed(),
+            self.seat.get_pointer().is_some_and(|p| p.is_grabbed()),
+            self.buttons_down.len(),
+            self.keyboard_is_kept(),
+            self.is_opening(),
+        );
     }
 }
 
