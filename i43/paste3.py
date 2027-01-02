@@ -53,6 +53,11 @@ for n in (1, 2):
     left = count()
     say("files after Stop:", first, "15 s later:", left)
     verdict(f"T3072 a long copy shows progress and stops ({n})", bool(stop) and first == left and int(left) < TOTAL, left=left)
+    p.ui()
+    for x in [x for x in nodes(p, FILES) if str(x[2]).startswith("Dismiss") and x[3]][:1]:
+        d.click(*at(p, FILES, x))
+        time.sleep(2)
+    say("after Dismiss, windows:", brief(p))
 for n in (1, 2):
     clear()
     copy_big()
