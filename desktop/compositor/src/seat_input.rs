@@ -307,10 +307,10 @@ impl SeatInput {
         if ours {
             self.unread(&handle, &found.syspath);
         }
-        self.to_library(found);
+        self.give_library(found);
     }
 
-    fn to_library(&mut self, found: &Found) {
+    fn give_library(&mut self, found: &Found) {
         self.devices.borrow_mut().for_library_next(&found.node);
         self.held.added(found);
         // What the library would not take goes back to the session.
@@ -337,7 +337,7 @@ impl SeatInput {
                 self.switch.refused.insert(found.syspath.clone(), why);
                 self.said_no.insert(found.syspath.clone());
                 drop(copy);
-                return self.to_library(found);
+                return self.give_library(found);
             }
         };
         // The library's hold on it ends first: its keys and gestures end.
@@ -350,7 +350,7 @@ impl SeatInput {
             Err(e) => {
                 tracing::warn!("a touchpad stays the input library's: {}: {e}", found.node.display());
                 self.said_no.insert(found.syspath.clone());
-                self.to_library(found);
+                self.give_library(found);
             }
         }
     }
@@ -391,7 +391,7 @@ impl SeatInput {
                 tracing::warn!("a touchpad goes back to the input library: {}: {}", found.node.display(), fault.words());
                 self.switch.faults.insert(syspath.to_owned(), fault);
                 pad_reader::drain(fd);
-                self.to_library(&found);
+                self.give_library(&found);
             }
         }
         PostAction::Remove
