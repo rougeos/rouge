@@ -203,6 +203,48 @@ pub(crate) fn fstat_regular_size(fd: BorrowedFd<'_>) -> Result<u64, &'static str
     u64::try_from(st.st_size).map_err(|_| "bad_file_size")
 }
 
+/// What the kernel says of an open file's fs-verity. `None`: it is not on (or
+/// cannot be asked), so the caller hashes the file. `Some(None)`: it is on, with
+/// a hash that is not SHA-256. `Some(Some(digest))`: its SHA-256 digest, which
+/// also stands for the block size and the salt that it was enabled with.
+#[cfg(target_os = "linux")]
+pub(crate) fn measure_verity(fd: BorrowedFd<'_>) -> Option<Option<[u8; 32]>> {
+    /// `_IOWR('f', 134, struct fsverity_digest)`, the same on both architectures.
+    const FS_IOC_MEASURE_VERITY: u32 = 0xC004_6686;
+    const SHA256: u16 = 1;
+    #[repr(C)]
+    struct Measured {
+        algorithm: u16,
+        size: u16,
+        digest: [u8; 64],
+    }
+    let mut out = Measured {
+        algorithm: 0,
+        size: 64,
+        digest: [0; 64],
+    };
+    // SAFETY: the kernel writes the 4-byte header and at most `size` bytes of
+    // digest, and `out` has exactly that room.
+    if unsafe { libc::ioctl(fd.as_raw_fd(), FS_IOC_MEASURE_VERITY as _, &mut out) } != 0 {
+        let e = io::Error::last_os_error();
+        // No verity on the file, or a file system that has none: nothing to say.
+        if !matches!(
+            e.raw_os_error(),
+            Some(libc::ENODATA | libc::ENOTTY | libc::EOPNOTSUPP)
+        ) {
+            crate::log!("dictation: fs-verity could not be asked ({e}); the file is hashed");
+        }
+        return None;
+    }
+    let sha256 = out.algorithm == SHA256 && out.size == 32;
+    Some(sha256.then(|| std::array::from_fn(|i| out.digest[i])))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn measure_verity(_fd: BorrowedFd<'_>) -> Option<Option<[u8; 32]>> {
+    None
+}
+
 pub(crate) fn read_regular_fd_bounded(
     fd: OwnedFd,
     max_bytes: usize,
