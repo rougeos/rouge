@@ -623,7 +623,7 @@ to the person what an app may do, at the app's first start (T1734): `desktop/app
   for it (desktop/compositor/README.md).
 - An app's start, and a new build that asks for more, is a card in the middle. One thing the app wants
   now (`alone`) is a notice in the corner, which never takes the keyboard by itself.
-- "See and change files in your folders" is the person's own folder. It leaves out what other apps keep,
+- "Read and write files in your folders" is the person's own folder. It leaves out what other apps keep,
   the system's settings and external drives; the dialog does not say so, to keep the row one line.
 - A piece's press that must not be one from before what it shows asks `inputBegan()` of
   `@rouge-kit/react/platform` (not among what an app imports): when the pointer or the key went down,

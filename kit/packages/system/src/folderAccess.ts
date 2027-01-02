@@ -6,7 +6,7 @@ import type { AskedFolder } from "./permissionQuestions.ts";
 import { foreignName } from "./strangerName.ts";
 
 export interface FolderAccessWords {
-  /** What can be done and where: "See and change files in Downloads". It may have two lines. */
+  /** What can be done and where: "Read and write files in Downloads". It may have two lines. */
   readonly sentence: Msg;
   /** With four folders or more, some of them only seen, the sentence counts them and this names them. */
   readonly names: Text | undefined;
@@ -74,7 +74,7 @@ export const isEveryFolder = (folders: readonly AskedFolder[] | undefined): bool
 export function folderRowWords({ name, level }: AskedFolder): Msg {
   const changeable = folderName(name);
   const visible = changeable;
-  return level === "write" ? t`See and change files in ${changeable}` : t`Only see files in ${visible}`;
+  return level === "write" ? t`Read and write files in ${changeable}` : t`Only read files in ${visible}`;
 }
 
 /** `folders` is the permission service's list: none twice, none inside another of the same or a
@@ -97,17 +97,17 @@ export function folderAccessWords(folders: readonly AskedFolder[] | undefined): 
 
   if (isEveryFolder(folders)) {
     if (every?.level !== "read") {
-      return one(t`See and change files in your folders`);
+      return one(t`Read and write files in your folders`);
     }
     return one(changed.length === 0
-      ? t`See files in your folders`
-      : t`See and change files in ${changeable}\nOnly see files in your other folders`);
+      ? t`Read files in your folders`
+      : t`Read and write files in ${changeable}\nOnly read files in your other folders`);
   }
   const count = named.length;
   if (changed.length > 0 && seen.length > 0) {
     return count <= 3
-      ? one(t`See and change files in ${changeable}\nOnly see files in ${visible}`)
-      : { sentence: t`Use files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: t`See and change: ${changeable}\nOnly see: ${visible}` };
+      ? one(t`Read and write files in ${changeable}\nOnly read files in ${visible}`)
+      : { sentence: t`Use files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: t`Read and write: ${changeable}\nOnly read: ${visible}` };
   }
-  return one(changed.length > 0 ? t`See and change files in ${changeable}` : t`See files in ${visible}`);
+  return one(changed.length > 0 ? t`Read and write files in ${changeable}` : t`Read files in ${visible}`);
 }

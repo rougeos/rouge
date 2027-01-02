@@ -738,7 +738,7 @@ def heard():
                 wait_for(lambda: now()[-1:] == [last], 5)
             return now()
 
-        controls = ["See and change files in your folders", "Send you notifications", "Don\u2019t Open", "Open"]
+        controls = ["Read and write files in your folders", "Send you notifications", "Don\u2019t Open", "Open"]
         token = q.token()
         opens = told(lambda: q.service.ask(question("1", token)), controls[0])
         check("questions.heard.the-first-control-as-it-comes", up and opens[-1:] == controls[:1], {"told": opens})

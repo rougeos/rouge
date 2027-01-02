@@ -82,7 +82,7 @@ const FOLDER_CASES: readonly FolderCase[] = [
   { title: "A folder of the app’s naming", folders: write("~/files/Games") },
   { title: "A very long name", folders: write("xdg-documents/Everything this application has ever exported for you") },
   { title: "Another script", folders: write("xdg-documents/مستنداتي الخاصة", "xdg-pictures/家族の写真") },
-  { title: "A name that imitates our words", folders: write("xdg-download/x” in Documents. Only see files in “y") },
+  { title: "A name that imitates our words", folders: write("xdg-download/x” in Documents. Only read files in “y") },
   { title: "With the app’s reason", folders: write("xdg-pictures"), reason: "To save the albums you export" },
   { title: "Running app", folders: write("xdg-download"), isRunning: true },
   { title: "A new version asks for more", folders: write("xdg-documents"), isUpdate: true },

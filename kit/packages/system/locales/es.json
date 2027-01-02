@@ -205,22 +205,22 @@
       "state": "draft",
       "translation": "«{$inner}» en {$folder}"
     },
-    "hGlzTYRj": {
-      "source": "See and change files in {$changeable}",
+    "ZzEiyiVF": {
+      "source": "Read and write files in {$changeable}",
       "where": [
         "src/folderAccess.ts:77",
         "src/folderAccess.ts:112"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar archivos en {$changeable}"
+      "translation": "Leer y escribir archivos en {$changeable}"
     },
-    "VNmVRdM-": {
-      "source": "Only see files in {$visible}",
+    "jK5LvfuF": {
+      "source": "Only read files in {$visible}",
       "where": [
         "src/folderAccess.ts:77"
       ],
       "state": "draft",
-      "translation": "Solo ver archivos en {$visible}"
+      "translation": "Solo leer archivos en {$visible}"
     },
     "He_dbWUB": {
       "source": "the rest of {$folder}",
@@ -230,37 +230,37 @@
       "state": "draft",
       "translation": "el resto de {$folder}"
     },
-    "ptREeJcr": {
-      "source": "See and change files in your folders",
+    "l63CGKrA": {
+      "source": "Read and write files in your folders",
       "where": [
         "src/folderAccess.ts:100"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar archivos de tus carpetas"
+      "translation": "Leer y escribir archivos en tus carpetas"
     },
-    "OF-oDbDg": {
-      "source": "See files in your folders",
+    "Y4jJRfLe": {
+      "source": "Read files in your folders",
       "where": [
         "src/folderAccess.ts:103"
       ],
       "state": "draft",
-      "translation": "Ver archivos de tus carpetas"
+      "translation": "Leer archivos en tus carpetas"
     },
-    "VzhuY13O": {
-      "source": "See and change files in {$changeable}\nOnly see files in your other folders",
+    "OC9Dcu-A": {
+      "source": "Read and write files in {$changeable}\nOnly read files in your other folders",
       "where": [
         "src/folderAccess.ts:104"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar archivos en {$changeable}\nSolo ver archivos en tus otras carpetas"
+      "translation": "Leer y escribir archivos en {$changeable}\nSolo leer archivos en tus otras carpetas"
     },
-    "xrrWBtsX": {
-      "source": "See and change files in {$changeable}\nOnly see files in {$visible}",
+    "6EAxwdi0": {
+      "source": "Read and write files in {$changeable}\nOnly read files in {$visible}",
       "where": [
         "src/folderAccess.ts:109"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar archivos en {$changeable}\nSolo ver archivos en {$visible}"
+      "translation": "Leer y escribir archivos en {$changeable}\nSolo leer archivos en {$visible}"
     },
     "wTiclEQj": {
       "source": {
@@ -283,21 +283,21 @@
         "other": "Usar archivos de {$count} de tus carpetas"
       }
     },
-    "WHVDPC5W": {
-      "source": "See and change: {$changeable}\nOnly see: {$visible}",
+    "Y5PSszXy": {
+      "source": "Read and write: {$changeable}\nOnly read: {$visible}",
       "where": [
         "src/folderAccess.ts:110"
       ],
       "state": "draft",
-      "translation": "Ver y cambiar: {$changeable}\nSolo ver: {$visible}"
+      "translation": "Leer y escribir: {$changeable}\nSolo leer: {$visible}"
     },
-    "d52YRAxW": {
-      "source": "See files in {$visible}",
+    "VNVHclDf": {
+      "source": "Read files in {$visible}",
       "where": [
         "src/folderAccess.ts:112"
       ],
       "state": "draft",
-      "translation": "Ver archivos en {$visible}"
+      "translation": "Leer archivos en {$visible}"
     },
     "SwADpXYy": {
       "source": "Line Out",

@@ -85,6 +85,7 @@ const Identity = tiwi(Row)`
   gap-3
   shrink-0
   mx-6
+  my-2
 `;
 
 const Names = tiwi(Column)`
