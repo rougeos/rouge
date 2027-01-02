@@ -1,11 +1,11 @@
 ---
 id: T3183
 title: Dock: continuous size setting and audit/fix behavior with many items
-status: queued
+status: done
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T04:49Z
+updated: 2027-01-02T07:13Z
 parent: T780
 ---
 
@@ -27,7 +27,7 @@ Coordinate the dockSettings schema / range with apps-coordinator for Settings.
 ## Done when
 
 - [x] shell-dock supports a continuous Dock size setting (backwards-compatible with regular/small) and updates reservedHeight live
-- [ ] Dock behavior with many items audited and fixed: reservedHeight tracks actual shrunk dock height, extreme item counts never clip off-screen, and icons/dots/tooltips/popovers/drag-reorder remain clean
+- [x] Dock behavior with many items audited and fixed: reservedHeight tracks actual shrunk dock height, extreme item counts never clip off-screen, and icons/dots/tooltips/popovers/drag-reorder remain clean
 - [x] Verified visually in Canvas/screenshots (15, 25, 40+ items) and with automated tests on both architectures
 
 ## Log
@@ -59,3 +59,9 @@ Coordinate the dockSettings schema / range with apps-coordinator for Settings.
   - What gives way beyond some 40 items is a task of its own
 - 2027-01-02T04:49Z Two follow-ups done at 53b3547c64, passing on both processors (gh-53249498622, gh-53249503924): a folder's card on a full Dock now ends with the bar, clear of the screen's sides; a hidden Dock keeps no room while its size changes and comes back at the new size. No job of this task is still running.
 - 2027-01-02T04:49Z Coordinator: the last two pieces are read and accepted at 53b3547c64 (the folder's card keeps clear of the screen's edge; a hidden Dock comes back at its new size). Joined into kit/joint-98 for Desktop 98. Left: 98's whole run, and a look on a real computer.
+- 2027-01-02T07:13Z checked: Dock behavior with many items audited and fixed: reservedHeight tracks actual shrunk dock height, extreme item counts never clip off-screen, and icons/dots/tooltips/popovers/drag-reorder remain clean
+- 2027-01-02T07:13Z done
+
+## Result
+
+On main with Desktop 98 (3674a48aae). The Dock's size is a number from 32 to 72 that Settings and the Dock can set, and with many items the icons shrink until all fit. Checked on both processors; not yet looked at on a real computer. What gives way at the smallest icons is T3190.

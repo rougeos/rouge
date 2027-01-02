@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T05:02Z
-blocked: Waiting for desktop 98 to land (it is in kit/apps-98), then a large folder on one disk and a copy to another disk on an installed image.
+updated: 2027-01-02T07:13Z
+blocked: Waiting for image 48, which carries desktop 98: a look on an installed image with a large folder on one disk, and a copy to another disk
 parent: T3072
 ---
 
@@ -58,3 +58,5 @@ Proposed: where a copy shares its data, the bar and the line go by items, “415
   - Still open: a copy to another disk, and a large folder, on an installed image with desktop 98.
 - 2027-01-02T04:47Z On kit/apps-98 at 1cd50f7205 for desktop 98, green there on both processors (gh-53248637812, gh-53248637790).
 - 2027-01-02T05:02Z blocked: Waiting for desktop 98 to land (it is in kit/apps-98), then a large folder on one disk and a copy to another disk on an installed image.
+- 2027-01-02T07:13Z On main with desktop 98 (3674a48aae).
+- 2027-01-02T07:13Z blocked: Waiting for image 48, which carries desktop 98: a look on an installed image with a large folder on one disk, and a copy to another disk

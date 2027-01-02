@@ -2,11 +2,11 @@
 id: T3184
 title: Settings: add Dock size setting
 status: in-progress
-owner: apps-t3184
+owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T04:37Z
-blocked: Waiting on continuous Dock size schema/support in T3183
+updated: 2027-01-02T07:13Z
+blocked: Waiting for the owner's answer about the page, in the thread. Kit's part (T3183) is on main with desktop 98
 waiting: the owner
 parent: T372
 preview: canvas kit/t3184-dock-size: Apps/Settings/Dock: the way there; Apps/Settings/Dock: full; Apps/Settings/Dock: the window at its smallest
@@ -55,3 +55,5 @@ Depends on T3183 for the continuous numeric dockSettings.size range in shell-doc
   - On a yes: dockSettings, setDockSize and setDockHiding from @rouge-kit/system/dock-settings, 32 to 72 in whole points, 48 at first, followed with useSystemValue. isFull gives the one line for a full Dock.
   - The writes answer set, noDock or unknown: the page needs a state for no Dock.
   - The range is the one that the owner sees in the preview. The preview's branch stays as it is.
+- 2027-01-02T07:13Z assigned: apps-coordinator
+- 2027-01-02T07:13Z blocked: Waiting for the owner's answer about the page, in the thread. Kit's part (T3183) is on main with desktop 98

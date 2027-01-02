@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-02T01:29Z
+updated: 2027-01-02T06:57Z
 parent: T3098
 ---
 
@@ -21,10 +21,10 @@ The pilot is Terminal's text size. For image 45 or later.
 
 ## Done when
 
-- [ ] The page's process has no network, no devices, no environments and no folder but the app's own, shown on an image
-- [ ] The page comes from the same build as the app that would open, also with a newer copy in the account and after that copy is removed
-- [ ] A description that is too large, broken or names another command is refused, and the image's build stops at a bad one of its own apps
-- [ ] Settings gets the descriptions of all our apps in one call, without starting any of them
+- [x] The page's process has no network, no devices, no environments and no folder but the app's own, shown on an image
+- [x] The page comes from the same build as the app that would open, also with a newer copy in the account and after that copy is removed
+- [x] A description that is too large, broken or names another command is refused, and the image's build stops at a bad one of its own apps
+- [x] Settings gets the descriptions of all our apps in one call, without starting any of them
 - [ ] Terminal's text size is changed through it on an installed image
 
 ## Log
@@ -50,3 +50,9 @@ The pilot is Terminal's text size. For image 45 or later.
 - 2027-01-02T01:29Z The run on an image (53215136108) is read: of the 23 points of the settings pages, 22 pass.
   - The one that does not expected no socket at all in a page's sandbox. Flatpak gives every sandbox one, to read the list of trusted certificates. It gives no way to the person's files or to the network. The test and the text say so now.
   - It is in the branch of image 46, whose own run repeats it.
+- 2027-01-02T06:57Z checked: The page's process has no network, no devices, no environments and no folder but the app's own, shown on an image
+- 2027-01-02T06:57Z checked: The page comes from the same build as the app that would open, also with a newer copy in the account and after that copy is removed
+- 2027-01-02T06:57Z checked: A description that is too large, broken or names another command is refused, and the image's build stops at a bad one of its own apps
+- 2027-01-02T06:57Z checked: Settings gets the descriptions of all our apps in one call, without starting any of them
+- 2027-01-02T06:57Z On main with images 46 and 47 (fa61d2fd1a). All 23 points of the settings pages pass on the image (F40).
+  - Left: Terminal's text size changed through it on an installed image. That waits for Terminal's page.

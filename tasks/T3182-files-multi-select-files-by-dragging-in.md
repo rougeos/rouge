@@ -5,8 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T07:02Z
-blocked: Waiting for desktop 98 to land, then a look on an installed image (46 and 47 carry desktop 97) and on real hardware
+updated: 2027-01-02T07:13Z
+blocked: Waiting for image 48, which carries desktop 98: a look on an installed image and on real hardware
 ---
 
 ## Goal
@@ -82,3 +82,6 @@ Ensure drag-selection works smoothly alongside existing Files behaviors: draggin
   - Not seen by us in Files' own windows: Shift, Control, Escape and scrolling at the edge with a real pointer. Kit's checks cover them in the library's grid and table.
   - Left: a look on an installed image and on real hardware.
 - 2027-01-02T07:02Z blocked: Waiting for desktop 98 to land, then a look on an installed image (46 and 47 carry desktop 97) and on real hardware
+- 2027-01-02T07:03Z Coordinator: the code is read and accepted, and the runs on both processors are read: 410 checks and 1298 tests, and 38 with a real pointer, 0 failures. It lands with Desktop 98, once 98's whole kit run has ended and is read.
+- 2027-01-02T07:13Z On main with desktop 98 (3674a48aae).
+- 2027-01-02T07:13Z blocked: Waiting for image 48, which carries desktop 98: a look on an installed image and on real hardware

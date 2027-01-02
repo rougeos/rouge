@@ -1,11 +1,11 @@
 ---
 id: T3127
 title: Environments service: add live change stream on sessions.sock for sandboxed apps
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-02T00:28Z
+updated: 2027-01-02T06:57Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ The owner, 2027-01-01: "When I rename an env in settings, it doesn't rename inst
 
 ## Done when
 
-- [ ] com.rougeos.Environments (sessions.sock) exposes an event-driven live watch/follow stream (zero idle wake-ups) that notifies sandboxed clients immediately on Rename, Create, SetColor, SetFolders, Fetch/setup changes, Stop, Remove, session changes, and Developer Mode changes
-- [ ] Covered by environments service tests on both architectures and documented in com.rougeos.Environments.varlink / os/services/environments/README.md
+- [x] com.rougeos.Environments (sessions.sock) exposes an event-driven live watch/follow stream (zero idle wake-ups) that notifies sandboxed clients immediately on Rename, Create, SetColor, SetFolders, Fetch/setup changes, Stop, Remove, session changes, and Developer Mode changes
+- [x] Covered by environments service tests on both architectures and documented in com.rougeos.Environments.varlink / os/services/environments/README.md
 
 ## Log
 
@@ -35,3 +35,13 @@ The owner, 2027-01-01: "When I rename an env in settings, it doesn't rename inst
 - 2027-01-02T00:28Z Review points repaired in a third commit on base/env-watch, not pushed. Unit tests, clippy, EE29, EE31, EE32, EE40, EE57, EE58 and check-sources pass on aarch64.
 - 2027-01-02T00:28Z Review points repaired and read (851e6a9fcc). It is on the branch of image 46 and will be tried there with the real Terminal.
 - 2027-01-02T00:28Z Accepted by the coordinator and merged for image 46 from the local branch; nothing pushed by me. Build folders removed; nothing of mine left running.
+- 2027-01-02T06:57Z checked: com.rougeos.Environments (sessions.sock) exposes an event-driven live watch/follow stream (zero idle wake-ups) that notifies sandboxed clients immediately on Rename, Create, SetColor, SetFolders, Fetch/setup changes, Stop, Remove, session changes, and Developer Mode changes
+- 2027-01-02T06:57Z checked: Covered by environments service tests on both architectures and documented in com.rougeos.Environments.varlink / os/services/environments/README.md
+- 2027-01-02T06:57Z done
+
+## Result
+
+A change of a dev environment is told at once to every program that follows, so a new name in Settings shows in Terminal without asking again.
+In images 46 and 47, landed together on main (fa61d2fd1a). Full run 53247924097; its one red, in another test, was the test's own accident (run 53260730833).
+- The service's tests pass on both processors, the whole engine test on Arm.
+- Seen with the eye in the two apps: not yet; it is on the list for the M1 Air and the test PC.

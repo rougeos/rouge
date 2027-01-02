@@ -5,7 +5,7 @@ status: in-progress
 owner: t2884-dock-trash
 area: kit
 created: 2026-12-31
-updated: 2027-01-01T21:55Z
+updated: 2027-01-02T09:05Z
 waiting: the owner
 parent: T780
 preview: canvas kit/t2884-dock-trash: Trash in the dock (T2884): large; Trash in the dock (T2884): try it; Trash in the dock (T2884): every size
@@ -43,6 +43,38 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - It is there in two versions: 1 is frosted, and the paper shows softly through it. 2 is solid, with three grooves pressed in. We would take 1.
   - 'Large' shows both beside a folder, a file and two apps. In 'Try it' you can drag a file onto it; the two switches at the top of the page change between 1 and 2, and between empty and full. 'Every size' shows it in the dock.
   - Your turn: 1 or 2, or what would you change?
+- 2027-01-02T08:00Z owner: Frosted option is good. Let's maybe try making it just a little wider. Also, drag and drop demo is buggy (files are too small).
+- 2027-01-02T08:01Z agent, state: seen: frosted it is, a little wider, and the drag demo is being repaired with files of a real size
+- 2027-01-02T08:14Z agent, iteration 3: The Trash is a little wider, and the drag demo is repaired. Close the preview and open it again.
+  - Wider: about 8 percent at the rim, same height. The entries "large" and "every size" show it beside the width it had.
+  - The demo ("try it"): the files are now as large as in Files. The one you hold is its icon and its name alone, somewhat see-through, and the one it came from is paler until you let go.
+  - At this size the file covers the whole Trash in the dock. You see the Trash through it, but in light its open mouth is faint.
+  - Tried with a scripted drag, frame by frame, light and dark. Emptying the Trash from its menu was not tried again this round.
+  - On the real desktop a dragged file still has a piece of its window around it, as far as the code shows. That is a task of its own (T3207), and it will look as it does here.
+  - Your turn: is the width right? And should the file you hold be more see-through, so that the open Trash shows better?
+- 2027-01-02T08:53Z owner: Why are there two perspectives for the trash? Just options?
+- 2027-01-02T08:54Z agent: Not options: it is one Trash, and the second one is how it looks while you hold a file over it.
+  - Empty and full are seen from the same angle. The one with the larger opening is the same bin opening up for the file. It goes back once you let go.
+  - In the "large" entry it is the third one of each row, and nothing there says so. That is my mistake.
+  - In the dock you hardly see it, since the file you hold covers the bin. The gray square that lights up behind the bin says the same thing.
+  - I would leave it out: one angle always, and only the gray square lights up. (my pick)
+  - Should I leave it out, or keep the opening? And is the width right?
+- 2027-01-02T08:57Z owner: Can we slightly lower the trash paper inside and move the bin itself very slightly up? Also, that might be another task, but we need a different section of the dock. Three total: pinned apps | current apps | pinned folders + trash.
+- 2027-01-02T08:58Z agent, state: seen: the paper a little lower, the bin a little higher; the dock's three sections get a task of their own
+- 2027-01-02T08:59Z agent: I am moving the paper slightly down and the bin very slightly up, and will show both here.
+  - The three sections are now a task of their own: T3215, "Dock: three sections". The first drawing is being made.
+  - It will also show where a minimized window could stand, and the Apps button with and without a line of its own.
+  - The next round here lets you try the Trash both ways: opening for a file you hold over it, and keeping its one angle.
+- 2027-01-02T09:01Z owner: Yes much better.
+  - Y position is good. Paper could still be just a little lower.
+  - Bin should stay as it is on drop, no need for the 3rd state.
+- 2027-01-02T09:01Z agent, state: seen: the height stays, the paper goes a little lower again, and the third look is being removed
+- 2027-01-02T09:05Z agent, iteration 4: The paper is a little lower again, and the Trash keeps its one look when you drop something on it. Close the preview and open it again.
+  - The paper is 1 point lower at the dock's usual size. The bin has not moved. "Large" shows the paper as it was above, and the new one below.
+  - At the very smallest size the paper stays where it was: any lower and it would vanish behind the rim. Full is hard to tell from empty at that size either way.
+  - While you hold a file over it, only the gray square lights up. The file covers most of it, so in light mode it is faint. "Try it" shows it.
+  - Emptying the Trash from its menu works in the demo too.
+  - Your turn: is this the one? With your yes I build it into the real dock, together with what Files has to do for it. The width stays as it is now unless you say otherwise.
 
 ## Done when
 
@@ -84,3 +116,36 @@ Design and build the Dock Trash item: shows empty vs full icon state, opens Tras
   - The same check runs again on the new commit.
 - 2027-01-01T21:55Z The hosted check passed again at 4d5c849e25 (run gh-53204917997, Linux): Large and Every size now show whole in the preview's window, and dragging, the menu and emptying work in both versions.
   - Iteration 2 waits for the owner's answer in the thread.
+- 2027-01-02T08:01Z The owner on iteration 2, in the thread, 2027-01-02 08:00Z: "Frosted option is good. Let's maybe try making it just a little wider. Also, drag and drop demo is buggy (files are too small)."
+  - Settled: the frosted one. Round 3: a little wider, shown beside today's width, and the demo with files of their real size.
+- 2027-01-02T08:03Z Round 3 started. Cause of the small files: the demo drew its own, 64 points in the window and 40 points, faint and nameless, while held. Files draws 96 points with the name, and the drag picture is that item as it is.
+- 2027-01-02T08:10Z Round 3 ready on kit/t2884-dock-trash, not posted.
+  - Frosted only, the rim 14 of the tile's 16 columns (was 13), same height; Large and Every size show it beside today's width.
+  - 'Try it' shows Files' own 96 point icons with their names, and the dragged picture is that item, at that size, on the window's background.
+  - Off screen, light and dark: press, drag, the mouth opens, drop, full, and a drop beside it leaves the file. Empty Trash was not repeated (its menu does not draw off screen on a Mac).
+  - The picture on the desktop covers most of the Trash while it is over it.
+- 2027-01-02T08:11Z Round 3 looked at by the coordinator: the wider Trash (509f2cc2dd) is right. Not posted yet: the file that is dragged in the demo sits on a white square, which is being taken away. The desktop's real drags seem to have the same fault; that gets a task of its own.
+- 2027-01-02T08:12Z Agreed with Apps how the dock and Files work together:
+  - Files tells the dock whether the Trash is empty, full or not known, and how many things are in it, never their names.
+  - The dock asks Files to open it or to bring up its question before emptying; Files does both itself.
+  - The Trash opens only for a dragged file that Files can really move there.
+- 2027-01-02T08:13Z The demo's drag picture is now the 96 point icon and its name on a gray pill, see-through at 75%, with no tile or background, and the file it came from is paler. New off-screen drag, light and dark, looked at. The desktop's own drag picture still has the window's background: a fault of the product, to be filed.
+- 2027-01-02T08:14Z Round 3 (4297c1fb1e) looked at by the coordinator in stills and a film of one drag, light and dark, and posted: the wider Trash, and a demo whose dragged file is its icon and name alone, 75 percent opaque.
+- 2027-01-02T08:54Z The owner, in the thread, 2027-01-02 08:53Z: "Why are there two perspectives for the trash? Just options?" Answered: the second is the bin opening for a file held over it. Proposed to leave it out, with the gray square alone as the sign.
+- 2027-01-02T08:59Z The owner, in the thread, 2027-01-02 08:57Z: "Can we slightly lower the trash paper inside and move the bin itself very slightly up? Also, that might be another task, but we need a different section of the dock. Three total: pinned apps | current apps | pinned folders + trash."
+  - Round 4 has started: the paper lower, the bin higher.
+  - The three sections get a task of their own.
+  - Still open: whether the bin opens for a file held over it, and the width.
+- 2027-01-02T09:01Z The owner, 2027-01-02T08:57Z: "Can we slightly lower the trash paper inside and move the bin itself very slightly up? Also, that might be another task, but we need a different section of the dock. Three total: pinned apps | current apps | pinned folders + trash."
+  - Round 4 on the branch, not posted: the bin is 1 point higher at 48 (half a pixel cell at 16), the paper 1.5 points lower in it; the width is unchanged.
+  - Whether it opens for a held file is not decided: a switch shows 'Opens for a file' and 'Stays as it is', and the large page shows both.
+  - The dock's three sections are another task; the row was not touched.
+- 2027-01-02T09:01Z The owner, in the thread, 2027-01-02 09:01Z, on round 4 (0beb9899f2): "Yes much better." "Y position is good. Paper could still be just a little lower." "Bin should stay as it is on drop, no need for the 3rd state."
+  - Settled: the bin's height; one look for the bin, with the gray square alone under a held file.
+  - Round 5 has started: the paper a little lower, the open drawing removed.
+- 2027-01-02T09:05Z Round 5. Owner, 2027-01-02T09:01Z, having seen round 4: "Yes much better." "Y position is good. Paper could still be just a little lower." "Bin should stay as it is on drop, no need for the 3rd state."
+  - Done on the branch: the paper lies 1 point lower at 48 and in proportion down to 24; the bin has not moved. The open drawing and its switch in the demo are gone: a held file is shown by the gray square alone.
+  - At 16 points the paper is unchanged: lower by a pixel it would be flush with the rim and no longer read as full.
+  - Checked: types pass; stills of the 3 entries light and dark; a scripted drag onto the empty and the full bin, light and dark; Empty Trash from the menu in the demo, by script, light and dark: it asks, then the bin is empty.
+- 2027-01-02T09:05Z Round 5 is with the owner (4734e10725), looked at by the coordinator at every size, in light and dark, and with a file held over the full bin.
+  - At 16 points the paper was not lowered: it would vanish behind the rim.

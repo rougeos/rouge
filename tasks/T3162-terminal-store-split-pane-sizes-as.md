@@ -1,11 +1,11 @@
 ---
 id: T3162
 title: Terminal: store split pane sizes as ratios so window resize preserves proportions
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T03:46Z
+updated: 2027-01-02T08:27Z
 parent: T507
 ---
 
@@ -46,3 +46,9 @@ Migrate Terminal's saved layout (layout.ts / windowState.ts / workspace.tsx) cle
   - Left: Kit’s full run for 97, then a look at it on an installed image with real shells.
   - Not handled: dragging a divider where the language is read from the right.
 - 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
+- 2027-01-02T07:58Z Installed images 46 and 47 (x86_64 VM, run 53266990704): PASS. A divider dragged to 29/71 stayed within half a point of a percent of it in a wider window, a narrower one, wide again and after closing and reopening.
+- 2027-01-02T08:27Z done
+
+## Result
+
+Done. Seen on installed images 46 and 47 with real keys (x86_64 virtual machine, desktop 97), and its tests pass on both processors. The coordinator read the report and looked at pictures of the run. Not seen: an arm64 image and a real Apple keyboard.
