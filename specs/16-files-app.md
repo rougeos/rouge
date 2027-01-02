@@ -415,6 +415,8 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 
 **Decided in [D518](../decisions/D518-files-transfer-speeds.md) (T797).** Show transfer speeds for copies and moves that transfer data. For a rename on one volume, show the operation and its outcome without inventing a byte rate.
 
+**A copy that shares its data goes by items (T3189).** On one disk, a copied file can share its data with the original, and nothing is written. Bytes then say nothing of how far a folder is. From the first file that is shared until the end, its line says “415 of 120,000 items” and its bar goes by items, with no rate. The bar carries on from where the bytes had it, so it never goes back. A folder whose data is all written shows bytes and speed as before. Among other copies in the sidebar, one that goes by items leaves the joint bar without a percentage.
+
 [Files hosts the transfer window](../decisions/D236-the-desktops-parts-are-one-program.md) alongside Quick Look and the native file dialogs. Each view follows the same operations (T814). Closing a window never cancels a transfer.
 
 **Decided in [D524](../decisions/D524-files-transfer-lifetime.md) (T799).** Files continues running when the last browser window closes. Restore its collapsed transfers in a dedicated window that cannot close while it is the only way to see the unfinished work. Show conflicts that need an answer. On explicit Quit, offer to finish before quitting or stop safely. If interrupted, report unfinished work on reopening without silently replaying it, overwriting a file or deleting the source.
