@@ -30,6 +30,7 @@ import { useFolderView } from "./useFolderView.ts";
 import { useNavigation } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
+import { TrashTable } from "./trashTable.tsx";
 import { useTrash, type DiscardedItem, type TrashQuestion } from "./useTrash.ts";
 import { useTrashPlace } from "./useTrashPlace.ts";
 import { useTrashRemoval, type RemovalQuestion } from "./useTrashRemoval.ts";
@@ -162,6 +163,9 @@ const DISCARDED: readonly DiscardedItem[] = [
   { ...discardedItem("Trip photos", "Trip photos", "", stamp(23, 9, 55), undefined), isPartial: true },
   discardedItem("Garden plan.pdf", "Garden plan.pdf", "", stamp(22, 11, 47), 3200000),
 ];
+
+// A file, a file of no known folder and a folder, as one selection.
+const SEVERAL = [DISCARDED[0], DISCARDED[3], DISCARDED[4]];
 
 // T2032. The sample service has confirmed that Travel is safe to unplug.
 const DISKS: readonly ExternalDisk[] = [
@@ -396,7 +400,8 @@ interface SampleFilesProps {
   readonly locations?: Fake;
   readonly world?: ReturnType<typeof sampleWorld>;
   /** The sample account's Trash. "unavailable" has none. */
-  readonly trashStage?: "list" | "conflict" | "unavailable" | "delete" | "empty" | "left" | "mixed" | "twin";
+  readonly trashStage?: "list" | "conflict" | "unavailable" | "delete" | "empty" | "left" | "mixed" | "twin"
+    | "deleteSeveral" | "leftSeveral";
 }
 
 interface TryTransfersProps {
@@ -483,11 +488,11 @@ export const SampleFiles: FC<SampleFilesProps> = props => {
     folders, { readThumbnail: async () => undefined, clipboard: world }, issue && { path: initial.path, issue },
   ), [folders, initial.path, issue, world]);
   const [discarded, setDiscarded] = useState(DISCARDED);
-  const restore = (item: DiscardedItem, name: string, onRestored: (folder: string, name: string) => void) => {
+  const restore = (item: DiscardedItem, name: string, onRestored: (folder: string, names: string[]) => void) => {
     const target = item.folder ?? "";
     setFolders(new Map(folders).set(target, [...folders.get(target) ?? [], { name, kind: item.kind }]));
     setDiscarded(discarded.filter(row => row !== item));
-    onRestored(target, name);
+    onRestored(target, [name]);
   };
   const fakes = [
     fake(useTrashPlace, () => trashStage !== undefined && trashStage !== "unavailable"),
@@ -501,7 +506,7 @@ export const SampleFiles: FC<SampleFilesProps> = props => {
         isPending: false,
         question,
         problem: undefined,
-        putBack(item) {
+        putBack([item]) {
           if (folders.get(item.folder ?? "")?.some(row => row.name === item.name)) {
             const otherName = item.name.replace(/(\.[^.]*)?$/, " 2$1");
             ask({ item, otherName, otherLabel: otherName });
@@ -521,8 +526,12 @@ export const SampleFiles: FC<SampleFilesProps> = props => {
       const [question, ask] = useState<RemovalQuestion | undefined>(() => trashStage === "delete"
         ? { kind: "delete", items: [confirmed(DISCARDED[3])] }
         : trashStage === "twin" ? { kind: "delete", items: [{ ...confirmed(DISCARDED[1]), twin: TWIN }] }
-        : trashStage === "empty" ? { kind: "empty", items: DISCARDED.map(confirmed) } : undefined);
-      const [problem, say] = useState(() => trashStage === "left" ? {
+        : trashStage === "empty" ? { kind: "empty", items: DISCARDED.map(confirmed) }
+        : trashStage === "deleteSeveral" ? { kind: "delete", items: SEVERAL.map(confirmed) } : undefined);
+      const [problem, say] = useState(() => trashStage === "leftSeveral" ? {
+        kind: "delete" as const, removed: [confirmed(DISCARDED[4])], gone: [],
+        left: SEVERAL.slice(0, 2).map(item => ({ item: confirmed(item), reason: "denied" as const, isPartly: false })),
+      } : trashStage === "left" ? {
         removed: DISCARDED.slice(0, 3).map(confirmed),
         gone: [],
         left: [{ item: confirmed(DISCARDED[3]), reason: "denied" as const, isPartly: true }],
@@ -537,7 +546,7 @@ export const SampleFiles: FC<SampleFilesProps> = props => {
       } : undefined);
       return {
         isPending: !!question, isRemoving: false, question, problem,
-        askToDelete: item => ask({ kind: "delete", items: [confirmed(item)] }),
+        askToDelete: items => ask({ kind: "delete", items: items.map(confirmed) }),
         askToEmpty: items => ask({ kind: "empty", items: items.map(confirmed) }),
         confirm() {
           const gone = new Set(question?.items.map(item => item.key));
@@ -1003,6 +1012,38 @@ export const DeleteNow = entry("Delete Immediately", () => (
 export const EmptyTrash = entry("Empty Trash", () => (
   <Preview>
     <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="empty" />
+  </Preview>
+), TRASH_STAGE);
+export const DeleteSeveral = entry("Delete several Immediately", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: SEVERAL.map(item => item.id) }} trashStage="deleteSeveral" />
+  </Preview>
+), TRASH_STAGE);
+export const SeveralSelected = entry("Several selected in Trash", () => (
+  <SampleFiles initial={{ ...IN_TRASH, selected: [DISCARDED[0].id, DISCARDED[2].id, DISCARDED[3].id] }} trashStage="list" />
+), TRASH_STAGE);
+export const SeveralMenu = entry("Menu for several in Trash", () => (
+  <TrashTable
+    rows={DISCARDED}
+    selected={SEVERAL}
+    status="ready"
+    isSearching={false}
+    isBusy={false}
+    hasListFocus
+    isPlaceSettled
+    testID="files-trash"
+    defaultAt={[200, 70]}
+    defaultRows={SEVERAL.map(item => item.id)}
+    onSelect={() => {}}
+    onPutBack={() => {}}
+    onDelete={() => {}}
+    onEmpty={undefined}
+    onRetry={() => {}}
+  />
+), TRASH_STAGE);
+export const SeveralStayed = entry("Several could not be deleted", () => (
+  <Preview>
+    <SampleFiles initial={{ ...IN_TRASH, selected: [] }} trashStage="leftSeveral" />
   </Preview>
 ), TRASH_STAGE);
 export const LeftInTrash = entry("Part of Trash could not be deleted", () => (

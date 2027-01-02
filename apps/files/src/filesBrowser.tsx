@@ -213,11 +213,11 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   // A view brings a single selected row into view. What Undo put back is shown from its first row.
   const returned = trash.returned;
   const reveal = returned && rows.find(row => returned.has(row.name))?.name;
-  const discarded = useTrash(isInTrash, state.selected.length === 1 ? state.selected[0] : undefined,
-    (target, restored) => go(target, [restored]), trash.forget);
+  const discarded = useTrash(isInTrash, state.selected, go, trash.forget);
   const matches = search ? searchMatch(search) : undefined;
   const discardedRows = discarded.items.filter(item => !matches || matches(item.label ?? item.name));
-  const chosen = state.selected.length === 1 ? discardedRows.find(item => item.id === state.selected[0]) : undefined;
+  const chosenKeys = new Set(isInTrash ? state.selected : []);
+  const chosen = discardedRows.filter(item => chosenKeys.has(item.id));
   const trashFailure = trashProblem(trash.answer);
   const isRestoreAsking = !!discarded.question || !!discarded.problem;
   const isTrashAsking = isRestoreAsking || !!removal.question || !!removal.problem;
@@ -438,9 +438,10 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const ejectDisk = !holdEdit && selectedVolume && ejectLabel ? () => onEject(selectedVolume) : undefined;
   // With the keyboard outside the list (the sidebar), Select All takes it there, so that the keys
   // pressed next act on what is selected. In the list, the list's own comes first.
-  const selectShown = !isInTrash && !holdEdit && !editing && !listingHolds && rows.length ? () => {
-    selectRows(rows.map(row => row.name));
-    const list = view === "columns" ? column.current : pane.current;
+  const selectable = isInTrash ? discardedRows.map(item => item.id) : rows.map(row => row.name);
+  const selectShown = !holdEdit && !editing && !listingHolds && selectable.length && !(isInTrash && isTrashWaiting) ? () => {
+    selectRows(selectable);
+    const list = !isInTrash && view === "columns" ? column.current : pane.current;
     if (list) {
       void native.focusFirst(list);
     }
@@ -521,7 +522,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 testID={`${testID}-trash`}
                 onSelect={selectRows}
                 onPutBack={discarded.putBack}
-                onDelete={item => removal.askToDelete(item, discarded.items)}
+                onDelete={items => removal.askToDelete(items, discarded.items)}
                 onEmpty={emptyTrash}
                 onRetry={discarded.retry}
               />
@@ -660,7 +661,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             hasParent={!isInTrash && !holdEdit && hasParent}
             diskAction={ejectDisk && ejectLabel ? { label: ejectLabel, onPress: ejectDisk } : undefined}
             trashActions={isInTrash ? {
-              onPutBack: chosen?.folder !== undefined && !isTrashWaiting
+              onPutBack: chosen.length && chosen.every(item => item.folder !== undefined) && !isTrashWaiting
                 ? () => discarded.putBack(chosen) : undefined,
               onEmpty: emptyTrash,
             } : undefined}

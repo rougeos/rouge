@@ -1,4 +1,4 @@
-// What is in the private Trash, and putting one item back: the Trash view's
+// What is in the private Trash, and putting items back: the Trash view's
 // controller (kit/docs/app-structure.md). Deleting for good is useTrashRemoval.ts.
 import { watch, type FSWatcher } from "node:fs";
 import { lstat } from "node:fs/promises";
@@ -11,6 +11,7 @@ import type { FolderCache, FolderEntry } from "./folderCache.ts";
 import { entryBytes, type HomeTrash, type TrashEntry, type TrashItem } from "./homeTrash.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
+import { TRASH_PATH } from "./windowState.ts";
 
 export type TrashReader = Pick<FolderCache,
   "get" | "preload" | "openHomeTrash" | "listTrash" | "putBack"
@@ -39,13 +40,23 @@ export type TrashProblem =
   | "noTrash" | "gone" | "otherFolder" | "unverified" | "restoredUnverified" | "unknown"
   | "denied" | "noSpace" | "tooLong" | "failed";
 
+/** What came of putting several back, where not all that were asked for went. */
+export interface TrashReport {
+  readonly done: number;
+  readonly total: number;
+  /** What was not put back, in the order asked. No problem: it was never tried. */
+  readonly left: readonly { readonly name: string; readonly problem?: TrashProblem }[];
+  readonly hasLeftView: boolean;
+}
+
 export interface TrashController {
   readonly status: "loading" | "ready" | "unavailable" | "failed";
   readonly items: readonly DiscardedItem[];
   readonly isPending: boolean;
   readonly question: TrashQuestion | undefined;
-  readonly problem: TrashProblem | undefined;
-  readonly putBack: (item: DiscardedItem) => void;
+  readonly problem: TrashProblem | TrashReport | undefined;
+  /** Each to the folder it came from. One that cannot go back does not keep the others. */
+  readonly putBack: (items: readonly DiscardedItem[]) => void;
   readonly confirm: () => void;
   readonly cancel: () => void;
   readonly retry: () => void;
@@ -54,6 +65,16 @@ export interface TrashController {
 interface Listing {
   readonly status: TrashController["status"];
   readonly items: readonly DiscardedItem[];
+}
+
+/** One press of Put Back, until it has said what came of it. */
+interface Run {
+  readonly total: number;
+  readonly restored: { readonly item: DiscardedItem; readonly folder: string; readonly name: string }[];
+  readonly left: { readonly item: DiscardedItem; readonly problem?: TrashProblem }[];
+  readonly waiting: DiscardedItem[];
+  /** Those whose name is taken: asked about one at a time, once the others have gone. */
+  readonly taken: DiscardedItem[];
 }
 
 const LOADING: Listing = { status: "loading", items: [] };
@@ -113,20 +134,22 @@ function problemOf(result: Exclude<Result, { kind: "restored" | "exists" }>): Tr
 }
 
 export const useTrash = controller(function useTrash(
-  isShown: boolean, selected: string | undefined, onRestored: (folder: string, name: string) => void, onLeftTrash: (item: TrashItem) => void,
+  isShown: boolean, selected: readonly string[], onRestored: (folder: string, names: string[]) => void,
+  onLeftTrash: (item: TrashItem) => void,
 ): TrashController {
   const reader = useContext(FolderCacheContext)?.trashReader;
   const window = useContext(FilesWindowContext);
   const [listing, setListing] = useState(LOADING);
   const [isPending, setPending] = useState(false);
   const [question, setQuestion] = useState<TrashQuestion>();
-  const [problem, setProblem] = useState<TrashProblem>();
+  const [problem, setProblem] = useState<TrashProblem | TrashReport>();
   const shown = useRef(false);
   const restored = useRef(onRestored);
   const leftTrash = useRef(onLeftTrash);
   const readAgain = useRef<() => void>(undefined);
   const busy = useRef(false);
   const tried = useRef(new Set<string>());
+  const run = useRef<Run>(undefined);
   useLayoutEffect(() => {
     restored.current = onRestored;
     leftTrash.current = onLeftTrash;
@@ -234,71 +257,149 @@ export const useTrash = controller(function useTrash(
       readAgain.current = undefined;
       setListing(LOADING);
       setQuestion(undefined);
+      // A run that is moving ends by itself. One that waits on a question is dropped with it.
+      if (!busy.current) run.current = undefined;
     };
   }, [isShown, reader]);
 
-  // The selection is a name. It stays only while that name holds the item that was selected (D517).
-  const picked = useRef<{ key: string; identity: Uint8Array }>(undefined);
+  // The selection is names. Each stays only while it holds the item that was selected (D517).
+  const picked = useRef(new Map<string, Uint8Array>());
   useLayoutEffect(() => {
-    if (!isShown || selected === undefined) {
-      picked.current = undefined;
-      return;
-    }
-    const identity = listing.items.find(item => item.id === selected)?.identity;
-    if (!identity) return;
     const before = picked.current;
-    if (before?.key === selected && !Buffer.from(before.identity).equals(identity)) {
-      picked.current = undefined;
-      if (window?.isOpen) window.update({ selected: [] });
-    } else {
-      picked.current = { key: selected, identity };
+    picked.current = new Map();
+    if (!isShown || !selected.length) return;
+    const listed = new Map(listing.items.map(item => [item.id, item.identity]));
+    const replaced = new Set<string>();
+    for (const key of selected) {
+      const identity = listed.get(key);
+      const had = before.get(key);
+      if (identity && had && !Buffer.from(had).equals(identity)) {
+        replaced.add(key);
+      } else {
+        const known = identity ?? had;
+        if (known) picked.current.set(key, known);
+      }
     }
+    if (replaced.size && window?.isOpen) window.update({ selected: selected.filter(key => !replaced.has(key)) });
   }, [isShown, selected, listing]);
 
-  const restore = async (item: DiscardedItem, keptAs?: string) => {
-    const { target } = item;
-    // Reserved at once, so that a second press does nothing.
-    if (busy.current || !shown.current || !reader || !target || !window?.isOpen) return;
-    busy.current = true;
-    setPending(true);
-    setQuestion(undefined);
-    setProblem(undefined);
-    const isCurrent = () => shown.current && window.isOpen;
+  const isCurrent = () => shown.current && !!window?.isOpen;
+
+  // One item's move. `isLast`: nothing more can be tried. Nothing to say means the window left first.
+  const restore = async (item: DiscardedItem, target: TrashItem, keptAs?: string): Promise<
+    { kind: "restored" | "exists" | "leftView" } | { kind: "left"; problem: TrashProblem; isLast: boolean }
+  > => {
+    const left = (problem: TrashProblem, isLast = false) => ({ kind: "left", problem, isLast }) as const;
     try {
-      const trash = await reader.openHomeTrash();
-      if (!trash) {
-        setProblem("noTrash");
-        return;
-      }
+      const trash = await reader!.openHomeTrash();
+      if (!trash) return left("noTrash", true);
       let result: Result;
       try {
-        if (!isCurrent()) return;
-        result = await reader.putBack(trash, target, isCurrent, keptAs);
+        if (!isCurrent()) return { kind: "leftView" };
+        result = await reader!.putBack(trash, target, isCurrent, keptAs);
       } finally {
         await trash.directory.close().catch(() => {});
       }
       if (result.kind === "restored") {
         leftTrash.current(target);
-        if (isCurrent()) restored.current(target.path, keptAs ?? target.name);
-      } else if (result.kind === "exists") {
-        // The listing only proposes a name. The move at confirmation checks it.
-        await reader.preload(target.path);
-        tried.current.add(keptAs ?? target.name);
-        const taken = new Set(tried.current);
-        for (const row of reader.get(target.path)?.entries ?? []) taken.add(row.name);
-        const otherName = freeName(item, taken);
-        if (isCurrent()) setQuestion({ item, otherName, otherLabel: keyLabel(otherName) });
-      } else {
-        setProblem(problemOf(result));
+        return { kind: "restored" };
       }
+      if (result.kind !== "exists") return left(problemOf(result), result.kind === "noTrash");
+      // The listing only proposes a name. The move at confirmation checks it.
+      await reader!.preload(target.path);
+      tried.current.add(keptAs ?? item.name);
+      return { kind: "exists" };
     } catch (error) {
       // ESTALE is this window's own refusal before the move. Anything else
       // can have lost the reply to a move that happened. Never try again.
-      if ((error as NodeJS.ErrnoException).code !== "ESTALE") {
-        setProblem("unknown");
-      } else if (isCurrent()) {
-        setProblem("gone");
+      if ((error as NodeJS.ErrnoException).code !== "ESTALE") return left("unknown", true);
+      return isCurrent() ? left("gone") : { kind: "leftView" };
+    }
+  };
+
+  // The question about the first of the taken names.
+  const ask = (item: DiscardedItem) => {
+    const taken = new Set(tried.current);
+    for (const row of reader!.get(item.folder!)?.entries ?? []) taken.add(row.name);
+    const otherName = freeName(item, taken);
+    setQuestion({ item, otherName, otherLabel: keyLabel(otherName) });
+  };
+
+  const finish = (current: Run, hasLeftView: boolean) => {
+    run.current = undefined;
+    const { total, restored: arrived, left } = current;
+    if (isCurrent() && arrived.length === total && arrived.every(entry => entry.folder === arrived[0].folder)) {
+      // All to one place: show them there.
+      restored.current(arrived[0].folder, arrived.map(entry => entry.name));
+    } else {
+      // The selection keeps only what is still in Trash.
+      const went = new Set([
+        ...arrived.map(entry => entry.item.id),
+        ...left.filter(entry => entry.problem === "gone").map(entry => entry.item.id),
+      ]);
+      const state = window?.isOpen ? window.get() : undefined;
+      if (state?.path === TRASH_PATH && state.selected.some(key => went.has(key))) {
+        window!.update({ selected: state.selected.filter(key => !went.has(key)) });
       }
+    }
+    const isHalfDone = hasLeftView && arrived.length > 0;
+    if (total === 1) {
+      if (left[0]?.problem) setProblem(left[0].problem);
+    } else if (isHalfDone || left.some(entry => entry.problem)) {
+      setProblem({
+        done: arrived.length, total, hasLeftView: isHalfDone,
+        left: left.map(({ item, problem }) => ({ name: item.label ?? item.name, problem })),
+      });
+    }
+  };
+
+  // Moves what waits, then stops at a taken name's question. `keptAs` answers the one asked.
+  const advance = async (current: Run, keptAs?: string) => {
+    // Reserved at once, so that a second press does nothing.
+    if (busy.current || !shown.current || !reader || !window?.isOpen) return;
+    busy.current = true;
+    setPending(true);
+    setQuestion(undefined);
+    setProblem(undefined);
+    let hasLeftView = false;
+    let isEnded = false;
+    const take = async (item: DiscardedItem, otherName?: string) => {
+      const target = item.target!;
+      const result = await restore(item, target, otherName);
+      if (result.kind === "restored") {
+        current.restored.push({ item, folder: target.path, name: otherName ?? target.name });
+      } else if (result.kind === "left") {
+        current.left.push({ item, problem: result.problem });
+        isEnded = result.isLast;
+      } else if (result.kind === "leftView") {
+        hasLeftView = isEnded = true;
+        current.left.push({ item });
+      }
+      return result.kind;
+    };
+    try {
+      if (keptAs !== undefined) {
+        const item = current.taken[0];
+        if (await take(item, keptAs) === "exists") {
+          if (isCurrent()) ask(item);
+          return;
+        }
+        current.taken.shift();
+        tried.current.clear();
+      }
+      while (!isEnded && current.waiting.length) {
+        const item = current.waiting.shift()!;
+        if (await take(item) === "exists") current.taken.push(item);
+        // The names tried belong to one item.
+        tried.current.clear();
+      }
+      if (!isEnded && current.taken.length && isCurrent()) {
+        ask(current.taken[0]);
+        return;
+      }
+      if (!isCurrent()) hasLeftView = true;
+      current.left.push(...[...current.waiting, ...current.taken].map(item => ({ item })));
+      finish(current, hasLeftView);
     } finally {
       busy.current = false;
       setPending(false);
@@ -312,17 +413,23 @@ export const useTrash = controller(function useTrash(
     isPending,
     question,
     problem,
-    putBack: item => {
+    putBack: items => {
+      if (busy.current || run.current || !items.length || items.some(item => !item.target)) return;
+      if (!shown.current || !reader || !window?.isOpen) return;
       tried.current.clear();
-      void restore(item);
+      run.current = { total: items.length, restored: [], left: [], waiting: [...items], taken: [] };
+      void advance(run.current);
     },
     confirm: () => {
-      if (question) void restore(question.item, question.otherName);
+      if (question && run.current) void advance(run.current, question.otherName);
       else setProblem(undefined);
     },
+    // Cancel at a question leaves in Trash what it and the ones after it would have asked about.
     cancel: () => {
+      const current = run.current;
       setQuestion(undefined);
       setProblem(undefined);
+      if (question && current && !busy.current) finish(current, false);
     },
     retry: () => {
       setListing(LOADING);

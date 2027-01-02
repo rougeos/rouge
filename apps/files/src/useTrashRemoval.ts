@@ -14,6 +14,11 @@ export interface RemovalQuestion {
   readonly items: readonly ConfirmedTrash[];
 }
 
+/** What stayed, and which question it answers. */
+export interface RemovalProblem extends TrashRemoval {
+  readonly kind?: RemovalQuestion["kind"];
+}
+
 export interface TrashRemovalController {
   /** This window is asking, or removing what was confirmed. */
   readonly isPending: boolean;
@@ -21,9 +26,9 @@ export interface TrashRemovalController {
   readonly isRemoving: boolean;
   readonly question: RemovalQuestion | undefined;
   /** What stayed in Trash. */
-  readonly problem: TrashRemoval | undefined;
+  readonly problem: RemovalProblem | undefined;
   /** `listed`: the whole list, by which an item of a shared name is told apart. */
-  readonly askToDelete: (item: DiscardedItem, listed: readonly DiscardedItem[]) => void;
+  readonly askToDelete: (items: readonly DiscardedItem[], listed: readonly DiscardedItem[]) => void;
   readonly askToEmpty: (items: readonly DiscardedItem[]) => void;
   /** `onRemoved` hears of each item that is gone for good. */
   readonly confirm: (onRemoved: (item: Pick<TrashItem, "key" | "item">) => void) => void;
@@ -57,7 +62,7 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
   const window = useContext(FilesWindowContext);
   const isRemoving = useSyncExternalStore(reader?.subscribeRemoval ?? never, reader?.isRemovingFromTrash ?? no);
   const [question, setQuestion] = useState<RemovalQuestion>();
-  const [problem, setProblem] = useState<TrashRemoval>();
+  const [problem, setProblem] = useState<RemovalProblem>();
   const [isPending, setPending] = useState(false);
   // Reserved at once, so that a second press does nothing.
   const busy = useRef(false);
@@ -81,16 +86,20 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
       const items = found?.map(item => ({ ...item, twin: twinOf(shown.find(row => row.id === item.key)!, listed) }));
       if (!window.isOpen) return;
       if (!items) {
-        setProblem(allLeft(unproven(), "noTrash"));
-      } else if (kind === "delete" && typeof items[0]?.proof === "string") {
-        setProblem(allLeft(items, items[0].proof === "changed" ? "changed" : "failed"));
+        setProblem({ ...allLeft(unproven(), "noTrash"), kind });
+      } else if (kind === "delete" && items.length && items.every(item => typeof item.proof === "string")) {
+        // Nothing could be deleted, so there is nothing to ask.
+        setProblem({
+          removed: [], gone: [], kind,
+          left: items.map(item => ({ item, reason: item.proof === "changed" ? "changed" : "failed", isPartly: false })),
+        });
       } else if (items.length) {
         asked.current = { kind, items };
         setQuestion(asked.current);
         return;
       }
     } catch {
-      setProblem(allLeft(unproven(), "failed"));
+      setProblem({ ...allLeft(unproven(), "failed"), kind });
     }
     finish();
   };
@@ -109,14 +118,14 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
       // A later item of the same name must not arrive already selected.
       const state = window.get();
       if (state?.path === TRASH_PATH) {
-        const gone = new Set(result.removed.map(item => item.key));
+        const gone = new Set([...result.removed, ...result.gone].map(item => item.key));
         if (state.selected.some(key => gone.has(key))) {
           window.update({ selected: state.selected.filter(key => !gone.has(key)) });
         }
       }
-      if (result.left.length || result.gone.length) setProblem(result);
+      if (result.left.length || result.gone.length) setProblem({ ...result, kind: confirmed.kind });
     } catch {
-      setProblem(allLeft(confirmed.items, "unknown"));
+      setProblem({ ...allLeft(confirmed.items, "unknown"), kind: confirmed.kind });
     } finally {
       finish();
     }
@@ -127,7 +136,7 @@ export const useTrashRemoval = controller(function useTrashRemoval(): TrashRemov
     isRemoving,
     question,
     problem,
-    askToDelete: (item, listed) => { void ask("delete", [item], listed); },
+    askToDelete: (items, listed) => { void ask("delete", items, listed); },
     askToEmpty: items => { void ask("empty", items); },
     confirm: onRemoved => { void remove(onRemoved); },
     cancel: () => {

@@ -2,10 +2,11 @@ import type { FC } from "react";
 import { CommandScope } from "@rouge-kit/commands";
 import { Dialog } from "@rouge-kit/components";
 import { plural, t, type Text } from "@rouge-kit/intl";
+import { followed, nameList } from "./dialogText.ts";
 import { fileDate } from "./filesTable.tsx";
 import type { ConfirmedTrash, TrashRemoval } from "./folderCache.ts";
 import { keyLabel } from "./useTrash.ts";
-import type { RemovalQuestion } from "./useTrashRemoval.ts";
+import type { RemovalProblem, RemovalQuestion } from "./useTrashRemoval.ts";
 
 //
 // Constants.
@@ -22,11 +23,6 @@ function reasonText(reason: TrashRemoval["left"][number]["reason"]): Text {
   }
 }
 
-// Two whole sentences, one after the other.
-function followed(text: Text, next: Text): Text {
-  return t`${text} ${next}`;
-}
-
 // What tells an item from another of its name.
 function told(text: Text, { twin }: ConfirmedTrash): Text {
   if (!twin) return text;
@@ -37,10 +33,30 @@ function told(text: Text, { twin }: ConfirmedTrash): Text {
   return twin.show === "folder" ? from : followed(from, t`Date trashed: ${date}.`);
 }
 
-// What is said of what stayed, short. Of several: no names and no counts by reason. "Still in Trash"
-// is said only of an item that Kit answered for.
-function problemText({ gone, left }: TrashRemoval): Text {
+// Of several that the person chose: what stayed is named, and what had left meanwhile.
+function chosenText({ gone, left }: RemovalProblem): Text {
+  const names = nameList(left.map(entry => entry.item.name));
+  const shared = (left[0].reason === "denied" || left[0].reason === "noTrash")
+    && left.every(entry => entry.reason === left[0].reason);
+  const said = left.some(entry => entry.isPartly || entry.reason === "unknown")
+    ? followed(
+      followed(t`Files couldn’t finish deleting ${names}.`, t`Some items may be gone or missing contents.`),
+      t`Check Trash.`,
+    )
+    : followed(t`Files didn’t delete ${names}.`, shared ? reasonText(left[0].reason) : t`Check Trash.`);
+  if (!gone.length) return said;
+  const absent = nameList(gone.map(item => item.name));
+  return followed(said, t`No longer in Trash: ${absent}.`);
+}
+
+// What is said of what stayed, short. Of the whole Trash: no names and no counts by reason. "Still in
+// Trash" is said only of an item that Kit answered for.
+function problemText(problem: RemovalProblem): Text {
+  const { kind, gone, left } = problem;
   const [first] = left;
+  if (kind === "delete" && (left.length > 1 || left.length && gone.length)) {
+    return chosenText(problem);
+  }
   if (left.length > 1) {
     if (left.some(entry => entry.isPartly || entry.reason === "unknown")) {
       return followed(
@@ -83,7 +99,7 @@ function problemText({ gone, left }: TrashRemoval): Text {
 
 interface RemovalDialogProps {
   readonly question: RemovalQuestion | undefined;
-  readonly problem: TrashRemoval | undefined;
+  readonly problem: RemovalProblem | undefined;
   readonly testID: string;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -121,9 +137,15 @@ export const RemovalDialog: FC<RemovalDialogProps> = props => {
       ) : question ? (
         <Dialog
           title={t`Delete Immediately?`}
-          description={followed(told(first?.isFolder
-            ? t`The folder “${name}” will be permanently deleted, including everything in it when deletion starts.`
-            : t`“${name}” will be permanently deleted.`, first!), t`You can’t undo this.`)}
+          description={followed(count > 1 ? hasFolders
+            ? t`${plural(count, {
+              one: "# item will be permanently deleted, including everything in each folder when deletion starts.",
+              other: "# items will be permanently deleted, including everything in each folder when deletion starts.",
+            })}`
+            : t`${plural(count, { one: "# item will be permanently deleted.", other: "# items will be permanently deleted." })}`
+            : told(first?.isFolder
+              ? t`The folder “${name}” will be permanently deleted, including everything in it when deletion starts.`
+              : t`“${name}” will be permanently deleted.`, first!), t`You can’t undo this.`)}
           confirmLabel={t`Delete Immediately`}
           loss="chosen"
           testID={testID}

@@ -1418,7 +1418,7 @@ test("the menu bar has every command, with its key under Command and under Contr
   await ui.settle();
   await ui.inList();
   assert.deepEqual(enabled(ui, "File"), ["Empty Trash…", "Close Window"]);
-  assert.deepEqual(enabled(ui, "Edit"), ["Find"]);
+  assert.deepEqual(enabled(ui, "Edit"), ["Select All", "Find"]);
   assert.deepEqual(enabled(ui, "View"), ["Hide Sidebar"]);
   assert.deepEqual(enabled(ui, "Go"), ["Back", "Files"]);
   await ui.select("Report.pdf");
@@ -1669,4 +1669,289 @@ test("an Open or Save dialog has no key or menu item of the browser's", () => {
   assert.deepEqual(added, ["edit.cut", "view.toggleSidebar", "go.files", "file.putBack", "file.emptyTrash", "file.eject",
     "view.asIcons", "view.asList", "view.asColumns"]);
   assert.deepEqual(FILES_MENUS.map(menu => menu.items.map(entry => entry.role)), [["close"]]);
+});
+
+// Several items of Trash at once (T3182). The selection itself is the library's Table: here is what
+// Files does with it.
+const THREE = ["Report.pdf", "Report 2.pdf", "Photos"];
+const back = async account => (await Promise.all(["Documents", "Downloads"].map(async folder =>
+  (await readdir(join(account.files, folder))).map(name => `${folder}/${name}`)))).flat().sort();
+const calls = account => account.fs.putBack.mock.calls.map(call => String(call.arguments[1]));
+const reported = async ui => {
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Trash");
+  return String(ui.dialog().description);
+};
+
+test("Put Back sends each selected item to its own folder and leaves the others", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  assert.deepEqual(ui.table().selected, ["Report.pdf", "Report 2.pdf"]);
+  assert.equal(ui.table().selectionMode ?? "multiple", "multiple");
+  await ui.settle();
+  await ui.listFocus();
+  assert.equal(await ui.key("Backspace", true), true);
+  await until(() => ui.ids().join() === "Photos,Notes.txt");
+  assert.deepEqual(await back(account), ["Documents/Report.pdf", "Downloads/Report.pdf"]);
+  assert.deepEqual(calls(account), ["Report.pdf", "Report 2.pdf"]);
+  // Two places: the window stays, with nothing left that has gone.
+  assert.equal(ui.browser.get().path, "/trash");
+  assert.deepEqual(ui.browser.get().selected, []);
+  assert.equal(ui.dialogs().length, 0);
+});
+
+test("items that all go to one folder are shown there, selected", async t => {
+  const account = await home(t);
+  account.records.set("Report 2.pdf", at("Documents/Second.pdf"));
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  await ui.putBack();
+  await until(() => ui.browser.get().path === "Documents");
+  assert.deepEqual([...ui.browser.get().selected].sort(), ["Report.pdf", "Second.pdf"]);
+});
+
+test("Put Back is off while any selected item has no original folder, by every route", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf", "Notes.txt");
+  await ui.settle();
+  await ui.listFocus();
+  assert.equal(await ui.key("Backspace", true), false);
+  assert.equal(ui.toolbar().trashActions.onPutBack, undefined);
+  assert.equal(ui.menu().entries(["Report.pdf", "Notes.txt"])[0].isDisabled, true);
+  await act(() => ui.menu().onAction("putBack", ["Report.pdf", "Notes.txt"]));
+  assert.ok(ui.texts().includes("1 has an unknown original folder"));
+  assert.equal(account.fs.putBack.mock.callCount(), 0);
+  assert.deepEqual(await held(account), ["Notes.txt", "Photos", "Report 2.pdf", "Report.pdf"]);
+});
+
+test("the row menu of an item outside the selection acts on that item alone", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  // What the library gives for a press on a row that is not selected.
+  await question(ui, () => ui.menu().onAction("delete", ["Notes.txt"]));
+  assert.ok(said(ui).includes("“Notes.txt” will be permanently deleted."));
+  await act(() => ui.dialog().onConfirm());
+  await until(() => !ui.ids().includes("Notes.txt"));
+  assert.deepEqual(removals(account), ["Notes.txt"]);
+  assert.deepEqual(ui.browser.get().selected, ["Report.pdf", "Report 2.pdf"]);
+  await act(() => ui.menu().onAction("putBack", ["Photos"]));
+  await until(() => ui.browser.get().path === "");
+  assert.deepEqual(calls(account), ["Photos"]);
+});
+
+test("one whose folder is gone stays, is named and stays selected, and the others go back", async t => {
+  const account = await home(t);
+  await rm(join(account.files, "Documents"), { recursive: true });
+  const ui = await trashScreen(t, account);
+  await ui.select(...THREE);
+  await ui.putBack();
+  assert.equal(await reported(ui), "Put back 2 of 3 items. Files didn’t put back “Report.pdf”. "
+    + "Files can’t put this item back because its original folder is gone or has been replaced.");
+  await until(() => ui.ids().join() === "Report.pdf,Notes.txt");
+  assert.deepEqual(ui.browser.get().selected, ["Report.pdf"]);
+  assert.equal(await readFile(join(account.trash, "Report.pdf"), "utf8"), "draft");
+});
+
+test("taken names are asked about after the rest, and Cancel leaves them in Trash", async t => {
+  const account = await home(t);
+  await writeFile(join(account.files, "Documents/Report.pdf"), "occupant");
+  const ui = await trashScreen(t, account);
+  await ui.select(...THREE);
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Keep Both Files?");
+  assert.deepEqual(calls(account), THREE);
+  await act(() => ui.dialog().onCancel());
+  assert.equal(ui.dialogs().length, 0);
+  assert.equal(ui.browser.get().path, "/trash");
+  await until(() => ui.ids().join() === "Report.pdf,Notes.txt");
+  assert.deepEqual(ui.browser.get().selected, ["Report.pdf"]);
+  assert.equal(await readFile(join(account.files, "Documents/Report.pdf"), "utf8"), "occupant");
+  assert.equal(await readFile(join(account.trash, "Report.pdf"), "utf8"), "draft");
+});
+
+test("two taken names are asked about one at a time, and Keep Both keeps each", async t => {
+  const account = await home(t);
+  await writeFile(join(account.files, "Documents/Report.pdf"), "first");
+  await writeFile(join(account.files, "Downloads/Report.pdf"), "second");
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().description).includes("Documents"));
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().description).includes("Downloads"));
+  assert.ok(String(ui.dialog().description).includes("Report 2.pdf"));
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.ids().join() === "Photos,Notes.txt");
+  assert.deepEqual(await back(account), ["Documents/Report 2.pdf", "Documents/Report.pdf",
+    "Downloads/Report 2.pdf", "Downloads/Report.pdf"]);
+  assert.equal(ui.dialogs().length, 0);
+  assert.deepEqual(ui.browser.get().selected, []);
+});
+
+test("a lost reply stops Put Back: nothing after it is sent, and nothing is said to be in Trash", async t => {
+  const account = await home(t);
+  const real = account.fs.putBack;
+  account.fs.putBack = t.mock.fn((...args) => {
+    if (String(args[1]) === "Report 2.pdf") throw new Error("lost");
+    return real(...args);
+  });
+  const ui = await trashScreen(t, account);
+  await ui.select(...THREE);
+  await ui.putBack();
+  assert.equal(await reported(ui), "Put back 1 of 3 items. Files couldn’t confirm whether “Report.pdf” was put back. "
+    + "Files didn’t put back “Photos”.");
+  assert.deepEqual(calls(account), ["Report.pdf", "Report 2.pdf"]);
+  assert.deepEqual(await held(account), ["Notes.txt", "Photos", "Report 2.pdf"]);
+});
+
+test("several that cannot go back for one reason are named, with what is left unnamed counted", async t => {
+  const account = await home(t);
+  for (const name of ["Notes.txt", "Extra.txt"]) account.records.set(name, at(`Gone/${name}`));
+  account.records.set("Photos", at("Gone/Photos"));
+  await writeFile(join(account.trash, "Extra.txt"), "extra");
+  await rm(join(account.files, "Documents"), { recursive: true });
+  await rm(join(account.files, "Downloads"), { recursive: true });
+  const ui = await trashScreen(t, account);
+  await ui.select(...ui.ids());
+  await ui.putBack();
+  const text = await reported(ui);
+  assert.match(text, /^Nothing was put back\. Files didn’t put back “.*”, “.*”, “.*”, (and )?2 more items\. /);
+  assert.ok(text.endsWith("Their original folders are gone or have been replaced."), text);
+  assert.equal((await held(account)).length, 5);
+});
+
+test("a second press while items go back sends nothing more", async t => {
+  const account = await home(t);
+  const real = account.fs.putBack;
+  const waiting = [];
+  account.fs.putBack = t.mock.fn(async (...args) => {
+    await new Promise(resolve => waiting.push(resolve));
+    return real(...args);
+  });
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  const press = ui.toolbar().trashActions.onPutBack;
+  await act(() => { press(); press(); });
+  await until(() => waiting.length === 1);
+  await act(() => press());
+  assert.equal(ui.toolbar().trashActions.onPutBack, undefined);
+  assert.equal(ui.toolbar().trashActions.onEmpty, undefined);
+  await act(() => waiting[0]());
+  await until(() => waiting.length === 2);
+  await act(() => waiting[1]());
+  await until(() => ui.ids().join() === "Photos,Notes.txt");
+  assert.equal(account.fs.putBack.mock.callCount(), 2);
+});
+
+test("leaving Trash while items go back stops before the next, and says so", async t => {
+  const account = await home(t);
+  const real = account.fs.putBack;
+  let release;
+  account.fs.putBack = t.mock.fn(async (...args) => {
+    await new Promise(resolve => { release = resolve; });
+    return real(...args);
+  });
+  const ui = await trashScreen(t, account);
+  await ui.select(...THREE);
+  await ui.putBack();
+  await until(() => release);
+  await act(() => ui.sidebar().onSelect("/"));
+  await act(() => release());
+  assert.equal(await reported(ui), "Put back 1 of 3 items. Files didn’t put back “Report.pdf” and “Photos”. "
+    + "You left the folder before it finished.");
+  assert.equal(account.fs.putBack.mock.callCount(), 1);
+  assert.deepEqual(await held(account), ["Notes.txt", "Photos", "Report 2.pdf"]);
+});
+
+test("Select All takes every item shown, from the list and from the sidebar", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.settle();
+  await ui.inList();
+  assert.equal(await ui.key("a", true), true);
+  assert.deepEqual(ui.browser.get().selected, ui.ids());
+  await ui.select();
+  assert.equal(await ui.unfocused("a", true, false, false), true);
+  assert.deepEqual(ui.browser.get().selected, ui.ids());
+});
+
+const chosenQuestion = async (ui, ...keys) => {
+  await ui.select(...keys);
+  await ui.listFocus();
+  await question(ui, () => ui.key("Backspace", true, true));
+};
+
+test("Delete Immediately asks once with the number, Cancel keeps all, and only those go", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await chosenQuestion(ui, ...THREE);
+  assert.equal(said(ui), "Delete Immediately? | 3 items will be permanently deleted, including everything in each "
+    + "folder when deletion starts. You can’t undo this.");
+  await act(() => ui.dialog().onCancel());
+  assert.equal(account.fs.removeFromTrash.mock.callCount(), 0);
+  assert.deepEqual(ui.table().selected, THREE);
+
+  await question(ui, () => ui.menu().onAction("delete", ["Report.pdf", "Report 2.pdf"]));
+  assert.equal(said(ui), "Delete Immediately? | 2 items will be permanently deleted. You can’t undo this.");
+  // A second press while it asks.
+  await act(() => ui.menu().onAction("delete", ["Photos"]));
+  await writeFile(join(account.trash, "Arrival.txt"), "came while asked");
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.ids().join() === "Photos,Arrival.txt,Notes.txt");
+  assert.deepEqual(removals(account), ["Report.pdf", "Report 2.pdf"]);
+  assert.deepEqual(await held(account), ["Arrival.txt", "Notes.txt", "Photos"]);
+  assert.deepEqual(ui.browser.get().selected, ["Photos"]);
+  assert.equal(ui.dialogs().length, 0);
+});
+
+test("of several, one replaced after the question stays and is named", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await chosenQuestion(ui, "Report.pdf", "Report 2.pdf");
+  account.identities.set("Report.pdf", identified(Buffer.of(9)));
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Couldn’t Delete");
+  assert.equal(String(ui.dialog().description), "Files didn’t delete “Report.pdf”. Original folder: Documents. "
+    + "The item in Trash has changed. Check Trash and try again.");
+  assert.deepEqual(await held(account), ["Notes.txt", "Photos", "Report.pdf"]);
+});
+
+test("of several, what failed or had left is named, and what is left stays selected", async t => {
+  const account = await home(t);
+  removing(t, account, (name, _, real) => name === "Report 2.pdf" ? real()
+    : name === "Notes.txt" ? { kind: "missing" } : denied);
+  const ui = await trashScreen(t, account);
+  await chosenQuestion(ui, "Report.pdf", "Report 2.pdf", "Photos", "Notes.txt");
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Couldn’t Delete");
+  assert.equal(String(ui.dialog().description), "Files didn’t delete “Report.pdf” and “Photos”. "
+    + `${PERMISSION} No longer in Trash: “Notes.txt”.`);
+  await until(() => !ui.ids().includes("Report 2.pdf"));
+  assert.deepEqual(ui.browser.get().selected, ["Report.pdf", "Photos"]);
+});
+
+test("of several, one partly deleted is named and not said to be whole", async t => {
+  const account = await home(t);
+  removing(t, account, () => halfway);
+  const ui = await trashScreen(t, account);
+  await chosenQuestion(ui, "Report.pdf", "Photos");
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Couldn’t Delete");
+  assert.equal(String(ui.dialog().description), "Files couldn’t finish deleting “Report.pdf” and “Photos”. "
+    + "Some items may be gone or missing contents. Check Trash.");
+});
+
+test("a selected item that was replaced leaves the selection, and the others stay in it", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  const other = Buffer.of(7);
+  account.identities.set("Report.pdf", identified(other));
+  account.records.set("Report.pdf", { ...at("Downloads/Salary.pdf"), item: other });
+  await writeFile(join(account.trash, "tick"), "");
+  await until(() => ui.ids().includes("tick"));
+  assert.deepEqual(ui.table().selected, ["Report 2.pdf"]);
+  assert.deepEqual(ui.browser.get().selected, ["Report 2.pdf"]);
 });

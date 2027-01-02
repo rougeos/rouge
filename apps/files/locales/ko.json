@@ -113,18 +113,18 @@
       "where": [
         "src/commands.ts:18",
         "src/fileDialog.tsx:213",
-        "src/filesBrowser.tsx:51",
-        "src/filesBrowser.tsx:490",
+        "src/filesBrowser.tsx:53",
+        "src/filesBrowser.tsx:507",
         "src/filesColumn.tsx:64",
         "src/main.tsx:35",
         "src/places.ts:9",
-        "src/removalDialog.tsx:34",
+        "src/removalDialog.tsx:30",
         "src/saveFields.tsx:89",
         "src/startFiles.tsx:541",
         "src/transferRow.tsx:136",
         "src/transferText.ts:16",
-        "src/trashDialog.tsx:46",
-        "src/trashTable.tsx:21"
+        "src/trashDialog.tsx:88",
+        "src/trashTable.tsx:23"
       ],
       "state": "draft",
       "translation": "파일"
@@ -134,7 +134,7 @@
       "where": [
         "src/commands.ts:19",
         "src/filesToolbar.tsx:101",
-        "src/trashTable.tsx:100"
+        "src/trashTable.tsx:106"
       ],
       "state": "draft",
       "translation": "되돌려 놓기"
@@ -225,6 +225,41 @@
       ],
       "state": "draft",
       "translation": "읽기 전용"
+    },
+    "WakjrXtk": {
+      "source": "{$text} {$next}",
+      "where": [
+        "src/dialogText.ts:9"
+      ],
+      "state": "draft",
+      "translation": "{$text} {$next}"
+    },
+    "Rjmefj-f": {
+      "source": "“{$name}”",
+      "where": [
+        "src/dialogText.ts:14"
+      ],
+      "state": "draft",
+      "translation": "‘{$name}’"
+    },
+    "_nZHYqd8": {
+      "source": {
+        "match": [
+          "rest"
+        ],
+        "one": "{$rest} more item",
+        "other": "{$rest} more items"
+      },
+      "where": [
+        "src/dialogText.ts:16"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "rest"
+        ],
+        "other": "기타 항목 {$rest}개"
+      }
     },
     "YHuHJMPT": {
       "source": "“{$name}” couldn’t be opened.",
@@ -529,7 +564,7 @@
       "source": "Places",
       "where": [
         "src/fileDialog.tsx:448",
-        "src/filesBrowser.tsx:460"
+        "src/filesBrowser.tsx:477"
       ],
       "state": "draft",
       "translation": "위치"
@@ -620,7 +655,7 @@
       },
       "where": [
         "src/fileDialog.tsx:530",
-        "src/filesBrowser.tsx:419"
+        "src/filesBrowser.tsx:426"
       ],
       "state": "draft",
       "translation": {
@@ -801,7 +836,7 @@
     "yD_wHrtC": {
       "source": "An item with this name already exists.",
       "where": [
-        "src/filesBrowser.tsx:55",
+        "src/filesBrowser.tsx:57",
         "src/rename.ts:66"
       ],
       "state": "draft",
@@ -810,7 +845,7 @@
     "VovQJ0AW": {
       "source": "This name contains an invalid character.",
       "where": [
-        "src/filesBrowser.tsx:56",
+        "src/filesBrowser.tsx:58",
         "src/rename.ts:56"
       ],
       "state": "draft",
@@ -819,7 +854,7 @@
     "BndyfWH1": {
       "source": "Choose a shorter name.",
       "where": [
-        "src/filesBrowser.tsx:57",
+        "src/filesBrowser.tsx:59",
         "src/rename.ts:57"
       ],
       "state": "draft",
@@ -828,7 +863,7 @@
     "XTajKNwP": {
       "source": "The folder or item has changed. Check the folder and try again.",
       "where": [
-        "src/filesBrowser.tsx:58"
+        "src/filesBrowser.tsx:60"
       ],
       "state": "draft",
       "translation": "폴더 또는 항목이 변경되었습니다. 폴더를 확인하고 다시 시도하세요."
@@ -836,9 +871,9 @@
     "samzAiLp": {
       "source": "You don’t have permission to make this change.",
       "where": [
-        "src/filesBrowser.tsx:59",
-        "src/removalDialog.tsx:18",
-        "src/trashDialog.tsx:20"
+        "src/filesBrowser.tsx:61",
+        "src/removalDialog.tsx:19",
+        "src/trashDialog.tsx:21"
       ],
       "state": "draft",
       "translation": "이 항목을 변경할 권한이 없습니다."
@@ -846,8 +881,8 @@
     "P8VnhtA4": {
       "source": "There isn’t enough space on the disk.",
       "where": [
-        "src/filesBrowser.tsx:60",
-        "src/trashDialog.tsx:21"
+        "src/filesBrowser.tsx:62",
+        "src/trashDialog.tsx:22"
       ],
       "state": "draft",
       "translation": "디스크 공간이 부족합니다."
@@ -855,7 +890,7 @@
     "N54kf1DZ": {
       "source": "This location doesn’t support this change.",
       "where": [
-        "src/filesBrowser.tsx:61"
+        "src/filesBrowser.tsx:63"
       ],
       "state": "draft",
       "translation": "이 위치에서는 이 항목을 변경할 수 없습니다."
@@ -863,8 +898,8 @@
     "9AwCZciS": {
       "source": "Files couldn’t make the change. Check the folder and try again.",
       "where": [
-        "src/filesBrowser.tsx:62",
-        "src/trashDialog.tsx:23"
+        "src/filesBrowser.tsx:64",
+        "src/trashDialog.tsx:24"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경하지 못했습니다. 폴더를 확인하고 다시 시도하세요."
@@ -872,7 +907,7 @@
     "7EZXQUz1": {
       "source": "Files made the change but couldn’t save your new selection.",
       "where": [
-        "src/filesBrowser.tsx:63"
+        "src/filesBrowser.tsx:65"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 새 선택 항목을 저장하지 못했습니다."
@@ -880,7 +915,7 @@
     "KCa1EGz6": {
       "source": "Files made the change, but a different item now has that name.",
       "where": [
-        "src/filesBrowser.tsx:64"
+        "src/filesBrowser.tsx:66"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 지금은 다른 항목이 이 이름을 사용합니다."
@@ -888,7 +923,7 @@
     "H--j0Zrd": {
       "source": "Files made the change but couldn’t verify the result. Check the folder.",
       "where": [
-        "src/filesBrowser.tsx:65"
+        "src/filesBrowser.tsx:67"
       ],
       "state": "draft",
       "translation": "파일 앱에서 변경을 완료했지만 결과를 확인하지 못했습니다. 폴더를 확인하세요."
@@ -896,10 +931,10 @@
     "9XXJemvf": {
       "source": "Files can’t access Trash for this account. Try signing out and back in.",
       "where": [
-        "src/filesBrowser.tsx:81",
-        "src/removalDialog.tsx:20",
-        "src/trashDialog.tsx:13",
-        "src/trashTable.tsx:130"
+        "src/filesBrowser.tsx:83",
+        "src/removalDialog.tsx:21",
+        "src/trashDialog.tsx:14",
+        "src/trashTable.tsx:137"
       ],
       "state": "draft",
       "translation": "파일 앱에서 이 계정의 휴지통에 접근할 수 없습니다. 로그아웃한 다음 다시 로그인해 보세요."
@@ -907,7 +942,7 @@
     "91l-92dV": {
       "source": "Another item has the same name in the original folder. Rename that item, then choose Undo again.",
       "where": [
-        "src/filesBrowser.tsx:82"
+        "src/filesBrowser.tsx:84"
       ],
       "state": "draft",
       "translation": "원래 폴더에 같은 이름의 다른 항목이 있습니다. 그 항목의 이름을 변경한 다음 ‘실행 취소’를 다시 선택하세요."
@@ -915,7 +950,7 @@
     "-QiPs6JO": {
       "source": "Files couldn’t verify the original folder.",
       "where": [
-        "src/filesBrowser.tsx:83"
+        "src/filesBrowser.tsx:85"
       ],
       "state": "draft",
       "translation": "파일 앱에서 원래 폴더를 확인하지 못했습니다."
@@ -923,8 +958,8 @@
     "OINEuWHL": {
       "source": "Files couldn’t verify where to put this item back.",
       "where": [
-        "src/filesBrowser.tsx:84",
-        "src/trashDialog.tsx:16"
+        "src/filesBrowser.tsx:86",
+        "src/trashDialog.tsx:17"
       ],
       "state": "draft",
       "translation": "파일 앱에서 이 항목을 복원할 위치를 확인하지 못했습니다."
@@ -932,8 +967,8 @@
     "qv-TKbwa": {
       "source": "Files moved the item out of Trash but couldn’t verify it in the original folder. Check the folder.",
       "where": [
-        "src/filesBrowser.tsx:86",
-        "src/trashDialog.tsx:18"
+        "src/filesBrowser.tsx:88",
+        "src/trashDialog.tsx:19"
       ],
       "state": "draft",
       "translation": "파일 앱에서 항목을 휴지통 밖으로 옮겼지만 원래 폴더에 있는지 확인하지 못했습니다. 폴더를 확인하세요."
@@ -941,7 +976,7 @@
     "gtQK2Uh6": {
       "source": "Files moved the item but couldn’t verify it in Trash. Check the original folder.",
       "where": [
-        "src/filesBrowser.tsx:88"
+        "src/filesBrowser.tsx:90"
       ],
       "state": "draft",
       "translation": "파일 앱에서 항목을 이동했지만 휴지통에 있는지 확인하지 못했습니다. 원래 폴더를 확인하세요."
@@ -949,7 +984,7 @@
     "GhultQhD": {
       "source": "Files couldn’t confirm whether the item moved. Check the original folder.",
       "where": [
-        "src/filesBrowser.tsx:100"
+        "src/filesBrowser.tsx:102"
       ],
       "state": "draft",
       "translation": "파일 앱에서 항목이 이동했는지 확인하지 못했습니다. 원래 폴더를 확인하세요."
@@ -957,7 +992,8 @@
     "ILvpVl0t": {
       "source": "You left the folder before it finished.",
       "where": [
-        "src/filesBrowser.tsx:101"
+        "src/filesBrowser.tsx:103",
+        "src/trashDialog.tsx:65"
       ],
       "state": "draft",
       "translation": "작업이 끝나기 전에 폴더에서 벗어났습니다."
@@ -965,7 +1001,8 @@
     "3FgyTNQT": {
       "source": "Put back {$done} of {$total} items.",
       "where": [
-        "src/filesBrowser.tsx:115"
+        "src/filesBrowser.tsx:117",
+        "src/trashDialog.tsx:47"
       ],
       "state": "draft",
       "translation": "{$total}개 항목 중 {$done}개를 복원했습니다."
@@ -973,7 +1010,8 @@
     "fEzpWF4e": {
       "source": "Nothing was put back.",
       "where": [
-        "src/filesBrowser.tsx:115"
+        "src/filesBrowser.tsx:117",
+        "src/trashDialog.tsx:49"
       ],
       "state": "draft",
       "translation": "복원한 항목이 없습니다."
@@ -981,7 +1019,7 @@
     "qcvQn1TY": {
       "source": "Moved {$done} of {$total} items to Trash.",
       "where": [
-        "src/filesBrowser.tsx:116"
+        "src/filesBrowser.tsx:118"
       ],
       "state": "draft",
       "translation": "{$total}개 항목 중 {$done}개를 휴지통으로 이동했습니다."
@@ -989,7 +1027,7 @@
     "w12wSgRt": {
       "source": "Nothing was moved to Trash.",
       "where": [
-        "src/filesBrowser.tsx:116"
+        "src/filesBrowser.tsx:118"
       ],
       "state": "draft",
       "translation": "휴지통으로 이동한 항목이 없습니다."
@@ -997,8 +1035,8 @@
     "uy8dxqfd": {
       "source": "“{$name}” is still in Trash.",
       "where": [
-        "src/filesBrowser.tsx:117",
-        "src/removalDialog.tsx:66"
+        "src/filesBrowser.tsx:119",
+        "src/removalDialog.tsx:82"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 항목은 아직 휴지통에 있습니다."
@@ -1006,7 +1044,7 @@
     "wMIDMlM9": {
       "source": "Stopped at “{$name}”.",
       "where": [
-        "src/filesBrowser.tsx:117"
+        "src/filesBrowser.tsx:119"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 항목에서 중단했습니다."
@@ -1014,7 +1052,7 @@
     "2BYoz1KU": {
       "source": "{$summary} {$place} {$reason}",
       "where": [
-        "src/filesBrowser.tsx:118"
+        "src/filesBrowser.tsx:120"
       ],
       "state": "draft",
       "translation": "{$summary} {$place} {$reason}"
@@ -1022,11 +1060,11 @@
     "GQ3O425M": {
       "source": "Trash",
       "where": [
-        "src/filesBrowser.tsx:197",
-        "src/filesBrowser.tsx:463",
-        "src/filesBrowser.tsx:763",
-        "src/trashDialog.tsx:64",
-        "src/trashTable.tsx:118"
+        "src/filesBrowser.tsx:199",
+        "src/filesBrowser.tsx:480",
+        "src/filesBrowser.tsx:786",
+        "src/trashDialog.tsx:108",
+        "src/trashTable.tsx:126"
       ],
       "state": "draft",
       "translation": "휴지통"
@@ -1034,7 +1072,7 @@
     "6RS7qTur": {
       "source": "New name",
       "where": [
-        "src/filesBrowser.tsx:333"
+        "src/filesBrowser.tsx:340"
       ],
       "state": "draft",
       "translation": "새 이름"
@@ -1042,8 +1080,8 @@
     "598XO1hq": {
       "source": "Opening…",
       "where": [
-        "src/filesBrowser.tsx:410",
-        "src/filesBrowser.tsx:413"
+        "src/filesBrowser.tsx:417",
+        "src/filesBrowser.tsx:420"
       ],
       "state": "draft",
       "translation": "여는 중…"
@@ -1051,8 +1089,8 @@
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
-        "src/filesBrowser.tsx:410",
-        "src/filesBrowser.tsx:414"
+        "src/filesBrowser.tsx:417",
+        "src/filesBrowser.tsx:421"
       ],
       "state": "draft",
       "translation": "사용할 수 없음"
@@ -1060,7 +1098,7 @@
     "gXQX4xkt": {
       "source": "Deleting…",
       "where": [
-        "src/filesBrowser.tsx:411"
+        "src/filesBrowser.tsx:418"
       ],
       "state": "draft",
       "translation": "삭제하는 중…"
@@ -1074,8 +1112,8 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/filesBrowser.tsx:412",
-        "src/filesBrowser.tsx:420"
+        "src/filesBrowser.tsx:419",
+        "src/filesBrowser.tsx:427"
       ],
       "state": "draft",
       "translation": {
@@ -1088,7 +1126,7 @@
     "lX1IJYBd": {
       "source": "Sorting by size…",
       "where": [
-        "src/filesBrowser.tsx:415"
+        "src/filesBrowser.tsx:422"
       ],
       "state": "draft",
       "translation": "크기순 정렬 중…"
@@ -1096,7 +1134,7 @@
     "q72xV-AB": {
       "source": "Sorting by date…",
       "where": [
-        "src/filesBrowser.tsx:416"
+        "src/filesBrowser.tsx:423"
       ],
       "state": "draft",
       "translation": "날짜순 정렬 중…"
@@ -1104,7 +1142,7 @@
     "YMwvW5zo": {
       "source": "Sort stopped. Showing name order.",
       "where": [
-        "src/filesBrowser.tsx:417"
+        "src/filesBrowser.tsx:424"
       ],
       "state": "draft",
       "translation": "정렬을 중지하고 이름순으로 표시합니다."
@@ -1112,7 +1150,7 @@
     "wbQ98Lys": {
       "source": "Some details unavailable",
       "where": [
-        "src/filesBrowser.tsx:418"
+        "src/filesBrowser.tsx:425"
       ],
       "state": "draft",
       "translation": "일부 정보 사용 불가"
@@ -1120,7 +1158,7 @@
     "j4meFHHv": {
       "source": "Read Only · {$counts}",
       "where": [
-        "src/filesBrowser.tsx:422"
+        "src/filesBrowser.tsx:429"
       ],
       "state": "draft",
       "translation": "읽기 전용 · {$counts}"
@@ -1128,7 +1166,7 @@
     "uWi2Q-sG": {
       "source": "Sidebar",
       "where": [
-        "src/filesBrowser.tsx:441",
+        "src/filesBrowser.tsx:458",
         "src/filesToolbar.tsx:81"
       ],
       "state": "draft",
@@ -1137,7 +1175,7 @@
     "VppBoUUd": {
       "source": "Locations",
       "where": [
-        "src/filesBrowser.tsx:462"
+        "src/filesBrowser.tsx:479"
       ],
       "state": "draft",
       "translation": "위치"
@@ -1145,7 +1183,7 @@
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/filesBrowser.tsx:693"
+        "src/filesBrowser.tsx:716"
       ],
       "state": "draft",
       "translation": "파일 확장자를 변경하시겠습니까?"
@@ -1153,7 +1191,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/filesBrowser.tsx:693"
+        "src/filesBrowser.tsx:716"
       ],
       "state": "draft",
       "translation": "파일 확장자를 제거하시겠습니까?"
@@ -1161,7 +1199,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:695"
+        "src/filesBrowser.tsx:718"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’ 또는 ‘{$both}’ 중 무엇으로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -1169,7 +1207,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:696"
+        "src/filesBrowser.tsx:719"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? 확장자를 변경해도 파일 형식은 변환되지 않습니다."
@@ -1177,7 +1215,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/filesBrowser.tsx:697"
+        "src/filesBrowser.tsx:720"
       ],
       "state": "draft",
       "translation": "‘{$original}’의 이름을 ‘{$proposed}’(으)로 변경하시겠습니까? ‘{$previousExtension}’ 확장자가 없으면 앱에서 파일을 인식하지 못할 수 있습니다."
@@ -1185,7 +1223,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/filesBrowser.tsx:698"
+        "src/filesBrowser.tsx:721"
       ],
       "state": "draft",
       "translation": "확장자 제거"
@@ -1193,7 +1231,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/filesBrowser.tsx:699"
+        "src/filesBrowser.tsx:722"
       ],
       "state": "draft",
       "translation": "새 확장자 사용"
@@ -1201,7 +1239,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/filesBrowser.tsx:699"
+        "src/filesBrowser.tsx:722"
       ],
       "state": "draft",
       "translation": "‘{$nextExtension}’ 사용"
@@ -1209,7 +1247,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/filesBrowser.tsx:702"
+        "src/filesBrowser.tsx:725"
       ],
       "state": "draft",
       "translation": "‘{$bothExtensions}’ 유지"
@@ -1217,7 +1255,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/filesBrowser.tsx:702"
+        "src/filesBrowser.tsx:725"
       ],
       "state": "draft",
       "translation": "두 확장자 모두 유지"
@@ -1225,7 +1263,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:721"
+        "src/filesBrowser.tsx:744"
       ],
       "state": "draft",
       "translation": "‘{$proposed}’ 이름이 이미 사용 중입니다."
@@ -1233,7 +1271,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:722"
+        "src/filesBrowser.tsx:745"
       ],
       "state": "draft",
       "translation": "‘{$both}’ 이름이 이미 사용 중입니다."
@@ -1241,7 +1279,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/filesBrowser.tsx:743"
+        "src/filesBrowser.tsx:766"
       ],
       "state": "draft",
       "translation": "변경 완료"
@@ -1249,8 +1287,8 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/filesBrowser.tsx:743",
-        "src/filesBrowser.tsx:753"
+        "src/filesBrowser.tsx:766",
+        "src/filesBrowser.tsx:776"
       ],
       "state": "draft",
       "translation": "변경할 수 없음"
@@ -1258,10 +1296,10 @@
     "p5eAqLz4": {
       "source": "Trash Unavailable",
       "where": [
-        "src/filesBrowser.tsx:763",
-        "src/removalDialog.tsx:135",
-        "src/trashDialog.tsx:64",
-        "src/trashTable.tsx:126"
+        "src/filesBrowser.tsx:786",
+        "src/removalDialog.tsx:157",
+        "src/trashDialog.tsx:108",
+        "src/trashTable.tsx:133"
       ],
       "state": "draft",
       "translation": "휴지통을 사용할 수 없음"
@@ -1269,7 +1307,7 @@
     "rYWPW2tm": {
       "source": "Hide Sidebar",
       "where": [
-        "src/filesCommands.tsx:28"
+        "src/filesCommands.tsx:33"
       ],
       "state": "draft",
       "translation": "사이드바 가리기"
@@ -1277,7 +1315,7 @@
     "s008C6A3": {
       "source": "Show Sidebar",
       "where": [
-        "src/filesCommands.tsx:28"
+        "src/filesCommands.tsx:33"
       ],
       "state": "draft",
       "translation": "사이드바 보기"
@@ -1312,10 +1350,10 @@
         "src/filesTable.tsx:45",
         "src/filesTable.tsx:59",
         "src/filesTable.tsx:69",
-        "src/removalDialog.tsx:33",
-        "src/removalDialog.tsx:35",
-        "src/trashTable.tsx:20",
-        "src/trashTable.tsx:25"
+        "src/removalDialog.tsx:29",
+        "src/removalDialog.tsx:31",
+        "src/trashTable.tsx:22",
+        "src/trashTable.tsx:27"
       ],
       "state": "draft",
       "translation": "알 수 없음"
@@ -1350,7 +1388,7 @@
       "source": "Size",
       "where": [
         "src/filesTable.tsx:64",
-        "src/trashTable.tsx:28"
+        "src/trashTable.tsx:30"
       ],
       "state": "draft",
       "translation": "크기"
@@ -1359,7 +1397,7 @@
       "source": "—",
       "where": [
         "src/filesTable.tsx:66",
-        "src/trashTable.tsx:29"
+        "src/trashTable.tsx:31"
       ],
       "state": "draft",
       "translation": "—"
@@ -1586,7 +1624,7 @@
       "source": "No Matching Items",
       "where": [
         "src/folderStatus.tsx:35",
-        "src/trashTable.tsx:128"
+        "src/trashTable.tsx:135"
       ],
       "state": "draft",
       "translation": "일치하는 항목 없음"
@@ -1604,7 +1642,7 @@
       "where": [
         "src/folderStatus.tsx:44",
         "src/transferRow.tsx:291",
-        "src/trashTable.tsx:136",
+        "src/trashTable.tsx:143",
         "src/windowStorageDialog.tsx:34"
       ],
       "state": "draft",
@@ -1904,8 +1942,8 @@
     "XO5V5vv9": {
       "source": "The item in Trash has changed. Check Trash and try again.",
       "where": [
-        "src/removalDialog.tsx:16",
-        "src/trashDialog.tsx:14"
+        "src/removalDialog.tsx:17",
+        "src/trashDialog.tsx:15"
       ],
       "state": "draft",
       "translation": "휴지통의 항목이 변경되었습니다. 휴지통을 확인한 다음 다시 시도하세요."
@@ -1913,7 +1951,7 @@
     "IMtUcF94": {
       "source": "It was changed while Files was deleting it, and what is new was kept.",
       "where": [
-        "src/removalDialog.tsx:17"
+        "src/removalDialog.tsx:18"
       ],
       "state": "draft",
       "translation": "파일 앱에서 삭제하는 동안 항목이 변경되어 새로 생긴 내용은 남겨 두었습니다."
@@ -1921,7 +1959,7 @@
     "kwbnBzLH": {
       "source": "Part of it is on another disk.",
       "where": [
-        "src/removalDialog.tsx:19"
+        "src/removalDialog.tsx:20"
       ],
       "state": "draft",
       "translation": "일부 내용이 다른 디스크에 있습니다."
@@ -1929,23 +1967,15 @@
     "4MLgd8k2": {
       "source": "Check Trash and try again.",
       "where": [
-        "src/removalDialog.tsx:21"
+        "src/removalDialog.tsx:22"
       ],
       "state": "draft",
       "translation": "휴지통을 확인한 다음 다시 시도하세요."
     },
-    "WakjrXtk": {
-      "source": "{$text} {$next}",
-      "where": [
-        "src/removalDialog.tsx:27"
-      ],
-      "state": "draft",
-      "translation": "{$text} {$next}"
-    },
     "xQ7eft7d": {
       "source": "Original folder: {$folder}.",
       "where": [
-        "src/removalDialog.tsx:36"
+        "src/removalDialog.tsx:32"
       ],
       "state": "draft",
       "translation": "원래 폴더: {$folder}."
@@ -1953,23 +1983,24 @@
     "KLdtnQmV": {
       "source": "Date trashed: {$date}.",
       "where": [
-        "src/removalDialog.tsx:37"
+        "src/removalDialog.tsx:33"
       ],
       "state": "draft",
       "translation": "버린 날짜: {$date}."
     },
-    "5_ybNt42": {
-      "source": "Files couldn’t delete everything.",
+    "S7Nvts9p": {
+      "source": "Files couldn’t finish deleting {$names}.",
       "where": [
-        "src/removalDialog.tsx:47"
+        "src/removalDialog.tsx:43"
       ],
       "state": "draft",
-      "translation": "파일 앱에서 모두 삭제하지 못했습니다."
+      "translation": "파일 앱에서 삭제를 끝내지 못한 항목: {$names}."
     },
     "__vV9SJH": {
       "source": "Some items may be gone or missing contents.",
       "where": [
-        "src/removalDialog.tsx:47"
+        "src/removalDialog.tsx:43",
+        "src/removalDialog.tsx:63"
       ],
       "state": "draft",
       "translation": "일부 항목은 없어졌거나 내용이 빠져 있을 수 있습니다."
@@ -1977,12 +2008,40 @@
     "RcmN-wOl": {
       "source": "Check Trash.",
       "where": [
-        "src/removalDialog.tsx:48",
-        "src/removalDialog.tsx:57",
-        "src/removalDialog.tsx:63"
+        "src/removalDialog.tsx:44",
+        "src/removalDialog.tsx:46",
+        "src/removalDialog.tsx:64",
+        "src/removalDialog.tsx:73",
+        "src/removalDialog.tsx:79",
+        "src/trashDialog.tsx:34",
+        "src/trashDialog.tsx:36"
       ],
       "state": "draft",
       "translation": "휴지통을 확인하세요."
+    },
+    "sWxemwp_": {
+      "source": "Files didn’t delete {$names}.",
+      "where": [
+        "src/removalDialog.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "파일 앱에서 삭제하지 않은 항목: {$names}."
+    },
+    "nWngMANA": {
+      "source": "No longer in Trash: {$absent}.",
+      "where": [
+        "src/removalDialog.tsx:49"
+      ],
+      "state": "draft",
+      "translation": "이미 휴지통에 없는 항목: {$absent}."
+    },
+    "5_ybNt42": {
+      "source": "Files couldn’t delete everything.",
+      "where": [
+        "src/removalDialog.tsx:63"
+      ],
+      "state": "draft",
+      "translation": "파일 앱에서 모두 삭제하지 못했습니다."
     },
     "7bvE-JlH": {
       "source": {
@@ -1993,7 +2052,7 @@
         "other": "Files didn’t delete {$count} items."
       },
       "where": [
-        "src/removalDialog.tsx:56"
+        "src/removalDialog.tsx:72"
       ],
       "state": "draft",
       "translation": {
@@ -2006,7 +2065,7 @@
     "D8wNjl9o": {
       "source": "Files couldn’t confirm whether “{$name}” was deleted.",
       "where": [
-        "src/removalDialog.tsx:63"
+        "src/removalDialog.tsx:79"
       ],
       "state": "draft",
       "translation": "파일 앱에서 ‘{$name}’ 항목이 삭제되었는지 확인하지 못했습니다."
@@ -2014,7 +2073,7 @@
     "ctQHSvQd": {
       "source": "Files didn’t delete “{$name}”.",
       "where": [
-        "src/removalDialog.tsx:66"
+        "src/removalDialog.tsx:82"
       ],
       "state": "draft",
       "translation": "파일 앱에서 ‘{$name}’ 항목을 삭제하지 않았습니다."
@@ -2022,7 +2081,7 @@
     "xdcWEQz8": {
       "source": "Some of its contents may already be deleted.",
       "where": [
-        "src/removalDialog.tsx:67"
+        "src/removalDialog.tsx:83"
       ],
       "state": "draft",
       "translation": "내용 일부가 이미 삭제되었을 수 있습니다."
@@ -2030,7 +2089,7 @@
     "wgPc-Zn6": {
       "source": "“{$name}” was no longer in Trash.",
       "where": [
-        "src/removalDialog.tsx:71"
+        "src/removalDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 항목은 이미 휴지통에 없었습니다."
@@ -2038,7 +2097,7 @@
     "6QXTBeM_": {
       "source": "Files didn’t delete it.",
       "where": [
-        "src/removalDialog.tsx:71"
+        "src/removalDialog.tsx:87"
       ],
       "state": "draft",
       "translation": "파일 앱에서 삭제한 것이 아닙니다."
@@ -2052,7 +2111,7 @@
         "other": "{$count} items were no longer in Trash."
       },
       "where": [
-        "src/removalDialog.tsx:75"
+        "src/removalDialog.tsx:91"
       ],
       "state": "draft",
       "translation": {
@@ -2065,7 +2124,7 @@
     "bxSRLVQu": {
       "source": "Files didn’t delete them.",
       "where": [
-        "src/removalDialog.tsx:76"
+        "src/removalDialog.tsx:92"
       ],
       "state": "draft",
       "translation": "파일 앱에서 삭제한 것이 아닙니다."
@@ -2073,7 +2132,7 @@
     "nyzCq0Ys": {
       "source": "The first is “{$name}”.",
       "where": [
-        "src/removalDialog.tsx:77"
+        "src/removalDialog.tsx:93"
       ],
       "state": "draft",
       "translation": "첫 번째 항목: ‘{$name}’."
@@ -2081,7 +2140,7 @@
     "9-m25_0g": {
       "source": "Empty Trash?",
       "where": [
-        "src/removalDialog.tsx:107"
+        "src/removalDialog.tsx:123"
       ],
       "state": "draft",
       "translation": "휴지통을 비울까요?"
@@ -2095,7 +2154,7 @@
         "other": "All {$count} items in Trash will be permanently deleted, including everything in each folder when deletion starts. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:108"
+        "src/removalDialog.tsx:124"
       ],
       "state": "draft",
       "translation": {
@@ -2114,7 +2173,7 @@
         "other": "All {$count} items in Trash will be permanently deleted. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:111"
+        "src/removalDialog.tsx:127"
       ],
       "state": "draft",
       "translation": {
@@ -2127,7 +2186,7 @@
     "cHYx4EKX": {
       "source": "Empty Trash",
       "where": [
-        "src/removalDialog.tsx:115"
+        "src/removalDialog.tsx:131"
       ],
       "state": "draft",
       "translation": "휴지통 비우기"
@@ -2135,15 +2194,53 @@
     "tlCUdTkG": {
       "source": "Delete Immediately?",
       "where": [
-        "src/removalDialog.tsx:123"
+        "src/removalDialog.tsx:139"
       ],
       "state": "draft",
       "translation": "즉시 삭제할까요?"
     },
+    "7b4hLdCU": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} item will be permanently deleted, including everything in each folder when deletion starts.",
+        "other": "{$count} items will be permanently deleted, including everything in each folder when deletion starts."
+      },
+      "where": [
+        "src/removalDialog.tsx:141"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "항목 {$count}개와 삭제를 시작할 때 각 폴더 안에 있는 모든 항목이 영구적으로 삭제됩니다."
+      }
+    },
+    "Yl5Vb1gs": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} item will be permanently deleted.",
+        "other": "{$count} items will be permanently deleted."
+      },
+      "where": [
+        "src/removalDialog.tsx:145"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "other": "항목 {$count}개가 영구적으로 삭제됩니다."
+      }
+    },
     "y9XNQqEu": {
       "source": "The folder “{$name}” will be permanently deleted, including everything in it when deletion starts.",
       "where": [
-        "src/removalDialog.tsx:125"
+        "src/removalDialog.tsx:147"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 폴더와 삭제를 시작할 때 그 안에 있는 모든 항목이 영구적으로 삭제됩니다."
@@ -2151,7 +2248,7 @@
     "arQcDKhp": {
       "source": "“{$name}” will be permanently deleted.",
       "where": [
-        "src/removalDialog.tsx:126"
+        "src/removalDialog.tsx:148"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 항목이 영구적으로 삭제됩니다."
@@ -2159,7 +2256,7 @@
     "ty19s6R4": {
       "source": "You can’t undo this.",
       "where": [
-        "src/removalDialog.tsx:126"
+        "src/removalDialog.tsx:148"
       ],
       "state": "draft",
       "translation": "이 작업은 실행 취소할 수 없습니다."
@@ -2167,7 +2264,7 @@
     "ibndNM3C": {
       "source": "Delete Immediately",
       "where": [
-        "src/removalDialog.tsx:127"
+        "src/removalDialog.tsx:149"
       ],
       "state": "draft",
       "translation": "즉시 삭제"
@@ -2175,7 +2272,7 @@
     "gCeeYJYR": {
       "source": "Couldn’t Delete",
       "where": [
-        "src/removalDialog.tsx:135"
+        "src/removalDialog.tsx:157"
       ],
       "state": "draft",
       "translation": "삭제할 수 없음"
@@ -2491,7 +2588,7 @@
       "source": "Keep Both",
       "where": [
         "src/transferRow.tsx:271",
-        "src/trashDialog.tsx:57"
+        "src/trashDialog.tsx:101"
       ],
       "state": "draft",
       "translation": "둘 다 유지"
@@ -2903,7 +3000,7 @@
     "j4ut2F55": {
       "source": "Files can’t put this item back because its original folder is gone or has been replaced.",
       "where": [
-        "src/trashDialog.tsx:15"
+        "src/trashDialog.tsx:16"
       ],
       "state": "draft",
       "translation": "원래 폴더가 없거나 다른 폴더로 바뀌어 파일 앱에서 이 항목을 되돌려 놓을 수 없습니다."
@@ -2911,7 +3008,7 @@
     "CbPq1fPa": {
       "source": "Files couldn’t confirm whether the item was put back. Check Trash and the original folder.",
       "where": [
-        "src/trashDialog.tsx:19"
+        "src/trashDialog.tsx:20"
       ],
       "state": "draft",
       "translation": "파일 앱에서 항목을 되돌려 놓았는지 확인하지 못했습니다. 휴지통과 원래 폴더를 확인하세요."
@@ -2919,15 +3016,47 @@
     "DtkUGzSG": {
       "source": "Files can’t keep both because the new name would be too long.",
       "where": [
-        "src/trashDialog.tsx:22"
+        "src/trashDialog.tsx:23"
       ],
       "state": "draft",
       "translation": "새 이름이 너무 길어 파일 앱에서 둘 다 유지할 수 없습니다."
     },
+    "VkzKCOmA": {
+      "source": "Their original folders are gone or have been replaced.",
+      "where": [
+        "src/trashDialog.tsx:36"
+      ],
+      "state": "draft",
+      "translation": "원래 폴더가 없거나 다른 폴더로 바뀌었습니다."
+    },
+    "PJhxRD3Q": {
+      "source": "Files moved {$names} out of Trash but couldn’t verify the original folder.",
+      "where": [
+        "src/trashDialog.tsx:53"
+      ],
+      "state": "draft",
+      "translation": "파일 앱에서 휴지통 밖으로 옮겼지만 원래 폴더를 확인하지 못한 항목: {$names}."
+    },
+    "bDsbf4XW": {
+      "source": "Files couldn’t confirm whether {$names} was put back.",
+      "where": [
+        "src/trashDialog.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "파일 앱에서 복원했는지 확인하지 못한 항목: {$names}."
+    },
+    "r-5WgApS": {
+      "source": "Files didn’t put back {$names}.",
+      "where": [
+        "src/trashDialog.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "파일 앱에서 복원하지 않은 항목: {$names}."
+    },
     "kH3Plp7R": {
       "source": "Keep Both Items?",
       "where": [
-        "src/trashDialog.tsx:53"
+        "src/trashDialog.tsx:97"
       ],
       "state": "draft",
       "translation": "두 항목을 모두 유지할까요?"
@@ -2935,7 +3064,7 @@
     "mf2VGjJD": {
       "source": "Keep Both Files?",
       "where": [
-        "src/trashDialog.tsx:53"
+        "src/trashDialog.tsx:97"
       ],
       "state": "draft",
       "translation": "두 파일을 모두 유지할까요?"
@@ -2943,7 +3072,7 @@
     "UiLxLcES": {
       "source": "“{$name}” already exists in {$folder}. Put back the folder from Trash as “{$otherName}”?",
       "where": [
-        "src/trashDialog.tsx:55"
+        "src/trashDialog.tsx:99"
       ],
       "state": "draft",
       "translation": "{$folder}에 ‘{$name}’이(가) 이미 있습니다. 휴지통의 폴더를 ‘{$otherName}’(으)로 되돌려 놓을까요?"
@@ -2951,7 +3080,7 @@
     "7yZucKMh": {
       "source": "“{$name}” already exists in {$folder}. Put back the file from Trash as “{$otherName}”?",
       "where": [
-        "src/trashDialog.tsx:56"
+        "src/trashDialog.tsx:100"
       ],
       "state": "draft",
       "translation": "{$folder}에 ‘{$name}’이(가) 이미 있습니다. 휴지통의 파일을 ‘{$otherName}’(으)로 되돌려 놓을까요?"
@@ -2959,7 +3088,7 @@
     "Zz3S7e7g": {
       "source": "Original Folder",
       "where": [
-        "src/trashTable.tsx:19"
+        "src/trashTable.tsx:21"
       ],
       "state": "draft",
       "translation": "원래 폴더"
@@ -2967,7 +3096,7 @@
     "38aFay7W": {
       "source": "Date Trashed",
       "where": [
-        "src/trashTable.tsx:24"
+        "src/trashTable.tsx:26"
       ],
       "state": "draft",
       "translation": "버린 날짜"
@@ -2975,7 +3104,7 @@
     "ZkDTp2B2": {
       "source": "Trash Actions",
       "where": [
-        "src/trashTable.tsx:93"
+        "src/trashTable.tsx:99"
       ],
       "state": "draft",
       "translation": "휴지통 동작"
@@ -2983,7 +3112,7 @@
     "VE209HjT": {
       "source": "Can’t Open Trash",
       "where": [
-        "src/trashTable.tsx:127"
+        "src/trashTable.tsx:134"
       ],
       "state": "draft",
       "translation": "휴지통을 열 수 없음"
@@ -2991,7 +3120,7 @@
     "InHkJyeD": {
       "source": "Trash Is Empty",
       "where": [
-        "src/trashTable.tsx:128"
+        "src/trashTable.tsx:135"
       ],
       "state": "draft",
       "translation": "휴지통이 비어 있음"
@@ -2999,18 +3128,56 @@
     "QWfD_y36": {
       "source": "Files can’t put this item back because its original folder is unknown.",
       "where": [
-        "src/trashTable.tsx:148"
+        "src/trashTable.tsx:156"
       ],
       "state": "draft",
       "translation": "원래 폴더를 알 수 없어 파일 앱에서 이 항목을 되돌려 놓을 수 없습니다."
     },
+    "moXZM1Lh": {
+      "source": {
+        "match": [
+          "unplaced"
+        ],
+        "one": "Can’t put these back: {$unplaced} has an unknown original folder.",
+        "other": "Can’t put these back: {$unplaced} have unknown original folders."
+      },
+      "where": [
+        "src/trashTable.tsx:157"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "unplaced"
+        ],
+        "other": "되돌려 놓을 수 없음: 원래 폴더를 알 수 없는 항목 {$unplaced}개."
+      }
+    },
     "PW3pFSUW": {
       "source": "Some of its contents may be missing. Deleting it was interrupted.",
       "where": [
-        "src/trashTable.tsx:153"
+        "src/trashTable.tsx:166"
       ],
       "state": "draft",
       "translation": "내용 중 일부가 없을 수 있습니다. 삭제가 중단되었습니다."
+    },
+    "2uCXEkjT": {
+      "source": {
+        "match": [
+          "partial"
+        ],
+        "one": "{$partial} folder may be missing contents. Deleting it was interrupted.",
+        "other": "{$partial} folders may be missing contents. Deleting them was interrupted."
+      },
+      "where": [
+        "src/trashTable.tsx:167"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "partial"
+        ],
+        "other": "내용이 없을 수 있는 폴더 {$partial}개. 삭제가 중단되었습니다."
+      }
     },
     "S54j7k19": {
       "source": "Still Can’t Save This Window",

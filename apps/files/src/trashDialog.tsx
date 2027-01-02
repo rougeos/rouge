@@ -2,7 +2,8 @@ import type { FC } from "react";
 import { CommandScope } from "@rouge-kit/commands";
 import { Dialog } from "@rouge-kit/components";
 import { t, type Text } from "@rouge-kit/intl";
-import { keyLabel, type TrashProblem, type TrashQuestion } from "./useTrash.ts";
+import { followed, nameList } from "./dialogText.ts";
+import { keyLabel, type TrashProblem, type TrashQuestion, type TrashReport } from "./useTrash.ts";
 
 //
 // Constants.
@@ -24,13 +25,54 @@ function problemText(problem: TrashProblem): Text {
   }
 }
 
+// Why those that were tried stayed, where one sentence holds for all of them.
+function reasonText(left: TrashReport["left"]): Text | undefined {
+  const reasons = new Set(left.flatMap(entry => entry.problem ?? []));
+  const [reason] = reasons;
+  if (!reason) return;
+  if (left.length === 1) return problemText(reason);
+  if (reasons.size > 1) return t`Check Trash.`;
+  if (reason === "denied" || reason === "noSpace" || reason === "noTrash") return problemText(reason);
+  return reason === "otherFolder" ? t`Their original folders are gone or have been replaced.` : t`Check Trash.`;
+}
+
+// Several: how far it got, which were not put back and why. One whose move was not answered for, or
+// not verified, is never said to be in Trash.
+function reportText({ done, total, left, hasLeftView }: TrashReport): Text {
+  const unknown = left.filter(entry => entry.problem === "unknown").map(entry => entry.name);
+  const unverified = left.filter(entry => entry.problem === "restoredUnverified").map(entry => entry.name);
+  const kept = left.filter(entry => entry.problem !== "unknown" && entry.problem !== "restoredUnverified");
+  const said: Text[] = [];
+  if (done) {
+    said.push(t`Put back ${done} of ${total} items.`);
+  } else if (!unknown.length && !unverified.length) {
+    said.push(t`Nothing was put back.`);
+  }
+  if (unverified.length) {
+    const names = nameList(unverified);
+    said.push(t`Files moved ${names} out of Trash but couldn’t verify the original folder.`);
+  }
+  if (unknown.length) {
+    const names = nameList(unknown);
+    said.push(t`Files couldn’t confirm whether ${names} was put back.`);
+  }
+  if (kept.length) {
+    const names = nameList(kept.map(entry => entry.name));
+    said.push(t`Files didn’t put back ${names}.`);
+    const reason = reasonText(kept);
+    if (reason) said.push(reason);
+  }
+  if (hasLeftView) said.push(t`You left the folder before it finished.`);
+  return said.reduce(followed);
+}
+
 //
 // Props.
 //
 
 interface TrashDialogProps {
   readonly question: TrashQuestion | undefined;
-  readonly problem: TrashProblem | undefined;
+  readonly problem: TrashProblem | TrashReport | undefined;
   readonly testID: string;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -45,6 +87,8 @@ export const TrashDialog: FC<TrashDialogProps> = props => {
   const name = question ? question.item.label ?? question.item.name : "";
   const folder = question?.item.folder ? question.item.folder.split("/").map(keyLabel).join("/") : t.string`Files`;
   const otherName = question?.otherLabel ?? "";
+  const isUnavailable = typeof problem === "object"
+    ? problem.left.every(entry => entry.problem === "noTrash") : problem === "noTrash";
 
   return (
     <CommandScope name="trash" isModal>
@@ -61,8 +105,8 @@ export const TrashDialog: FC<TrashDialogProps> = props => {
         />
       ) : problem ? (
         <Dialog
-          title={problem === "noTrash" ? t`Trash Unavailable` : t`Trash`}
-          description={problemText(problem)}
+          title={isUnavailable ? t`Trash Unavailable` : t`Trash`}
+          description={typeof problem === "object" ? reportText(problem) : problemText(problem)}
           testID={testID}
           onConfirm={onConfirm}
         />
