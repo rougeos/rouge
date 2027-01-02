@@ -2686,7 +2686,7 @@ def ee45():
         "a folder outside is refused, and named": ask("Create", name="x", folders=[WORK, PRIVATE + "/../x"])["parameters"]
             == {"reason": "folder", "field": PRIVATE + "/../x"},
         "a link is no folder": refusal(ask("SetFolders", environment=env, folders=[link])) == "folder",
-        "no folder is none": refusal(ask("SetFolders", environment=env, folders=[])) == "folder",
+        "no list of folders is malformed": ask("SetFolders", environment=env).get("error") == "com.rougeos.Environments.BadRequest",
         "no such environment": refusal(ask("Rename", environment="0123456789ab", name="y")) == "no_environment",
     }
     answered("Rename", environment=env, name="Renamed")
@@ -3766,6 +3766,12 @@ def ee59():
            "second": second, "journal": journal(env)})
     scope.kill()
     env_cmd("remove", env)
+    # The later tests install the same runtime from a source of their own.
+    as_user(["flatpak", "uninstall", "--user", "-y", "--noninteractive", "--force-remove",
+             app, f"runtime/a.b.Platform/{os.uname().machine}/1"])
+    as_user(["flatpak", "remote-delete", "--user", "--force", "ee40ee59"])
+    shutil.rmtree(f"{HOME}/apps/{app}", ignore_errors=True)
+    sh(["gpasswd", "-d", USER, "wheel"])
 
 
 def main():
