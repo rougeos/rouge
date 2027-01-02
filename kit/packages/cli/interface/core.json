@@ -9,7 +9,7 @@
   "counts": {
     "events": 67,
     "examples": 115,
-    "fields": 353,
+    "fields": 354,
     "kinds": 14,
     "listen": 26,
     "operations": 29,
@@ -249,7 +249,7 @@
       {"id":7,"t":"texttop"}
     ],
     "track": [
-      {"activating":true,"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"down","t":"track","w":30.5,"x":1.5,"y":2.5},
+      {"activating":true,"canceled":false,"cmd":true,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"down","shift":true,"t":"track","w":30.5,"x":1.5,"y":2.5},
       {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"move","t":"track","w":30.5,"x":1.5,"y":2.5},
       {"activating":true,"canceled":false,"dx":5.5,"dy":6.5,"early":"focus","h":40.5,"id":7,"input":9,"phase":"up","t":"track","w":30.5,"x":1.5,"y":2.5}
     ],
@@ -397,6 +397,7 @@
       "bind": "list of props::Bind or null",
       "cancel_action": "bool",
       "checked": "bool or null",
+      "claims_drag": "props::Axis or null",
       "count": "u64 or null",
       "default_action": "bool",
       "description": "text or null",
