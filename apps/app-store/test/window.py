@@ -9,7 +9,6 @@ from pathlib import Path
 import subprocess
 import sys
 import time
-from types import SimpleNamespace
 
 APP = Path(__file__).resolve().parents[1]
 KIT = APP.parents[1] / "kit"
@@ -248,13 +247,13 @@ def menu_bar(n, chosen):
     """The View menu as the desktop's menu bar reads it (T3165), under either choice of shortcut key:
     Show Sidebar turns to Hide Sidebar and back, by its key with the menu closed (Control-Command-S, or
     Control-Option-S where the shortcut key is Control) and by the item itself."""
-    # They need PyGObject, which the checks' container has.
-    from exported_menus import DESKTOP, Menus, Of, Program
+    # It needs PyGObject, which the checks' container has.
+    from menus_on_bus import DESKTOP, Of, Program, told_addresses
     extra = {"WAYLAND_DEBUG": "client"}
     with on_desktop(chosen, n, size=NARROW, extra=extra) as (app, press, portal):
         bar = Program(portal.env["DBUS_SESSION_BUS_ADDRESS"])
         bar.take(DESKTOP)
-        told = wait_for(lambda: [t for w in Menus.addresses(SimpleNamespace(a=app)) for t in w["told"]], tries=100)
+        told = wait_for(lambda: [t for w in told_addresses(app.err_path) for t in w["told"]], tries=100)
         name = "software.menu." + chosen
         check(name + ".address", bool(told), told or "the window told no address of its menus")
         if not told:
