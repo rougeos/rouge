@@ -208,11 +208,15 @@ pub struct SeatInput {
     switch: Switch,
     /// The ones a pad's device node could not be opened or read as ours.
     said_no: HashSet<PathBuf>,
+    /// The buttons the library says are down on a touchpad, by its node's name.
+    down: HashMap<String, Vec<u32>>,
+    /// Pads the library is giving up to us, until it says they are gone.
+    handed_over: HashSet<String>,
 }
 
 impl SeatInput {
     pub fn new(library: Libinput, devices: devices::Shared, seat: String) -> Self {
-        SeatInput { seat, devices, held: Held::new(library), watch: None, pads: Vec::new(), ours: Vec::new(), switch: Switch::default(), said_no: HashSet::new() }
+        SeatInput { seat, devices, held: Held::new(library), watch: None, pads: Vec::new(), ours: Vec::new(), switch: Switch::default(), said_no: HashSet::new(), down: HashMap::new(), handed_over: HashSet::new() }
     }
 
     /// Follow udev and take every device there is. Failed, nothing is held and
@@ -340,7 +344,11 @@ impl SeatInput {
                 return self.give_library(found);
             }
         };
-        // The library's hold on it ends first: its keys and gestures end.
+        // The library's hold on it ends first: its gestures end, and its buttons
+        // (`gone`).
+        if self.held.has(&found.syspath) {
+            self.handed_over.insert(name(&found.node));
+        }
         self.held.removed(&found.syspath);
         match self.watched(handle, &found.syspath, copy, &pad, has, slots) {
             Ok((reading, watch)) => {
@@ -411,6 +419,27 @@ impl SeatInput {
         {
             pad_reader::drain(number);
         }
+    }
+
+    /// The library says a button of `device` (`event5`) went down or up.
+    pub fn button(&mut self, device: &str, button: u32, is_down: bool) {
+        if !self.pads.iter().any(|p| name(&p.node) == device) {
+            return;
+        }
+        let down = self.down.entry(device.to_owned()).or_default();
+        down.retain(|b| *b != button);
+        if is_down {
+            down.push(button);
+        }
+    }
+
+    /// The library says `device` is gone. The buttons to release for it: of a
+    /// pad handed over to us, those still down. The library releases none
+    /// itself, and nobody else would: we do not tell of a button before its next
+    /// press.
+    pub fn gone(&mut self, device: &str) -> Vec<u32> {
+        let down = self.down.remove(device).unwrap_or_default();
+        if self.handed_over.remove(device) { down } else { Vec::new() }
     }
 
     /// The switch, for all pads or the one named (`event5`), now.

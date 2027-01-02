@@ -2655,6 +2655,10 @@ impl Comp {
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerButton { event } => {
+                if let Backend::Udev(u) = &mut self.backend {
+                    let is_down = event.state() == smithay::backend::input::ButtonState::Pressed;
+                    u.seat_input.button(event.device().sysname(), event.button_code(), is_down);
+                }
                 self.button_input(event.button_code(), event.state(), event.time());
             }
             InputEvent::PointerAxis { event } => {
@@ -2726,6 +2730,13 @@ impl Comp {
                 self.activation.presses.all_up(std::time::Instant::now());
                 self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
+                // A button held on a touchpad that is handed to our reader.
+                if let Backend::Udev(u) = &mut self.backend {
+                    for button in u.seat_input.gone(device.sysname()) {
+                        let (state, time) = (smithay::backend::input::ButtonState::Released, smithay::backend::input::InputTime::now());
+                        self.button_input(button, state, time);
+                    }
+                }
             }
             _ => {}
         }

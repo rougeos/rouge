@@ -9,7 +9,7 @@ opened, a device plugged in and out, udev telling of one again, a pause (another
 takes it), a return, and a return that had to be tried again. That the keyboard still reaches the
 compositor after each return is shown by its next switch of session; the mouse by the pointer.
 
-It needs what lights-check.py needs, and `sudo -n` (the reference opens the devices itself).
+It needs what lights-check.py needs, a seatd that has just started, and `sudo -n` (the reference opens the devices itself).
 Ends 0 with PASS lines, 1 with a FAIL line, and 0 with one UNJUDGED line where there is no virtual
 card, no uinput or no sudo. The last line says which.
 """
@@ -123,7 +123,8 @@ def reference(target):
 
 
 class Seat:
-    """The other client of the seat."""
+    """The other client of the seat, to which the session is switched away. It is the seat's
+    session until it ends, which gives the seat back to the compositor."""
 
     def __init__(self, target, env):
         self.p = subprocess.Popen([f"{target}/examples/input-oracle", "seat"], env=env, stdin=subprocess.PIPE,
@@ -132,12 +133,18 @@ class Seat:
         threading.Thread(target=lambda: [self.said.append(line.strip()) for line in self.p.stdout], daemon=True).start()
         assert hc.wait_for(lambda: self.said, 10), "the other client does not start"
 
-    def waits_for(self, word, after, timeout=10):
-        return hc.wait_for(lambda: word in self.said[after:], timeout)
+    def takes(self, keys):
+        """The keyboard asks for it. Its number is not known (seatd counts every client it ever
+        had, from 0), so each is pressed in turn: the reason the check wants a seatd of its own."""
+        for n in range(1, 11):
+            keys.switch_session(n)
+            if hc.wait_for(lambda: "active" in self.said, 0.5):
+                return True
+        return False
 
-    def switch(self, n):
-        self.p.stdin.write(f"switch {n}\n")
-        self.p.stdin.flush()
+    def end(self):
+        self.p.kill()
+        self.p.wait()
 
 
 def start(card, target, rt, env):
@@ -227,26 +234,21 @@ def run(card, target, rt):
         want = same(comp, target, "and unplugged")
         check(late.node not in want, "it is gone")
 
-        seat = Seat(target, env)
-        check(seat.said[0] == "ready paused", f"the other client of the seat waits: {seat.said}")
-
         def leaves(what):
-            mark = len(seat.said)
-            keys.switch_session(2)
+            nonlocal seat
+            seat = Seat(target, env)
             # (The keys reach the compositor, which asks for the other session.)
-            check(seat.waits_for("active", mark), f"{what}: the keyboard switches to the other session")
+            check(seat.said[0] == "ready paused" and seat.takes(keys), f"{what}: the keyboard switches to the other session: {seat.said}")
             check(hc.wait_for(lambda: held(comp.pid) == [], 10), f"{what}: paused, it has no input device open: {held(comp.pid)}")
 
-        def returns(what, mark_log):
-            mark = len(seat.said)
-            seat.switch(1)
-            check(seat.waits_for("paused", mark), f"{what}: the seat comes back")
+        def returns():
+            seat.end()
 
         leaves("a pause")
         away = keyboard("rouge-check-away")
         time.sleep(0.5)
         check(held(comp.pid) == [], f"one plugged in meanwhile is not opened: {held(comp.pid)}")
-        returns("the return", 0)
+        returns()
         want = same(comp, target, "after the return")
         check(away.node in want, "with the one plugged in meanwhile")
         moves("after the return")
@@ -255,30 +257,27 @@ def run(card, target, rt):
 
         # The keyboard after a return: it switches away again.
         leaves("a second pause")
-        returns("the second return", 0)
+        returns()
         same(comp, target, "after the second return")
 
         stop(comp)
-        seat.p.kill()
-        seat.p.wait()
         time.sleep(0.5)
         os.unlink(ctl)
 
         comp, ctl, path = start(card, target, rt, dict(env, ROUGE_COMPOSITOR_TEST_INPUT_REFUSE="2"))
         logs.append(path)
         same(comp, target, "a start with a refusal planted for the return")
-        seat = Seat(target, env)
         leaves("before the return that fails")
-        returns("the return that fails twice", 0)
+        returns()
         same(comp, target, "after a return tried three times")
         check(logged(path, "taking the session back failed (input failed") == 2, "the two failures are in the log")
         moves("after the return tried again")
         leaves("a pause after it")
-        returns("and its return", 0)
+        returns()
         same(comp, target, "after that one")
     finally:
         if seat:
-            seat.p.kill()
+            seat.end()
         if comp:
             stop(comp)
         gone.destroy()

@@ -258,6 +258,10 @@ jobs:
       run: |
         sudo modprobe uinput && sudo chmod a+rw /dev/uinput || echo "::warning::no uinput: the input devices are UNJUDGED"
         sudo python3 -I -c 'import fcntl, os; fcntl.ioctl(os.open("/dev/tty0", os.O_WRONLY), 0x4B45, 4)' || true
+        # A seat that has just started: the check presses its session's number.
+        sudo pkill -x seatd || true; sleep 1; sudo rm -f /run/seatd.sock
+        sudo sh -c "SEATD_VTBOUND=0 nohup seatd -u '$USER' > /tmp/seatd.log 2>&1 &"
+        for _ in $(seq 50); do [ -S /run/seatd.sock ] && break; sleep 0.1; done
         mkdir -p ../../build
         python3 -I test/input-devices-check.py --target target/checked 2>&1 | tee ../../build/input-devices-check.log
         rc=${PIPESTATUS[0]}
@@ -269,6 +273,10 @@ jobs:
       if: ${{ !cancelled() }}
       run: |
         sudo modprobe uinput && sudo chmod a+rw /dev/uinput || echo "::warning::no uinput: our pad reader is UNJUDGED"
+        # A seat that has just started: the check presses its session's number.
+        sudo pkill -x seatd || true; sleep 1; sudo rm -f /run/seatd.sock
+        sudo sh -c "SEATD_VTBOUND=0 nohup seatd -u '$USER' > /tmp/seatd.log 2>&1 &"
+        for _ in $(seq 50); do [ -S /run/seatd.sock ] && break; sleep 0.1; done
         mkdir -p ../../build
         python3 -I test/pad-reader-check.py --target target/checked 2>&1 | tee ../../build/pad-reader-check.log
         rc=${PIPESTATUS[0]}

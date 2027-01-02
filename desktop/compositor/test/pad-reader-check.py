@@ -4,7 +4,7 @@
 what is in progress on a pad ends as it changes hands; a fault hands one pad back; pads come and
 go, and a pause ends and begins it again.
 
-It needs what input-devices-check.py needs, and shares its helpers. Ends 0 with PASS lines, 1 with
+It needs what input-devices-check.py needs (a seatd that has just started too), and shares its helpers. Ends 0 with PASS lines, 1 with
 a FAIL line, and 0 with one UNJUDGED line where there is no virtual card or no uinput.
 """
 
@@ -242,6 +242,11 @@ def run(card, target, rt):
         time.sleep(0.3)
         becomes({one: "library", two: "library", other: "library"}, "switched off, all are the library's")
         check(int(words()[3]) == before, f"a button held at the hand-over presses nothing: {words()}")
+        one.down((50, 30))
+        one.click(True)
+        one.click(False)
+        one.lift()
+        check(hc.wait_for(lambda: int(words()[3]) == before + 2, 5), f"and the next click of the handed-back pad is one press and one release: {words()}")
         moves(one, "and it works", True)
         switch(True)
 
@@ -305,18 +310,14 @@ def run(card, target, rt):
         check(hc.wait_for(lambda: gone.node not in readers(), 5) and comp.poll() is None, "one gone as soon as it came leaves nothing")
 
         # A pause ends it, and a return begins it again.
-        seat = idc.Seat(target, env)
         one.down((30, 30))
         one.click(True)
-        mark = len(seat.said)
-        keys.switch_session(2)
-        check(seat.waits_for("active", mark), "the session pauses")
+        seat = idc.Seat(target, env)
+        check(seat.takes(keys), "the session pauses")
         check(hc.wait_for(lambda: idc.held(comp.pid) == [], 10), f"paused, nothing is open, ours neither: {idc.held(comp.pid)}")
         one.click(False)
         one.lift()
-        mark = len(seat.said)
-        seat.switch(1)
-        check(seat.waits_for("paused", mark), "and comes back")
+        seat.end()
         becomes({one: "ours", two: "ours", other: "library"}, "the switch holds over a pause")
         reads(one, "after the return")
         reads(two, "after the return, the second")
@@ -330,7 +331,7 @@ def run(card, target, rt):
             probe.p.kill()
             probe.close()
         if seat:
-            seat.p.kill()
+            seat.end()
         if comp:
             comp.send_signal(signal.SIGCONT)
             idc.stop(comp)
