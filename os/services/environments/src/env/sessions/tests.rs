@@ -510,6 +510,7 @@ fn create_takes_an_id_of_the_list_and_the_default_without_one() {
 
 #[test]
 fn a_watch_is_asked_with_more_takes_no_connections_place_and_there_are_only_so_many() {
+    let _no_teller = watch::TELLER_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (top, person, _) = someone("watch");
     let person = Arc::new(person);
     let connections = Arc::new(AtomicUsize::new(0));
@@ -535,4 +536,16 @@ fn a_watch_is_asked_with_more_takes_no_connections_place_and_there_are_only_so_m
     assert_eq!(call(true, false).as_deref(), Some("Refused\"failed\""));
     assert_eq!((connections.load(Ordering::Relaxed), watching.load(Ordering::Relaxed)), (0, 0));
     std::fs::remove_dir_all(top).unwrap();
+}
+
+#[test]
+fn the_terminals_connections_take_no_place_of_the_persons_programs() {
+    let held = Held::default();
+    let take = |who| Place::take(held.of(who), CONNECTIONS);
+    for (full, other) in [(Who::Terminal, Who::Person), (Who::Person, Who::Terminal)] {
+        let all: Vec<_> = (0..CONNECTIONS).map(|_| take(full).unwrap()).collect();
+        assert!(take(full).is_none());
+        assert!(take(other).is_some(), "{full:?} left no place");
+        drop(all);
+    }
 }

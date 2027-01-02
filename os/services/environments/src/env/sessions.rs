@@ -37,6 +37,8 @@ const CONNECTIONS: usize = 64;
 /// They are not among the connections, so that they never take the place of
 /// another call, and the Terminal cannot take Settings'.
 const WATCHERS: usize = 16;
+/// How long a refused `Watch`, which holds no place, is waited on.
+const REFUSAL: Duration = Duration::from_millis(100);
 /// Sessions of one environment.
 const SESSIONS: usize = 32;
 /// The longest call.
@@ -902,7 +904,8 @@ fn let_in_as_asked(
 }
 
 /// Says to the holder that no more comes of the window, and waits until it has
-/// closed, for `HOLDER` at most: then it counts the window no more.
+/// closed: then it counts the window no more. It is waited for `HOLDER` at
+/// most, and the change is told then anyway.
 fn let_go(mut holder: UnixStream) {
     let began = Instant::now();
     if holder.shutdown(std::net::Shutdown::Write).is_err() || holder.set_nonblocking(false).is_err() {
@@ -910,8 +913,13 @@ fn let_go(mut holder: UnixStream) {
     }
     let mut bytes = [0; 4096];
     while let Some(left) = HOLDER.checked_sub(began.elapsed()).filter(|l| !l.is_zero()) {
-        if holder.set_read_timeout(Some(left)).is_err() || !matches!(holder.read(&mut bytes), Ok(1..)) {
+        if holder.set_read_timeout(Some(left)).is_err() {
             return;
+        }
+        match holder.read(&mut bytes) {
+            Ok(1..) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            _ => return,
         }
     }
 }
@@ -921,23 +929,21 @@ fn answer(conn: &mut UnixStream, reply: &Value) -> bool {
 }
 
 /// Gives the connection's place back and takes one among the watchers, where
-/// there is one, then answers until the caller has gone.
+/// there is one, then answers until the caller has gone. A refusal is written
+/// with no place held, so not waited on for long.
 fn watch_for(conn: &mut UnixStream, said: &Value, extra: &[u8], watching: &Arc<AtomicUsize>, place: Place) {
+    drop(place);
+    let refuse = |conn: &mut UnixStream, reply: Value| {
+        let _ = rouge_peer::write_message(conn, reply.to_string().as_bytes(), REFUSAL);
+    };
     // No second call is heard: one that is there already ends it.
     if said.get("more").and_then(Value::as_bool) != Some(true) || !extra.is_empty() {
-        answer(conn, &bad());
-        return;
+        return refuse(conn, bad());
     }
-    let Some(_watcher) = Place::take(watching, WATCHERS) else {
-        answer(conn, &refused("busy"));
-        return;
-    };
-    drop(place);
+    let Some(_watcher) = Place::take(watching, WATCHERS) else { return refuse(conn, refused("busy")) };
     match watch::listen() {
         Some(heard) => watch::answers(conn, &heard),
-        None => {
-            answer(conn, &refused("failed"));
-        }
+        None => refuse(conn, refused("failed")),
     }
 }
 
@@ -1016,6 +1022,17 @@ fn connection(person: &Person, who: Who, mut conn: UnixStream, watching: &Arc<At
     }
 }
 
+/// The places taken, counted for the person's programs and for the Terminal
+/// apart: neither can take the other's.
+#[derive(Default)]
+struct Held([Arc<AtomicUsize>; 2]);
+
+impl Held {
+    fn of(&self, who: Who) -> &Arc<AtomicUsize> {
+        &self.0[usize::from(who == Who::Terminal)]
+    }
+}
+
 /// One place among the connections or the watchers, given back when dropped.
 struct Place(Arc<AtomicUsize>);
 
@@ -1082,9 +1099,7 @@ pub fn serve(person: Person) -> Res<()> {
     std::thread::Builder::new()
         .spawn(move || image::by_itself(&for_images, true))
         .map_err(|e| format!("a thread: {e}"))?;
-    let held = Arc::new(AtomicUsize::new(0));
-    // The person's, and the Terminal's.
-    let watching = [Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))];
+    let (held, watching) = (Held::default(), Held::default());
     // Without it everything but `Watch` is answered all the same.
     if let Err(e) = watch::start(Arc::clone(&person)) {
         rouge_peer::log!("rouge-env: watching for changes: {e}");
@@ -1111,8 +1126,8 @@ pub fn serve(person: Person) -> Res<()> {
                 continue;
             }
         };
-        let Some(place) = Place::take(&held, CONNECTIONS) else { continue };
-        let watching = Arc::clone(&watching[usize::from(who == Who::Terminal)]);
+        let Some(place) = Place::take(held.of(who), CONNECTIONS) else { continue };
+        let watching = Arc::clone(watching.of(who));
         let person = Arc::clone(&person);
         let made = std::thread::Builder::new().stack_size(512 << 10).spawn(move || {
             connection(&person, who, conn, &watching, place);

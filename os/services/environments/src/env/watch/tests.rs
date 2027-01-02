@@ -9,6 +9,10 @@ fn temp(name: &str) -> PathBuf {
     top
 }
 
+fn places(top: &Path, apps: Option<PathBuf>) -> Places {
+    Places { runtime: top.join("run"), computer: top.join("rouge"), account: "1000.json".into(), apps }
+}
+
 /// A `Watch` answered on one end of a pair, its bell, and its thread.
 fn watch() -> (UnixStream, Arc<Bell>, std::thread::JoinHandle<()>) {
     let (theirs, ours) = UnixStream::pair().unwrap();
@@ -123,14 +127,14 @@ fn a_caller_that_goes_or_says_more_ends_its_watch_at_once() {
 #[test]
 fn the_teller_wakes_for_the_file_and_replaces_it_for_what_only_it_sees() {
     let top = temp("teller");
-    let places = Places { runtime: top.join("run"), computer: top.join("rouge"), apps: Some(top.join("flatpak")) };
+    let places = places(&top, Some(top.join("flatpak")));
     for folder in ["rouge/accounts-list", "rouge/network", "flatpak", "run/run-0123456789ab/sessions"] {
         std::fs::create_dir_all(top.join(folder)).unwrap();
     }
     let teller = Teller::new(places).unwrap();
     let bell = Arc::new(Bell::new().unwrap());
     let woken = Arc::new(Bell::new().unwrap());
-    let stands = Arc::new(Mutex::new((Some(true), false)));
+    let stands = Arc::new(Mutex::new(false));
     let downloads: Arc<Mutex<Downloads>> = Default::default();
     let replaced: Arc<Mutex<Vec<Instant>>> = Default::default();
     {
@@ -140,6 +144,7 @@ fn the_teller_wakes_for_the_file_and_replaces_it_for_what_only_it_sees() {
             tell(
                 teller,
                 &bell,
+                (false, Downloads::default()),
                 move || *stands.lock().unwrap(),
                 move || downloads.lock().unwrap().clone(),
                 move || woken.ring(),
@@ -173,18 +178,15 @@ fn the_teller_wakes_for_the_file_and_replaces_it_for_what_only_it_sees() {
     write("run/fetch-0123456789ab");
     assert!(!is_woken(), "another file of the folder");
 
-    assert_eq!(after(&|| write("rouge/accounts-list/1000.json")), 0, "the same mode");
+    // The account's file says something else each time it is written; it may
+    // have been back before it was looked at.
+    assert_eq!(after(&|| write("rouge/accounts-list/1000.json")), 1, "the account");
+    assert_eq!(after(&|| write("rouge/accounts-list/1001.json")), 0, "another's");
+    assert_eq!(after(&|| write("rouge/network/other")), 0, "another file");
+    assert_eq!(after(&|| write("rouge/network/state.json")), 0, "the same line");
     assert_eq!(
         after(&|| {
-            *stands.lock().unwrap() = (Some(false), false);
-            write("rouge/accounts-list/1000.json");
-        }),
-        1,
-        "dev mode"
-    );
-    assert_eq!(
-        after(&|| {
-            *stands.lock().unwrap() = (Some(false), true);
+            *stands.lock().unwrap() = true;
             write("rouge/network/state.json");
         }),
         1,
@@ -230,7 +232,7 @@ fn the_teller_wakes_for_the_file_and_replaces_it_for_what_only_it_sees() {
     assert!(told.windows(2).all(|w| w[1] - w[0] >= PROGRESS), "{told:?}");
     assert_eq!(
         at_once(&|| {
-            *stands.lock().unwrap() = (Some(true), true);
+            *stands.lock().unwrap() = false;
             write("rouge/network/state.json");
         }),
         1,
@@ -275,26 +277,29 @@ fn the_teller_wakes_for_the_file_and_replaces_it_for_what_only_it_sees() {
 }
 
 #[test]
-fn a_sessions_folder_written_without_end_keeps_nobody_from_hearing() {
+fn a_sessions_folder_written_without_end_keeps_nobody_from_hearing_and_wakes_seldom() {
     let top = temp("flood");
     let sessions = top.join("run/run-0123456789ab/sessions");
     std::fs::create_dir_all(&sessions).unwrap();
-    let places = Places { runtime: top.join("run"), computer: top.join("rouge"), apps: None };
-    let teller = Teller::new(places).unwrap();
+    let teller = Teller::new(places(&top, None)).unwrap();
+    let turns = Arc::clone(&teller.turns);
     let bell = Bell::new().unwrap();
     let woken = Arc::new(Bell::new().unwrap());
     let rung = Arc::clone(&woken);
+    let replaced = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&replaced);
     std::thread::spawn(move || {
-        tell(teller, &bell, || (Some(true), false), Downloads::default, move || rung.ring(), || {})
+        let changed = move || { counted.fetch_add(1, Ordering::Relaxed); };
+        tell(teller, &bell, Default::default(), || false, Downloads::default, move || rung.ring(), changed)
     });
-    let is_over = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let is_over = Arc::new(AtomicBool::new(false));
     // Names that a session's holder could have, made and taken away.
-    let flood: Vec<_> = (0..16)
+    let flood: Vec<_> = (0..4)
         .map(|n| {
             let (sessions, is_over) = (sessions.clone(), Arc::clone(&is_over));
             std::thread::spawn(move || {
                 let mut turn = 0u32;
-                while !is_over.load(std::sync::atomic::Ordering::Relaxed) {
+                while !is_over.load(Ordering::Relaxed) {
                     turn = turn.wrapping_add(1);
                     let name = sessions.join(format!("{n:04x}{turn:08x}"));
                     let _ = std::fs::File::create(&name);
@@ -304,14 +309,20 @@ fn a_sessions_folder_written_without_end_keeps_nobody_from_hearing() {
         })
         .collect();
     std::thread::sleep(Duration::from_millis(500));
+    let before = (turns.load(Ordering::Relaxed), replaced.load(Ordering::Relaxed));
+    std::thread::sleep(Duration::from_secs(2));
+    let during = (turns.load(Ordering::Relaxed) - before.0, replaced.load(Ordering::Relaxed) - before.1);
     woken.hear();
     std::fs::write(top.join("new"), "x").unwrap();
     std::fs::rename(top.join("new"), top.join("run/requests")).unwrap();
     let mut polled = [libc::pollfd { fd: woken.0.as_raw_fd(), events: libc::POLLIN, revents: 0 }];
-    poll(&mut polled, Some(Instant::now() + Duration::from_secs(1)));
-    is_over.store(true, std::sync::atomic::Ordering::Relaxed);
+    poll(&mut polled, Some(Instant::now() + SOON));
+    is_over.store(true, Ordering::Relaxed);
     flood.into_iter().for_each(|f| f.join().unwrap());
     assert!(polled[0].revents != 0, "not heard");
+    // Two a second, each with the wake at the end of its half second.
+    assert!(during.0 <= 12, "{} turns in two seconds", during.0);
+    assert!((1..=5).contains(&during.1), "{} replacements in two seconds", during.1);
     std::fs::remove_dir_all(top).unwrap();
 }
 
@@ -320,20 +331,73 @@ fn one_turn_takes_only_so_much_and_a_write_into_a_holders_file_is_no_event() {
     let top = temp("turn");
     let sessions = top.join("run/run-0123456789ab/sessions");
     std::fs::create_dir_all(&sessions).unwrap();
-    let places = Places { runtime: top.join("run"), computer: top.join("rouge"), apps: None };
-    let mut teller = Teller::new(places).unwrap();
+    let mut teller = Teller::new(places(&top, None)).unwrap();
     let file = sessions.join("aaaaaaaaaaaa");
     std::fs::write(&file, "").unwrap();
-    assert!(teller.take().is_session);
+    assert!(teller.take_sessions());
     std::fs::write(&file, "written again").unwrap();
-    assert!(!teller.take().is_session, "a write is told of");
-    // More than one turn's worth, and the file replaced behind it.
+    assert!(!teller.take_sessions(), "a write is told of");
+    std::fs::write(sessions.join("other"), "").unwrap();
+    assert!(!teller.take_sessions(), "no session's name");
+    // More than one turn's worth of names that are no session's: told all the
+    // same, and the file replaced meanwhile does not wait behind them.
     for n in 0..4000 {
-        std::fs::write(sessions.join(format!("{n:012x}")), "").unwrap();
+        std::fs::write(sessions.join(format!("other{n}")), "").unwrap();
     }
     std::fs::write(top.join("new"), "x").unwrap();
     std::fs::rename(top.join("new"), top.join("run/requests")).unwrap();
-    assert!(!teller.take().is_replaced, "all was taken in one turn");
-    assert!((0..8).any(|_| teller.take().is_replaced), "and then the rest");
+    assert!(teller.take().is_replaced, "behind the sessions");
+    assert!(teller.take_sessions(), "more than is looked through");
     std::fs::remove_dir_all(top).unwrap();
+}
+
+#[test]
+fn an_installation_of_apps_made_later_is_seen_and_nothing_above_it_after() {
+    let top = temp("later");
+    std::fs::create_dir_all(top.join("home")).unwrap();
+    let apps = top.join("home/share/flatpak");
+    let teller = Teller::new(places(&top, Some(apps.clone()))).unwrap();
+    let turns = Arc::clone(&teller.turns);
+    let replaced = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&replaced);
+    std::thread::spawn(move || {
+        let changed = move || { counted.fetch_add(1, Ordering::Relaxed); };
+        tell(teller, &Bell::new().unwrap(), Default::default(), || false, Downloads::default, || {}, changed)
+    });
+    let after = |what: &dyn Fn()| {
+        std::thread::sleep(Duration::from_millis(200));
+        let before = (turns.load(Ordering::Relaxed), replaced.load(Ordering::Relaxed));
+        what();
+        std::thread::sleep(Duration::from_millis(200));
+        (turns.load(Ordering::Relaxed) - before.0, replaced.load(Ordering::Relaxed) - before.1)
+    };
+    assert_eq!(after(&|| std::fs::write(top.join("home/other"), "").unwrap()).1, 0);
+    assert_eq!(after(&|| std::fs::create_dir(top.join("home/share")).unwrap()).1, 0);
+    assert_eq!(after(&|| std::fs::create_dir(&apps).unwrap()).1, 1, "the installation");
+    assert_eq!(after(&|| std::fs::write(apps.join(".changed"), "").unwrap()).1, 1, "an app");
+    for above in ["home/file", "home/share/file"] {
+        assert_eq!(after(&|| std::fs::write(top.join(above), "").unwrap()), (0, 0), "{above}");
+    }
+    // Taken away, and made again with all above it at once.
+    assert_eq!(after(&|| std::fs::remove_dir_all(top.join("home/share")).unwrap()).1, 1, "gone");
+    assert_eq!(after(&|| std::fs::create_dir_all(&apps).unwrap()).1, 1, "and back");
+    std::fs::remove_dir_all(top).unwrap();
+}
+
+#[test]
+fn there_is_a_watch_only_while_there_is_a_teller() {
+    let _the_only_one = TELLER_TESTS.lock().unwrap_or_else(PoisonError::into_inner);
+    assert!(listen().is_none(), "before there is one");
+    let (end, ends) = std::sync::mpsc::channel::<()>();
+    employ(Arc::new(Bell::new().unwrap()), move || { let _ = ends.recv(); }).unwrap();
+    let heard = listen().expect("a teller");
+    let (mut caller, ours) = UnixStream::pair().unwrap();
+    let made = std::thread::spawn(move || answers(&ours, &heard));
+    next(&mut caller, SOON).expect("at once");
+    drop(end);
+    let began = Instant::now();
+    assert_eq!(next(&mut caller, SOON), None);
+    assert!(began.elapsed() < SOON, "the stream goes on");
+    made.join().unwrap();
+    assert!(listen().is_none(), "after it");
 }
