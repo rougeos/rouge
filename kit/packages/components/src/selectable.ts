@@ -45,7 +45,9 @@ export interface SelectableOptions {
   mode: SelectionMode;
   selected?: readonly string[];
   defaultSelected?: readonly string[];
-  onSelectionChange?: (keys: string[]) => void;
+  /** `isFinal` is false for the changes of a sweep that is still going: one more call, with it
+   *  true, ends the sweep, whether or not the keys changed since. */
+  onSelectionChange?: (keys: string[], isFinal: boolean) => void;
 }
 
 /** The keys a list or a table takes while it has the focus. `Mod+a` is Select All (a chord is claimed only when named so: every other one goes on to the window's commands); `*` any character (type-select).
@@ -153,7 +155,7 @@ export function useSelectable(o: SelectableOptions) {
     // throwing, leaves the anchor and the cursor with the selection that still stands. A list's own
     // selection moves whatever the handler does.
     if (!o.selected) setKept((h) => tell(h, next, undefined));
-    if (told) o.onSelectionChange?.(told);
+    if (told) o.onSelectionChange?.(told, true);
     if (o.selected) setKept((h) => tell(h, next, told));
   };
 
@@ -258,12 +260,30 @@ export function useSelectable(o: SelectableOptions) {
     typed.current = NOTHING_TYPED;
     if (!mods.shift && !mods.cmd) commit(EMPTY);
   };
+  // One change of a sweep (useSweep.ts). `told` is what the app heard last from this sweep, undefined
+  // before the first; returns what it has heard after this one. The last call (`isFinal`) tells the
+  // app once more if it heard anything, and says the count to a screen reader.
+  const sweep = (next: SelectionState, before: SelectionState, told: readonly string[] | undefined, isFinal: boolean) => {
+    const keys = o.order.filter((k) => next.selected.has(k));
+    const isNew = !isSame(keys, told ?? o.order.filter((k) => before.selected.has(k)));
+    // A pointer that moved over nothing new draws no item again.
+    if (!isFinal && !isNew && told !== undefined && next.anchor === st.anchor && next.cursor === st.cursor) return told;
+    const isTold = isFinal ? isNew || told !== undefined : isNew;
+    if (isFinal && process.platform !== "darwin" && !isSame(keys, [...before.selected])) {
+      unsaid.current = { keys, words: countWords(keys.length) };
+    }
+    if (!o.selected) setKept((h) => tell(h, next, undefined));
+    if (isTold) o.onSelectionChange?.(keys, isFinal);
+    if (o.selected) setKept((h) => tell(h, next, isTold ? keys : undefined));
+    return isTold ? keys : told;
+  };
+
   // The template's handlers are captured once; they reach the current state through this.
   const live = useRef(pressRow);
   live.current = pressRow;
 
   return {
-    state: st, first, spot: first ?? st.cursor, arrive, focused, setFocused, listRef, bodyRef, wrapRef, onKey, onUnusedKey, live, commit, keep, pressEmpty,
+    state: st, first, spot: first ?? st.cursor, arrive, focused, setFocused, listRef, bodyRef, wrapRef, onKey, onUnusedKey, live, commit, keep, pressEmpty, sweep,
   };
 }
 

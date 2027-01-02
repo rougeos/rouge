@@ -1610,7 +1610,7 @@ function handle(m: any, traced = false) {
       case "altkey": p.onAltKey?.(!!m.held); break;
       case "swipe": p.onSwipe?.({ phase: m.phase, dx: m.dx, w: m.w }); break;
       case "track":
-        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, isActivating: !!m.activating });
+        p.onTrack?.({ phase: m.phase, x: m.x, y: m.y, w: m.w, h: m.h, dx: m.dx ?? 0, dy: m.dy ?? 0, canceled: !!m.canceled, shift: !!m.shift, cmd: !!m.cmd, isActivating: !!m.activating });
         answerInput(m);
         break;
       case "drag":

@@ -15,6 +15,9 @@ keyboard, in test/app/iconGrid.tsx. Command is the logo key there.
 - a long name is cut in its middle and shown whole in a tooltip; a picture keeps its shape, and an
   item whose picture is missing shows its icon;
 - of ten thousand items only those near the view are built, and a resize changes no record;
+- a press on the empty ground that travels draws a rectangle and selects what it touches, live, the app
+  told which change is the last; Shift adds, Command turns, Escape gives back; none from an item; the
+  grid scrolls while the pointer is held at its top or bottom, or past them (T3181);
 - in Arabic the left arrow goes on. The items still stand from the left there: the framework does not
   mirror a window yet (Q86);
 - a screen reader hears a list of named options, each with its place among all of them, which are
@@ -50,6 +53,7 @@ SHOTS = os.path.join(KIT, "tests", "results", "icon-grid")
 ACTION = "org.a11y.atspi.Action"
 # The kernel's numbers of the keys.
 CTRL, TAB, SHIFT, SPACE, LOGO = 29, 15, 42, 57, 125
+ESCAPE = 1
 HOME, UP, PAGEUP, LEFT, RIGHT, END, DOWN, PAGEDOWN = 102, 103, 104, 105, 106, 107, 108, 109
 LETTERS = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51)))
 LETTERS |= dict(zip("1234567890", range(2, 12))) | {" ": SPACE}
@@ -371,6 +375,162 @@ def presses(p):
     p.is_selected("empty.below-the-lines-clears")
 
 
+    def button(self, x, y, state):
+        """The pointer's button at a point of the window's."""
+        w = self.window()
+        self.ask(cmd="test_button", x=int(w["x"] + x), y=int(w["y"] + y), state=state)
+
+    def told(self):
+        return out(self.app, "told") or ""
+
+    def sweep_box(self):
+        found = find(self.app.tree(), "grid-sweep")
+        return found and found.get("bounds")
+
+    def press_at(self, at):
+        time.sleep(0.7)  # past the time of a double press
+        self.button(*at, "press")
+        time.sleep(0.05)
+
+    def drag_to(self, start, end, steps=6):
+        for i in range(1, steps + 1):
+            self.point(start[0] + (end[0] - start[0]) * i / steps, start[1] + (end[1] - start[1]) * i / steps)
+            time.sleep(0.02)
+        self.settle()
+
+    def sweep(self, start, end, held=None, steps=6):
+        """A press at `start` taken to `end` and let go."""
+        if held:
+            self.ask(cmd="test_key", code=held, state="press")
+        self.press_at(start)
+        self.drag_to(start, end, steps)
+        self.button(*end, "release")
+        if held:
+            self.ask(cmd="test_key", code=held, state="release")
+        self.settle()
+
+
+def middle(b):
+    return (b[0] + b[2] / 2, b[1] + 40)
+
+
+def sweeping(p):
+    p.reset("few")
+    v = p.rect("grid")
+    items = {n: p.rect(f"grid-{key_of(n)}") for n in range(1, 7)}
+    cols = p.columns()
+    # The ground below the second line, at the grid's end side; from there up and toward the start.
+    ground = (v[0] + v[2] - 4, max(y + h for x, y, w, h in items.values()) + 60)
+    check("icon-grid.sweep.there-is-ground-to-start-on", cols == 5 and ground[1] < v[1] + v[3], {"ground": ground, "grid": v, "columns": cols})
+    p.press_at(ground)
+    p.drag_to(ground, middle(items[4]))
+    p.is_selected("sweep.selects-what-it-touches-while-held", 4, 5)
+    box = p.sweep_box()
+    at = middle(items[4])
+    want = [at[0], at[1], ground[0] - at[0], ground[1] - at[1]]
+    check("icon-grid.sweep.the-rectangle-goes-from-the-press-to-the-pointer", bool(box) and all(abs(a - b) <= 2 for a, b in zip(box, want)), {"drawn": box, "wanted": want})
+    os.makedirs(SHOTS, exist_ok=True)
+    p.app.inspect.call("snapshot", path=os.path.join(SHOTS, "sweep.png"))
+    check("icon-grid.sweep.the-app-hears-each-change-as-not-final", set(p.told()) == {"s"}, p.told())
+    p.drag_to(middle(items[4]), middle(items[1]))
+    p.is_selected("sweep.grows-with-the-pointer", 1, 2, 3, 4, 5, 6)
+    p.drag_to(middle(items[1]), middle(items[3]))
+    p.is_selected("sweep.shrinks-with-it", 3, 4, 5)
+    p.button(*middle(items[3]), "release")
+    p.settle()
+    check("icon-grid.sweep.the-release-is-told-as-final-once", p.told().endswith("F") and p.told().count("F") == 1, p.told())
+    check("icon-grid.sweep.the-rectangle-goes-at-the-release", not p.sweep_box(), p.sweep_box())
+    p.is_selected("sweep.stays-after-the-release", 3, 4, 5)
+    # The keyboard goes on from the end of the sweep: upward, so from its first item.
+    p.key(LEFT)
+    p.is_selected("sweep.the-keyboard-goes-on-from-its-end", 2)
+
+    p.click(1)
+    p.sweep(ground, middle(items[4]), held=SHIFT)
+    p.is_selected("sweep.with-shift-adds", 1, 4, 5)
+    p.sweep(ground, middle(items[4]), held=LOGO)
+    p.is_selected("sweep.with-command-takes-away", 1)
+    p.sweep(ground, middle(items[4]), held=LOGO)
+    p.is_selected("sweep.with-command-adds", 1, 4, 5)
+    p.sweep(ground, middle(items[5]))
+    p.is_selected("sweep.without-a-key-takes-its-own-alone", 5)
+
+    p.click(2)
+    p.press_at(ground)
+    p.drag_to(ground, middle(items[3]))
+    p.is_selected("sweep.escape.input-arrives", 3, 4, 5)
+    p.ask(cmd="test_key", code=ESCAPE)
+    p.settle()
+    p.is_selected("sweep.escape-gives-back-what-was-selected", 2)
+    check("icon-grid.sweep.escape.is-told-as-final", p.told().endswith("F") and not p.sweep_box(), [p.told(), p.sweep_box()])
+    p.point(ground[0] - 100, ground[1])
+    p.settle()
+    p.button(ground[0] - 100, ground[1], "release")
+    p.settle()
+    p.is_selected("sweep.escape.the-release-changes-nothing", 2)
+
+    # From an item it is that item's drag, not a sweep.
+    p.click(6)
+    p.press_at(middle(items[1]))
+    p.drag_to(middle(items[1]), ground)
+    check("icon-grid.sweep.none-from-an-item", not p.sweep_box() and set(p.selected()) <= {1, 6}, [p.sweep_box(), p.selected()])
+    p.button(*ground, "release")
+    p.settle()
+
+    # Past the grid's own edge the rectangle stops at it.
+    p.press_at(ground)
+    p.drag_to(ground, (v[0] - 60, v[1] - 60))
+    box = p.sweep_box()
+    check("icon-grid.sweep.the-rectangle-stops-at-the-grid's-edge", bool(box) and box[0] >= v[0] - 1 and box[1] >= v[1] - 1, {"box": box, "grid": v})
+    p.button(v[0], v[1], "release")
+    p.settle()
+    p.is_selected("sweep.over-everything", 1, 2, 3, 4, 5, 6)
+
+
+def sweeping_disabled(p):
+    p.reset()
+    a, b = p.rect(f"grid-{key_of(6)}"), p.rect(f"grid-{key_of(8)}")
+    p.press_at(((p.rect(f"grid-{key_of(1)}")[0] + p.rect(f"grid-{key_of(1)}")[2] + p.rect(f"grid-{key_of(2)}")[0]) / 2, a[1] + 40))
+    p.drag_to(middle(a), middle(b))
+    p.button(*middle(b), "release")
+    p.settle()
+    got = p.selected()
+    check("icon-grid.sweep.leaves-a-disabled-item-out", 6 in got and 8 in got and 7 not in got, got)
+
+
+def sweeping_far(p):
+    p.reset("many")
+    cols, line = p.columns(), p.line()
+    v = p.rect("grid")
+    a, b = p.rect(f"grid-{key_of(1)}"), p.rect(f"grid-{key_of(2)}")
+    start = ((a[0] + a[2] + b[0]) / 2, a[1] + 40)
+    bottom = (v[0] + v[2] - 4, v[1] + v[3] - 2)
+    p.press_at(start)
+    p.drag_to(start, bottom)
+    first = p.selected()
+    time.sleep(1.5)
+    p.settle()
+    later = p.selected()
+    check("icon-grid.sweep.held-at-the-bottom-it-scrolls-and-selects-on", len(later) > len(first) + 3 * (cols - 1) and 1 not in p.shown(),
+          {"at first": len(first), "later": len(later), "shown": p.shown()[:3]})
+    # Every line passed is in it, in its columns: nothing was skipped.
+    want = [n for n in range(1, max(later) + 1) if (n - 1) % cols >= 1]
+    check("icon-grid.sweep.no-item-is-passed-over", later == want, {"got": len(later), "wanted": len(want), "missing": sorted(set(want) - set(later))[:8]})
+    top = (bottom[0], v[1] + 2)
+    p.drag_to(bottom, top)
+    time.sleep(2.5)
+    p.settle()
+    check("icon-grid.sweep.held-at-the-top-it-scrolls-back", 1 in p.shown() and len(p.selected()) <= 2 * (cols - 1), {"selected": len(p.selected()), "shown": p.shown()[:3]})
+    # Past the bottom, outside the window's own grid, as fast as at its edge.
+    p.drag_to(top, (bottom[0], v[1] + v[3] + 80))
+    time.sleep(1.0)
+    p.button(bottom[0], v[1] + v[3] + 80, "release")
+    p.settle()
+    after = p.shown()
+    time.sleep(0.8)
+    check("icon-grid.sweep.past-the-edge-scrolls-and-the-release-stops-it", after and after[0] > 5 * cols and p.shown() == after, {"shown": after[:3], "then": p.shown()[:3]})
+
+
 def check_frames(name, frames, least, of_widths):
     """Every frame has its items in place; `of_widths` different widths at least were drawn."""
     wrong = [f for f in frames if f["wrong"]]
@@ -646,7 +806,7 @@ def main():
         os.makedirs(locales, exist_ok=True)
         with open(os.path.join(locales, "ar.json"), "w") as f:
             f.write('{"messages":{}}')
-        for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, first_frame, narrow, width, edited, names_and_pictures, large, reader)), ("ar", (right_to_left,))):
+        for language, parts in (("en", (arrows, modifiers, typing, scrolling, presses, sweeping, sweeping_disabled, sweeping_far, first_frame, narrow, width, edited, names_and_pictures, large, reader)), ("ar", (right_to_left, sweeping))):
             app = App(bundle=BUNDLE, size="700x560", n=0, painter="cpu", cwd=KIT,
                       env={"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "icon-grid", "XDG_CURRENT_DESKTOP": "Rouge", "KIT_LANG": language,
                            "KIT_WATCH_DRAWN": "grid-list,grid-n*,grid-edit"})

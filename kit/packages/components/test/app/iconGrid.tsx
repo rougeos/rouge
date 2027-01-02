@@ -119,6 +119,8 @@ const App: FC = () => {
   const [opened, setOpened] = useState<readonly string[]>([]);
   const [looks, setLooks] = useState(0);
   const [inView, setInView] = useState<readonly string[]>([]);
+  // One letter a call of `onSelectionChange`: "s" for a change of a sweep that goes on, "F" for a final one.
+  const [told, setTold] = useState("");
   const harbor = useMemo(() => {
     const made = decodedImage({ width: 64, height: 32, rgba: new Uint8Array(64 * 32 * 4).map((_, i) => (i % 4 === 3 ? 255 : i % 4 === 0 ? 200 : 60)) });
     return made.kind === "decoded" ? made.image : undefined;
@@ -129,6 +131,7 @@ const App: FC = () => {
     setSelected([]);
     setOpened([]);
     setLooks(0);
+    setTold("");
   };
 
   return (
@@ -144,11 +147,12 @@ const App: FC = () => {
           <Out id="out-selected" value={selected.join(",")} />
           <Out id="out-opened" value={opened.join(",")} />
           <Out id="out-looks" value={String(looks)} />
+          <Out id="out-told" value={told} />
           <Out id="out-view" value={`${inView.length}:${inView[0] ?? ""}`} />
         </Bar>
         <Room role="none" $narrow={count === "narrow"}>
           <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
-            selected={selected} edit={count === "edit" ? EDIT : undefined} shouldAutoFocus testID="grid" onSelectionChange={setSelected}
+            selected={selected} edit={count === "edit" ? EDIT : undefined} shouldAutoFocus testID="grid" onSelectionChange={(keys, isFinal) => { setSelected(keys); setTold(t => (t + (isFinal ? "F" : "s")).slice(-200)); }}
             onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
         </Room>
       </Page>

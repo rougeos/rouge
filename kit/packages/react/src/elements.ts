@@ -333,6 +333,9 @@ export interface TrackEvent {
    *  window by its title bar) goes to its place at the press plus the travel. */
   dx: number;
   dy: number;
+  /** The modifiers held now, as {@link PressEvent}'s. */
+  shift: boolean;
+  cmd: boolean;
   /** On `down` and `up`: the press is the one that brought its window forward
    *  ({@link PressEvent.isActivating}). */
   isActivating: boolean;

@@ -25,7 +25,10 @@
 // ring does. The space under an item, up to the next line, is no item's.
 //
 // A press on the empty ground between and after the items clears the selection, unless Shift or
-// Command is held, and gives the grid the focus.
+// Command is held, and gives the grid the focus. Where several items can be chosen, a press that
+// travels from there draws a rectangle and selects the items it touches, as the Finder's icon view
+// does (useSweep.ts). An item is what a press on it would take: its box, not the room beside it or
+// under it.
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
@@ -46,6 +49,7 @@ import { GRID_KEYS, useSelectable } from "./selectable.ts";
 import { selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { useEditedRow } from "./useEditedRow.ts";
+import { useSweep, type SweepBox } from "./useSweep.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
 
 //
@@ -170,9 +174,13 @@ export interface IconGridProps<T> {
   readonly edit?: ItemEdit;
   /** Previews only: `focus` draws the grid as keyboard-focused. */
   readonly forceState?: readonly ForcedState[];
+  /** Previews only: the sweep's rectangle as a pointer would draw it, from the grid's start edge and top. */
+  readonly forcedSweep?: SweepBox;
   readonly className?: string;
   readonly testID?: string;
-  readonly onSelectionChange?: (keys: string[]) => void;
+  /** As the table's. `isFinal` is false while a rectangle is being drawn; one more call, with it
+   *  true, says that the sweep ended (Escape: with the keys from before it). */
+  readonly onSelectionChange?: (keys: string[], isFinal: boolean) => void;
   /** A drag of what its items `offer` began: what it carries, exactly, and its number. Before any
    *  receiver can have it (docs/drags.md, "Which drag it was"). */
   readonly onOfferStart?: (offer: Offer, drag: number) => void;
@@ -391,6 +399,16 @@ const NameEdit = tiwi(Row)`
   items-center
 `;
 
+// The sweep's rectangle, over the items.
+const Marquee = tiwi.view`
+  absolute
+  top-0
+  start-0
+  border-hairline
+  border-line-2
+  bg-fill-2
+`;
+
 const EmptyLayout = tiwi(Column)`
   grow
   items-center
@@ -409,7 +427,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, isOpenable, iconSize = 64, selectionMode = "multiple",
     selected, defaultSelected, look: ownLook = "accent", emptyText = t`No Items`, emptyContent, shouldAutoFocus, offer, reveal, contentKey,
-    edit, forceState, className, testID = "grid", onSelectionChange, onOfferStart, onOfferEnd, onOpen, onKeyDown, onItemsInView,
+    edit, forceState, forcedSweep, className, testID = "grid", onSelectionChange, onOfferStart, onOfferEnd, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
   const { direction, language } = useLocale();
@@ -446,6 +464,33 @@ export function IconGrid<T>(props: IconGridProps<T>) {
       return r ? [r[0] + INSET, r[1] + INSET] : undefined;
     },
   });
+  // A rectangle selects the items whose own boxes it touches: as wide as an item, in the middle of
+  // its share of the line.
+  const sweep = useSweep({
+    rows: { order, disabled },
+    state: s.state,
+    listRef: s.listRef,
+    contentHeight: () => Math.ceil(order.length / columns.current) * lineHeight + 2 * INSET,
+    hit: ([x, y, w, h], width) => {
+      const inLine = columns.current, share = (width - 2 * INSET) / inLine, wide = WIDTHS[iconSize];
+      const first = Math.max(0, Math.floor((y - INSET - itemHeight) / lineHeight) + 1);
+      const last = Math.min(Math.ceil(order.length / inLine), Math.ceil((y + h - INSET) / lineHeight));
+      const keys: string[] = [];
+      for (let line = first; line < last; line++) {
+        for (let i = line * inLine, n = 0; n < inLine && i < order.length; i++, n++) {
+          const start = INSET + n * share + Math.max(0, share - wide) / 2;
+          if (start < x + w && start + wide > x && !disabled.has(order[i]!)) {
+            keys.push(order[i]!);
+          }
+        }
+      }
+      return keys;
+    },
+    isHeld: () => isEditing.current,
+    sweep: s.sweep,
+    pressEmpty: s.pressEmpty,
+  });
+  const drawnSweep = sweep.box ?? forcedSweep;
   const isPreview = useFocusPreview();
   const isFocused = (menu ? menu.isFocused : s.focused) || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
@@ -687,7 +732,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
         s.arrive(e);
       }}
     >
-      <Body ref={s.bodyRef} measure role="none" focusable={false} onPress={(e: PressEvent) => {
+      <Body ref={s.bodyRef} measure role="none" focusable={false} onTrack={selectionMode === "multiple" ? sweep.onTrack : undefined} onPress={selectionMode === "multiple" ? undefined : (e: PressEvent) => {
         // The press that left the field, where the app kept the edit.
         if (!isEditing.current) {
           s.pressEmpty({ shift: e.shift, cmd: e.cmd, alt: e.alt });
@@ -716,6 +761,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
             />
           </CutNames>
         )}
+        {drawnSweep ? <Marquee role="none" testID={`${testID}-sweep`} style={{ ml: drawnSweep[0], mt: drawnSweep[1], w: drawnSweep[2], h: drawnSweep[3] }} /> : undefined}
       </Body>
     </Frame>
   );
