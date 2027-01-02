@@ -2873,6 +2873,101 @@ fn read_process(pidfd: BorrowedFd<'_>, uid: u32, own_uid: u32, stuck: &Stuck) ->
     }
 }
 
+/// Linux's option for a socket's peer as a process descriptor (6.5); `libc` does not name it everywhere.
+const SO_PEERPIDFD: libc::c_int = 77;
+
+/// Whether the other end of the connected Unix socket `fd` is the program expected (T2884,
+/// [`launch::is_peer`]): with `app`, the image's app of that id, in its unit; without, the desktop,
+/// which is whatever shares a control group with the compositor this app draws to (its parts are the
+/// compositor's children, spec 34). The process is the one that made the connection, or, asked from
+/// the side that connected, the one that listens. No wherever it cannot be told.
+pub(crate) fn is_socket_peer(fd: BorrowedFd<'_>, app: Option<&str>) -> bool {
+    static STUCK: OnceLock<Stuck> = OnceLock::new();
+    let stuck = STUCK.get_or_init(Stuck::default);
+    let own = own_uid();
+    let group = match app {
+        Some(id) => Some(launch::unit_cgroup(own, &launch::unit_name(id))),
+        None => compositor_group(own, stuck),
+    };
+    // With no group expected, nothing of the peer is read.
+    group.is_some_and(|group| launch::is_peer(&peer_of(fd, own, stuck), own, Some(&group)))
+}
+
+/// What is known of the process at the other end of a socket, read as a caller on the bus is.
+fn peer_of(fd: BorrowedFd<'_>, own_uid: u32, stuck: &Stuck) -> Read {
+    // SAFETY: a zeroed ucred is a valid buffer for the option.
+    let mut who: libc::ucred = unsafe { std::mem::zeroed() };
+    if socket_option(fd, libc::SO_PEERCRED, &mut who).is_none() {
+        return Read::Unreadable;
+    }
+    let mut process: libc::c_int = -1;
+    if socket_option(fd, SO_PEERPIDFD, &mut process).is_none() || process < 0 {
+        return Read::Unreadable;
+    }
+    // SAFETY: the option made this descriptor for us, and nothing else owns it.
+    let process = unsafe { OwnedFd::from_raw_fd(process) };
+    let read = read_process(process.as_fd(), who.uid, own_uid, stuck);
+    as_the_check_says(read, process.as_fd())
+}
+
+/// One option of a socket, into `value`. None where the system does not give it.
+fn socket_option<T>(fd: BorrowedFd<'_>, option: libc::c_int, value: &mut T) -> Option<()> {
+    let mut length = std::mem::size_of::<T>() as libc::socklen_t;
+    // SAFETY: `value` is writable for `length` bytes, which is its size.
+    let done = unsafe { libc::getsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, option, std::ptr::from_mut(value).cast(), &mut length) };
+    (done == 0 && length as usize == std::mem::size_of::<T>()).then_some(())
+}
+
+/// The control group of the compositor of `WAYLAND_DISPLAY`: of the process that listens there. The
+/// connection is not waited for, and is closed at once.
+fn compositor_group(own_uid: u32, stuck: &Stuck) -> Option<String> {
+    let display = PathBuf::from(std::env::var_os("WAYLAND_DISPLAY").filter(|name| !name.is_empty())?);
+    let path = if display.is_absolute() { display } else { PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(display) };
+    let bytes = path.as_os_str().as_encoded_bytes();
+    // SAFETY: a zeroed sockaddr_un is a valid one to fill in.
+    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    if bytes.len() >= address.sun_path.len() || bytes.contains(&0) {
+        return None;
+    }
+    for (to, from) in address.sun_path.iter_mut().zip(bytes) {
+        *to = *from as libc::c_char;
+    }
+    // SAFETY: socket has no preconditions.
+    let socket = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 0) };
+    if socket < 0 {
+        return None;
+    }
+    // SAFETY: just made, and nothing else owns it.
+    let socket = unsafe { OwnedFd::from_raw_fd(socket) };
+    // SAFETY: `address` is filled in above, and the length is its own.
+    let done = unsafe { libc::connect(socket.as_raw_fd(), std::ptr::from_ref(&address).cast(), std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t) };
+    if done != 0 {
+        return None;
+    }
+    let read = peer_of(socket.as_fd(), own_uid, stuck);
+    launch::check_read(&read, own_uid).ok()?;
+    read.caller().map(|compositor| compositor.cgroup.clone())
+}
+
+/// In the behaviour checks' build only: KIT_TEST_PEER_GROUPS names a file of lines `PID GROUP`, and a
+/// peer whose process is one of them is taken to be in that group, as on a machine with the units.
+#[cfg(feature = "test-hooks")]
+fn as_the_check_says(read: Read, process: BorrowedFd<'_>) -> Read {
+    let said = std::env::var_os("KIT_TEST_PEER_GROUPS").and_then(|file| std::fs::read_to_string(file).ok());
+    let (Read::Known(mut caller), Some(said), Some(pid)) = (read.clone(), said, pid_of(process)) else { return read };
+    let group = said.lines().filter_map(|line| line.split_once(' ')).find(|(of, _)| of.parse() == Ok(pid));
+    if let Some((_, group)) = group {
+        caller.cgroup = group.to_string();
+    }
+    Read::Known(caller)
+}
+
+#[cfg(not(feature = "test-hooks"))]
+fn as_the_check_says(read: Read, _process: BorrowedFd<'_>) -> Read {
+    read
+}
+
 /// Whether the process a process descriptor names is still there and runs no more ([`launch::is_dying`]).
 fn process_is_dying(pidfd: BorrowedFd<'_>, is_unreadable: bool) -> bool {
     let Some(pid) = pid_of(pidfd) else { return false };
@@ -3076,6 +3171,19 @@ fn object_path(id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// Of a pair of sockets both ends are this process: the system says so, and its group is read.
+    #[test]
+    fn the_peer_of_a_socket_is_read_from_the_system() {
+        let (here, _there) = std::os::unix::net::UnixStream::pair().unwrap();
+        let read = super::peer_of(std::os::fd::AsFd::as_fd(&here), super::own_uid(), &Default::default());
+        let own = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|text| kit_core::launch::cgroup_of(&text));
+        assert_eq!(read.caller().map(|caller| (caller.uid, Some(caller.cgroup.clone()))), Some((super::own_uid(), own)));
+        // This process is no app's unit, and a file is no socket.
+        assert!(!super::is_socket_peer(std::os::fd::AsFd::as_fd(&here), Some("com.rougeos.Files")));
+        let file = std::fs::File::open("/proc/self/cgroup").unwrap();
+        assert!(!super::is_socket_peer(std::os::fd::AsFd::as_fd(&file), Some("com.rougeos.Files")));
+    }
+
     use super::*;
     use std::sync::{TryLockError, Weak};
 

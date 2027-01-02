@@ -151,6 +151,7 @@
     "request": "request(json: string): string",
     "quit": "quit(): void",
     "isCommandLogo": "isCommandLogo?(): boolean",
+    "isSocketPeer": "isSocketPeer?(fd: number, app?: string): boolean",
     "accent": "accent?(): string",
     "closingDone": "closingDone?(): void",
     "writing": "writing?(begins: boolean): void",

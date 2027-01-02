@@ -163,6 +163,9 @@ export interface NativeHost {
   quit(): void;
   /** The logo key is Command here (absent from older modules). */
   isCommandLogo?(): boolean;
+  /** Whether the other end of the socket `fd` is the image's app `app`, or, with none, the desktop
+   *  (`./socket-peer`). */
+  isSocketPeer?(fd: number, app?: string): boolean;
   /** The accent in light, `#rrggbb`, the person's or ours (accent.ts; absent from older modules). */
   accent?(): string;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
