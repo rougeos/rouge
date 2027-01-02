@@ -464,7 +464,7 @@ any windowing or device code (lean). The compositor depends on it by path.
   is the compositor's code.
 - What it may depend on: nothing beyond the standard library at first. The trace format is
   plain text (JSON lines), written by hand, so that a trace can be read in an editor.
-- It is MIT, as the rest of the repository (D122), and holds no code or table from another
+- It is GPL-3.0-only, the repository's default (D477), and holds no code or table from another
   project (the clean-room rule of D200).
 
 **The glide's shared part.** The curve, the launch and the rule for when a lift glides are fitted
@@ -478,7 +478,8 @@ needed on both sides. Lean:
   compositor uses it through the touchpad crate; the framework's backend crate (`backend-rune`)
   uses it by path to compute what it hands the renderer. This is allowed: a path dependency on a
   crate of plain math does not make either workspace a member of the other, and shares no build of
-  the renderer.
+  the renderer. Open: under its GPL-3.0-only licence the framework, which is MIT or Apache-2.0
+  (D477), cannot link `touchpad/glide`, so the framework's use of it is not settled.
 - What keeps the two users from drifting: one set of recorded cases (the framework's existing
   fixtures, `kit/tests/data/scroll/` and `kit/tests/data/scroll-lifts/`), run from both sides. The
   touchpad crate's tests replay them through the crate; the framework's conformance check replays

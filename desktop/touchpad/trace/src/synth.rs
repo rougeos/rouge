@@ -91,6 +91,35 @@ pub enum Step {
     Click { at: Mm, ms: u64 },
     /// Two fingers side by side, their gap from `from` to `to` millimeters.
     Pinch { at: Mm, from: f64, to: f64, ms: u64 },
+    /// Any fingers, each on its own way and in its own time. No `lib` lines.
+    Hand { fingers: Vec<Finger> },
+}
+
+/// One finger's way: where it is at each of these times (milliseconds from the
+/// step's start, rising), straight in between. It touches at the first and
+/// lifts after the last.
+#[derive(Clone, Debug)]
+pub struct Finger {
+    pub through: Vec<(u64, Mm)>,
+}
+
+impl Finger {
+    /// From `at`, by `by` at an even speed, down from `from` to `to` ms.
+    pub fn line(at: Mm, by: Mm, from: u64, to: u64) -> Finger {
+        Finger { through: vec![(from, at), (to, (at.0 + by.0, at.1 + by.1))] }
+    }
+
+    fn place(&self, ms: f64) -> Option<Mm> {
+        let first = self.through.first()?;
+        if ms < first.0 as f64 {
+            return None;
+        }
+        let next = self.through.iter().position(|(t, _)| *t as f64 >= ms)?;
+        let (b_t, b) = self.through[next];
+        let (a_t, a) = self.through[next.saturating_sub(1)];
+        let f = if b_t == a_t { 0.0 } else { (ms - a_t as f64) / (b_t - a_t) as f64 };
+        Some((a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f))
+    }
 }
 
 /// Fingers' places: side by side, 18 mm apart, centred on `at`.
@@ -112,23 +141,27 @@ impl Gen<'_> {
         ((v * f64::from(axis.res)).round() as i32 + axis.min).clamp(axis.min, axis.max)
     }
 
+    fn contact(&self, s: u32, id: i32, p: Mm) -> Contact {
+        Contact {
+            s,
+            id,
+            x: self.units(p.0, &self.header.axes.x),
+            y: self.units(p.1, &self.header.axes.y),
+            p: self.pad.pressure.then_some(40),
+            maj: None,
+            min: None,
+            o: None,
+            tool: Tool::Finger,
+        }
+    }
+
     /// One frame at the current time with these places (ids from `ids`).
     fn frame(&mut self, at: &[Mm], ids: &[i32], btn: bool) {
         let c = at
             .iter()
             .zip(ids)
             .enumerate()
-            .map(|(s, (p, id))| Contact {
-                s: s as u32,
-                id: *id,
-                x: self.units(p.0, &self.header.axes.x),
-                y: self.units(p.1, &self.header.axes.y),
-                p: self.pad.pressure.then_some(40),
-                maj: None,
-                min: None,
-                o: None,
-                tool: Tool::Finger,
-            })
+            .map(|(s, (p, id))| self.contact(s as u32, *id, *p))
             .collect();
         let btn = if btn { vec![Button::Left] } else { vec![] };
         self.lines.push(Line::F(Frame { t: self.t, msc: Some(self.t - self.start), c, btn, n: at.len() as u32 }));
@@ -174,8 +207,38 @@ impl Gen<'_> {
         self.tick();
     }
 
+    /// Fingers that come and go: each takes the first free slot, and one for
+    /// which there is none is only counted until there is.
+    fn hand(&mut self, fingers: &[Finger]) {
+        let end = fingers.iter().filter_map(|f| f.through.last()).map(|p| p.0).max().unwrap_or(0);
+        let mut held: Vec<Option<(u32, i32)>> = vec![None; fingers.len()];
+        let start = self.t;
+        while self.t - start <= end * 1000 {
+            let ms = (self.t - start) as f64 / 1000.0;
+            let places: Vec<Option<Mm>> = fingers.iter().map(|f| f.place(ms)).collect();
+            for (h, p) in held.iter_mut().zip(&places) {
+                if p.is_none() {
+                    *h = None;
+                }
+            }
+            for (i, p) in places.iter().enumerate() {
+                if p.is_some() && held[i].is_none() {
+                    let free = (0..self.pad.slots).find(|s| !held.iter().flatten().any(|h| h.0 == *s));
+                    held[i] = free.map(|slot| (slot, self.ids(1)[0]));
+                }
+            }
+            let c = held.iter().zip(&places).filter_map(|(h, p)| Some(self.contact((*h)?.0, (*h)?.1, (*p)?))).collect();
+            let n = places.iter().flatten().count().min(self.header.fingers as usize) as u32;
+            self.lines.push(Line::F(Frame { t: self.t, msc: Some(self.t - self.start), c, btn: vec![], n }));
+            self.tick();
+        }
+        self.frame(&[], &[], false);
+        self.tick();
+    }
+
     fn step(&mut self, s: &Step) {
         match *s {
+            Step::Hand { ref fingers } => self.hand(fingers),
             Step::Wait { ms } => self.t += ms * 1000,
             Step::Rest { fingers, at, ms } => self.gesture(fingers, ms, |_| spread(at, fingers, 18.0), |g, k, n, _, _| {
                 if k == 0 {

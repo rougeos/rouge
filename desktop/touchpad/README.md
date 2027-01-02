@@ -5,8 +5,8 @@ and makes the pointer, clicks, scrolls, the glide and gestures from them, for ev
 design and its stages are in
 [../compositor/docs/proposals/touchpad.md](../compositor/docs/proposals/touchpad.md).
 
-This folder is stage 1 (T478): the tools that later stages are built and checked with. Nothing
-in it changes anything for a person using the desktop yet.
+Stage 1 (T478) is the tools that the later stages are built and checked with. Nothing in this
+folder changes anything for a person using the desktop yet.
 
 - **The trace format** (`trace/`, [docs/trace-format.md](docs/trace-format.md)): a touchpad's
   contacts, frame by frame, and what the stock input library made of them, as JSON lines. The
@@ -17,6 +17,12 @@ in it changes anything for a person using the desktop yet.
   their recorded times, through its test requests.
 - **`rouge-touchpad-record`** (`record/`, [record/README.md](record/README.md)): a development
   tool, never in an image. It records a touchpad's contacts as a trace on a development machine.
+- **The library's core** (`pad/`, from stage 5, T3196): from a pad's frames to the pointer,
+  scrolls both ways at once, pinch, swipe and hold. One `Pad` reads one device, any pad with
+  contacts and a resolution; it is plain arithmetic, with no file, clock or device. What each
+  value is and where it comes from stands beside it in the code; the pointer's curve is in
+  `pad/src/pointer.rs`. Clicks, taps, palms, thumbs, typing
+  and the lid are part of it (T3197).
 - **The probe log** ([docs/probe-log.md](docs/probe-log.md)): what an app received, in one format
   on our desktop and on macOS.
 - **The macOS probe** (`probe/macos/probe.swift`): a window that writes what AppKit gives it, in
@@ -27,7 +33,25 @@ in it changes anything for a person using the desktop yet.
 
 The workspace is its own: its own `Cargo.toml` and lock file, a member of neither the
 compositor's workspace nor kit's. So it shares no build with the compositor or the renderer, and
-it is built and tested alone. It is MIT, as the whole repository is (D122).
+it is built and tested alone. It is GPL-3.0-only, the repository's default (D477).
+
+## What a person's touch means
+
+Each value stands, with its reason, beside the code that uses it.
+
+- **Clicks.** A pad with buttons of its own passes them. A pad that is one button means the
+  primary one, or the secondary by two fingers (three: the middle one), or by a bottom corner, as
+  set. While it is pressed, the finger that has gone farthest moves the pointer, and nothing
+  scrolls or pinches.
+- **Taps** with one, two and three fingers click at the lift. With tap and drag, a one-finger
+  tap's button stays down a moment for a finger to come back. A touch that stops a glide is no
+  tap (the caller says when it glides, `Fact::Glide`).
+- **Palms** are what the pad marks as one, what is as long as one, and what lands as heavy; they
+  stay out until they lift. **Held back**, until they move as a finger does: on a built-in pad a
+  contact begun at a side edge or while somebody types, and on any pad a thumb resting low beside
+  a finger.
+- **Typing and the lid** concern built-in pads. The caller says of each key whether it writes
+  (`Fact::Key { is_typing }`); keys of shortcuts do not stop the pad.
 
 ## Clean room
 
@@ -93,6 +117,8 @@ The test requests answer only on the headless backend started with
 | Piece | Done |
 |---|---|
 | Trace format, reader, writer, generator, unit tests | yes |
+| The core: pointer, scroll, pinch, swipe, hold | written and tested on synthetic traces; no hand has felt it |
+| Clicks, taps, palms, thumbs, typing and the lid | written and tested on synthetic traces; no hand has felt it |
 | Replay, and the check that replays a trace twice | yes |
 | Recorder (reads a device on a development machine) | written; its decoder unit-tested, a device not yet read |
 | Probe on macOS (`probe/macos/probe.swift`, AppKit, public interfaces only) | built and smoke-tested on the macOS test VM with synthetic input; touches, pinches and real momentum need a trackpad |
