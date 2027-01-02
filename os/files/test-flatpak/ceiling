@@ -105,6 +105,10 @@ talk com.canonical.AppMenu.Registrar
 talk org.kde.StatusNotifierWatcher
 talk org.freedesktop.FileManager1
 
+# An app's own page in Settings: the service takes the app from the connection,
+# never from its words (T3107).
+talk com.rougeos.AppSettings
+
 # Seen, not called: whether the desktop's reader of menus is there (T2981). An
 # app that declares it gives its menus to the menu bar.
 see com.rougeos.Menus

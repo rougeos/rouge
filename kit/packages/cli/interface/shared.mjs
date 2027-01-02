@@ -18,6 +18,7 @@ export const ENVIRONMENT = {
   KIT_ADDON: "the native module's path",
   KIT_APP_HELPER: "the path of the app's own compiled program (kit.helper)",
   KIT_APP_ID: "the app's id",
+  KIT_HAS_SETTINGS: "1: the app declares kit.hasSettings",
   KIT_LANG: "the language, given from outside",
   KIT_LAUNCHED_AT: "when the start began, in wall-clock milliseconds",
   KIT_RUNS_WITHOUT_WINDOW: "1: the app declares kit.runsWithoutWindow",

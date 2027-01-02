@@ -35,6 +35,8 @@ await build({
       export { FilesWindows } from "./src/windowState.ts";
       export { LiveDb } from "@rouge-kit/live-query";
       export { FilesToolbar } from "./src/filesToolbar.tsx";
+      export { BROWSER_KEYMAP, FILES_KEYMAP, FILES_MENUS } from "./src/commands.ts";
+      export { PLACE_SETTLE_MS } from "./src/useSettledPlace.ts";
       export { CommandWindow } from "@rouge-kit/commands";
       export { fake, Fakes, native, realOf } from "@rouge-kit/react";
       export { useFileClipboard } from "./src/useFileClipboard.ts";
@@ -56,7 +58,7 @@ await build({
 });
 const {
   Files, FilesWindowContext, FilesWindows, FolderCacheContext, FolderCache, LiveDb, FilesToolbar, CommandWindow,
-  ContextMenu, Dialog, EmptyState, Sidebar, Table, native,
+  ContextMenu, Dialog, EmptyState, Sidebar, Table, native, BROWSER_KEYMAP, FILES_KEYMAP, FILES_MENUS, PLACE_SETTLE_MS,
   fake, Fakes, realOf, OpenWithFiles, useOpenWithFiles, useFileClipboard, useSystemClipboard,
 } = await import(pathToFileURL(bundle).href);
 
@@ -219,12 +221,30 @@ async function screen(t, cache, windows, key, { more = [], ...props } = {}) {
     putBack: () => act(() => toolbar().trashActions.onPutBack()),
     emptyTrash: () => act(() => toolbar().trashActions.onEmpty()),
     button: id => tree.root.findAll(node => node.props.testID === id && typeof node.type !== "string")[0]?.props,
-    key: async (key, mod = false, alt = false) => {
+    // The keyboard in the list, as the window's own first focus leaves it.
+    inList: () => act(() => {
+      const pane = tree.root.findByProps({ name: "table", isFocusScope: true });
+      pane.find(node => typeof node.type === "string" && node.props.onFocusWithin).props.onFocusWithin(true);
+      tree.root.find(node => typeof node.type === "string" && node.props.testID === "files-table-pane").props.onFocusWithin(true);
+    }),
+    // A key with the keyboard outside the list, in the search field or the sidebar.
+    unfocused: async (key, mod, alt, shift) => {
+      await act(() => tree.root.find(node => typeof node.type === "string"
+        && node.props.testID === "files-table-pane").props.onFocusWithin(false));
+      let ran;
+      await act(() => {
+        ran = registry.key({ key, cmd: mod, ctrl: mod && registry.platform === "other", alt, shift });
+      });
+      return ran;
+    },
+    // Past the moment after going into Trash or out of it, when the shared key does nothing.
+    settle: () => act(() => new Promise(resolve => setTimeout(resolve, PLACE_SETTLE_MS + 50))),
+    key: async (key, mod = false, alt = false, shift = false, repeat = false) => {
       const pane = tree.root.findByProps({ name: "table", isFocusScope: true });
       await act(() => pane.find(node => typeof node.type === "string" && node.props.onFocusWithin).props.onFocusWithin(true));
       let ran;
       await act(() => {
-        ran = registry.key({ key, cmd: mod, ctrl: mod && registry.platform === "other", alt, shift: false });
+        ran = registry.key({ key, cmd: mod, ctrl: mod && registry.platform === "other", alt, shift, repeat });
       });
       return ran;
     },
@@ -277,8 +297,8 @@ test("Delete and the file commands do nothing in Trash", async t => {
   const ui = await trashScreen(t, account);
   await ui.select("Report.pdf");
   const before = await readdir(account.trash);
+  await ui.settle();
   assert.equal(await ui.key("Delete"), false);
-  assert.equal(await ui.key("Backspace", true), false);
   assert.equal(await ui.key("Enter"), false);
   assert.deepEqual(ui.menu().entries(["Report.pdf"]).map(entry => entry.value).filter(Boolean), ["putBack", "delete"]);
   assert.equal(ui.toolbar().actions.canCreate, false);
@@ -694,8 +714,8 @@ test("Move to Trash is off in Trash for a window that can move", async t => {
   const { account, ui } = await movingScreen(t, ["One.txt"]);
   await ui.select("One.txt");
   const moves = account.fs.moveToTrash.mock.callCount();
+  await ui.settle();
   assert.equal(await ui.key("Delete"), false);
-  assert.equal(await ui.key("Backspace", true), false);
   assert.deepEqual(ui.menu().entries(["One.txt"]).map(entry => entry.value).filter(Boolean), ["putBack", "delete"]);
   assert.equal(account.fs.moveToTrash.mock.callCount(), moves);
 });
@@ -1343,4 +1363,164 @@ test("Kit empties a real Trash of the account, follows no link and keeps what ar
   assert.deepEqual(await readdir(join(volume, "trash/info")), []);
   assert.equal(await readFile(join(files, "Outside/Keep.txt"), "utf8"), "keep");
   assert.equal(ui.dialogs().length, 0);
+});
+
+// T3165. The menu bar's items and their keys.
+
+const menus = ui => Object.fromEntries(ui.registry.snapshot().menus.map(menu => [menu.title,
+  menu.items.filter(entry => entry.kind !== "separator").map(entry => [entry.title, entry.isEnabled])]));
+const enabled = (ui, menu) => menus(ui)[menu].filter(([, isEnabled]) => isEnabled).map(([title]) => title);
+
+test("the menu bar has every command, with its key under Command and under Control", async t => {
+  const account = await home(t);
+  await writeFile(join(account.files, "Keep.txt"), "keep");
+  const cache = account.openCache();
+  cache.edits = { prepareCreateFolder: async () => assert.fail, prepareRename: async () => assert.fail };
+  const ui = await screen(t, cache, new FilesWindows(await database(t)), undefined, { isAppWindow: true });
+  await until(() => ui.table().rows.length);
+  await ui.inList();
+  const published = ui.registry.snapshot().menus;
+  assert.deepEqual(published.map(menu => menu.title), ["File", "Edit", "View", "Go"]);
+  const listed = published.flatMap(menu => menu.items.filter(entry => entry.kind !== "separator")
+    .map(entry => [menu.title, entry.title, entry.id]));
+  const expected = [
+    ["File", "New Window", "Mod+N"], ["File", "New Folder", "Shift+Mod+N"], ["File", "Open", "Mod+O"], ["File", "Rename", "Enter"],
+    ["File", "Move to Trash", "Mod+Backspace"], ["File", "Put Back", "Mod+Backspace"],
+    ["File", "Delete Immediately…", "Alt+Mod+Backspace"], ["File", "Empty Trash…", "Shift+Mod+Backspace"],
+    ["File", "Eject", "Mod+E"], ["File", "Close Window", "Mod+W"],
+    ["Edit", "Undo", "Mod+Z"], ["Edit", "Cut", "Mod+X"], ["Edit", "Copy", "Mod+C"], ["Edit", "Paste", "Mod+V"],
+    ["Edit", "Select All", "Mod+A"], ["Edit", "Find", "Mod+F"],
+    ["View", "as Icons", "Mod+1"], ["View", "as List", "Mod+2"], ["View", "as Columns", "Mod+3"],
+    ["View", "Hide Sidebar", { mac: "Ctrl+Mod+S", other: "Alt+Mod+S" }],
+    ["Go", "Back", "Mod+["], ["Go", "Forward", "Mod+]"], ["Go", "Enclosing Folder", "Mod+Up"], ["Go", "Files", "Shift+Mod+H"],
+  ];
+  assert.deepEqual(listed.map(([menu, title]) => [menu, title]), expected.map(([menu, title]) => [menu, title]));
+  for (const [index, [, title, id]] of listed.entries()) {
+    for (const platform of ["mac", "other"]) {
+      const key = expected[index][2];
+      assert.equal(BROWSER_KEYMAP.shortcut(id, platform), key[platform] ?? key, `${title} (${platform})`);
+    }
+  }
+  // With nothing selected, in the top folder, with no disk and no history.
+  assert.deepEqual(enabled(ui, "File"), ["New Folder", "Close Window"]);
+  assert.deepEqual(enabled(ui, "Edit"), ["Select All", "Find"]);
+  assert.deepEqual(enabled(ui, "View"), ["as Icons", "as List", "as Columns", "Hide Sidebar"]);
+  assert.deepEqual(enabled(ui, "Go"), []);
+  await ui.select("Keep.txt");
+  await ui.inList();
+  assert.ok(enabled(ui, "File").includes("Rename"));
+
+  await ui.openTrash();
+  await until(() => ui.table().rows.some(row => row.id === "Report.pdf"));
+  await ui.settle();
+  await ui.inList();
+  assert.deepEqual(enabled(ui, "File"), ["Empty Trash…", "Close Window"]);
+  assert.deepEqual(enabled(ui, "Edit"), ["Find"]);
+  assert.deepEqual(enabled(ui, "View"), ["Hide Sidebar"]);
+  assert.deepEqual(enabled(ui, "Go"), ["Back", "Files"]);
+  await ui.select("Report.pdf");
+  assert.deepEqual(enabled(ui, "File"), ["Put Back", "Delete Immediately…", "Empty Trash…", "Close Window"]);
+  await ui.select("Notes.txt");
+  assert.deepEqual(enabled(ui, "File"), ["Delete Immediately…", "Empty Trash…", "Close Window"]);
+});
+
+for (const isCommandLogo of [true, false]) {
+  test(`view, sidebar and place keys work from everywhere, with ${isCommandLogo ? "Command" : "Control"} chosen`, async t => {
+    const host = globalThis.__kitHost;
+    const before = host.isCommandLogo;
+    host.isCommandLogo = () => isCommandLogo;
+    t.after(() => { host.isCommandLogo = before; });
+    const account = await home(t);
+    const windows = new FilesWindows(await database(t));
+    const ui = await screen(t, account.openCache(), windows, undefined, { isAppWindow: true });
+    await until(() => ui.table().rows.length);
+    const press = async (key, { alt = false, shift = false } = {}) => {
+      let ran;
+      const isControl = ui.registry.platform === "other" || key === "s" && !alt;
+      await act(() => { ran = ui.registry.key({ key, cmd: true, ctrl: isControl, alt, shift }); });
+      return ran;
+    };
+    const view = () => ui.toolbar().actions.view;
+    const checked = () => ui.registry.snapshot().menus.find(menu => menu.title === "View").items
+      .filter(entry => entry.isChecked).map(entry => entry.title);
+    assert.equal(await press("1"), true);
+    assert.equal(view(), "icons");
+    assert.deepEqual(checked(), ["as Icons"]);
+    assert.equal(await press("3"), true);
+    assert.equal(view(), "columns");
+    assert.equal(await press("2"), true);
+    assert.equal(view(), "list");
+    assert.deepEqual(checked(), ["as List"]);
+
+    // Control-Command-S with Command (Command-Option-S is the screen reader's), Control-Alt-S with Control.
+    const sidebar = () => ui.registry.platform === "mac" ? press("s") : press("s", { alt: true });
+    assert.equal(await sidebar(), true);
+    assert.equal(ui.toolbar().actions.isSidebarVisible, false);
+    assert.equal(menus(ui).View.at(-1)[0], "Show Sidebar");
+    assert.equal(await sidebar(), true);
+    assert.equal(ui.toolbar().actions.isSidebarVisible, true);
+
+    assert.equal(await press("h", { shift: true }), false, "already there");
+    await act(() => ui.sidebar().onSelect("Documents"));
+    assert.equal(await press("h", { shift: true }), true);
+    assert.equal(ui.browser.get().path, "");
+    // Eject has no disk to act on.
+    assert.equal(await press("e"), false);
+  });
+}
+
+test("Mod+Backspace puts back in Trash and moves in a folder, and a double or held press never does the other", async t => {
+  const { account, ui } = await movingScreen(t, ["One.txt"]);
+  await ui.select("One.txt");
+  const moves = account.fs.moveToTrash.mock.callCount();
+  // Just gone into Trash.
+  assert.equal(await ui.key("Backspace", true), false);
+  await ui.settle();
+  assert.equal(await ui.key("Backspace", true, false, false, true), false, "held");
+  assert.equal(account.fs.putBack.mock.callCount(), 0);
+  assert.equal(await ui.key("Backspace", true), true);
+  await until(() => ui.browser.get().path === "" && ui.table().rows.some(row => row.name === "One.txt")
+    && ui.table().selected.includes("One.txt"));
+  // Just out of Trash, with what came back selected: the second press of a double press.
+  assert.equal(await ui.key("Backspace", true), false);
+  assert.equal(await ui.key("Delete"), false);
+  assert.equal(account.fs.moveToTrash.mock.callCount(), moves);
+  await ui.settle();
+  assert.equal(await ui.key("Backspace", true, false, false, true), false, "held");
+  assert.equal(await ui.key("Delete", false, false, false, true), false, "held");
+  assert.equal(account.fs.moveToTrash.mock.callCount(), moves);
+  assert.equal(await ui.key("Backspace", true), true);
+  await until(() => account.fs.moveToTrash.mock.callCount() === moves + 1);
+});
+
+test("Empty Trash by its key asks and removes nothing, and the list's keys need the list", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.settle();
+  await ui.select("Report.pdf");
+  const presses = [["Backspace", true, false, false], ["Backspace", true, true, false], ["Backspace", true, false, true]];
+  // Without the list's keyboard, none of them.
+  for (const [key, mod, alt, shift] of presses) {
+    assert.equal(await ui.unfocused(key, mod, alt, shift), false, String([alt, shift]));
+    assert.equal(await ui.key(key, mod, alt, shift, true), false, "held");
+  }
+  assert.equal(account.fs.putBack.mock.callCount(), 0);
+  assert.equal(ui.dialogs().length, 0);
+  await ui.listFocus();
+  assert.equal(await ui.key("Backspace", true, false, true), true);
+  await until(() => ui.dialogs().length === 1);
+  assert.match(said(ui), /Empty Trash/);
+  // The question takes every key of the window.
+  for (const [key, mod, alt, shift] of presses) {
+    assert.equal(await ui.key(key, mod, alt, shift), false);
+  }
+  assert.equal(account.fs.removeFromTrash.mock.callCount(), 0);
+  assert.equal((await readdir(account.trash)).length, 4);
+});
+
+test("an Open or Save dialog has no key or menu item of the browser's", () => {
+  const added = [...BROWSER_KEYMAP.commands.keys()].filter(id => !FILES_KEYMAP.commands.has(id));
+  assert.deepEqual(added, ["edit.cut", "view.toggleSidebar", "go.files", "file.putBack", "file.emptyTrash", "file.eject",
+    "view.asIcons", "view.asList", "view.asColumns"]);
+  assert.deepEqual(FILES_MENUS.map(menu => menu.items.map(entry => entry.role)), [["close"]]);
 });

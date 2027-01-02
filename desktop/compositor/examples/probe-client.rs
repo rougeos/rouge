@@ -69,6 +69,23 @@
 //!   drag [SERIAL] [popup] [nosource]             wl_data_device.start_drag from the window (`popup`:
 //!                                                from the open popup) with the last press's serial;
 //!                                                `nosource`: a drag within the app; "ok"
+//!                                                `files`: it offers text/uri-list first; `move`: a copy or a move;
+//!                                                `move-only`: a move and no copy
+//!   asks N TYPE [copy]                           asks N times for TYPE of what is dragged over it (`copy`:
+//!                                                of what is copied), and keeps the pipes: "asked"
+//!   answers                                      "waiting W empty E given G": those of `asks` that are
+//!                                                not answered, closed with nothing, and answered; and
+//!                                                forgets all but those that wait
+//!   finish [left]                                wl_data_offer.finish on the drag over it (`left`: on the one
+//!                                                before): "ok"
+//!   decline                                      the offer of the drag over it destroyed, finished or not: "ok"
+//!   finished                                     "finished N": how often it was told that a drag of its is over
+//!   drag-destroy                                 the data source of the last `drag` destroyed: "ok"
+//!   forget                                       closes its end of every pipe `asks` keeps: "ok"
+//!   sent                                         "sent N": how often it was asked for what it drags or copied
+//!   actions                                      "actions N": what the source of the last drag over it
+//!                                                allows, as wl_data_offer.source_actions says it
+//!   copy-files TEXT                              as `copy`, with text/uri-list before text/plain
 //!   drag-cancelled                               "cancelled N": the drags and copies cancelled so far
 //!   drag-left                                    "left N": the drags that left a window of ours
 //!   drop-main                                    destroy the window and its xdg_wm_base (the
@@ -813,6 +830,9 @@ struct State {
     /// last press's serial at the last.
     pastings: Vec<std::io::PipeReader>,
     drag_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    /// The one of the drag that came over a window of ours before.
+    left_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    finished: u32,
     offers: (u32, u32),
     release_serial: u32,
     keys: u32,
@@ -832,6 +852,9 @@ struct State {
     typed: String,
     /// Drags this client started that were cancelled (`drag`), and copies.
     drag_cancelled: u32,
+    /// `sent` and `actions`.
+    sends: u32,
+    source_actions: u32,
     /// The surface the keyboard is on (its last enter, none after a leave).
     kb_on: Option<wayland_client::backend::ObjectId>,
     /// Where each key press came (`kb_on` then), until `keys-on` reads them.
@@ -1847,7 +1870,7 @@ fn main() {
             matches!(*c, "token" | "pings" | "maximize" | "unmaximize" | "toggle-maximize" | "fullscreen")
                 || matches!(*c, "decoration" | "decoration-toggle")
                 || matches!(*c, "cursor" | "cursor-shape" | "cursor-xcursor" | "cursor-hot" | "cursor-hide" | "cursor-tree")
-                || matches!(*c, "copy" | "copy-own" | "copy-none" | "copy-picture" | "keep-offers")
+                || matches!(*c, "copy" | "copy-own" | "copy-files" | "copy-none" | "copy-picture" | "keep-offers")
         });
         if !frozen && hears_first {
             let _ = cx.queue.roundtrip(&mut cx.state);
@@ -4627,10 +4650,21 @@ fn main() {
                 // press's serial (the press still held), or the one given.
                 let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
+                if with.contains(&"files") {
+                    source.offer("text/uri-list".into());
+                    (cx.state.copied, cx.state.picture) = ("file:///dragged".into(), 0);
+                }
                 source.offer("text/plain".into());
                 cx.more_types(&source);
                 if with.contains(&"copy") {
                     source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
+                }
+                if with.contains(&"move-only") {
+                    source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Move);
+                }
+                if with.contains(&"move") {
+                    use wayland_client::protocol::wl_data_device_manager::DndAction;
+                    source.set_actions(DndAction::Copy | DndAction::Move);
                 }
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
                 let last = cx.last_press();
@@ -4643,7 +4677,14 @@ fn main() {
             }
             // The clipboard (T609): what is copied is given to it at each
             // focus from now on, as to a toolkit.
-            ["clipboard"] => {
+            ["clipboard", version @ ..] => {
+                if let Some(v) = version.first() {
+                    let v = v.parse().unwrap();
+                    let mgr: WlDataDeviceManager = cx.globals.bind(&cx.qh, v..=v, ()).expect("wl_data_device_manager");
+                    let dev = mgr.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
+                    cx.state.clipboard = Some((mgr, dev));
+                    cx.roundtrip();
+                }
                 cx.clipboard();
                 "ok".into()
             }
@@ -4657,6 +4698,83 @@ fn main() {
                 cx.state.copy_source = Some(source);
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["copy-files", words @ ..] => {
+                let (mgr, dev) = cx.clipboard();
+                let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                source.offer("text/uri-list".into());
+                source.offer("text/plain".into());
+                (cx.state.copied, cx.state.picture) = (words.join(" "), 0);
+                dev.set_selection(Some(&source), cx.state.input_serial);
+                cx.state.copy_source = Some(source);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["asks", n, mime, rest @ ..] => {
+                cx.roundtrip();
+                let offer = if rest == ["copy"] { &cx.state.selection } else { &cx.state.drag_offer };
+                match offer.clone() {
+                    None => "nothing".into(),
+                    Some(offer) => {
+                        for _ in 0..n.parse().unwrap() {
+                            let (read, write) = std::io::pipe().expect("a pipe");
+                            offer.receive(mime.to_string(), write.as_fd());
+                            drop(write);
+                            cx.roundtrip();
+                            cx.state.pastings.push(read);
+                        }
+                        "asked".into()
+                    }
+                }
+            }
+            ["answers"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                let (mut waiting, mut empty, mut given) = (Vec::new(), 0, 0);
+                for pipe in std::mem::take(&mut cx.state.pastings) {
+                    let mut ask = libc::pollfd { fd: std::os::fd::AsRawFd::as_raw_fd(&pipe), events: libc::POLLIN, revents: 0 };
+                    // SAFETY: one pollfd of ours, and no wait.
+                    unsafe { libc::poll(&mut ask, 1, 0) };
+                    match ask.revents {
+                        0 => waiting.push(pipe),
+                        r if r & libc::POLLIN != 0 => given += 1,
+                        _ => empty += 1,
+                    }
+                }
+                let n = waiting.len();
+                cx.state.pastings = waiting;
+                format!("waiting {n} empty {empty} given {given}")
+            }
+            ["finish", which @ ..] => {
+                let offer = if which == ["left"] { &cx.state.left_offer } else { &cx.state.drag_offer };
+                offer.as_ref().expect("a drag over it").finish();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["decline"] => {
+                cx.state.drag_offer.as_ref().expect("a drag over it").destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["finished"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("finished {}", cx.state.finished)
+            }
+            ["drag-destroy"] => {
+                drags.last().expect("a drag").0.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["forget"] => {
+                cx.state.pastings.clear();
+                "ok".into()
+            }
+            ["sent"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("sent {}", cx.state.sends)
+            }
+            ["actions"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("actions {}", cx.state.source_actions)
             }
             ["copy-own", words @ ..] => {
                 let (mgr, dev) = cx.clipboard();
@@ -5494,8 +5612,10 @@ delegate_noop!(State: wayland_client::protocol::wl_data_device_manager::WlDataDe
 
 impl Dispatch<wayland_client::protocol::wl_data_offer::WlDataOffer, ()> for State {
     fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_offer::WlDataOffer, ev: wayland_client::protocol::wl_data_offer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wayland_client::protocol::wl_data_offer::Event::Offer { mime_type } = ev {
-            st.told_types.push(mime_type);
+        match ev {
+            wayland_client::protocol::wl_data_offer::Event::Offer { mime_type } => st.told_types.push(mime_type),
+            wayland_client::protocol::wl_data_offer::Event::SourceActions { source_actions } => st.source_actions = source_actions.into(),
+            _ => {}
         }
     }
 }
@@ -5511,13 +5631,15 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
                 st.older = std::mem::replace(&mut st.selection, id);
             }
             wayland_client::protocol::wl_data_device::Event::Enter { serial, x, y, id, .. } => {
-                st.drag_offer = id.clone();
+                st.left_offer = std::mem::replace(&mut st.drag_offer, id.clone());
                 st.dragged.0 += 1;
                 st.drag_at = (x, y);
                 if let Some(offer) = id.filter(|_| st.accepts) {
                     offer.accept(serial, Some("text/plain".into()));
                     let copy = wayland_client::protocol::wl_data_device_manager::DndAction::Copy;
-                    offer.set_actions(copy, copy);
+                    if wayland_client::Proxy::version(&offer) >= 3 {
+                        offer.set_actions(copy, copy);
+                    }
                 }
             }
             wayland_client::protocol::wl_data_device::Event::Motion { x, y, .. } => st.drag_at = (x, y),
@@ -5539,7 +5661,9 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
     fn event(st: &mut Self, source: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
+            wayland_client::protocol::wl_data_source::Event::DndFinished => st.finished += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
+                st.sends += 1;
                 // (No byte of the picture is text's.)
                 let picture: Vec<u8> = (0..st.picture).map(|i| 0x80 | (i % 127) as u8).collect();
                 let text = st.copied_own.get(&wayland_client::Proxy::id(source)).unwrap_or(&st.copied);

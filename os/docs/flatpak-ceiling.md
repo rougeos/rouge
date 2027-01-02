@@ -532,6 +532,10 @@ product's):
 - **Allows** `see` for one name, `com.rougeos.Menus`, the desktop's reader of
   menus (T2981): an app that declares it learns that the reader is there, and
   cannot call it. The reader asks the app for its menus.
+- **Allows** `talk` for one name of our own, `com.rougeos.AppSettings` (T3107),
+  which opens an app's own page in Settings. The desktop's service takes the app
+  from the connection and never from its words, so an app opens its own page and
+  no other.
 - **Refuses** `talk` for every other name. It is dropped from what an app asks
   for, by its package, an override or the command line. So is the whole bus
   (`socket session-bus`).
