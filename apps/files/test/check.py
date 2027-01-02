@@ -1120,7 +1120,9 @@ def menu_key_checks(app, account, home):
     key("ctrl+o")
     wait_for(lambda: node(app, "files-table-Guide.md"), 40)
     key("ctrl+shift+h")
-    check("files-home.menu-go-files", bool(wait_for(lambda: node(app, "files-table-Z.txt"))), focused(app))
+    check("files-home.menu-go-home", bool(wait_for(lambda: node(app, "files-table-config"))), focused(app))
+    click(app, "files-sidebar-")
+    check("files-home.menu-back-to-files", bool(wait_for(lambda: node(app, "files-table-Z.txt"))), focused(app))
 
     # The search field keeps its own Backspace chords: nothing selected in the list moves.
     time.sleep(0.6)
@@ -1437,7 +1439,7 @@ def selected_together(env, bundle, home, trash):
         key("ctrl+Down")
         wait_for(lambda: node(app, "files-table-B.txt"))
         throw("B.txt")
-        key("ctrl+shift+h")
+        click(app, "files-sidebar-")
         wait_for(lambda: node(app, "files-table-A.txt"))
         throw("A.txt")
 
@@ -1457,13 +1459,13 @@ def selected_together(env, bundle, home, trash):
         occupant, second = home / "A.txt", home / "Documents" / "B.txt"
 
         def taken():
-            key("ctrl+shift+h")
+            click(app, "files-sidebar-")
             wait_for(lambda: node(app, "files-table-Documents"))
             click(app, "files-table-Documents")
             key("ctrl+Down")
             wait_for(lambda: node(app, "files-table-B.txt"))
             throw("B.txt")
-            key("ctrl+shift+h")
+            click(app, "files-sidebar-")
             wait_for(lambda: node(app, "files-table-A.txt"))
             throw("A.txt")
             occupant.write_bytes(b"occupant")
@@ -1504,7 +1506,7 @@ def selected_together(env, bundle, home, trash):
               and occupant.read_bytes() == b"A.txt", [held(), focused(app)])
 
         wait_for(lambda: node(app, "files-table-A.txt"))
-        key("ctrl+shift+h")
+        click(app, "files-sidebar-")
         (home / "E.txt").write_bytes(b"E.txt")
         wait_for(lambda: node(app, "files-table-E.txt"), 40)
         throw("A.txt", "C.txt", "D.txt", "E.txt")
@@ -1879,6 +1881,157 @@ def inline_edits(app, home):
               [draft(), focused(app)])
         key("Up" if view == "columns" else "Left")
         check(f"files-home.{view}-after-rename", wait_for(lambda: selected("Guide.md")), focused(app))
+
+
+def places(account, bundle):
+    """T2985, D577. Home above Files, and Apps and Config beside it: nothing is written there by any
+    key, menu or drag, and copying out of them works. The account is locked at its top as the system
+    locks it, while apps and config take the person's writes, so that Files alone refuses those."""
+    home = account / "files"
+    with trash_account(account) as env:
+        (home / "Documents" / "Guide.md").write_bytes(b"guide")
+        (home / "Keep.txt").write_bytes(b"keep")
+        notes = account / "apps" / "com.example.Notes" / "data"
+        account.chmod(0o755)
+        notes.mkdir(parents=True)
+        account.chmod(0o555)
+        (notes / "notes.db").write_bytes(b"notes")
+        (account / "config" / "desktop").mkdir()
+        (account / "config" / "desktop" / "appearance.toml").write_bytes(b"dark")
+        app = App(bundle=bundle, cwd=APP, size=None, env={**env, "KIT_NEW_INSTANCE": None})
+        try:
+            app.wait_first_frame()
+            app.wait_sockets()
+            app.inspect.idle(5)
+            place_checks(app, account, env, bundle)
+        finally:
+            app.stop()
+
+
+def place_checks(app, account, env, bundle):
+    home = account / "files"
+
+    def held():
+        """Everything in the account but what Files keeps for itself."""
+        own = account / "apps" / MANIFEST["kit"]["id"]
+        return {str(path.relative_to(account)): path.read_bytes() if path.is_file() else None
+                for path in sorted(account.rglob("*")) if path != own and own not in path.parents}
+
+    def titled():
+        return [child.get("label") for child in node(app, "files-toolbar-title").get("children", [])]
+
+    def shows(title, *names):
+        return bool(wait_for(lambda: titled()[:1] == [title] and all(name in rows(app) for name in names), 40))
+
+    def open_row(name, title, *names):
+        time.sleep(0.6)
+        click(app, "files-table-" + name)
+        key("ctrl+Down")
+        check(f"files-places.open-{name}", shows(title, *names), [titled(), rows(app)])
+
+    def refused(where, name):
+        """Every key and command that writes, with `name` selected, and after each a look at the disk."""
+        before = held()
+        time.sleep(0.6)
+        click(app, "files-table-" + name)
+        for label, press in (
+            ("paste", lambda: key("ctrl+v")), ("cut", lambda: key("ctrl+x")),
+            ("trash", lambda: key("ctrl+BackSpace")), ("delete-key", lambda: key("Delete")),
+            ("delete-now", option_command_delete), ("new-folder", lambda: key("ctrl+shift+n")),
+            ("rename", lambda: key("Return")), ("undo", lambda: key("ctrl+z")),
+        ):
+            press()
+            time.sleep(0.4)
+            quiet = not any(node(app, item) for item in
+                            ("files-name-field", "files-removal", "files-transfer-window"))
+            check(f"files-places.{where}-{label}", quiet and held() == before and titled()[:1] != [],
+                  [sorted(set(held()) ^ set(before)), focused(app)])
+            if not quiet:
+                key("Escape")
+        on = [command for command in ("file.newFolder", "file.rename", "file.moveToTrash", "file.deleteImmediately",
+                                      "edit.cut", "edit.paste") if menu_item(app, command)["isEnabled"]]
+        check(f"files-places.{where}-menu-bar-off", not on, on)
+        x, y = centre(app, "files-table-" + name)
+        pointer("move", int(x), int(y))
+        pointer("rclick")
+        time.sleep(0.8)
+        offered = [entry for entry in ("rename", "moveToTrash", "paste", "cut", "newFolder", "delete")
+                   if node(app, f"files-table-context-menu-{entry}")]
+        check(f"files-places.{where}-row-menu", not offered, offered)
+        capture(app, f"places-{where}-menu")
+        key("Escape")
+        time.sleep(0.4)
+        # A drag of the row onto another one moves nothing.
+        other = next((row for row in rows(app) if row != name), None)
+        if other:
+            pointer("move", int(x), int(y))
+            pointer("down")
+            to_x, to_y = centre(app, "files-table-" + other)
+            for step in range(1, 9):
+                pointer("move", int(x + (to_x - x) * step / 8), int(y + (to_y - y) * step / 8))
+            pointer("up")
+            time.sleep(0.8)
+            check(f"files-places.{where}-drag", held() == before and not node(app, "files-transfer-window"),
+                  sorted(set(held()) ^ set(before)))
+
+    wait_for(lambda: node(app, "files-table-Keep.txt"), 40)
+    # Something on the clipboard, for Paste to be refused with.
+    click(app, "files-table-Keep.txt")
+    key("ctrl+c")
+    check("files-places.start", titled()[:1] == ["Files"], titled())
+    key("ctrl+Up")
+    check("files-places.enclosing-folder", shows("Home", "apps", "config", "files", "trash"), [titled(), rows(app)])
+    check("files-places.four", sorted(rows(app)) == ["apps", "config", "files", "trash"], rows(app))
+    check("files-places.not-in-sidebar", not node(app, "files-sidebar-/home"))
+    capture(app, "places-home")
+    for name in ("config", "files", "trash"):
+        refused("home-" + name, name)
+
+    open_row("apps", "Apps", "com.example.Notes")
+    check("files-places.apps-read-only", any("Read Only" in str(text) for text in titled()), titled())
+    refused("apps", "com.example.Notes")
+    open_row("com.example.Notes", "com.example.Notes", "data")
+    open_row("data", "data", "notes.db")
+    refused("apps-inside", "notes.db")
+    # Copying out works.
+    time.sleep(0.6)
+    click(app, "files-table-notes.db")
+    key("ctrl+c")
+    click(app, "files-sidebar-")
+    wait_for(lambda: node(app, "files-table-Keep.txt"), 40)
+    key("ctrl+v")
+    check("files-places.copy-out", wait_for(lambda: (home / "notes.db").is_file()
+          and (home / "notes.db").read_bytes() == b"notes", 40), os.listdir(home))
+    wait_for(lambda: not node(app, "files-transfer-window"), 100)
+
+    key("ctrl+shift+h")
+    check("files-places.go-home", shows("Home", "config"), [titled(), rows(app)])
+    open_row("config", "Config", "desktop", "user-dirs.dirs")
+    check("files-places.config-read-only", any("Read Only" in str(text) for text in titled()), titled())
+    capture(app, "places-config")
+    refused("config", "user-dirs.dirs")
+    open_row("desktop", "desktop", "appearance.toml")
+    refused("config-inside", "appearance.toml")
+
+    key("ctrl+shift+h")
+    wait_for(lambda: node(app, "files-table-trash"), 40)
+    time.sleep(0.6)
+    click(app, "files-table-trash")
+    key("ctrl+Down")
+    check("files-places.trash", wait_for(lambda: titled()[:1] == ["Trash"], 40), titled())
+    capture(app, "places-trash")
+
+    # Another app asks Files to show Home, Apps and Config: none of them is shown.
+    click(app, "files-sidebar-")
+    wait_for(lambda: node(app, "files-table-Keep.txt"), 40)
+    outer = {k: v for k, v in {**os.environ, **env}.items() if v is not None and k != "KIT_NEW_INSTANCE"}
+    for path in (account, account / "apps", account / "config", account / "apps" / "com.example.Notes"):
+        subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--uris", str(path)],
+                       cwd=APP, env=outer, capture_output=True, text=True, timeout=20)
+        time.sleep(1.5)
+        check(f"files-places.asked-{path.name if path != account else 'account'}",
+              titled()[:1] == ["Files"] and "Keep.txt" in rows(app), [titled(), rows(app)])
+        capture(app, f"places-asked-{path.name if path != account else 'account'}")
 
 
 def show_item(bundle):
@@ -2431,7 +2584,9 @@ def keys_in_browser(chosen, account, app, press, click_node):
     press("o", "mod")
     has("files-table-Guide.md")
     press("h", "shift", "mod")
-    says("go-files", has("files-table-Z.txt"))
+    says("go-home", has("files-table-config"))
+    click_node("files-sidebar-")
+    says("back-to-files", has("files-table-Z.txt"))
 
     def move():
         click_node("files-table-Z.txt")
@@ -2510,6 +2665,11 @@ def main():
             check("files-drag.compositor", False, "no compositor, and this run must have one")
         else:
             print("UNJUDGED files-drag: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
+        return
+    # Home, Apps and Config have theirs (T2985): `check.py places`.
+    if sys.argv[1:] == ["places"]:
+        with tempfile.TemporaryDirectory(dir=output, prefix="files-places-") as root:
+            places(Path(root).resolve(), bundle)
         return
     # So has the Trash view (T2885): `check.py trash`.
     if sys.argv[1:] == ["trash"]:
