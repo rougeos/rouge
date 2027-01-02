@@ -1031,7 +1031,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let way = way.as_deref().and_then(crate::scale::Way::parse);
             // "default" is the screen's default size where it has one (sizes.rs), drawn the shrink way.
             let is_default = matches!(&scale, Some(Value::String(s)) if s == "default");
-            let logical = logical.or_else(|| state.default_size(screen).filter(|_| is_default && nudge != Some(true) && way != Some(crate::scale::Way::Exact)).map(Into::into));
+            let logical = logical.or_else(|| state.default_size(screen).filter(|_| is_default && nudge != Some(true) && way != Some(crate::scale::Way::Exact)));
             let scale = scale.filter(|_| !(is_default && logical.is_some()));
             let set = match (logical, &scale, way) {
                 // An exact size in points.

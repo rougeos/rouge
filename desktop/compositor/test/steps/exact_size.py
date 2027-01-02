@@ -202,6 +202,8 @@ def default_of_a_panel(hc, say, began, ended, out, q, said, is_at, kept, env):
     gone = hc.wait_for(lambda: held() == {}, 5)
     say(got.get("ok") and is_at(ctl, (1440, 900)) and gone, f"taken back to the default, nothing is kept: {said(ctl)}, {held()!r}")
     q(ctl, cmd="set_scale", logical=[1280, 800])
+    # (Written by a thread of its own: waited for, or the next look is at the file of before.)
+    hc.wait_for(lambda: held() == {"HEADLESS-1": [1280, 800]}, 5)
     q(ctl, cmd="set_scale", logical=[1440, 900])
     say(hc.wait_for(lambda: held() == {}, 5), f"and so it is where the default is chosen by its size: {held()!r}")
     ended()

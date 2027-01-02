@@ -769,7 +769,12 @@ pub fn new_output(name: String, panel: crate::scale::Panel, mode: Mode, scale: f
     );
     output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Fractional(scale)), Some((0, 0).into()));
     let (default, why) = default;
-    output.user_data().insert_if_missing(|| crate::scale::Defaults { panel, default, why, size: crate::sizes::default_size(&panel) });
+    let size = crate::sizes::default_size(&panel);
+    let why = match size {
+        Some((w, h)) => format!("{why}; but a panel of this kind starts at {w}x{h} points"),
+        None => why,
+    };
+    output.user_data().insert_if_missing(|| crate::scale::Defaults { panel, default, why, size });
     output.user_data().insert_if_missing(crate::scale::WayCell::default);
     // Which monitor it is, for the day a window goes back to it (T985, step 5).
     output.user_data().insert_if_missing_threadsafe(|| screen.clone());
