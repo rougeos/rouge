@@ -4,7 +4,7 @@
 import { useLayoutEffect, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { useCommandPlace } from "@rouge-kit/commands";
-import { Button, Column, CommandMenuBar, FolderIcon, Row, type FolderKind } from "@rouge-kit/components";
+import { Button, Column, CommandMenuBar, FolderIcon, Preview, Row, type FolderKind } from "@rouge-kit/components";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { fake, Fakes, realOf } from "@rouge-kit/react";
@@ -13,7 +13,7 @@ import { APPS_PATH, CONFIG_PATH, HOME_PATH, isLookOnly } from "./accountPlaces.t
 import { DISCARDED, FOLDERS, entries, readings, sampleCache, sampleEdits } from "./files.canvas.tsx";
 import { Files, type FilesProps } from "./files.tsx";
 import type { FolderEntry } from "./folderCache.ts";
-import { useAppsPlace, type AppEntry, type AppQuestion } from "./useAppsPlace.ts";
+import { useAppsPlace, type AppEntry, type AppQuestion, type AppsPlaceController } from "./useAppsPlace.ts";
 import { useDockFolders } from "./useDockFolders.ts";
 import { useExternalDisks } from "./useExternalDisks.ts";
 import { useFileOpening } from "./useFileOpening.ts";
@@ -89,6 +89,22 @@ const APPS: readonly AppEntry[] = SAMPLES.map(app => ({
   icon: app.approved ? approvedIconFile(app.approved) : { folder: "made", file: app.id, stamp: "1" },
 }));
 
+// The list as the installed app has it today: nothing is removed or reinstalled from it.
+const AS_BUILT = { isRemovalOffered: false, isReinstallOffered: false } as const;
+
+const LONG_NAMES: Partial<AppsPlaceController> = {
+  ...AS_BUILT,
+  entries: APPS.map(app => app.id === "com.rougeos.Notes" || app.id === "com.rougeos.Music"
+    ? { ...app, name: "Orchard Studio Field Recording Notebook and Concert Archive" } : app),
+};
+
+const NOT_KNOWN: Partial<AppsPlaceController> = {
+  ...AS_BUILT,
+  entries: APPS.filter(app => app.isInstalled).map(app => ({ ...app, hasData: undefined, size: undefined })),
+  isIncomplete: true,
+  removed: "unknown",
+};
+
 const STANDARD = { documents: "Documents", downloads: "Downloads", projects: "Projects" } as const;
 function folder(name: string, label: string): FolderEntry {
   return { name, label, kind: "directory" };
@@ -145,6 +161,8 @@ export interface SampleAccountProps {
   readonly openMenu?: string;
   /** For a still: the question over the window, about the app of this id. */
   readonly initialPrompt?: { readonly id: string; readonly question: AppQuestion };
+  /** What the list of apps answers, where an entry shows one of its states. */
+  readonly appsState?: Partial<AppsPlaceController>;
 }
 
 interface MenuStripProps {
@@ -221,7 +239,7 @@ const MenuStrip: FC<MenuStripProps> = props => {
 };
 
 export const SampleAccount: FC<SampleAccountProps> = props => {
-  const { initial, initialView = "list", size = [980, 600], openMenu, initialPrompt } = props;
+  const { initial, initialView = "list", size = [980, 600], openMenu, initialPrompt, appsState } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [changed, setFolders] = useState<ReadonlyMap<string, readonly FolderEntry[]>>(ACCOUNT);
@@ -292,6 +310,12 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
     ...approvedIconFakes(MADE_ICONS),
     fake(useAppsPlace, () => ({
       entries: apps,
+      status: "ready",
+      isIncomplete: false,
+      removed: "known",
+      leftOut: 0,
+      isRemovalOffered: true,
+      isReinstallOffered: true,
       isGroupedByStatus,
       prompt: question && apps.includes(question.app) ? question : undefined,
       message,
@@ -300,6 +324,7 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
       ask: (app, question) => setQuestion({ app, question }),
       cancel: () => setQuestion(undefined),
       act,
+      ...appsState,
     })),
     fake(useExternalDisks, () => undefined),
     fake(useDockFolders, () => ({ action: () => undefined })),
@@ -439,6 +464,46 @@ export const Home = entry("Home", () => <SampleAccount initial={at(HOME_PATH)} /
 export const AppsList = entry("Apps", () => <SampleAccount initial={at(APPS_PATH, ["com.rougeos.Notes"])} />, WINDOW);
 
 export const Config = entry("Config, for looking only", () => <SampleAccount initial={at(CONFIG_PATH)} />, WINDOW);
+
+// The states of the real list (T771).
+export const AppsLongNames = entry("Apps with long names", () => (
+  <SampleAccount initial={at(APPS_PATH, ["com.rougeos.Notes"])} appsState={LONG_NAMES} />
+), WINDOW);
+
+export const AppsNotKnown = entry("Apps, what could not be read", () => (
+  <SampleAccount initial={at(APPS_PATH)} appsState={NOT_KNOWN} />
+), WINDOW);
+
+export const AppsUnavailable = entry("Apps, no list", () => (
+  <SampleAccount initial={at(APPS_PATH)} appsState={{ ...AS_BUILT, entries: [], status: "unavailable" }} />
+), WINDOW);
+
+export const AppsDataQuestion = entry("Apps, data not known", () => (
+  <Preview>
+    <SampleAccount
+      initial={at(APPS_PATH)}
+      appsState={{ ...AS_BUILT, prompt: { app: { ...APPS[4], hasData: undefined }, question: "showData" } }}
+    />
+  </Preview>
+), WINDOW);
+
+export const AppsUninstalled = entry("Apps, open an uninstalled app", () => (
+  <Preview>
+    <SampleAccount
+      initial={at(APPS_PATH)}
+      appsState={{ ...AS_BUILT, prompt: { app: APPS[6], question: "uninstalled" } }}
+    />
+  </Preview>
+), WINDOW);
+
+export const AppsStartFailed = entry("Apps, an app that did not start", () => (
+  <Preview>
+    <SampleAccount
+      initial={at(APPS_PATH)}
+      appsState={{ ...AS_BUILT, prompt: { app: APPS[4], question: "startFailed" } }}
+    />
+  </Preview>
+), WINDOW);
 
 export const FolderSigns = entry("Folder signs", () => <Signs />, {
   group: "Apps/Files/Places", size: [700, 940], padding: 24,

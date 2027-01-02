@@ -1898,6 +1898,12 @@ def places(account, bundle):
         (notes / "notes.db").write_bytes(b"notes")
         (account / "config" / "desktop").mkdir()
         (account / "config" / "desktop" / "appearance.toml").write_bytes(b"dark")
+        # Apps lists the installed apps, so the one with data here is installed, and a second beside it.
+        entries = account.parent / "installed" / "applications"
+        entries.mkdir(parents=True)
+        for ident, name in (("com.example.Notes", "Notes"), ("com.example.Other", "Other")):
+            (entries / f"{ident}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec=/bin/true\n")
+        env["XDG_DATA_DIRS"] = f"{entries.parent}:/usr/local/share:/usr/share"
         app = App(bundle=bundle, cwd=APP, size=None, env={**env, "KIT_NEW_INSTANCE": None})
         try:
             app.wait_first_frame()
@@ -1929,17 +1935,26 @@ def place_checks(app, account, env, bundle):
         key("ctrl+Down")
         check(f"files-places.open-{name}", shows(title, *names), [titled(), rows(app)])
 
-    def refused(where, name):
+    def app_row(ident):
+        """The id of the app's row in Apps, which carries its record's revision."""
+        return next((n["id"] for n in walk(app.tree()) if str(n.get("id", "")).startswith(f"files-apps-{ident}:")
+                     and n.get("role") == "row"), None)
+
+    def refused(where, name, is_app=False):
         """Every key and command that writes, with `name` selected, and after each a look at the disk."""
         before = held()
         time.sleep(0.6)
-        click(app, "files-table-" + name)
+        row_id = app_row(name) if is_app else "files-table-" + name
+        click(app, row_id)
         for label, press in (
             ("paste", lambda: key("ctrl+v")), ("cut", lambda: key("ctrl+x")),
             ("trash", lambda: key("ctrl+BackSpace")), ("delete-key", lambda: key("Delete")),
             ("delete-now", option_command_delete), ("new-folder", lambda: key("ctrl+shift+n")),
             ("rename", lambda: key("Return")), ("undo", lambda: key("ctrl+z")),
         ):
+            # Return starts an app: it renames nothing, and apps_window.py presses it.
+            if is_app and label == "rename":
+                continue
             press()
             time.sleep(0.4)
             quiet = not any(node(app, item) for item in
@@ -1951,22 +1966,26 @@ def place_checks(app, account, env, bundle):
         on = [command for command in ("file.newFolder", "file.rename", "file.moveToTrash", "file.deleteImmediately",
                                       "edit.cut", "edit.paste") if menu_item(app, command)["isEnabled"]]
         check(f"files-places.{where}-menu-bar-off", not on, on)
-        x, y = centre(app, "files-table-" + name)
+        x, y = centre(app, row_id)
         pointer("move", int(x), int(y))
         pointer("rclick")
         time.sleep(0.8)
-        offered = [entry for entry in ("rename", "moveToTrash", "paste", "cut", "newFolder", "delete")
-                   if node(app, f"files-table-context-menu-{entry}")]
+        menu_of, writing = (("files-apps-actions-menu", ("trash", "reset", "deleteData")) if is_app else
+                            ("files-table-context-menu",
+                             ("rename", "moveToTrash", "paste", "cut", "newFolder", "delete")))
+        offered = [entry for entry in writing if node(app, f"{menu_of}-{entry}")]
         check(f"files-places.{where}-row-menu", not offered, offered)
+        if is_app:
+            check(f"files-places.{where}-row-menu-shown", node(app, f"{menu_of}-showData"))
         capture(app, f"places-{where}-menu")
         key("Escape")
         time.sleep(0.4)
         # A drag of the row onto another one moves nothing.
-        other = next((row for row in rows(app) if row != name), None)
+        other = "com.example.Other" if is_app else next((row for row in rows(app) if row != name), None)
         if other:
             pointer("move", int(x), int(y))
             pointer("down")
-            to_x, to_y = centre(app, "files-table-" + other)
+            to_x, to_y = centre(app, app_row(other) if is_app else "files-table-" + other)
             for step in range(1, 9):
                 pointer("move", int(x + (to_x - x) * step / 8), int(y + (to_y - y) * step / 8))
             pointer("up")
@@ -1987,10 +2006,25 @@ def place_checks(app, account, env, bundle):
     for name in ("config", "files", "trash"):
         refused("home-" + name, name)
 
-    open_row("apps", "Apps", "com.example.Notes")
+    # Apps is the list of installed apps (T771). An app's folder opens by Show App Data, after a question.
+    time.sleep(0.6)
+    click(app, "files-table-apps")
+    key("ctrl+Down")
+    check("files-places.open-apps", wait_for(lambda: titled()[:1] == ["Apps"] and app_row("com.example.Notes"), 60),
+          titled())
+    capture(app, "places-apps")
+    refused("apps", "com.example.Notes", is_app=True)
+    time.sleep(0.6)
+    x, y = centre(app, app_row("com.example.Notes"))
+    pointer("move", int(x), int(y))
+    pointer("rclick")
+    wait_for(lambda: node(app, "files-apps-actions-menu-showData"), 30)
+    click(app, "files-apps-actions-menu-showData")
+    wait_for(lambda: node(app, "files-apps-confirmation"), 30)
+    buttons = [n for n in walk(node(app, "files-apps-confirmation")) if n.get("role") == "button"]
+    click(app, next(n["id"] for n in buttons if n.get("label") == "Show App Data"))
+    check("files-places.show-app-data", shows("com.example.Notes", "data"), [titled(), rows(app)])
     check("files-places.apps-read-only", any("Read Only" in str(text) for text in titled()), titled())
-    refused("apps", "com.example.Notes")
-    open_row("com.example.Notes", "com.example.Notes", "data")
     open_row("data", "data", "notes.db")
     refused("apps-inside", "notes.db")
     # Copying out works.
@@ -2121,10 +2155,14 @@ def disk_scenes(root):
         # The device name appears on both partitions that eject together, never on Travel.
         sidebar = walk(node(app, "files-sidebar"))
         start = next((i for i, n in enumerate(sidebar) if n.get("role") == "heading" and n.get("label") == "External Disks"), len(sidebar))
-        items = [n for n in sidebar[start:] if n.get("role") == "treeitem"]
+        end = next((i for i, n in enumerate(sidebar) if i > start and n.get("role") == "heading"), len(sidebar))
+        items = [n for n in sidebar[start:end] if n.get("role") == "treeitem"]
         names = [item.get("label") for item in items]
         check("files-disks.flat", names == ["Studio", "Archive", "Travel"]
               and not any("expanded" in item.get("states", []) for item in items), names)
+        # Locations comes after the disks, with Apps first (D577).
+        after = [n.get("label") for n in sidebar[end:] if n.get("role") in ("heading", "treeitem")]
+        check("files-disks.locations", after[:2] == ["Locations", "Apps"], after)
         width = ((app.inspect.drawn("files-split-sidebar") or {}).get("bounds") or [0, 0, 0])[2]
         check("files-disks.width", width == 200, width)
         actions = [label(item + "-eject") for item in (studio, archive, travel)]

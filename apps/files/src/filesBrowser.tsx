@@ -212,8 +212,8 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
 
   const { sort, changeSort, rows, byName, details, status } = useListSort(browser, listed, search, initialColumn);
   const shown = visibleSelection(state, byName);
-  const apps = useAppsPlace();
-  const isApps = !!apps && !volume && path === APPS_PATH;
+  const apps = useAppsPlace(!volume && path === APPS_PATH);
+  const isApps = !!apps;
   const isLooking = !volume && isLookOnly(path);
   const single = shown.length === 1 ? byName.get(shown[0]) : undefined;
   const opening = useFileOpening(browser, listed, byName, shown, go);
@@ -458,6 +458,9 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     ? discarded.status === "loading" ? t`Opening…` : t`Unavailable`
     : isInTrash && removal.isRemoving ? t`Deleting…`
     : isInTrash ? tally
+    : apps?.status === "loading" ? t`Opening…`
+    : apps?.status === "unavailable" ? t`Unavailable`
+    : apps && apps.removed !== "known" && !uninstalled ? t`${installed} installed`
     : isApps ? t`${installed} installed, ${uninstalled} uninstalled`
     : snapshot === undefined || opening.isOpening ? t`Opening…`
     : snapshot.error ? t`Unavailable`

@@ -14,10 +14,10 @@
       "source": "Apps",
       "where": [
         "src/accountPlaces.ts:74",
-        "src/appsPane.tsx:139",
-        "src/appsPane.tsx:163",
+        "src/appsPane.tsx:149",
+        "src/appsPane.tsx:173",
         "src/commands.ts:22",
-        "src/filesBrowser.tsx:525",
+        "src/filesBrowser.tsx:528",
         "src/folderCache.ts:73",
         "src/transferText.ts:19"
       ],
@@ -34,6 +34,305 @@
       "state": "draft",
       "translation": "Konfiguration"
     },
+    "4JcNPMhK": {
+      "source": "No Answer",
+      "where": [
+        "src/appDialog.tsx:58",
+        "src/openProblemDialog.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Keine Antwort"
+    },
+    "j2aa1lDu": {
+      "source": "Couldn’t Open",
+      "where": [
+        "src/appDialog.tsx:58",
+        "src/openProblemDialog.tsx:68",
+        "src/openProblemDialog.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Öffnen nicht möglich"
+    },
+    "ZbU23-IT": {
+      "source": "“{$name}” is uninstalled. Its data is still kept.",
+      "where": [
+        "src/appDialog.tsx:59"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ ist deinstalliert. Die Daten sind noch vorhanden."
+    },
+    "Nq51sg1z": {
+      "source": "“{$name}” didn’t answer. It may still open.",
+      "where": [
+        "src/appDialog.tsx:60"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ hat nicht geantwortet. Vielleicht wird die App noch geöffnet."
+    },
+    "G97Vzus_": {
+      "source": "“{$name}” couldn’t be started.",
+      "where": [
+        "src/appDialog.tsx:61"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ konnte nicht gestartet werden."
+    },
+    "GKOqf8hN": {
+      "source": "Show data for “{$name}”?",
+      "where": [
+        "src/appDialog.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Daten von „{$name}“ anzeigen?"
+    },
+    "aKwYZULF": {
+      "source": "Show saved data for “{$name}”?",
+      "where": [
+        "src/appDialog.tsx:72"
+      ],
+      "state": "draft",
+      "translation": "Gespeicherte Daten von „{$name}“ anzeigen?"
+    },
+    "7f_KnEMn": {
+      "source": "These files may contain private information. They’re read-only here. You can copy them to another folder.",
+      "where": [
+        "src/appDialog.tsx:73"
+      ],
+      "state": "draft",
+      "translation": "Diese Dateien können private Informationen enthalten. Sie sind hier nur lesbar. Du kannst sie in einen anderen Ordner kopieren."
+    },
+    "Gw2JXnyZ": {
+      "source": "Show App Data",
+      "where": [
+        "src/appDialog.tsx:74"
+      ],
+      "state": "draft",
+      "translation": "App-Daten anzeigen"
+    },
+    "Xcx5B4uf": {
+      "source": "Files can’t tell whether this app has saved data.",
+      "where": [
+        "src/appDialog.tsx:87"
+      ],
+      "state": "draft",
+      "translation": "Dateien kann nicht feststellen, ob diese App gespeicherte Daten hat."
+    },
+    "MiyNLj15": {
+      "source": "Reinstall App?",
+      "where": [
+        "src/appDialog.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "App erneut installieren?"
+    },
+    "iNjwjbG0": {
+      "source": "Reset App?",
+      "where": [
+        "src/appDialog.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "App zurücksetzen?"
+    },
+    "h25EcbNT": {
+      "source": "Delete Saved Data?",
+      "where": [
+        "src/appDialog.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "Gespeicherte Daten löschen?"
+    },
+    "fz5ZPCNC": {
+      "source": "Remove App?",
+      "where": [
+        "src/appDialog.tsx:99"
+      ],
+      "state": "draft",
+      "translation": "App entfernen?"
+    },
+    "YGIi_cgc": {
+      "source": "Reinstall",
+      "where": [
+        "src/appDialog.tsx:100"
+      ],
+      "state": "draft",
+      "translation": "Erneut installieren"
+    },
+    "0zcRowbd": {
+      "source": "Reset App",
+      "where": [
+        "src/appDialog.tsx:100"
+      ],
+      "state": "draft",
+      "translation": "App zurücksetzen"
+    },
+    "2Eg_UVh3": {
+      "source": "Delete Data",
+      "where": [
+        "src/appDialog.tsx:100"
+      ],
+      "state": "draft",
+      "translation": "Daten löschen"
+    },
+    "JyA5UP_n": {
+      "source": "Remove App and Data",
+      "where": [
+        "src/appDialog.tsx:101"
+      ],
+      "state": "draft",
+      "translation": "App und Daten entfernen"
+    },
+    "UAcrSU--": {
+      "source": "Remove App Only",
+      "where": [
+        "src/appDialog.tsx:101"
+      ],
+      "state": "draft",
+      "translation": "Nur App entfernen"
+    },
+    "1hrucXF-": {
+      "source": "Remove App",
+      "where": [
+        "src/appDialog.tsx:101"
+      ],
+      "state": "draft",
+      "translation": "App entfernen"
+    },
+    "tVjspFsQ": {
+      "source": "Reinstall “{$name}” from the original publisher, {$publisher}? The app will be able to use its saved data again.",
+      "where": [
+        "src/appDialog.tsx:107"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ vom ursprünglichen Herausgeber {$publisher} erneut installieren? Die App kann ihre gespeicherten Daten wieder verwenden."
+    },
+    "xNpIXHkz": {
+      "source": "Resetting “{$name}” deletes its data, settings and any documents saved in App Home. The app stays installed.",
+      "where": [
+        "src/appDialog.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "Beim Zurücksetzen von „{$name}“ werden die Daten, Einstellungen und alle im App-Home gespeicherten Dokumente gelöscht. Die App bleibt installiert."
+    },
+    "CgksFCWz": {
+      "source": "“{$name}” is already uninstalled. This deletes its data, settings and any documents saved in App Home.",
+      "where": [
+        "src/appDialog.tsx:109"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ ist bereits deinstalliert. Dabei werden die Daten, Einstellungen und alle im App-Home gespeicherten Dokumente gelöscht."
+    },
+    "GhcwtC-J": {
+      "source": "“{$name}” from {$publisher} will be removed from your account along with its permissions. It has no saved data.",
+      "where": [
+        "src/appDialog.tsx:110"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ von {$publisher} wird samt Berechtigungen aus deinem Account entfernt. Es gibt keine gespeicherten Daten."
+    },
+    "L0llMBTP": {
+      "source": "“{$name}” from {$publisher} will be removed from your account along with its permissions.",
+      "where": [
+        "src/appDialog.tsx:111"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ von {$publisher} wird samt Berechtigungen aus deinem Account entfernt."
+    },
+    "mlEjeqEX": {
+      "source": "{$size} saved on this device",
+      "where": [
+        "src/appDialog.tsx:131"
+      ],
+      "state": "draft",
+      "translation": "{$size} auf diesem Gerät gespeichert"
+    },
+    "4b1MH28W": {
+      "source": "Data size unknown",
+      "where": [
+        "src/appDialog.tsx:131"
+      ],
+      "state": "draft",
+      "translation": "Datengröße unbekannt"
+    },
+    "tzf7hes_": {
+      "source": "App data and settings",
+      "where": [
+        "src/appDialog.tsx:134"
+      ],
+      "state": "draft",
+      "translation": "App-Daten und Einstellungen"
+    },
+    "Ph96mkVr": {
+      "source": "Keep data and settings",
+      "where": [
+        "src/appDialog.tsx:136"
+      ],
+      "state": "draft",
+      "translation": "Daten und Einstellungen behalten"
+    },
+    "tnx-YPyb": {
+      "source": "Keep nothing",
+      "where": [
+        "src/appDialog.tsx:137"
+      ],
+      "state": "draft",
+      "translation": "Nichts behalten"
+    },
+    "exUTg9-3": {
+      "source": "“Keep nothing” deletes the app’s data, settings and any documents saved in App Home.",
+      "where": [
+        "src/appDialog.tsx:143"
+      ],
+      "state": "draft",
+      "translation": "„Nichts behalten“ löscht die Daten, Einstellungen und alle im App-Home gespeicherten Dokumente der App."
+    },
+    "U1AcJzcR": {
+      "source": "App Actions",
+      "where": [
+        "src/appMenu.tsx:35"
+      ],
+      "state": "draft",
+      "translation": "App-Aktionen"
+    },
+    "UNNpYv72": {
+      "source": "Reinstall…",
+      "where": [
+        "src/appMenu.tsx:43"
+      ],
+      "state": "draft",
+      "translation": "Erneut installieren …"
+    },
+    "rKNfQSRw": {
+      "source": "Show App Data…",
+      "where": [
+        "src/appMenu.tsx:46"
+      ],
+      "state": "draft",
+      "translation": "App-Daten anzeigen …"
+    },
+    "hmlf_i3g": {
+      "source": "Move to Trash…",
+      "where": [
+        "src/appMenu.tsx:52"
+      ],
+      "state": "draft",
+      "translation": "In den Papierkorb legen …"
+    },
+    "OrV9915J": {
+      "source": "Reset…",
+      "where": [
+        "src/appMenu.tsx:55"
+      ],
+      "state": "draft",
+      "translation": "Zurücksetzen …"
+    },
+    "8LrHQFRs": {
+      "source": "Delete Data…",
+      "where": [
+        "src/appMenu.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "Daten löschen …"
+    },
     "6YtxFjtz": {
       "source": "Name",
       "where": [
@@ -43,6 +342,47 @@
       ],
       "state": "draft",
       "translation": "Name"
+    },
+    "uAQUqIoZ": {
+      "source": "Status",
+      "where": [
+        "src/appsPane.tsx:27",
+        "src/filesToolbar.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "Status"
+    },
+    "eQkgKVgZ": {
+      "source": "Installed",
+      "where": [
+        "src/appsPane.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Installiert"
+    },
+    "C1Ps-RUB": {
+      "source": "Uninstalled · Data kept",
+      "where": [
+        "src/appsPane.tsx:28"
+      ],
+      "state": "draft",
+      "translation": "Entfernt, mit Daten"
+    },
+    "dPIVSqze": {
+      "source": "App Data",
+      "where": [
+        "src/appsPane.tsx:31"
+      ],
+      "state": "draft",
+      "translation": "App-Daten"
+    },
+    "4SBV0Rmu": {
+      "source": "No data yet",
+      "where": [
+        "src/appsPane.tsx:32"
+      ],
+      "state": "draft",
+      "translation": "Keine Daten"
     },
     "Ef7StMIK": {
       "source": "Unknown",
@@ -59,15 +399,101 @@
       "state": "draft",
       "translation": "Unbekannt"
     },
+    "598XO1hq": {
+      "source": "Opening…",
+      "where": [
+        "src/appsPane.tsx:104",
+        "src/filesBrowser.tsx:458",
+        "src/filesBrowser.tsx:461",
+        "src/filesBrowser.tsx:465"
+      ],
+      "state": "draft",
+      "translation": "Wird geöffnet …"
+    },
+    "u4iFmRUV": {
+      "source": "Files can’t read the list of apps.",
+      "where": [
+        "src/appsPane.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "Dateien kann die Liste der Apps nicht lesen."
+    },
     "4TVVsSme": {
       "source": "No matches",
       "where": [
-        "src/appsPane.tsx:150",
-        "src/appsPane.tsx:172",
+        "src/appsPane.tsx:105",
         "src/fileDialog.tsx:481"
       ],
       "state": "draft",
       "translation": "Keine Treffer"
+    },
+    "qJo8Jg-Q": {
+      "source": "No apps",
+      "where": [
+        "src/appsPane.tsx:105"
+      ],
+      "state": "draft",
+      "translation": "Keine Apps"
+    },
+    "THRQ21C3": {
+      "source": "“{$name}” was removed, but its data couldn’t be deleted.",
+      "where": [
+        "src/appsPane.tsx:201"
+      ],
+      "state": "draft",
+      "translation": "„{$name}“ wurde entfernt, aber die Daten konnten nicht gelöscht werden."
+    },
+    "JhK-2z6F": {
+      "source": "{$size} of data and settings remain on this device.",
+      "where": [
+        "src/appsPane.tsx:203"
+      ],
+      "state": "draft",
+      "translation": "{$size} an Daten und Einstellungen bleiben auf diesem Gerät."
+    },
+    "i0jPWvP_": {
+      "source": "Data and settings remain on this device.",
+      "where": [
+        "src/appsPane.tsx:204"
+      ],
+      "state": "draft",
+      "translation": "Daten und Einstellungen bleiben auf diesem Gerät."
+    },
+    "y9CgTWLQ": {
+      "source": "Some apps may be missing.",
+      "where": [
+        "src/appsPane.tsx:209"
+      ],
+      "state": "draft",
+      "translation": "Möglicherweise fehlen einige Apps."
+    },
+    "Mudx16Is": {
+      "source": "Files couldn’t check for uninstalled apps that kept their data.",
+      "where": [
+        "src/appsPane.tsx:211"
+      ],
+      "state": "draft",
+      "translation": "Dateien konnte nicht nach deinstallierten Apps suchen, deren Daten behalten wurden."
+    },
+    "GRuQ46P3": {
+      "source": {
+        "match": [
+          "leftOut"
+        ],
+        "one": "{$leftOut} more uninstalled app isn’t shown.",
+        "other": "{$leftOut} more uninstalled apps aren’t shown."
+      },
+      "where": [
+        "src/appsPane.tsx:214"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "leftOut"
+        ],
+        "one": "{$leftOut} weitere deinstallierte App wird nicht angezeigt.",
+        "other": "{$leftOut} weitere deinstallierte Apps werden nicht angezeigt."
+      }
     },
     "24Wj0ywY": {
       "source": "Files couldn’t copy these items. Try again.",
@@ -191,7 +617,7 @@
         "src/dialogText.ts:19",
         "src/fileDialog.tsx:218",
         "src/filesBrowser.tsx:61",
-        "src/filesBrowser.tsx:554",
+        "src/filesBrowser.tsx:557",
         "src/filesColumn.tsx:68",
         "src/folderCache.ts:74",
         "src/main.tsx:35",
@@ -211,8 +637,8 @@
       "where": [
         "src/commands.ts:23",
         "src/filesBrowser.tsx:211",
-        "src/filesBrowser.tsx:526",
-        "src/filesBrowser.tsx:860",
+        "src/filesBrowser.tsx:529",
+        "src/filesBrowser.tsx:863",
         "src/folderCache.ts:74",
         "src/trashDialog.tsx:118",
         "src/trashTable.tsx:139"
@@ -681,7 +1107,7 @@
       "source": "Places",
       "where": [
         "src/fileDialog.tsx:454",
-        "src/filesBrowser.tsx:521"
+        "src/filesBrowser.tsx:524"
       ],
       "state": "draft",
       "translation": "Orte"
@@ -1199,20 +1625,12 @@
         "other": "{$count} Objekte"
       }
     },
-    "598XO1hq": {
-      "source": "Opening…",
-      "where": [
-        "src/filesBrowser.tsx:458",
-        "src/filesBrowser.tsx:462"
-      ],
-      "state": "draft",
-      "translation": "Wird geöffnet …"
-    },
     "jqzUyMi-": {
       "source": "Unavailable",
       "where": [
         "src/filesBrowser.tsx:458",
-        "src/filesBrowser.tsx:463"
+        "src/filesBrowser.tsx:462",
+        "src/filesBrowser.tsx:466"
       ],
       "state": "draft",
       "translation": "Nicht verfügbar"
@@ -1225,10 +1643,26 @@
       "state": "draft",
       "translation": "Wird gelöscht …"
     },
+    "bM693-Du": {
+      "source": "{$installed} installed",
+      "where": [
+        "src/filesBrowser.tsx:463"
+      ],
+      "state": "draft",
+      "translation": "{$installed} installiert"
+    },
+    "0I6yB6Qu": {
+      "source": "{$installed} installed, {$uninstalled} uninstalled",
+      "where": [
+        "src/filesBrowser.tsx:464"
+      ],
+      "state": "draft",
+      "translation": "{$installed} installiert, {$uninstalled} deinstalliert"
+    },
     "lX1IJYBd": {
       "source": "Sorting by size…",
       "where": [
-        "src/filesBrowser.tsx:464"
+        "src/filesBrowser.tsx:467"
       ],
       "state": "draft",
       "translation": "Nach Größe sortieren …"
@@ -1236,7 +1670,7 @@
     "q72xV-AB": {
       "source": "Sorting by date…",
       "where": [
-        "src/filesBrowser.tsx:465"
+        "src/filesBrowser.tsx:468"
       ],
       "state": "draft",
       "translation": "Nach Datum sortieren …"
@@ -1244,7 +1678,7 @@
     "YMwvW5zo": {
       "source": "Sort stopped. Showing name order.",
       "where": [
-        "src/filesBrowser.tsx:466"
+        "src/filesBrowser.tsx:469"
       ],
       "state": "draft",
       "translation": "Sortierung gestoppt. Nach Namen sortiert."
@@ -1252,7 +1686,7 @@
     "wbQ98Lys": {
       "source": "Some details unavailable",
       "where": [
-        "src/filesBrowser.tsx:467"
+        "src/filesBrowser.tsx:470"
       ],
       "state": "draft",
       "translation": "Einige Angaben fehlen"
@@ -1260,7 +1694,7 @@
     "j4meFHHv": {
       "source": "Read Only · {$counts}",
       "where": [
-        "src/filesBrowser.tsx:471"
+        "src/filesBrowser.tsx:474"
       ],
       "state": "draft",
       "translation": "Schreibgeschützt · {$counts}"
@@ -1268,7 +1702,7 @@
     "uWi2Q-sG": {
       "source": "Sidebar",
       "where": [
-        "src/filesBrowser.tsx:502",
+        "src/filesBrowser.tsx:505",
         "src/filesToolbar.tsx:83"
       ],
       "state": "draft",
@@ -1277,7 +1711,7 @@
     "VppBoUUd": {
       "source": "Locations",
       "where": [
-        "src/filesBrowser.tsx:523"
+        "src/filesBrowser.tsx:526"
       ],
       "state": "draft",
       "translation": "Orte"
@@ -1285,7 +1719,7 @@
     "IcSWCjng": {
       "source": "Change File Extension?",
       "where": [
-        "src/filesBrowser.tsx:790"
+        "src/filesBrowser.tsx:793"
       ],
       "state": "draft",
       "translation": "Dateiendung ändern?"
@@ -1293,7 +1727,7 @@
     "5uspPyIT": {
       "source": "Remove File Extension?",
       "where": [
-        "src/filesBrowser.tsx:790"
+        "src/filesBrowser.tsx:793"
       ],
       "state": "draft",
       "translation": "Dateiendung entfernen?"
@@ -1301,7 +1735,7 @@
     "rbCdqgzj": {
       "source": "Rename “{$original}” to “{$proposed}” or “{$both}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:792"
+        "src/filesBrowser.tsx:795"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ oder „{$both}“ umbenennen? Durch die Änderung der Endung wird die Datei nicht konvertiert."
@@ -1309,7 +1743,7 @@
     "4gU7aiYM": {
       "source": "Rename “{$original}” to “{$proposed}”? Changing the extension won’t convert the file.",
       "where": [
-        "src/filesBrowser.tsx:793"
+        "src/filesBrowser.tsx:796"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ umbenennen? Durch die Änderung der Endung wird die Datei nicht konvertiert."
@@ -1317,7 +1751,7 @@
     "qKBO1ryN": {
       "source": "Rename “{$original}” to “{$proposed}”? Without “{$previousExtension}”, apps may not recognize the file.",
       "where": [
-        "src/filesBrowser.tsx:794"
+        "src/filesBrowser.tsx:797"
       ],
       "state": "draft",
       "translation": "„{$original}“ in „{$proposed}“ umbenennen? Ohne „{$previousExtension}“ erkennen Apps die Datei möglicherweise nicht."
@@ -1325,7 +1759,7 @@
     "R8lp6XVd": {
       "source": "Remove Extension",
       "where": [
-        "src/filesBrowser.tsx:795"
+        "src/filesBrowser.tsx:798"
       ],
       "state": "draft",
       "translation": "Endung entfernen"
@@ -1333,7 +1767,7 @@
     "daBuk6cr": {
       "source": "Use New Extension",
       "where": [
-        "src/filesBrowser.tsx:796"
+        "src/filesBrowser.tsx:799"
       ],
       "state": "draft",
       "translation": "Neue Endung verwenden"
@@ -1341,7 +1775,7 @@
     "Ey8mkQq7": {
       "source": "Use “{$nextExtension}”",
       "where": [
-        "src/filesBrowser.tsx:796"
+        "src/filesBrowser.tsx:799"
       ],
       "state": "draft",
       "translation": "„{$nextExtension}“ verwenden"
@@ -1349,7 +1783,7 @@
     "swExigPI": {
       "source": "Keep “{$bothExtensions}”",
       "where": [
-        "src/filesBrowser.tsx:799"
+        "src/filesBrowser.tsx:802"
       ],
       "state": "draft",
       "translation": "„{$bothExtensions}“ behalten"
@@ -1357,7 +1791,7 @@
     "0X8SXWTj": {
       "source": "Keep Both Extensions",
       "where": [
-        "src/filesBrowser.tsx:799"
+        "src/filesBrowser.tsx:802"
       ],
       "state": "draft",
       "translation": "Beide Endungen behalten"
@@ -1365,7 +1799,7 @@
     "9OZLKHLy": {
       "source": "“{$proposed}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:818"
+        "src/filesBrowser.tsx:821"
       ],
       "state": "draft",
       "translation": "„{$proposed}“ wird bereits verwendet."
@@ -1373,7 +1807,7 @@
     "78AbI-Eq": {
       "source": "“{$both}” is already in use.",
       "where": [
-        "src/filesBrowser.tsx:819"
+        "src/filesBrowser.tsx:822"
       ],
       "state": "draft",
       "translation": "„{$both}“ wird bereits verwendet."
@@ -1381,7 +1815,7 @@
     "sP_gHkCt": {
       "source": "Change Made",
       "where": [
-        "src/filesBrowser.tsx:840"
+        "src/filesBrowser.tsx:843"
       ],
       "state": "draft",
       "translation": "Änderung vorgenommen"
@@ -1389,8 +1823,8 @@
     "krM5KTGC": {
       "source": "Couldn’t Make Change",
       "where": [
-        "src/filesBrowser.tsx:840",
-        "src/filesBrowser.tsx:850"
+        "src/filesBrowser.tsx:843",
+        "src/filesBrowser.tsx:853"
       ],
       "state": "draft",
       "translation": "Änderung fehlgeschlagen"
@@ -1398,7 +1832,7 @@
     "p5eAqLz4": {
       "source": "Trash Unavailable",
       "where": [
-        "src/filesBrowser.tsx:860",
+        "src/filesBrowser.tsx:863",
         "src/removalDialog.tsx:155",
         "src/trashDialog.tsx:118",
         "src/trashTable.tsx:146"
@@ -1626,6 +2060,23 @@
       ],
       "state": "draft",
       "translation": "Navigation"
+    },
+    "GvHpK3W_": {
+      "source": "Group By",
+      "where": [
+        "src/filesToolbar.tsx:102",
+        "src/filesToolbar.tsx:108"
+      ],
+      "state": "draft",
+      "translation": "Gruppieren nach"
+    },
+    "EdQY6l_q": {
+      "source": "None",
+      "where": [
+        "src/filesToolbar.tsx:104"
+      ],
+      "state": "draft",
+      "translation": "Keine"
     },
     "jpctdhTj": {
       "source": "View",
@@ -1937,15 +2388,6 @@
       "state": "draft",
       "translation": "Standard nicht gesichert"
     },
-    "j2aa1lDu": {
-      "source": "Couldn’t Open",
-      "where": [
-        "src/openProblemDialog.tsx:68",
-        "src/openProblemDialog.tsx:73"
-      ],
-      "state": "draft",
-      "translation": "Öffnen nicht möglich"
-    },
     "NCR482iB": {
       "source": "Program Not Started",
       "where": [
@@ -1953,14 +2395,6 @@
       ],
       "state": "draft",
       "translation": "Programm nicht gestartet"
-    },
-    "4JcNPMhK": {
-      "source": "No Answer",
-      "where": [
-        "src/openProblemDialog.tsx:72"
-      ],
-      "state": "draft",
-      "translation": "Keine Antwort"
     },
     "1DzUYyXm": {
       "source": "Files couldn’t confirm that your choice of default app was saved.",

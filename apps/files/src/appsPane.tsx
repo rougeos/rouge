@@ -2,7 +2,7 @@ import { useMemo, type FC } from "react";
 import { useCommandHandler } from "@rouge-kit/commands";
 import { Column, Icon, IconGrid, Row, Table, type TableColumn, type TableSort } from "@rouge-kit/components";
 import { appWindow, circleAlert } from "@rouge-kit/icons";
-import { t, useLocale } from "@rouge-kit/intl";
+import { plural, t, Tr, useLocale } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { AppMenu } from "./appMenu.tsx";
 import { MoveToTrash, Open } from "./commands.ts";
@@ -99,7 +99,10 @@ export const AppsPane: FC<AppsPaneProps> = props => {
   const { apps, view, search, sort, testID, onSort } = props;
   const window = useWindowState();
   const { language } = useLocale();
-  const { entries, isGroupedByStatus, message, deletionFailure: failed } = apps;
+  const { entries, status, isIncomplete, removed, leftOut, isGroupedByStatus, message, deletionFailure: failed } = apps;
+  // No entry is not "no apps" until the installed ones are read.
+  const emptyText = status === "loading" ? t`Opening…` : status === "unavailable" ? t`Files can’t read the list of apps.`
+    : search ? t`No matches` : t`No apps`;
   const rows = useMemo(() => {
     const order = new Intl.Collator(language, { numeric: true, sensitivity: "base" });
     const needle = search.toLocaleLowerCase();
@@ -108,7 +111,8 @@ export const AppsPane: FC<AppsPaneProps> = props => {
       if (isGroupedByStatus && a.isInstalled !== b.isInstalled) {
         return a.isInstalled ? -1 : 1;
       }
-      return sign * order.compare(a.name, b.name);
+      // Two apps of one name keep one order.
+      return sign * (order.compare(a.name, b.name) || order.compare(a.id, b.id));
     });
   }, [entries, isGroupedByStatus, search, sort.direction, language]);
   const current = rows.find(app => app.id === window.state.selected[0]);
@@ -123,17 +127,23 @@ export const AppsPane: FC<AppsPaneProps> = props => {
     } else if (app.isInstalled) {
       apps.act(app, "open");
     } else {
-      apps.ask(app, "reinstall");
+      apps.ask(app, apps.isReinstallOffered ? "reinstall" : "uninstalled");
     }
   };
   useCommandHandler(Open, () => current && act(current, "open"), { isEnabled: !!current });
   useCommandHandler(MoveToTrash, () => current && apps.ask(current, "remove"), {
-    isEnabled: !!current && current.isInstalled && !current.isSystemApp,
+    isEnabled: apps.isRemovalOffered && !!current && current.isInstalled && !current.isSystemApp,
   });
 
   return (
     <>
-      <AppMenu testID={`${testID}-actions`} appFor={appFor} onAction={act}>
+      <AppMenu
+        testID={`${testID}-actions`}
+        isRemovalOffered={apps.isRemovalOffered}
+        isReinstallOffered={apps.isReinstallOffered}
+        appFor={appFor}
+        onAction={act}
+      >
         {view === "icons" ? (
           <IconGrid
             label={t`Apps`}
@@ -147,7 +157,7 @@ export const AppsPane: FC<AppsPaneProps> = props => {
             selectionMode="single"
             selected={current ? [rowKey(current)] : []}
             reveal={current && rowKey(current)}
-            emptyText={t`No matches`}
+            emptyText={emptyText}
             shouldAutoFocus
             testID={testID}
             onSelectionChange={select}
@@ -169,7 +179,7 @@ export const AppsPane: FC<AppsPaneProps> = props => {
             selected={current ? [rowKey(current)] : []}
             sort={sort}
             reveal={current && rowKey(current)}
-            emptyText={t`No matches`}
+            emptyText={emptyText}
             shouldAutoFocus
             shouldBounce
             testID={testID}
@@ -190,12 +200,20 @@ export const AppsPane: FC<AppsPaneProps> = props => {
           <Details role="none">
             <Outcome>{t`“${failed.name}” was removed, but its data couldn’t be deleted.`}</Outcome>
             <Explanation>
-              {failed.size ? t`Preview only. ${failed.size} of data and settings remain on this device.`
-                : t`Preview only. Data and settings remain on this device.`}
+              {failed.size ? t`${failed.size} of data and settings remain on this device.`
+                : t`Data and settings remain on this device.`}
             </Explanation>
           </Details>
         </Notice>
       ) : message ? <Feedback role="status">{message}</Feedback> : undefined}
+      {isIncomplete ? <Feedback role="status"><Tr>Some apps may be missing.</Tr></Feedback> : undefined}
+      {removed === "unknown" ? (
+        <Feedback role="status"><Tr>Files couldn’t check for uninstalled apps that kept their data.</Tr></Feedback>
+      ) : leftOut > 0 ? (
+        <Feedback role="status">
+          {t`${plural(leftOut, { one: "# more uninstalled app isn’t shown.", other: "# more uninstalled apps aren’t shown." })}`}
+        </Feedback>
+      ) : undefined}
     </>
   );
 };
