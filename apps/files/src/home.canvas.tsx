@@ -1,29 +1,24 @@
-// T2985, a design preview: Home, one level above Files, the Go menu that leads there, and Apps as a
-// list of apps (T771). The window is the real Files over an invented account folder. Paths here
-// count from that folder, so "" is Home and "files" is the Files folder. Only the sample knows this.
-// Nothing is started, removed or written.
+// Home, one level above Files, what Apps and Config hold, and Apps as a list of apps (T2985, T771).
+// The window is the real Files over an invented account folder. Nothing is started, removed or
+// written.
 import { useLayoutEffect, useMemo, useState, type FC } from "react";
-import { entry, knob, useKnobs } from "@rouge-kit/canvas";
+import { entry } from "@rouge-kit/canvas";
 import { useCommandPlace } from "@rouge-kit/commands";
-import { Button, Column, CommandMenuBar, FolderIcon, Row, Sidebar, type FolderKind } from "@rouge-kit/components";
+import { Button, Column, CommandMenuBar, FolderIcon, Row, type FolderKind } from "@rouge-kit/components";
 import { approvedIconFakes, approvedIconFile, type ApprovedApp } from "@rouge-kit/components/canvas-icons";
-import {
-  archive, download, fileStack, fileText, files, folder as folderSign, folderCode, folderOpen, folders as folderStack, folderUser, layers, layoutGrid,
-  trash, type Icon as IconData,
-} from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { fake, Fakes, realOf } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { APPS_PATH, CONFIG_PATH, HOME_PATH, isLookOnly } from "./accountPlaces.ts";
 import { DISCARDED, FOLDERS, entries, readings, sampleCache, sampleEdits } from "./files.canvas.tsx";
-import { Files, type AccountPlaces, type FilesProps } from "./files.tsx";
-import type { FolderDrawingName, FolderEntry } from "./folderCache.ts";
+import { Files, type FilesProps } from "./files.tsx";
+import type { FolderEntry } from "./folderCache.ts";
 import { useAppsPlace, type AppEntry, type AppQuestion } from "./useAppsPlace.ts";
 import { useDockFolders } from "./useDockFolders.ts";
 import { useExternalDisks } from "./useExternalDisks.ts";
 import { useFileOpening } from "./useFileOpening.ts";
 import { FolderCacheContext, useFolder } from "./useFolder.ts";
 import { useFolderView } from "./useFolderView.ts";
-import { useNavigation, type NavigationController } from "./useNavigation.ts";
 import { useSidebar } from "./useSidebar.ts";
 import { useStandardFolders } from "./useStandardFolders.ts";
 import { useSystemClipboard } from "./useSystemClipboard.ts";
@@ -95,15 +90,13 @@ const APPS: readonly AppEntry[] = SAMPLES.map(app => ({
 }));
 
 const STANDARD = { documents: "Documents", downloads: "Downloads", projects: "Projects" } as const;
-const SIGNS = new Map<string, FolderDrawingName>(Object.entries(STANDARD).map(([kind, name]) => [name, kind as FolderDrawingName]));
-
-function folder(name: string, label: string, drawn?: FolderDrawingName): FolderEntry {
-  return { name, label, kind: "directory", drawn };
+function folder(name: string, label: string): FolderEntry {
+  return { name, label, kind: "directory" };
 }
 
 // An app's own folder, as Show App Data opens it.
 const APP_FOLDERS = SAMPLES.flatMap((app): [string, readonly FolderEntry[]][] => {
-  const at = `apps/${app.id}`;
+  const at = `${APPS_PATH}/${app.id}`;
   return [
     [at, [
       folder("home", t.string`App Home`), folder("data", t.string`Data`),
@@ -118,32 +111,20 @@ const APP_FOLDERS = SAMPLES.flatMap((app): [string, readonly FolderEntry[]][] =>
 
 // Invented contents.
 const ACCOUNT = new Map<string, readonly FolderEntry[]>([
-  ...Array.from(FOLDERS, ([path, items]) => [
-    path ? `files/${path}` : "files",
-    path ? items : items.map(item => ({ ...item, drawn: SIGNS.get(item.name) })),
-  ] as const),
+  ...FOLDERS,
   ...APP_FOLDERS,
-  ["config", [
+  [CONFIG_PATH, [
     ...entries(["autostart/", "desktop/", "xdg/"]), { name: "user-dirs.dirs", kind: "file" },
   ]],
-  ["config/desktop", entries(["appearance.toml", "keyboard.toml"])],
+  [`${CONFIG_PATH}/desktop`, entries(["appearance.toml", "keyboard.toml"])],
 ]);
 
 const TITLES = new Map<string, Text>([
-  ["", t`Home`], ["apps", t`Apps`], ["config", t`Config`], ["files", t`Files`],
-  ...SAMPLES.flatMap((app): [string, Text][] => [
-    [`apps/${app.id}`, app.name], [`apps/${app.id}/home`, t`App Home`], [`apps/${app.id}/data`, t`Data`],
-    [`apps/${app.id}/settings`, t`Settings`], [`apps/${app.id}/state`, t`Saved State`],
-  ]),
+  ...SAMPLES.flatMap((app): [string, Text][] => {
+    const at = `${APPS_PATH}/${app.id}`;
+    return [[at, app.name], [`${at}/home`, t`App Home`], [`${at}/data`, t`Data`], [`${at}/settings`, t`Settings`], [`${at}/state`, t`Saved State`]];
+  }),
 ]);
-
-// What Files could have as its sign in the sidebar. The owner chose the fourth.
-const FILES_SIGNS = {
-  "1 Folder": folderSign, "2 Open folder": folderOpen, "3 Two folders": folderStack, "4 Folder with person": folderUser,
-  "5 Two sheets": files, "6 Pile of sheets": fileStack, "7 Box": archive, "8 Layers": layers,
-} as const satisfies Record<string, IconData>;
-type FilesSign = keyof typeof FILES_SIGNS;
-const SIGN_NAMES = Object.keys(FILES_SIGNS) as FilesSign[];
 
 const KINDS: readonly FolderKind[] = ["files", "apps", "config", "documents", "downloads", "projects"];
 const TILES = [16, 48, 96];
@@ -159,8 +140,6 @@ const at = (path: string, selected: readonly string[] = []): WindowState => ({ p
 export interface SampleAccountProps {
   readonly initial: WindowState;
   readonly initialView?: FilesView;
-  readonly isReadOnly: boolean;
-  readonly filesSign?: FilesSign;
   readonly size?: FilesProps["size"];
   /** For a still: the menu that is open as the window appears. */
   readonly openMenu?: string;
@@ -213,23 +192,6 @@ const Chosen = tiwi(Row)`
   bg-accent
 `;
 
-const Choices = tiwi(Row)`
-  flex-wrap
-  gap-6
-`;
-
-const Choice = tiwi(Column)`
-  w-56
-  gap-2
-`;
-
-const Pane = tiwi(Column)`
-  h-72
-  p-2
-  rounded-lg
-  bg-surface-1
-`;
-
 const Kind = tiwi.text`
   w-24
   text-sm
@@ -259,7 +221,7 @@ const MenuStrip: FC<MenuStripProps> = props => {
 };
 
 export const SampleAccount: FC<SampleAccountProps> = props => {
-  const { initial, initialView = "list", isReadOnly, filesSign = "4 Folder with person", size = [980, 600], openMenu, initialPrompt } = props;
+  const { initial, initialView = "list", size = [980, 600], openMenu, initialPrompt } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [changed, setFolders] = useState<ReadonlyMap<string, readonly FolderEntry[]>>(ACCOUNT);
@@ -273,25 +235,15 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
   });
   const [message, setMessage] = useState<Text>();
   const [deletionFailure, setDeletionFailure] = useState<AppEntry>();
-  // Home's Trash is drawn as it is, and Apps in columns holds the folders under the apps' names.
   const folders = useMemo(() => new Map([
     ...changed,
-    ["", [
-      folder("apps", t.string`Apps`, "apps"), folder("config", t.string`Config`, "config"),
-      folder("files", t.string`Files`, "files"),
-      folder("trash", t.string`Trash`, discarded.length ? "fullTrash" : "trash"),
+    [HOME_PATH, [
+      folder("apps", t.string`Apps`), folder("config", t.string`Config`), folder("files", t.string`Files`),
+      { ...folder("trash", t.string`Trash`), ...discarded.length > 0 && { isFull: true as const } },
     ]],
-    ["apps", apps.map(app => folder(app.id, app.name))],
+    [APPS_PATH, apps.map(app => folder(app.id, app.name))],
   ]), [changed, discarded.length, apps]);
-  // Nothing in Home itself can change, and Apps is the list of apps. Config and an app's folder
-  // follow the one switch.
-  const isWritable = (path: string) => path === "files" || path.startsWith("files/")
-    || !isReadOnly && /^(apps\/|config(\/|$))/.test(path);
-  const account = useMemo((): AccountPlaces => ({
-    filesPath: "files", appsPath: "apps",
-    isReadOnly: path => path !== TRASH_PATH && !isWritable(path),
-    filesIcon: FILES_SIGNS[filesSign],
-  }), [isReadOnly, filesSign]);
+  const isWritable = (path: string) => !isLookOnly(path) && path !== TRASH_PATH;
   // The Trash writer only has to exist: moving is faked below.
   const cache = useMemo(() => ({
     ...sampleCache(folders, { readThumbnail: async () => undefined }), trash: {} as never,
@@ -331,7 +283,7 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
   };
 
   const restore = (item: DiscardedItem, name: string, onRestored: (folder: string, names: string[]) => void) => {
-    const target = item.folder ? `files/${item.folder}` : "files";
+    const target = item.folder ?? "";
     setFolders(new Map(changed).set(target, [...changed.get(target) ?? [], { name, kind: item.kind }]));
     setDiscarded(discarded.filter(row => row !== item));
     onRestored(target, [name]);
@@ -356,7 +308,7 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
     })),
     fake(useFileOpening, () => ({
       hasFileOpening: false, canOpenSelection: false, problem: undefined, question: undefined, isOpening: false,
-      chosen: () => {}, done: () => {}, open: () => {}, openSelection: () => {}, dismiss: () => {},
+      chosen: () => {}, done: () => {}, open: () => {}, openSelection: () => {}, openWith: () => {}, dismiss: () => {},
     })),
     fake(useTrashPlace, () => true),
     fake(useTrash, function usePreviewTrash(isShown, _selected, onRestored) {
@@ -368,7 +320,7 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
         question: asked,
         problem: undefined,
         putBack([item]) {
-          const target = item.folder ? `files/${item.folder}` : "files";
+          const target = item.folder ?? "";
           if (changed.get(target)?.some(row => row.name === item.name)) {
             const otherName = item.name.replace(/(\.[^.]*)?$/, " 2$1");
             ask({ item, otherName, otherLabel: otherName });
@@ -408,7 +360,7 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
         const moved = listing.entries.filter(row => keys.includes(row.name));
         setFolders(new Map(changed).set(path, listing.entries.filter(row => !moved.includes(row))));
         setDiscarded([...moved.map((row): DiscardedItem => ({
-          id: row.name, name: row.name, kind: row.kind, folder: path.slice("files/".length),
+          id: row.name, name: row.name, kind: row.kind, folder: path,
           trashedAt: Date.UTC(2026, 11, 30, 11, 4), size: row.kind === "file" ? 12200 : undefined,
           identity: undefined, target: undefined,
         })), ...discarded]);
@@ -446,37 +398,6 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
       const real = realOf(useFolder)(path, favorites);
       return { ...real, byteTitle: TITLES.get(path) as string | undefined };
     }),
-    // Home's trash folder is the Trash view, never the two folders inside it.
-    fake(useNavigation, function usePreviewNavigation(window, onVisit, onSearch) {
-      const navigation = realOf(useNavigation)(window, onVisit, onSearch);
-      const { path, selected } = window.state;
-      const isTrashRow = (target: string, keys: readonly string[]) => target === "" && keys.length === 1 && keys[0] === "trash";
-      const sample: NavigationController = {
-        ...navigation,
-        go(target, keys = []) {
-          // In Columns a selected folder shows what it holds at once. So does Trash.
-          if (target === "trash" || view === "columns" && isTrashRow(target, keys)) navigation.go(TRASH_PATH);
-          else navigation.go(target, keys);
-        },
-        select(keys) {
-          if (view === "columns" && isTrashRow(path, keys)) navigation.go(TRASH_PATH);
-          else navigation.select(keys);
-        },
-        openFolder(key, shown) {
-          if (path === "" && key === "trash") navigation.go(TRASH_PATH);
-          else navigation.openFolder(key, shown);
-        },
-        parent() {
-          if (path === TRASH_PATH) navigation.go("", view === "columns" ? [] : ["trash"]);
-          else navigation.parent();
-        },
-      };
-      // A view changed to Columns with Trash selected must not list its folder.
-      useLayoutEffect(() => {
-        if (view === "columns" && isTrashRow(path, selected)) window.update({ selected: [] });
-      }, [view, path, selected]);
-      return sample;
-    }),
     sampleEdits({ cache, folders, editing, setEditing, setFolders, setState, isWritable }),
     fake(useVisibleDetails, (_, _path, listing) => ({ details: readings(listing), onRowsInView: () => {} })),
   ];
@@ -485,7 +406,6 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
     <Fakes fakes={fakes}>
       <FolderCacheContext value={cache}>
         <Files
-          account={account}
           menuBar={<MenuStrip width={size[0]} openMenu={openMenu} />}
           size={size}
           testID="files"
@@ -493,14 +413,6 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
       </FolderCacheContext>
     </Fakes>
   );
-};
-
-// The open questions, as switches over the window.
-const SwitchableAccount: FC<Pick<SampleAccountProps, "initial">> = props => {
-  const { initial } = props;
-  const knobs = useKnobs({ filesIcon: knob("4 Folder with person", SIGN_NAMES), appsAndConfigReadOnly: true });
-
-  return <SampleAccount initial={initial} isReadOnly={knobs.appsAndConfigReadOnly} filesSign={knobs.filesIcon} />;
 };
 
 // The folders with a sign, at a row's size, at 48 and at 96, and on a selected row.
@@ -518,47 +430,16 @@ const Signs: FC = () => (
   </Sheet>
 );
 
-// The whole sidebar once for each sign.
-const FilesSigns: FC = () => (
-  <Choices role="none">
-    {SIGN_NAMES.map(name => (
-      <Choice key={name} role="none">
-        <Kind className="w-56">{name}</Kind>
-        <Pane role="none">
-          <Sidebar
-            label={t`Places`}
-            sections={[
-              { id: "favorites", title: t`Favorites`, items: [
-                { id: "files", label: t`Files`, icon: FILES_SIGNS[name] },
-                { id: "documents", label: t`Documents`, icon: fileText },
-                { id: "downloads", label: t`Downloads`, icon: download },
-                { id: "projects", label: t`Projects`, icon: folderCode },
-              ] },
-              { id: "locations", title: t`Locations`, items: [
-                { id: "apps", label: t`Apps`, icon: layoutGrid }, { id: "trash", label: t`Trash`, icon: trash },
-              ] },
-            ]}
-            defaultSelected="downloads"
-            testID={`sign-${name[0]}`}
-          />
-        </Pane>
-      </Choice>
-    ))}
-  </Choices>
-);
-
 //
 // Entries.
 //
 
-export const HomeAndApps = entry("Home and Apps", () => <SwitchableAccount initial={at("files")} />, WINDOW);
+export const Home = entry("Home", () => <SampleAccount initial={at(HOME_PATH)} />, WINDOW);
 
-export const AppsList = entry("Apps", () => <SwitchableAccount initial={at("apps", ["com.rougeos.Notes"])} />, WINDOW);
+export const AppsList = entry("Apps", () => <SampleAccount initial={at(APPS_PATH, ["com.rougeos.Notes"])} />, WINDOW);
+
+export const Config = entry("Config, for looking only", () => <SampleAccount initial={at(CONFIG_PATH)} />, WINDOW);
 
 export const FolderSigns = entry("Folder signs", () => <Signs />, {
   group: "Apps/Files/Places", size: [700, 940], padding: 24,
-});
-
-export const FilesSignChoices = entry("The sign of Files", () => <FilesSigns />, {
-  group: "Apps/Files/Places", size: [1016, 720], padding: 24,
 });

@@ -135,7 +135,7 @@ const Speed = tiwi.text`
 function conflictFolder(folder: string) {
   const home = t.string`Files`;
   const path = location(folder);
-  const full = folder ? `${home}/${path}` : home;
+  const full = folder.startsWith("/") ? path : folder ? `${home}/${path}` : home;
   return { full, short: path === home || path.startsWith(`${home}/`) ? full : path };
 }
 

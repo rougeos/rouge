@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AppsResult, OpenResult, Press, SaveResult } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
+import { isLookOnly } from "./accountPlaces.ts";
 import { filePath } from "./filePath.ts";
 import type { FolderEntry } from "./folderCache.ts";
 import { FilesWindowContext } from "./useWindowState.ts";
@@ -49,7 +50,7 @@ export const useOpenItem = controller(function useOpenItem(
   // The same path can name a replacement. A fresh row starts a fresh
   // request, while sorting or redrawing with the same row changes nothing.
   const closed = useContext(FilesWindowContext)?.closed;
-  const target = useMemo(() => !closed?.aborted && home !== undefined && item?.kind === "file"
+  const target = useMemo(() => !closed?.aborted && home !== undefined && !isLookOnly(folder) && item?.kind === "file"
     ? filePath(home, folder, item.name) : undefined, [closed, home, folder, item]);
   const [last, setDisplay] = useState<Display>();
   // A row invoked during selection may open in the first layout with its

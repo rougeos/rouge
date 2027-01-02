@@ -4,7 +4,7 @@ import { IconGrid, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
 import { useDisplayScale, type Offer } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
-import { fileIcon } from "./fileIcon.ts";
+import { fileIcon, type FolderSigns } from "./fileIcon.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import { useVisiblePictures } from "./useVisiblePictures.ts";
@@ -40,6 +40,7 @@ export interface FilesIconsProps {
   /** Rows are being selected by dragging: nothing is brought into view under the pointer. */
   readonly isSweeping: boolean;
   readonly hasFileOpening: boolean;
+  readonly signs?: FolderSigns;
   readonly canOpenSelection: boolean;
   /** What a row carries out of the window. Only a folder of the account's own has it. */
   readonly offer: ((entry: FolderEntry) => Offer | undefined) | undefined;
@@ -57,7 +58,7 @@ export interface FilesIconsProps {
 export const FilesIcons: FC<FilesIconsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, reveal, sort, edit, isBusy, isSweeping, hasFileOpening,
-    canOpenSelection, offer, emptyContent, testID, onSelect, onOpen,
+    signs, canOpenSelection, offer, emptyContent, testID, onSelect, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(ICON_SIZE * useDisplayScale());
@@ -78,7 +79,7 @@ export const FilesIcons: FC<FilesIconsProps> = props => {
       items={rows}
       itemKey={itemKey}
       title={itemTitle}
-      icon={fileIcon}
+      icon={entry => fileIcon(entry, signs, path)}
       picture={picture}
       isOpenable={openable}
       iconSize={ICON_SIZE}

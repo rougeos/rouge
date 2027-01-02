@@ -247,7 +247,8 @@ test("Go Up leaves a failed folder and a late retry cannot finish Home’s newer
   await act(() => ui.host("files-table-empty-parent").onPress());
   assert.equal(browser.get().path, "");
   assert.equal(status()["aria-description"], undefined);
-  assert.deepEqual(ui.recoveryActions(), ["files-table-empty-retry"]);
+  // The Files folder has Home above it.
+  assert.deepEqual(ui.recoveryActions(), ["files-table-empty-parent", "files-table-empty-retry"]);
   await act(() => ui.toolbar().onStep(-1));
   assert.equal(browser.get().path, "Work");
   const retry = () => act(() => { ui.host("files-table-empty-retry").onPress(); });
@@ -262,7 +263,7 @@ test("Go Up leaves a failed folder and a late retry cannot finish Home’s newer
   assert.equal(ui.host("files-table-empty-loading").role, "status");
   await act(async () => { second.reject(new Error("read declined")); });
   assert.equal(status()["aria-description"], undefined);
-  assert.deepEqual(ui.recoveryActions(), ["files-table-empty-retry"]);
+  assert.deepEqual(ui.recoveryActions(), ["files-table-empty-parent", "files-table-empty-retry"]);
 });
 
 test("Large Icons and Columns keep recovery actions in the active folder", async t => {

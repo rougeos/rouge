@@ -4,7 +4,7 @@ import { Table, type TableColumn, type TableEdit, type TableSort } from "@rouge-
 import { currentLanguage, formatSize, languageTag, t, type Text } from "@rouge-kit/intl";
 import { useDisplayScale, type Offer } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
-import { fileIcon } from "./fileIcon.ts";
+import { fileIcon, type FolderSigns } from "./fileIcon.ts";
 import { suffix } from "./fileKinds.ts";
 import type { EntryDetails, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { shortenedRows } from "./folderRows.ts";
@@ -120,6 +120,7 @@ export interface FilesTableProps {
   /** Rows are being selected by dragging: nothing is brought into view under the pointer. */
   readonly isSweeping: boolean;
   readonly hasFileOpening: boolean;
+  readonly signs?: FolderSigns;
   readonly canOpenSelection: boolean;
   /** What a row carries out of the window. Only a folder of the account's own has it. */
   readonly offer: ((entry: FolderEntry) => Offer | undefined) | undefined;
@@ -138,7 +139,7 @@ export interface FilesTableProps {
 export const FilesTable: FC<FilesTableProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, details, byName, selected, reveal, sort, edit, isBusy, isSweeping,
-    hasFileOpening, canOpenSelection, offer, emptyContent, testID, onSelect, onSort, onOpen,
+    hasFileOpening, signs, canOpenSelection, offer, emptyContent, testID, onSelect, onSort, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(16 * useDisplayScale());
@@ -163,9 +164,9 @@ export const FilesTable: FC<FilesTableProps> = props => {
     ? rows.map(row => measured.get(row.name) ?? shortened?.get(row.name) ?? row)
     : rows, [rows, measured, shortened]);
   const columns = useMemo(() => [
-    { ...FILE_COLUMNS[0], icon: fileIcon, picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
+    { ...FILE_COLUMNS[0], icon: (row: ListEntry) => fileIcon(row, signs, path), picture: (row: ListEntry) => picture(byName.get(row.name) ?? row) },
     FILE_COLUMNS[1], FILE_COLUMNS[2], FILE_COLUMNS[3],
-  ], [picture, byName]);
+  ], [picture, byName, signs, path]);
   const canAct = !edit && !isBusy;
   const isOpenable = hasFileOpening ? isFolderOrFile : isFolder;
   const canOpen = (keys: readonly string[]) => canAct && (keys.length === 1

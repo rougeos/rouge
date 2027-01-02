@@ -342,7 +342,8 @@ test("Delete and the file commands do nothing in Trash", async t => {
   assert.equal(await ui.key("Enter"), false);
   assert.deepEqual(ui.menu().entries(["Report.pdf"]).map(entry => entry.value).filter(Boolean), ["putBack", "delete"]);
   assert.equal(ui.toolbar().actions.canCreate, false);
-  assert.equal(ui.toolbar().hasParent, false);
+  // Enclosing Folder leads to Home, which Trash stands in.
+  assert.equal(ui.toolbar().hasParent, true);
   assert.deepEqual(await readdir(account.trash), before);
   assert.equal(ui.dialogs().length, 0);
 });
@@ -1434,7 +1435,8 @@ test("the menu bar has every command, with its key under Command and under Contr
     ["Edit", "Select All", "Mod+A"], ["Edit", "Find", "Mod+F"],
     ["View", "as Icons", "Mod+1"], ["View", "as List", "Mod+2"], ["View", "as Columns", "Mod+3"],
     ["View", "Hide Sidebar", { mac: "Ctrl+Mod+S", other: "Alt+Mod+S" }],
-    ["Go", "Back", "Mod+["], ["Go", "Forward", "Mod+]"], ["Go", "Enclosing Folder", "Mod+Up"], ["Go", "Files", "Shift+Mod+H"],
+    ["Go", "Back", "Mod+["], ["Go", "Forward", "Mod+]"], ["Go", "Enclosing Folder", "Mod+Up"], ["Go", "Home", "Shift+Mod+H"],
+    ["Go", "Files", undefined], ["Go", "Apps", "Shift+Mod+A"], ["Go", "Trash", undefined],
   ];
   assert.deepEqual(listed.map(([menu, title]) => [menu, title]), expected.map(([menu, title]) => [menu, title]));
   for (const [index, [, title, id]] of listed.entries()) {
@@ -1447,7 +1449,8 @@ test("the menu bar has every command, with its key under Command and under Contr
   assert.deepEqual(enabled(ui, "File"), ["New Folder", "Close Window"]);
   assert.deepEqual(enabled(ui, "Edit"), ["Select All", "Find"]);
   assert.deepEqual(enabled(ui, "View"), ["as Icons", "as List", "as Columns", "Hide Sidebar"]);
-  assert.deepEqual(enabled(ui, "Go"), []);
+  // Enclosing Folder leads to Home. Trash is there to go to where the account has one.
+  assert.deepEqual(enabled(ui, "Go").filter(title => title !== "Trash"), ["Enclosing Folder", "Home", "Apps"]);
   await ui.select("Keep.txt");
   await ui.inList();
   assert.ok(enabled(ui, "File").includes("Rename"));
@@ -1459,7 +1462,7 @@ test("the menu bar has every command, with its key under Command and under Contr
   assert.deepEqual(enabled(ui, "File"), ["Empty Trash…", "Close Window"]);
   assert.deepEqual(enabled(ui, "Edit"), ["Select All", "Find"]);
   assert.deepEqual(enabled(ui, "View"), ["Hide Sidebar"]);
-  assert.deepEqual(enabled(ui, "Go"), ["Back", "Files"]);
+  assert.deepEqual(enabled(ui, "Go"), ["Back", "Enclosing Folder", "Home", "Files", "Apps"]);
   await ui.select("Report.pdf");
   assert.deepEqual(enabled(ui, "File"), ["Put Back", "Delete Immediately…", "Empty Trash…", "Close Window"]);
   await ui.select("Notes.txt");
@@ -1502,10 +1505,12 @@ for (const isCommandLogo of [true, false]) {
     assert.equal(await sidebar(), true);
     assert.equal(ui.toolbar().actions.isSidebarVisible, true);
 
+    assert.equal(await press("h", { shift: true }), true);
+    assert.equal(ui.browser.get().path, "/home");
     assert.equal(await press("h", { shift: true }), false, "already there");
     await act(() => ui.sidebar().onSelect("Documents"));
     assert.equal(await press("h", { shift: true }), true);
-    assert.equal(ui.browser.get().path, "");
+    assert.equal(ui.browser.get().path, "/home");
     // Eject has no disk to act on.
     assert.equal(await press("e"), false);
   });
@@ -1705,7 +1710,7 @@ test("Select All after the sidebar selects the folder shown and takes the keyboa
 
 test("an Open or Save dialog has no key or menu item of the browser's", () => {
   const added = [...BROWSER_KEYMAP.commands.keys()].filter(id => !FILES_KEYMAP.commands.has(id));
-  assert.deepEqual(added, ["file.openWith", "edit.cut", "view.toggleSidebar", "go.files", "file.putBack", "file.emptyTrash", "file.eject",
+  assert.deepEqual(added, ["file.openWith", "edit.cut", "view.toggleSidebar", "go.home", "go.files", "go.apps", "go.trash", "file.putBack", "file.emptyTrash", "file.eject",
     "view.asIcons", "view.asList", "view.asColumns"]);
   assert.deepEqual(FILES_MENUS.map(menu => menu.items.map(entry => entry.role)), [["close"]]);
 });

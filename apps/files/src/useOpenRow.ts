@@ -1,6 +1,7 @@
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { takePress, type Press } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
+import { childPath } from "./accountPlaces.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { NavigationController } from "./useNavigation.ts";
@@ -78,7 +79,7 @@ export const useOpenRow = controller(function useOpenRow(
     // Refuse a held refresh as well, while the old listing is still visible.
     if (pending.snapshot !== snapshot || !isCurrent()) return;
     if (row.kind === "directory") {
-      go(path ? `${path}/${row.name}` : row.name);
+      go(childPath(path, row.name));
     } else if (opening.canOpen) {
       void opening.open(pending.press);
     }

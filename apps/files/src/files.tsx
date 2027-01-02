@@ -1,9 +1,10 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type FC, type ReactNode } from "react";
 import type { SidebarAction, SidebarSection } from "@rouge-kit/components";
-import { eject, hardDrive, lock, type Icon as IconData } from "@rouge-kit/icons";
+import { eject, hardDrive, lock } from "@rouge-kit/icons";
 import { t, useLocale } from "@rouge-kit/intl";
 import type { Disks } from "@rouge-kit/system/disks";
 import { DiskProblemDialog } from "./diskProblemDialog.tsx";
+import { folderSigns } from "./fileIcon.ts";
 import { FilesBrowser } from "./filesBrowser.tsx";
 import { placesOf } from "./places.ts";
 import { useDockFolders } from "./useDockFolders.ts";
@@ -26,16 +27,6 @@ export interface VolumeRequest {
   readonly folders: VolumeFolders;
 }
 
-/** T2985, a design preview. The account folder above Files: paths then count from it, so the empty
- *  path is Home. The real build has no such window yet. */
-export interface AccountPlaces {
-  readonly filesPath: string;
-  readonly appsPath: string;
-  /** The sign of Files in the sidebar, while it is being chosen. */
-  readonly filesIcon?: IconData;
-  readonly isReadOnly: (path: string) => boolean;
-}
-
 //
 // Constants.
 //
@@ -55,7 +46,6 @@ export interface FilesProps {
   readonly disks?: Disks;
   readonly initialVolume?: VolumeLocation;
   readonly testID: string;
-  readonly account?: AccountPlaces;
   /** A preview's stand-in for the desktop's menu bar, drawn over the window. */
   readonly menuBar?: ReactNode;
   readonly onNewWindow?: (location?: VolumeRequest) => void;
@@ -74,14 +64,13 @@ export interface FilesProps {
 //
 
 export const Files: FC<FilesProps> = props => {
-  const { isAppWindow, initialColumn, size, disks, initialVolume, testID, account, menuBar, onNewWindow, onVisit, onSearch } = props;
-  const filesPath = account?.filesPath ?? "";
+  const { isAppWindow, initialColumn, size, disks, initialVolume, testID, menuBar, onNewWindow, onVisit, onSearch } = props;
   const sidebar = useSidebar();
   const sidebarFocus = useRef(false);
   const home = useContext(FolderCacheContext);
   const { language } = useLocale();
   const { destinations, hints } = useStandardFolders();
-  const { snapshot } = useFolder(filesPath, hints);
+  const { snapshot } = useFolder("", hints);
   const { action } = useDockFolders();
   const hasTrash = useTrashPlace();
   const removal = useTrashRemoval();
@@ -104,10 +93,7 @@ export const Files: FC<FilesProps> = props => {
   const { sections, targets, actions } = useMemo(() => {
     const sections: SidebarSection[] = [{
       id: "favorites", title: t`Favorites`,
-      items: placesOf(destinations).map(({ kind, path, label, icon }) => {
-        const id = !account ? path : kind === "files" ? filesPath : `${filesPath}/${path}`;
-        return { id, label, icon: kind === "files" && account?.filesIcon || icon, actions: [] };
-      }),
+      items: placesOf(destinations).map(({ path, label, icon }) => ({ id: path, label, icon, actions: [] })),
     }];
     const targets = new Map<string, ExternalDisk>();
     const actions: SidebarAction[] = [];
@@ -139,7 +125,8 @@ export const Files: FC<FilesProps> = props => {
       });
     }
     return { sections, targets, actions };
-  }, [destinations, locations, language, account, filesPath]);
+  }, [destinations, locations, language]);
+  const signs = useMemo(() => folderSigns(destinations), [destinations]);
 
   const selected = active && `disk-${active.volume}`;
   const drive = selected ? targets.get(selected) : undefined;
@@ -171,7 +158,7 @@ export const Files: FC<FilesProps> = props => {
         initialPath={active?.initial?.path}
         ejectLabel={drive && drive.status !== "ejecting" ? ejectLabel(drive) : undefined}
         testID={testID}
-        account={account}
+        signs={signs}
         menuBar={menuBar}
         onNewWindow={onNewWindow && (path => onNewWindow(active?.initial && volume
           ? { location: { ...active.initial, path }, folders: active.folders, name: volume.name }

@@ -2,8 +2,10 @@ import { drawnIcons, trashIcons, type DrawnIcon } from "@rouge-kit/components";
 import {
   archive, file, fileCode, fileMusic, filePlay, fileSpreadsheet, fileText, folder, image, presentation, type Icon,
 } from "@rouge-kit/icons";
+import { APPS_PATH, childPath, CONFIG_PATH } from "./accountPlaces.ts";
 import { isImageName, suffix } from "./fileKinds.ts";
 import type { FolderEntry } from "./folderCache.ts";
+import { TRASH_PATH } from "./trashPath.ts";
 
 // The picker uses glyphs, as does Columns for a file without a preview.
 const GLYPHS = {
@@ -45,13 +47,27 @@ export function fileKind(name: string) {
   }
 }
 
-export function fileIcon(entry: FolderEntry): DrawnIcon {
-  // The Trash's frosted version (T2884), until the owner has chosen one.
-  if (entry.drawn === "trash" || entry.drawn === "fullTrash") {
-    return trashIcons.frosted[entry.drawn === "trash" ? "empty" : "full"];
-  }
-  if (entry.drawn) {
-    return drawnIcons[entry.drawn];
+/** The folders that have a sign, by where they are: the account's own, and the standard folders
+ *  where this account has them. A folder that only has such a name is a plain one. */
+export type FolderSigns = ReadonlyMap<string, DrawnIcon>;
+
+export function folderSigns(destinations: readonly { readonly kind: "documents" | "downloads" | "projects"; readonly path: string }[]): FolderSigns {
+  return new Map([
+    ["", drawnIcons.files], [APPS_PATH, drawnIcons.apps], [CONFIG_PATH, drawnIcons.config],
+    // Home's Trash is drawn as it is.
+    [TRASH_PATH, trashIcons.empty],
+    ...destinations.map(({ kind, path }) => [path, drawnIcons[kind]] as const),
+  ]);
+}
+
+/** `folder` is the one the row is in. With no `signs`, as on a disk, every folder is plain. */
+export function fileIcon(entry: FolderEntry, signs?: FolderSigns, folder = ""): DrawnIcon {
+  if (signs && entry.kind === "directory") {
+    const path = childPath(folder, entry.name);
+    const sign = path === TRASH_PATH && entry.isFull ? trashIcons.full : signs.get(path);
+    if (sign) {
+      return sign;
+    }
   }
   return drawnIcons[iconKind(entry)];
 }

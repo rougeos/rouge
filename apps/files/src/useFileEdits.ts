@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { isTextName } from "./byteNames.ts";
+import { isLookOnly } from "./accountPlaces.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { renameTarget } from "./folderRows.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -62,7 +63,7 @@ export const useFileEdits = controller(function useFileEdits(
   const result = useRef<{ path: string; search: string; old?: FolderEntry; next: string } | undefined>(undefined);
   const latest = useRef<Editor | undefined>(undefined);
   const mounted = useRef<typeof begin | undefined>(undefined);
-  const canCreate = !!window?.isOpen && !!edits && !!snapshot && !snapshot.error && !editor && !problem;
+  const canCreate = !!window?.isOpen && !!edits && !isLookOnly(path) && !!snapshot && !snapshot.error && !editor && !problem;
   const canRename = canCreate && !!row;
 
   // Claim the request synchronously. Return, focus loss and dismissal can

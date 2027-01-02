@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MAX_FILES, openFiles, type OpenResult } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
+import { isLookOnly } from "./accountPlaces.ts";
 import { filePath } from "./filePath.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -48,7 +49,7 @@ export const useOpenSelection = controller(function useOpenSelection(
   const closed = window?.closed;
   const folder = visit.path;
   const target = useMemo(() => {
-    if (closed?.aborted || home === undefined || rows.length < 2 || rows.some(row => row.kind !== "file")) {
+    if (closed?.aborted || home === undefined || isLookOnly(folder) || rows.length < 2 || rows.some(row => row.kind !== "file")) {
       return;
     }
     const files = new Map<string, FolderEntry>();

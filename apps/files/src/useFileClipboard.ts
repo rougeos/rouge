@@ -1,6 +1,7 @@
 import { join, relative, sep } from "node:path";
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardError, controller } from "@rouge-kit/react";
+import { accountPath, HOME_PATH, isLookOnly } from "./accountPlaces.ts";
 import type { ClipboardProblem } from "./clipboardText.ts";
 import type { FolderCache, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { useSystemClipboard } from "./useSystemClipboard.ts";
@@ -65,7 +66,8 @@ export const useFileClipboard = controller(function useFileClipboard(
   }, [hasFiles, writer, path, visit, snapshot]);
   // Files and folders. A link is copied only as part of a folder. The clipboard takes paths that are
   // text: none for an item whose name, or whose folder's name, is not.
-  const canCopy = (keys: readonly string[]) => canUse && keys.length > 0 && keys.every(key => {
+  // What Apps and Config hold is copied as any item is. Home's own rows are places, not items.
+  const canCopy = (keys: readonly string[]) => canUse && path !== HOME_PATH && keys.length > 0 && keys.every(key => {
     const kind = byName.get(key)?.kind;
     return (kind === "file" || kind === "directory") && !join(path, key).includes("\0");
   });
@@ -76,7 +78,7 @@ export const useFileClipboard = controller(function useFileClipboard(
     setLast(undefined);
     let kind: ClipboardProblem | undefined;
     try {
-      kind = await clipboard.copy(keys.map(key => join(writer!.home, path, key))) ? undefined : "notCopied";
+      kind = await clipboard.copy(keys.map(key => join(accountPath(writer!.home, path), key))) ? undefined : "notCopied";
     } catch {
       kind = "tooMany";
     }
@@ -85,7 +87,7 @@ export const useFileClipboard = controller(function useFileClipboard(
     }
   };
   const paste = async () => {
-    if (!canUse || !hasFiles) {
+    if (!canUse || isLookOnly(path) || !hasFiles) {
       return;
     }
     setLast(undefined);
@@ -97,7 +99,11 @@ export const useFileClipboard = controller(function useFileClipboard(
       if (!files.length) {
         return;
       }
-      const names = files.map(file => relative(writer!.home, file).split(sep).join("/"));
+      const names = files.map(file => {
+        const name = relative(writer!.home, file).split(sep).join("/");
+        // Apps and Config stand beside Files, and what they hold may be copied from there.
+        return /^\.\.\/(apps|config)\/./.test(name) ? name.slice(2) : name;
+      });
       // Another program may name any file of this computer. Nothing is pasted unless all are ours.
       const isOutside = names.some(name => !name || name === ".." || name.startsWith("../"));
       answer = isOutside ? { kind: "outside" } : await writer!.paste(names, path);
@@ -115,7 +121,7 @@ export const useFileClipboard = controller(function useFileClipboard(
     }
   };
   return {
-    canPaste: canUse && hasFiles && refused !== visit,
+    canPaste: canUse && !isLookOnly(path) && hasFiles && refused !== visit,
     problem: last?.visit === visit ? last.problem : undefined,
     canCopy,
     copy,

@@ -13,6 +13,11 @@ export function displayName(name: string) {
 }
 
 export function location(folder: string) {
+  if (folder.startsWith("/")) {
+    // Copied out of Apps or Config.
+    const [top, ...rest] = folder.slice(1).split("/");
+    return [top === "apps" ? t.string`Apps` : t.string`Config`, ...rest.map(displayName)].join("/");
+  }
   return folder ? folder.split("/").map(displayName).join("/") : t.string`Files`;
 }
 

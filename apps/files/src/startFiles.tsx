@@ -11,6 +11,7 @@ import {
   render, setUnfinishedWork, Window,
   type ClosingReason, type CloseReason, type WindowSize,
 } from "@rouge-kit/react";
+import { placeName } from "./accountPlaces.ts";
 import { destinationName } from "./byteNames.ts";
 import { dialogRequest, type CheckChoice, type Dialog } from "./dialogRequest.ts";
 import { FileDialogs } from "./fileDialogs.tsx";
@@ -538,7 +539,7 @@ export async function startFiles(
       if (origin) {
         pin.signal.addEventListener("abort", folders.subscribe(requested, () => {}), { once: true });
       }
-      const folder = requested ? destinationName(requested.split("/").at(-1)!) : location?.name ?? t`Files`;
+      const folder = placeName(requested) ?? (requested ? destinationName(requested.split("/").at(-1)!) : location?.name ?? t`Files`);
       const id = randomUUID();
       const cancelled = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
       let retry: "ready" | "failed" = "ready";

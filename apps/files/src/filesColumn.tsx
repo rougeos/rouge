@@ -1,7 +1,8 @@
 import { useImperativeHandle, useMemo, useState, type FC, type ReactNode, type Ref } from "react";
 import { List, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
-import { fileIcon } from "./fileIcon.ts";
+import { placeName } from "./accountPlaces.ts";
+import { fileIcon, type FolderSigns } from "./fileIcon.ts";
 import { FilesMenu, type ClipboardActions, type TrashActions } from "./filesMenu.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { useFolderColumn } from "./useFolderColumn.ts";
@@ -42,6 +43,7 @@ export interface FilesColumnProps {
   readonly current?: CurrentColumn;
   readonly sort: TableSort;
   readonly hasFileOpening: boolean;
+  readonly signs?: FolderSigns;
   readonly testID: string;
   readonly ref: Ref<() => void>;
   readonly onVisit: NavigationController["go"];
@@ -61,9 +63,9 @@ export interface FilesColumnProps {
 // Every column, whether its folder is the window's, an ancestor or the one shown. A press that moves
 // the window keeps the same list, so that the second of a double press is counted on it.
 export const FilesColumn: FC<FilesColumnProps> = props => {
-  const { path, parent, child, current, sort, hasFileOpening, testID, ref, onVisit, onOpenIn } = props;
+  const { path, parent, child, current, sort, hasFileOpening, signs, testID, ref, onVisit, onOpenIn } = props;
   const { snapshot, byteTitle, rows, byName, select } = useFolderColumn(path, sort.direction, onVisit, parent);
-  const title = current?.title ?? (byteTitle || path.split("/").at(-1) || t`Files`);
+  const title = current?.title ?? (byteTitle || placeName(path) || path.split("/").at(-1) || t`Files`);
   const selected = current?.selected ?? (child && byName.get(child)?.kind === "directory" ? [child] : []);
   const emptyText = current ? undefined
     : !snapshot ? t`Opening folder…` : snapshot.error ? t`Can’t open this folder` : t`This folder is empty`;
@@ -73,9 +75,9 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
   const items = useMemo(() => shown.map(row => ({
     id: row.name,
     title: row.label ?? row.name,
-    icon: fileIcon(row),
+    icon: fileIcon(row, signs, path),
     accessory: row.kind === "directory" ? arrow : undefined,
-  } as const)), [shown, arrow]);
+  } as const)), [shown, arrow, signs, path]);
 
   // The browser asks for the selection to be shown again by changing its content key. Taking or
   // leaving the window's folder is no such request: the list stays where it was scrolled.

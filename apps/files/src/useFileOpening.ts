@@ -3,6 +3,7 @@ import { appsForFile, openFile, openFileWith, saveDefaultApp, type OpenResult } 
 import type { OpenWithOutcome } from "@rouge-kit/open-with";
 import { controller } from "@rouge-kit/react";
 import { byteLabel } from "./byteNames.ts";
+import { isLookOnly } from "./accountPlaces.ts";
 import { filePath } from "./filePath.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -179,13 +180,13 @@ export const useFileOpening = controller(function useFileOpening(
       if (next) { setProblem(next); }
       release();
     },
-    hasFileOpening: home !== undefined,
+    hasFileOpening: home !== undefined && !isLookOnly(view.state.path),
     canOpenSelection: group.canOpen,
     problem,
     open: row.invoke,
     openSelection: () => { void group.open(); },
     openWith: items => {
-      if (closed?.aborted || home === undefined) { return; }
+      if (closed?.aborted || home === undefined || isLookOnly(view.state.path)) { return; }
       setProblem(undefined);
       ask(items.map(item => filePath(home, view.state.path, item.name)), true);
     },

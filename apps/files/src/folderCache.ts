@@ -1,6 +1,6 @@
 import { randomUUID, type UUID } from "node:crypto";
 import { constants, fstat, watch, type BigIntStats, type FSWatcher } from "node:fs";
-import { access, lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
+import { access, lstat, mkdir, open, opendir, readdir, type FileHandle } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { promisify, types } from "node:util";
@@ -11,7 +11,9 @@ import {
   type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import type { ShownItem } from "@rouge-kit/apps";
+import { t } from "@rouge-kit/intl";
 import type { OpenedVolume } from "@rouge-kit/system/disks";
+import { accountPath, HOME_NAMES, HOME_PATH, isLookOnly, isWindowPath } from "./accountPlaces.ts";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
 import { DETAIL_BATCH, FolderReading } from "./folderReading.ts";
@@ -26,15 +28,12 @@ import { movedItem, sourceMoves, transferProducer } from "./transferProducer.ts"
 import type { TransferRequests } from "./transferRequests.ts";
 import { numberedName, TransferQueue, type TransferBinding, type TransferHost, type TransferProducer, type TransferRequest } from "./transferQueue.ts";
 
-export type FolderDrawingName = "documents" | "downloads" | "projects" | "files" | "apps" | "config" | "trash" | "fullTrash";
-
 export interface FolderEntry {
   readonly label?: string;
   readonly name: string;
   readonly kind: "directory" | "file" | "symlink" | "other";
-  /** A drawing of its own in place of the plain folder (T2985, a design preview): a folder with a
-   *  sign, or the Trash as it is. Only a sample names one yet. */
-  readonly drawn?: FolderDrawingName;
+  /** Home's Trash row, while there is something in the Trash. */
+  readonly isFull?: true;
 }
 
 export interface EntryDetails {
@@ -65,6 +64,27 @@ function matchingStamp(original: BigIntStats, now: BigIntStats) {
     return `${now.dev}:${now.ino}:${now.mtimeNs}:${now.ctimeNs}`;
   }
 }
+
+// Home's rows carry their names as the interface says them, in the language of the moment.
+function homeRow(name: (typeof HOME_NAMES)[number], isFull?: true): FolderEntry {
+  const row = { name, kind: "directory" as const, ...isFull && { isFull } };
+  return Object.defineProperty(row, "label", {
+    enumerable: true,
+    get: () => name === "apps" ? t.string`Apps` : name === "config" ? t.string`Config`
+      : name === "files" ? t.string`Files` : t.string`Trash`,
+  });
+}
+
+// One row for each, kept, so that a listing read again is the same listing.
+const HOME_ROWS = new Map(HOME_NAMES.map(name => [name, homeRow(name)]));
+const FULL_TRASH_ROW = homeRow("trash", true);
+
+// What Files never writes into. The menus do not offer it, and this is where it is refused.
+function lookOnly() {
+  return Object.assign(new Error(), { code: "EROFS" });
+}
+
+const refused = { kind: "failed", code: "EROFS" } as const;
 
 function missingFolder(error: NodeJS.ErrnoException) {
   if (error.code !== "ENOENT" && error.code !== "ENOTDIR" && error.code !== "ELOOP") throw error;
@@ -225,6 +245,10 @@ abstract class FolderListings {
 
   protected abstract listDirectory(path: string, read: ReadListing): Promise<FolderSnapshot | undefined>;
   protected abstract inspectDirectory(path: string, read: ReadDetails): Promise<string | undefined>;
+  /** Only the account's cache has a Trash. */
+  protected isTrashFull(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
 
   // A reader already displaying this folder may keep the last complete listing
   // until the replacement is ready. Never offer it as the first frame of a visit.
@@ -455,7 +479,9 @@ abstract class FolderListings {
     if (this.closed) {
       throw new Error("Folder cache closed");
     }
-    for (const part of path ? path.split("/") : []) {
+    // A place outside Files starts with a slash (accountPlaces.ts).
+    const relative = isLookOnly(path) && isWindowPath(path) ? path.slice(1) : path;
+    for (const part of relative ? relative.split("/") : []) {
       if (!isNameKey(part)) {
         throw new TypeError("Expected a relative folder key");
       }
@@ -577,7 +603,9 @@ abstract class FolderListings {
     // Reopen deep paths periodically from the same root.
     // On macOS also cover missed events during watch setup.
     const verifyPath = process.platform === "darwin" || path.includes("/");
-    const checkStamp = !folder.dirty && folder.watcher;
+    // Home's Trash row follows what is in the Trash, which changes nothing of the account folder
+    // itself: its few rows are looked at again each time.
+    const checkStamp = !folder.dirty && folder.watcher && path !== HOME_PATH;
     folder.dirty = false;
     let snapshot: FolderSnapshot | undefined;
     let identity: string | undefined;
@@ -645,6 +673,17 @@ abstract class FolderListings {
       if (!present() || folder.dirty) return;
       const names = raw && byteNames(raw);
       const items = raw ?? decoded;
+      if (path === HOME_PATH) {
+        // The four places and nothing else that stands in the account folder.
+        const present = new Set(decoded.filter(item => item.isDirectory()).map(item => item.name));
+        const isFull = present.has("trash") && await this.isTrashFull();
+        const rows = HOME_NAMES.filter(name => present.has(name))
+          .map(name => name === "trash" && isFull ? FULL_TRASH_ROW : HOME_ROWS.get(name)!);
+        const last = folder.snapshot;
+        const isSame = stamp === folder.stamp && !!last && !last.error && last.entries.length === rows.length
+          && rows.every((row, index) => row === last.entries[index]);
+        return isSame ? last : { entries: rows };
+      }
       // Most changes keep the same names at the same indices. Only build
       // an index when an insertion, deletion or move shifts the later rows.
       const previous = folder.identity === identity ? folder.snapshot : undefined;
@@ -917,10 +956,23 @@ export class FolderCache extends FolderListings {
     }
   }
 
+  protected override async isTrashFull() {
+    try {
+      const trash = await opendir(join(dirname(this.home), "trash/files"));
+      try {
+        return await trash.read() !== null;
+      } finally {
+        await trash.close();
+      }
+    } catch {
+      return false;
+    }
+  }
+
   protected async inspectDirectory(path: string, read: ReadDetails) {
     const parent = await this.pinFolder(path);
     try {
-      const directory = process.platform === "linux" ? `/proc/self/fd/${parent.fd}` : join(this.home, path);
+      const directory = process.platform === "linux" ? `/proc/self/fd/${parent.fd}` : accountPath(this.home, path);
       if (await read(directory)) {
         return await this.currentStamp(path, parent);
       }
@@ -1175,6 +1227,7 @@ export class FolderCache extends FolderListings {
 
   /** Whether anything can be put into this folder, for what a menu's Paste asks. */
   async takesFiles(path: string): Promise<boolean> {
+    if (isLookOnly(path)) { return false; }
     const folder = await this.pinFolder(path).catch(() => undefined);
     if (!folder) { return false; }
     try {
@@ -1188,16 +1241,21 @@ export class FolderCache extends FolderListings {
     files: readonly string[], target: string,
   ): Promise<{ kind: "queued"; ids: readonly string[] } | TransferRefusal> {
     if (!this.transfers.canEnqueue) return { kind: "canceled" };
+    if (isLookOnly(target)) return refused;
     if (process.platform !== "linux") return { kind: "unsupported" };
     const stale = { kind: "staleListing" } as const;
 
     const sources = new Map<string, string[]>();
     for (const file of files) {
-      // A path that leads out of Files begins with "..".
-      const parts = file.split("/");
-      if (!parts.every(isTextName)) return { kind: "unsupported" };
+      // A path that leads out of Files begins with "..". What Apps and Config hold may be copied,
+      // and comes as the place it is in (accountPlaces.ts). Not those folders themselves.
+      const isPlace = file.startsWith("/");
+      const parts = (isPlace ? file.slice(1) : file).split("/");
+      if (!parts.every(isTextName) || isPlace && (parts.length < 2 || parts[0] !== "apps" && parts[0] !== "config")) {
+        return { kind: "unsupported" };
+      }
       const name = parts.pop()!;
-      const folder = parts.join("/");
+      const folder = (isPlace ? "/" : "") + parts.join("/");
       const names = sources.get(folder);
       if (names) names.push(name);
       else sources.set(folder, [name]);
@@ -1290,6 +1348,8 @@ export class FolderCache extends FolderListings {
 
     const { path, listing } = source;
     const { path: target, listing: shown } = destination;
+    // Nothing goes into a place outside Files, nothing leaves one, and its own rows are no items.
+    if (isLookOnly(target) || operation === "move" && isLookOnly(path) || path === HOME_PATH) return refused;
     const origin = this.folders.get(path);
     const arrival = this.folders.get(target);
     const sourceStamp = origin?.stamp;
@@ -1410,6 +1470,7 @@ export class FolderCache extends FolderListings {
   }
 
   async prepareCreateFolder(path: string, shown: FolderSnapshot, signal: AbortSignal) {
+    if (isLookOnly(path)) throw lookOnly();
     if (!shown) throw staleEntry();
     const proof = await this.readSelection({ path, selected: [] }, signal, this.identify, shown, "parent");
     if (!proof || signal.aborted) throw staleEntry();
@@ -1426,6 +1487,9 @@ export class FolderCache extends FolderListings {
   }
 
   private async makeFolder(path: string, name: string, original?: { identity: Uint8Array; signal: AbortSignal }) {
+    if (isLookOnly(path)) {
+      throw lookOnly();
+    }
     if (!isTextName(name)) {
       throw Object.assign(new TypeError(), { code: "EINVAL" });
     }
@@ -1506,6 +1570,7 @@ export class FolderCache extends FolderListings {
   // Capture while the editor still shows this listing. Nothing remains
   // open across the prompt. Conflicts can reuse the proof, never the name alone.
   async prepareRename(path: string, key: string, shown: FolderSnapshot, signal: AbortSignal) {
+    if (isLookOnly(path)) throw lookOnly();
     if (!shown || !isNameKey(key)) throw staleEntry();
     const proof = await this.readSelection({ path, selected: [key] }, signal, this.identify, shown);
     if (!proof || signal.aborted) throw staleEntry();
@@ -1554,6 +1619,9 @@ export class FolderCache extends FolderListings {
   // Direct move for the low-level checks. Browser commands use the bound
   // producer, which verifies the selected item and reserves its source.
   async move(path: string, key: string, destination: string): Promise<MoveResult> {
+    if (isLookOnly(path) || isLookOnly(destination)) {
+      return refused;
+    }
     if (process.platform !== "linux") {
       return { kind: "unsupported" };
     }
@@ -1699,6 +1767,7 @@ export class FolderCache extends FolderListings {
   async identifyForTrash(
     trash: HomeTrash, path: string, listing: FolderSnapshot, names: readonly string[],
   ): Promise<readonly TrashProof[]> {
+    if (isLookOnly(path)) return names.map(() => refused);
     const folder = this.folders.get(path);
     const stamp = folder?.stamp;
     if (!folder || !stamp || folder.snapshot !== listing || folder.isStale) throw staleEntry();
@@ -1728,6 +1797,7 @@ export class FolderCache extends FolderListings {
     trash: HomeTrash, path: string, listing: FolderSnapshot, name: string, isCurrent?: () => boolean,
     expected?: { readonly parent: Uint8Array; readonly item: Uint8Array },
   ) {
+    if (isLookOnly(path)) return Promise.resolve(refused);
     return this.trashTurn(() => this.trashListed(trash, path, listing, name, isCurrent, expected));
   }
 
@@ -2151,11 +2221,12 @@ export class FolderCache extends FolderListings {
 
   // A confirmed chooser location belongs to this cache's folder. Keep each
   // Linux component in its original bytes, even when its label is ambiguous.
-  folderBytes(path: string): Buffer {
-    if (!path) return Buffer.from(this.home);
+  folderBytes(place: string): Buffer {
+    const [path, root] = this.locate(place, this.home);
+    if (!path) return Buffer.from(root);
     const parts = path.split("/");
     if (!parts.every(isNameKey)) throw new TypeError("Invalid folder key");
-    return Buffer.concat([Buffer.from(this.home), ...parts.flatMap(part => [Buffer.from("/"), entryBytes(part)])]);
+    return Buffer.concat([Buffer.from(root), ...parts.flatMap(part => [Buffer.from("/"), entryBytes(part)])]);
   }
 
   // A launch names exactly one folder, in text or its original bytes.
@@ -2213,7 +2284,14 @@ export class FolderCache extends FolderListings {
   }
 
   // Pin each component so a rename cannot redirect the next open through a link.
-  private async openDirectory(path: string, root = this.home): Promise<FileHandle> {
+  // A place outside Files is found from the account folder above it (accountPlaces.ts).
+  private locate(path: string, root: string): readonly [string, string] {
+    if (root !== this.home || !path.startsWith("/")) return [path, root];
+    return [path === HOME_PATH ? "" : path.slice(1), dirname(root)];
+  }
+
+  private async openDirectory(place: string, base = this.home): Promise<FileHandle> {
+    const [path, root] = this.locate(place, base);
     const flags = constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY;
     let handle = await open(root, flags);
     try {
@@ -2231,11 +2309,12 @@ export class FolderCache extends FolderListings {
     }
   }
 
-  private async directory(path: string, root = this.home): Promise<{ name: string; handle?: FileHandle }> {
+  private async directory(place: string, base = this.home): Promise<{ name: string; handle?: FileHandle }> {
     if (process.platform === "linux") {
-      const handle = await this.openDirectory(path, root);
+      const handle = await this.openDirectory(place, base);
       return { name: `/proc/self/fd/${handle.fd}`, handle };
     }
+    const [path, root] = this.locate(place, base);
     let current = root;
     for (const part of path ? path.split("/") : []) {
       current = join(current, part);

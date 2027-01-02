@@ -1,4 +1,4 @@
-import { download, fileText, folder, folderCode } from "@rouge-kit/icons";
+import { download, fileText, folderCode, folderUser } from "@rouge-kit/icons";
 import { t } from "@rouge-kit/intl";
 import type { StandardFoldersController } from "./useStandardFolders.ts";
 
@@ -6,7 +6,7 @@ import type { StandardFoldersController } from "./useStandardFolders.ts";
 // the account has.
 export function placesOf(destinations: StandardFoldersController["destinations"]) {
   return [
-    { kind: "files" as const, path: "/", label: t.string`Files`, icon: folder },
+    { kind: "files" as const, path: "/", label: t.string`Files`, icon: folderUser },
     ...destinations.map(({ kind, path }) => {
       switch (kind) {
         case "documents":

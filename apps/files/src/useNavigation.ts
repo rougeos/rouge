@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { controller, log, presentedIn } from "@rouge-kit/react";
+import { childPath, parentPlace } from "./accountPlaces.ts";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { folderIndex, searchMatch } from "./folderRows.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -63,6 +64,8 @@ export interface NavigationController {
 // mounted view owns its history and search. Neither includes a Save name.
 export const useNavigation = controller(function useNavigation(
   view: WindowStateController, onVisit?: VisitHandler, onSearch?: () => void,
+  /** The account's own window, which has Home above Files. */
+  hasHome = false,
 ): NavigationController {
   const { state, update } = view;
   const { path, selected } = state;
@@ -156,7 +159,7 @@ export const useNavigation = controller(function useNavigation(
     // The table can keep its last rows while the parent is being replaced.
     if (visible.current !== visit || !shown || shown.error || (cache && cache.get(path) !== shown)) return;
     const current = view.get();
-    const target = path ? `${path}/${key}` : key;
+    const target = childPath(path, key);
     if (current === state) {
       enter(target, []);
     } else if (current && current === justSelected && current.path === path
@@ -229,14 +232,14 @@ export const useNavigation = controller(function useNavigation(
     search,
     canGoBack: back.length > 0,
     canGoForward: forward.length > 0,
-    hasParent: path !== "",
+    hasParent: !!parentPlace(path, hasHome),
     go,
     select,
     openFolder,
     step,
     parent: () => {
-      const split = path.lastIndexOf("/");
-      go(split < 0 ? "" : path.slice(0, split), [path.slice(split + 1)]);
+      const place = parentPlace(path, hasHome);
+      if (place) go(place.path, [place.name]);
     },
     recordEdit(old, next) {
       if (!isCurrent()) return;

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { plural, t } from "@rouge-kit/intl";
 import type { NotKept } from "@rouge-kit/fs";
 import type { UnfinishedWork } from "@rouge-kit/react";
+import { HOME_PATH, isLookOnly, isWindowPath } from "./accountPlaces.ts";
 import { byteNames, isNameKey, nameBytes, nameKey } from "./byteNames.ts";
 import type { FolderCopyProgress, FolderCounts } from "./folderCopy.ts";
 import { ClaimBlocked, type TransferRequests } from "./transferRequests.ts";
@@ -756,7 +757,11 @@ export class TransferQueue {
   private stage(request: TransferAttempt, binding: TransferBinding | undefined) {
     const job: Job = { request, binding };
     const { source, destination, name, targetName } = request;
-    if (!isNameKey(name) || (source !== "" && !source.split("/").every(isNameKey))) {
+    // Apps and Config may be copied out of (accountPlaces.ts). Nothing is moved from them, and no
+    // destination starts with a slash.
+    const from = request.operation === "copy" && isLookOnly(source) && source !== HOME_PATH && isWindowPath(source)
+      ? source.slice(1) : source;
+    if (!isNameKey(name) || (from !== "" && !from.split("/").every(isNameKey))) {
       this.record(job, { kind: "invalidName", name: "from" });
     } else if (!isNameKey(targetName) || (destination !== "" && !destination.split("/").every(isNameKey))) {
       this.record(job, { kind: "invalidName", name: "to" });

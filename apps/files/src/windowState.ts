@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { tellReaders, type LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason, WindowSize } from "@rouge-kit/react";
+import { isWindowPath } from "./accountPlaces.ts";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { TRASH_PATH } from "./trashPath.ts";
@@ -43,6 +44,20 @@ export function folderPath(path: string) {
 // the database keeps its version and an earlier Files opens the row at its top.
 export const TRASH_MARKER = "com.rougeos.Files.trash".padEnd(256, ".");
 
+// A place outside Files (D577) is saved beside the path in the same way: an earlier Files opens the
+// row at the top of Files, and what is inside Files is saved as it always was.
+const PLACE_MARKER = "com.rougeos.Files.place:";
+
+function placeMarker(path: string) {
+  return (PLACE_MARKER + Buffer.from(JSON.stringify(path)).toString("base64url") + ".").padEnd(256, ".");
+}
+
+function markedPlace(marker: unknown): string | undefined {
+  if (typeof marker === "string" && marker.startsWith(PLACE_MARKER)) {
+    return JSON.parse(Buffer.from(marker.slice(PLACE_MARKER.length).split(".", 1)[0], "base64url").toString());
+  }
+}
+
 const TABLES = ["open_windows"];
 const READ = "SELECT path, selected, direction FROM open_windows WHERE window_key = ?";
 
@@ -58,11 +73,14 @@ function stored(path: string, selected: readonly string[]) {
   if (path === TRASH_PATH) {
     return ["", JSON.stringify([TRASH_MARKER, ...selected])] as const;
   }
+  if (path.startsWith("/")) {
+    return ["", JSON.stringify([placeMarker(path), ...selected])] as const;
+  }
   return [path.includes("\0") ? "/" + JSON.stringify(path) : path, JSON.stringify(selected)] as const;
 }
 
 function validate(path: string, selected: unknown, direction: string): WindowState {
-  if ((path !== "" && path !== TRASH_PATH && !path.split("/").every(isNameKey)) ||
+  if (!isWindowPath(path) ||
       !Array.isArray(selected) || !selected.every(isNameKey) ||
       (direction !== "ascending" && direction !== "descending")) {
     throw new Error("Invalid Files window state");
@@ -686,6 +704,11 @@ export class FilesWindows {
     let selected = JSON.parse(row.selected);
     if (path === "" && Array.isArray(selected) && selected[0] === TRASH_MARKER) {
       path = TRASH_PATH;
+      selected = selected.slice(1);
+    }
+    const place = path === "" && Array.isArray(selected) ? markedPlace(selected[0]) : undefined;
+    if (place !== undefined) {
+      path = place;
       selected = selected.slice(1);
     }
     const state = validate(path, selected, row.direction);

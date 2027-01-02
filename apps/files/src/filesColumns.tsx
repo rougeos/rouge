@@ -5,7 +5,8 @@ import { useLocale, type Text } from "@rouge-kit/intl";
 import { Image, native, useDisplayScale, useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Open } from "./commands.ts";
-import { fileGlyph } from "./fileIcon.ts";
+import { childPath, columnPaths, isLookOnly } from "./accountPlaces.ts";
+import { fileGlyph, type FolderSigns } from "./fileIcon.ts";
 import { FilesColumn } from "./filesColumn.tsx";
 import { useHoldListing } from "./listingHold.ts";
 import type { ClipboardActions, TrashActions } from "./filesMenu.tsx";
@@ -13,6 +14,7 @@ import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
 import type { NavigationController } from "./useNavigation.ts";
 import type { OpenFolder } from "./useOpenRow.ts";
+import { TRASH_PATH } from "./trashPath.ts";
 import { useVisiblePictures } from "./useVisiblePictures.ts";
 
 //
@@ -40,6 +42,7 @@ export interface FilesColumnsProps {
   readonly edit: ItemEdit | undefined;
   readonly isBusy?: boolean;
   readonly hasFileOpening: boolean;
+  readonly signs?: FolderSigns;
   readonly emptyContent: ReactNode;
   readonly activePaneRef: RefObject<HostNode | null>;
   readonly trash?: TrashActions;
@@ -111,7 +114,7 @@ const Name = tiwi.text`
 export const FilesColumns: FC<FilesColumnsProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, byName, selected, reveal, entry, sort, edit, isBusy,
-    emptyContent, hasFileOpening,
+    emptyContent, hasFileOpening, signs,
     activePaneRef, trash, clipboard, testID, onSelect, canOpen, onOpen, canOpenWith, onOpenWith, onOpenIn, onRename, onRenameSelection, onVisit,
   } = props;
   const { direction } = useLocale();
@@ -130,15 +133,13 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   const [focusedPane, setFocusedPane] = useState<string>();
   // A delayed arrow must not reach a new pane mounted at the same path.
   const neighbors = new Map<string, () => void>();
-  const folder = entry?.kind === "directory" ? entry.name : undefined;
-  const parts = path ? path.split("/") : [];
-  const paths = [""];
-  for (const part of parts) {
-    const parent = paths.at(-1);
-    paths.push(parent ? `${parent}/${part}` : part);
-  }
+  // Home's Trash is the Trash view and has no column: the two folders in it are never shown.
+  const isFolder = entry?.kind === "directory" && childPath(path, entry.name) !== TRASH_PATH;
+  const folder = isFolder ? entry.name : undefined;
+  const paths = columnPaths(path);
+  const depth = paths.length - 1;
   if (folder) {
-    paths.push(path ? `${path}/${folder}` : folder);
+    paths.push(childPath(path, folder));
   }
 
   const cache = useContext(FolderCacheContext);
@@ -152,7 +153,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
     onRowsInView(file ? [file.name] : []);
   }, [file, onRowsInView]);
 
-  const panes = paths.length + (entry && !folder ? 1 : 0);
+  const panes = paths.length + (entry && entry.kind !== "directory" ? 1 : 0);
   const visit: NavigationController["go"] = (target, keys) => {
     if (!isBusy) {
       // An arrow moves the strip as it always has: it must bring the column it goes to into view.
@@ -172,7 +173,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       if (activePaneRef.current) {
         void native.focusFirst(activePaneRef.current);
       }
-    } else if (index > parts.length && folder) {
+    } else if (index > depth && folder) {
       onOpen([folder]);
     } else {
       isByKey.current = true;
@@ -183,7 +184,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
   // A folder shows its pane on selection, and Open moves into it. Files go to their apps.
   const openRows = (keys: readonly string[]) => {
     if (keys.length === 1 && keys[0] === folder) {
-      move(parts.length + 1);
+      move(depth + 1);
     } else {
       onOpen(keys);
     }
@@ -213,19 +214,19 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
       ref={strip}
       horizontal
       testID={testID}
-      onScroll={parts.length > visible ? ({ x }) => setFirst(Math.floor(x / PANE_WIDTH)) : undefined}
+      onScroll={depth > visible ? ({ x }) => setFirst(Math.floor(x / PANE_WIDTH)) : undefined}
     >
       <Trail role="none" testID={`${testID}-trail`} style={kept ? { w: kept } : undefined}>
         {paths.map((place, index) => {
           // A deep path must not open every ancestor before its current
           // folder. Keep the end and a spare pane beside the scrolled area.
-          if (index < parts.length - visible && (first === undefined || index < first - 1 || index > first + visible)) {
+          if (index < depth - visible && (first === undefined || index < first - 1 || index > first + visible)) {
             return <Pane key={place} role="none" />;
           }
           return (
             <Pane
               key={place}
-              ref={place === path ? activePaneRef : index > parts.length ? last : undefined}
+              ref={place === path ? activePaneRef : index > depth ? last : undefined}
               role="none"
               testID={`${testID}-${index}-pane`}
               onFocusWithin={hasFocus => setFocusedPane(current => hasFocus ? place : current === place ? undefined : current)}
@@ -246,8 +247,8 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                   }
                 }}
                 path={place}
-                parent={index > parts.length ? { path, snapshot } : undefined}
-                child={parts[index]}
+                parent={index > depth ? { path, snapshot } : undefined}
+                child={paths[index + 1]?.slice(paths[index + 1].lastIndexOf("/") + 1)}
                 current={place !== path ? undefined : {
                   contentKey: contentKey ?? path, title, rows, byName, selected, reveal, edit, emptyContent, trash, clipboard,
                   hasListFocus: focusedPane === path, canOpen, canOpenWith, onOpenWith, onRename, onRenameSelection,
@@ -259,7 +260,8 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
                   onSelect: isBusy ? undefined : onSelect,
                 }}
                 sort={sort}
-                hasFileOpening={hasFileOpening}
+                hasFileOpening={hasFileOpening && !isLookOnly(place)}
+                signs={signs}
                 testID={`${testID}-${index}`}
                 onVisit={visit}
                 onOpenIn={onOpenIn}
@@ -267,7 +269,7 @@ export const FilesColumns: FC<FilesColumnsProps> = props => {
             </Pane>
           );
         })}
-        {entry && !folder ? (
+        {entry && entry.kind !== "directory" ? (
           <Details ref={last} role="none" testID={`${testID}-details`}>
             {pixels
               ? <Preview source={{ pixels }} fit="contain" isDecorative />
