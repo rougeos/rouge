@@ -62,6 +62,8 @@ Our pieces are joined on `kit/apps-97`, which Kit takes as one head.
 
 **For desktop 98:** selecting several files by dragging, in the icon view with a rectangle and in the list without one (T3182, the owner, January 1). The library’s part is Kit’s (T3181). Ours comes first where it can: Trash selects one item at a time today, so Put Back and Delete Immediately take several.
 
+**The Dock’s size in Settings (T3184, the owner, January 1).** Kit first makes the size a number with a range, and the Dock good with many items (T3183). We then draw a page for the Dock in the whole Settings window, with its size and hiding it.
+
 **Terminal, drawn for the owner first:** a mark on a tab where something works (T3159). What tells it comes from Kit (T3161) and, for plain commands, from OS.
 
 After these: how far Empty Trash is, with Stop (T3134, drawn for the owner first), the notice after an interruption (T1689, the owner), Copy To and Move To, drags (D563), other disks (D548), and a long destination in the small Save dialog (T948, drawn first).
@@ -74,7 +76,7 @@ After these: how far Empty Trash is, with Stop (T3134, drawn for the owner first
 
 **Software is set aside (January 1).** The owner wants to think it through again later, and Terminal, Settings and Files come first. The page for an app (T3124), its opening and updating (T3034, T3039), the failed install (T3094) and the refresh of the sources (T3171) wait for that. The user should never have to refresh anything (the owner).
 
-**With the owner:** the mark on a busy tab (T3159), the settings of our own apps (T3109), three keys (T3165), an environment’s whole page in Settings (T3155), and the question at an app’s first start with its page in Settings (T2891). The environment’s page takes in T2987, T3016, T3041 and T3154. It is wired once OS’s service has what it shows: no folders and Rebuild (T3152, T3153).
+**With the owner:** the mark on a busy tab (T3159), the settings of our own apps (T3109), three keys (T3165), an environment’s whole page in Settings (T3155), and the question at an app’s first start with its page in Settings (T2891). The environment’s page takes in T2987, T3016, T3041 and T3154. It is wired once OS’s service has what it shows: no folders and Rebuild (T3152, T3153). The sentence in the Developer Mode dialog on apps that are open comes with it (T3024).
 
 **Being checked:** image 45 next, in virtual machines and then on the test PC with its real graphics card, with Blender and Stremio from Flatport (T3093). Then the M1 Air (T3028).
 
