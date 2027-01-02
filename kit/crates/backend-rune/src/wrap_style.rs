@@ -107,7 +107,8 @@ fn many_texts_at_many_widths() {
                 continue;
             }
             if greedy.len() > 1 && !text.contains('\n') {
-                let narrower = lay(&mut ts, &text, Way::Greedy, scale, (widest(&balanced) - 0.1) / scale);
+                // The renderer looks for the narrowest width to within half a pixel.
+                let narrower = lay(&mut ts, &text, Way::Greedy, scale, (widest(&balanced) - 0.6) / scale);
                 assert!(narrower.len() > greedy.len() || has_cut_word(&narrower), "a narrower width has room too: {at}");
             }
             let lines = starts(&balanced);
