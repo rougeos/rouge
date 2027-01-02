@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T08:12Z
+updated: 2027-01-02T09:02Z
 blocked: Waiting for Kit's channel between the dock and Files (T2884)
 parent: T2884
 ---
@@ -39,3 +39,4 @@ The form is in the Files spec, under "Proposed desktop interface". It waits for 
   - Proposed to Kit, not answered yet: Files also says whether the drag going on may go to the Trash, so that the dock's Trash opens for no other.
 - 2027-01-02T08:12Z Kit agreed to the whole form, the word about the drag included. When the state is not known or the Trash not reachable, the dock keeps the last picture, gives no count and offers no Empty Trash.
   - Opening and emptying come first, dropping after. Kit sends its branch when the channel is on it.
+- 2027-01-02T09:02Z From Kit: the owner settled on 2027-01-02 that the Trash has no open drawing. Under a held file only the gray square lights up. What was agreed for Files stays as it is; the channel's branch follows when the drawing is right.
