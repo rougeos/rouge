@@ -11,6 +11,13 @@ cp $src /tmp/new.ts
 cp $bar/test/menu_probe_old.txt $src; build; cp ../desktop/apps/shell/dist/app.mjs /tmp/app-old.mjs
 cp /tmp/new.ts $src; build; cp ../desktop/apps/shell/dist/app.mjs /tmp/app-new.mjs
 export PYTHONPATH=$PWD/$bar/test
+if [ "$1" = oldload ]; then
+  cp $bar/test/menu_probe_oldcheck.txt $bar/test/menu_key_old.py
+  for p in $(seq 1 16); do (while :; do :; done) & done
+  for i in 1 2 3 4 5 6 7 8; do echo "=== old, loaded $i"; cp /tmp/app-old.mjs ../desktop/apps/shell/dist/app.mjs; timeout 280 python3 $bar/test/menu_key_old.py | grep -o '^[A-Z]* menu-key[^:]*\|.*failures.*\|"starts": [0-9]*'; done
+  kill $(jobs -p)
+  exit 0
+fi
 if [ "$1" = check ]; then
   for i in 1 2 3; do echo "=== old $i"; cp /tmp/app-old.mjs ../desktop/apps/shell/dist/app.mjs; timeout 240 python3 $bar/test/menu_key.py | cut -c1-200; done
   cp /tmp/app-new.mjs ../desktop/apps/shell/dist/app.mjs
