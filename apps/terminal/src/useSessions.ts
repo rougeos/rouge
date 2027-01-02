@@ -2,7 +2,9 @@
 import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { addWindowSignalListener, controller, onClosing, SurfaceContext } from "@rouge-kit/react";
 import type { developmentEnvironmentsService, SetupFailure } from "@rouge-kit/system/environments";
-import type { connectTerminal, listEnvironments, newSession, Environment, Session } from "./sessions.ts";
+import type {
+  connectTerminal, followEnvironments, listEnvironments, newSession, Environment, News, Session,
+} from "./sessions.ts";
 import type { Layout } from "./layout.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -11,6 +13,8 @@ export interface Service {
   readonly create: typeof newSession;
   readonly connect: typeof connectTerminal;
   readonly waitForSetup: typeof developmentEnvironmentsService.waitForSetup;
+  /** Left out where nothing tells of a change: the list is then read on the way back alone. */
+  readonly follow?: typeof followEnvironments;
 }
 
 /** The image that a press for a shell waits for, or why the wait ended without one. */
@@ -32,6 +36,8 @@ interface Listing {
   readonly problem?: "developerMode" | "unavailable" | "failed" | "missing" | "uncertain" | "uncertainUnavailable";
   /** Left out where the system does not say. */
   readonly isDeveloperModeOn?: boolean;
+  /** The first shell of all is being started: no press was made, so there is nothing to choose yet. */
+  readonly isStarting?: boolean;
 }
 
 // What Terminal shows of an environment. Its sessions and their windows change with every attach.
@@ -54,6 +60,8 @@ export const useSessions = controller(function useSessions(
   service: Service | undefined,
   saved: WindowState,
   onList: (environments: readonly Environment[], canSelectFirst: boolean) => void,
+  /** A shell is about to be asked for with no press. Returns what takes it when it is there. */
+  onFirstShell: () => (pair: Session) => void,
 ): SessionsController {
   const [listing, setListing] = useState<Listing>({ environments: [], isBusy: true });
   const ready = useRef<Listing | undefined>(undefined);
@@ -65,7 +73,9 @@ export const useSessions = controller(function useSessions(
   const shown = useRef<Listing>(listing);
   // A list asked for before the second request for a shell must not replace its outcome.
   const turn = useRef(0);
-  // The window came back and the list has not been read since.
+  // The service's last word of the environments, until there is a list to hold it against.
+  const news = useRef<News>(undefined);
+  // The window came back, or the service told of a change, and the list has not been read since.
   const isOwed = useRef(false);
   // The list that a read on the way back replaced: a press made on it still counts.
   const replaced = useRef<Listing>(undefined);
@@ -90,9 +100,13 @@ export const useSessions = controller(function useSessions(
     const isUncertain = previous.problem === "uncertainUnavailable" || previous.problem === "uncertain";
     if (result?.kind === "done") {
       developerMode.current = result.isDeveloperModeOn;
-      onList(result.value, isFirstList.current && !isUncertain);
+      const isFirst = isFirstList.current && !isUncertain;
+      onList(result.value, isFirst);
       isFirstList.current = false;
       show(result.value, isUncertain ? "uncertain" : undefined);
+      if (isFirst) {
+        startFirst(result.value, signal);
+      }
     } else if (result?.kind === "failed" && result.parameters.reason === "not_in_dev_mode" && !isUncertain) {
       show(previous.environments, "developerMode");
     } else {
@@ -100,10 +114,32 @@ export const useSessions = controller(function useSessions(
     }
   }
 
+  // The service's word is no list to show: it says whether what is shown is old. A list is then read
+  // as on the way back, so that one set of rules takes every list that Terminal did not ask a press for.
+  function compare() {
+    const told = news.current;
+    const shownNow = ready.current;
+    if (!told || !shownNow) {
+      return;
+    }
+    news.current = undefined;
+    if (shownNow.problem === "unavailable" || shownNow.problem === "developerMode"
+      || developerMode.current !== told.isDeveloperModeOn || !isSame(shownNow.environments, told.environments)) {
+      isOwed.current = true;
+    }
+  }
+  const hear = useEffectEvent((told: News) => {
+    news.current = told;
+    compare();
+    void catchUp();
+  });
+
   const firstRead = useEffectEvent((signal: AbortSignal) => read(signal, { environments: [], isBusy: true }));
   useLayoutEffect(() => {
     const scope = new AbortController();
     life.current = scope.signal;
+    const unfollow = service?.follow?.(hear);
+    scope.signal.addEventListener("abort", () => unfollow?.());
     const stop = onClosing(() => scope.abort());
     void firstRead(scope.signal);
     return () => {
@@ -113,13 +149,15 @@ export const useSessions = controller(function useSessions(
     };
   }, [service]);
 
-  // In the sandbox nothing tells of a change, so the list is read again on the way back. What is
-  // shown stays until the answer, and stays as it is if the answer says nothing new or does not come.
-  // A list asked for during a press or a download is read once that is over.
+  // The list is read again when the service tells of a change, and on the way back to the window,
+  // which is all there is with a service from before `Watch` and while its connection is being made
+  // again. What is shown stays until the answer, and stays as it is if the answer says nothing new or
+  // does not come. A list asked for during a press is read once that is over; during the wait for a
+  // download the list is in use, and is read as at any other time.
   const catchUp = useEffectEvent(async () => {
     const signal = life.current;
     const before = ready.current;
-    if (!isOwed.current || !signal || signal.aborted || !before || isWaiting.current
+    if (!isOwed.current || !signal || signal.aborted || !before
       || before.problem === "uncertain" || before.problem === "uncertainUnavailable") {
       return;
     }
@@ -128,7 +166,7 @@ export const useSessions = controller(function useSessions(
     if (signal.aborted || mine !== turn.current) {
       return;
     }
-    if (ready.current !== before || isWaiting.current) {
+    if (ready.current !== before) {
       void catchUp();
       return;
     }
@@ -146,14 +184,21 @@ export const useSessions = controller(function useSessions(
     }
     // Only a first environment brings its shells with it. With some listed, no tab is closed from
     // here: a shell tells of its own end, and Refresh then takes its tab.
+    const isFirst = isFirstList.current;
     if (!before.environments.length && result.value.length) {
-      onList(result.value, false);
+      onList(result.value, isFirst);
     }
+    isFirstList.current = false;
     show(result.value, problem);
     replaced.current = before;
+    // The first list that could be read may come this way, after one that could not.
+    if (isFirst) {
+      startFirst(result.value, signal);
+    }
   });
-  // A read that had to wait for a press or a download.
+  // A read or a comparison that had to wait for a press.
   useLayoutEffect(() => {
+    compare();
     void catchUp();
   }, [listing, download]);
   useLayoutEffect(() => {
@@ -187,10 +232,30 @@ export const useSessions = controller(function useSessions(
     if (!signal || signal.aborted || !current) {
       return;
     }
+    consume({ ...current, isBusy: true });
+    return { signal, current };
+  }
+
+  function consume(busy: Listing) {
     ready.current = undefined;
     replaced.current = undefined;
-    setListing({ ...current, isBusy: true });
-    return { signal, current };
+    setListing(busy);
+  }
+
+  // With no shell in any environment there is nothing to restore, so the window opens on a new one,
+  // as if an environment had been pressed, whatever was kept from before (T3210): in that of the shell
+  // that was in front, else in the first. A download is large and waits for a press. Nothing is
+  // started when the saved state could not be read, which is also what a second Terminal finds while
+  // the first has it.
+  function startFirst(environments: readonly Environment[], signal: AbortSignal) {
+    const front = saved?.layout?.sessions.find(session => session.id === saved.layout?.selected)?.environment;
+    const host = [environments.find(row => row.id === front), environments[0]].find(row => row && !row.needsDownload);
+    const current = ready.current;
+    if (!saved || developerMode.current === false || environments.some(row => row.sessions.length) || !host || !current) {
+      return;
+    }
+    consume({ ...current, isBusy: true, isStarting: true });
+    void ask(host.id, { signal, current }, onFirstShell());
   }
 
   function refresh() {
@@ -221,7 +286,6 @@ export const useSessions = controller(function useSessions(
         }
       },
     }).catch(() => ({ kind: "unavailable", reason: "failed" }) as const);
-    // Before what the end changes is drawn: a read that had to wait is made then.
     isWaiting.current = false;
     if (signal.aborted || end.kind === "aborted") {
       return false;
@@ -248,10 +312,13 @@ export const useSessions = controller(function useSessions(
       return;
     }
     const press = begin();
-    if (!press) {
-      return;
+    if (press) {
+      await ask(id, press, onCreated);
     }
-    const { signal, current } = press;
+  }
+
+  // The request for a shell, and all that may come of it.
+  async function ask(id: string, { signal, current }: NonNullable<ReturnType<typeof begin>>, onCreated: (pair: Session) => void) {
     let hosts = current.environments;
     if (!service || !hosts.some(row => row.id === id) || current.problem === "uncertainUnavailable") {
       show(hosts, current.problem ?? "missing");
