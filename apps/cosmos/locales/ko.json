@@ -4,8 +4,8 @@
     "fZDV3v9N": {
       "source": "Cosmos",
       "where": [
-        "src/browser.tsx:109",
-        "src/commands.ts:28"
+        "src/browser.tsx:112",
+        "src/commands.ts:27"
       ],
       "state": "draft",
       "translation": "Cosmos"
@@ -13,7 +13,7 @@
     "7MuXkor3": {
       "source": "Personal",
       "where": [
-        "src/browser.tsx:136"
+        "src/browser.tsx:139"
       ],
       "state": "draft",
       "translation": "개인"
@@ -21,7 +21,7 @@
     "qvQog4fL": {
       "source": "Studio",
       "where": [
-        "src/browser.tsx:137"
+        "src/browser.tsx:140"
       ],
       "state": "draft",
       "translation": "스튜디오"
@@ -29,8 +29,8 @@
     "2BTSK9x5": {
       "source": "Switch Profile",
       "where": [
-        "src/browser.tsx:142",
-        "src/browser.tsx:229"
+        "src/browser.tsx:145",
+        "src/browser.tsx:232"
       ],
       "state": "draft",
       "translation": "프로필 전환"
@@ -38,7 +38,7 @@
     "zYV3xdmQ": {
       "source": "Switch Profile, {$label}",
       "where": [
-        "src/browser.tsx:145"
+        "src/browser.tsx:148"
       ],
       "state": "draft",
       "translation": "프로필 전환, {$label}"
@@ -46,7 +46,7 @@
     "UxKoFfFM": {
       "source": "Navigation",
       "where": [
-        "src/browser.tsx:186"
+        "src/browser.tsx:189"
       ],
       "state": "draft",
       "translation": "탐색"
@@ -54,7 +54,7 @@
     "iH8pglOJ": {
       "source": "Back",
       "where": [
-        "src/browser.tsx:187"
+        "src/browser.tsx:190"
       ],
       "state": "draft",
       "translation": "뒤로"
@@ -62,7 +62,7 @@
     "rxWGWXIN": {
       "source": "Forward",
       "where": [
-        "src/browser.tsx:188"
+        "src/browser.tsx:191"
       ],
       "state": "draft",
       "translation": "앞으로"
@@ -70,8 +70,8 @@
     "ygCKqBxk": {
       "source": "Stop",
       "where": [
-        "src/browser.tsx:191",
-        "src/commands.ts:15"
+        "src/browser.tsx:194",
+        "src/commands.ts:14"
       ],
       "state": "draft",
       "translation": "중단"
@@ -79,7 +79,7 @@
     "HpK_8ddU": {
       "source": "Reload",
       "where": [
-        "src/browser.tsx:191"
+        "src/browser.tsx:194"
       ],
       "state": "draft",
       "translation": "새로고침"
@@ -87,7 +87,7 @@
     "Du6bPwWp": {
       "source": "Address",
       "where": [
-        "src/browser.tsx:200"
+        "src/browser.tsx:203"
       ],
       "state": "draft",
       "translation": "주소"
@@ -95,23 +95,23 @@
     "gaGxUHpN": {
       "source": "Enter a web address",
       "where": [
-        "src/browser.tsx:202"
+        "src/browser.tsx:205"
       ],
       "state": "draft",
       "translation": "웹 주소 입력"
     },
-    "Aj2bxBA5": {
-      "source": "Enter an HTTP or HTTPS address without a username or password.",
+    "4bgnDbfK": {
+      "source": "Enter a web address, such as example.com, without a username or password.",
       "where": [
-        "src/browser.tsx:204"
+        "src/browser.tsx:207"
       ],
       "state": "draft",
-      "translation": "사용자 이름과 암호를 제외한 HTTP 또는 HTTPS 주소를 입력하십시오."
+      "translation": "사용자 이름과 암호 없이 example.com과 같은 웹 주소를 입력하세요."
     },
     "P-6RCE6e": {
       "source": "Tab Position",
       "where": [
-        "src/browser.tsx:215"
+        "src/browser.tsx:218"
       ],
       "state": "draft",
       "translation": "탭 위치"
@@ -119,7 +119,7 @@
     "UlKSMd9a": {
       "source": "Left",
       "where": [
-        "src/browser.tsx:216"
+        "src/browser.tsx:219"
       ],
       "state": "draft",
       "translation": "왼쪽"
@@ -127,7 +127,7 @@
     "WWy8TNu3": {
       "source": "Top",
       "where": [
-        "src/browser.tsx:216"
+        "src/browser.tsx:219"
       ],
       "state": "draft",
       "translation": "위쪽"
@@ -135,7 +135,7 @@
     "UNRsu1fd": {
       "source": "Profiles and Tabs",
       "where": [
-        "src/browser.tsx:226"
+        "src/browser.tsx:229"
       ],
       "state": "draft",
       "translation": "프로필 및 탭"
@@ -143,7 +143,7 @@
     "A4pksAxF": {
       "source": "Previous Profile",
       "where": [
-        "src/browser.tsx:234"
+        "src/browser.tsx:237"
       ],
       "state": "draft",
       "translation": "이전 프로필"
@@ -151,7 +151,7 @@
     "i-Y0eGTo": {
       "source": "Next Profile",
       "where": [
-        "src/browser.tsx:241"
+        "src/browser.tsx:244"
       ],
       "state": "draft",
       "translation": "다음 프로필"
@@ -159,7 +159,7 @@
     "38Or-71w": {
       "source": "Tabs",
       "where": [
-        "src/browser.tsx:250"
+        "src/browser.tsx:253"
       ],
       "state": "draft",
       "translation": "탭"
@@ -167,7 +167,7 @@
     "d5UB437v": {
       "source": "Open Location…",
       "where": [
-        "src/commands.ts:14"
+        "src/commands.ts:13"
       ],
       "state": "draft",
       "translation": "위치 열기…"
@@ -176,7 +176,7 @@
       "source": "File",
       "context": "menu title",
       "where": [
-        "src/commands.ts:29"
+        "src/commands.ts:28"
       ],
       "state": "draft",
       "translation": "파일"
@@ -185,7 +185,7 @@
       "source": "View",
       "context": "menu title",
       "where": [
-        "src/commands.ts:30"
+        "src/commands.ts:29"
       ],
       "state": "draft",
       "translation": "보기"
@@ -193,7 +193,7 @@
     "hTDMBBws": {
       "source": "Reload Page",
       "where": [
-        "src/commands.ts:30"
+        "src/commands.ts:29"
       ],
       "state": "draft",
       "translation": "페이지 새로고침"
@@ -202,7 +202,7 @@
       "source": "History",
       "context": "menu title",
       "where": [
-        "src/commands.ts:31"
+        "src/commands.ts:30"
       ],
       "state": "draft",
       "translation": "방문 기록"
