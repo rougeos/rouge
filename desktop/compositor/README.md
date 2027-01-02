@@ -375,6 +375,12 @@ shares no build with the renderer.
       The cursor's and the locked screen's surfaces are told the nearest 120th. The size is kept in
       `~/config/desktop/screen-size.json` while the screen is at it, and applied at the next start
       unless `--scale` is given (`screen_size.rs`).
+  - **The sizes a screen is offered** (D285, T3204; `src/sizes.rs`): resolutions that real screens
+    have, of the screen's own shape, no larger than its pixels, with 100 to 180 points an inch on a
+    laptop's own panel and 75 to 150 on another screen; six at the most, from larger text to more
+    space, the default marked. A 13 inch 2560x1600 laptop panel has 1280x800, 1440x900, 1680x1050 and
+    1920x1200. A screen of another shape (a panel with a notch) or of unknown physical size has none,
+    and its scale's steps alone. The control socket's `scale` lists them as `sizes`.
   - **Nudging** (D208, the proposal's (e1)): a step is moved to the nearest scale, in 120ths and
     within 8% of it, at which the screen is a whole number of points each way (on 2560x1600: 1.5
     becomes 1.6, 1600x1000 points; 1.25 stays, 2048x1280). The control socket's `scale` lists the

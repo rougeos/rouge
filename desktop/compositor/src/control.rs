@@ -115,6 +115,9 @@
 //!   {"cmd":"set_scale","logical":[1440,900]}   an output made that many points,
 //!                                   exactly, drawn the shrink way (scale.rs);
 //!                                   kept for the next start
+//!   {"cmd":"scale"}     each output's scale, and the `sizes` it is offered (sizes.rs):
+//!                       `logical` and whether it is the `default`, from larger text to
+//!                       more space; none for a screen of an odd shape
 //!   {"cmd":"set_scale","scale":2}   an output's scale changed now (a number
 //!                       from 0.25 to 8, kept in 120ths, or "default");
 //!                       `output` may name it (there is one); `way`:
@@ -1987,6 +1990,14 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
     let logical = state.output_rect(screen).size;
     let usable = state.usable_rect(screen);
     let d = state.screens[screen].output.user_data().get::<crate::scale::Defaults>();
+    // The sizes offered (sizes.rs), with the one it starts at with nothing chosen.
+    let sizes = d.zip(mode).map(|(d, m)| {
+        let px = (m.size.w, m.size.h);
+        let default = ((f64::from(px.0) / d.default).ceil() as i32, (f64::from(px.1) / d.default).ceil() as i32);
+        let panel = crate::scale::Panel { px, ..d.panel };
+        let max = i64::from(state.max_texture).min(crate::scale::SHRINK_MAX_SIDE);
+        crate::sizes::offered(&panel, default, max).iter().map(|o| json!({"logical": [o.size.0, o.size.1], "default": o.is_default})).collect::<Vec<_>>()
+    });
     json!({
         "name": state.screens[screen].output.name(),
         "scale": scale,
@@ -1997,6 +2008,7 @@ fn scale_report(state: &Comp, screen: ScreenId) -> Value {
         "drawn_at": state.draw_scale(screen),
         "asked_logical": state.asked_size(screen).map(|(w, h)| [w, h]),
         "pointer": state.seat.get_pointer().map(|p| { let at = p.current_location(); [at.x, at.y] }),
+        "sizes": sizes.unwrap_or_default(),
         "steps": mode.map(|m| crate::scale::steps((m.size.w, m.size.h))).unwrap_or_default(),
         "size": mode.map(|m| [m.size.w, m.size.h]),
         "logical": [logical.w, logical.h],

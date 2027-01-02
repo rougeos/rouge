@@ -150,6 +150,7 @@ mod align;
 mod material;
 mod shape;
 mod shares;
+mod sizes;
 mod scanout;
 #[cfg(feature = "scanout-check")]
 mod scanout_check;

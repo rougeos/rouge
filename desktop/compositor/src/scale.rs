@@ -485,22 +485,32 @@ pub struct Defaults {
     pub why: String,
 }
 
-/// The default scale for a panel, and why (for the log and the control
-/// socket's `scale`).
-pub fn default_for(p: &Panel) -> (f64, String) {
+/// A screen's pixels an inch, from its pixels and its physical size; or why that is not
+/// known: no size, or one that cannot be a screen's.
+pub fn density(p: &Panel) -> Result<f64, String> {
     let Some((wmm, hmm)) = p.mm.filter(|(w, h)| *w > 0 && *h > 0) else {
-        return (1.0, "no physical size: 1".into());
+        return Err("no physical size".into());
     };
     let (wpx, hpx) = (p.px.0.max(1) as f64, p.px.1.max(1) as f64);
     let (win, hin) = (wmm as f64 / 25.4, hmm as f64 / 25.4);
     let (dx, dy) = (wpx / win, hpx / hin);
     if !(50.0..=700.0).contains(&dx) || !(50.0..=700.0).contains(&dy) {
-        return (1.0, format!("{wmm}x{hmm} mm gives {dx:.0}x{dy:.0} pixels an inch, not a screen's: 1"));
+        return Err(format!("{wmm}x{hmm} mm gives {dx:.0}x{dy:.0} pixels an inch, not a screen's"));
     }
     if dx.max(dy) / dx.min(dy) - 1.0 > 1.0 / 6.0 {
-        return (1.0, format!("{wmm}x{hmm} mm gives {dx:.0} pixels an inch across and {dy:.0} down: 1"));
+        return Err(format!("{wmm}x{hmm} mm gives {dx:.0} pixels an inch across and {dy:.0} down"));
     }
-    let ppi = (wpx.hypot(hpx)) / win.hypot(hin);
+    Ok(wpx.hypot(hpx) / win.hypot(hin))
+}
+
+/// The default scale for a panel, and why (for the log and the control
+/// socket's `scale`).
+pub fn default_for(p: &Panel) -> (f64, String) {
+    let ppi = match density(p) {
+        Ok(ppi) => ppi,
+        Err(why) => return (1.0, format!("{why}: 1")),
+    };
+    let (wmm, hmm) = p.mm.unwrap_or_default();
     let target = if p.internal { TARGET_INTERNAL } else { TARGET_EXTERNAL };
     let best = STEPS
         .iter()
