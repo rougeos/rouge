@@ -1,7 +1,8 @@
 // A segmented control whose labels cross-fade cuts the leaving and arriving words at its track, at
-// every width on the way as the track springs there, growing and shrinking, in light and dark; with Reduce Motion the words change
-// at once (T372; owner, 2027-01-02: "they should be clipped by their box"). Films tabs-clip/ with
-// `kit-canvas film`: needs the native module; no compositor, on Linux a Vulkan driver.
+// every width on the way, growing and shrinking, in light and dark, and its track springs to that
+// width with no spring around it; with Reduce Motion the words change at once (T372; owner,
+// 2027-01-02: "they should be clipped by their box"). Films tabs-clip/ with `kit-canvas film`:
+// needs the native module; no compositor, on Linux a Vulkan driver.
 //
 //   node kit/packages/components/test/tabs-clip.check.mjs
 import assert from "node:assert/strict";
