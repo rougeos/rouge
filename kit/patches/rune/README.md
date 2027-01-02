@@ -4122,6 +4122,11 @@ base; the new commits keep their subjects.
 
 **New with this move:**
 
+- A navigation key shows the keyboard's ring at once again, although a handler keeps focus where it
+  is. Upstream now waits until focus moves or a control steps or opens, so a list or a sidebar that
+  moves its own selection from an `on_key` never showed one. A popover opened by such a key still
+  learns that a key brought it. Behaviour `row-menu-sidebar` (`keys`, `ring`, `accent`),
+  `menu-ring.surface`.
 - A scroll chrome driver is asked in each frame (`ScrollChromeDriver::poll_frame`): upstream removed
   the call kit's zoomed views kept their bars with. Behaviour `zoom-pages`, `zoom-pixels`,
   `zoom-jump`. Without it kit does not build (`zoom_view.rs`).
