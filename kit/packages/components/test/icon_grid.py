@@ -233,6 +233,40 @@ class Person:
         for code in (CTRL, LOGO):
             self.ask(cmd="test_key", code=code, state="release")
 
+    def button(self, x, y, state):
+        """The pointer's button at a point of the window's."""
+        w = self.window()
+        self.ask(cmd="test_button", x=int(w["x"] + x), y=int(w["y"] + y), state=state)
+
+    def told(self):
+        return out(self.app, "told") or ""
+
+    def sweep_box(self):
+        found = find(self.app.tree(), "grid-sweep")
+        return found and found.get("bounds")
+
+    def press_at(self, at):
+        time.sleep(0.7)  # past the time of a double press
+        self.button(*at, "press")
+        time.sleep(0.05)
+
+    def drag_to(self, start, end, steps=6):
+        for i in range(1, steps + 1):
+            self.point(start[0] + (end[0] - start[0]) * i / steps, start[1] + (end[1] - start[1]) * i / steps)
+            time.sleep(0.02)
+        self.settle()
+
+    def sweep(self, start, end, held=None, steps=6):
+        """A press at `start` taken to `end` and let go."""
+        if held:
+            self.ask(cmd="test_key", code=held, state="press")
+        self.press_at(start)
+        self.drag_to(start, end, steps)
+        self.button(*end, "release")
+        if held:
+            self.ask(cmd="test_key", code=held, state="release")
+        self.settle()
+
 
 def arrows(p):
     p.reset()
@@ -373,41 +407,6 @@ def presses(p):
     check("icon-grid.empty.there-is-ground-below-the-lines", v[1] + v[3] - low > 40, [low, v])
     p.click_at(v[0] + v[2] / 2, (low + v[1] + v[3]) / 2)
     p.is_selected("empty.below-the-lines-clears")
-
-
-    def button(self, x, y, state):
-        """The pointer's button at a point of the window's."""
-        w = self.window()
-        self.ask(cmd="test_button", x=int(w["x"] + x), y=int(w["y"] + y), state=state)
-
-    def told(self):
-        return out(self.app, "told") or ""
-
-    def sweep_box(self):
-        found = find(self.app.tree(), "grid-sweep")
-        return found and found.get("bounds")
-
-    def press_at(self, at):
-        time.sleep(0.7)  # past the time of a double press
-        self.button(*at, "press")
-        time.sleep(0.05)
-
-    def drag_to(self, start, end, steps=6):
-        for i in range(1, steps + 1):
-            self.point(start[0] + (end[0] - start[0]) * i / steps, start[1] + (end[1] - start[1]) * i / steps)
-            time.sleep(0.02)
-        self.settle()
-
-    def sweep(self, start, end, held=None, steps=6):
-        """A press at `start` taken to `end` and let go."""
-        if held:
-            self.ask(cmd="test_key", code=held, state="press")
-        self.press_at(start)
-        self.drag_to(start, end, steps)
-        self.button(*end, "release")
-        if held:
-            self.ask(cmd="test_key", code=held, state="release")
-        self.settle()
 
 
 def middle(b):
