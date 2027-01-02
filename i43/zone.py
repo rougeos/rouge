@@ -96,8 +96,9 @@ def on_zone(tag):
 
 def search(words, tag):
     need(f"the keyboard reaches the search field ({tag})", reaches("search"))
-    d.key("ctrl+a")
-    d.key("backspace")
+    d.key("end")
+    for _ in range(45):
+        d.key("backspace")
     for c in words:
         d.key("spc" if c == " " else c)
     time.sleep(3)
@@ -141,6 +142,12 @@ try:
             stays, utc = on_zone(f"{tag}{n}-return")
             need(f"T3089 {tag} found, round {n}: Return with nothing picked does not go on", stays)
             verdict(f"T3089 {tag} found, round {n}: and nothing else was picked", utc)
+    # What Control-A does in this field: recorded by picture only.
+    search("abc", "ctrl-a")
+    d.key("ctrl+a")
+    d.key("x")
+    time.sleep(2)
+    d.shot("ctrl-a-then-x")
     search("reykjavik", "one")
     d.key("ret")
     stays, utc = on_zone("one-return")
