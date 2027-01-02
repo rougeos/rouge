@@ -22,6 +22,10 @@ memchr = "2"
 png = "0.18"
 # The glide's plain math, no dependency of its own (glide.rs).
 rouge-touchpad-glide = { path = "../touchpad/glide" }
+# Our own reading of a touchpad (T3195; pad_reader.rs): the trace's frames, and the recorder's
+# decoder of the kernel's events.
+rouge-touchpad-record = { path = "../touchpad/record" }
+rouge-touchpad-trace = { path = "../touchpad/trace" }
 # Which unit a process stands in (os/peer), for the screen reader's keys. It needs only `libc`.
 rouge-peer = { path = "../../os/peer" }
 serde = { version = "1", features = ["derive"] }

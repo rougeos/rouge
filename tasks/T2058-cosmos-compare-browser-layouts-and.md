@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2027-01-02T10:32Z
+updated: 2027-01-02T11:23Z
 waiting: the owner
 parent: T503
-preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: Full screen, the sidebar hidden; Prototypes/Cosmos/Cosmos: The sidebar hidden; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
 priority: high
 ---
 
@@ -86,6 +86,34 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - 1. Option for all our apps?
   - 2. Terminal changes tabs with Command-Shift-left and right since yesterday, as you asked. Should it move to Option too? I would say yes.
   - 3. Command-9: the last tab, as in most browsers, or the ninth? I would say the last.
+- 2027-01-02T10:46Z owner: Combine bookmark and library as combined button.
+  - For left mode, remove the home button and put a sidebar collapse button instead.
+  - Left mode also doesn't need a bookmark button.
+- 2027-01-02T10:48Z agent, state: On it: one joined button for bookmark and library, and on the left a button that hides the sidebar, without home and bookmark.
+- 2027-01-02T10:55Z agent, iteration 5: Bookmark and library are one joined button now. On the left, home and bookmark are gone, and a button hides the sidebar.
+  - With the sidebar hidden, the page has the whole window. Move the pointer to the left edge and the sidebar comes back over the page, with the window’s buttons. Press its button there to keep it open.
+  - The palette has Show Sidebar too, for the keyboard.
+  - On the left, a page is now bookmarked with ⌘D or from the palette.
+  - Is this right? The three questions about the tab shortcuts from the last round are still open.
+- 2027-01-02T10:58Z owner: The bookmark icon shouldn't stay enabled. The icon already changes to indicate the change of state.
+  - And let's use CMD+S to toggle the sidebar.
+  - Also one detail: when in fullscreen mode (not just maximize, but actuall full screen), the window without sidebar should not show the border around itself.
+- 2027-01-02T10:58Z owner: Yellow loading bar is cool.
+- 2027-01-02T10:59Z owner: But a little buggy. Watch the animation frame by frame to see how the highlight doesn't go all the way down.
+- 2027-01-02T11:00Z agent, state: On it: the bookmark button without its darker state, ⌘S for the sidebar, no border in full screen, and the loading light. I’m going through that one frame by frame.
+- 2027-01-02T11:11Z agent, iteration 6: All four are done. Is it right now?
+  - The bookmark button is no longer darker on a bookmarked page. Only its icon changes.
+  - ⌘S shows and hides the sidebar. That is for Cosmos only; the other apps keep their keys.
+  - In full screen with the sidebar hidden, the page goes to the very edge of the screen, with no border and no round corners. In Try it, choose left tabs and the switch isFullScreen.
+  - You were right about the light: it went behind the yellow line at the bottom, and it was cut off where the yellow ended. Now it goes over the line and across the whole address. I checked it frame by frame.
+- 2027-01-02T11:17Z owner: The floating sidebar is good, but the animation to hide the sidebar shouldn't show it transforming into the floating sidebar. These are two different things.
+  - Grouped buttons shouldn't show separators when pressed (around the pressed button). This must be a core Kit issue.
+  - In top mode, try using the non white style on the new tab + previous/next + reload + bookmark controls. That way the selected tab or pinned tab in white stands out more.
+- 2027-01-02T11:19Z agent, state: On it: the sidebar hides as what it is, without turning into the floating one; the bar’s buttons without white; and the lines beside a pressed button.
+- 2027-01-02T11:23Z agent, iteration 7: The sidebar now slides out as it is, together with the page. The floating one only appears at the left edge, and it leaves as a floating one.
+  - In top mode, the buttons for new tab, back, forward, reload, home and bookmarks are gray now. Only the selected tab or pinned tab is white. I prefer it this way too.
+  - The lines beside a pressed button: you’re right, that belongs to the shared buttons. It is a task for Kit now (T3249), so you will still see them here until that is repaired.
+  - Is this right? The three questions about the tab shortcuts are still open.
 
 ## Done when
 
@@ -154,3 +182,24 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - Checked: types, the sidebar's 11 tests, pictures of every entry, a film of a page loading.
   - Not checked: the new shortcuts and typing in a real window.
   - The library's sidebar row has a new field, isLoading, that goes to Kit with the design.
+- 2027-01-02T10:48Z The owner, 2027-01-02T10:46Z: “Combine bookmark and library as combined button. For left mode, remove the home button and put a sidebar collapse button instead. Left mode also doesn't need a bookmark button.”
+  - The three questions about the tab keys are not answered yet.
+- 2027-01-02T10:54Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The sidebar hidden; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-02T10:55Z Round 5 is with the owner (607e5aae4a): bookmark and library joined, and on the left a button that hides the sidebar.
+  - All nine entries drawn and looked at, in light and dark. Hiding was filmed: the first film showed the sidebar staying under the pointer after its button was pressed, and see-through on its way. Both are repaired and filmed again.
+  - Not tried in a real window: the sidebar coming back at the left edge.
+- 2027-01-02T11:00Z The owner, 2027-01-02 10:58Z, on iteration 5: "The bookmark icon shouldn't stay enabled. The icon already changes to indicate the change of state."
+  - "And let's use CMD+S to toggle the sidebar."
+  - "Also one detail: when in fullscreen mode (not just maximize, but actuall full screen), the window without sidebar should not show the border around itself."
+  - "Yellow loading bar is cool." And at 10:59Z: "But a little buggy. Watch the animation frame by frame to see how the highlight doesn't go all the way down."
+- 2027-01-02T11:11Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: Full screen, the sidebar hidden; Prototypes/Cosmos/Cosmos: The sidebar hidden; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-02T11:11Z Round 6 is with the owner: the light goes over the whole address and its lower line, Command-S for the sidebar, no border in full screen with the sidebar hidden, and a bookmark button that is not drawn as on.
+  - All ten entries drawn and looked at in light and dark. The light was filmed over 2.5 seconds and looked at frame by frame, and hiding the sidebar was filmed again.
+  - Not tried: the keys, and the change between window and full screen, in a real window.
+  - The branch is from before the shared sidebar command on main. It takes main once the design is right.
+- 2027-01-02T11:19Z The owner, 2027-01-02 11:17Z, on iteration 6: "The floating sidebar is good, but the animation to hide the sidebar shouldn't show it transforming into the floating sidebar. These are two different things."
+  - "Grouped buttons shouldn't show separators when pressed (around the pressed button). This must be a core Kit issue."
+  - "In top mode, try using the non white style on the new tab + previous/next + reload + bookmark controls. That way the selected tab or pinned tab in white stands out more."
+- 2027-01-02T11:23Z Round 7 is with the owner: the sidebar hides as itself, and the bar's buttons are gray in top mode. Filmed and drawn, looked at in light and dark.
+  - The lines beside a pressed button are a task of Kit (T3249).
+  - The gray buttons are a trial that reaches into the library (material-context.ts). If the owner keeps them, Kit is asked for a proper way for a bar to say so.

@@ -23,6 +23,7 @@ mod activation;
 mod app_size;
 mod arc;
 mod at_once;
+mod back_swipe;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;

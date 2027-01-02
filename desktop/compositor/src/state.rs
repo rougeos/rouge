@@ -1781,6 +1781,7 @@ impl Comp {
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
         self.feed_sync();
+        self.log_shown_without_keyboard(window);
         self.app_shown(window);
         // After its activation's configure: one configure with the fitted
         // size. It stays pending until a configure carrying it is

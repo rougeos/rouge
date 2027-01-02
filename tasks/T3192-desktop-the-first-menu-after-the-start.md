@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T09:38Z
+updated: 2027-01-02T10:20Z
 parent: T3191
 ---
 
@@ -51,3 +51,4 @@ It matters at every sign-in, on a slow computer most.
   - First press on a busy computer, half of them within: 200 to 137 ms (arm64), 230 to 173 ms (x86_64). Misses: 1 and 3 of 14 before, none of 14 after.
   - Added by the coordinator: the reading at the start is given up after 30 seconds, so that a login service that only fails is not asked every second all day.
   - Still to be seen on an image: the base system's test of the key (G43).
+- 2027-01-02T10:20Z On main with desktop 99 (8cc0762e0b). Open until the base system's test of the key (G43) has seen it on an image.

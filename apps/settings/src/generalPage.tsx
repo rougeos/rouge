@@ -25,7 +25,7 @@ export const GeneralPage: FC<GeneralPageProps> = props => {
     : t`The apps you had open come back, with their windows where they were. Hold Shift while signing in to leave them closed once.`;
 
   return (
-    <Section title={t`Apps`} note={note} isStatus={!!refusal}>
+    <Section note={note} isStatus={!!refusal}>
       <SectionRow label={t`Open Apps Again When You Sign In`} isLabelOfControl testID="settings-reopen-row">
         <Switch label={t`Open Apps Again When You Sign In`} isChecked={isOn ?? false} isDisabled={!onChange} testID="settings-reopen" onChange={onChange} />
       </SectionRow>

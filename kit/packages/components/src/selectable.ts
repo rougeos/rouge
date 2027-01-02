@@ -36,6 +36,9 @@ export interface SelectableOptions {
    *  keyboard's move to the first or the last row shows the list's start or end, the inset with
    *  it, and End scrolls past the last row by it. 0 by default. */
   inset?: number;
+  /** The rows fade toward both ends (`scroll-fade`): a row under the fade is not in view, and the
+   *  first and last rows take the list to its very end. */
+  isFaded?: boolean;
   /** Items side by side, in a grid: how many stand in a line now, which only a key asks, and whether
    *  a line reads from the right. `rowHeight` is then a line's. */
   grid?: { readonly columns: RefObject<number>; readonly isRtl: boolean };
@@ -107,7 +110,8 @@ export function useSelectable(o: SelectableOptions) {
   const lines = () => Math.ceil(o.order.length / columns());
   const keep = (k: string | null) => {
     const line = k == null ? -1 : Math.floor(o.order.indexOf(k) / columns());
-    keepRow(k, o.inset && line === 0 ? "start" : o.inset && line === lines() - 1 ? "end" : undefined);
+    const hasEnds = !!o.inset || !!o.isFaded;
+    keepRow(k, hasEnds && line === 0 ? "start" : hasEnds && line === lines() - 1 ? "end" : undefined);
   };
 
   // With nothing chosen and no cursor, the keyboard is on the first row that can be chosen.
@@ -236,7 +240,10 @@ export function useSelectable(o: SelectableOptions) {
 
   // A pressed row of which a part is out of view is brought in, with the room the keys keep (T1953).
   // One wholly in view leaves the list where it is, also close to an edge. In a grid it is the item.
+  // Where the rows fade, the renderer says what is clear of the fade, and moves nothing for a row
+  // that is (T372).
   const showPressed = async (k: string) => {
+    if (o.isFaded) return keep(k);
     const v = await viewport();
     if (!v) return;
     if (o.isUneven) {

@@ -50,7 +50,7 @@ WANTS, SHARED = "org.rouge.Test.Wants", "org.freedesktop.Platform"
 # An app that only the other source has, on a runtime that both have.
 TAKES, BOTH = "org.rouge.Test.Takes", "org.rouge.Test.Both"
 UNIT = "rouge-flatpak-remotes.service"
-FLATPORT = ["063AD7F436CD97661C14999D4BEAF18326829ECE", "5EF1C77CF421BDF8BC505952A8B81074D21AECA6"]
+FLATPORT = ["66F2865932A2EA32407974B4363173A12D6CDA1F", "E3F85DCDBF4AF841DAB50B85161470CCAC2296F9"]
 KEYS = {}
 # The name of a collection that the image comes to give the made-up source, and
 # another.

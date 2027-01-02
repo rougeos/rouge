@@ -870,6 +870,8 @@ dependencies = [
  "png",
  "rouge-peer",
  "rouge-touchpad-glide",
+ "rouge-touchpad-record",
+ "rouge-touchpad-trace",
  "serde",
  "serde_json",
  "smithay",
@@ -895,6 +897,23 @@ dependencies = [
 [[package]]
 name = "rouge-touchpad-glide"
 version = "0.1.0"
+
+[[package]]
+name = "rouge-touchpad-record"
+version = "0.1.0"
+dependencies = [
+ "input",
+ "libc",
+ "rouge-touchpad-trace",
+]
+
+[[package]]
+name = "rouge-touchpad-trace"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "rustix"

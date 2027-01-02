@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-31T07:05Z
+updated: 2027-01-02T11:18Z
 blocked: If you remove Notes from Files, is it clear which option keeps your checklist and which deletes it? Try Remove App Only in the preview.
 waiting: the owner
 preview: canvas kit/t771-groups: Apps/Files/Apps
@@ -262,3 +262,12 @@ What the base brings, and points for the design (from the OS coordinator):
   - Preserve the removal warning and the choice to keep data. Check a fresh reading before acting. The design stays at iteration 9.
 - 2026-12-31T01:10Z Kit is combining table and sidebar headings in T1960. The owner accepted 32 pt in the table and wants to compare smaller text. T1957 tracks that choice for Installed and Uninstalled. Keep iteration 9 available while the shared design is reviewed.
 - 2026-12-31T07:05Z blocked: If you remove Notes from Files, is it clear which option keeps your checklist and which deletes it? Try Remove App Only in the preview.
+- 2027-01-02T11:01Z Started the real list inside Apps (branch kit/t771-build from the accepted design). Reading, following changes, opening and Show App Data are written; types pass. Next: controller tests, off-screen pictures and real-window checks.
+- 2027-01-02T11:12Z The list is built and pushed (855a57cf3b). Controller tests pass (6). Pictures looked at off screen in light and dark, English and German. Hosted runs are going: Files' window with the place wired in by the job only (arm64 and x86_64), and unit-first.
+- 2027-01-02T11:18Z Handover. The list is built on kit/t771-build at 9b1747bbbe, committed and pushed. Nothing is landed.
+  - Done: installed apps with names and icons, removed apps that kept data, following changes, open by double press, Return and menu with failure dialogs, Show App Data, no removal or reset in the real menu. Reinstall is left out: the service records no publisher for a removed app.
+  - Checked on the Mac: types; 6 controller tests (apps/files/test/appsPlace.test.mjs); translation check for Files (de, ko complete); off-screen pictures in light and dark, English and German, with long names.
+  - Window check (apps/files/test/apps_window.py), not green. Runs gh-53289479932 (arm64) and gh-53289484628 (x86_64): 21 pass, the first 8 fail on both because the sidebar had no Apps item. Likely cause, not verified: the job's stand-in gives Files the account folder as its start, and the Trash is then not found, so Locations is missing. Later checks did run on the Apps list.
+  - Unit-first: run gh-53289159004 (at 855a57cf3b), still running when this was written; not read.
+  - Not checked: the full files test suite, a wired real app, an installed image.
+  - Next: read gh-53289159004. Fix the stand-in (or wait for T2985 to wire Apps), then run the window check again on both processors. The job script was in a scratch folder: it patches main.tsx and files.tsx in the job only, builds Files, starts session.sh and runs apps_window.py, failing on FAIL or UNJUDGED.

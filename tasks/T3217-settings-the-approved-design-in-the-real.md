@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T10:16Z
+updated: 2027-01-02T10:42Z
 parent: T118
 ---
 
@@ -55,3 +55,6 @@ The order:
   - Types and 211 tests pass. One test looked for a page too early and failed on a fast machine, on the frame's branch too; it waits for the page now.
   - Every page drawn and the new ones looked at. Window checks run for both processors: gh-53283353900 (arm64), gh-53283368705 (x86_64).
   - Kit takes it into desktop 100 if it is ready before 99 lands, else into 101.
+- 2027-01-02T10:38Z Given to Kit for the next desktop: kit/apps-settings at 3686b6b53d. 206 window checks pass on both processors (gh-53284489388 arm64, gh-53284511608 x86_64) at the commit before the README's.
+  - Left: seen on an installed image, by mouse, keyboard and screen reader.
+- 2027-01-02T10:42Z In desktop 100: Kit's join at 843c973380 holds it, and its checks run on both processors. It lands on main when they are green.

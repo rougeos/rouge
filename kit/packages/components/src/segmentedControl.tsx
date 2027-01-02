@@ -7,6 +7,7 @@
 // default button). A proposal for the owner to judge in the canvas.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
+import { useIsMotionReduced } from "@rouge-kit/react";
 import { useOnMaterial } from "./material-context.ts";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useMetrics, useControlSize, segmentStyle, type ControlSize } from "./scale.ts";
@@ -14,6 +15,7 @@ import { useInToolbar } from "./toolbar-context.ts";
 import { useControlled } from "./useControlled.ts";
 import { SegmentedPill } from "./segmentedPill.tsx";
 import { SegmentContent, type SegmentInk } from "./segmentContent.tsx";
+import { CrossFade } from "./crossFade.tsx";
 import { sourceOf, useLocale, type Text } from "@rouge-kit/intl";
 
 //
@@ -41,6 +43,10 @@ export interface SegmentedControlProps<V extends string> {
   readonly isDisabled?: boolean;
   /** Segments share the control's width equally; the control fills its container's width. */
   readonly hasEqualSegments?: boolean;
+  /** Other options given to the control cross-fade in place (CrossFade), and the track takes
+   *  their width on a spring; with Reduce Motion, words and width change at once. Not with
+   *  `hasEqualSegments`. */
+  readonly isCrossFading?: boolean;
   /** The control scale (scale.ts). */
   readonly size?: ControlSize;
   /** Previews only: per option value, states to force (each as a control's `forceState`). */
@@ -56,6 +62,7 @@ interface SegmentItemProps<V extends string> {
   /** This segment alone is disabled: its ink turns to the disabled one. */
   readonly isOff?: boolean;
   readonly hasEqualSegments?: boolean;
+  readonly isCrossFading: boolean;
   readonly size: ControlSize;
   readonly force?: ("press" | "focus")[];
   /** What the control is made of: with another, what it shows is drawn anew, where it is now. */
@@ -80,15 +87,25 @@ const SegTrack = tiwi.view`
   flex
   flex-row
   items-stretch
-  p-0.5
-  gap-0.5
   corner-continuous
   bg-fill-2
   shrink-0
   disabled:opacity-disabled
 
   ${{
+    // The room around the segments and between them; where they cross-fade, their own row has it.
+    padded: `
+      p-0.5
+      gap-0.5
+    `,
     equal: `flex-1`,
+    // While labels cross-fade, what leaves, blurs or arrives is cut at the track, which is on its
+    // way to its new width. The spring is the track's own: without it the track takes its width at
+    // once wherever nothing around it has a spring for it to take.
+    crossFading: `
+      overflow-hidden
+      motion-resize
+    `,
     // On a window's material (material-context.ts; T185): in dark the track is a button there
     // (button.tsx), its selected segment raised on it; in light today's track.
     material: `
@@ -96,6 +113,16 @@ const SegTrack = tiwi.view`
       dark:shadow-material-control
     `,
   }}
+`;
+
+// The segments that cross-fade, with their own pill, so that both leave and arrive together.
+const SegRow = tiwi.view`
+  relative
+  flex
+  flex-row
+  items-stretch
+  p-0.5
+  gap-0.5
 `;
 
 // The chosen segment has no fill of its own: the pill under it shows it.
@@ -118,6 +145,8 @@ const Segment = tiwi.view`
       flex-1
       min-w-0
     `,
+    // A label that blurs as it cross-fades stays in its segment.
+    crossFading: `overflow-hidden`,
   }}
 `;
 
@@ -126,7 +155,7 @@ const Segment = tiwi.view`
 //
 
 export function SegmentedControl<V extends string>(props: SegmentedControlProps<V>) {
-  const { label, options, value, defaultValue, isDisabled, hasEqualSegments, size: sizeGiven, forceOptionState, testID, onChange } = props;
+  const { label, options, value, defaultValue, isDisabled, hasEqualSegments, isCrossFading, size: sizeGiven, forceOptionState, testID, onChange } = props;
   const [selected, setSelected] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
@@ -136,32 +165,48 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   // Other options, another size or another language draw the pill and the letters anew, at rest: nothing travels.
   const shape = [language, size, !!hasEqualSegments, ...options.map((o) => `${o.value}:${sourceOf(o.label)}:${!!o.isIconOnly}`)].join(" ");
 
+  // With Reduce Motion the track takes its new width at once, so the words do too: old ones left to
+  // fade would be cut by the new width.
+  const isMotionReduced = useIsMotionReduced();
+  const doesCrossFade = !!isCrossFading && !hasEqualSegments && !isMotionReduced;
+  const segments = (
+    <>
+      {index >= 0 ? <SegmentedPill key={shape} options={options} index={index} hasEqualSegments={hasEqualSegments} size={size} testID={testID} /> : undefined}
+      <PressableContext.Provider value={undefined}>
+        {options.map((o) => (
+          <SegmentItem key={o.value} isCrossFading={doesCrossFade} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} shape={shape} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
+        ))}
+      </PressableContext.Provider>
+    </>
+  );
+
   // A group is not one control: what a parent gives a pressable reaches none of its segments.
   return (
     <SegBox>
       <SegTrack
         style={{ h: m.height, radius: m.radius }}
+        $padded={!doesCrossFade}
         $equal={hasEqualSegments}
         $material={isOnMaterial}
+        $crossFading={doesCrossFade}
         role="radiogroup"
         aria-label={label}
         focusGroup
         disabled={isDisabled}
         testID={testID}
       >
-        {index >= 0 ? <SegmentedPill key={shape} options={options} index={index} hasEqualSegments={hasEqualSegments} size={size} testID={testID} /> : undefined}
-        <PressableContext.Provider value={undefined}>
-          {options.map((o) => (
-            <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} shape={shape} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
-          ))}
-        </PressableContext.Provider>
+        {doesCrossFade ? (
+          <CrossFade contentKey={shape} align="center">
+            <SegRow role="none" style={{ h: m.height }}>{segments}</SegRow>
+          </CrossFade>
+        ) : segments}
       </SegTrack>
     </SegBox>
   );
 }
 
 function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
-  const { option, isSelected, isDisabled, isOff, hasEqualSegments, size, force, shape, testID, onPick } = props;
+  const { option, isSelected, isDisabled, isOff, hasEqualSegments, isCrossFading, size, force, shape, testID, onPick } = props;
   const isInToolbar = useInToolbar();
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
@@ -171,7 +216,7 @@ function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const ink: SegmentInk = isOff ? "off" : isSelected ? dim : isOnMaterial ? "restMaterial" : "rest";
 
   return (
-    <Segment style={segmentStyle(m)} $equal={hasEqualSegments} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={segmentStyle(m)} $equal={hasEqualSegments} $crossFading={isCrossFading} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       <SegmentContent key={shape} option={option} size={size} ink={ink} />
     </Segment>
   );

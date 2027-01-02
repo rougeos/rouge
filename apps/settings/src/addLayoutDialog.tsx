@@ -3,15 +3,13 @@ import { Column, Dialog, List, SearchField } from "@rouge-kit/components";
 import { languageTag, t, useLocale } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import type { KeyboardLayout } from "@rouge-kit/system";
+import { plainText } from "./locales.ts";
 
 //
 // Functions.
 //
 
 const idOf = ({ layout, variant }: KeyboardLayout) => `${layout}(${variant})`;
-
-/** As it is searched: "Français" is found by "francais". */
-const plain = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 
 //
 // Props.
@@ -50,9 +48,9 @@ export const AddLayoutDialog: FC<AddLayoutDialogProps> = props => {
 
   const sorted = useMemo(() => {
     const { compare } = new Intl.Collator(languageTag(language));
-    return layouts.toSorted((a, b) => compare(a.name, b.name)).map(one => ({ one, text: plain(`${one.name} ${one.englishName}`) }));
+    return layouts.toSorted((a, b) => compare(a.name, b.name)).map(one => ({ one, text: plainText(`${one.name} ${one.englishName}`) }));
   }, [layouts, language]);
-  const words = plain(query).split(/\s+/).filter(word => word !== "");
+  const words = plainText(query).split(/\s+/).filter(word => word !== "");
   const found = sorted.filter(({ text }) => words.every(word => text.includes(word))).map(({ one }) => one);
   // Whoever has typed a name goes on with Return.
   const selected = found.find(one => idOf(one) === chosen) ?? (words.length > 0 ? found[0] : undefined);

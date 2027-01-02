@@ -11,6 +11,7 @@ interface AccountPageProps {
   readonly isChecking: boolean;
   readonly children: ReactNode;
   readonly onRetry: () => void;
+  readonly onChangePassword: () => void;
 }
 
 //
@@ -24,7 +25,7 @@ interface AccountPageProps {
 //
 
 export const AccountPage: FC<AccountPageProps> = props => {
-  const { isAdministrator, isChecking, children, onRetry } = props;
+  const { isAdministrator, isChecking, children, onRetry, onChangePassword } = props;
 
   return (
     <>
@@ -36,6 +37,11 @@ export const AccountPage: FC<AccountPageProps> = props => {
         ) : (
           <SectionRow label={t`Account Type`} value={isAdministrator ? t`Administrator` : t`Standard`} testID="settings-account-type" />
         )}
+      </Section>
+      <Section>
+        <SectionRow label={t`Password`} testID="settings-account-password">
+          <Button label={t`Change Password`} testID="settings-password-open" onPress={onChangePassword}><Tr>Change…</Tr></Button>
+        </SectionRow>
       </Section>
       {children}
     </>

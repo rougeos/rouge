@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T10:27Z
+updated: 2027-01-02T11:24Z
 blocked: Waiting for Kit's page on how the dock and Files talk (T2884)
 parent: T2884
 ---
@@ -55,3 +55,11 @@ The form is in the Files spec, under "Proposed desktop interface". It waits for 
 - 2027-01-02T09:36Z State of Trash and the two launch actions committed on kit/t3208-trash-state; hosted checks started. Next: the sender, on Kit's branch (T2884)
 - 2027-01-02T10:02Z Sender written on Kit's branch (merged twice, its last 26f28b9f93); Files unit tests and types pass hosted on arm64 and x86_64; real-window checks running
 - 2027-01-02T10:27Z Emptying 10,000 items takes 13.9 s with and without a follower. The first window check (Show in Files) fails after merging Kit's branch, and on Kit's branch alone too; window checks of the state and actions are being run without that merge
+- 2027-01-02T11:24Z Handover. Head kit/t3208-trash-state 913189146a, Kit's c9eb8d4049 merged in. Runs started, results not read:
+  - gh-53290516450 arm64 and gh-53290543154 x86_64, each: types, Files unit tests, the watch test 20 times, a probe of lost watch events on Linux (expect 0 missed), files-home and files-drag with test hooks and the compositor. Last line says which failed.
+  - gh-53290552278 arm64: tests/ci/suite.sh unit-first.
+  - Earlier on 49c4ed3e91 (before this merge): files-home and files-drag passed on arm64 (gh-53287210106) and x86_64 (gh-53287240787); files-drag.gtk unjudged, no GTK.
+  - Watch test failing on the Mac: macOS loses a change made just after a watch is set (probe: 13 of 300, 0 after a pause); the test now pauses on macOS only; 0 failures of 120 after.
+  - On the Mac fileDialog tests time out under load, also without this change.
+  - Not run: anything against the real dock or a real image; Kit's peer check is not relied on.
+  - Next: kit/tests/tools/remote log <run>, then the coordinator reviews and lands.

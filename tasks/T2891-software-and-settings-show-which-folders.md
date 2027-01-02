@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-02T10:29Z
+updated: 2027-01-02T11:23Z
 parent: T2882
 preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: new folders and long names; Prototypes/Settings/Folder access: eight folders, the list scrolls; Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
 priority: high
@@ -199,3 +199,20 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - The yes answers the question above it: a person may give an app a folder that it never asked for (“Any Folder”).
   - The design of the dialog, of the app's page and of its folder rows is settled as on kit/t2891-first-run at c4be085141.
   - Next: the checks (the tooltip, the whole name for a screen reader, the scrolling list), then landing after T372's library parts. The system's half for a folder never asked for, and for each folder's switch at the first start, is with OS.
+- 2027-01-02T10:34Z The form of the system's calls is agreed with OS (T3235, a choice for each folder; T3236, a folder never asked for).
+  - The dialog draws a switch for each folder only where the service says that it takes one; on an older image the rows stand as designed, with one switch for all.
+  - Settings offers Add Folder only once the app was opened, and only where the system says it can.
+  - Asked of OS: to leave out a folder that another asked folder already covers, so that no switch changes nothing.
+- 2027-01-02T10:35Z OS agreed: a folder that another asked folder already covers gets no row of its own, and takes that folder's answer. T3235 is being built.
+- 2027-01-02T10:38Z Built kit/t2891-build (approved dialog on T372's parts and T3203's card): a switch per folder only with takes_each_folder, else one for all. Node tests and types pass here; hosted runs on both processors next.
+- 2027-01-02T11:21Z Done: kit/t2891-build at 7f42653424 (one signed commit on the merge of kit/t372-merge and kit/t3203-needs-link), pushed, not landed.
+  - Each folder has its own switch only with takes_each_folder; else one switch for all, at the end of the first folder row, and no folders in the answer.
+  - Hosted arm64 gh-53288684185 passed: types, unit tests, parts questions and needs-link. Same tree as the head.
+  - Hosted x86_64 gh-53288729285: types, unit tests and questions pass; needs-link.the-starts-card-goes-first fails (also in gh-53287136460, and once on arm64 in gh-53285840168). It passed on x86_64 for kit/t3203-needs-link alone (gh-53288753093). Cause not found.
+  - The permissionQuestions test passed: it refused nothing for takes_each_folder, folders in the answer or will_be_made. It holds only its examples and the stand-in to the interface file, and none has these fields.
+  - No run is still going.
+  - Not done: the cause of that needs-link failure; a whole kit workflow run; a trial against a real service.
+  - Next: find the needs-link cause (repeat on x86_64 with and without this commit), show the owner's coordinator the one-switch picture (it reads as the first folder's alone), then a whole kit run.
+- 2027-01-02T11:23Z Looked at by the coordinator, in the English light pictures: a switch for each folder is right, as approved.
+  - Not right: with an older system, one switch stands in the first folder's row and the second has none. It looks as if it were for the first folder only. Lean: one row that names all the folders, with its one switch.
+  - Open before it goes to Kit: that row; why the check "needs-link.the-starts-card-goes-first" fails on x86_64; Tab through eight folders with one switch; unit-first.
