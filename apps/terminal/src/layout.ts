@@ -67,13 +67,16 @@ export function resized(tab: Tab, changed: Readonly<Record<string, number>>): Ta
 export const defaultWidth = (count: number) => Math.floor((800 - 8) / count);
 export const leastWidth = (count: number) => Math.min(120, defaultWidth(count));
 
+/** An older Terminal's column as wide as it is here, in points: its first width held the window's
+ *  8 pt inset, which is no longer in a column. */
+export const savedWidth = (tab: Tab, i: number) => (tab.columns[i].width ?? defaultWidth(tab.columns.length)) - (i ? 0 : 8);
+
 /** An older Terminal's widths as shares of the columns' `room` in points, so that the cards stand as
  *  that one drew them: the last had the rest, and in a window too narrow the later ones gave way
- *  first. Equal where even that does not fit. Its first width held the window's 8 pt inset, which is
- *  no longer in a column. */
+ *  first. Equal where even that does not fit. */
 export function fromWidths(tab: Tab, room: number): Tab {
   const count = tab.columns.length, least = leastWidth(count);
-  const widths = tab.columns.slice(0, -1).map((column, i) => Math.max((column.width ?? defaultWidth(count)) - (i ? 0 : 8), least));
+  const widths = tab.columns.slice(0, -1).map((_, i) => Math.max(savedWidth(tab, i), least));
   let missing = widths.reduce((all, width) => all + width, least - room);
   for (let i = widths.length - 1; i >= 0 && missing > 0; i--) {
     const given = Math.min(missing, widths[i] - least);

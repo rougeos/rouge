@@ -16,7 +16,7 @@ import {
 } from "./commands.ts";
 import { Connection, type OpenShell } from "./connection.tsx";
 import {
-  defaultWidth, fromWidths, keyOf, keepPanes, leastWidth, newTab, paneAcross, paneAlong, paneAtEdge, panesOf, reconcile, resized,
+  fromWidths, keyOf, keepPanes, leastWidth, newTab, paneAcross, paneAlong, paneAtEdge, panesOf, reconcile, resized, savedWidth,
   sharesOf, single, split, type Layout, type Tab, type WorkspaceSession,
 } from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
@@ -582,7 +582,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
     if (number === tab.columns.length) {
       return panel;
     }
-    return isInPoints ? { ...panel, width: column.width ?? defaultWidth(tab.columns.length) } : { ...panel, share: shares[i] };
+    return isInPoints ? { ...panel, width: savedWidth(tab, i) } : { ...panel, share: shares[i] };
   }) : [];
 
   return (

@@ -854,7 +854,7 @@ test("saved widths are drawn as they were until the window's first layout, then 
   let root;
   await act(() => { root = create(draw()); });
   const panes = () => root.root.findByType(SplitView).props.panes.map(pane => [pane.width, pane.share]);
-  assert.deepEqual(panes(), [[308, undefined], [264, undefined], [undefined, undefined]]);
+  assert.deepEqual(panes(), [[300, undefined], [264, undefined], [undefined, undefined]]);
   size = { width: 1210, height: 700 };
   await act(() => root.update(draw()));
   assert.deepEqual(panes(), [[undefined, 0.25], [undefined, 0.22], [undefined, undefined]]);
