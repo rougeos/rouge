@@ -51,7 +51,13 @@ def t3128():
     p.open_environment(p.envs()["Development"]["id"])
     launch(p, "terminal", TERM, settle=12)
     say("windows:", brief(p))
+    # A shell is open while the name changes: reading the names again must not close it.
+    tap(p, TERM, lambda n: str(n[0]).startswith("terminal-new-"), "new shell", 60)
+    time.sleep(8)
     terminal("term-start")
+    shells = lambda: sorted(str(n[0]) for n in nodes(p, TERM) if str(n[0]).startswith("terminal-screen"))
+    first = shells()
+    say("shells at the start:", first)
     # Side by side: Terminal by its title bar to the right, Settings to the left.
     w = wins(p, TERM)[-1]
     drag(p, w["x"] + w["width"] / 2, w["y"] + 14, 1270 - w["width"] / 2, w["y"] + 14)
@@ -66,11 +72,13 @@ def t3128():
         time.sleep(5)
         say("renamed", old, "to", new, "-> envs", list(p.envs()))
         away, ta = terminal(f"rename{i}-beside")
+        # Not promised before T3127: recorded only.
+        say("beside, before coming back, shows the new name:", any(new in str(x) for x in away + ta))
         front(TERM)
         time.sleep(6)
         back, tb = terminal(f"rename{i}-back")
-        verdict(f"T3128 round {i}: Terminal shows the new name before the person comes back (not promised in this image)", any(new in str(x) for x in away + ta), says=away, titles=ta)
-        verdict(f"T3128 round {i}: ... after coming back to it", any(new in str(x) for x in back + tb), says=back, titles=tb)
+        verdict(f"T3128 part 1, round {i}: the new name after coming back to Terminal", any(new in str(x) for x in back + tb), says=back, titles=tb)
+        verdict(f"T3128 part 1, round {i}: ... and the open shell is still there", first and shells() == first, before=first, after=shells())
         p.sh(f"flatpak kill {TERM}; true", check=False)
         time.sleep(3)
         launch(p, "terminal", TERM, settle=10)
