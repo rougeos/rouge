@@ -1122,6 +1122,16 @@ mod tests {
     }
 
     #[test]
+    fn the_kinds_of_file_are_asked_in_eight_languages_at_most() {
+        let ask = |languages: &str| p(&format!(r#"{{"method":"{INTERFACE}.FileKinds","parameters":{{"languages":{languages}}}}}"#));
+        let eight = r#"["de","en-GB","es","fr","it","ja","pt-BR","zh-Hant-TW"]"#;
+        assert!(ask("[]").is_ok() && ask(eight).is_ok());
+        for bad in [eight.replace(']', r#","nl"]"#), r#"["pt_BR"]"#.into(), r#"[""]"#.into(), r#"["e"]"#.into(), r#""fr""#.into()] {
+            assert_eq!(ask(&bad), Err(BadCall::Malformed), "{bad}");
+        }
+    }
+
+    #[test]
     fn calls_are_typed() {
         assert_eq!(p(r#"{"method":"com.rougeos.Apps.List"}"#), Ok(Call::List));
         assert_eq!(p(r#"{"method":"com.rougeos.Apps.List","parameters":{}}"#), Ok(Call::List));

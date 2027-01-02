@@ -12,6 +12,7 @@
 
 use crate::apps::Apps;
 use crate::failure::{is_offline, of_network};
+use crate::kinds;
 use crate::wire::{Call, Reason};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -49,6 +50,8 @@ pub enum Said {
     Installed(BTreeSet<String>),
     /// The languages that Flatpak fetches because the service asked for them.
     Speaks(Vec<String>),
+    /// The build of each installed app, for `FileKinds`.
+    Builds(Vec<kinds::AppBuild>),
 }
 
 /// The words of a process, a line each, as they come. Not waited for: a
@@ -155,7 +158,8 @@ pub fn work() -> Result<(), String> {
         Call::Read { id } => said(apps.read(id)),
         Call::Links { scheme } => said(apps.links(scheme)),
         Call::SettingsPages => said(apps.settings_pages()),
-        Call::FileKinds { languages } => said(apps.file_kinds(languages)),
+        // The service reads them, and keeps what it read (kinds.rs).
+        Call::FileKinds { .. } => apps.builds().map_or_else(Said::Failed, Said::Builds),
         // A word that cannot be said has nobody to hear it.
         Call::Refresh { source, .. } => match apps.refresh(source, &|percent| drop(say(&Said::Fetched(percent)))) {
             Ok(changed) => Said::Done(changed),

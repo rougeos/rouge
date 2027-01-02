@@ -277,7 +277,7 @@ fn rules(dir: &Path) -> PathBuf {
 }
 
 /// A program of ours, built beside the tests.
-fn built(name: &str) -> PathBuf {
+pub(crate) fn built(name: &str) -> PathBuf {
     let mut dir = std::env::current_exe().unwrap();
     while dir.pop() {
         let file = dir.join(name);
@@ -2371,7 +2371,7 @@ fn service(apps: Apps, one: u64, silence: u64) -> Arc<Service> {
     let halves = Halves { pull: none.join("pull"), place: none.join("place"), limits: limits(silence, 60_000), place_time: Duration::from_secs(60) };
     let jobs = Arc::new(Jobs::new(worker.clone(), halves, none.join("bus"), fresh("state")));
     let fetches = Arc::new(Fetches::new(fresh("fetches")));
-    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), fetches, is_fetching: false, is_offline: || false, jobs, watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids"), root().join("none/core")) })
+    Arc::new(Service { worker, refreshes: Arc::new(Refreshes::default()), fetches, is_fetching: false, is_offline: || false, jobs, kinds: crate::kinds::Kinds::of_image(), watches: AtomicUsize::new(0), marks: Marks::new(Box::new(|| Ok("m".into())), Duration::ZERO), sources: Marks::new(Box::new(|| Ok("s".into())), Duration::ZERO), uid: 0, repeat: Duration::from_millis(200), times: crate::catalogue::TIMES, callers: Callers::by(root().join("none/software"), root().join("none/reserved-ids"), root().join("none/core")) })
 }
 
 const REFRESH: &str = r#"{"method":"com.rougeos.Apps.Refresh","parameters":{"source":"shop"},"more":true}"#;

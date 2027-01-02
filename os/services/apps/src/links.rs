@@ -5,6 +5,7 @@
 
 use crate::flatpak::KeyFile;
 use crate::wire::{Claimant, Or, Place, Reason};
+use std::collections::HashSet;
 use std::io::{ErrorKind, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -90,11 +91,36 @@ pub fn gather<'a>(ids: impl IntoIterator<Item = &'a str>, of: impl Fn(&str) -> R
 /// ENTRIES_MAX of them are read. Anything that cannot be read, but for what is
 /// not there, fails: an app that declares the kind is never left out silently.
 pub fn declaring(build: &Path, id: &str, scheme: &str, data: &[PathBuf]) -> Result<Vec<String>, Reason> {
+    let (folder, names) = entries(build, id)?;
+    let kind = format!("x-scheme-handler/{scheme}");
+    let mut declaring = Vec::new();
+    for name in names {
+        let file = format!("{name}.desktop");
+        let own = folder.join(&file);
+        if declares(&own, &kind)? && is_started(data, &file, &own)? {
+            declaring.push(name);
+        }
+    }
+    Ok(declaring)
+}
+
+/// The kinds that the app's own entries name in `MimeType=`, in lower case.
+/// An entry that cannot be read names none, which the log says: the others
+/// count. An error: their folder cannot be listed.
+pub fn opened(build: &Path, id: &str) -> Result<HashSet<String>, Reason> {
+    let (folder, names) = entries(build, id)?;
+    let all = names.iter().filter_map(|name| kinds_of(&folder.join(format!("{name}.desktop"))).ok());
+    Ok(all.flatten().map(|k| k.to_ascii_lowercase()).collect())
+}
+
+/// The folder of the build's exported entries and the names of the app's own
+/// ones in it, without `.desktop`, in order and at most ENTRIES_MAX.
+fn entries(build: &Path, id: &str) -> Result<(PathBuf, Vec<String>), Reason> {
     let mut folder = build.to_path_buf();
     for part in ["export", "share", "applications"] {
         folder.push(part);
         if !there(std::fs::symlink_metadata(&folder))?.is_some_and(|m| m.is_dir()) {
-            return Ok(Vec::new());
+            return Ok((folder, Vec::new()));
         }
     }
     let is_own = |name: &str| name.strip_prefix(id).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
@@ -108,16 +134,7 @@ pub fn declaring(build: &Path, id: &str, scheme: &str, data: &[PathBuf]) -> Resu
     // In this order the one named as the app is first, where there is one.
     names.sort();
     names.truncate(ENTRIES_MAX);
-    let kind = format!("x-scheme-handler/{scheme}");
-    let mut declaring = Vec::new();
-    for name in names {
-        let file = format!("{name}.desktop");
-        let own = folder.join(&file);
-        if declares(&own, &kind)? && is_started(data, &file, &own)? {
-            declaring.push(name);
-        }
-    }
-    Ok(declaring)
+    Ok((folder, names))
 }
 
 fn unread(e: &std::io::Error) -> Reason {
@@ -176,23 +193,29 @@ fn named(folder: &Path, file: &str, found: &mut Vec<PathBuf>) -> Result<(), Reas
 /// Whether this file is an entry that GLib loads and shows as there, and that
 /// names the kind.
 fn declares(entry: &Path, kind: &str) -> Result<bool, Reason> {
+    Ok(kinds_of(entry)?.iter().any(|k| k == kind))
+}
+
+/// The kinds that this file names, if it is such an entry; else none.
+fn kinds_of(entry: &Path) -> Result<Vec<String>, Reason> {
     const GROUP: &str = "Desktop Entry";
     let open = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(entry);
-    let Some(file) = there(open)? else { return Ok(false) };
+    let Some(file) = there(open)? else { return Ok(Vec::new()) };
     if !file.metadata().map_err(|e| unread(&e))?.is_file() {
-        return Ok(false);
+        return Ok(Vec::new());
     }
     let mut data = Vec::new();
     file.take(ENTRY_MAX + 1).read_to_end(&mut data).map_err(|e| unread(&e))?;
     if data.len() as u64 > ENTRY_MAX {
-        return Ok(false);
+        return Ok(Vec::new());
     }
     // GLib loads no entry whose first group is another.
     let first = data.split(|b| *b == b'\n').map(<[u8]>::trim_ascii).find(|l| !l.is_empty() && !l.starts_with(b"#"));
-    let Some(file) = KeyFile::read(&data).ok().filter(|_| first == Some(b"[Desktop Entry]")) else { return Ok(false) };
+    let Some(file) = KeyFile::read(&data).ok().filter(|_| first == Some(b"[Desktop Entry]")) else { return Ok(Vec::new()) };
     let is_application = file.value(GROUP, "Type").is_ok_and(|v| v == "Application");
     let is_hidden = file.value(GROUP, "Hidden").is_ok_and(|v| matches!(v.trim_end(), "true" | "1"));
-    Ok(is_application && !is_hidden && file.list(GROUP, "MimeType").is_ok_and(|all| all.iter().any(|k| k == kind)))
+    let kinds = (is_application && !is_hidden).then(|| file.list(GROUP, "MimeType").ok()).flatten();
+    Ok(kinds.unwrap_or_default())
 }
 
 #[cfg(test)]

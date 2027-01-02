@@ -116,15 +116,18 @@ impl Listed {
 pub fn ask(helper: &Path, catalogue: &Path, id: &str) -> Listed {
     let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(catalogue.join("appstream.xml.gz"));
     let Ok(file) = file else { return Listed::none("no-catalogue") };
-    Listed(said(helper, file, id).map_err(|e| {
+    let said = run(helper, ("ID", id), file, ANSWER_MAX).and_then(|answer| serde_json::from_slice(&answer).map_err(|_| "no answer".into()));
+    Listed(said.map_err(|e| {
         rouge_peer::log!("rouge-apps: the catalogue could not be read for {id}: {e}");
         "not-listed"
     }))
 }
 
-fn said(helper: &Path, catalogue: std::fs::File, id: &str) -> Result<Vec<Said>, String> {
+/// What the helper writes of `input`, at most `most` bytes: started with
+/// nothing but `what` in its environment, and ended after a time.
+pub fn run(helper: &Path, what: (&str, &str), input: std::fs::File, most: u64) -> Result<Vec<u8>, String> {
     let text = |e: std::io::Error| e.to_string();
-    let mut child = Command::new(helper).env_clear().env("ID", id).stdin(catalogue).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(text)?;
+    let mut child = Command::new(helper).env_clear().env(what.0, what.1).stdin(input).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(text)?;
     let out = child.stdout.take();
     let (read, over) = mpsc::channel::<()>();
     let mut answer = Vec::new();
@@ -136,12 +139,12 @@ fn said(helper: &Path, catalogue: std::fs::File, id: &str) -> Result<Vec<Said>, 
             let _ = child.kill();
             let _ = child.wait();
         });
-        let result = out.ok_or("no output".to_string()).and_then(|o| o.take(ANSWER_MAX).read_to_end(&mut answer).map_err(text));
+        let result = out.ok_or("no output".to_string()).and_then(|o| o.take(most).read_to_end(&mut answer).map_err(text));
         drop(read);
         result
     });
     result?;
-    serde_json::from_slice(&answer).map_err(|_| "no answer".into())
+    Ok(answer)
 }
 
 #[cfg(test)]

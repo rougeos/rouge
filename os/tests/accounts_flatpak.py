@@ -31,6 +31,7 @@ KEPT = os.path.join(HERE, "flatpak-kept-guest.py")
 KEPT_CHECKS = 21  # as the next
 APPS_SOFTWARE = os.path.join(HERE, "apps-software-guest.py")
 APPS_PAGES = os.path.join(HERE, "apps-pages-guest.py")
+APPS_KINDS = os.path.join(HERE, "apps-kinds-guest.py")
 APPS_CHECKS = 97  # so that one that is not reached fails
 MEDIA_GRANT = os.path.join(HERE, "media-grant-guest.py")
 SOFTWARE_CHECKS = 21
@@ -1664,6 +1665,7 @@ def part_fp():
     b.push(APPS_JOBS, "/run/ag/jobs.py")
     b.push(APPS_SOFTWARE, "/run/ag/software.py")
     b.push(APPS_PAGES, "/run/ag/pages.py")
+    b.push(APPS_KINDS, "/run/ag/kinds.py")
     for folder, name in (("flatpak-would-get", "would-get.json"), ("apps-service-answers", "answers.json")):
         examples = {}
         for path in glob.glob(os.path.join(HERE, folder, "*.json")):
@@ -1695,6 +1697,13 @@ def part_fp():
            "it ends with its starter, one at a time, and shares a database with the app, whose locks count between them (os/docs/apps-service.md, T3108)",
            len(pages) == 23 and all(pages.values()),
            f"{pages}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F40: " in e.split("\n")[0]))
+    kinds = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F41: ")}
+    record("F41", "The desktop is told which kinds of file the installed apps bring",
+           "an app of the test's in the account brings a kind of its own, with a kind and an extension of the system's and a kind that its "
+           "entry does not name: FileKinds gives its own kind alone, with its extensions and names; an update changes them and a removal "
+           "takes the kind away (os/docs/apps-service.md, T3140)",
+           len(kinds) == 4 and all(kinds.values()),
+           f"{kinds}\n" + "\n".join(e for e in s["evidence"].split("\n--- ") if "F41: " in e.split("\n")[0]))
     software = {k: s["checks"].pop(k) for k in list(s["checks"]) if k.startswith("F31: ")}
     record("F31", "Software in its sandbox shows, installs, updates and removes apps through the App Store's service, and nothing else is taken for it",
            "a stand-in with Software's id, installed where the image's own apps are, has the one socket of the service by the image's "
