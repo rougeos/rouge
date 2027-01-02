@@ -886,7 +886,8 @@ def put_back_checks(env, bundle, home, trash):
         capture(app, "trash-menu")
         key("Escape")
         time.sleep(1)
-        said = home.parent / "clipboard-read.log"
+        # Beside the account folder, whose top takes nothing new.
+        said = home.parent.parent / f"{home.parent.name}-clipboard-read.log"
         with open(said, "w") as log:
             reader = subprocess.Popen([sys.executable, str(PEER), "read", "text/uri-list"], stdout=log,
                                       stderr=subprocess.STDOUT)
