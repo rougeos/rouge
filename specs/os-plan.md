@@ -34,7 +34,7 @@ Brought up to 2027-01-01. What each image holds is in its task's list.
 | --- | --- | --- |
 | 1 | The forty-second image on the M1 laptop, which takes each image as soon as the checks in a virtual Mac are green; then the forty-third, with the desktop's 93rd build | The laptop as the daily machine: documents open from Files (T2992), a quiet computer at rest (T2279, T3046), a terminal that says why it ends (T3082), Flatport's source with its own name (T3073). |
 | 2 | Real editors in an environment on aarch64 (T2358): Visual Studio Code is through on x86_64 | Daily work on the laptop. |
-| 3 | Paid apps and purchases inside apps: the outline is written, the questions are with the owner (T3078) | Developers can plan for it; nothing is built before the answers. |
+| 3 | Paid apps and purchases inside apps: the technical proposal is written ([46](46-paid-apps.md)), six questions are with the owner (T3078) | Developers can plan for it; nothing is built before the answers. |
 | 4 | The Linux images of dev environments built and published by us, from copies of their makers' files (T3103), then a network of its own for each environment (T3199, D584), then the default one with Homebrew and containers in it (T3200) | Daily work in an environment; we can change the images ourselves. |
 | 5 | Swap files of our own: the service, then the measurement on the M1 (T2785) | A laptop with 8 GB keeps many more apps open. |
 | 6 | The next signing keys and the new names, after the owner's command (T2576, T2577) | The change of keys is tried before a first release. |

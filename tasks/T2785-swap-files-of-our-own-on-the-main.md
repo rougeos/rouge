@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2027-01-02T07:43Z
+updated: 2027-01-02T07:59Z
 parent: T086
 ---
 
@@ -123,3 +123,10 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
 - 2027-01-02T06:01Z 30 minutes with memory and disk full (4 KiB): no wrong page or file; a small write into a person's folder took up to 7 s once and otherwise about 3 s at most. The same with 16 KiB pages is running.
 - 2027-01-02T06:32Z The same 30 minutes with 16 KiB pages: passed, no wrong data, longest small write about 3 s. The other trials are rerunning on the final image.
 - 2027-01-02T07:43Z All trials of the joined swap files passed, with pages of 4 and of 16 KiB; the marker check was shown able to fail. The change that lets files go one after the other after ten calm minutes is tried by unit tests only. Nothing is switched on, and it is not tried on a real computer.
+- 2027-01-02T07:44Z The swap files are joined and tried as a whole in a virtual machine, with small and large memory pages: 30 minutes with memory and disk full, an update asking for room, each service ended at every step, and a power cut. All passed. It is off in every image.
+  - Left before it may be turned on:
+  - one early power-cut run found two traces of the test text on the disk that are not explained; later runs found none. The cut is repeated many times until that is understood.
+  - seven small points of the first outside reading are to be repaired; the second reading runs.
+  - a real computer and x86_64.
+- 2027-01-02T07:50Z Repairing the review points in the swap service (local branch)
+- 2027-01-02T07:59Z Review points repaired (local commit); unit tests and tests on btrfs pass. Repeated cut trial prepared, not started.

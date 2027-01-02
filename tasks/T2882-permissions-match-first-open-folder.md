@@ -5,9 +5,7 @@ status: in-progress
 owner: t2882-folders
 area: os
 created: 2026-12-31
-updated: 2027-01-01T23:59Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2027-01-02T07:59Z
 parent: T2540
 preview: canvas kit/t2882-folder-permission: App’s first dialog: folders; App’s first dialog: every folder case
 priority: high
@@ -42,6 +40,10 @@ With the first answer the window also says that the folder will be made. It is a
 3. The app is given all your folders. Nothing new appears, but the app can read and change everything in them.
 
 Lean: 1
+
+## Answer
+
+- 2027-01-02T07:59Z option 1: The folder is made at that moment, beside Documents and Downloads, and the app gets that one folder. Your recordings are there. Over time a few more folders can appear among yours, each because you allowed an app to use it.; To be clear: since we control apps with Flatport, we'll switch most apps to request Folder/App, and not just Folder. But yeah, let's create the requested folder after first start dialog user approval.
 
 ## Thread
 
@@ -121,3 +123,4 @@ Lean: 1
 - 2027-01-01T23:58Z question withdrawn: asked in T2891
 - 2027-01-01T23:58Z The question about the dialog's words is asked in T2891 now, with its second round of pictures, so it is taken back here. What stays here is the one choice above: an app asks for a folder that you do not have.
 - 2027-01-01T23:59Z asked: What should happen when an app asks for a folder that you do not have, such as Videos? When you open an app for the first time, one window lists what it would like to use, and you switch each on or off. An app that names one folder is asked about that folder and gets that folder alone. How this window looks is asked in T2891; here it is only about one case. A new account has three folders: Documents, Downloads and Projects. About 1 in 7 of the 200 most used apps name another one: Pictures, Music, Videos or Desktop. A screen recorder, for example, wants to save its recordings in Videos. On macOS and Windows every account has these folders from the start. Say the window asks "See and change files in Videos", you leave the switch on, and there is no Videos folder yet. What then? With the switch off, the app gets no folder of yours in any of the three cases. With the first answer the window also says that the folder will be made. It is an ordinary folder: you can move your files out of it or delete it, and it is not made again by itself. (1: The folder is made at that moment, beside Documents and Downloads, and the app gets that one folder. Your recordings are there. Over time a few more folders can appear among yours, each because you allowed an app to use it.; 2: No folder is made, and the window does not mention it. The app saves in its own private storage, which Files does not show among your files. Your folders stay as they are, but what the app saved can be hard to find.; 3: The app is given all your folders. Nothing new appears, but the app can read and change everything in them.)
+- 2027-01-02T07:59Z answered: option 1 (The folder is made at that moment, beside Documents and Downloads, and the app gets that one folder. Your recordings are there. Over time a few more folders can appear among yours, each because you allowed an app to use it.); To be clear: since we control apps with Flatport, we'll switch most apps to request Folder/App, and not just Folder. But yeah, let's create the requested folder after first start dialog user approval.
