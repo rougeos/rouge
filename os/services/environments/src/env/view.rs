@@ -11,7 +11,7 @@
 //! `engine` is the process that the unit starts. It stays outside the view and
 //! decides how long there is an engine (`life`); `start` makes one.
 
-use crate::life;
+use crate::{kept, life};
 use crate::record::{Person, Record, Res, by_fd, open_directory};
 use std::ffi::{CStr, CString};
 use std::fs::File;
@@ -138,6 +138,8 @@ struct Sources {
     tmp: OwnedFd,
     run: OwnedFd,
     folders: Vec<(PathBuf, OwnedFd)>,
+    /// The kept home and Homebrew, by where they are in the view.
+    kept: Vec<(PathBuf, OwnedFd)>,
 }
 
 /// Opens them in this mount namespace. Containers can write the store and
@@ -198,6 +200,7 @@ fn sources(person: &Person, record: &Record) -> Res<Sources> {
     // A folder inside another goes on top of it.
     folders.sort();
     Ok(Sources {
+        kept: kept::sources(person, &record.id)?,
         tmp,
         store: held,
         run: opened(&name)?,
@@ -315,7 +318,7 @@ fn enter(person: &Person, record: &Record) -> Res<()> {
     root.bind(&by_fd(&from.store), &folder.join("store"))?;
     root.bind(&by_fd(&from.tmp), Path::new("/var/tmp"))?;
     root.bind(&by_fd(&from.run), &person.run_of(&record.id))?;
-    for (path, fd) in &from.folders {
+    for (path, fd) in from.kept.iter().chain(&from.folders) {
         root.bind(&by_fd(fd), path)?;
     }
     drop(from);

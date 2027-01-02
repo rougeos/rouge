@@ -1,5 +1,6 @@
-// An environment renamed, added, stopped or removed elsewhere shows as it is on the way back to the
-// window (T3128). The real workspace; the window's focus, the terminals and the service are stand-ins.
+// An environment renamed, added, stopped or removed elsewhere shows as it is at once, when the service
+// tells of it, and on the way back to the window (T3128). The real workspace; the window's focus, the
+// terminals and the service are stand-ins.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -81,8 +82,16 @@ async function mount(t, environments) {
   const detached = [];
   const waits = [];
   const saved = { layouts: [], save(layout) { this.layouts.push(layout); } };
+  // With no shell anywhere a window with its saved state starts one by itself (T3210). These are
+  // about presses, so there the state is one that could not be read.
+  const isReadable = environments.some(entry => entry.sessions.length);
   const world = { environments };
+  const followers = new Set();
   const service = {
+    follow: t.mock.fn(onNews => {
+      followers.add(onNews);
+      return () => followers.delete(onNews);
+    }),
     list: t.mock.fn(async () => done(structuredClone(world.environments))),
     create: t.mock.fn(async environment => {
       const session = `new${service.create.mock.callCount() + 1}`;
@@ -117,17 +126,24 @@ async function mount(t, environments) {
   let root;
   await act(async () => {
     root = create(
-      createElement(Profiler, { id: "app", onRender: () => { commits++; } }, createElement(Terminal, { service, saved })),
+      createElement(Profiler, { id: "app", onRender: () => { commits++; } }, createElement(Terminal, { service, saved: isReadable ? saved : undefined })),
       { createNodeMock: element => element.type === "window" ? { id: WINDOW } : null },
     );
   });
   t.after(() => act(() => root.unmount()));
+  // What the service says by itself: as it is now, to whoever follows.
+  const tell = (more = {}) => act(async () => {
+    for (const onNews of followers) {
+      onNews({ environments: structuredClone(world.environments), ...more });
+    }
+  });
   const all = testID => root.root.findAll(node => node.props.testID === testID && typeof node.type === "string");
   const words = node => node.children.map(child => typeof child === "string" ? child : words(child)).join("");
   const button = id => [...root.root.findAllByType(Button), ...root.root.findAllByType(IconButton)].find(node => node.props.testID === id)?.props;
   const menu = () => root.root.findByType(Menu).props;
   return {
-    world, service, connections, detached, waits, saved, button, menu,
+    world, service, connections, detached, waits, saved, button, menu, followers, tell,
+    stop: () => act(() => root.unmount()),
     commits: () => commits,
     // The window becomes active again.
     comeBack: () => act(async () => { send({ t: "windowfocus", root: WINDOW, on: true, ms: 1 }); }),
@@ -268,7 +284,7 @@ test("a read that fails on the way back changes nothing and says nothing", async
   }
 });
 
-test("during a download the list is read once the wait is over", async t => {
+test("during a download the list is read on the way back too, and the wait goes on", async t => {
   for (const end of [{ kind: "ready" }, { kind: "failed", reason: "diskFull" }]) {
     await t.test(end.kind, async t => {
       const ui = await mount(t, [host("w", [], "stopped", "Web")]);
@@ -276,7 +292,9 @@ test("during a download the list is read once the wait is over", async t => {
       await ui.press("terminal-new-w");
       ui.world.environments = [host("w", [], "stopped", "Website")];
       await ui.comeBack();
-      assert.equal(ui.service.list.mock.callCount(), 1);
+      assert.equal(ui.service.list.mock.callCount(), 2);
+      assert.deepEqual(ui.groups(), ["Website"]);
+      assert.equal(ui.has("terminal-download-row"), true);
       await ui.waits[0].end(end);
       assert.equal(ui.service.list.mock.callCount(), 2);
       assert.deepEqual(ui.groups(), ["Website"]);
@@ -329,4 +347,137 @@ test("what a press was refused for stays said beside the new name", async t => {
   await ui.comeBack();
   assert.equal(ui.title(), "Website");
   assert.equal(ui.has("terminal-error"), true);
+});
+
+// With the window not in front: nothing below comes back to it.
+test("a rename, a new environment, a stop, a start and a removal show as the service tells of them", async t => {
+  const ui = await mount(t, [web("Web"), host("r", [], "stopped", "Rust")]);
+  const label = id => String(ui.menu().entries.find(entry => entry.value === `new-${id}`).label);
+  ui.world.environments = [web("Website"), host("r", [], "stopped", "Rust")];
+  await ui.tell();
+  assert.equal(ui.title(), "Website");
+  assert.deepEqual(ui.groups(), ["Website", "Rust"]);
+  assert.equal(ui.shellLabel(), "Shell in Website");
+  ui.world.environments = [web("Website"), host("r", [], "running", "Rust"), host("g", [], "stopped", "Go")];
+  await ui.tell();
+  assert.deepEqual(ui.groups(), ["Website", "Rust", "Go"]);
+  assert.equal(label("r"), "New Session");
+  ui.world.environments = [web("Website"), host("g", [], "stopped", "Go")];
+  await ui.tell();
+  assert.deepEqual(ui.groups(), ["Website", "Go"]);
+  ui.world.environments = [host("w", [], "stopped", "Website"), host("g", [], "stopped", "Go")];
+  await ui.tell();
+  assert.equal(label("w"), "Start and Open Shell");
+  // The open shell stays, on the one connection it had.
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(ui.connections.length, 1);
+  assert.deepEqual(ui.detached, []);
+  assert.equal(ui.service.create.mock.callCount(), 0);
+});
+
+test("the picker follows too", async t => {
+  const ui = await mount(t, [host("w", [], "stopped", "Web")]);
+  ui.world.environments = [host("w", [], "running", "Website"), host("g", [], "stopped", "Go")];
+  await ui.tell();
+  assert.equal(String(ui.button("terminal-new-w").label).replaceAll(/[\u2068\u2069]/g, ""), "New shell in Website");
+  assert.equal(ui.has("terminal-new-g"), true);
+  ui.world.environments = [host("g", [], "stopped", "Go")];
+  await ui.tell();
+  assert.equal(ui.has("terminal-new-w"), false);
+});
+
+test("a word that says nothing new reads no list and draws nothing, and nothing is asked between words", async t => {
+  const ui = await mount(t, [web("Web")]);
+  const before = ui.commits();
+  await ui.tell();
+  ui.world.environments[0].sessions[0].windows = 2;
+  await ui.tell();
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  assert.equal(ui.service.list.mock.callCount(), 1);
+  assert.equal(ui.commits(), before);
+});
+
+test("a word that came before the first list is held against it", async t => {
+  const list = Promise.withResolvers();
+  const world = [web("Older")];
+  let ui;
+  // Told as the following begins, while the first List is still out.
+  t.mock.method(native, "publishCommands", () => {});
+  const news = [web("Newer")];
+  const service = {
+    list: t.mock.fn(async () => service.list.mock.callCount() ? done(structuredClone(news)) : list.promise),
+    follow: onNews => {
+      onNews({ environments: structuredClone(news) });
+      return () => {};
+    },
+    connect: () => ({ finished: new Promise(() => {}), onResize: async () => "written", onInput: async () => "written", detach: async () => {} }),
+  };
+  await act(async () => {
+    ui = create(createElement(Terminal, { service }), { createNodeMock: () => null });
+  });
+  t.after(() => act(() => ui.unmount()));
+  await act(async () => { list.resolve(done(world)); });
+  assert.equal(service.list.mock.callCount(), 2);
+  assert.equal(ui.root.findByType(Menu).props.entries[0].group.replaceAll(/[\u2068\u2069]/g, ""), "Newer");
+});
+
+test("a word during a press is taken after it, and the press counts", async t => {
+  const ui = await mount(t, [host("w", [], "stopped", "Web")]);
+  const made = Promise.withResolvers();
+  ui.service.create.mock.mockImplementationOnce(() => made.promise);
+  await ui.press("terminal-new-w");
+  ui.world.environments = [host("w", ["slow"], "running", "Website")];
+  await ui.tell();
+  assert.equal(ui.service.list.mock.callCount(), 1);
+  await act(async () => { made.resolve(done({ environment: "w", session: "slow" })); });
+  assert.equal(ui.service.list.mock.callCount(), 2);
+  assert.equal(ui.title(), "Website");
+  assert.deepEqual(ui.screens(), ["terminal-screen-slow"]);
+});
+
+test("a press made on the list that a word replaced still opens its shell", async t => {
+  const ui = await mount(t, [host("w", [], "stopped", "Web")]);
+  const { onPress } = ui.button("terminal-new-w");
+  ui.world.environments = [host("w", [], "stopped", "Website")];
+  await act(async () => {
+    for (const onNews of ui.followers) {
+      onNews({ environments: structuredClone(ui.world.environments) });
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    onPress();
+    onPress();
+  });
+  assert.equal(ui.service.create.mock.callCount(), 1);
+  assert.deepEqual(ui.screens(), ["terminal-screen-new1"]);
+});
+
+test("a shell that may have started is not read over by a word either", async t => {
+  const ui = await mount(t, [host("w", [], "stopped", "Web")]);
+  ui.service.create.mock.mockImplementationOnce(async () => ({ kind: "uncertain", refreshed: { kind: "notSent" } }));
+  await ui.press("terminal-new-w");
+  ui.world.environments = [host("w", ["maybe"], "running", "Website")];
+  await ui.tell();
+  assert.equal(ui.service.list.mock.callCount(), 1);
+  assert.equal(ui.has("terminal-error"), true);
+});
+
+test("an image's download elsewhere reads no list, and a rename during this window's own shows at once", async t => {
+  const ui = await mount(t, [host("w", [], "stopped", "Web")]);
+  ui.service.create.mock.mockImplementationOnce(async () => ({ kind: "failed", parameters: { reason: "preparing" } }));
+  await ui.press("terminal-new-w");
+  await ui.tell();
+  assert.equal(ui.service.list.mock.callCount(), 1);
+  ui.world.environments = [host("w", [], "stopped", "Website")];
+  await ui.tell();
+  assert.deepEqual(ui.groups(), ["Website"]);
+  assert.equal(ui.has("terminal-download-row"), true);
+  await ui.waits[0].end({ kind: "ready" });
+  assert.deepEqual(ui.screens(), ["terminal-screen-new2"]);
+});
+
+test("closing the window ends the following", async t => {
+  const ui = await mount(t, [web("Web")]);
+  assert.equal(ui.followers.size, 1);
+  await ui.stop();
+  assert.equal(ui.followers.size, 0);
 });

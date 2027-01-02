@@ -5,10 +5,10 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-27
-updated: 2027-01-01T21:26Z
+updated: 2027-01-02T10:55Z
 waiting: the owner
 parent: T503
-preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The sidebar hidden; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
 priority: high
 ---
 
@@ -51,6 +51,50 @@ Compare the four combinations in one interactive window using sample pages. Keep
   - Which layout should a new person start with? I’d preselect the left one at first setup, with the top one beside it, as the left one is what sets Cosmos apart from Chrome.
   - One thing I’m not sure about: a bookmark whose page is open, but not in front, looks like one that is closed. Should it have a small mark?
   - The pages are made up. Downloads and two pages side by side are not in this design yet.
+- 2027-01-02T10:01Z owner: Yes we're much closer to something now.
+  - In both modes, let's make sure to hide the profiles if there's only one. In left mode, icons are enough.
+  - I don't think we should mix control sizes so much. Let's try with all topbar controls in large size to match the tab bar.
+  - Also, no dedicated bookmarks bar. Let's have a button on the same row as the URL bar that opens a menu with the bookmarks (and bookmark folders with submenus).
+- 2027-01-02T10:03Z agent, state: Good to hear. I’m changing: profiles only show when there are two or more, as icons on the left; all controls in the top bar in the large size, like the tabs; and a bookmarks button beside the address with a menu and submenus, in place of the bar.
+- 2027-01-02T10:08Z agent, iteration 3: All three are in. Is this the top bar you had in mind?
+  - Every control in the top bar is large now, like the tabs. On the left I did the same: Back, Reload, the address and the buttons are one height.
+  - The bookmarks bar is gone. The last button beside the address opens a menu with your bookmarks; each folder opens as a submenu.
+  - That button also took over “Bookmark This Page”, as the menu’s first row. Otherwise two nearly equal signs would stand side by side. It is one press more than before; Command-D still does it at once.
+  - With one profile nothing shows that there are profiles. With two, the left shows icons only, and the top keeps the name.
+  - In “Try it”, the canvas’s controls switch between top and left, and between two profiles and one.
+  - From before, unless you say otherwise: the sidebar can’t be hidden yet, and first setup preselects tabs on the left.
+- 2027-01-02T10:16Z owner: Yes much better.
+  - We're pretty close to a version we can ship.
+  - Small detail: we can't use pin for bookmark and bookmark for bookmarks, it's too confusing which does what. One needs to be a clear action to bookmark/unbookmark, and the other is more like a library kind of icon.
+  - Also for the app itself: we need a url resolver so that typing google.com is enough to go to https://google.com, and also default to a search engine when it's not a domain (let's do Google for now).
+  - Let's also make sure we support the standard tab shortcuts:
+  - In top mode: CMD+Shift+left/right for tabs, CMD+Shift+up/down for profiles.
+  - In left mode: CMD+Shift+up/down for tabs, CMD+Shift+left/right for profiles
+  - I haven't decided yet if shift or alt is the right modifier for this. Do some research of other browsers and other apps with tabs (terminals). And then we'll decide a common pattern that will apply in all rouge apps.
+  - We also need a spinner on the loading tabs. And maybe a cool light animation on the url bar like ardia does.
+- 2027-01-02T10:18Z agent, state: Good. I’m drawing: one button that only adds or removes the bookmark, another that opens the library; a spinner on loading tabs; and a light on the address while a page loads. Typing an address or a search comes with it. The shortcuts I’m looking up first, in browsers and terminals, and come back with one proposal for all our apps.
+- 2027-01-02T10:32Z agent, iteration 4: All of it is drawn; press Reload in Try it to see a page load.
+  - Bookmarks: the bookmark button only adds or removes this page. The library button opens your bookmarks. Pinning is in the palette and on its shortcut now.
+  - Loading: a spinner on the tab, and a light that runs along the address. The engine does not say how far a page is, so the light is a guess, as in most browsers.
+  - Typing: google.com opens, other words search with Google. In the sample both show a stand-in page; the real app is getting the same.
+  - Shortcuts: I propose Option, not Shift.
+  - Command-Shift with arrows selects text in every field, so it would do two things in a browser.
+  - Chrome, Brave, Firefox, VS Code and Zed use Command-Option with arrows for tabs. Arc is reported to use up and down for tabs and left and right for spaces, as you describe.
+  - The arrows turn with the layout as you asked, and you can try that in the sample. In a text field they don’t work yet; that needs a change in our fields.
+  - Command-Shift-[ and ] and Control-Tab also change tabs, in both layouts.
+  - Three questions:
+  - 1. Option for all our apps?
+  - 2. Terminal changes tabs with Command-Shift-left and right since yesterday, as you asked. Should it move to Option too? I would say yes.
+  - 3. Command-9: the last tab, as in most browsers, or the ninth? I would say the last.
+- 2027-01-02T10:46Z owner: Combine bookmark and library as combined button.
+  - For left mode, remove the home button and put a sidebar collapse button instead.
+  - Left mode also doesn't need a bookmark button.
+- 2027-01-02T10:48Z agent, state: On it: one joined button for bookmark and library, and on the left a button that hides the sidebar, without home and bookmark.
+- 2027-01-02T10:55Z agent, iteration 5: Bookmark and library are one joined button now. On the left, home and bookmark are gone, and a button hides the sidebar.
+  - With the sidebar hidden, the page has the whole window. Move the pointer to the left edge and the sidebar comes back over the page, with the window’s buttons. Press its button there to keep it open.
+  - The palette has Show Sidebar too, for the keyboard.
+  - On the left, a page is now bookmarked with ⌘D or from the palette.
+  - Is this right? The three questions about the tab shortcuts from the last round are still open.
 
 ## Done when
 
@@ -104,3 +148,24 @@ Compare the four combinations in one interactive window using sample pages. Keep
 - 2027-01-01T21:26Z The second design was looked at by the coordinator: every entry in pictures at double size, and the runs with real keys, presses and swipes on Linux (gh-53200182333, gh-53200610575, gh-53201438531, gh-53201681710). Repaired after that: letters such as g and p were cut off in the palette, the address and the cards.
   - Not tried: a swipe on a Mac, and how the swipe looks while it moves.
   - What the library lacks for this design goes to Kit once the owner has seen it: a pinned tab with only a picture, window buttons in a sidebar, and a sidebar that swipes between pages (T2061).
+- 2027-01-02T10:03Z The owner, 2027-01-02T10:01Z: “Yes we're much closer to something now. In both modes, let's make sure to hide the profiles if there's only one. In left mode, icons are enough. I don't think we should mix control sizes so much. Let's try with all topbar controls in large size to match the tab bar. Also, no dedicated bookmarks bar. Let's have a button on the same row as the URL bar that opens a menu with the bookmarks (and bookmark folders with submenus).”
+  - Not answered, so my proposals stand for now: the sidebar does not hide, and first setup preselects the left layout.
+- 2027-01-02T10:08Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-02T10:08Z Third design on kit/t2058-cosmos-2 at e8da71dd16: bookmarks in a menu with submenus, controls of one size in both layouts, profiles hidden when there is one. Types pass; pictures looked at, light and dark. Not pressed through by an agent.
+- 2027-01-02T10:18Z The owner, 2027-01-02T10:16Z: “Yes much better. We're pretty close to a version we can ship.
+  - Small detail: we can't use pin for bookmark and bookmark for bookmarks, it's too confusing which does what. One needs to be a clear action to bookmark/unbookmark, and the other is more like a library kind of icon.
+  - Also for the app itself: we need a url resolver so that typing google.com is enough to go to https://google.com, and also default to a search engine when it's not a domain (let's do Google for now).
+  - Let's also make sure we support the standard tab shortcuts: In top mode: CMD+Shift+left/right for tabs, CMD+Shift+up/down for profiles. In left mode: CMD+Shift+up/down for tabs, CMD+Shift+left/right for profiles.
+  - I haven't decided yet if shift or alt is the right modifier for this. Do some research of other browsers and other apps with tabs (terminals). And then we'll decide a common pattern that will apply in all rouge apps.
+  - We also need a spinner on the loading tabs. And maybe a cool light animation on the url bar like ardia does.”
+- 2027-01-02T10:32Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-02T10:32Z Fourth design pushed on kit/t2058-cosmos-2: bookmark and library buttons, spinners and the address's light while loading, typed addresses and searches in the sample, arrows that turn with the layout.
+  - Checked: types, the sidebar's 11 tests, pictures of every entry, a film of a page loading.
+  - Not checked: the new shortcuts and typing in a real window.
+  - The library's sidebar row has a new field, isLoading, that goes to Kit with the design.
+- 2027-01-02T10:48Z The owner, 2027-01-02T10:46Z: “Combine bookmark and library as combined button. For left mode, remove the home button and put a sidebar collapse button instead. Left mode also doesn't need a bookmark button.”
+  - The three questions about the tab keys are not answered yet.
+- 2027-01-02T10:54Z preview: canvas kit/t2058-cosmos-2: Prototypes/Cosmos/Cosmos: Try it; Prototypes/Cosmos/Cosmos: Tabs on the left; Prototypes/Cosmos/Cosmos: The sidebar hidden; Prototypes/Cosmos/Cosmos: Tabs on top; Prototypes/Cosmos/Cosmos: The bookmarks menu; Prototypes/Cosmos/Cosmos: Loading; Prototypes/Cosmos/Cosmos: One profile; Prototypes/Cosmos/Cosmos: The palette; Prototypes/Cosmos/Cosmos: Many tabs
+- 2027-01-02T10:55Z Round 5 is with the owner (607e5aae4a): bookmark and library joined, and on the left a button that hides the sidebar.
+  - All nine entries drawn and looked at, in light and dark. Hiding was filmed: the first film showed the sidebar staying under the pointer after its button was pressed, and see-through on its way. Both are repaired and filmed again.
+  - Not tried in a real window: the sidebar coming back at the left edge.

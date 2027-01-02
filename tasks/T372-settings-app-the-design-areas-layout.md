@@ -5,9 +5,8 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2027-01-02T07:46Z
-waiting: the owner
-preview: canvas kit/t372-settings-design: Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
+updated: 2027-01-02T09:58Z
+preview: canvas kit/t372-settings-design: Settings: two ways to swipe back; Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
 
@@ -332,6 +331,37 @@ Lean: 1
   - To look at: "Settings: tabs over a long page" for the blur, and "Settings: changing pages" for the rest. Going from a page with tabs to one without, the tabs themselves still go at once while the page fades.
   - Looked at in pictures and frame by frame, not yet in a real window or with a real touchpad.
   - Your turn: did I read the blur as you meant it, or should it stop above the tabs? Should the tabs fade away with the page too? And is the rest right?
+- 2027-01-02T07:48Z agent, state: On it: the page that slides over the other, beside the arrow, in two Settings windows side by side. It was missing from iteration 18. The rest of that one can be looked at meanwhile.
+- 2027-01-02T07:56Z owner: Yes, that's 99% there. I also asked for an example with slide navigation where the new page covers the old (we had a version of that implemented).
+- 2027-01-02T07:57Z agent, state: seen: the page that covers the old one is being drawn now, next to the arrow. The tabs will fade away with the page too.
+- 2027-01-02T07:57Z owner: We also need examples of how the search will work, but I think we'll do that in a different task.
+- 2027-01-02T08:01Z agent, state: seen: search gets a task of its own, and the examples come there
+- 2027-01-02T08:13Z agent, iteration 19: Here are the two ways to go back and forward, side by side. Close the preview and open it again: it is the first entry, "Settings: two ways to swipe back".
+  - Left is the arrow, as now. Right is the page that covers the other.
+  - Swipe sideways with two fingers over a page: to the right goes back, to the left goes forward, and it counts when you lift. Both windows are on Battery, with Sound before it and the wallpapers after it, so both ways work at once.
+  - In the right window the page on top keeps its color and has round corners while it moves. The one behind darkens as it is covered, and clears as it comes back. The sidebar stays where it is. The header's two arrow buttons fade the page, in both windows.
+  - In dark, the page on top has the thin line that a window has, since both pages are nearly black.
+  - Tried with scripted strokes, frame by frame. Real fingers have not tried the right one yet.
+  - Your turn: arrow or cover? And is the thin line in dark right?
+- 2027-01-02T09:05Z owner: The scrollfade for wallpapers (horizontal is too big. It could be half that).
+- 2027-01-02T09:06Z agent, state: seen: the fade beside the wallpapers will be half as wide
+- 2027-01-02T09:06Z owner: For the progressive blur, could we have the scrollbar not be affected?
+- 2027-01-02T09:06Z agent, iteration 20: The fade beside the wallpapers is half as wide: 20 points, it was 40. Close the preview and open it again; the entry is "Settings: Wallpaper".
+  - Only the wallpaper rows changed. Lists and the sidebar keep their fade.
+  - Still your turn from the last round, in the first entry "Settings: two ways to swipe back": arrow or cover? And is the thin line in dark right?
+- 2027-01-02T09:07Z agent, state: seen: the scroll bar stays sharp beside the blur; I am looking at how to do it. (The round above crossed with your message.)
+- 2027-01-02T09:10Z owner: Doesn't look good actually. Let's do no scrollfade on wallpapers.
+- 2027-01-02T09:10Z agent, state: seen: no fade on the wallpaper rows at all
+- 2027-01-02T09:11Z agent, iteration 21: The wallpaper rows have no fade any more: the last picture is simply cut at the edge of its card. Close the preview and open it again, "Settings: Wallpaper".
+  - The scroll bar beside the blur is being done now and comes next.
+- 2027-01-02T09:12Z owner: Ok. Left version with the circle coming out for the gestures is good. Everything else is good for this iteration. We'll tweak once it's live. Finally! Ship it, great job.
+- 2027-01-02T09:13Z agent, state: seen: the arrow it is, and the design is settled. Now it gets built into the real Settings
+- 2027-01-02T09:13Z agent: Thank you! Here is what happens now.
+  - The parts of the design that every app can use go in first: the tabs, the rows and the swipe with the arrow. The page that covers the other is taken out.
+  - Then the real Settings is built to this design by the people who make our apps, page by page.
+  - Your last wish, the scroll bar beside the blur, goes in with it.
+  - The three extra settings on the Power page stay, since they were in what you approved. Say so if you did not mean them.
+  - Search has its own task, T3206, and waits for you there.
 
 ## Done when
 
@@ -709,3 +739,30 @@ Lean: 1
 - 2027-01-02T07:46Z The owner answered the display size (T2901, D285), and it is for the Screen page too: "for now, let's design our settings around shrink, with each size matching a real world resolution that we then shrink to the physical display."
   - The page's sizes become real resolutions of the screen's shape: 1440x900 is the M1 Air's default. In the examples, 2194x1234 and 1536x960 are none and go.
   - Comes with the next round, after the answer to round 18.
+- 2027-01-02T07:48Z Owner, in the thread, 2027-01-02 07:38Z: "Side by side, let's also try the cover navigation. If it doesn't look good, we'll keep the side pill navigation."
+  - Missed by the coordinator when iteration 18 was posted; being made now, as an entry with the two next to each other. Cover is T973's page that slides on top.
+- 2027-01-02T07:57Z The owner on iteration 18, in the thread, 2027-01-02 07:56Z: "Yes, that's 99% there. I also asked for an example with slide navigation where the new page covers the old (we had a version of that implemented)."
+  - Settled with it: the spacing, where the blur ends, the clipped tab words, the page fade. Taken as a yes too: the tabs fade away with the page where the next one has none.
+  - Left: the page that covers the old one, beside the arrow; then the owner chooses between the two.
+- 2027-01-02T08:01Z The owner, in the thread, 2027-01-02 07:57Z: "We also need examples of how the search will work, but I think we'll do that in a different task." That is .
+- 2027-01-02T08:01Z The task for search is T3206.
+- 2027-01-02T08:12Z The cover navigation is built as its own entry, "Settings: two ways to swipe back", beside the arrow, and pushed. Stills in light and dark and films of a swipe back, forward and taken back looked at off screen; the strokes were fed to the swipe's handler by a temporary driver, not by real wheel events.
+- 2027-01-02T08:13Z preview: canvas kit/t372-settings-design: Settings: two ways to swipe back; Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
+- 2027-01-02T08:13Z The two ways to swipe back stand side by side (23e0b7c674), looked at by the coordinator in films, light and dark, and posted. The arrow stays the default until the owner chooses. Not tried: a real touchpad on the cover, and the row of wallpapers that scrolls first in it.
+- 2027-01-02T08:14Z Where the next page has no tabs they now fade away with the page, and come in the same way; pushed as its own commit and looked at in films off screen.
+- 2027-01-02T08:14Z The tabs fade away with a page that has none, and come in with the next that has (2aa12bf8a7), on the branch of the preview. Looked at by the coordinator frame by frame, out in light and in in dark: right. Not looked at: with Reduce Motion, and while the covering page slides.
+- 2027-01-02T08:16Z The Size part of the Screen page gets its source from Kit and OS (T3209): for each screen its sizes, the default, the one it is at and the chosen one, with a reason when a size cannot be drawn. Apps said what the page needs. It starts after T3204 is on main; the page itself waits for the owner.
+- 2027-01-02T08:41Z The merge of main is done on a branch of its own, kit/t372-merge, not pushed: tabs' words are cut at the track and each segment and change at once with Reduce Motion, each with a check; tsc is clean, 451 of 455 component tests pass (3 fail on prototype files' structure, controller and spacing rules), protocol and inspect tests pass.
+- 2027-01-02T08:41Z Main is merged into the design's branch on a branch of its own (kit/t372-merge), with two new checks: the tabs' words stay inside their box, and with Reduce Motion they change at once. Some rule tests of the library fail on the prototype's files and are being repaired; then the whole run. Landing waits for the owner's choice between arrow and cover.
+- 2027-01-02T08:47Z kit/t372-merge is pushed with a run of the kit workflow: the component tests pass (454, 1 skipped), and the tabs' track now springs by itself (it only sprang in Settings because something around it had a spring). A row's second line is 2 points under its title instead of 1, so that the spacing rule holds.
+- 2027-01-02T09:06Z The owner, in the thread, 2027-01-02 09:05Z: "The scrollfade for wallpapers (horizontal is too big. It could be half that)."
+  - Done: 20 points instead of 40, for the wallpaper rows alone. Looked at before and after. It goes into the merge branch too.
+- 2027-01-02T09:07Z The owner, in the thread, 2027-01-02 09:06Z: "For the progressive blur, could we have the scrollbar not be affected?"
+  - Cause: the bar starts at 44 points and the blur reaches 62, so the bar's upper end is under it. The blur will end beside the bar.
+- 2027-01-02T09:11Z The owner, in the thread, 2027-01-02 09:10Z, on the narrower fade: "Doesn't look good actually. Let's do no scrollfade on wallpapers."
+  - Done (9804db133f), looked at in light and dark. This replaces the wish of an earlier round for a fade on these rows.
+- 2027-01-02T09:13Z The owner, in the thread, 2027-01-02 09:12Z: "Ok. Left version with the circle coming out for the gestures is good. Everything else is good for this iteration. We'll tweak once it's live. Finally! Ship it, great job."
+  - Settled: the design of Settings as in the preview, and the arrow (not the covering page) for going back and forward by a swipe.
+  - Still going in, as the owner asked before: the scroll bar stays sharp beside the blur.
+- 2027-01-02T09:16Z Apps builds the real Settings on top of this (T3217; the frame is T3218). The library's parts land first; the swipe waits on its own branch if it needs a newer renderer.
+- 2027-01-02T09:58Z Landing piece pushed on kit/t372-merge (78227f578e): the covering page is out, the scroll bar is clear of the blur, drafts of the record, the spec text and the library's entry are in. A whole run on both processors has started. The 4-point swipe waits for the renderer's pin (T3121).

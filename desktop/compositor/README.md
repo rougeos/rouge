@@ -286,6 +286,13 @@ shares no build with the renderer.
     from, and so does the control socket's `scale`.
   - `--scale F` sets it at start, `--scale auto` (the default) takes the default. The control
     socket's `set_scale` changes it at run time (below).
+  - **One kind of panel starts at an exact size** (D285; `sizes.rs`, `default_size`): the MacBook
+    Air M1's own panel, 13.3 inches and 2560x1600 (built in, 226 to 229 pixels an inch),
+    is 1440x900, drawn the shrink way, in every account and at the sign-in window. It is told by
+    those figures alone, so another laptop with a panel of the same pixels and size gets it too. A
+    size kept for the account, `--scale` and `--scale-way exact` go before it; `set_scale` with
+    `"scale":"default"` goes back to it, and nothing is then kept. Where the shrink picture cannot be
+    made, the screen is at the scale above.
   - A scale below 1 that would make the output larger than 8192 points a side (or the renderer's
     largest texture, if lower) is refused: by `set_scale`, with the reason, and at the start (the
     scale is then 1, and the log says why). At 0.25 a 4K screen would be 15360x8640 points, and a
@@ -372,17 +379,26 @@ shares no build with the renderer.
       ratios the same) and no larger than the screen is taken. In the exact way, after a failed
       shrink picture, or on a mode of another shape, the screen is at the nearest 120th and
       `way_note` says so; back in the shrink way it is the size again. A scale asked forgets it.
-      The cursor's and the locked screen's surfaces are told the nearest 120th. The size is kept in
+      The cursor's surface is told the nearest 120th. The locked screen's are told 2, as windows are
+      (T3204; `Comp::lock_scale`): their pictures are drawn over the cover, by themselves, and shrunk
+      once to the panel as the composed picture is. The lock's cover and what it hides are the same
+      at every size. The size is kept in
       `~/config/desktop/screen-size.json` while the screen is at it, and applied at the next start
       unless `--scale` is given (`screen_size.rs`).
+  - **The sizes a screen is offered** (D285, T3204; `src/sizes.rs`): resolutions that real screens
+    have, of the screen's own shape, no larger than its pixels, with 100 to 180 points an inch on a
+    laptop's own panel and 75 to 150 on another screen; six at the most, from larger text to more
+    space, the default marked. A 13 inch 2560x1600 laptop panel has 1280x800, 1440x900, 1680x1050 and
+    1920x1200. A screen of another shape (a panel with a notch) or of unknown physical size has none,
+    and its scale's steps alone. The control socket's `scale` lists them as `sizes`.
   - **Nudging** (D208, the proposal's (e1)): a step is moved to the nearest scale, in 120ths and
     within 8% of it, at which the screen is a whole number of points each way (on 2560x1600: 1.5
     becomes 1.6, 1600x1000 points; 1.25 stays, 2048x1280). The control socket's `scale` lists the
     25% steps from 1 to 3 nudged for the screen (`steps`); `set_scale` nudges when asked
     (`"nudge": true`). The default is picked among whole steps for now (an interim choice, kit
     coordinator, 2026-12-21): the nudged quarter steps of D208 become its candidates once the owner
-    has compared the exact way and the shrink way on a real panel. So a 13-inch 2560x1600 panel
-    starts at 2.
+    has compared the exact way and the shrink way on a real panel. So a 14-inch 2560x1600 panel
+    starts at 2 (a 13.3 inch one at the exact size above).
   - A change at run time is whole before the next frame, so no frame mixes scales, in this order:
     a move or resize held by the pointer ends, and popups are dismissed (each would otherwise be
     configured again at every change); the output's scale; every surface told its scale, before

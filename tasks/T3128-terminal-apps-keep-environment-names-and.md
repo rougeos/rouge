@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T02:25Z
+updated: 2027-01-02T10:21Z
 parent: T3127
 ---
 
@@ -21,7 +21,7 @@ Once T3127 lands (and Kit exposes it in @rouge-kit/system/environments if shared
 
 ## Done when
 
-- [ ] Terminal subscribes to the live environments change stream (T3127) and immediately updates its title bar, switcher menu, and picker when an environment is renamed, created, started/stopped, or removed in Settings
+- [x] Terminal subscribes to the live environments change stream (T3127) and immediately updates its title bar, switcher menu, and picker when an environment is renamed, created, started/stopped, or removed in Settings
 - [x] Audited other apps showing environment names (Settings, Software, link dialogs) so all stay live-synced
 - [ ] Verified live across Settings + Terminal side-by-side on an installed image on both architectures
 
@@ -47,3 +47,13 @@ Once T3127 lands (and Kit exposes it in @rouge-kit/system/environments if shared
 - 2027-01-01T22:29Z checked: Audited other apps showing environment names (Settings, Software, link dialogs) so all stay live-synced
 - 2027-01-01T23:45Z The first step is on main with Kit’s cb4a7b4a8a (kit 53213344986, both processors): Terminal reads the names of environments again when a person comes back to it. The second step, at once while it is open, waits for T2987 and OS’s T3127.
 - 2027-01-02T02:25Z On the build of 53219419430, x86_64 VM: the new name shows after coming back to Terminal, 2 of 2, and the open shell stays; beside, before coming back, the old name stays, as expected of the first part (gh-53234022206).
+- 2027-01-02T07:54Z Looked at on installed images 46 and 47 (desktop 97, x86_64 VM), Settings and Terminal side by side. NOT live in this image: after a rename in Settings, Terminal keeps the old name while it is not pressed into (seen in three runs: 53263587493, 53265209387, 53266993433).
+  - A press into Terminal, or on its switcher, then shows the new name, and the switcher menu lists the renamed and a newly created environment. The open shell stays. Settings itself follows an environment removed from outside.
+  - Desktop 97 has no Terminal side of the live follow: it reads the list again only when its window gains focus. Start, stop and remove have no button in Settings and were done by command; the menu shows no running state, and a removal made while Terminal already had focus stayed in its menu, as that design predicts. The picker with no session was not reached.
+- 2027-01-02T08:28Z The second step has started, together with T3210 on one branch: Terminal follows a change at once, with its window not in front.
+- 2027-01-02T08:32Z Second step started on kit/t3210-terminal-first-shell: Terminal follows Kit's list of environments, which in its sandbox takes the service's Watch.
+- 2027-01-02T08:34Z Second step built and pushed on kit/t3210-terminal-first-shell: a rename, a new environment, start, stop and removal show at once, also with the window not in front; Kit's list and the service's Watch were enough. Types pass, 154 Terminal tests pass here. Hosted jobs on both processors next.
+- 2027-01-02T08:46Z checked: Terminal subscribes to the live environments change stream (T3127) and immediately updates its title bar, switcher menu, and picker when an environment is renamed, created, started/stopped, or removed in Settings
+- 2027-01-02T08:46Z Second step ready for the coordinator at e20d9c7ea8 on kit/t3210-terminal-first-shell, checks on both processors in T3210's log. Left: both apps side by side on an installed image.
+- 2027-01-02T09:06Z The second step is done and on kit/apps-99: names, state, new and removed environments show at once, with Terminal's window not in front. Settings follows the same list already. Left: both windows side by side on an installed image.
+- 2027-01-02T10:21Z On main with desktop 99, 8cc0762e0b. Left: seen on an installed image that has it.

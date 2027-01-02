@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T19:44Z
+updated: 2027-01-01T20:37Z
 ---
 
 ## Goal
@@ -129,3 +129,4 @@ It never touches the account or the files of the person whose computer it is, pl
   - Next: a real install from Flatport (Blender), and an editor linked to an environment on arm64.
 - 2027-01-01T19:43Z Image 42 on the test PC: the whole batch passed, 144 checks of 144.
 - 2027-01-01T19:44Z Test PC, image 42, run by the OS coordinator: 144 of 144, every part but the sleep. So image 42 is checked on both machines.
+- 2027-01-01T20:37Z Image 44 lets several people be signed in at once. The batch does not unlock through the compositor's socket, so that change does not touch it. It stops when anybody else has a desktop running, and that stays: before a batch on 44 the other person is signed out. Asked of OS: whether a desktop that the batch starts itself begins locked.

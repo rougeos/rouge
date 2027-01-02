@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T07:55Z
-blocked: Waiting for the owner's word on the design, then for the image with OS's half (T3202)
+updated: 2027-01-02T09:57Z
+blocked: Waiting for the owner's word on the design, then for image 49 with OS's half (T3202)
 waiting: the owner
 parent: T2980
-preview: canvas kit/t3201-needs-developer-mode: Apps/Software/Developer Mode
+preview: canvas kit/t3201-needs-developer-mode: Apps/Software/Developer Mode/From a search to the page; Apps/Software/Developer Mode/An app that needs it, mode off; Apps/Software/Developer Mode/The same app, mode on; Apps/Software/Developer Mode/An app that works without it
 ---
 
 ## Goal
@@ -37,6 +37,7 @@ It is drawn for the owner first. The page of an app is being rethought (T3124), 
   - The last entry, Lathe, is an app that works without: it can be installed, with one sentence that some features may not work.
   - The apps are samples, and Open Settings does nothing here yet. The page around it is the one of today; its larger rethink is apart from this.
   - Are the gray and the sentences right?
+- 2027-01-02T09:57Z agent: This preview would have opened empty, because of a wrong name I had given it. It is repaired; nothing in the design changed.
 
 ## Done when
 
@@ -73,3 +74,11 @@ It is drawn for the owner first. The page of an app is being rethought (T3124), 
   - Types pass. Software's 375 tests passed before that one sentence was changed.
   - For the wiring: a link to the Account page of Settings is missing in the framework. Whether the person is an administrator comes from the account service, as in Settings.
   - Not tried: a colorful icon in gray (it is drawn paler, not without color), a real pointer, a screen reader. Discover's tiles are not grayed yet.
+- 2027-01-02T07:58Z The link to the Account page of Settings is being added by Kit with T3203, and Settings follows it in the same change. So Open Settings will lead to the switch of Developer Mode.
+- 2027-01-02T08:46Z OS's half is written and comes with image 49 (T3202), which waits until Flatport has published its marks.
+  - "Optional" is also said for an app of another source that asks and is not on the image's list, not only for one that is marked. So the sentence that some features may not work stands on those pages too.
+  - For the wiring: an app that works without can be linked to an environment as well, and its commands then run there. The sentence should go away then; whether Software can tell is to be asked when OS's commit is here.
+- 2027-01-02T08:46Z blocked: Waiting for the owner's word on the design, then for image 49 with OS's half (T3202)
+- 2027-01-02T08:47Z Settled with OS: whether an app that works without is linked already is not told in image 49. It comes just after, as linked on App (left out: not known). Until then the sentence that some features may not work stands for those apps too.
+- 2027-01-02T09:57Z preview: canvas kit/t3201-needs-developer-mode: Apps/Software/Developer Mode/From a search to the page; Apps/Software/Developer Mode/An app that needs it, mode off; Apps/Software/Developer Mode/The same app, mode on; Apps/Software/Developer Mode/An app that works without it
+- 2027-01-02T09:57Z The preview named its group and no entry, and would have opened empty. It names the four entries now; each is found and drawn off-screen.
