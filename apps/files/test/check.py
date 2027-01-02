@@ -21,9 +21,9 @@ sys.path.insert(0, str(KIT / "tests/lib"))
 from kitapp import App, CLI, NODE, centre, find, pointer, window_rect
 from checks import check, failures
 from compositor import COMPOSITOR
+from desktop_app import app_on_desktop
 from driving import click, key, modclick, typed, wait_for
 from reading import focused, in_view, node, walk
-import desktop_keys
 
 
 MANIFEST = json.loads((APP / "package.json").read_text())
@@ -1974,6 +1974,109 @@ def drag_out_of_files(root, bundle):
         (account / "trash").chmod(0o755)
 
 
+@contextlib.contextmanager
+def files_on_desktop(chosen, bundle, n, env):
+    """Files on our desktop with that shortcut key (tests/lib/desktop_app.py). Yields the app, a `press`
+    and a `click` on a node, each waiting for the app to come to rest."""
+    with app_on_desktop(chosen, bundle, APP, None, n, env=env) as (app, send, _):
+        def press(key, *held):
+            send(key, *held)
+            app.inspect.idle(5)
+            time.sleep(0.2)
+
+        def click_node(target):
+            x, y, wide, high = wait_for(lambda: node(app, target).get("bounds"), 34)
+            send.click(x + wide / 2, y + high / 2)
+            app.inspect.idle(5)
+            # Two presses close together on a row would open it.
+            time.sleep(0.8)
+
+        yield app, press, click_node
+
+
+def keys_in_browser(chosen, account, app, press, click_node):
+    home, payloads = account / "files", account / "trash" / "files"
+
+    def has(target):
+        return bool(wait_for(lambda: node(app, target), 34))
+
+    def gone(target):
+        return bool(wait_for(lambda: not node(app, target), 34))
+
+    def trashed():
+        return sorted(path.name for path in payloads.iterdir())
+
+    def says(key, ok):
+        check(f"files-keys.{chosen}.{key}", ok, [sorted(os.listdir(home)), trashed()])
+
+    click_node("files-table-Z.txt")
+    for number, key, shown in (("1", "icons", "files-icons"), ("3", "columns", "files-columns"), ("2", "list", "files-table")):
+        press(number, "mod")
+        says(f"view-{key}", has(shown))
+    sidebar = ("s", "mod", "ctrl" if chosen == "command" else "alt")
+    press(*sidebar)
+    says("hide-sidebar", gone("files-split-divider-sidebar"))
+    press(*sidebar)
+    says("show-sidebar", has("files-split-divider-sidebar"))
+
+    click_node("files-table-Documents")
+    press("o", "mod")
+    says("open", has("files-table-Guide.md"))
+    press("up", "mod")
+    says("enclosing-folder", has("files-table-Z.txt"))
+    click_node("files-table-Documents")
+    press("o", "mod")
+    has("files-table-Guide.md")
+    press("h", "shift", "mod")
+    says("go-files", has("files-table-Z.txt"))
+
+    def move():
+        click_node("files-table-Z.txt")
+        press("backspace", "mod")
+        return bool(wait_for(lambda: trashed() == ["Z.txt"], 34))
+
+    def in_trash():
+        click_node("files-sidebar-/trash")
+        click_node("files-trash-Z.txt")
+
+    says("move-to-trash", move())
+    in_trash()
+    press("backspace", "mod")
+    says("put-back", bool(wait_for(lambda: (home / "Z.txt").is_file() and trashed() == [], 34)))
+    time.sleep(0.8)
+    move()
+    in_trash()
+    press("backspace", "shift", "mod")
+    says("empty-trash-asks", has("files-removal") and trashed() == ["Z.txt"])
+    press("esc")
+    gone("files-removal")
+    click_node("files-trash-Z.txt")
+    press("backspace", "alt", "mod")
+    says("delete-immediately-asks", has("files-removal") and trashed() == ["Z.txt"])
+
+
+def menu_keys_on_desktop(root, bundle):
+    """T3165. The menu's keys under our compositor, which takes the desktop's own before any app: each
+    once with Command as the shortcut key and once with Control."""
+    disks = str(root / "disks-keys.mjs")
+    subprocess.run([NODE, CLI, "build", "--entry", "test/disks.tsx", "--css", "src/app.css", "--out", disks],
+                   cwd=APP, check=True, timeout=60)
+    for n, chosen in enumerate(("command", "control")):
+        account = root / chosen
+        with trash_account(account) as env:
+            (account / "files" / "Documents" / "Guide.md").write_bytes(b"guide")
+            (account / "files" / "Z.txt").write_bytes(b"last")
+            with files_on_desktop(chosen, bundle, 90 + 2 * n, env) as (app, press, click_node):
+                keys_in_browser(chosen, account, app, press, click_node)
+        with trash_account(root / f"{chosen}-disks") as env:
+            with files_on_desktop(chosen, disks, 91 + 2 * n, {**env, "FILES_DISK_SCENE": "browse"}) as (app, press, click_node):
+                studio = "files-sidebar-disk-v1"
+                click_node(studio)
+                wait_for(lambda: node(app, "files-toolbar-eject"), 34)
+                press("e", "mod")
+                check(f"files-keys.{chosen}.eject", bool(wait_for(lambda: not node(app, studio), 134)), node(app, "files-toolbar-title"))
+
+
 def main():
     kit = MANIFEST["kit"]
     scripts = MANIFEST["scripts"]
@@ -2012,7 +2115,7 @@ def main():
                 scene(Path(root).resolve(), bundle)
         # T3165. The same keys under our compositor, which takes the desktop's before any app.
         with tempfile.TemporaryDirectory(dir=output, prefix="files-keys-") as root:
-            desktop_keys.run(Path(root).resolve(), bundle, trash_account)
+            menu_keys_on_desktop(Path(root).resolve(), bundle)
         return
     with tempfile.TemporaryDirectory(dir=output, prefix="files-home-") as root:
         account = Path(root).resolve()

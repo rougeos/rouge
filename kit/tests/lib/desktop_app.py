@@ -15,7 +15,7 @@ from kitapp import App  # noqa: E402
 
 # The kernel's numbers of the keys.
 LOGO, CTRL, SHIFT, ALT = 125, 29, 42, 56
-KEY = {"[": 26, "]": 27, "-": 12, "=": 13, ".": 52, "/": 53, ",": 51, ";": 39, "enter": 28,
+KEY = {"esc": 1, "backspace": 14, "up": 103, "[": 26, "]": 27, "-": 12, "=": 13, ".": 52, "/": 53, ",": 51, ";": 39, "enter": 28,
        **{c: 2 + i for i, c in enumerate("1234567890")},
        **{c: base + i for base, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, c in enumerate(row)}}
 
@@ -24,7 +24,7 @@ KEY = {"[": 26, "]": 27, "-": 12, "=": 13, ".": 52, "/": 53, ",": 51, ";": 39, "
 def app_on_desktop(chosen, bundle, cwd, size, n, env=None, args=(), painter="cpu", screen="1280x800"):
     """Yields the app, a `press` and the portal, whose bus is the app's. `chosen`: "command" or
     "control". `press(key, *held)`: held of "mod" (the chosen key), "ctrl", "shift", "alt"; `key` is a name of
-    KEY, or a character of an address. `args`: after the app's own, `--files PATH` last."""
+    KEY, or a character of an address. `press.click(x, y)` clicks in the window. `args`: after the app's own, `--files PATH` last."""
     with tempfile.TemporaryDirectory(prefix="dk-") as rt:
         os.chmod(rt, 0o700)
         name = f"desk-{n}"
@@ -52,7 +52,13 @@ def app_on_desktop(chosen, bundle, cwd, size, n, env=None, args=(), painter="cpu
             for char in text:
                 press(";", "shift") if char == ":" else press(char)
 
+        def click(x, y):
+            """A click at a point of the app's window, as its inspect tree measures it."""
+            window = next(w for w in ask(control, {"cmd": "windows"})["windows"] if w["mapped"])
+            ask(control, {"cmd": "test_click", "x": int(window["x"] + x), "y": int(window["y"] + y)})
+
         press.write = write
+        press.click = click
         try:
             if not wait_for(lambda: os.path.exists(control)):
                 said = Path(rt, "compositor.log").read_text(errors="replace")[-1500:]
