@@ -7,7 +7,7 @@ import {
   barMetrics, Column, Pressable, Row, SearchField, useMetrics, WindowContent, WindowFrame,
 } from "@rouge-kit/components";
 import { searchKey, t, Tr } from "@rouge-kit/intl";
-import { Window } from "@rouge-kit/react";
+import { Window, type WindowSize } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { Accounts, AccountsService, AnswersService, appReopening, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
 import type { Bluetooth } from "@rouge-kit/system/bluetooth";
@@ -81,6 +81,8 @@ export interface SettingsProps extends EnvironmentPageProps {
   readonly keyboardSettings: typeof keyboard.settings;
   readonly reopeningSettings: typeof appReopening.settings;
   readonly releaseStartupWatch?: () => void;
+  /** On the canvas: the window is drawn at this size, and none is opened. */
+  readonly canvasSize?: WindowSize;
 }
 
 //
@@ -154,11 +156,11 @@ const FullHeight = tiwi(Column)`
 
 export const Settings: FC<SettingsProps> = props => {
   const { saved, output, sleep, accounts, accountsService, answersService, network, bluetooth,
-    keyboardSettings, reopeningSettings, environmentsService, linksService, releaseStartupWatch } = props;
+    keyboardSettings, reopeningSettings, environmentsService, linksService, releaseStartupWatch, defaultSelected, canvasSize } = props;
   const [query, setQuery] = useState("");
   const clearSearch = useCallback(() => setQuery(""), []);
   const { size, area: requested, open, keep } = useSettingsWindow(saved, clearSearch);
-  const registry = useCommandRegistry(KEYMAP, MENUS);
+  const registry = useCommandRegistry(KEYMAP, canvasSize ? undefined : MENUS);
   const bar = barMetrics(useMetrics("large").height);
   const battery = useBatteryStatus();
   const times = useSleepTimes(sleep);
@@ -192,10 +194,9 @@ export const Settings: FC<SettingsProps> = props => {
     return [name, ...terms].some(label => searchKey(String(label)).includes(term));
   });
 
-  return (
-    <Window title={t`Settings`} initialSize={size} onClose={onClose} onResizeEnd={keep}>
+  const content = (
       <CommandWindow registry={registry}>
-        <WindowFrame title={t`Settings`} isAppWindow layout="unified" toolbar={<Row role="none" />} testID="settings">
+        <WindowFrame title={t`Settings`} isAppWindow={!canvasSize} width={canvasSize?.width} height={canvasSize?.height} layout="unified" toolbar={<Row role="none" />} testID="settings">
           <Body role="none">
             <SidePane role="group" aria-label={t`Settings areas`}>
               <SearchBox role="none">
@@ -218,7 +219,7 @@ export const Settings: FC<SettingsProps> = props => {
             <FullHeight role="none" style={{ mt: -bar.height }}>
               <WindowContent testID="settings-content">
                 {area === "environments" ? (
-                  <EnvironmentPage environmentsService={environmentsService} linksService={linksService} />
+                  <EnvironmentPage environmentsService={environmentsService} linksService={linksService} defaultSelected={defaultSelected} />
                 ) : (
                   <SettingsPage key={area} title={title}>
                     {area === "general" && <GeneralPage reopeningSettings={reopeningSettings} />}
@@ -248,6 +249,9 @@ export const Settings: FC<SettingsProps> = props => {
           </Body>
         </WindowFrame>
       </CommandWindow>
-    </Window>
+  );
+
+  return canvasSize ? content : (
+    <Window title={t`Settings`} initialSize={size} onClose={onClose} onResizeEnd={keep}>{content}</Window>
   );
 };

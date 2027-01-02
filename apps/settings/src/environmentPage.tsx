@@ -3,12 +3,16 @@
 import { useState, type FC } from "react";
 import {
   Button,
+  Column,
   environmentColorName,
   EnvironmentIcon,
+  Row,
   Section,
   SectionRow,
 } from "@rouge-kit/components";
+import { plus } from "@rouge-kit/icons";
 import { plural, t, Tr } from "@rouge-kit/intl";
+import { tiwi } from "@rouge-kit/style";
 import { cleaned, isolated } from "@rouge-kit/system";
 import type {
   DevelopmentEnvironment,
@@ -18,10 +22,15 @@ import type {
 import { EnvironmentApps } from "./environmentApps.tsx";
 import { EnvironmentColors } from "./environmentColors.tsx";
 import { EnvironmentDialog } from "./environmentDialog.tsx";
+import { EnvironmentDownload } from "./environmentDownload.tsx";
+import { EnvironmentEnd } from "./environmentEnd.tsx";
 import { EnvironmentFolders } from "./environmentFolders.tsx";
+import { EnvironmentRestart } from "./environmentRestart.tsx";
+import { whatStops } from "./environmentWords.ts";
 import { SettingsPage } from "./settingsPage.tsx";
 import { useEnvironmentLinks } from "./useEnvironmentLinks.ts";
 import { useEnvironments } from "./useEnvironments.ts";
+import { useEnvironmentWork } from "./useEnvironmentWork.ts";
 import { useProjectsFolder } from "./useProjectsFolder.ts";
 
 //
@@ -34,20 +43,30 @@ export interface EnvironmentPageProps {
     "create" | "rename" | "setColor" | "setFolders"
   >;
   readonly linksService: Pick<EnvironmentLinksService, "link" | "unlink">;
+  /** The environment whose page is shown first. */
+  readonly defaultSelected?: string;
 }
 
 //
 // Style.
 //
 
-// Share the title and scrolling content with the other pages of Settings.
+const List = tiwi(Column)`
+  w-full
+  gap-fields
+`;
+
+const Actions = tiwi(Row)`
+  justify-end
+  gap-controls
+`;
 
 //
 // Component.
 //
 
 export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
-  const { environmentsService, linksService } = props;
+  const { environmentsService, linksService, defaultSelected } = props;
   const {
     environments,
     images,
@@ -66,12 +85,18 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
     refresh,
   } = useEnvironments(environmentsService);
   const links = useEnvironmentLinks(linksService);
+  const work = useEnvironmentWork();
   const projects = useProjectsFolder();
-  const [{ selected, editing }, navigate] = useState<{
+  const [{ selected: chosen, isRemoving, editing }, navigate] = useState<{
     readonly selected?: string;
+    /** Its removal was asked for here: the list follows its page, which would be about nothing. */
+    readonly isRemoving?: boolean;
     readonly editing?: { readonly before: DevelopmentEnvironment | undefined };
-  }>({});
-  const item = environments.find((one) => one.id === selected);
+  }>({ selected: defaultSelected });
+  const item = environments.find((one) => one.id === chosen);
+  const selected = item || !isRemoving ? chosen : undefined;
+  const itemWork = item && work.workOf(item.id);
+  const ending = item && whatStops(item, links.apps);
   const environmentName = item && isolated(cleaned(item.name));
   const isBusy = isSaving || !!links.saving;
   const hasImages = imagesStatus === "ready" && images.some((image) => image.isDefault);
@@ -210,8 +235,16 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                   <Tr>Rename…</Tr>
                 </Button>
               </SectionRow>
+              {item.setup.kind !== "ready" && work.download && (
+                <EnvironmentDownload
+                  name={environmentName}
+                  setup={item.setup}
+                  testID={`${testID}-download`}
+                  onDownload={() => work.download?.(item.id)}
+                />
+              )}
               {imagesStatus !== "unsupported" && (
-                <SectionRow label={t`Color`} detail={environmentColorName(item.color)} isStatus>
+                <SectionRow label={t`Color`} >
                   <EnvironmentColors
                     value={item.color}
                     isDisabled={isBusy || imagesStatus !== "ready"}
@@ -224,19 +257,20 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
             <EnvironmentFolders
               key={item.id}
               folders={item.folders}
-              isCreating={false}
               isDisabled={isBusy}
               testID={`${testID}-folders`}
               onChange={(folders) => setFolders(item, folders)}
-            />
-            {restartNeeded.includes(item.id) && (
-              <Section>
-                <SectionRow
-                  label={t`Restart this environment to apply your folder changes.`}
-                  isStatus
+            >
+              {restartNeeded.includes(item.id) && (
+                <EnvironmentRestart
+                  name={environmentName}
+                  work={itemWork}
+                  ending={ending}
+                  testID={`${testID}-restart`}
+                  onRestart={work.restart && (() => work.restart?.(item.id))}
                 />
-              </Section>
-            )}
+              )}
+            </EnvironmentFolders>
             {links.status === "ready" && (
               <EnvironmentApps
                 environment={item}
@@ -249,56 +283,100 @@ export const EnvironmentPage: FC<EnvironmentPageProps> = (props) => {
                 onChangeLink={links.changeLink}
               />
             )}
+            {work.remove && (
+              <EnvironmentEnd
+                key={`${item.id}-end`}
+                name={environmentName}
+                hasFolders={item.folders.length > 0}
+                homeSize={work.homeSizeOf(item.id)}
+                work={itemWork}
+                ending={ending}
+                testID={testID}
+                onRebuild={
+                  work.rebuild && item.setup.kind === "ready" && work.canRebuild(item.id)
+                    ? () => work.rebuild?.(item.id)
+                    : undefined
+                }
+                onRemove={() => {
+                  navigate((current) => ({ ...current, isRemoving: true }));
+                  work.remove?.(item.id);
+                }}
+              />
+            )}
           </>
         ) : selected ? (
           <Section>
             <SectionRow label={t`This environment is no longer available.`} isStatus />
           </Section>
         ) : (
-          <Section>
-            <SectionRow
-              label={t`Add an Environment`}
-              detail={imageProblem}
-              isStatus={!!imageProblem}
-            >
+          <List role="none">
+            <Section>
+              {environments.length === 0 && (
+                <SectionRow
+                  label={t`Terminal needs an environment to open in.`}
+                  testID={`${testID}-none`}
+                />
+              )}
+              {environments.map((one) => {
+                const folders = one.folders.length;
+                const doing = work.workOf(one.id)?.kind;
+                const hasFailed = one.setup.kind === "failed" || doing === "rebuildFailed";
+                return (
+                  <SectionRow
+                    key={one.id}
+                    label={isolated(cleaned(one.name))}
+                    detail={
+                      doing === "removing"
+                        ? t`Removing…`
+                        : doing === "restarting"
+                          ? t`Restarting…`
+                          : doing === "rebuilding"
+                            ? t`Rebuilding…`
+                            : doing === "rebuildFailed"
+                              ? t`Couldn’t rebuild`
+                              : one.setup.kind === "fetching"
+                                ? one.setup.isWaitingForNetwork
+                                  ? t`Waiting for the network…`
+                                  : t`Downloading…`
+                                : one.setup.kind === "failed"
+                                  ? t`Download failed`
+                                  : restartNeeded.includes(one.id)
+                                    ? t`Restart needed`
+                                    : imageName(one)
+                    }
+                    isWarning={hasFailed}
+                    value={
+                      folders === 0
+                        ? t`No folders`
+                        : t`${plural(folders, { one: "# folder", other: "# folders" })}`
+                    }
+                    picture={<EnvironmentIcon color={one.color} size="medium" label={undefined} />}
+                    testID={`${testID}-${one.id}`}
+                    onPress={() => open(one.id)}
+                  />
+                );
+              })}
+              {imageProblem && (
+                <SectionRow label={imageProblem} isStatus testID={`${testID}-images-status`}>
+                  {imagesStatus !== "loading" && (
+                    <Button isDisabled={isBusy} onPress={refresh}>
+                      <Tr>Check Again</Tr>
+                    </Button>
+                  )}
+                </SectionRow>
+              )}
+            </Section>
+            <Actions role="none">
               <Button
-                label={t`Add an Environment`}
+                icon={plus}
                 testID={`${testID}-new`}
                 isDisabled={isBusy || !hasImages || projects.isPending}
                 onPress={edit}
               >
-                <Tr>Add…</Tr>
+                <Tr>Add Environment…</Tr>
               </Button>
-            </SectionRow>
-            {!hasImages && imagesStatus !== "loading" && (
-              <SectionRow label={t`Base Images`}>
-                <Button isDisabled={isBusy} onPress={refresh}>
-                  <Tr>Check Again</Tr>
-                </Button>
-              </SectionRow>
-            )}
-            {environments.map((one) => {
-              const folders = one.folders.length;
-              const apps = links.apps.filter((app) => app.linked.includes(one.id)).length;
-              const hasCount =
-                links.status === "ready" && links.environments.some((link) => link.id === one.id);
-              return (
-                <SectionRow
-                  key={one.id}
-                  label={isolated(cleaned(one.name))}
-                  detail={imageName(one)}
-                  value={
-                    hasCount
-                      ? t`${plural(folders, { one: "# folder", other: "# folders" })}, ${plural(apps, { one: "# app", other: "# apps" })}`
-                      : t`${plural(folders, { one: "# folder", other: "# folders" })}`
-                  }
-                  picture={<EnvironmentIcon color={one.color} size="medium" label={undefined} />}
-                  testID={`${testID}-${one.id}`}
-                  onPress={() => open(one.id)}
-                />
-              );
-            })}
-          </Section>
+            </Actions>
+          </List>
         )}
         {status === "ready" && linkProblem && (
           <Section title={t`Apps`}>

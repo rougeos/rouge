@@ -88,10 +88,10 @@ export const EnvironmentApps: FC<EnvironmentAppsProps> = (props) => {
 
   return (
     <>
-      <Section title={t`Apps`} note={note} isStatus testID={`${testID}-apps`}>
+      <Section title={t`Linked Apps`} note={note} isStatus testID={`${testID}-apps`}>
         {apps.length === 0 && (
           <SectionRow
-            label={t`No installed apps ask to run commands in an environment.`}
+            label={t`None of your apps can use an environment.`}
             testID={`${testID}-apps-empty`}
           />
         )}

@@ -64,7 +64,7 @@ export const EnvironmentDialog: FC<EnvironmentDialogProps> = (props) => {
     !error &&
     (environment
       ? trimmed !== environment.name
-      : draft.length > 0 && images.some((item) => item.id === image));
+      : images.some((item) => item.id === image));
   const save = () => {
     if (!mayConfirm() || !canSave) {
       return;
@@ -123,7 +123,6 @@ export const EnvironmentDialog: FC<EnvironmentDialogProps> = (props) => {
       {!environment && (
         <EnvironmentFolders
           folders={draft}
-          isCreating
           isDisabled={isSaving}
           testID={`${testID}-draft`}
           onChange={setDraft}
