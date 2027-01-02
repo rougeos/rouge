@@ -7159,8 +7159,16 @@ def windows_come_back(renderer, target, work):
             """In the order of the alphabet, and then whether these were all."""
             return " ".join(sorted(text.split()[:-1]) + text.split()[-1:])
 
+        def asks_held(p, session=None):
+            """What it was told by the end of its own round trip, which may be nothing yet."""
+            return p(f"s held {session or ids[FILM]}")
+
         def held(p, session=None):
-            return told_held(p(f"s held {session or ids[FILM]}"))
+            """The whole answer: it is sent after the request was handled, and so may come after the
+            round trip that the request is followed by. Its last word says that it is whole."""
+            said = asks_held(p, session).split()
+            wait_for(lambda: said[-1:] in (["done"], ["unknown"]) or said.extend(p("s told").split()), 5)
+            return told_held(" ".join(said))
 
         fills()
         begin(every=600000)
@@ -7240,12 +7248,12 @@ def windows_come_back(renderer, target, work):
         fills()
         begin(slow=2500)
         film = app(FILM)
-        r = held(film), told_held(wait_for(lambda: film("s told"), 5) or "nothing")
+        r = asks_held(film), told_held(wait_for(lambda: film("s told"), 5) or "nothing")
         end()
         fills()
         begin(slow=5000, speed=20)
         film = app(FILM)
-        r = r, held(film), told_held(wait_for(lambda: film("s told"), 2) or "nothing"), len(json.loads(whole)["entries"]) == 5 and coming(FILM)
+        r = r, asks_held(film), told_held(wait_for(lambda: film("s told"), 2) or "nothing"), len(json.loads(whole)["entries"]) == 5 and coming(FILM)
         says(r == (("", BOTH), "", NOBODY, []), f"the answer waits until the last session is read, for 5 s at the most: {r}")
         end()
 
@@ -13211,16 +13219,17 @@ def scales(renderer, target, work):
     # 1. The default, from the panel's density (D208), and the start option.
     for args, want, what in (
         (("--size", "2560x1600"), 1.0, "no physical size: 1"),
-        (("--size", "2560x1600", "--physical-size", "286x179", "--internal"), 2.0, "a 13-inch 2560x1600 laptop panel: 2"),
+        (("--size", "2560x1600", "--physical-size", "286x179", "--internal"), 2560 / 1440, "a 13.3-inch 2560x1600 laptop panel: 1440x900 exactly (T3204)"),
+        (("--size", "2560x1600", "--physical-size", "302x189", "--internal"), 2.0, "a 14-inch 2560x1600 laptop panel: 2"),
         (("--size", "1920x1080", "--physical-size", "16x9"), 1.0, "an aspect ratio given as a size: 1"),
         (("--size", "2560x1440", "--physical-size", "597x336"), 1.0, "a 27-inch 2560x1440 screen: 1"),
         (("--size", "2560x1600", "--physical-size", "286x179", "--internal", "--scale", "3"), 3.0, "the start option wins over the default: 3"),
-        (("--size", "2560x1600", "--physical-size", "286x179", "--internal", "--scale", "auto"), 2.0, "--scale auto is the default: 2"),
+        (("--size", "2560x1600", "--physical-size", "286x179", "--internal", "--scale", "auto"), 2560 / 1440, "--scale auto is the default: 1440x900 (T3204)"),
     ):
         comp, ctl, cenv, log = comp_at(args, painter=False)
         try:
             o = out(ctl)
-            check(o.get("scale") == want and o.get("whole") == int(-(-want // 1)) and bool(o.get("why")),
+            check(abs(o.get("scale", 0) - want) < 1e-9 and o.get("whole") == int(-(-want // 1)) and bool(o.get("why")),
                   f"{name}: {what}: {o.get('scale')}, default {o.get('default')} ({o.get('why')}) (scale, default)")
         finally:
             stop(comp, log)
@@ -27431,7 +27440,7 @@ def found_in(pid, text):
 
 
 @contextlib.contextmanager
-def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=True, pieces={}):
+def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=True, pieces={}, more=()):
     """A compositor of the lock's with the account service, one window and the
     piece that has the menu: what the password's steps start from. `pieces`:
     others, a file's text by its name."""
@@ -27448,7 +27457,7 @@ def lock_with(renderer, target, rt, name, right, env=None, permit=30, service=Tr
             f.write(text)
     accounts = Accounts(os.path.join(rt, name + ".accounts"), right) if service else None
     env = {"ROUGE_COMPOSITOR_TEST_CHECK": os.path.join(rt, name + ".accounts"), **(env or {})}
-    comp, ctl, cenv, log = lock_start(renderer, target, rt, name, permit, env, ("--shell-folders", folder))
+    comp, ctl, cenv, log = lock_start(renderer, target, rt, name, permit, env, ("--shell-folders", folder, *more))
     menu = win = None
 
     def click(on, x, y):
@@ -27526,7 +27535,7 @@ class LockDrawer:
 
 
 @contextlib.contextmanager
-def lock_draws(renderer, target, rt, name, right, env=None, permit=30, pieces={}):
+def lock_draws(renderer, target, rt, name, right, env=None, permit=30, pieces={}, more=()):
     """`lock_with`, and a piece that draws the locked screen. `born()` waits for
     its next start."""
     path = os.path.join(rt, name + ".draws")
@@ -27540,7 +27549,7 @@ def lock_draws(renderer, target, rt, name, right, env=None, permit=30, pieces={}
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.bind(path)
         listener.listen(4)
-        with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n", **pieces}) as c:
+        with lock_with(renderer, target, rt, name, right, env, permit, pieces={"draws": f"command = {probe} --connect {path}\nlock = yes\n", **pieces}, more=more) as c:
             c.program = lambda: ask(c.ctl, {"cmd": "lock_state"})["program"]
             try:
                 yield c, born

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-27T21:40Z
+updated: 2027-01-02T09:07Z
 blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.
 ---
 
@@ -386,3 +386,7 @@ Lean: 1
   - The merged tree is not compiled or checked yet; that comes with the next work on the branch.
   - By reading: the pictures go through the same list of windows as the record, so windows on every desktop are pictured, those in sight first. No check covers a second desktop yet.
 - 2026-12-27T21:40Z blocked: Steps 3 and 4 are on main. Step 6 waits for T1139's answer and the drawing's round; the return after a restart is still to be shown on the image.
+- 2027-01-02T09:07Z The check of windows that come back failed once on main (arm64, run 53272871239): it read the answer before it had come. The check now waits for the answer's last word.
+  - Ten repeats, five at a time, on arm64: 1330 pass, none fail. The old check passed ten such rounds too, so the repeats show that nothing broke, not that the rare failure is gone.
+  - A first repair, in the test's program, was wrong and is not used.
+  - It lands with the next join (9138772aab).

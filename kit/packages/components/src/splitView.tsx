@@ -24,7 +24,9 @@
 // half of what the two have together (T3163). Beside a pane with a width it does nothing more.
 //
 // Every pane but a sidebar is on a panel, as `WindowContent` draws it: rounded, inset from the
-// window's edges. The 8 pt between two panels are the divider: it draws nothing but the focus's
+// window's edges. The inset at the window's start, where no sidebar stands before the first panel, is
+// the split view's own room and not that pane's, so that panes of equal shares have equal panels
+// (T3163). The 8 pt between two panels are the divider: it draws nothing but the focus's
 // ring. A sidebar lies on the window's material, and its divider is the 10 pt between its items and
 // the panel beside it. Its scroll bar is in that room too, so a divider lies under the content of
 // the pane before it: the wheel and a bar that shows are the list's, and the rest of the room is the
@@ -48,7 +50,7 @@ import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
 import { drawnWidths, evenSizes, keptSize, otherSizes, partnerOf, restIndex, weights, widthLimits, type KeptSizes, type WidthLimits } from "./split-widths.ts";
-import { PaneMarginContext, WindowAloneContext } from "./window-context.ts";
+import { PaneMarginContext, TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
 import { WindowContent } from "./windowContent.tsx";
 
 //
@@ -176,6 +178,17 @@ const Frame = tiwi.view`
   }}
 `;
 
+// The window's inset before the first panel, where no sidebar stands there. It comes and goes with
+// the sidebar's slide.
+const Edge = tiwi.view`
+  h-full
+  shrink-0
+
+  ${{
+    slides: `motion-resize`,
+  }}
+`;
+
 // A pane narrower than its least width is being hidden: its content keeps that width and is cut.
 const Clip = tiwi(Row)`
   w-full
@@ -230,12 +243,21 @@ export const SplitView: FC<SplitViewProps> = props => {
   const name = `split${useId()}`;
   const rest = restIndex(panes);
   const layout = useRef<HostNode>(null);
+  const isUnified = useWindowLayout() === "unified";
   const nodes = useRef(new Map<string, PaneNodes>()).current;
+  const [held, setHeld] = useState<Held | undefined>(undefined);
+  const isGone = (pane: SplitViewPane) => (held?.pane === pane.id ? held.width === 0 : !!pane.isCollapsed);
+  // The first pane on a panel. With every sidebar before it gone, the window's edge stands there
+  // (Edge), and the panes have that much less room.
+  const firstPanel = panes.findIndex((p) => !p.isSidebar);
+  const edgeOf = (all: readonly SplitViewPane[]) => (isUnified && firstPanel >= 0 && all.slice(0, firstPanel).every(isGone) ? TOOLBAR_INSET : 0);
+  const edge = edgeOf(panes);
   // What the layout does by itself at every width of the window is only said anew once it rests: a
   // divider's place, value and limits. A press and a key ask for the room as it is then.
-  const settledRoom = useViewSize(layout, { when: "settled" })?.width ?? 0;
-  const roomNow = () => (layout.current && native.rect(layout.current)?.[2]) || settledRoom;
-  const [held, setHeld] = useState<Held | undefined>(undefined);
+  const settledWidth = useViewSize(layout, { when: "settled" })?.width ?? 0;
+  const roomIn = (width: number, taken: number) => Math.max(0, width - taken);
+  const settledRoom = roomIn(settledWidth, edge);
+  const roomNow = () => roomIn((layout.current && native.rect(layout.current)?.[2]) || settledWidth, edge);
 
   // Which panes were hidden at the last render, and the slide that a change of it starts. A drag's
   // release says its own change here, so nothing slides after it.
@@ -278,7 +300,6 @@ export const SplitView: FC<SplitViewProps> = props => {
   // A pane before the one that takes the rest has its divider at its end, and one after it at its
   // start: the mark that is dragged goes with the pane's width, or against it.
   const isShown = (pane: SplitViewPane) => !pane.isCollapsed || held?.pane === pane.id;
-  const isGone = (pane: SplitViewPane) => (held?.pane === pane.id ? held.width === 0 : !!pane.isCollapsed);
   const way = (index: number) => (index < rest ? 1 : -1);
   const limitsOf = (index: number, room: number) => (held?.pane === panes[index].id ? held : widthLimits(panes, index, room));
 
@@ -430,12 +451,13 @@ export const SplitView: FC<SplitViewProps> = props => {
 
   return (
     <Layout ref={layout} role="none" testID={testID}>
-      {panes.map((pane, i) => {
+      {panes.flatMap((pane, i) => {
         const isHeld = held?.pane === pane.id;
         const isSliding = sliding.includes(pane.id);
         const isLeaving = isSliding && !!pane.isCollapsed;
         // One that leaves keeps the width it had, and is cut.
-        const width = isLeaving ? drawnWidths(panes.map((p) => (p === pane ? { ...p, isCollapsed: false } : p)), settledRoom)[i] : "full";
+        const before = isLeaving ? panes.map((p) => (p === pane ? { ...p, isCollapsed: false } : p)) : undefined;
+        const width = before ? drawnWidths(before, roomIn(settledWidth, edgeOf(before)))[i] : "full";
         // A width can be bound at rest; a share is a width only while it is dragged.
         // The partner's follows the same value, the other way.
         const partner = held?.partner?.pane === pane.id ? held : undefined;
@@ -443,7 +465,7 @@ export const SplitView: FC<SplitViewProps> = props => {
         const towards = way(partner ? panes.findIndex((p) => p.id === partner.pane) : i);
         const out: [number, number] = partner?.partner ? [partner.partner.total, partner.partner.total - towards] : [0, towards];
         const isBound = isHeld || !!partner || (pane.width !== undefined && !isSliding);
-        return (
+        const frame = (
           <Frame
             key={pane.id}
             role="none"
@@ -464,16 +486,17 @@ export const SplitView: FC<SplitViewProps> = props => {
               {/* Hidden, it keeps its state (a list's place), and the keyboard does not reach it. */}
               <Activity mode={isShown(pane) || isLeaving ? "visible" : "hidden"}>
                 <Content ref={nodesOf(pane).content} role="none" $sidebar={pane.isSidebar} style={{ min_w: pane.minWidth, w: width }}>
-                  <WindowAloneContext.Provider value={panes.slice(0, i).every(isGone)}>
-                    <PaneMarginContext.Provider value={!!pane.isSidebar}>
-                      {pane.isSidebar ? pane.content : <WindowContent testID={testID && `${testID}-${pane.id}-panel`}>{pane.content}</WindowContent>}
-                    </PaneMarginContext.Provider>
-                  </WindowAloneContext.Provider>
+                  <PaneMarginContext.Provider value={!!pane.isSidebar}>
+                    {pane.isSidebar ? pane.content : <WindowContent testID={testID && `${testID}-${pane.id}-panel`}>{pane.content}</WindowContent>}
+                  </PaneMarginContext.Provider>
                 </Content>
               </Activity>
             </Clip>
           </Frame>
         );
+        return isUnified && i === firstPanel
+          ? [<Edge key={`${name}-edge`} role="none" $slides={sliding.length > 0} style={{ w: edge }} />, frame]
+          : [frame];
       })}
       {panes.flatMap((_, i) => (i === rest ? [] : [mark(i)]))}
     </Layout>

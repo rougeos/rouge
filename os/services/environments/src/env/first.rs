@@ -16,7 +16,7 @@
 //! `rouge-env first` asks it for a list, which starts it where it does not run.
 
 use crate::life::Watch;
-use crate::record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory};
+use crate::record::{Person, Record, Res, by_fd, check_id, dev_mode_of, new_id, open_directory, root_home};
 use crate::{image, link};
 use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
@@ -99,7 +99,7 @@ fn make(person: &Person, image: &str, dev_mode: &dyn Fn() -> Option<bool>) -> Re
         // One that is there may be a file, or a link: then none is made.
         person.open_folder(&folder)?;
         let record = Record { id: new_id()?, name: NAME.into(), image: image.into(), folders: vec![folder],
-                              color: person.new_color()?.into() };
+                              home: root_home(), color: person.new_color()?.into() };
         person.save(&record)?;
         // It is made, whatever comes of this.
         if let Err(e) = image::want(person, &record.id) {
@@ -192,7 +192,7 @@ mod tests {
         assert!(make(&person, "a.io/b", &|| Some(true)).is_err());
         assert!(!person.environments().join(MARK).exists());
         std::fs::remove_file(home.join(FOLDER)).unwrap();
-        let own = Record { id: new_id().unwrap(), name: "own".into(), image: "a.io/b".into(), folders: Vec::new(), color: String::new() };
+        let own = Record { id: new_id().unwrap(), name: "own".into(), image: "a.io/b".into(), folders: Vec::new(), home: root_home(), color: String::new() };
         person.save(&own).unwrap();
         make(&person, "a.io/b", &|| Some(true)).unwrap();
         assert!(person.environments().join(MARK).exists() && !home.join(FOLDER).exists());

@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-22
-updated: 2027-01-02T01:34Z
+updated: 2027-01-02T08:28Z
+blocked: Terminal's first open shows a list instead of a shell: repaired in T3210, then seen on an installed image
 parent: T118
 preview: canvas kit/t507-mono: Apps/Terminal/Text size
 ---
@@ -569,3 +570,8 @@ Use Kit’s terminal control (T2721) and two-way stream (T2723). The owner chose
 - 2027-01-02T00:26Z 12 points, as the owner said, in 6d079071dc on kit/t507-12pt. Terminal’s tests 99 of 99. Offered to Kit for desktop 96. Once Terminal’s text size can be set in Settings (T3109), 12 is its default.
 - 2027-01-02T01:33Z On main with desktop 96 (042263a54c). Left: a look at it on an installed image, 46.
 - 2027-01-02T01:34Z no answer needed: Answered elsewhere: you asked on 1 January to try 12 pt. It is on main with desktop 96 and comes with the next image; say so if it is not right once you have used it.
+- 2027-01-02T07:54Z Installed images 46 and 47 (x86_64 VM, runs 53263587493, 53265209387, 53266993433). Developer Mode off: Terminal says an administrator account and Developer Mode are needed, as designed.
+  - Developer Mode on: the first open shows the picker (Development, New Shell) and no shell; one press on New Shell opens one in the environment (Debian inside, prompt in the Projects folder). Seen every time. The task says a terminal opens in the selected environment: the coordinator's call whether the picker on first open is meant.
+  - After closing the window and opening again, the same shell is there (a variable set before was still set).
+- 2027-01-02T08:28Z blocked: Terminal's first open shows a list instead of a shell: repaired in T3210, then seen on an installed image
+- 2027-01-02T08:28Z The coordinator's answer to the last entry: the list at the first open is a fault, not meant. The owner said on 2026-12-30 that a new terminal starts in the first session or restores. T3210 repairs it.

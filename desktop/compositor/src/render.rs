@@ -1885,15 +1885,27 @@ where
 /// pointer where a program draws the locked screen. No window, layer, app's cursor
 /// or wallpaper is even looked at, so that none can be seen through it, or fail
 /// it. None: it is not up.
-fn covered<R>(r: &mut R, s: &SceneInput<'_>) -> Option<Composed<R>>
+fn covered<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Option<Composed<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     s.cover.as_ref().filter(|c| c.is_whole())?;
-    let mut elems = cursor(r, s, s.output.current_scale().fractional_scale());
+    let scale = s.output.current_scale().fractional_scale();
+    // Between whole numbers a picture over the cover is smoothed: one drawn for an exact size is
+    // shrunk (`Comp::lock_scale`), and not with a filter that an earlier frame left. (What is sharp
+    // at a whole scale is not asked: that would look at the windows.)
+    let mut whole = false;
+    if scale.fract() != 0.0 {
+        let ok = filters(r, false);
+        if screen {
+            whole = cache.filters.outer != Some(false);
+            cache.filters.outer = ok.then_some(false);
+        }
+    }
+    let mut elems = cursor(r, s, scale);
     elems.extend(cover(r, s));
-    Some(Composed { elems, inner: None, failed: None, whole: false })
+    Some(Composed { elems, inner: None, failed: None, whole })
 }
 
 /// What is over the desktop, front to back, and the desktop's own scene: on a move of the lock the pointer
@@ -1945,7 +1957,7 @@ where
 /// lock's cover over it, or the cover alone.
 pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<GlesRenderer> {
     cache.seen_through.clear();
-    if let Some(c) = held(r, s).or_else(|| covered(r, s)) {
+    if let Some(c) = held(r, s).or_else(|| covered(r, s, cache, screen)) {
         // (Nothing of a window is held on under it.)
         cache.entering_gles.clear();
         return c;
@@ -1964,7 +1976,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
 /// `cache` again or drops it.
 pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, screen: bool) -> Composed<PixmanRenderer> {
     cache.seen_through.clear();
-    if let Some(c) = held(r, s).or_else(|| covered(r, s)) {
+    if let Some(c) = held(r, s).or_else(|| covered(r, s, cache, screen)) {
         // (As above.)
         cache.entering_pixman.clear();
         return c;

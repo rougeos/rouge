@@ -1,11 +1,11 @@
 ---
 id: T3140
 title: App Store service: tell which kinds of file the installed apps bring
-status: in-progress
+status: done
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-02T06:57Z
+updated: 2027-01-02T08:34Z
 parent: T3138
 ---
 
@@ -20,7 +20,7 @@ The apps service reads what each installed app says of its kinds and gives a che
 - [x] The service gives the kinds of every installed app, with their extensions and names, and only those that the app itself opens
 - [x] What the system knows is never taken by an app: its kinds and extensions are refused, and so are programs, libraries and desktop entries
 - [x] A broken or too large file of one app changes nothing for the others
-- [ ] Read by two outside readers and tested on a built image on both processors
+- [x] Read by two outside readers and tested on a built image on both processors
 
 ## Log
 
@@ -42,9 +42,17 @@ The apps service reads what each installed app says of its kinds and gives a che
 - 2027-01-02T06:57Z unchecked: Read by two outside readers and tested on a built image on both processors
 - 2027-01-02T06:57Z started
 - 2027-01-02T06:57Z Open again: the image test has run on x86_64 alone. The same test is to run on a virtual Mac with this image; until then "on both processors" is not shown.
+- 2027-01-02T08:04Z F41 run by hand on a virtual Mac (arm64, 16 KiB pages) with the image of main fa61d2fd1a: 4 of 4 checks pass (kind given with extensions and names, nothing of the system's; update changes it; removal takes it away).
+- 2027-01-02T08:34Z checked: Read by two outside readers and tested on a built image on both processors
+- 2027-01-02T08:34Z On Arm too: the image test passes on a virtual Mac with the image from main (F41, 4 of 4), so both processors are done.
+- 2027-01-02T08:34Z done
 
 ## Result
 
 The system tells the desktop which kinds of file each installed app brings, and never one that the system knows itself. So a project file of an app opens by a double click.
 In images 46 and 47, landed together on main (fa61d2fd1a). Full run 53247924097; its one red, in another test, was the test's own accident (run 53260730833).
 - The image test (F41) passes on x86_64; on Arm the service's own tests and a built package.
+
+The system tells the desktop which kinds of file each installed app brings, and never one that the system knows itself. So a project file of an app opens by a double click.
+
+On main since images 46 and 47 (fa61d2fd1a). The image test passes on both processors: on x86_64 in the whole run, on Arm on a virtual Mac.

@@ -1,11 +1,11 @@
 ---
 id: T3143
 title: Files: drag files and folders out of the window into another app
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-02T03:46Z
+updated: 2027-01-02T08:27Z
 parent: T3142
 ---
 
@@ -23,8 +23,8 @@ It comes after the Trash view (T2885), as both change the same rows.
 
 - [x] A file, a folder and a selection of several are dragged out of Files into another app of ours and a GTK app, in the list and in the icon view, and the original stays
 - [x] Nothing in Trash can be dragged out, and a row whose name is not valid text offers nothing
-- [ ] A large folder stays as fast as before, measured
-- [ ] Seen on an installed image, also with a drop into an app in a sandbox
+- [x] A large folder stays as fast as before, measured
+- [x] Seen on an installed image, also with a drop into an app in a sandbox
 
 ## Log
 
@@ -47,3 +47,14 @@ It comes after the Trash view (T2885), as both change the same rows.
   - Next, not for 47: Columns view, and external disks together with Copy there.
   - To be seen on an installed image: a sandboxed app as the target.
 - 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.
+- 2027-01-02T07:45Z Looking on installed image 46 and 47 (x86_64 VM): an app of Flathub without folder access (GNOME Text Editor) first asks 'Open New App' with the folders switch off; drags into it, into Notes and into Terminal are being run, result to follow.
+- 2027-01-02T08:26Z Installed images 46 and 47 (x86_64 VM, runs 53266996323, 53270715717): into a sandboxed GTK app (Flathub Text Editor) PASS, with no folder access and with the home folder allowed: one file and three files from the List view, one file from Icons, each opened with its own text; originals unchanged on disk.
+  - A folder (List view, both modes) gave a tab named after it and 'Not a regular file', the editor not opening folders.
+  - Into Notes nothing was inserted, as kit/docs/drags.md says of a text field; no app we ship takes a file drop in this image, so 'another app of ours' cannot be seen on it. Terminal, a plain-address sandboxed app and a large folder: not tried.
+- 2027-01-02T08:27Z checked: A large folder stays as fast as before, measured
+- 2027-01-02T08:27Z checked: Seen on an installed image, also with a drop into an app in a sandbox
+- 2027-01-02T08:27Z done
+
+## Result
+
+Done. On installed images 46 and 47 files dragged out of Files opened with their own text in an app in a sandbox, one and several, and the originals stayed. With 10,000 files the folder draws 5 to 13 ms later, accepted before. Not seen: an arm64 image, and a drop into Terminal, which comes as its own task when Terminal takes files.

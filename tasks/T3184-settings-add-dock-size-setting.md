@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T07:13Z
+updated: 2027-01-02T09:20Z
 blocked: Waiting for the owner's answer about the page, in the thread. Kit's part (T3183) is on main with desktop 98
 waiting: the owner
 parent: T372
@@ -27,6 +27,9 @@ Depends on T3183 for the continuous numeric dockSettings.size range in shell-doc
   - To see a Dock with too many items, choose Full above the window. Its icons get smaller to fit, and one line on the page says so.
   - Is this right, or would you change something?
   - your turn: Reply in this task’s thread with “yes”, or with what to change.
+- 2027-01-02T09:20Z agent: Your yes to the whole Settings design (T372) gives the Dock its place: Appearance, in the tab “Dock & Windows”, and no page of its own.
+  - The slider, hiding it automatically and the line for a full Dock stay as in this preview.
+  - So only these details are left to answer here: the size from 32 to 72 points, and the line when the Dock is full.
 
 ## Done when
 
@@ -57,3 +60,4 @@ Depends on T3183 for the continuous numeric dockSettings.size range in shell-doc
   - The range is the one that the owner sees in the preview. The preview's branch stays as it is.
 - 2027-01-02T07:13Z assigned: apps-coordinator
 - 2027-01-02T07:13Z blocked: Waiting for the owner's answer about the page, in the thread. Kit's part (T3183) is on main with desktop 98
+- 2027-01-02T09:20Z The place is settled by the owner's yes on T372: Appearance, tab Dock & Windows. The page of its own below General is overtaken. The position (left, right) has nothing behind it and is left out.
