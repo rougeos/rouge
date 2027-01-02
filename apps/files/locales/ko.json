@@ -1101,7 +1101,7 @@
         "src/filesBrowser.tsx:199",
         "src/filesBrowser.tsx:481",
         "src/filesBrowser.tsx:787",
-        "src/trashDialog.tsx:115",
+        "src/trashDialog.tsx:118",
         "src/trashTable.tsx:136"
       ],
       "state": "draft",
@@ -1334,8 +1334,8 @@
       "source": "Trash Unavailable",
       "where": [
         "src/filesBrowser.tsx:787",
-        "src/removalDialog.tsx:151",
-        "src/trashDialog.tsx:115",
+        "src/removalDialog.tsx:155",
+        "src/trashDialog.tsx:118",
         "src/trashTable.tsx:143"
       ],
       "state": "draft",
@@ -2147,7 +2147,7 @@
     "9-m25_0g": {
       "source": "Empty Trash?",
       "where": [
-        "src/removalDialog.tsx:115"
+        "src/removalDialog.tsx:117"
       ],
       "state": "draft",
       "translation": "휴지통을 비울까요?"
@@ -2161,7 +2161,7 @@
         "other": "All {$count} items in Trash will be permanently deleted, including everything in each folder when deletion starts. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:116"
+        "src/removalDialog.tsx:118"
       ],
       "state": "draft",
       "translation": {
@@ -2180,7 +2180,7 @@
         "other": "All {$count} items in Trash will be permanently deleted. You can’t undo this."
       },
       "where": [
-        "src/removalDialog.tsx:119"
+        "src/removalDialog.tsx:121"
       ],
       "state": "draft",
       "translation": {
@@ -2193,7 +2193,7 @@
     "cHYx4EKX": {
       "source": "Empty Trash",
       "where": [
-        "src/removalDialog.tsx:123"
+        "src/removalDialog.tsx:125"
       ],
       "state": "draft",
       "translation": "휴지통 비우기"
@@ -2201,7 +2201,7 @@
     "tlCUdTkG": {
       "source": "Delete Immediately?",
       "where": [
-        "src/removalDialog.tsx:132"
+        "src/removalDialog.tsx:135"
       ],
       "state": "draft",
       "translation": "즉시 삭제할까요?"
@@ -2215,7 +2215,7 @@
         "other": "{$count} items will be permanently deleted, including everything in each folder when deletion starts."
       },
       "where": [
-        "src/removalDialog.tsx:134"
+        "src/removalDialog.tsx:137"
       ],
       "state": "draft",
       "translation": {
@@ -2234,7 +2234,7 @@
         "other": "{$count} items will be permanently deleted."
       },
       "where": [
-        "src/removalDialog.tsx:138"
+        "src/removalDialog.tsx:141"
       ],
       "state": "draft",
       "translation": {
@@ -2247,7 +2247,7 @@
     "y9XNQqEu": {
       "source": "The folder “{$name}” will be permanently deleted, including everything in it when deletion starts.",
       "where": [
-        "src/removalDialog.tsx:140"
+        "src/removalDialog.tsx:143"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 폴더와 삭제를 시작할 때 그 안에 있는 모든 항목이 영구적으로 삭제됩니다."
@@ -2255,7 +2255,7 @@
     "arQcDKhp": {
       "source": "“{$name}” will be permanently deleted.",
       "where": [
-        "src/removalDialog.tsx:141"
+        "src/removalDialog.tsx:144"
       ],
       "state": "draft",
       "translation": "‘{$name}’ 항목이 영구적으로 삭제됩니다."
@@ -2263,7 +2263,7 @@
     "ty19s6R4": {
       "source": "You can’t undo this.",
       "where": [
-        "src/removalDialog.tsx:141"
+        "src/removalDialog.tsx:144"
       ],
       "state": "draft",
       "translation": "이 작업은 실행 취소할 수 없습니다."
@@ -2271,7 +2271,7 @@
     "ibndNM3C": {
       "source": "Delete Immediately",
       "where": [
-        "src/removalDialog.tsx:142"
+        "src/removalDialog.tsx:145"
       ],
       "state": "draft",
       "translation": "즉시 삭제"
@@ -2279,7 +2279,7 @@
     "gCeeYJYR": {
       "source": "Couldn’t Delete",
       "where": [
-        "src/removalDialog.tsx:151"
+        "src/removalDialog.tsx:155"
       ],
       "state": "draft",
       "translation": "삭제할 수 없음"
@@ -2595,7 +2595,7 @@
       "source": "Keep Both",
       "where": [
         "src/transferRow.tsx:271",
-        "src/trashDialog.tsx:107"
+        "src/trashDialog.tsx:109"
       ],
       "state": "draft",
       "translation": "둘 다 유지"
@@ -3071,7 +3071,7 @@
     "kH3Plp7R": {
       "source": "Keep Both Items?",
       "where": [
-        "src/trashDialog.tsx:103"
+        "src/trashDialog.tsx:105"
       ],
       "state": "draft",
       "translation": "두 항목을 모두 유지할까요?"
@@ -3079,7 +3079,7 @@
     "mf2VGjJD": {
       "source": "Keep Both Files?",
       "where": [
-        "src/trashDialog.tsx:103"
+        "src/trashDialog.tsx:105"
       ],
       "state": "draft",
       "translation": "두 파일을 모두 유지할까요?"
@@ -3087,7 +3087,7 @@
     "UiLxLcES": {
       "source": "“{$name}” already exists in {$folder}. Put back the folder from Trash as “{$otherName}”?",
       "where": [
-        "src/trashDialog.tsx:105"
+        "src/trashDialog.tsx:107"
       ],
       "state": "draft",
       "translation": "{$folder}에 ‘{$name}’이(가) 이미 있습니다. 휴지통의 폴더를 ‘{$otherName}’(으)로 되돌려 놓을까요?"
@@ -3095,7 +3095,7 @@
     "7yZucKMh": {
       "source": "“{$name}” already exists in {$folder}. Put back the file from Trash as “{$otherName}”?",
       "where": [
-        "src/trashDialog.tsx:106"
+        "src/trashDialog.tsx:108"
       ],
       "state": "draft",
       "translation": "{$folder}에 ‘{$name}’이(가) 이미 있습니다. 휴지통의 파일을 ‘{$otherName}’(으)로 되돌려 놓을까요?"

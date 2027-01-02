@@ -98,8 +98,10 @@ export const TrashDialog: FC<TrashDialogProps> = props => {
 
   return (
     <CommandScope name="trash" isModal>
+      {/* Two dialogs, by their keys: a press meant for the question must not answer the report after it. */}
       {question ? (
         <Dialog
+          key="question"
           title={question.item.kind === "directory" ? t`Keep Both Items?` : t`Keep Both Files?`}
           description={told(question.item.kind === "directory"
             ? t`“${name}” already exists in ${folder}. Put back the folder from Trash as “${otherName}”?`
@@ -112,6 +114,7 @@ export const TrashDialog: FC<TrashDialogProps> = props => {
         />
       ) : problem ? (
         <Dialog
+          key="report"
           title={isUnavailable ? t`Trash Unavailable` : t`Trash`}
           description={typeof problem === "object" ? reportText(problem) : problemText(problem)}
           isUnasked

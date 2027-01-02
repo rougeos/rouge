@@ -47,7 +47,7 @@ export type TrashProblem =
 export interface TrashReport {
   readonly done: number;
   readonly total: number;
-  /** What was not put back, in the order asked. No problem: it was never tried. */
+  /** What was not put back: first what was tried, then what was not, which has no problem. */
   readonly left: readonly {
     readonly name: string; readonly twin?: ConfirmedTrash["twin"]; readonly problem?: TrashProblem;
   }[];
@@ -348,19 +348,24 @@ export const useTrash = controller(function useTrash(
     run.current = undefined;
     const { total, listed, restored: arrived, failed, waiting, taken } = current;
     const untried = [...waiting, ...taken];
-    if (isCurrent() && arrived.length === total && arrived.every(entry => entry.folder === arrived[0].folder)) {
-      // All to one place: show them there.
-      restored.current(arrived[0].folder, arrived.map(entry => entry.name));
-    } else {
-      // The selection keeps only what is still in Trash.
-      const went = new Set([
-        ...arrived.map(entry => entry.item.id),
-        ...failed.filter(entry => entry.problem === "gone").map(entry => entry.item.id),
-      ]);
-      const state = window?.isOpen ? window.get() : undefined;
-      if (state?.path === TRASH_PATH && state.selected.some(key => went.has(key))) {
-        window!.update({ selected: state.selected.filter(key => !went.has(key)) });
+    // The items have moved by now. A window that cannot save what it shows changes nothing about that.
+    try {
+      if (isCurrent() && arrived.length === total && arrived.every(entry => entry.folder === arrived[0].folder)) {
+        // All to one place: show them there.
+        restored.current(arrived[0].folder, arrived.map(entry => entry.name));
+      } else {
+        // The selection keeps only what is still in Trash.
+        const went = new Set([
+          ...arrived.map(entry => entry.item.id),
+          ...failed.filter(entry => entry.problem === "gone").map(entry => entry.item.id),
+        ]);
+        const state = window?.isOpen ? window.get() : undefined;
+        if (state?.path === TRASH_PATH && state.selected.some(key => went.has(key))) {
+          window!.update({ selected: state.selected.filter(key => !went.has(key)) });
+        }
       }
+    } catch {
+      log("[Files] Unable to save the window after putting back from Trash");
     }
     // Where all went back, or all were tried, leaving the view is nothing to say.
     const isHalfDone = hasLeftView && arrived.length > 0 && untried.length > 0;
@@ -426,10 +431,10 @@ export const useTrash = controller(function useTrash(
       current.failed.push(...[...current.taken.splice(0), ...current.waiting.splice(0)]
         .map(item => ({ item, problem: "failed" as const })));
     } finally {
-      // Every way out but a question ends the run, or Put Back would take no other press.
-      if (!isAsking) finish(current, !isCurrent());
       busy.current = false;
       setPending(false);
+      // Every way out but a question ends the run, or Put Back would take no other press.
+      if (!isAsking) finish(current, !isCurrent());
       readAgain.current?.();
     }
   };

@@ -110,8 +110,10 @@ export const RemovalDialog: FC<RemovalDialogProps> = props => {
 
   return (
     <CommandScope name="trash" isModal>
+      {/* The report is a dialog of its own, by its key: a press meant for the question must not answer it. */}
       {question?.kind === "empty" ? (
         <Dialog
+          key="question"
           title={t`Empty Trash?`}
           description={hasFolders ? t`${plural(count, {
             one: "# folder in Trash will be permanently deleted, including everything in it when deletion starts.",
@@ -129,6 +131,7 @@ export const RemovalDialog: FC<RemovalDialogProps> = props => {
         />
       ) : question ? (
         <Dialog
+          key="question"
           title={t`Delete Immediately?`}
           description={followed(count > 1 ? hasFolders
             ? t`${plural(count, {
@@ -148,8 +151,10 @@ export const RemovalDialog: FC<RemovalDialogProps> = props => {
         />
       ) : problem ? (
         <Dialog
+          key="report"
           title={problem.left.length && !problem.gone.length && problem.left.every(entry => entry.reason === "noTrash") ? t`Trash Unavailable` : t`Couldn’t Delete`}
           description={problemText(problem)}
+          isUnasked
           testID={testID}
           onConfirm={onCancel}
         />

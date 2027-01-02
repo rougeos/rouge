@@ -133,7 +133,9 @@ async function home(t) {
     }),
     readTrashRecord: async (_, name) => records.get(String(name)) ?? { kind: "missing" },
     moveToTrash: assert.fail,
-    putBack: t.mock.fn(async (_, name, to) => {
+    putBack: t.mock.fn(async (_, name, to, options) => {
+      const now = (identities.get(String(name)) ?? identified(item)).identity;
+      if (!Buffer.from(options.item).equals(now)) return { kind: "otherItem" };
       const target = join(await pathOf(to.directory), String(to.name));
       if (await lstat(target).catch(() => undefined)) return { kind: "exists" };
       if (!await lstat(join(trash, String(name))).catch(() => undefined)) return { kind: "missing" };
@@ -2226,4 +2228,103 @@ test("a press that comes too early answers no question about Trash", async t => 
   assert.equal(ui.dialog().isUnasked, true);
   await early(() => ui.dialog().onConfirm());
   assert.equal(ui.dialogs().length, 1);
+});
+
+// The database refuses what the window saves while `isFull`. The view keeps the function it was given.
+function fullDisk(t, ui) {
+  const disk = { isFull: false, refused: 0 };
+  const save = ui.browser.update;
+  t.mock.method(ui.browser, "update", (...args) => {
+    if (!disk.isFull) return save.apply(ui.browser, args);
+    disk.refused++;
+    throw new Error("database or disk is full");
+  });
+  return disk;
+}
+
+// The items have moved when the window's state is saved: a save that fails must not hold the next press.
+for (const [name, keys] of [["one item", ["Photos"]], ["several", ["Report.pdf", "Report 2.pdf"]]]) {
+  test(`a window that cannot be saved after ${name} went back says nothing false, and Put Back works again`, async t => {
+    const account = await home(t);
+    const ui = await trashScreen(t, account);
+    const disk = fullDisk(t, ui);
+    await ui.select(...keys);
+    disk.isFull = true;
+    await ui.putBack();
+    await until(() => !keys.some(key => ui.ids().includes(key)));
+    assert.ok(disk.refused > 0);
+    disk.isFull = false;
+    assert.equal(ui.dialogs().length, 0);
+    await ui.select("Notes.txt");
+    assert.ok(ui.toolbar().trashActions.onEmpty);
+    const next = keys[0] === "Photos" ? "Report.pdf" : "Photos";
+    await ui.select(next);
+    await ui.putBack();
+    await until(() => !ui.ids().includes(next));
+  });
+}
+
+test("Cancel at a question whose end cannot be saved still ends the run", async t => {
+  const account = await home(t);
+  await writeFile(join(account.files, "Documents/Report.pdf"), "occupant");
+  const ui = await trashScreen(t, account);
+  const disk = fullDisk(t, ui);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1);
+  disk.isFull = true;
+  await act(() => ui.dialog().onCancel());
+  assert.ok(disk.refused > 0);
+  disk.isFull = false;
+  assert.equal(ui.dialogs().length, 0);
+  await ui.select("Photos");
+  await ui.putBack();
+  await until(() => !ui.ids().includes("Photos"));
+});
+
+// A dialog counts from when it came up what is too early a press. The same one with other words would
+// count from the question, and go unread with a second press that was meant for it.
+test("the report after a question is a dialog of its own, and holds a press that comes too early", async t => {
+  const account = await home(t);
+  await writeFile(join(account.files, "Documents/Report.pdf"), "occupant");
+  await rm(join(account.files, "Downloads"), { recursive: true });
+  const ui = await trashScreen(t, account);
+  await ui.select(...THREE);
+  await ui.putBack();
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Keep Both Files?");
+  const [asked] = ui.dialogs();
+  await act(() => ui.dialog().onCancel());
+  await reported(ui);
+  assert.notEqual(ui.dialogs()[0], asked);
+  assert.equal(ui.dialog().isUnasked, true);
+  await act(() => ui.dialog().onConfirm());
+
+  removing(t, account, () => denied);
+  await chosenQuestion(ui, "Report.pdf", "Report 2.pdf");
+  await act(() => ui.dialog().onConfirm());
+  await until(() => ui.dialogs().length === 1 && String(ui.dialog().title) === "Couldn’t Delete");
+  assert.equal(ui.dialog().isUnasked, true);
+});
+
+test("of several, each goes back or is deleted by its own identity", async t => {
+  const account = await home(t);
+  const own = { "Report.pdf": Buffer.of(11), "Report 2.pdf": Buffer.of(12), Photos: Buffer.of(13), "Notes.txt": Buffer.of(14) };
+  for (const [name, identity] of Object.entries(own)) {
+    account.identities.set(name, identified(identity));
+    const record = account.records.get(name);
+    if (record) account.records.set(name, { ...record, item: identity });
+  }
+  const ui = await trashScreen(t, account);
+  const given = mock => mock.calls.map(call => [String(call.arguments[1]), Buffer.from(call.arguments.at(-1).item)[0]]);
+  await ui.select("Report.pdf", "Report 2.pdf");
+  await ui.putBack();
+  await until(() => ui.ids().join() === "Photos,Notes.txt");
+  assert.deepEqual(given(account.fs.putBack.mock), [["Report.pdf", 11], ["Report 2.pdf", 12]]);
+  assert.equal(await readFile(join(account.files, "Documents/Report.pdf"), "utf8"), "draft");
+  assert.equal(await readFile(join(account.files, "Downloads/Report.pdf"), "utf8"), "a longer copy");
+  if (ui.dialogs().length) await act(() => ui.dialog().onConfirm());
+  await chosenQuestion(ui, "Photos", "Notes.txt");
+  await act(() => ui.dialog().onConfirm());
+  await until(() => account.fs.removeFromTrash.mock.callCount() === 2);
+  assert.deepEqual(given(account.fs.removeFromTrash.mock).sort(), [["Notes.txt", 14], ["Photos", 13]]);
 });
