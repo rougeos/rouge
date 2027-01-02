@@ -1110,7 +1110,7 @@ mod tests {
                 kit_core::terminal::open(after, Arc::new(|_, _| {})).go_live();
                 let differs = |asked: &f32| metrics(scale, Some(*asked)).text.size != metrics(1.0, Some(*asked)).text.size;
                 let asked = (18..=48).map(|half| half as f32 / 2.0).find(differs).expect("a size that tells the scales apart");
-                let batch = format!(r#"{{"ops":[["d",1,2],["c",3,"terminal",{{"source":"{after}","textSize":{asked},"tw":{{"w":640,"h":400}}}}],["a",1,3,0]]}}"#);
+                let batch = format!(r#"{{"ops":[["d",1,2],["c",3,"terminal",{{"source":"{after}","text_size":{asked},"tw":{{"w":640,"h":400}}}}],["a",1,3,0]]}}"#);
                 w.rt.update(move |h, _tx| h.program.apply(kit_core::protocol::decode_batch(&batch).unwrap().ops));
                 // One frame, and no other: what `draw` gives.
                 w.draw();
