@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-30
-updated: 2027-01-02T07:59Z
+updated: 2027-01-02T08:00Z
 parent: T086
 ---
 
@@ -130,3 +130,4 @@ A trial first, in virtual machines only. Hibernation is its other half (T2713).
   - a real computer and x86_64.
 - 2027-01-02T07:50Z Repairing the review points in the swap service (local branch)
 - 2027-01-02T07:59Z Review points repaired (local commit); unit tests and tests on btrfs pass. Repeated cut trial prepared, not started.
+- 2027-01-02T08:00Z Review points repaired, read by the coordinator. Next: the power cut repeated 40 times in the virtual machine, as soon as that is free.
