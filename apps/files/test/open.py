@@ -2,6 +2,11 @@
 
 The receiving apps are stand-ins: desktop entries whose program records which app got which path,
 and what the file held then. The opener finds and starts them as it does any app.
+
+    open.py views     opening from the three views, several files, a replaced one, what can't be opened
+    open.py choices   asking which app, Open With…, and what the columns view opens
+
+Each is a part of its own, with its own window and folders, so that the two can run at once (T3243).
 """
 from pathlib import Path
 import os
@@ -415,13 +420,13 @@ def messages(app, home, log):
           and not (home / "ran").exists(), sorted(p.name for p in home.iterdir()))
 
 
-def main():
+def main(group):
     args = shlex.split(MANIFEST["scripts"]["start"])
     bundle = str(APP / args[args.index("--bundle") + 1])
     output = Path(os.environ.get("FILES_TEST_ROOT", KIT.parent / "build"))
     output.mkdir(exist_ok=True)
     # Not under /tmp: a file there is given to no app.
-    with tempfile.TemporaryDirectory(dir=output, prefix="files-open-") as temporary:
+    with tempfile.TemporaryDirectory(dir=output, prefix=f"files-open-{group}-") as temporary:
         root = Path(temporary).resolve()
         account = root / "account"
         home = account / "files"
@@ -431,7 +436,9 @@ def main():
         for number in range(40):
             (home / "Music" / "Albums" / f"Z{number:02}.txt").write_text("z")
         (home / "Music" / "Albums" / "Live" / "Deep.png").write_text("deep")
-        for name, text in ((PICTURE, "picture"), (ODD, "words"), ("Sound.zip", "sound"), ("Table.csv", "a,b"),
+        # In `choices` the picture is already as `views` leaves it once it has replaced it.
+        picture = "picture" if group == "views" else "another picture"
+        for name, text in ((PICTURE, picture), (ODD, "words"), ("Sound.zip", "sound"), ("Table.csv", "a,b"),
                            ("Tool.AppImage", "#!/bin/sh\ntouch ran\n"), ("Secret.txt", "secret")):
             (home / name).write_text(text)
         (home / "link.png").symlink_to(PICTURE)
@@ -446,15 +453,19 @@ def main():
             app.wait_first_frame()
             app.wait_sockets()
             app.inspect.idle(5)
-            for view in VIEWS:
-                opens(app, home, log, view)
-            several(app, home, log)
-            replaced(app, home, log)
-            messages(app, home, log)
-            open_with(app, home, log, account)
-            open_with_command(app, home, log, account)
-            columns(app, home, log)
-            in_columns(app, home, log)
+            if group == "views":
+                for view in VIEWS:
+                    opens(app, home, log, view)
+                several(app, home, log)
+                replaced(app, home, log)
+                messages(app, home, log)
+            else:
+                click(app, "files-toolbar-view-list")
+                wait_for(lambda: node(app, "files-table-Table.csv"))
+                open_with(app, home, log, account)
+                open_with_command(app, home, log, account)
+                columns(app, home, log)
+                in_columns(app, home, log)
         finally:
             app.stop()
             account.chmod(0o755)
@@ -463,5 +474,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] not in (["views"], ["choices"]):
+        sys.exit("usage: open.py views|choices")
+    main(sys.argv[1])
     sys.exit(len(failures))
