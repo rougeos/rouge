@@ -2,7 +2,9 @@
 import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { addWindowSignalListener, controller, onClosing, SurfaceContext } from "@rouge-kit/react";
 import type { developmentEnvironmentsService, SetupFailure } from "@rouge-kit/system/environments";
-import type { connectTerminal, listEnvironments, newSession, Environment, Session } from "./sessions.ts";
+import type {
+  connectTerminal, followEnvironments, listEnvironments, newSession, Environment, News, Session,
+} from "./sessions.ts";
 import type { Layout } from "./layout.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -11,6 +13,8 @@ export interface Service {
   readonly create: typeof newSession;
   readonly connect: typeof connectTerminal;
   readonly waitForSetup: typeof developmentEnvironmentsService.waitForSetup;
+  /** Left out where nothing tells of a change: the list is then read on the way back alone. */
+  readonly follow?: typeof followEnvironments;
 }
 
 /** The image that a press for a shell waits for, or why the wait ended without one. */
@@ -69,7 +73,9 @@ export const useSessions = controller(function useSessions(
   const shown = useRef<Listing>(listing);
   // A list asked for before the second request for a shell must not replace its outcome.
   const turn = useRef(0);
-  // The window came back and the list has not been read since.
+  // The service's last word of the environments, until there is a list to hold it against.
+  const news = useRef<News>(undefined);
+  // The window came back, or the service told of a change, and the list has not been read since.
   const isOwed = useRef(false);
   // The list that a read on the way back replaced: a press made on it still counts.
   const replaced = useRef<Listing>(undefined);
@@ -108,10 +114,32 @@ export const useSessions = controller(function useSessions(
     }
   }
 
+  // The service's word is no list to show: it says whether what is shown is old. A list is then read
+  // as on the way back, so that one set of rules takes every list that Terminal did not ask a press for.
+  function compare() {
+    const told = news.current;
+    const shownNow = ready.current;
+    if (!told || !shownNow) {
+      return;
+    }
+    news.current = undefined;
+    if (shownNow.problem === "unavailable" || shownNow.problem === "developerMode"
+      || developerMode.current !== told.isDeveloperModeOn || !isSame(shownNow.environments, told.environments)) {
+      isOwed.current = true;
+    }
+  }
+  const hear = useEffectEvent((told: News) => {
+    news.current = told;
+    compare();
+    void catchUp();
+  });
+
   const firstRead = useEffectEvent((signal: AbortSignal) => read(signal, { environments: [], isBusy: true }));
   useLayoutEffect(() => {
     const scope = new AbortController();
     life.current = scope.signal;
+    const unfollow = service?.follow?.(hear);
+    scope.signal.addEventListener("abort", () => unfollow?.());
     const stop = onClosing(() => scope.abort());
     void firstRead(scope.signal);
     return () => {
@@ -121,13 +149,15 @@ export const useSessions = controller(function useSessions(
     };
   }, [service]);
 
-  // In the sandbox nothing tells of a change, so the list is read again on the way back. What is
-  // shown stays until the answer, and stays as it is if the answer says nothing new or does not come.
-  // A list asked for during a press or a download is read once that is over.
+  // The list is read again when the service tells of a change, and on the way back to the window,
+  // which is all there is with a service from before `Watch` and while its connection is being made
+  // again. What is shown stays until the answer, and stays as it is if the answer says nothing new or
+  // does not come. A list asked for during a press is read once that is over; during the wait for a
+  // download the list is in use, and is read as at any other time.
   const catchUp = useEffectEvent(async () => {
     const signal = life.current;
     const before = ready.current;
-    if (!isOwed.current || !signal || signal.aborted || !before || isWaiting.current
+    if (!isOwed.current || !signal || signal.aborted || !before
       || before.problem === "uncertain" || before.problem === "uncertainUnavailable") {
       return;
     }
@@ -136,7 +166,7 @@ export const useSessions = controller(function useSessions(
     if (signal.aborted || mine !== turn.current) {
       return;
     }
-    if (ready.current !== before || isWaiting.current) {
+    if (ready.current !== before) {
       void catchUp();
       return;
     }
@@ -166,8 +196,9 @@ export const useSessions = controller(function useSessions(
       startFirst(result.value, signal);
     }
   });
-  // A read that had to wait for a press or a download.
+  // A read or a comparison that had to wait for a press.
   useLayoutEffect(() => {
+    compare();
     void catchUp();
   }, [listing, download]);
   useLayoutEffect(() => {
@@ -255,7 +286,6 @@ export const useSessions = controller(function useSessions(
         }
       },
     }).catch(() => ({ kind: "unavailable", reason: "failed" }) as const);
-    // Before what the end changes is drawn: a read that had to wait is made then.
     isWaiting.current = false;
     if (signal.aborted || end.kind === "aborted") {
       return false;
