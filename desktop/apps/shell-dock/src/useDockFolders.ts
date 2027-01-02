@@ -49,8 +49,9 @@ const PATIENCE_MS = 1000;
 // Controller.
 //
 
-export const useDockFolders = controller(function useDockFolders(): DockFoldersController {
-  const { folders: kept, foldersNow, onFolderView, onFolderKeep } = useDockSettings();
+/** `isFull`: the icons are drawn smaller than chosen, which the dock's service says. */
+export const useDockFolders = controller(function useDockFolders(isFull: boolean): DockFoldersController {
+  const { folders: kept, foldersNow, onFolderView, onFolderKeep, size, isHiding, settingsNow, onSet } = useDockSettings();
   const standard = useSystemValue(systemFolders.standard);
   const [hasWaited, setHasWaited] = useState(false);
 
@@ -76,7 +77,16 @@ export const useDockFolders = controller(function useDockFolders(): DockFoldersC
 
   // Only while it is known where the standard ones are: by its path alone, one of them would be there a second
   // time, or stay as it is let go.
-  useFoldersService({ folders: places && kept, foldersNow, onKeep: (path, isKept) => onFolderKeep(places, path, isKept) });
+  useFoldersService({
+    folders: places && kept,
+    foldersNow,
+    onKeep: (path, isKept) => onFolderKeep(places, path, isKept),
+    size,
+    isHiding,
+    isFull,
+    settingsNow,
+    onSet,
+  });
 
   const here = [...byPlace].map(([at, folder]) => ({ folder, its: followed.get(at) }));
   const isRead = isKnown && kept && here.every(({ its }) => its && its.contents.now().kind !== "pending");

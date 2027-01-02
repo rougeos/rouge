@@ -209,3 +209,21 @@ test("a search with none of its results chosen waits for a pick", async (t) => {
   await page.input("");
   assert.equal(page.waits.at(-1), false);
 });
+
+test("the field takes Return only while it has one city to choose", async (t) => {
+  const page = await open(t);
+  const takesReturn = () => (nodes.get(ids.get("setup-city")).ev & 4) !== 0;
+  assert.equal(takesReturn(), false);
+  await page.input("Springfield");
+  await until(() => rows().length === 3);
+  assert.equal(takesReturn(), false);
+  await page.input("qq");
+  await until(() => empty() === "No cities found");
+  assert.equal(takesReturn(), false);
+  await page.input("Francisco");
+  await until(() => rows()[0]?.title === "San Francisco");
+  assert.equal(takesReturn(), true);
+  await page.submit("Francisco");
+  await page.show(page.changes[0]);
+  assert.equal(takesReturn(), false);
+});

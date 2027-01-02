@@ -117,13 +117,16 @@ export interface FilesTableProps {
   readonly sort: TableSort;
   readonly edit?: TableEdit;
   readonly isBusy?: boolean;
+  /** Rows are being selected by dragging: nothing is brought into view under the pointer. */
+  readonly isSweeping: boolean;
   readonly hasFileOpening: boolean;
   readonly canOpenSelection: boolean;
   /** What a row carries out of the window. Only a folder of the account's own has it. */
   readonly offer: ((entry: FolderEntry) => Offer | undefined) | undefined;
   readonly emptyContent: ReactNode;
   readonly testID: string;
-  readonly onSelect: (keys: string[]) => void;
+  /** `isFinal` is false while a drag over the rows goes on. */
+  readonly onSelect: (keys: string[], isFinal?: boolean) => void;
   readonly onSort: (sort: TableSort) => void;
   readonly onOpen: (keys: readonly string[]) => void;
 }
@@ -134,7 +137,7 @@ export interface FilesTableProps {
 
 export const FilesTable: FC<FilesTableProps> = props => {
   const {
-    path, contentKey, title, snapshot, rows, details, byName, selected, reveal, sort, edit, isBusy,
+    path, contentKey, title, snapshot, rows, details, byName, selected, reveal, sort, edit, isBusy, isSweeping,
     hasFileOpening, canOpenSelection, offer, emptyContent, testID, onSelect, onSort, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
@@ -185,7 +188,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       emptyContent={emptyContent}
       shouldBounce
       shouldAutoFocus
-      reveal={reveal ?? (selected.length === 1 ? selected[0] : undefined)}
+      reveal={reveal ?? (selected.length === 1 && !isSweeping ? selected[0] : undefined)}
       contentKey={`${sort.column}/${sort.direction}/${contentKey ?? path}`}
       testID={testID}
       onRowsInView={keys => {

@@ -404,9 +404,11 @@ How a key reaches the registry:
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key
    goes on to the app's other listeners.
 
-**A web page takes every key** that the steps above would give the window, but Quit's: while Quit can run, the
-published document lists its strokes (`quit`, each with the keys it may type and its modifiers), and a web
-view leaves a press that matches one to step 3 ([web-view.md](web-view.md)).
+**A web page takes a key first**, and gives back to step 3 what it did not use. It never takes the strokes of
+Close Window, Quit and the commands that `CommandWindow` names in `keptFromPages`, and while it does not answer it
+leaves Reload, Stop, Back and Forward too: the published document lists both (`kept` and `silent`, each stroke
+with the keys it may type and its modifiers, while its command can run). The rules are in
+[web-view.md](web-view.md#keys-over-a-page).
 
 **Matching.** A stroke matches when its modifiers match exactly (Shift on a letter must match;
 on a character typed with Shift, such as `?` or `{`, Shift is not counted), and its key matches

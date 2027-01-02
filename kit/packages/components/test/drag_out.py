@@ -99,7 +99,9 @@ class Desk:
         began, as its app's requests say."""
         app, window = source
         x, y, wide, high = find(app.tree(), row)["bounds"]
-        start = (int(window["x"] + x + wide / 2), int(window["y"] + y + high / 2))
+        # A table's row is dragged by its name: the rest of it sweeps (T3181).
+        across = 36 if "table-" in row else wide / 2
+        start = (int(window["x"] + x + across), int(window["y"] + y + high / 2))
         mark = os.path.getsize(app.err_path)
         self.move(start)
         self.button(start, "press")
