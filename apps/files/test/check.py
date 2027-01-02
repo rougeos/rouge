@@ -1315,6 +1315,112 @@ def several(env, bundle, home, trash):
         app.stop()
 
 
+def trash_several(account, bundle):
+    """T3182. Several items selected in Trash: Put Back to two folders, and Delete Immediately."""
+    with trash_account(account) as env:
+        selected_together(env, bundle, account / "files", account / "trash" / "files")
+
+
+def selected_together(env, bundle, home, trash):
+    for name in ("A.txt", "C.txt", "D.txt", "Documents/B.txt"):
+        (home / name).write_bytes(name.encode())
+
+    def held():
+        return sorted(path.name for path in trash.iterdir())
+
+    def order():
+        return [item["id"].removeprefix("files-trash-") for item in walk(node(app, "files-trash-list"))
+                if item.get("role") == "row"]
+
+    def selected():
+        return [name for name in order() if "selected" in node(app, "files-trash-" + name).get("states", [])]
+
+    def throw(*names):
+        click(app, "files-table-" + names[0])
+        for name in names[1:]:
+            modclick(app, "files-table-" + name, "ctrl")
+        key("Delete")
+        check(f"files-home.trash-several-moved-{names[0][0]}", wait_for(lambda: set(names) <= set(held())), held())
+
+    def pictures(name):
+        for dark, tone in ((False, "light"), (True, "dark")):
+            app.inspect.call("appearance", dark=dark)
+            capture(app, f"{name}-{tone}")
+        app.inspect.call("appearance", dark=False)
+
+    app = App(bundle=bundle, cwd=APP, size=None, env=env)
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        app.inspect.idle(5)
+        click(app, "files-table-Documents")
+        key("ctrl+Down")
+        wait_for(lambda: node(app, "files-table-B.txt"))
+        throw("B.txt")
+        key("ctrl+shift+h")
+        wait_for(lambda: node(app, "files-table-A.txt"))
+        throw("A.txt")
+
+        click(app, "files-sidebar-/trash")
+        check("files-home.trash-several-list", bool(wait_for(lambda: sorted(order()) == ["A.txt", "B.txt"])), order())
+        click(app, "files-trash-A.txt")
+        modclick(app, "files-trash-B.txt", "ctrl")
+        check("files-home.trash-several-control", wait_for(lambda: sorted(selected()) == ["A.txt", "B.txt"]), selected())
+        click(app, "files-toolbar-put-back")
+        check("files-home.trash-several-put-back", wait_for(
+            lambda: (home / "A.txt").is_file() and (home / "Documents" / "B.txt").is_file() and held() == []
+            and order() == []), [held(), sorted(os.listdir(home)), focused(app)])
+        app.inspect.idle(5)
+        check("files-home.trash-several-quiet", not node(app, "files-restore"), focused(app))
+
+        key("ctrl+shift+h")
+        (home / "E.txt").write_bytes(b"E.txt")
+        wait_for(lambda: node(app, "files-table-E.txt"), 40)
+        throw("A.txt", "C.txt", "D.txt", "E.txt")
+        click(app, "files-sidebar-/trash")
+        wait_for(lambda: len(order()) == 4)
+        listed = order()
+        three, fourth = listed[:3], listed[3]
+        click(app, "files-trash-" + listed[0])
+        key("shift+Down")
+        check("files-home.trash-several-shift-arrow", wait_for(lambda: selected() == listed[:2]), selected())
+        key("ctrl+a")
+        check("files-home.trash-several-select-all", wait_for(lambda: selected() == listed), selected())
+        click(app, "files-trash-" + listed[0])
+        modclick(app, "files-trash-" + listed[2], "shift")
+        check("files-home.trash-several-shift", wait_for(lambda: selected() == three), [selected(), listed])
+
+        x, y = centre(app, "files-trash-" + listed[1])
+        pointer("move", int(x), int(y))
+        pointer("rclick")
+        wait_for(lambda: node(app, "files-trash-context-menu-delete"))
+        pictures("trash-several-menu")
+        key("Escape")
+
+        def asked():
+            option_command_delete()
+            found = wait_for(lambda: node(app, "files-removal"))
+            said = " ".join(filter(None, (n.get("label") for n in walk(found) if n.get("role") == "text")))
+            return found.get("label"), said
+
+        label, said = asked()
+        check("files-home.trash-several-asks", label == "Delete Immediately?"
+              and "3 items will be permanently deleted." in said, [label, said])
+        pictures("trash-several-delete")
+        key("Escape")
+        check("files-home.trash-several-cancel", wait_for(lambda: not node(app, "files-removal"))
+              and held() == sorted(listed) and selected() == three, [held(), selected()])
+        asked()
+        key("Return")
+        check("files-home.trash-several-delete", wait_for(lambda: not node(app, "files-removal") and held() == [fourth]
+              and order() == [fourth]), [held(), fourth, focused(app)])
+        app.inspect.idle(5)
+        check("files-home.trash-several-delete-quiet", held() == [fourth] and selected() == []
+              and not node(app, "files-removal"), [held(), selected()])
+    finally:
+        app.stop()
+
+
 def trash_removed(account, bundle):
     """T2885, T3059. Delete Immediately and Empty Trash by real keys, and ~/trash asked for from
     elsewhere, of a Files that is not running yet and of one that is. Everything is generated here."""
@@ -2235,7 +2341,7 @@ def main():
     # So has the Trash view (T2885): `check.py trash`.
     if sys.argv[1:] == ["trash"]:
         for prefix, scene in (("files-trash-", trash_view), ("files-trash-many-", trash_many),
-                              ("files-trash-removal-", trash_removed),
+                              ("files-trash-removal-", trash_removed), ("files-trash-several-", trash_several),
                               ("files-menu-", menu_keys), ("files-sidebar-", sidebar_keys)):
             with tempfile.TemporaryDirectory(dir=output, prefix=prefix) as root:
                 scene(Path(root).resolve(), bundle)
