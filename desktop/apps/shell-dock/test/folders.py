@@ -97,7 +97,7 @@ class Folders(Dock):
     def thumb(self, item):
         """The middle of an item's picture, on the screen."""
         x, y, w, _ = item["bounds"]
-        return round(x + w / 2), round(SCREEN[1] - (self.usable() + 28) + y + 8 + 28 + 14)
+        return round(x + w / 2), round(SCREEN[1] - (self.usable() + 28 + 36) + y + 8 + 28 + 14)
 
     def color(self, point, data=None):
         """At a point of the first line. Only the rows down to it are read: all take a second."""
