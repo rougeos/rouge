@@ -119,6 +119,9 @@ says yes brings it forward, and the mark waits for the last to say no.
   named once, 32 at most, and with no such key none asks. A piece that does not know the key ignores it **(R)**.
   The development strip names the apps that ask, in plain text; the dock's mark is T780.
 - The control socket says it for the checks.
+- The journal says it (`asks for attention`, with why), and says of a window that is shown while no window
+  has the keyboard what holds it (`shown without the keyboard`: a popup, a grab, a surface of the shell's, an
+  app that opens). A window is named by its number alone (T3213).
 - There is no sound and no banner. A mark says no more than "this window asks", and an app can only mark its
   own windows.
 
