@@ -41,11 +41,14 @@ const Layout = tiwi.view`
   right-0
 `;
 
+// It ends before the scroll bar's lane (the thumb under the pointer and its gap at both sides), so
+// that the bar is sharp to its upper end (owner, 2027-01-02: "could we have the scrollbar not be
+// affected?"). The page has nothing there: its own margin is wider.
 const Back = tiwi.view`
   absolute
   top-0
-  left-0
-  right-0
+  start-0
+  end-[calc(var(--scroll-bar-width-hover)+2*var(--scroll-bar-edge))]
   opacity-0
   motion-state
 
