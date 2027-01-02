@@ -219,10 +219,9 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, sides: f32, inh: &Inherit
     let drag_revision = if is_reorderable { crate::reorder::revision() } else { 0 };
     // Rows are built as they scroll into view, outside this build: they keep its groups.
     let groups = crate::group_focus::context();
-    // A list that follows its end lands added rows at their full height at once (D70): the
-    // growth spring would ease them in, and the end would be followed over several frames.
-    let follow = tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
-    let growth = if follow { rune::GrowthSpec { spring: rune::Spring::NONE, ..Default::default() } } else { rune::GrowthSpec::default() };
+    // A list lands added and removed rows at their full height at once (D62, D70): the renderer's
+    // growth spring would ease them in, and collapse a removed row over several frames.
+    let growth = rune::GrowthSpec { spring: rune::Spring::NONE, ..Default::default() };
     let build_row = move |h: &Host, i| {
         crate::rows::built(id, i, false);
         let given = h.tree().row(id, i);
