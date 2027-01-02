@@ -47,8 +47,9 @@ pub fn revision() -> u64 {
 }
 
 /// What layout and focus say of one element.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Place {
+    /// The window's, as the view that last built the element said.
     scale: f32,
     /// The element's own size, in points; zero until it is laid out.
     size: [f32; 2],
@@ -64,12 +65,6 @@ struct Place {
     /// The right button's press reached the program, as it went down: its answer may end the way to
     /// it before the button is let go.
     is_handed: bool,
-}
-
-impl Default for Place {
-    fn default() -> Self {
-        Place { scale: 1.0, size: [0.0; 2], has_keyboard: false, told: false, composing: String::new(), scrolled: 0.0, held: None, is_handed: false }
-    }
 }
 
 #[derive(Default)]
@@ -550,9 +545,9 @@ pub(crate) fn window_left(h: &Host) {
     });
 }
 
-/// The element of node `id`, showing the terminal that `source` names, in a window that has the
-/// keyboard or not.
-pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>, is_dark: bool, in_front: bool) -> El {
+/// The element of node `id`, showing the terminal that `source` names, in a window of `scale`
+/// pixels a point that has the keyboard or not.
+pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>, is_dark: bool, scale: f32, in_front: bool) -> El {
     let outer = el().fill(color(palette::background(is_dark))).clip_x().clip_y().focusable(true).autofocus().cursor(rune::Cursor::Text);
     let terminal = kit_core::terminal::get(source);
     DRAWN.with_borrow_mut(|all| {
@@ -561,7 +556,12 @@ pub fn element(id: NodeId, node_key: &str, source: &str, asked_size: Option<f32>
         if is_another {
             let_go(drawn);
         }
-        let place = drawn.place.lock().unwrap().clone();
+        // Before anything is fitted to it: a new element's first frame is drawn before its layout.
+        let place = {
+            let mut place = drawn.place.lock().unwrap();
+            place.scale = scale;
+            place.clone()
+        };
         let (kept, name, shown) = (drawn.place.clone(), source.to_owned(), terminal.as_ref().map(Arc::downgrade));
         let mut outer = outer.on_focus_change_any(move |on: bool, _tx: &mut Tx| {
             let is_left = {
