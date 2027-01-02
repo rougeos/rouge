@@ -205,6 +205,8 @@ class Folders(unittest.TestCase):
         with open(os.path.join(self.root, keep.GN), "w") as f:
             json.dump(keep.gn_times(folder), f)
         self.write("src/out/x64/build.ninja", b"rules")  # Written again, the same.
+        for name in ("build.ninja", "toolchain.ninja"):
+            shutil.copyfile(os.path.join(folder, name), os.path.join(self.root, "kept-" + name))
         self.write("src/out/x64/toolchain.ninja", b"others")
         keep.configured(self.root, "x64")
         self.assertEqual(os.stat(os.path.join(folder, "build.ninja")).st_mtime_ns, 7)

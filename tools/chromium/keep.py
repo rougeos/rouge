@@ -15,11 +15,14 @@ change was taken away.
 
 A release is never built from what is kept.
 """
+import difflib
 import glob
 import hashlib
+import itertools
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -121,6 +124,10 @@ def configured(work, target):
             os.utime(path, ns=(mtime, mtime))
         else:
             print(f"gn wrote a different {name}")
+            with open(os.path.join(work, "kept-" + name)) as a, open(path) as b:
+                lines = difflib.unified_diff(a.read().splitlines(), b.read().splitlines(), "kept", "now", n=0, lineterm="")
+                for line in itertools.islice(lines, 40):
+                    print(line[:300])
 
 
 def restore(work, target, sha, archive):
@@ -139,6 +146,9 @@ def restore(work, target, sha, archive):
         sys.exit("REFUSED: pins.toml or the settings changed since this build was kept: build from nothing")
     with open(os.path.join(work, GN), "w") as f:
         json.dump(gn_times(os.path.join(out, target)), f)
+    for name in GN_FILES:
+        if os.path.isfile(os.path.join(out, target, name)):
+            shutil.copyfile(os.path.join(out, target, name), os.path.join(work, "kept-" + name))
     again = settle(os.path.join(work, "src"), record["changed"], touched_of(work))
     print(f"restored; changed since the kept build: {len(again)} files {' '.join(again[:20])}")
 
