@@ -846,7 +846,8 @@ mod tests {
 
     #[test]
     fn the_old_the_future_and_the_impossible_are_left_out() {
-        let raw = [(NOW - HISTORY_SECONDS - 1, 90.0, 2), (NOW - 1000, 120.0, 2), (NOW - 900, f64::NAN, 2), (NOW - 800, 50.0, 2), (NOW + 3600, 40.0, 2)];
+        // (Each in a slot of its own, so that none hides another.)
+        let raw = [(NOW - HISTORY_SECONDS - 1, 90.0, 2), (NOW - 3000, 120.0, 2), (NOW - 2000, f64::NAN, 2), (NOW - 800, 50.0, 2), (NOW + 3600, 40.0, 2)];
         assert_eq!(told(&raw), [(NOW - 800, 50.0, false)]);
     }
 
