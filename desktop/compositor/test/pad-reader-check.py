@@ -158,7 +158,19 @@ def run(card, target, rt):
         def at():
             return hc.ask(ctl, {"cmd": "input"})["at"]
 
+        def over(want=(400, 350)):
+            """The mouse brings the pointer over the window again."""
+            for _ in range(200):
+                off = [w - a for w, a in zip(want, at())]
+                if max(map(abs, off)) < 40:
+                    return
+                mouse.send((idc.EV_REL, idc.REL_X, round(max(-15, min(15, off[0] / 4)))),
+                           (idc.EV_REL, idc.REL_Y, round(max(-15, min(15, off[1] / 4)))))
+                time.sleep(0.02)
+            check(False, f"the pointer does not come back: {at()}")
+
         def moves(device, what, should):
+            over()
             before = at()
             device.down((30, 30))
             device.move(25, 8, 200)
@@ -198,6 +210,7 @@ def run(card, target, rt):
         check(hc.wait_for(lambda: int(words()[3]) == before + 2, 5), f"unplugged with its button down, it is released: {before} then {words()}")
 
         # A held button ends as the pad changes hands.
+        over()
         one.down((50, 30))
         before = int(words()[3])
         one.click(True)
@@ -216,6 +229,7 @@ def run(card, target, rt):
         moves(one, "handed back", True)
 
         # A scroll in progress ends too.
+        over()
         probe("scrolled-reset")
         one.down((45, 30), (60, 30))
         one.move(0, 12, 200)
@@ -233,6 +247,7 @@ def run(card, target, rt):
         reads(one, "ours")
         reads(two, "the second too")
         # Fingers and a button down as it is handed to us and back.
+        over()
         one.down((50, 30))
         one.click(True)
         before = int(words()[3])

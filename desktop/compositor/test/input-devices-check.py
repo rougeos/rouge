@@ -177,7 +177,8 @@ def same(comp, target, when):
     """It has open, once each, exactly what the reference takes."""
     want = reference(target)
     ok = hc.wait_for(lambda: held(comp.pid) == want, 10)
-    check(ok, f"{when}: it has open what the udev backend takes: {len(want)} devices, {held(comp.pid)} against {want}")
+    ended = "" if comp.poll() is None else f" (the compositor has ended: {comp.returncode})"
+    check(ok, f"{when}: it has open what the udev backend takes: {len(want)} devices, {held(comp.pid)} against {want}{ended}")
     return want
 
 
@@ -262,7 +263,8 @@ def run(card, target, rt):
 
         stop(comp)
         time.sleep(0.5)
-        os.unlink(ctl)
+        if os.path.exists(ctl):
+            os.unlink(ctl)
 
         comp, ctl, path = start(card, target, rt, dict(env, ROUGE_COMPOSITOR_TEST_INPUT_REFUSE="2"))
         logs.append(path)
