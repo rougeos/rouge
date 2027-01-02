@@ -25,6 +25,8 @@ export interface SweepOptions {
   readonly rows: Rows;
   /** The selection as drawn now. */
   readonly state: SelectionState;
+  /** What takes the keyboard as a sweep starts. */
+  readonly holder: RefObject<HostNode | null>;
   /** The list, for its scroll. */
   readonly listRef: RefObject<HostNode | null>;
   /** The height of the list's content, its insets with it. */
@@ -146,6 +148,10 @@ export function useSweep(options: SweepOptions) {
         g.told = sweep(EMPTY, g.before, undefined, false);
       }
       const list = listRef.current;
+      // A press on a row that sweeps never reached the row.
+      if (!g.isIdle && now.current.holder.current) {
+        native.focus(now.current.holder.current);
+      }
       g.from = g.scroll = (list && native.scroll(list)?.[1]) || 0;
       return;
     }

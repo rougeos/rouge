@@ -469,6 +469,7 @@ export function IconGrid<T>(props: IconGridProps<T>) {
   const sweep = useSweep({
     rows: { order, disabled },
     state: s.state,
+    holder: s.wrapRef,
     listRef: s.listRef,
     contentHeight: () => Math.ceil(order.length / columns.current) * lineHeight + 2 * INSET,
     hit: ([x, y, w, h], width) => {

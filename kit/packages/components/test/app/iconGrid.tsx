@@ -1,7 +1,7 @@
 // The icon grid, for test/icon_grid.py (T777): a grid that fills its window over made-up files, of
 // six, thirty-eight or ten thousand, in a room narrower than one item, or with a name's field open, with long names, a picture, a missing one and a disabled item,
 // a window command on Space, and readouts of what the grid told its app.
-import { useCallback, useMemo, useState, type FC } from "react";
+import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { fileImage, fileText, type Icon as IconData } from "@rouge-kit/icons";
 import { decodedImage, render, type DecodedImage } from "@rouge-kit/react";
@@ -121,6 +121,9 @@ const App: FC = () => {
   const [inView, setInView] = useState<readonly string[]>([]);
   // One letter a call of `onSelectionChange`: "s" for a change of a sweep that goes on, "F" for a final one.
   const [told, setTold] = useState("");
+  // The milliseconds between the changes of the last sweep, said when it ends: "median p95 count".
+  const ticks = useRef<number[]>([]);
+  const [pace, setPace] = useState("");
   const harbor = useMemo(() => {
     const made = decodedImage({ width: 64, height: 32, rgba: new Uint8Array(64 * 32 * 4).map((_, i) => (i % 4 === 3 ? 255 : i % 4 === 0 ? 200 : 60)) });
     return made.kind === "decoded" ? made.image : undefined;
@@ -148,11 +151,21 @@ const App: FC = () => {
           <Out id="out-opened" value={opened.join(",")} />
           <Out id="out-looks" value={String(looks)} />
           <Out id="out-told" value={told} />
+          <Out id="out-pace" value={pace} />
           <Out id="out-view" value={`${inView.length}:${inView[0] ?? ""}`} />
         </Bar>
         <Room role="none" $narrow={count === "narrow"}>
           <IconGrid key={count} label="Files" items={SETS[count]} itemKey={keyOf} title={nameOf} icon={iconOf} picture={picture} isDisabled={isLocked} isOpenable={isFolder}
-            selected={selected} edit={count === "edit" ? EDIT : undefined} shouldAutoFocus testID="grid" onSelectionChange={(keys, isFinal) => { setSelected(keys); setTold(t => (t + (isFinal ? "F" : "s")).slice(-200)); }}
+            selected={selected} edit={count === "edit" ? EDIT : undefined} shouldAutoFocus testID="grid" onSelectionChange={(keys, isFinal) => {
+              setSelected(keys);
+              setTold(t => (t + (isFinal ? "F" : "s")).slice(-200));
+              ticks.current.push(performance.now());
+              if (isFinal) {
+                const gaps = ticks.current.slice(1).map((at, i) => at - ticks.current[i]!).sort((a, b) => a - b);
+                setPace(`${gaps[gaps.length >> 1]?.toFixed(1)} ${gaps[Math.floor(gaps.length * 0.95)]?.toFixed(1)} ${gaps.length}`);
+                ticks.current = [];
+              }
+            }}
             onOpen={keys => setOpened(o => [...o, ...keys])} onItemsInView={setInView} />
         </Room>
       </Page>

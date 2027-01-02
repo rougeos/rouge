@@ -505,6 +505,7 @@ def sweeping_far(p):
     a, b = p.rect(f"grid-{key_of(1)}"), p.rect(f"grid-{key_of(2)}")
     start = ((a[0] + a[2] + b[0]) / 2, a[1] + 40)
     bottom = (v[0] + v[2] - 4, v[1] + v[3] - 2)
+    p.click_at(*start)
     p.press_at(start)
     p.drag_to(start, bottom)
     first = p.selected()
@@ -526,6 +527,8 @@ def sweeping_far(p):
     time.sleep(1.0)
     p.button(bottom[0], v[1] + v[3] + 80, "release")
     p.settle()
+    # What one change costs while the edge scrolls: the time between two, of which 16 ms are the sweep's clock.
+    print(f"PACE icon grid, 10,000 items, ms between a sweep's changes (median, 95th, count): {out(p.app, 'pace')}", flush=True)
     after = p.shown()
     time.sleep(0.8)
     check("icon-grid.sweep.past-the-edge-scrolls-and-the-release-stops-it", after and after[0] > 5 * cols and p.shown() == after, {"shown": after[:3], "then": p.shown()[:3]})
