@@ -81,7 +81,8 @@ def run(entry):
         focus = json.dumps({"tid": "T2884", "folder": os.path.abspath(TASKS), "entries": [entry]})
         c = Canvas(work=work, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="pz", KIT_CANVAS_MODE="focus", KIT_CANVAS_FOCUS=focus)
         if not wait_for(lambda: present(c, "canvas-frame"), 120, 0.5):
-            raise RuntimeError(f"{entry} is not shown (log: {c.log})")
+            said = [n.get("label") for n in walk(c.call("tree") or []) if n.get("role") == "text"] if present(c, "focus-thread") else None
+            raise RuntimeError(f"{entry} is not shown; texts: {said and said[:8]}; log: " + open(c.log, errors="replace").read()[-3000:])
         settle(c, 2)
         w = wait_for(lambda: flick.the_window(ctl), 20)
         stage = c.node("canvas-stage")["bounds"]
