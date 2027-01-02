@@ -1033,6 +1033,7 @@ const SeveralMenuPreview: FC = () => {
         status="ready"
         isSearching={false}
         isBusy={false}
+        isSweeping={false}
         hasListFocus
         isPlaceSettled
         testID="files-trash"

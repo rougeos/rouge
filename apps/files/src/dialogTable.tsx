@@ -30,11 +30,14 @@ interface DialogTableProps {
   readonly allowsSeveral: boolean;
   readonly picksFolders?: boolean;
   readonly canOpen: boolean;
+  /** Rows are being selected by dragging: nothing is brought into view under the pointer. */
+  readonly isSweeping: boolean;
   readonly testID: string;
   readonly isDisabled: (row: FolderEntry) => boolean;
   readonly picture: (row: FolderEntry) => DecodedImage | undefined;
   readonly onRowsInView: (keys: readonly string[]) => void;
-  readonly onSelect: (keys: readonly string[]) => void;
+  /** `isFinal` is false while a drag over the rows goes on. */
+  readonly onSelect: (keys: string[], isFinal?: boolean) => void;
   readonly onSelectAll: () => void;
   readonly onOrder: (direction: TableSort["direction"]) => void;
   readonly onStepPreview: (by: -1 | 1) => void;
@@ -47,7 +50,7 @@ interface DialogTableProps {
 
 export const DialogTable: FC<DialogTableProps> = props => {
   const {
-    title, contentKey, rows, readOnlyFiles, selected, previewName, direction, emptyText, allowsSeveral, picksFolders, canOpen, testID,
+    title, contentKey, rows, readOnlyFiles, selected, previewName, direction, emptyText, allowsSeveral, picksFolders, canOpen, isSweeping, testID,
     isDisabled, picture, onRowsInView, onSelect, onSelectAll, onOrder, onStepPreview, onOpen,
   } = props;
   const { language } = useLocale();
@@ -93,7 +96,7 @@ export const DialogTable: FC<DialogTableProps> = props => {
       emptyText={emptyText}
       shouldBounce
       shouldAutoFocus
-      reveal={selected.length === 1 ? selected[0] : previewName}
+      reveal={selected.length === 1 && !isSweeping ? selected[0] : previewName}
       contentKey={contentKey}
       testID={testID}
       onRowsInView={onRowsInView}

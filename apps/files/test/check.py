@@ -2219,12 +2219,43 @@ def drag_out_of_files(root, bundle):
                   and len(got()) == before and kept() == original,
                   {"pressed": pressed, "began": began, "got": got()[before:]})
 
+        def swept(name, start, to, prefix, names, want):
+            """Selecting by dragging over the rows (T3182): seen while the button is down, and kept."""
+            time.sleep(0.6)
+            before, mark = len(got()), os.path.getsize(app.err_path)
+            chosen = lambda: [item for item in names if selected(source, prefix + item)]
+            desk.move(start)
+            desk.button(start, "press")
+            for step in range(1, 7):
+                desk.move((start[0] + (to[0] - start[0]) * step // 6, start[1] + (to[1] - start[1]) * step // 6))
+                time.sleep(0.05)
+            held = wait_for(lambda: chosen() == want) and chosen()
+            desk.button(to, "release")
+            app.inspect.idle(5)
+            time.sleep(0.3)
+            check("files-drag." + name, held == want and chosen() == want and len(got()) == before
+                  and "start_drag(" not in drag_out.said(app, mark) and kept() == original,
+                  {"held": held, "after": chosen(), "want": want})
+
         for view, prefix in (("list", "files-table-"), ("icons", "files-icons-")):
             if view != "list":
                 press(source, "files-toolbar-view-" + view)
                 wait_for(lambda: node(app, prefix + "a.txt"))
             names = [name.removeprefix(prefix) for name in (item["id"] for item in walk(node(app, prefix + "list"))
                      if item.get("id", "").startswith(prefix))]
+            if view == "list":
+                # Past the name, a row is not dragged out: it sweeps.
+                first, last = names.index("a.txt"), names.index("d.txt")
+                want = names[first:last + 1]
+                swept("list.swept", point(source, prefix + "a.txt"), point(source, prefix + "d.txt"), prefix, names, want)
+            else:
+                # From the empty ground after the last icon, over every one.
+                want = names
+                x, y, wide, high = find(app.tree(), prefix + "list")["bounds"]
+                ground = (int(window["x"] + x + wide - 6), int(window["y"] + y + high - 6))
+                swept("icons.swept", ground, point(source, prefix + names[0]), prefix, names, want)
+            dropped(view + ".swept-then-dragged", prefix + "a.txt", path(*[name for name in want
+                    if not name.startswith("\0") and name != "link.txt"]))
             dropped(view + ".file", prefix + "a.txt", path("a.txt"))
             dropped(view + ".folder", prefix + "Things", path("Things"))
             press(source, prefix + "a.txt")
@@ -2288,6 +2319,8 @@ def drag_out_of_files(root, bundle):
               and not began and len(got()) == before and "start_drag(" not in said
               and sorted(p.name for p in (account / "trash" / "files").iterdir()) == held == ["d.txt"],
               {"began": began, "got": got()[before:], "held": held})
+        # What is not dragged out is swept, from its name too.
+        check("files-drag.trash.swept", wait_for(lambda: selected(source, row)), row)
         press(source, "files-sidebar-/")
         desk.ok(cmd="test_key", code=29, state="press")
         desk.ok(cmd="test_key", code=44)  # Z

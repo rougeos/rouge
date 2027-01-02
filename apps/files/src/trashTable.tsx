@@ -43,11 +43,14 @@ interface TrashTableProps {
   readonly status: TrashController["status"];
   readonly isSearching: boolean;
   readonly isBusy: boolean;
+  /** Rows are being selected by dragging: nothing is brought into view under the pointer. */
+  readonly isSweeping: boolean;
   readonly hasListFocus: boolean;
   /** False just after the window came here: Put Back's key is Move to Trash's elsewhere. */
   readonly isPlaceSettled: boolean;
   readonly testID: string;
-  readonly onSelect: (keys: string[]) => void;
+  /** `isFinal` is false while a drag over the rows goes on. */
+  readonly onSelect: (keys: string[], isFinal?: boolean) => void;
   readonly onPutBack: (items: readonly DiscardedItem[]) => void;
   readonly onDelete: (items: readonly DiscardedItem[]) => void;
   /** Absent while the window's Empty Trash button is off. It asks before it removes. */
@@ -78,7 +81,7 @@ const isPlaced = (item: DiscardedItem) => item.folder !== undefined;
 
 export const TrashTable: FC<TrashTableProps> = props => {
   const {
-    rows, selected, status, isSearching, isBusy, hasListFocus, isPlaceSettled, testID, onSelect, onPutBack, onDelete, onEmpty, onRetry,
+    rows, selected, status, isSearching, isBusy, isSweeping, hasListFocus, isPlaceSettled, testID, onSelect, onPutBack, onDelete, onEmpty, onRetry,
     defaultAt, defaultRows,
   } = props;
   // Put Back is for a selection that can all go back.
@@ -156,7 +159,7 @@ export const TrashTable: FC<TrashTableProps> = props => {
         }
         shouldBounce
         shouldAutoFocus
-        reveal={selected.length === 1 ? selected[0].id : undefined}
+        reveal={selected.length === 1 && !isSweeping ? selected[0].id : undefined}
         testID={testID}
         onSelectionChange={onSelect}
       />

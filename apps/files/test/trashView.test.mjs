@@ -310,6 +310,27 @@ test("Trash opens from the sidebar and lists every item, telling equal names apa
   assert.equal(account.reads.handles.length, reads);
 });
 
+test("a drag over the rows of Trash is drawn as it goes, acts on nothing and is saved at its end", async t => {
+  const account = await home(t);
+  const ui = await trashScreen(t, account);
+  await ui.select("Photos");
+  const sweep = (keys, isFinal) => act(() => ui.table().onSelectionChange(keys, isFinal));
+  await sweep(["Report.pdf"], false);
+  await sweep(["Report.pdf", "Report 2.pdf"], false);
+  assert.deepEqual(ui.table().selected, ["Report.pdf", "Report 2.pdf"]);
+  assert.equal(String(ui.toolbar().subtitle), "2 items selected");
+  assert.deepEqual(ui.browser.get().selected, ["Photos"]);
+  assert.equal(ui.toolbar().trashActions.onPutBack, undefined);
+  await ui.listFocus();
+  await ui.settle();
+  assert.equal(await ui.key("Backspace", true, true), false);
+  await sweep(["Report.pdf", "Report 2.pdf"], true);
+  assert.deepEqual(ui.browser.get().selected, ["Report.pdf", "Report 2.pdf"]);
+  assert.equal(typeof ui.toolbar().trashActions.onPutBack, "function");
+  assert.equal(await ui.key("Backspace", true, true), true);
+  await until(() => ui.dialogs().length === 1);
+});
+
 test("Delete and the file commands do nothing in Trash", async t => {
   const account = await home(t);
   const ui = await trashScreen(t, account);

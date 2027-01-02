@@ -41,6 +41,7 @@ import { useTrashSelection, type TrashSelectionController } from "./useTrashSele
 import { useVolumeWindow } from "./useVolumeWindow.ts";
 import type { ExternalVolume } from "./useExternalDisks.ts";
 import { useSettledPlace } from "./useSettledPlace.ts";
+import { useSweptSelection } from "./useSweptSelection.ts";
 import { useWindowState } from "./useWindowState.ts";
 import { TRASH_PATH, visibleSelection } from "./windowState.ts";
 
@@ -216,8 +217,6 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const discarded = useTrash(isInTrash, state.selected, go, trash.forget);
   const matches = search ? searchMatch(search) : undefined;
   const discardedRows = discarded.items.filter(item => !matches || matches(item.label ?? item.name));
-  const chosenKeys = new Set(isInTrash ? state.selected : []);
-  const chosen = discardedRows.filter(item => chosenKeys.has(item.id));
   const trashFailure = trashProblem(trash.answer);
   const isRestoreAsking = !!discarded.question || !!discarded.problem;
   const isTrashAsking = isRestoreAsking || !!removal.question || !!removal.problem;
@@ -236,19 +235,6 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const canUndo = !isTrashBusy && !isTrashWaiting && trash.canUndo;
   const [hasListFocus, setListFocus] = useState(false);
   const [listingHolds, setListingHolds] = useState(0);
-  const clipboardActions = pasteWriter && !isTrashDisabled ? {
-    selection: state.selected,
-    canPaste: clipboard.canPaste,
-    canCopy: clipboard.canCopy,
-    onCopy: clipboard.copy,
-    onPaste: clipboard.paste,
-  } : undefined;
-  const trashActions = writer && !isTrashDisabled && !isTrashBusy && !removal.isRemoving && !removal.isPending ? {
-    selection: state.selected,
-    canMove: isPlaceSettled && trash.canMove,
-    canMoveItems: trash.canMoveItems,
-    onMove: trash.move,
-  } : undefined;
   // While a drive is opening Files is still usable. A new edit, search or
   // visit there takes precedence over a late answer from the drive.
   const lastHome = useRef({ path, search, editing });
@@ -308,7 +294,6 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     }
   };
   const menuRename = edits.canCreate && !isTrashBusy ? beginRename : undefined;
-  const renameSelection = edits.canRename && !isTrashBusy ? () => beginRename(state.selected) : undefined;
   const saveName = (name: string) => {
     if (isConfirming || editing === "newFolder") {
       pendingFocus.current = { visit: contentKey, name };
@@ -376,9 +361,29 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       preload(path ? `${path}/${keys[0]}` : keys[0]);
     }
   };
+  // A drag over the rows is drawn as it goes and saved at its end. Until then the saved selection is
+  // not the one on screen, and nothing acts on it.
+  const sweep = useSweptSelection(state.selected, holdEdit ? undefined : `${view}/${contentKey}/${search}`, selectRows);
+  const drawnRows = sweep.drawn.filter(name => byName.has(name));
+  const chosenKeys = new Set(isInTrash ? sweep.drawn : []);
+  const chosen = discardedRows.filter(item => chosenKeys.has(item.id));
+  const clipboardActions = pasteWriter && !isTrashDisabled && !sweep.isSweeping ? {
+    selection: state.selected,
+    canPaste: clipboard.canPaste,
+    canCopy: clipboard.canCopy,
+    onCopy: clipboard.copy,
+    onPaste: clipboard.paste,
+  } : undefined;
+  const trashActions = writer && !isTrashDisabled && !isTrashBusy && !sweep.isSweeping && !removal.isRemoving && !removal.isPending ? {
+    selection: state.selected,
+    canMove: isPlaceSettled && trash.canMove,
+    canMoveItems: trash.canMoveItems,
+    onMove: trash.move,
+  } : undefined;
+  const renameSelection = edits.canRename && !isTrashBusy && !sweep.isSweeping ? () => beginRename(state.selected) : undefined;
   // A folder is visited, a file goes to its app. Several are opened only when all of them are files.
   const canOpen = (keys: readonly string[]) => {
-    if (holdEdit) { return false; }
+    if (holdEdit || sweep.isSweeping) { return false; }
     if (keys.length === 1) {
       const kind = byName.get(keys[0])?.kind;
       return kind === "directory" || kind === "file" && hasFileOpening;
@@ -411,7 +416,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
       onRetry={retry}
     />
   );
-  const selectedCount = isInTrash ? chosen.length : shown.length;
+  const selectedCount = isInTrash ? chosen.length : drawnRows.length;
   const count = isInTrash ? discardedRows.length : rows.length;
   const tally = selectedCount ? t`${plural(selectedCount, { one: "# item selected", other: "# items selected" })}`
     : t`${plural(count, { one: "# item", other: "# items" })}`;
@@ -517,11 +522,12 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 selected={chosen}
                 status={discarded.status}
                 isSearching={!!search}
-                isBusy={isTrashWaiting}
+                isBusy={isTrashWaiting || sweep.isSweeping}
+                isSweeping={sweep.isSweeping}
                 hasListFocus={hasListFocus}
                 isPlaceSettled={isPlaceSettled}
                 testID={`${testID}-trash`}
-                onSelect={selectRows}
+                onSelect={sweep.change}
                 onPutBack={discarded.putBack}
                 onDelete={items => removal.askToDelete(items, discarded.items)}
                 onEmpty={emptyTrash}
@@ -545,17 +551,18 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   snapshot={snapshot}
                   rows={rows}
                   byName={byName}
-                  selected={shown}
+                  selected={drawnRows}
                   reveal={reveal}
                   sort={sort}
                   edit={edit}
                   isBusy={holdEdit}
+                  isSweeping={sweep.isSweeping}
                   hasFileOpening={hasFileOpening}
                   canOpenSelection={opening.canOpenSelection}
                   offer={offer}
                   emptyContent={emptyContent}
                   testID={listingID}
-                  onSelect={selectRows}
+                  onSelect={sweep.change}
                   onOpen={open}
                 />
               </FilesMenu>
@@ -579,7 +586,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 trash={trashActions}
                 clipboard={clipboardActions}
                 testID={`${testID}-columns`}
-                onSelect={selectRows}
+                onSelect={sweep.change}
                 canOpen={canOpen}
                 onOpen={open}
                 onOpenIn={(keys, visited) => {
@@ -618,17 +625,18 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                   rows={rows}
                   details={details}
                   byName={byName}
-                  selected={shown}
+                  selected={drawnRows}
                   reveal={reveal}
                   sort={sort}
                   edit={edit && { ...edit, row: edit.item, column: "name" }}
                   isBusy={holdEdit}
+                  isSweeping={sweep.isSweeping}
                   hasFileOpening={hasFileOpening}
                   canOpenSelection={opening.canOpenSelection}
                   offer={offer}
                   emptyContent={emptyContent}
                   testID={listingID}
-                  onSelect={selectRows}
+                  onSelect={sweep.change}
                   onSort={next => {
                     if (!holdEdit) {
                       changeSort(next);
@@ -662,7 +670,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             hasParent={!isInTrash && !holdEdit && hasParent}
             diskAction={ejectDisk && ejectLabel ? { label: ejectLabel, onPress: ejectDisk } : undefined}
             trashActions={isInTrash ? {
-              onPutBack: chosen.length && chosen.every(item => item.folder !== undefined) && !isTrashWaiting
+              onPutBack: chosen.length && chosen.every(item => item.folder !== undefined) && !isTrashWaiting && !sweep.isSweeping
                 ? () => discarded.putBack(chosen) : undefined,
               onEmpty: emptyTrash,
             } : undefined}
