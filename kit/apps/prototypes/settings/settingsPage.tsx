@@ -89,6 +89,25 @@ const TabsRoom = tiwi.view`
   shrink-0
 `;
 
+// The tabs come and go with the page: one with none takes them away on the same fade, and they come
+// in with the next one that has them. Between two pages with tabs they stay.
+const TabsFade = tiwi(CrossFade)`
+  absolute
+  top-0
+  left-0
+  right-0
+  items-stretch
+`;
+
+// Fills that cross-fade's layer, as PageBox does, as high as the tabs' row.
+const TabsBox = tiwi.view`
+  relative
+  w-[4000px]
+  shrink
+  min-w-0
+  h-11
+`;
+
 // A page's space above its first item and below its last (spacing.md, "A page"); with tabs over
 // it, what is above is under them.
 const Content = tiwi.view`
@@ -128,7 +147,11 @@ export const SettingsPage: FC<SettingsPageProps> = props => {
           </PageFade>
         ) : scroller}
       </Keys>
-      {tabs !== undefined ? <PinnedTabs isUnder={scrolled === pageKey} testID={`${testID}-pinned`}>{tabs}</PinnedTabs> : null}
+      <TabsFade contentKey={tabs === undefined ? "none" : "tabs"} resize="instant">
+        <TabsBox role="none">
+          {tabs !== undefined ? <PinnedTabs isUnder={scrolled === pageKey} testID={`${testID}-pinned`}>{tabs}</PinnedTabs> : null}
+        </TabsBox>
+      </TabsFade>
     </>
   );
 };
