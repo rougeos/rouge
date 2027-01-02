@@ -21,8 +21,9 @@ await build({
       export { Terminal } from "./terminal.tsx";
       export { Restored } from "./terminal.canvas.tsx";
       export { openWindowState } from "./windowState.ts";
+      export { decode, fromWidths, keepPanes, resized, serialize, sharesOf, split } from "./layout.ts";
       export { LiveDb } from "@rouge-kit/live-query";
-      export { native, Window } from "@rouge-kit/react";
+      export { fake, Fakes, native, useViewSize, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
       export { Button, CommandContextMenu, ContextMenu, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
     resolveDir: join(import.meta.dirname, "../src"),
@@ -40,7 +41,7 @@ await build({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.KIT_LANG = "en";
-const { Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
+const { decode, fromWidths, keepPanes, resized, serialize, sharesOf, split, fake, Fakes, useViewSize, Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
   Button, CommandContextMenu, ContextMenu, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
 
 function host(id, sessions = [], state = "running") {
@@ -200,7 +201,7 @@ test("new tabs and splits retain hidden terminals, edit only the selected pane a
     assert.equal(registry.runMenuItem(item.number), true);
   }
   assert.deepEqual(ui.actions, [[4, "copy"], [4, "paste"], [4, "selectAll"], [4, "clearHistory"]]);
-  await act(() => ui.props(SplitView).onResize("new1", 316));
+  await act(() => ui.props(SplitView).onResize("new1", 0.4));
   await act(() => ui.props(Window).onResizeEnd({ width: 940, height: 640 }));
   await ui.choose("rust:one");
   assert.deepEqual([...ui.shown], [5]);
@@ -216,7 +217,7 @@ test("new tabs and splits retain hidden terminals, edit only the selected pane a
   await ui.start(reopened);
   assert.deepEqual(ui.props(Window).initialSize, { width: 940, height: 640 });
   assert.equal(ui.props(Tabs).selected, "new1");
-  assert.equal(ui.props(SplitView).panes[0].width, 316);
+  assert.equal(ui.props(SplitView).panes[0].share, 0.4);
   assert.deepEqual(ui.screens(), ["terminal-screen-new1", "terminal-screen-new2", "terminal-screen-new3"]);
   assert.deepEqual(ui.sessions.slice(5).map(item => item.session), ["new1", "new2", "new3"]);
   await ui.select("one");
@@ -783,4 +784,69 @@ test("after a shell's menu closes the keyboard is in the shell, also from the ro
   before = taken();
   await shellMenu(ui, "one").open();
   assert.equal(taken(), before + 1);
+});
+
+const near = (got, want) => assert.deepEqual(got.map(value => Math.round(value * 1e6) / 1e6), want.map(value => Math.round(value * 1e6) / 1e6));
+const columns = (...sizes) => sizes.map((size, i) => ({ id: `c${i}`, panes: [{ environment: "web", session: `c${i}` }], ...size }));
+const tab = (...sizes) => ({ id: "c0", activePane: "c0", columns: columns(...sizes) });
+
+test("a column keeps its part of the window: a new one takes an equal part, a closed one gives its room in proportion", () => {
+  near(sharesOf(columns({}, {}, {})), [1 / 3, 1 / 3, 1 / 3]);
+  // While no divider was moved all stay equal, and nothing is said of it.
+  const equal = split(tab({}, {}), { environment: "web", session: "new" }, "right");
+  assert.deepEqual(equal.columns.map(column => column.share), [undefined, undefined, undefined]);
+  const moved = split(tab({ share: 0.75 }, { share: 0.25 }), { environment: "web", session: "new" }, "right");
+  near(moved.columns.map(column => column.share), [0.5, 1 / 3, 1 / 6]);
+  assert.equal(moved.columns[1].id, "new");
+  const session = { id: "web:c0", environment: "web", activeTab: "c0", tabs: [tab({ share: 0.5 }, { share: 0.3 }, { share: 0.2 })] };
+  near(sharesOf(keepPanes(session, pair => pair.session !== "c1").tabs[0].columns), [5 / 7, 2 / 7]);
+  // A pane below another changes no width.
+  near(sharesOf(split(tab({ share: 0.75 }, { share: 0.25 }), { environment: "web", session: "new" }, "below").columns), [0.75, 0.25]);
+  // What a divider says; the last column has what the others leave.
+  near(resized(tab({}, {}, {}), { c0: 0.5, c1: 0.2 }).columns.map(column => column.share), [0.5, 0.2, 0.3]);
+});
+
+test("an older Terminal's widths become shares that draw the same, and what cannot be used gives equal parts", () => {
+  // It drew 396 | the rest in any window; with widths saved, those and the rest.
+  near(fromWidths(tab({ width: 300 }, { width: 200 }, {}), 1000).columns.map(column => column.share), [0.3, 0.2, 0.5]);
+  near(fromWidths(tab({ width: 500 }, {}, {}), 1000).columns.map(column => column.share), [0.5, 0.264, 0.236]);
+  // Too narrow for them: the later ones gave way first, down to 120.
+  near(fromWidths(tab({ width: 400 }, { width: 300 }, {}), 600).columns.map(column => column.share), [360 / 600, 120 / 600, 120 / 600]);
+  assert.deepEqual(fromWidths(tab({ width: 400 }, { width: 300 }, {}), 300).columns.map(column => [column.share, column.width]), [[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+  assert.deepEqual(fromWidths(tab({ width: 400 }), 800).columns.map(column => Object.keys(column)), [["id", "panes"]]);
+
+  const row = sizes => JSON.stringify({ selected: "web:c0", sessions: [{ id: "web:c0", environment: "web", activeTab: "c0", tabs: [tab(...sizes)] }] });
+  for (const wrong of [-1, 0, null, "wide", {}]) {
+    const read = decode(row([{ share: wrong }, { share: 0.5, width: wrong }])).sessions[0].tabs[0].columns;
+    assert.deepEqual(read.map(column => column.width), [undefined, undefined]);
+    near(sharesOf(read), [0.5, 0.5]);
+  }
+  near(sharesOf(decode(row([{ share: 3 }, { share: 1 }])).sessions[0].tabs[0].columns), [0.75, 0.25]);
+  near(sharesOf(decode(row([{ share: 1e308 }, { share: 1e308 }])).sessions[0].tabs[0].columns), [0.5, 0.5]);
+  // What is saved now has no `width`: an older Terminal reads it, with equal columns.
+  assert.equal(serialize(decode(row([{ share: 0.7 }, { share: 0.3 }]))).includes("width"), false);
+});
+
+test("saved widths are drawn as they were until the window's first layout, then kept as shares of it", async t => {
+  const pairs = ["a", "b", "c"].map(session => ({ environment: "web", session }));
+  const layout = { selected: "web:a", sessions: [{ id: "web:a", environment: "web", activeTab: "a", tabs: [{
+    id: "a", activePane: "a", columns: [{ id: "a", width: 300, panes: [pairs[0]] }, { id: "b", panes: [pairs[1]] }, { id: "c", panes: [pairs[2]] }],
+  }] }] };
+  const saved = [];
+  let size;
+  const fakes = [fake(useViewSize, () => size)];
+  const state = { layout, save: next => saved.push(next) };
+  const ui = await mount(t, [host("web", ["a", "b", "c"])], undefined, { sample: createElement("none") });
+  await ui.stop();
+  const draw = () => createElement(Fakes, { fakes }, createElement(Terminal, { service: ui.service, saved: state }));
+  let root;
+  await act(() => { root = create(draw()); });
+  const panes = () => root.root.findByType(SplitView).props.panes.map(pane => [pane.width, pane.share]);
+  assert.deepEqual(panes(), [[300, undefined], [264, undefined], [undefined, undefined]]);
+  size = { width: 1200, height: 700 };
+  await act(() => root.update(draw()));
+  assert.deepEqual(panes(), [[undefined, 0.25], [undefined, 0.22], [undefined, undefined]]);
+  near(saved.at(-1).sessions[0].tabs[0].columns.map(column => column.share), [0.25, 0.22, 0.53]);
+  assert.equal(saved.at(-1).sessions[0].tabs[0].columns.some(column => "width" in column), false);
+  await act(() => root.unmount());
 });

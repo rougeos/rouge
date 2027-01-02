@@ -1,5 +1,5 @@
 // T507. Keep terminal hooks above the split view, which shows just one tab.
-import { useCallback, useRef, useState, type FC } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type FC } from "react";
 import { Copy, Paste, SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import {
   Button, Column, CommandContextMenu, Icon, IconButton, JoinedButtons, Menu, Pressable, Row, SplitView, Tabs, Toolbar,
@@ -7,11 +7,12 @@ import {
 } from "@rouge-kit/components";
 import { chevronDown, columns2, plus, rows2, server, terminal, x } from "@rouge-kit/icons";
 import { t, Tr } from "@rouge-kit/intl";
+import { useViewSize, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { isolated } from "@rouge-kit/system";
 import { ClearHistory, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
 import { Connection, type OpenShell } from "./connection.tsx";
-import { keyOf, keepPanes, newTab, panesOf, reconcile, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
+import { defaultWidth, fromWidths, keyOf, keepPanes, leastWidth, newTab, panesOf, reconcile, resized, sharesOf, single, split, type Layout, type Tab, type WorkspaceSession } from "./layout.ts";
 import { SessionPicker } from "./sessionPicker.tsx";
 import type { Session } from "./sessions.ts";
 import { Shell } from "./shell.tsx";
@@ -32,6 +33,13 @@ interface WorkspaceProps {
 //
 // Style.
 //
+
+// Around the columns, to know their room.
+const Columns = tiwi(Column)`
+  w-full
+  h-full
+  min-h-0
+`;
 
 const Reopen = tiwi(Column)`
   w-full
@@ -370,13 +378,24 @@ export const Workspace: FC<WorkspaceProps> = props => {
     );
   }
 
+  // Widths that an older Terminal saved are drawn as they are until the window's first layout, and
+  // are then kept as shares of it, which draw the same.
+  const area = useRef<HostNode>(null);
+  const room = useViewSize(area)?.width;
+  const isInPoints = !!tab && tab.columns.some(column => column.width !== undefined);
+  useLayoutEffect(() => {
+    if (isInPoints && room) {
+      updateTab(fromWidths(tab, room));
+    }
+  }, [isInPoints, room]);
+
+  const shares = tab ? sharesOf(tab.columns) : [];
   const panes: SplitViewPane[] = tab && host ? tab.columns.map((column, i) => {
     const number = i + 1;
-    const width = Math.floor((800 - 8) / tab.columns.length);
     // Each split pane draws its own rounded edge directly on the material.
     // SplitView reserves 10 pt for a sidebar divider. Keep the visible gap at 8 pt.
     const panel = {
-      id: column.id, label: t`Column ${number}`, minWidth: Math.min(120, width), isSidebar: hasSplit,
+      id: column.id, label: t`Column ${number}`, minWidth: leastWidth(tab.columns.length), isSidebar: hasSplit,
       content: (
         <Stack role="none" $split={hasSplit} $beforeDivider={number < tab.columns.length} $first={hasSplit && i === 0}>
           {column.panes.map(pair => {
@@ -427,7 +446,10 @@ export const Workspace: FC<WorkspaceProps> = props => {
         </Stack>
       ),
     };
-    return number === tab.columns.length ? panel : { ...panel, width: column.width ?? width };
+    if (number === tab.columns.length) {
+      return panel;
+    }
+    return isInPoints ? { ...panel, width: column.width ?? defaultWidth(tab.columns.length) } : { ...panel, share: shares[i] };
   }) : [];
 
   return (
@@ -509,10 +531,10 @@ export const Workspace: FC<WorkspaceProps> = props => {
           </Warning>
         )}
         {tab && host ? (
-          <SplitView key={`${host.id}:${tab.id}`} panes={panes} testID="terminal-panes"
-            onResize={(id, width) => updateTab({
-              ...tab, columns: tab.columns.map(column => column.id === id ? { ...column, width } : column),
-            })} />
+          <Columns ref={area} role="none">
+            <SplitView key={`${host.id}:${tab.id}`} panes={panes} testID="terminal-panes"
+              onResize={(id, share, also) => updateTab(resized(tab, { [id]: share, ...also }))} />
+          </Columns>
         ) : (
           <WindowContent isAlone>
             <SessionPicker environments={environments} download={download} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
