@@ -31,6 +31,7 @@ mod life;
 #[path = "../link.rs"]
 #[allow(dead_code)]
 mod link;
+mod rebuild;
 mod record;
 mod sessions;
 mod view;
@@ -251,7 +252,9 @@ fn start_engine(person: &Person, record: &Record) -> Res<()> {
     // One that already runs keeps running, whatever this command finds.
     let mut ran = state(person, &record.id)? == "running";
     // A download holds its engine: this one waits for its end.
-    if ran && has_other_folders(person, record) && !image::is_pulling(person, record) && !is_in_use(person, record, LEAVING) {
+    if ran && has_other_folders(person, record) && !image::is_pulling(person, record) && !rebuild::is_going(person, &record.id)
+        && !is_in_use(person, record, LEAVING)
+    {
         stop(&record.id)?;
         ran = false;
     }
@@ -278,6 +281,13 @@ fn start_engine(person: &Person, record: &Record) -> Res<()> {
         return Err(format!("the engine did not start: {said}"));
     }
     Ok(())
+}
+
+/// The names of the engine's containers.
+fn containers(person: &Person, id: &str) -> Res<Vec<String>> {
+    let mut command = client(person, id);
+    command.args(["ps", "-a", "--format", "{{.Names}}"]);
+    Ok(ask(command, "podman ps")?.lines().map(str::to_owned).collect())
 }
 
 /// What the engine says of the main container, `None` when there is none.
@@ -382,6 +392,10 @@ fn needs_image(person: &Person, record: &Record) -> Res<bool> {
 fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     let mut image = record.image.as_str();
     let mut command = client(person, &record.id);
+    // What a rebuild that was cut off left, before anything is decided.
+    if !rebuild::is_going(person, &record.id) && containers(person, &record.id)?.iter().any(|n| rebuild::is_leftover(n)) {
+        rebuild::leftovers(person, &record.id)?;
+    }
     let mut made = main_state(person, &record.id)?;
     // One that runs is moved after its next Stop.
     if made.as_deref() == Some("running") {
@@ -424,41 +438,7 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     if made.is_some() {
         command.args(["start", MAIN]);
     } else {
-        // The network of the engine, which is the person's: what listens in
-        // the container is on the localhost of their apps.
-        command.args([
-            "run",
-            "-d",
-            "--name",
-            MAIN,
-            "--init",
-            "--network=host",
-            "--log-driver=k8s-file",
-            "--pull=missing",
-        ]);
-        let folders = serde_json::to_string(&record.folders).map_err(|e| e.to_string())?;
-        command.arg("--label").arg(format!("{FOLDERS}={folders}"));
-        // The holder of sessions, and the folder where their sockets are, which
-        // the engine's start has emptied.
-        let holders = person.run_of(&record.id).join("sessions");
-        command.arg("--label").arg(format!("{SESSIONS}=1"));
-        command.arg("-v").arg(format!("{HOLDER}:{}:ro", sessions::PROGRAM));
-        command
-            .arg("-v")
-            .arg(format!("{}:{}", holders.display(), sessions::FOLDER));
-        for folder in &record.folders {
-            let folder = folder.display();
-            command.arg("-v").arg(format!("{folder}:{folder}"));
-        }
-        if keeps == kept::Kept::Yes {
-            command.arg("--label").arg(format!("{}=1", kept::LABEL));
-            let own = person.folder_of(&record.id);
-            for ((name, _), at) in kept::FOLDERS.iter().zip([record.home.as_path(), Path::new(kept::BREW)]) {
-                command.arg("-v").arg(format!("{}:{}", own.join(name).display(), at.display()));
-            }
-        }
-        // Ours, whatever the image says it runs.
-        command.args(["--entrypoint", "sh", image, "-c", life::KEEP]);
+        command = main_run(person, record, MAIN, image, &record.folders, keeps == kept::Kept::Yes)?;
     }
     let done = command
         .stdout(Stdio::null())
@@ -479,6 +459,38 @@ fn made_main(person: &Person, record: &Record) -> Res<Vec<PathBuf>> {
     }
     name_person(person, &record.id);
     Ok(folders_of_main(person, &record.id)?.unwrap_or_default())
+}
+
+/// The command that makes a main container, called `name`, and starts it.
+fn main_run(person: &Person, record: &Record, name: &str, image: &str, folders: &[PathBuf], keeps: bool) -> Res<Command> {
+    let mut command = client(person, &record.id);
+    // The network of the engine, which is the person's: what listens in the
+    // container is on the localhost of their apps.
+    command.args(["run", "-d", "--name", name, "--init", "--network=host", "--log-driver=k8s-file", "--pull=missing"]);
+    let said = serde_json::to_string(folders).map_err(|e| e.to_string())?;
+    command.arg("--label").arg(format!("{FOLDERS}={said}"));
+    // The holder of sessions, and the folder where their sockets are, which
+    // the engine's start has emptied.
+    let holders = person.run_of(&record.id).join("sessions");
+    command.arg("--label").arg(format!("{SESSIONS}=1"));
+    command.arg("-v").arg(format!("{HOLDER}:{}:ro", sessions::PROGRAM));
+    command
+        .arg("-v")
+        .arg(format!("{}:{}", holders.display(), sessions::FOLDER));
+    for folder in folders {
+        let folder = folder.display();
+        command.arg("-v").arg(format!("{folder}:{folder}"));
+    }
+    if keeps {
+        command.arg("--label").arg(format!("{}=1", kept::LABEL));
+        let own = person.folder_of(&record.id);
+        for ((name, _), at) in kept::FOLDERS.iter().zip([record.home.as_path(), Path::new(kept::BREW)]) {
+            command.arg("-v").arg(format!("{}:{}", own.join(name).display(), at.display()));
+        }
+    }
+    // Ours, whatever the image says it runs.
+    command.args(["--entrypoint", "sh", image, "-c", life::KEEP]);
+    Ok(command)
 }
 
 /// The main container as it is, as an image.
@@ -660,6 +672,10 @@ fn set_folders(person: &Person, id: &str, folders: Vec<PathBuf>) -> Res<bool> {
     let _lock = person.lock(id)?;
     let mut record = person.load(id)?;
     dev_mode_is_on(person)?;
+    // The running engine could not mount them for the second container.
+    if rebuild::is_going(person, id) {
+        return Err("rebuilding".into());
+    }
     record.folders = checked_folders(person, folders)?;
     person.replace(&record)?;
     link::follow(person, id)?;
@@ -781,6 +797,7 @@ fn halt_engine(person: &Person, id: &str) -> Res<()> {
     // Stopped by the person: not started again by itself.
     image::unwanted(person, id)?;
     image::forget(person, id)?;
+    rebuild::forget(person, id);
     stop(id)?;
     link::changed(person);
     Ok(())
@@ -809,6 +826,7 @@ fn remove_environment(person: &Person, id: &str) -> Res<()> {
     image::unready(person, id)?;
     image::unwanted(person, id)?;
     image::forget(person, id)?;
+    rebuild::forget(person, id);
     stop(id)?;
     let _ = std::fs::remove_file(person.why_of(id));
     let _ = std::fs::remove_file(person.idle_of(id));

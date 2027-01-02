@@ -13,7 +13,7 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE59; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE68; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
@@ -25,6 +25,10 @@ environment and EE54 a linked app's terminal that is gone (T2988). EE55 is a
 download that receives nothing, and one whose connection dies without a word;
 EE56 one that loses its network (T3010). EE57 and EE58 are `Watch` (T3127),
 EE59 an environment with no folder (T3152).
+EE60 to EE62 are the home and Homebrew kept outside the container and Remove,
+EE63 to EE65 the move of an environment from before, EE66 to EE68 Rebuild
+(T3153). EE65, EE68 and parts of EE67 need `rouge-env-cuts` in BUILT: `rouge-env`
+built with the feature `cuts`.
 `ONLY=EE57,EE58` in the environment runs these alone, after the setup.
 """
 import fcntl
@@ -2319,10 +2323,20 @@ def put(b):
 layers = [open(f"{tmp}/image.tar", "rb").read(), filler.getvalue()]
 config = json.dumps({"architecture": {"aarch64": "arm64", "x86_64": "amd64"}[os.uname().machine], "os": "linux", "config": {},
     "rootfs": {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(r).hexdigest() for r in layers]}}).encode()
-packed = [gzip.compress(r, 1) for r in layers]
-manifest = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
-    "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": put(config), "size": len(config)},
-    "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": put(z), "size": len(z)} for z in packed]}).encode()
+def built(layers, config):
+    packed = [gzip.compress(r, 1) for r in layers]
+    return json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": put(config), "size": len(config)},
+        "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": put(z), "size": len(z)} for z in packed]}).encode()
+first = built(layers, config)
+# A newer build of the same name: a layer more, with /etc/build-2.
+newer = io.BytesIO()
+with tarfile.open(fileobj=newer, mode="w") as t:
+    info = tarfile.TarInfo("etc/build-2"); info.size = 2
+    t.addfile(info, io.BytesIO(b"2\\n"))
+changed = json.loads(config)
+changed["rootfs"]["diff_ids"].append("sha256:" + hashlib.sha256(newer.getvalue()).hexdigest())
+second = built(layers + [newer.getvalue()], json.dumps(changed).encode())
 def mode():
     try:
         return open(f"{tmp}/registry.mode").read()
@@ -2337,13 +2351,19 @@ class Registry(BaseHTTPRequestHandler):
         p = self.path
         if p == "/v2/":
             return self.say(b"{}", "application/json", body)
-        if "/manifests/" in p:
+        if "/manifests/" in p and mode() != "gone":
+            manifest = second if os.path.exists(f"{tmp}/registry.newer") else first
             return self.say(manifest, "application/vnd.oci.image.manifest.v1+json", body, put(manifest))
         b = blobs.get(p.rsplit("/", 1)[1])
         if "/blobs/" in p and b:
             return self.say(b, "application/octet-stream", body, big=len(b) > 100000)
+        missing = b'{"errors":[{"code":"MANIFEST_UNKNOWN","message":"manifest unknown"}]}'
         self.send_response(404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(missing)))
         self.end_headers()
+        if body:
+            self.wfile.write(missing)
     def say(self, b, kind, body, digest=None, big=False):
         self.send_response(200)
         self.send_header("Content-Type", kind)
@@ -2750,35 +2770,43 @@ def ee46():
 
 
 def ee47():
-    """A removal that was cut off: not ready, usable again, removed again."""
+    """A removal that cannot delete everything: gone all the same, and the rest
+    at a later look."""
     registry = Registry()
     try:
+        ctl("start", "rouge-environments-sessions.socket")
+        switch(True)
         env = answered("Create", name="Cut", folders=[WORK])["environment"]
         folder_ = f"{HOME}/config/environments/{env}"
+        aside = f"{HOME}/config/environments/gone-{env}"
         answered("Fetch", environment=env)
         checks = {"there first": fetched(env) == {"state": "ready"}}
-        # What the person's IDs cannot delete: the store's deletion stops in it.
-        stuck = f"{folder_}/store/graph/stuck"
-        os.mkdir(stuck)
-        write(f"{stuck}/file", "x", uid=0)
+        # What the person's IDs cannot delete: the deletion stops in it.
+        os.mkdir(f"{folder_}/store/graph/stuck")
+        write(f"{folder_}/store/graph/stuck/file", "x", uid=0)
         said = ask("Remove", environment=env)
-        checks["the removal fails and the record stays"] = refusal(said) == "failed" and os.path.isfile(f"{folder_}/environment.json")
-        after = setup_of(env)
-        checks["it is not said to be ready"] = after == {"state": "waiting"}
-        # What the person's IDs can delete again; what was moved aside stays.
-        sh(f"rm -rf {folder_}/store.gone/graph/stuck")
-        checks["something of the removal is left"] = os.path.isdir(f"{folder_}/store.gone")
+        checks["it is removed and not listed"] = "error" not in said and not os.path.lexists(folder_) and in_list(env) == {}
+        time.sleep(3)
+        # Folders are moved up as they are emptied: wherever it is by now.
+        stuck = sh(f"find {aside} -name file -uid 0")[1].split()
+        checks["what could not be deleted is left aside"] = len(stuck) == 1
+        for each in stuck:
+            os.unlink(each)
+        serve_again()
+        answered("List")
+        checks["and goes at the next start of the service"] = bool(waited(lambda: not os.path.lexists(aside), 60))
+        checks["a removal marks that there was one"] = os.path.isfile(MARK)
+        # What a removal from before this left: the next engine clears it.
+        env = create("older", WORK)
+        folder_ = f"{HOME}/config/environments/{env}"
+        os.mkdir(f"{folder_}/store.gone")
+        shutil.chown(f"{folder_}/store.gone", USER)
         engine_socket(env)
         checks["the next engine clears what was moved aside"] = (
             podman(env, "version")[0] == 0 and not os.path.exists(f"{folder_}/store.gone"))
-        answered("Fetch", environment=env)
-        checks["it can be used again"] = fetched(env) == {"state": "ready"} and types(env)
-        os.unlink(MARK)
         answered("Remove", environment=env)
-        checks["and removed again"] = not os.path.exists(folder_)
-        checks["a removal marks that there was one"] = os.path.isfile(MARK)
-        check("EE47 a removal that was cut off leaves an environment that works or goes", checks,
-              {"said": said, "after": after, "journal": journal(env)})
+        check("EE47 a removal that cannot delete everything still removes, and finishes later", checks,
+              {"said": said, "journal": journal(env)})
     finally:
         registry.stop()
 
@@ -4028,11 +4056,280 @@ def ee65():
         kill_engine(env)
         checks[f"{point}: all is there at the next start"] = moved(env)
         checks[f"{point}: and moved"] = mark_of(env) == "yes"
+        checks[f"{point}: with both mounted"] = all(
+            inside(env, "cat /proc/self/mountinfo").count(f" {at} ") == 1 for at in ("/root", "/home/linuxbrew"))
         env_cmd("stop", env)
         checks[f"{point}: and at the one after"] = moved(env)
         said[point] = [rc, out[-200:], journal(env)[-600:]]
         env_cmd("remove", env)
     check("EE65 a move ended at any step, as by a power cut, loses nothing", checks, said)
+
+
+def newer_build(on):
+    """Whether the test's registry has a newer build of its image."""
+    if on:
+        write(f"{TMP}/registry.newer", "", uid=0)
+    elif os.path.exists(f"{TMP}/registry.newer"):
+        os.unlink(f"{TMP}/registry.newer")
+
+
+def rebuildable(name):
+    """One of the registry's image, made and started once: `can_rebuild`."""
+    newer_build(False)
+    ctl("start", "rouge-environments-sessions.socket")
+    env = answered("Create", name=name, folders=[WORK], image="test")["environment"]
+    if (said := fetched(env)) != {"state": "ready"}:
+        raise RuntimeError(f"{name}: {said}\n{journal(env)}")
+    inside(env, "echo mine > /root/mine; echo brewed > /home/linuxbrew/brewed; : > /etc/changed-in-it")
+    return env
+
+
+def containers(env):
+    return sorted(podman(env, "ps", "-a", "--format", "{{.Names}}")[1].split())
+
+
+KEPT_FILES = "cat /root/mine /home/linuxbrew/brewed; test -e /etc/changed-in-it && echo old; test -e /etc/build-2 && echo new; true"
+
+
+def build_of(env):
+    """The kept files, then "old" where the container has what was changed in it
+    and "new" where it is of the newer build."""
+    said = inside(env, KEPT_FILES).split("\n")
+    return [line for line in said if line in ("mine", "brewed", "old", "new")]
+
+
+OLD_BUILD, NEW_BUILD = ["mine", "brewed", "old"], ["mine", "brewed", "new"]
+
+
+def rebuild_of(env):
+    return in_list(env).get("rebuild")
+
+
+def rebuilt(env, seconds=90):
+    """Waits until none goes on; what is left of it."""
+    waited(lambda: (r := rebuild_of(env)) is None or r["phase"] == "failed", seconds)
+    return rebuild_of(env)
+
+
+def hold(point):
+    write(f"{RUNTIME}/rouge-env-cut", f"hold {point}")
+
+
+def release():
+    if os.path.exists(f"{RUNTIME}/rouge-env-cut"):
+        os.unlink(f"{RUNTIME}/rouge-env-cut")
+
+
+DROPIN = f"{UNITS}/rouge-environments-sessions.service.d"
+
+
+def with_cuts(on):
+    """The sessions' service as the program with cuts, or as the one that ships."""
+    if on:
+        folder(DROPIN)
+        write(f"{DROPIN}/cuts.conf", f"[Service]\nExecStart=\nExecStart={CUTS} serve\n")
+    else:
+        release()
+        shutil.rmtree(DROPIN, ignore_errors=True)
+    ctl("daemon-reload")
+    serve_again()
+
+
+def ee66():
+    """Rebuild: the newest build, the home and Homebrew kept."""
+    registry = Registry()
+    env = rebuildable("rebuilt")
+    one = watcher()
+    try:
+        checks = {"it can be rebuilt": in_list(env).get("can_rebuild") is True and "rebuild" not in in_list(env)}
+        # Of another image than the environment's.
+        engine_socket(env)
+        podman(env, "run", "-d", "--name", "theirs", "--network=host", IMAGE, "sleep", "600")
+        session = session_of(env, name="open")
+        window = attach(env, session)
+        window.has(REPLAYED)
+        old_image = podman(env, "container", "inspect", "--format", "{{.Image}}", "main")[1]
+        newer_build(True)
+        registry.mode("slow")
+        phases = []
+
+        def watch_it():
+            answered("Rebuild", environment=env)
+            end = time.monotonic() + 90
+            while time.monotonic() < end and change(one, 10) is not None:
+                said = rebuild_of(env)
+                if not phases or (said or {}).get("phase") != phases[-1]:
+                    phases.append((said or {}).get("phase"))
+                if said is None:
+                    return
+        still(one)
+        watch_it()
+        registry.mode("")
+        checks["told as it went: fetching, and gone"] = "fetching" in phases and phases[-1] is None
+        checks["the window's session ended"] = window.has(ENDED, seconds=10)
+        window.close()
+        row = in_list(env)
+        checks["why: rebuilt"] = row["ended"] == [{"id": session, "name": "open", "cause": "rebuilt"}]
+        checks["no session is left"] = row["sessions"] == []
+        checks["the newest build, with home and Homebrew, and not what was changed"] = build_of(env) == NEW_BUILD
+        checks["the person's container runs on, and one main"] = containers(env) == ["main", "theirs"] and \
+            podman(env, "inspect", "--format", "{{.State.Running}}", "theirs")[1] == "true"
+        checks["the old image is gone"] = podman(env, "image", "exists", old_image)[0] == 1
+        checks["the person's folder is there"] = inside(env, "ls MARK-work").splitlines()[-1:] == ["MARK-work"]
+        after = session_of(env)
+        checks["a session starts in the new one"] = len(listed(env)) == 1
+        # Stop forgets why.
+        answered("Stop", environment=env)
+        checks["stop forgets why they ended"] = in_list(env)["ended"] == []
+        # Of an image of this computer no newer build can be had.
+        local = create("local", WORK)
+        engine_socket(local)
+        inside(local, "true")
+        checks["one of this computer's image cannot"] = in_list(local)["can_rebuild"] is False and \
+            refusal(ask("Rebuild", environment=local)) == "cannot_rebuild"
+        checks["nothing to cancel is no error"] = "error" not in ask("CancelRebuild", environment=local)
+        checks["an unknown one"] = refusal(ask("Rebuild", environment="0" * 12)) == "no_environment"
+        switch(False)
+        checks["Developer Mode off"] = refusal(ask("Rebuild", environment=env)) == "not_in_dev_mode"
+        switch(True)
+        env_cmd("remove", local)
+        check("EE66 Rebuild makes the newest build of the image, and keeps the home, Homebrew and folders", checks,
+              {"phases": phases, "row": row, "journal": journal(env)})
+    finally:
+        switch(True)
+        newer_build(False)
+        registry.stop()
+        one.close()
+    answered("Remove", environment=env)
+
+
+def ee67():
+    """What is asked during one, one that is cancelled, and ones that fail."""
+    registry = Registry()
+    env = rebuildable("during")
+    checks, seen = {}, {}
+    try:
+        newer_build(True)
+        registry.mode("mute")
+        session = session_of(env)
+        answered("Rebuild", environment=env)
+        answered("Rebuild", environment=env)
+        checks["fetching, and asked again is taken"] = rebuild_of(env) == {"phase": "fetching"}
+        answered("Rename", environment=env, name="While")
+        answered("SetColor", environment=env, color="pink")
+        checks["renamed and colored"] = (in_list(env)["name"], in_list(env)["color"]) == ("While", "pink")
+        checks["folders are refused"] = refusal(ask("SetFolders", environment=env, folders=[SECOND])) == "rebuilding" \
+            and env_cmd("folders", env, "--folder", SECOND)[0] != 0
+        second = session_of(env)
+        checks["a session and a command in the old one"] = len(listed(env)) == 2 and build_of(env) == OLD_BUILD
+        checks["the network is said to be awaited"] = bool(waited(lambda: rebuild_of(env).get("reason") == "no_network", 40))
+        answered("CancelRebuild", environment=env)
+        registry.mode("")
+        time.sleep(3)
+        checks["cancelled: nothing changed"] = rebuild_of(env) is None and build_of(env) == OLD_BUILD \
+            and len(listed(env)) == 2 and containers(env) == ["main"] and in_list(env)["ended"] == []
+
+        # Stop and Remove cancel.
+        registry.mode("mute")
+        answered("Rebuild", environment=env)
+        answered("Stop", environment=env)
+        checks["stop cancels it"] = rebuild_of(env) is None and in_list(env)["state"] == "stopped"
+        registry.mode("")
+        time.sleep(3)
+        checks["and it stays stopped"] = in_list(env)["state"] == "stopped" and build_of(env) == OLD_BUILD
+
+        # Failures of the first step: the old one, its sessions and all.
+        session = session_of(env)
+        registry.stop()
+        answered("Rebuild", environment=env)
+        seen["no registry"] = rebuilt(env)
+        checks["no network: failed, and said why"] = seen["no registry"] == {"phase": "failed", "reason": "no_network"}
+        checks["the old one and its sessions run on"] = len(listed(env)) == 1 and build_of(env) == OLD_BUILD
+        answered("Stop", environment=env)
+        checks["stop forgets the failure"] = rebuild_of(env) is None
+        registry = Registry("gone")
+        answered("Rebuild", environment=env)
+        seen["gone"] = rebuilt(env)
+        checks["a name the registry no longer has"] = seen["gone"] == {"phase": "failed", "reason": "not_found"}
+        registry.mode("")
+
+        # Held in the making, and in the exchange.
+        with_cuts(True)
+        hold("making")
+        session = session_of(env)
+        one = watcher()
+        checks["Watch tells of the making"] = told(one, lambda: answered("Rebuild", environment=env),
+                                                  lambda: (rebuild_of(env) or {}).get("phase") == "making", 60)
+        checks["held in the making"] = bool(waited(lambda: "main-next" in containers(env), 60)) \
+            and rebuild_of(env)["phase"] == "making" and build_of(env) == OLD_BUILD
+        answered("CancelRebuild", environment=env)
+        release()
+        checks["cancelled in the making: the second container goes"] = bool(
+            waited(lambda: containers(env) == ["main"], 30)) and len(listed(env)) == 1 and build_of(env) == OLD_BUILD
+
+        hold("exchanging")
+        checks["Watch tells of the exchange"] = told(one, lambda: answered("Rebuild", environment=env),
+                                                    lambda: (rebuild_of(env) or {}).get("phase") == "exchanging", 60)
+        checks["too late to cancel"] = refusal(ask("CancelRebuild", environment=env)) == "too_late"
+        got = {}
+        waits = threading.Thread(target=lambda: got.update(run=build_of(env)))
+        waits.start()
+        waits.join(2)
+        checks["a command waits during the exchange"] = waits.is_alive()
+        # The second container goes: the exchange fails at its name.
+        podman(env, "rm", "--force", "--time=0", "main-next")
+        checks["Watch tells of the failure"] = told(one, release, lambda: (rebuild_of(env) or {}).get("phase") == "failed", 60)
+        one.close()
+        seen["exchange"] = rebuilt(env)
+        waits.join(60)
+        checks["a failed exchange: said, with the sessions gone"] = seen["exchange"] == {"phase": "failed", "reason": "failed"} \
+            and in_list(env)["sessions"] == [] and [e["cause"] for e in in_list(env)["ended"]] == ["rebuilt"]
+        checks["the old one back and running, as it was"] = got.get("run") == OLD_BUILD and containers(env) == ["main"]
+        check("EE67 calls during a rebuild, cancelling it, and failures that leave the old one", checks,
+              {"seen": seen, "got": got, "journal": journal(env)})
+    finally:
+        with_cuts(False)
+        newer_build(False)
+        registry.stop()
+    answered("Remove", environment=env)
+
+
+def ee68():
+    """A rebuild ended at each step, as by a power cut."""
+    if not os.path.exists(CUTS):
+        print("SKIP EE68: no rouge-env-cuts", flush=True)
+        return
+    registry = Registry()
+    checks, said = {}, {}
+    try:
+        with_cuts(True)
+        for point in ("fetching", "making", "exchanging", "stopped", "renamed-old", "renamed-new"):
+            env = rebuildable(f"cut-{point}")
+            newer_build(True)
+            write(f"{RUNTIME}/rouge-env-cut", point)
+            ran = restarts()
+            answered("Rebuild", environment=env)
+            checks[f"{point}: it was ended there"] = bool(waited(lambda: restarts() != ran, 60))
+            release()
+            left = containers(env)
+            kill_engine(env)
+            for name in (f"rebuild-{env}", f"ended-{env}"):
+                if os.path.exists(f"{RUNTIME}/rouge-environments/{name}"):
+                    os.unlink(f"{RUNTIME}/rouge-environments/{name}")
+            expected = NEW_BUILD if point == "renamed-new" else OLD_BUILD
+            got = build_of(env)
+            checks[f"{point}: the {'new' if point == 'renamed-new' else 'old'} one at the next start"] = got == expected
+            checks[f"{point}: nothing is left beside it"] = containers(env) == ["main"]
+            checks[f"{point}: none goes on, and it can be rebuilt"] = rebuild_of(env) is None and in_list(env)["can_rebuild"]
+            answered("Rebuild", environment=env)
+            checks[f"{point}: and then it is"] = rebuilt(env) is None and build_of(env) == NEW_BUILD
+            said[point] = [left, got, journal(env)[-600:]]
+            answered("Remove", environment=env)
+    finally:
+        with_cuts(False)
+        newer_build(False)
+        registry.stop()
+    check("EE68 a rebuild ended at any step, as by a power cut, leaves the old one or the new one", checks, said)
 
 
 def main():
@@ -4070,6 +4367,9 @@ def main():
         guard("EE63", ee63)
         guard("EE64", ee64)
         guard("EE65", ee65)
+        guard("EE66", ee66)
+        guard("EE67", ee67)
+        guard("EE68", ee68)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

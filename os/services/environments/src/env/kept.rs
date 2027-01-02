@@ -35,14 +35,19 @@ const COPY: &str = "command -v cp >/dev/null || exit 127
 
 /// For the engine's test alone: ends this process where the file
 /// `rouge-env-cut` of the runtime folder names `point`, as a power cut would
-/// end it. Not in the program that ships (the feature `cuts`).
+/// end it; or holds it there while the file says `hold POINT`. Not in the
+/// program that ships (the feature `cuts`).
 pub fn cut(point: &str) {
     #[cfg(feature = "cuts")]
-    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR")
-        && std::fs::read_to_string(Path::new(&runtime).join("rouge-env-cut")).is_ok_and(|at| at == point)
-    {
-        // SAFETY: no conditions.
-        unsafe { libc::_exit(86) }
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let said = || std::fs::read_to_string(Path::new(&runtime).join("rouge-env-cut")).unwrap_or_default();
+        if said() == point {
+            // SAFETY: no conditions.
+            unsafe { libc::_exit(86) }
+        }
+        while said() == format!("hold {point}") {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
     }
     let _ = point;
 }
@@ -259,8 +264,9 @@ fn empty_folder(path: &Path) -> std::io::Result<()> {
                         // Taken by a name of the person's: an empty folder is
                         // replaced, which was to go anyway.
                         Err(e) if matches!(e.raw_os_error(), Some(libc::ENOTEMPTY | libc::EEXIST | libc::ENOTDIR)) => {}
-                        // Another filesystem: emptied where it is.
-                        Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
+                        // Another filesystem, or a folder that may not be
+                        // moved: emptied where it is.
+                        Err(e) if matches!(e.raw_os_error(), Some(libc::EXDEV | libc::EACCES)) => {
                             remove_tree(&inner.path())?;
                             break;
                         }
