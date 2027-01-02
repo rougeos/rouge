@@ -467,4 +467,30 @@ mod tests {
         assert!(own.join("aside/home/half").is_file());
         std::fs::remove_dir_all(top).unwrap();
     }
+
+    #[test]
+    fn emptying_and_renaming_do_not_cross() {
+        let top = folder();
+        let person = Person { uid: 0, home: top.clone(), runtime: top.clone() };
+        let id = new_id().unwrap();
+        let own = person.folder_of(&id);
+        std::fs::create_dir_all(own.join("kept.new/home")).unwrap();
+        std::fs::write(own.join("kept.new/home/copied"), "x").unwrap();
+        // What `keep` holds while it renames.
+        let held = File::from(open_here(&own.join(NEW)).unwrap());
+        lock(&held, 0).unwrap();
+        let other = Person { uid: 0, home: top.clone(), runtime: top.clone() };
+        let emptying = std::thread::spawn({
+            let id = id.clone();
+            move || empty(&other, &id)
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!emptying.is_finished() && own.join("kept.new/home/copied").exists());
+        // Renamed meanwhile, and a new try made: what was held has another name.
+        std::fs::rename(own.join(NEW), own.join(KEPT)).unwrap();
+        drop(held);
+        emptying.join().unwrap().unwrap();
+        assert!(own.join("kept/home/copied").is_file());
+        std::fs::remove_dir_all(top).unwrap();
+    }
 }

@@ -13,7 +13,7 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE69; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE73; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
@@ -27,7 +27,8 @@ EE56 one that loses its network (T3010). EE57 and EE58 are `Watch` (T3127),
 EE59 an environment with no folder (T3152).
 EE60 to EE62 are the home and Homebrew kept outside the container and Remove,
 EE63 to EE65 the move of an environment from before, EE66 to EE68 Rebuild
-and EE69 a start with every small file but the record gone (T3153). EE65, EE68 and parts of EE67 need `rouge-env-cuts` in BUILT: `rouge-env`
+EE69 a start with every small file but the record gone, and EE70 to EE73 the
+points of the reviews (T3153). EE65, EE68 and parts of EE67 need `rouge-env-cuts` in BUILT: `rouge-env`
 built with the feature `cuts`.
 `ONLY=EE57,EE58` in the environment runs these alone, after the setup.
 """
@@ -3963,6 +3964,119 @@ def ee69():
     env_cmd("remove", env)
 
 
+def ee70():
+    """A rebuild cut off between the two names, and another at once: the old one
+    is put back before anything is made from the image."""
+    if not os.path.exists(CUTS):
+        print("SKIP EE70: no rouge-env-cuts", flush=True)
+        return
+    registry = Registry()
+    checks, got = {}, {}
+    try:
+        with_cuts(True)
+        env = rebuildable("between")
+        newer_build(True)
+        write(f"{RUNTIME}/rouge-env-cut", "renamed-old")
+        ran = restarts()
+        answered("Rebuild", environment=env)
+        checks["it was ended there"] = bool(waited(lambda: restarts() != ran, 60))
+        release()
+        checks["the old one has the other name"] = containers(env) == ["rouge-main-next", "rouge-main-old"]
+        checks["nothing is said to go on"] = rebuild_of(env) is None
+        checks["and its file is gone"] = not os.path.exists(f"{RUNTIME}/rouge-environments/rebuild-{env}")
+        hold("making")
+        answered("Rebuild", environment=env)
+        waited(lambda: (rebuild_of(env) or {}).get("phase") == "making" and "main" in containers(env)
+               and "rouge-main-next" in containers(env), 60)
+        opened = threading.Thread(target=lambda: got.update(session=ask("NewSession", environment=env, rows=24, columns=80)))
+        opened.start()
+        time.sleep(2)
+        podman(env, "rm", "--force", "--time=0", "rouge-main-next")
+        release()
+        got["rebuild"] = rebuilt(env)
+        opened.join(60)
+        checks["the rebuild failed"] = got["rebuild"] == {"phase": "failed", "reason": "failed"}
+        checks["the session opened"] = "error" not in got.get("session", {"error": 1})
+        checks["the old one is there, with what is outside its home"] = build_of(env) == OLD_BUILD and containers(env) == ["main"]
+        check("EE70 a rebuild cut off between the names loses nothing to the next one", checks,
+              {"got": got, "journal": journal(env)})
+        answered("Remove", environment=env)
+    finally:
+        with_cuts(False)
+        newer_build(False)
+        registry.stop()
+
+
+def ee71():
+    """An image whose user is not root keeps all in its container."""
+    rc, env = env_cmd("create", "--name", "user", "--image", "localhost/env-user", "--folder", WORK)
+    env_cmd("socket", env)
+    podman(env, "import", "--change", "USER 1000", f"{TMP}/image.tar", "localhost/env-user")
+    said = inside(env, "cat /root/.from-image")
+    checks = {"marked as one that cannot": mark_of(env) == "no",
+              "nothing of a copy is left": not os.path.exists(of_env(env, "kept.new")),
+              "nothing is mounted at the home": not inside(env, "cat /proc/self/mountinfo").count(" /root ")}
+    check("EE71 an image whose user is not root keeps all in its container", checks, {"said": said, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee72():
+    """A copy that does not end is ended, and the environment starts as before."""
+    if not os.path.exists(CUTS):
+        print("SKIP EE72: no rouge-env-cuts", flush=True)
+        return
+    env = old_environment("stuck")
+    engine_socket(env)
+    podman(env, "start", "main")
+    podman(env, "exec", "main", "sh", "-c",
+           "cp /usr/bin/cp /usr/bin/cp.real; printf '#!/bin/sh\\nexec sleep 600\\n' > /usr/bin/cp")
+    env_cmd("stop", env)
+    began = time.monotonic()
+    rc, out = as_user(["env", "ROUGE_ENV_COPY_LIMIT=5", CUTS, "run", env, "--", "cat", "/root/mine"])
+    took = time.monotonic() - began
+    check("EE72 a copy that does not end is ended, and all stays in the container", {
+        "it starts, with its files": rc == 0 and "mine" in out.split(),
+        "in the time set": took < 60,
+        "marked as one that cannot": mark_of(env) == "no",
+        "no container of the copy is left": podman(env, "ps", "-a", "--format", "{{.Names}}")[1] == "main",
+    }, {"out": out, "took": took, "journal": journal(env)})
+    env_cmd("remove", env)
+
+
+def ee73():
+    """Remove goes into no mount, and deletes a btrfs subvolume."""
+    env = create("walls", WORK)
+    engine_socket(env)
+    inside(env, "true")
+    env_cmd("stop", env)
+    first, group = subordinate()
+    sub_, mounted = of_env(env, "kept", "home", "sub"), of_env(env, "kept", "home", "mounted")
+    rc, out = sh(["btrfs", "subvolume", "create", sub_])
+    os.mkdir(f"{sub_}/in")
+    write(f"{sub_}/in/file", "x")
+    for at in (sub_, f"{sub_}/in", f"{sub_}/in/file"):
+        os.chown(at, first, group)
+    os.mkdir(mounted)
+    os.chown(mounted, first, group)
+    checks = {"a subvolume was made": rc == 0}
+    aside = f"{HOME}/config/environments/gone-{env}"
+    sh(["mount", "-t", "tmpfs", "none", mounted])
+    try:
+        write(f"{mounted}/theirs", "x", uid=first)
+        env_cmd("remove", env)
+        time.sleep(3)
+        checks["what is mounted there is left alone"] = os.path.isfile(f"{aside}/kept/home/mounted/theirs") \
+            or bool(sh(f"find {aside} -name theirs")[1])
+        checks["and it is said in the journal"] = f"gone-{env}" in sh(f"journalctl -t rouge-env -o cat --since -1min")[1]
+    finally:
+        sh(f"umount $(findmnt -rno TARGET | grep '/gone-{env}/' )")
+    serve_again()
+    answered("List")
+    checks["without the mount all goes, the subvolume too"] = bool(waited(lambda: not os.path.lexists(aside), 30))
+    check("EE73 Remove goes into no mount, and deletes a btrfs subvolume", checks,
+          {"out": out, "left": sh(f"find {aside} 2>/dev/null | head")[1], "journal": journal(env)})
+
+
 CUTS = f"{ENV_PROG}-cuts"
 
 
@@ -4033,7 +4147,9 @@ def ee64():
            "cp /usr/bin/cp /usr/bin/cp.real; printf '#!/bin/sh\\necho half > /run/rouge-fill/home/half\\nexit 1\\n' > /usr/bin/cp")
     env_cmd("stop", env)
     checks = {"it starts as before": moved(env), "and is not marked": mark_of(env) is None,
-              "no half copy takes room": not os.listdir(of_env(env, "kept.new", "home"))}
+              "no half copy takes room": not os.listdir(of_env(env, "kept.new", "home")),
+              "nor does what was committed": "<none>" not in podman(env, "images", "--all", "--format", "{{.Repository}}")[1]
+              and podman(env, "image", "exists", "localhost/rouge-env-main")[0] == 1}
     podman(env, "exec", "main", "sh", "-c", "echo later > /root/mine; rm /root/theirs; cat /usr/bin/cp.real > /usr/bin/cp")
     env_cmd("stop", env)
     said = inside(env, "cat /root/mine; ls /root")
@@ -4270,7 +4386,7 @@ def ee67():
         checks["a name the registry no longer has"] = seen["gone"] == {"phase": "failed", "reason": "not_found"}
         registry.mode("")
 
-        # Held in the making, and in the exchange.
+        # Held in the making, which has the lock, and in the exchange.
         with_cuts(True)
         hold("making")
         session = session_of(env)
@@ -4278,13 +4394,23 @@ def ee67():
         checks["Watch tells of the making"] = told(one, lambda: answered("Rebuild", environment=env),
                                                   lambda: (rebuild_of(env) or {}).get("phase") == "making", 60)
         checks["held in the making"] = bool(waited(lambda: "rouge-main-next" in containers(env), 60)) \
-            and rebuild_of(env)["phase"] == "making" and build_of(env) == OLD_BUILD
-        answered("CancelRebuild", environment=env)
+            and rebuild_of(env)["phase"] == "making" and len(listed(env)) == 1
+        checks["too late to cancel in the making"] = refusal(ask("CancelRebuild", environment=env)) == "too_late"
+        got = {}
+        waits = threading.Thread(target=lambda: got.update(run=build_of(env)))
+        waits.start()
+        waits.join(2)
+        checks["a command waits during it"] = waits.is_alive()
+        # The second container goes: it is seen before anything of the old one is ended.
+        podman(env, "rm", "--force", "--time=0", "rouge-main-next")
         release()
-        checks["cancelled in the making: the second container goes"] = bool(
-            waited(lambda: containers(env) == ["main"], 30)) and len(listed(env)) == 1 and build_of(env) == OLD_BUILD
+        seen["making"] = rebuilt(env)
+        waits.join(60)
+        checks["a second container that is gone: failed, the old one and its sessions run on"] = \
+            seen["making"] == {"phase": "failed", "reason": "failed"} and len(listed(env)) == 1 \
+            and got.get("run") == OLD_BUILD and containers(env) == ["main"]
 
-        hold("exchanging")
+        hold("stopped")
         checks["Watch tells of the exchange"] = told(one, lambda: answered("Rebuild", environment=env),
                                                     lambda: (rebuild_of(env) or {}).get("phase") == "exchanging", 60)
         checks["too late to cancel"] = refusal(ask("CancelRebuild", environment=env)) == "too_late"
@@ -4388,6 +4514,10 @@ def main():
         guard("EE67", ee67)
         guard("EE68", ee68)
         guard("EE69", ee69)
+        guard("EE70", ee70)
+        guard("EE71", ee71)
+        guard("EE72", ee72)
+        guard("EE73", ee73)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))
