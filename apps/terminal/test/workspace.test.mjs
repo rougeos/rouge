@@ -47,7 +47,7 @@ function host(id, sessions = [], state = "running") {
   return { id, name: id, state, folders: [], ended: [], sessions: sessions.map(id => ({ id, name: "", windows: 0 })) };
 }
 
-async function mount(t, environments, saved, { sample, hasLayout = true, createNodeMock } = {}) {
+async function mount(t, environments, saved, { sample, hasLayout = true, createNodeMock, isCommandLogo = true } = {}) {
   const shown = new Set();
   const notify = new Map();
   const answers = [];
@@ -57,7 +57,14 @@ async function mount(t, environments, saved, { sample, hasLayout = true, createN
   const closed = [];
   const output = [];
   let serial = 0;
+  const requests = [];
   globalThis.__kitHost = {
+    // Our desktop: the logo key is Command.
+    isCommandLogo: () => isCommandLogo,
+    request: json => {
+      requests.push(JSON.parse(json));
+      return "";
+    },
     terminalOpen: (_, hear) => {
       notify.set(++serial, hear);
       return serial;
@@ -138,6 +145,8 @@ async function mount(t, environments, saved, { sample, hasLayout = true, createN
   return {
     root: () => root.root,
     sessions, service, detached, waits, shown, actions, output, closed, stop, start, props, control, tell, answers, measure,
+    registry: () => props(CommandWindow).registry,
+    windowCloses: () => requests.filter(request => request.op === "closeWindow").length,
     has: id => root.root.findAll(node => node.props.testID === id).length > 0,
     screens: () => root.root.findAllByType(TerminalView).map(node => node.props.testID),
     press: id => act(() => { (control(IconButton, id) ?? control(Button, id)).onPress(); }),
@@ -783,4 +792,191 @@ test("after a shell's menu closes the keyboard is in the shell, also from the ro
   before = taken();
   await shellMenu(ui, "one").open();
   assert.equal(taken(), before + 1);
+});
+
+// Only the shells' areas are given an element, so that what takes the keyboard can be counted.
+const shellAreas = element => element.props.role === "none" && element.type === "view" ? {} : null;
+
+// Command-W, and with Shift, as the window's keys (T3156).
+const PRESS = { key: "w", cmd: true, ctrl: false, shift: false, alt: false, repeat: false };
+const closeKey = (ui, more) => act(() => ui.registry().key({ ...PRESS, ...more }));
+const fileRows = ui => ui.registry().snapshot().menus.find(menu => menu.title === "File").items
+  .filter(row => row.kind === "command" && (row.id === "file.close" || row.id === "window.close"))
+  .map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
+
+test("Command-W closes the pane, then its tab, then the window, and the File menu says which", async t => {
+  const ui = await mount(t, [host("web", ["one", "other"]), host("rust", ["one"])], undefined, { createNodeMock: shellAreas });
+  await ui.add();
+  await ui.press("terminal-split-right");
+  assert.deepEqual(ui.screens(), ["terminal-screen-new1", "terminal-screen-new2"]);
+  assert.deepEqual(fileRows(ui), ["Close Pane Mod+W", "Close Window Shift+Mod+W"]);
+  const focused = native.focusFirst.mock.callCount();
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-new1"]);
+  assert.equal(ui.props(Tabs).selected, "new1");
+  assert.ok(native.focusFirst.mock.callCount() > focused);
+  assert.deepEqual(ui.detached, ["new2"]);
+  assert.deepEqual(fileRows(ui), ["Close Tab Mod+W", "Close Window Shift+Mod+W"]);
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.deepEqual(ui.detached, ["new2", "new1"]);
+  // Five sessions are in the menu, one of them in front, and no other holds the window open.
+  assert.equal(ui.props(Menu).entries.filter(entry => entry.value?.includes(":")).length, 5);
+  assert.deepEqual(fileRows(ui), ["Close Window Mod+W"]);
+  assert.equal(ui.windowCloses(), 0);
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 1);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+});
+
+test("the tab beside the closed one is shown, as the tab's own close does", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.add();
+  await ui.add();
+  await ui.select("new1");
+  await closeKey(ui);
+  assert.equal(ui.props(Tabs).selected, "new2");
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+});
+
+test("Shift-Command-W closes the window at once, and Control-W is not the window's", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.press("terminal-split-right");
+  for (const shift of [false, true]) {
+    await closeKey(ui, { cmd: false, ctrl: true, shift });
+  }
+  assert.equal(ui.windowCloses(), 0);
+  assert.equal(ui.screens().length, 2);
+  await closeKey(ui, { shift: true });
+  assert.equal(ui.windowCloses(), 1);
+  assert.equal(ui.screens().length, 2);
+  assert.deepEqual(ui.detached, []);
+});
+
+test("a held Command-W closes one thing", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.press("terminal-split-right");
+  await ui.press("terminal-split-right");
+  await closeKey(ui);
+  for (let i = 0; i < 5; i++) {
+    await closeKey(ui, { repeat: true });
+  }
+  assert.equal(ui.screens().length, 2);
+  assert.equal(ui.windowCloses(), 0);
+});
+
+test("with nothing open, Command-W closes the window", async t => {
+  const ui = await mount(t, [host("web", [], "stopped")]);
+  assert.deepEqual(fileRows(ui), ["Close Window Mod+W"]);
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 1);
+});
+
+test("while a shell is being opened, the key waits beside a shell and closes a window with none", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  const held = Promise.withResolvers();
+  ui.service.create.mock.mockImplementationOnce(() => held.promise);
+  await ui.add();
+  assert.deepEqual(fileRows(ui), ["Close Window Shift+Mod+W"]);
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 0);
+  await act(async () => held.resolve({ kind: "notSent" }));
+  assert.deepEqual(fileRows(ui), ["Close Window Mod+W"]);
+
+  await ui.press("terminal-split-right");
+  const again = Promise.withResolvers();
+  ui.service.create.mock.mockImplementationOnce(() => again.promise);
+  await ui.add();
+  assert.deepEqual(fileRows(ui), ["Close Pane Mod+W (off)", "Close Window Shift+Mod+W"]);
+  await closeKey(ui);
+  assert.equal(ui.screens().length, 2);
+  await act(async () => again.resolve({ kind: "notSent" }));
+});
+
+test("while the first shell is being opened, with none shown, Command-W closes the window", async t => {
+  const none = await mount(t, [host("web", [], "stopped")]);
+  none.service.create.mock.mockImplementationOnce(() => new Promise(() => {}));
+  await none.press("terminal-new-web");
+  await closeKey(none);
+  assert.equal(none.windowCloses(), 1);
+});
+
+test("behind the paste question, neither key closes anything", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.tell(1, { is: "confirmPaste", ticket: 1, lines: 2 });
+  assert.deepEqual(fileRows(ui), ["Close Window Mod+W (off)"]);
+  await closeKey(ui);
+  await closeKey(ui, { shift: true });
+  assert.equal(ui.windowCloses(), 0);
+  assert.equal(ui.has("terminal-paste"), true);
+  assert.deepEqual(ui.answers, []);
+  await ui.press("terminal-paste-cancel");
+
+  await ui.press("terminal-split-right");
+  await ui.tell(2, { is: "confirmPaste", ticket: 1, lines: 2 });
+  assert.deepEqual(fileRows(ui), ["Close Pane Mod+W (off)", "Close Window Shift+Mod+W (off)"]);
+  await closeKey(ui);
+  assert.equal(ui.screens().length, 2);
+  assert.equal(ui.has("terminal-paste"), true);
+});
+
+test("a pane whose shell has ended closes as any other", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.press("terminal-split-right");
+  await act(async () => { ui.sessions[1].finish({ kind: "ended" }); });
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  await act(async () => { ui.sessions[0].finish({ kind: "ended" }); });
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 1);
+});
+
+test("the arrows in the row of tabs, then Command-W: the tab closes and the keyboard goes into a shell", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
+  await ui.add();
+  await ui.select("one", "arrow");
+  const focused = native.focusFirst.mock.callCount();
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-new1"]);
+  assert.ok(native.focusFirst.mock.callCount() > focused);
+});
+
+test("after closing down to the window, Terminal opens again on the shell that was left", async t => {
+  t.mock.method(LiveDb, "openState", async (name, options) => {
+    const db = await LiveDb.open(join(folder, `close-${name}`), options);
+    return "reason" in db ? db : { db };
+  });
+  const saved = await openWindowState();
+  const ui = await mount(t, [host("web", ["one"])], saved);
+  await ui.add();
+  await ui.press("terminal-split-right");
+  await closeKey(ui);
+  await closeKey(ui);
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 1);
+  await ui.stop();
+  saved.db.raw.close();
+  const reopened = await openWindowState();
+  t.after(() => reopened.db.raw.close());
+  await ui.start(reopened);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(ui.has("terminal-error"), false);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+});
+
+test("with the shortcuts on Control, Control-Shift-W stays Close Window's and closes no pane", async t => {
+  const { platform } = process;
+  Object.defineProperty(process, "platform", { value: "linux" });
+  t.after(() => Object.defineProperty(process, "platform", { value: platform }));
+  const ui = await mount(t, [host("web", ["one"])], undefined, { isCommandLogo: false });
+  assert.deepEqual(fileRows(ui), ["Close Window Shift+Mod+W"]);
+  await ui.press("terminal-split-right");
+  assert.deepEqual(fileRows(ui), ["Close Pane -", "Close Window Shift+Mod+W"]);
+  await closeKey(ui, { ctrl: true });
+  assert.equal(ui.windowCloses(), 0);
+  await closeKey(ui, { ctrl: true, shift: true });
+  assert.equal(ui.windowCloses(), 1);
+  assert.equal(ui.screens().length, 2);
 });

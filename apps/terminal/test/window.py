@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""Terminal's closing keys, pressed for real (T3156): the real Terminal over a stand-in for the
+environments' service (test/window/app.tsx), on our desktop under our compositor, which alone says
+that the logo key, Command, was pressed.
+
+- `.control-w`: plain Control-W is the shell's, and closes nothing.
+- `.menu`: the File menu says what Command-W will do: Close Pane, Close Tab or only Close Window.
+- `.paste-question`, `.sessions-menu`, `.context-menu`: with any of them open neither Command-W nor
+  Shift-Command-W closes what is behind.
+- `.held`: Command-W held down closes one pane.
+- `.ended`, `.tab`, `.tab-row`: a pane whose shell ended closes; with one pane the tab does, also
+  from the row of tabs. The keyboard goes on in the shell that is shown.
+- `.last`: with one pane in the last tab Command-W closes the window, though a session is left in the
+  menu; `.at-once`: Shift-Command-W closes it with everything in it.
+
+UNJUDGED without the compositor's binary (KIT_COMPOSITOR). Linux:
+
+    python3 apps/terminal/test/window.py
+"""
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+APP = Path(__file__).resolve().parents[1]
+KIT = APP.parents[1] / "kit"
+sys.path.insert(0, str(KIT / "tests/lib"))
+from checks import check, failures  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from kitapp import App, find  # noqa: E402
+
+BUNDLE = str(APP / "dist" / "windowCheck.mjs")
+PEER = str(KIT / "packages/components/test/clipboard_peer.py")
+# The kernel's numbers of the keys.
+ESCAPE, W, T, CTRL, D, SHIFT, V, LOGO, MENU = 1, 17, 20, 29, 32, 42, 47, 125, 127
+
+
+class Terminal:
+    """One start of the app under a compositor of its own, with several lines on the clipboard."""
+
+    def __init__(self):
+        place = tempfile.mkdtemp(prefix="tk-")
+        env = dict(os.environ, XDG_RUNTIME_DIR=place, ROUGE_COMPOSITOR_TEST_INPUT="1")
+        env.pop("WAYLAND_DISPLAY", None)
+        env.pop("NOTIFY_SOCKET", None)
+        env.pop("XKB_DEFAULT_LAYOUT", None)
+        self.log = open(os.path.join(place, "compositor.log"), "w")
+        self.compositor = subprocess.Popen(
+            [COMPOSITOR, "--headless", "--size", "900x700", "--renderer", "pixman", "--socket", "terminal-keys", "--control",
+             "--no-shell-folders", "--wallpaper", "none"], env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.control = os.path.join(place, "terminal-keys.control")
+        wait_for(lambda: os.path.exists(self.control))
+        screen = {"XDG_RUNTIME_DIR": place, "WAYLAND_DISPLAY": "terminal-keys"}
+        # Another program's copy, before the app has its window.
+        lines = os.path.join(place, "lines")
+        with open(lines, "w") as f:
+            f.write("first\nsecond\n")
+        self.peer = subprocess.Popen([sys.executable, PEER, "offer", json.dumps({"text/plain;charset=utf-8": lines})],
+                                     env=dict(os.environ, **screen), stdout=subprocess.PIPE, text=True)
+        said = [self.peer.stdout.readline().strip() for _ in range(2)]
+        if "copied" not in said:
+            raise RuntimeError(f"nothing was copied: {said}")
+        self.app = App(bundle=BUNDLE, size="800x520", n=0, painter="cpu", cwd=str(APP),
+                       env={**screen, "XDG_CURRENT_DESKTOP": "Rouge"})
+        self.app.wait_first_frame(30)
+        self.app.wait_sockets()
+        self.wait(lambda: self.has("terminal-screen-one"))
+        self.settle()
+
+    def stop(self):
+        self.app.stop()
+        self.peer.kill()
+        self.peer.wait()
+        self.compositor.send_signal(signal.SIGTERM)
+        self.compositor.wait(10)
+        self.log.close()
+
+    def settle(self):
+        if self.app.p.poll() is None:
+            self.app.inspect.idle(5)
+        time.sleep(0.3)
+
+    def send(self, **request):
+        reply = ask(self.control, request)
+        if not reply.get("ok"):
+            raise RuntimeError(f"the compositor refused {request}: {reply.get('error')}")
+
+    def key(self, code, *held):
+        """One press, with the keys held around it."""
+        for modifier in held:
+            self.send(cmd="test_key", code=modifier, state="press")
+        self.send(cmd="test_key", code=code)
+        for modifier in reversed(held):
+            self.send(cmd="test_key", code=modifier, state="release")
+        self.settle()
+
+    def hold(self, code, modifier, seconds=1.5):
+        """A key held down long enough to come again by itself."""
+        self.send(cmd="test_key", code=modifier, state="press")
+        self.send(cmd="test_key", code=code, state="press")
+        time.sleep(seconds)
+        self.send(cmd="test_key", code=code, state="release")
+        self.send(cmd="test_key", code=modifier, state="release")
+        self.settle()
+
+    def wait(self, what):
+        return wait_for(what, 10)
+
+    def has(self, id):
+        return self.app.p.poll() is None and bool(find(self.app.tree(), id))
+
+    def screens(self):
+        """The sessions whose shells are drawn."""
+        found = []
+
+        def walk(node):
+            name = str(node.get("id") or "")
+            if name.startswith("terminal-screen-") and not name.endswith(("-error", "-refresh")):
+                found.append(name[len("terminal-screen-"):])
+            for child in node.get("children", []):
+                walk(child)
+        walk(self.app.tree())
+        return sorted(found)
+
+    def says(self):
+        with open(self.app.err_path) as f:
+            return [json.loads(line.split("tk: ", 1)[1]) for line in f if "tk: " in line]
+
+    def inputs(self, since=0):
+        return [(line["session"], line["input"]) for line in self.says()[since:] if "input" in line]
+
+    def mark(self):
+        return len(self.says())
+
+    def typed_at(self):
+        """The session that the keyboard is in: where Control-W arrives."""
+        mark = self.mark()
+        self.key(W, CTRL)
+        self.wait(lambda: self.inputs(mark))
+        got = self.inputs(mark)
+        return got[0][0] if len(got) == 1 and got[0][1] in ("key ctrl+w\n", "\x17") else got
+
+    def rows(self):
+        """The File menu's rows of closing: title, shortcut."""
+        menus = self.app.inspect.call("commands")["menus"]
+        file = next(menu for menu in menus if menu["title"] == "File")
+        return [f"{row['title']} {row.get('shortcut') or '-'}" for row in file["items"] if row.get("id") in ("file.close", "window.close")]
+
+    def gone(self):
+        return bool(self.wait(lambda: self.app.p.poll() is not None))
+
+    def open(self):
+        """Whether the window is there after what was pressed has had time to close it."""
+        time.sleep(0.5)
+        return self.app.p.poll() is None
+
+
+def steps(t):
+    got = t.typed_at()
+    check("terminal-keys.control-w.shell", got == "one" and t.open(), got)
+    check("terminal-keys.menu.one-shell", t.rows() == ["Close Window Mod+W"], t.rows())
+
+    t.key(T, LOGO)
+    t.wait(lambda: t.screens() == ["new1"])
+    t.settle()
+    check("terminal-keys.menu.two-tabs", t.rows() == ["Close Tab Mod+W", "Close Window Shift+Mod+W"], t.rows())
+    for _ in range(3):
+        t.app.action("terminal-split-right")
+        t.settle()
+    four = ["new1", "new2", "new3", "new4"]
+    t.wait(lambda: t.screens() == four)
+    check("terminal-keys.menu.split", t.rows() == ["Close Pane Mod+W", "Close Window Shift+Mod+W"], (t.screens(), t.rows()))
+
+    got = t.typed_at()
+    check("terminal-keys.control-w.split", got == "new4" and t.screens() == four, got)
+
+    t.key(V, CTRL)
+    asked = t.wait(lambda: t.has("terminal-paste"))
+    t.key(W, LOGO)
+    t.key(W, LOGO, SHIFT)
+    check("terminal-keys.paste-question", bool(asked) and t.open() and t.screens() == four and t.has("terminal-paste"),
+          [bool(asked), t.screens()])
+    t.key(ESCAPE)
+    t.wait(lambda: not t.has("terminal-paste"))
+
+    t.app.action("terminal-hosts")
+    opened = t.wait(lambda: t.has("terminal-hosts-menu"))
+    t.key(W, LOGO)
+    t.key(W, LOGO, SHIFT)
+    check("terminal-keys.sessions-menu", bool(opened) and t.open() and t.screens() == four, [bool(opened), t.screens()])
+    t.key(ESCAPE)
+    t.wait(lambda: not t.has("terminal-hosts-menu"))
+    t.settle()
+
+    t.key(MENU)
+    opened = t.wait(lambda: t.has("terminal-menu-new4-menu"))
+    t.key(W, LOGO)
+    t.key(W, LOGO, SHIFT)
+    check("terminal-keys.context-menu", bool(opened) and t.open() and t.screens() == four, [bool(opened), t.screens()])
+    t.key(ESCAPE)
+    t.wait(lambda: not t.has("terminal-menu-new4-menu"))
+    t.settle()
+
+    mark = t.mark()
+    t.hold(W, LOGO)
+    left = t.screens()
+    check("terminal-keys.held", len(left) == 3 and t.open(), left)
+    # Nothing was typed into the shell that got the keyboard.
+    check("terminal-keys.held.no-strays", not t.inputs(mark), t.inputs(mark))
+    here = t.typed_at()
+    check("terminal-keys.held.keyboard", here in left, [here, left])
+
+    # The shell in use ends: its pane closes as any other.
+    t.key(D, CTRL)
+    t.wait(lambda: t.has(f"terminal-screen-{here}-refresh"))
+    t.key(W, LOGO)
+    t.wait(lambda: len(t.screens()) == 2)
+    after = t.screens()
+    check("terminal-keys.ended", len(after) == 2 and here not in after, [here, after])
+    here = t.typed_at()
+    check("terminal-keys.ended.keyboard", here in after, [here, after])
+
+    t.key(W, LOGO)
+    t.wait(lambda: len(t.screens()) == 1)
+    one = t.screens()
+    got = t.typed_at()
+    check("terminal-keys.pane.keyboard", [got] == one, [got, one])
+
+    # The last pane of a tab beside another: the tab goes.
+    t.key(W, LOGO)
+    t.wait(lambda: t.screens() == ["one"])
+    got = t.typed_at()
+    check("terminal-keys.tab", t.screens() == ["one"] and got == "one" and t.open(), [t.screens(), got])
+
+    # From the row of tabs.
+    t.key(T, LOGO)
+    t.wait(lambda: len(t.screens()) == 1 and t.screens() != ["one"])
+    t.settle()
+    tab = t.screens()[0]
+    t.app.action(f"terminal-tabs-{tab}", "focus")
+    t.settle()
+    t.key(W, LOGO)
+    t.wait(lambda: t.screens() == ["one"])
+    got = t.typed_at()
+    check("terminal-keys.tab-row", t.screens() == ["one"] and got == "one", [t.screens(), got])
+
+    check("terminal-keys.menu.last", t.rows() == ["Close Window Mod+W"], t.rows())
+    t.key(W, LOGO)
+    check("terminal-keys.last", t.gone(), t.app.p.poll())
+
+
+def at_once(t):
+    t.app.action("terminal-split-right")
+    t.wait(lambda: len(t.screens()) == 2)
+    t.settle()
+    t.key(W, LOGO, SHIFT)
+    check("terminal-keys.at-once", t.gone() and not [line for line in t.says() if line["session"] == "other"], t.app.p.poll())
+
+
+def main():
+    if not os.path.exists(COMPOSITOR):
+        print(f"UNJUDGED terminal-keys: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
+        return 0
+    if not os.path.exists(BUNDLE):
+        check("terminal-keys.app", False, "no bundle (its part builds it)")
+        return len(failures)
+    for run in (steps, at_once):
+        t = None
+        try:
+            t = Terminal()
+            run(t)
+        except Exception as error:
+            check(f"terminal-keys.{run.__name__.replace('_', '-')}.ran-to-its-end", False, f"{type(error).__name__}: {error}")
+            if t:
+                print(open(t.app.err_path, errors="replace").read()[-2500:], flush=True)
+        finally:
+            if t:
+                t.stop()
+    print(f"{'PASS' if not failures else 'FAIL'}: {len(failures)} failed", flush=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

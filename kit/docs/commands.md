@@ -110,7 +110,7 @@ The names, in one place:
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
 | `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach, `isFocusScope` makes it a panel that keys and the menu bar reach only while it is current ("Focus scopes"). |
-| `useCommandHandler(c, run, {isEnabled?, isChecked?})` | `hooks.ts` | A handler in the nearest scope, for as long as the component is mounted. |
+| `useCommandHandler(c, run, {isEnabled?, isChecked?, title?, isHidden?})` | `hooks.ts` | A handler in the nearest scope, for as long as the component is mounted. |
 | `useCommand(c)` | `hooks.ts` | What a control needs. |
 | `item`, `submenu`, `separator`, `role` | `menu.ts` | Menu trees. A role is named as an id's part is, in camelCase: `role("selectAll")`. |
 
@@ -253,6 +253,20 @@ panels.
 - **The proof.** The registry's rules in `test/registry.test.mjs`; the canvas's Focus scopes
   page (`apps/canvas/examples/tsx/panelCommands.tsx`) driven with real keys and the menu bar by
   `apps/canvas/test/commands.py` (part `commands`).
+
+## Names that change
+
+One command can do what is next to be done, and its rows say which: Terminal's Command-W is Close
+Pane, Close Tab or Close Window. Its handler says the name, `useCommandHandler(Close, run, { title })`,
+in every menu, in `useCommand(c).title` and in what is published; an item's own `title` goes first.
+The value is a constant of the app's (`const CLOSE_PANE = t\`Close Pane\``), so that it is the same
+from one draw to the next.
+
+`isHidden` leaves the handler's rows out of every menu; its keys still act, and it is listed among the
+published commands. It is for one case: another row says the same here, as Close Window does when the
+window is all that is left to close. A command that cannot run is drawn disabled and stays (D63). An
+item left out keeps its number. A command with one handler keeps its name and stays out while that
+handler is out of reach, so that no row comes or goes under a dialog.
 
 ## Resolution
 

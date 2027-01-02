@@ -46,10 +46,18 @@ import { matches, keysOf } from "./stroke.ts";
 // Types.
 //
 
-/** A handler's state: whether it can run now, and whether its item shows a check. */
+/** A handler's state: whether it can run now, whether its item shows a check, and how its items are
+ *  written now. */
 export interface HandlerState {
   readonly isEnabled: boolean;
   readonly isChecked?: boolean;
+  /** What its items are called now, where that changes ("Close Pane", "Close Tab"): in place of the
+   *  command's title. The same value from one draw to the next (a constant, not a `t` written in a
+   *  component). */
+  readonly title?: Text;
+  /** Its items are left out of every menu, its keys still act: where another item says the same here.
+   *  An item that cannot run is disabled and stays (D63). */
+  readonly isHidden?: boolean;
 }
 
 /** What a command is from somewhere: whether it can run, whether something claims it, its check. */
@@ -57,6 +65,9 @@ export interface CommandState {
   readonly isEnabled: boolean;
   readonly isClaimed: boolean;
   readonly isChecked: boolean | undefined;
+  /** Left out where its handler names nothing of its own. */
+  readonly title?: Text;
+  readonly isHidden?: true;
 }
 
 export type CommandErrorKind = "conflict" | "key-conflict" | "unknown-command" | "missing-input";
@@ -379,7 +390,7 @@ export class CommandRegistry {
     return {
       update: (next, s) => {
         h.run = next;
-        if (s.isEnabled !== h.state.isEnabled || s.isChecked !== h.state.isChecked) {
+        if (s.isEnabled !== h.state.isEnabled || s.isChecked !== h.state.isChecked || s.title !== h.state.title || s.isHidden !== h.state.isHidden) {
           h.state = s;
           this.changed();
         }
@@ -527,7 +538,15 @@ export class CommandRegistry {
   stateOf(c: Command, from?: CommandScopeNode, isMenu = false): CommandState {
     const r = this.resolve(c.id, from, isMenu);
     const checkedBy = r.handler ?? r.conflict?.[0] ?? this.claimingHandler(c.id, from);
-    return { isEnabled: !!r.handler, isClaimed: r.isClaimed, isChecked: checkedBy?.state.isChecked };
+    // How its items are written stays with its one handler while that one is out of reach (behind a
+    // dialog, under a disabled scope): a menu does not change its rows for that.
+    const only = this.handlers.get(c.id)?.size === 1 ? [...this.handlers.get(c.id)!][0] : undefined;
+    const namedBy = checkedBy ?? only;
+    return {
+      isEnabled: !!r.handler, isClaimed: r.isClaimed, isChecked: checkedBy?.state.isChecked,
+      ...(namedBy?.state.title !== undefined ? { title: namedBy.state.title } : undefined),
+      ...(namedBy?.state.isHidden ? { isHidden: true as const } : undefined),
+    };
   }
 
   private claimingHandler(id: string, from: CommandScopeNode | undefined): Handler | undefined {
@@ -706,12 +725,13 @@ export class CommandRegistry {
         kind: "command",
         value,
         id: c.id,
-        title: it.kind === "command" && it.title ? it.title : titleOf(c),
+        title: it.kind === "command" && it.title ? it.title : st.title ?? titleOf(c),
         shortcut: it.kind === "command" && it.input !== undefined ? undefined : this.shortcutOf(c),
         isEnabled: st.isEnabled,
         isChecked: st.isChecked,
         isRole: it.kind === "role" && !st.isClaimed,
         ...(it.kind === "command" && it.isDestructive ? { isDestructive: true } : {}),
+        ...(st.isHidden ? { isHidden: true } : {}),
       };
     });
   }
@@ -777,7 +797,7 @@ export class CommandRegistry {
       const st = this.stateOf(c);
       return {
         id: c.id,
-        title: String(titleOf(c)),
+        title: String(st.title ?? titleOf(c)),
         shortcuts: this.keymap.strokes(c.id, this.platform).map(strokeText),
         isEnabled: st.isEnabled,
         isClaimed: st.isClaimed,
@@ -841,9 +861,17 @@ function describeKey(e: KeyPress): string {
 }
 
 /** The menu bar's items with their titles written as text, for the document, each with its number: the
- *  `next` one, taken before those of what is in it (`inOrder`). */
+ *  `next` one, taken before those of what is in it (`inOrder`). An item that is left out takes its
+ *  number all the same, so that every item keeps its own. */
 function written(items: readonly ResolvedMenuItem[], next: () => number): PublishedMenuItem[] {
-  return items.map((it) => (it.kind === "separator" ? { number: next(), ...it } : it.kind === "submenu"
-    ? { number: next(), ...it, title: String(it.title), items: written(it.items, next) }
-    : { number: next(), ...it, title: String(it.title) }));
+  return items.flatMap((it): PublishedMenuItem[] => {
+    const number = next();
+    if (it.kind === "separator") {
+      return [{ number, ...it }];
+    }
+    if (it.kind === "submenu") {
+      return [{ number, ...it, title: String(it.title), items: written(it.items, next) }];
+    }
+    return it.isHidden ? [] : [{ number, ...it, title: String(it.title) }];
+  });
 }

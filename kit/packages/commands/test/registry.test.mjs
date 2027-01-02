@@ -806,3 +806,28 @@ test("the publication names the strokes of Quit only while Quit can run", () => 
   r.register(r.root, Quit, () => {}, on);
   assert.deepEqual(r.snapshot().quit, [{ keys: ["q"], modifiers: ["mod"] }]);
 });
+
+test("a handler names its command and leaves its rows out of menus, keys and numbers kept", () => {
+  const errors = [];
+  const r = new CommandRegistry({ keymap: KEYMAP, platform: "mac", onError: (e) => errors.push(e), menus: [{ title: "File", items: [item(NewFile), role("close")] }] });
+  const rows = () => r.snapshot().menus[0].items.map((row) => [row.number, row.title, row.isEnabled]);
+  const [first, second] = rows();
+  let ran = 0;
+  let closed = 0;
+  const named = r.register(r.root, NewFile, () => ran++, { isEnabled: true, title: "New Tab" });
+  r.register(r.root, CloseWindow, () => closed++, on);
+  assert.deepEqual(rows(), [[first[0], "New Tab", true], [second[0], "Close Window", true]]);
+  assert.equal(r.stateOf(NewFile).title, "New Tab");
+  const version = r.version;
+  named.update(() => ran++, { isEnabled: true, title: "New Tab" });
+  assert.equal(r.version, version);
+  named.update(() => ran++, { isEnabled: true, isHidden: true });
+  assert.deepEqual(rows(), [[second[0], "Close Window", true]]);
+  assert.equal(r.key(cmd("n")), true);
+  assert.equal(ran, 1);
+  assert.deepEqual(r.resolveMenu(r.menus[0].items).map((row) => !!row.isHidden), [true, false]);
+  // Under a dialog nothing of it can run, and no row comes back for that.
+  r.updateScope(r.createScope(r.root, "dialog"), { isDisabled: false, isModal: true });
+  assert.deepEqual(rows(), [[second[0], "Close Window", false]]);
+  assert.deepEqual(errors, []);
+});

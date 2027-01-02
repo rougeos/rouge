@@ -5,7 +5,7 @@ import {
 } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
-import { ClearHistory, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
+import { ClearHistory, Close, EDIT_ITEMS, EDIT_TITLE, NewSession, NewTab, Refresh } from "./commands.ts";
 import type { Layout } from "./layout.ts";
 import type { Service } from "./useSessions.ts";
 import type { WindowState } from "./windowState.ts";
@@ -17,8 +17,11 @@ import { Workspace } from "./workspace.tsx";
 
 // TerminalView handles Control-C (copy or interrupt) and Control-V itself. Keep plain
 // Control-A, W, Q, T and N available to the foreground program as well.
-const KEYMAP = defineShortcuts([CloseWindow, Quit, Copy, Paste, SelectAll, ClearHistory, NewTab, NewSession, Refresh], {
-  "window.close": { default: "Mod+Shift+W", mac: "Mod+W" },
+// Command-W closes one step at a time (T3156), once a press. Where the shortcuts are with Control,
+// its only free key with W stays Close Window's.
+const KEYMAP = defineShortcuts([Close, CloseWindow, Quit, Copy, Paste, SelectAll, ClearHistory, NewTab, NewSession, Refresh], {
+  "file.close": { default: "none", mac: { key: "W", modifiers: ["mod"], doesRepeat: false } },
+  "window.close": "Mod+Shift+W",
   "app.quit": { default: "Mod+Shift+Q", mac: "Mod+Q" },
   "file.newTab": { default: "Mod+Shift+T", mac: "Mod+T" },
   "file.newSession": { default: "Mod+Shift+N", mac: "Mod+N" },
@@ -30,7 +33,7 @@ const KEYMAP = defineShortcuts([CloseWindow, Quit, Copy, Paste, SelectAll, Clear
 });
 const MENUS: readonly MenuBarMenu[] = [
   { title: t`Terminal`, items: [role("quit")] },
-  { title: t({ context: "menu title" })`File`, items: [item(NewSession), item(NewTab), item(Refresh), separator, role("close")] },
+  { title: t({ context: "menu title" })`File`, items: [item(NewSession), item(NewTab), item(Refresh), separator, item(Close), role("close")] },
   { title: EDIT_TITLE, items: EDIT_ITEMS },
 ];
 
