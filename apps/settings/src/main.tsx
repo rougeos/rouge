@@ -20,4 +20,5 @@ if (!releaseStartupWatch || !canStartSettings(accounts, desktop)) {
 render(<Settings saved={saved} output={sound.output} sleep={sleep}
   accounts={accounts} accountsService={accountsService} answersService={answersService} network={network} bluetooth={bluetooth}
   environmentsService={developmentEnvironmentsService} linksService={environmentLinksService}
-  keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings} releaseStartupWatch={releaseStartupWatch} />);
+  keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings} releaseStartupWatch={releaseStartupWatch}
+  localesFolder="/usr/lib/locale" session={process.env} />);

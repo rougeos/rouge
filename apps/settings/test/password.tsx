@@ -70,6 +70,6 @@ render(
       answersService={answersService} environmentsService={environmentsService} linksService={linksService}
       network={networkAt({ file: join(home, "network.json"), socket: join(home, "network") })}
       bluetooth={bluetoothAt({ file: join(home, "bluetooth.json"), socket: join(home, "bluetooth") })}
-      keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings} />
+      keyboardSettings={keyboard.settings} reopeningSettings={appReopening.settings} localesFolder="/usr/lib/locale" session={process.env} />
   </Fakes>,
 );

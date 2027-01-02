@@ -5,7 +5,7 @@
 // A `Page` is what a link names and what the window keeps over a restart. They are the names that an
 // older Settings saved too, so that it still opens the page it knows.
 import { bluetoothGlyph, handGlyph, keyboardGlyph, powerGlyph } from "./glyphs.ts";
-import { layoutGrid, user, volume2, wifi, type Icon } from "@rouge-kit/icons";
+import { globe, layoutGrid, user, volume2, wifi, type Icon } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import type { SidebarHue } from "@rouge-kit/components";
 
@@ -14,12 +14,13 @@ import type { SidebarHue } from "@rouge-kit/components";
 //
 
 export type Page =
-  | "account" | "password" | "environments" | "wifi" | "bluetooth" | "sound" | "keyboard" | "general" | "permissions" | "battery";
+  | "account" | "password" | "environments" | "wifi" | "bluetooth" | "sound" | "keyboard" | "general" | "permissions" | "battery"
+  | "language" | "time";
 
 /** A part of a page that has a tab of its own beside the page's first. */
 export type Part = "health" | "sleep";
 
-export type AreaId = "account" | "network" | "devices" | "sound" | "input" | "apps" | "privacy" | "power";
+export type AreaId = "account" | "network" | "devices" | "sound" | "input" | "apps" | "privacy" | "power" | "language";
 
 /** Where the window is. */
 export interface Place {
@@ -39,7 +40,7 @@ export interface Facts {
   readonly isAccountKnown: boolean;
 }
 
-export type TabId = "you" | "environments" | "usage" | "health" | "sleep" | "only";
+export type TabId = "you" | "environments" | "usage" | "health" | "sleep" | "language" | "time" | "only";
 
 export interface Tab {
   readonly id: TabId;
@@ -140,6 +141,18 @@ export const AREA_GROUPS: readonly (readonly Area[])[] = [
         { id: "usage", title: t`Usage`, page: "battery", words: [t`Battery`, t`Power`, t`Charge`] },
         { id: "health", title: t`Health`, page: "battery", part: "health", words: [t`Health`], isThere: facts => facts.hasBattery && facts.hasBatteryHealth },
         { id: "sleep", title: t`Sleep`, page: "battery", part: "sleep", words: [t`Sleep`], isThere: hasBattery },
+      ],
+    },
+  ],
+  [
+    {
+      id: "language", title: t`Language & Time`, icon: globe, hue: "sea",
+      tabs: [
+        {
+          id: "language", title: t`Language`, page: "language",
+          words: [t`Language`, t`Other Languages`, t`Region`, t`Formats`, t`Date Format`, t`Number Format`],
+        },
+        { id: "time", title: t`Time`, page: "time", words: [t`Time`, t`Date`, t`Time Zone`, t`Clock`] },
       ],
     },
   ],
