@@ -124,6 +124,8 @@
 //!                       `output` may name it (there is one); `way`:
 //!                       "exact" or "shrink" (scale.rs); `nudge`: true to
 //!                       move it to the nearest scale the screen divides by
+//!   {"cmd":"let_go"}    the drop that waits (let_go.rs): `waiting`, whether its `timer` runs, and the
+//!                       `transfers` still going
 //!   {"cmd":"full_screen_bar"}   the menu bar over a full screen window (full_screen_bar.rs):
 //!                               how far down it is, in points
 //!   {"cmd":"desktop_corners"}   the desktop's rounded corners (corners.rs):
@@ -370,6 +372,7 @@ enum Request {
     Lock,
     Unlock,
     LockState,
+    LetGo,
     PersonalSetup,
     /// For the check: a sentence for the voice (voice.rs), as the screens' own will come. Answers `said`: whether
     /// the screen and the reader were such that it is.
@@ -1224,6 +1227,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let mut said = state.personal_setup_report();
             said["ok"] = true.into();
             said
+        }
+        Request::LetGo => {
+            let (waiting, timer, transfers) = state.let_go_report();
+            json!({"ok": true, "waiting": waiting, "timer": timer, "transfers": transfers})
         }
         Request::LockState => json!({
             "ok": true, "lock": state.lock.report(), "program": state.lock_program.report(), "question": state.asking_report(), "between": state.between.report(),

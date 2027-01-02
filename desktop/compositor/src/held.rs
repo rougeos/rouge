@@ -1,12 +1,14 @@
 //! What an app in a sandbox is given of another app's drag and copy (T3147; README, "Dragging into a
 //! sandboxed app").
 //!
-//! **A drag.** Over a window of such an app the drag is a copy and nothing else, and what the window
-//! asks to read is answered at the drop: its pipe is held until then, and then handed to the program
-//! that drags, as if the window had asked at that moment. A drag that leaves, or is cancelled, closes
-//! the pipes with nothing written; so does a drop on a window that is gone. `HOLDS` are held at once;
-//! one more is closed as it is asked. A drag whose source names actions and no copy among them is not
-//! offered to such a window at all: a drop there cancels it.
+//! **A drag.** The rule: nothing of a drag is given before the person lets go over this window. Over a
+//! window of such an app the drag is a copy and nothing else, and what the window asks to read is held:
+//! its pipe is kept until the release. What was held is answered then, and the window is told of the
+//! drop once it has had it (let_go.rs); what it first asks after the drop is answered at once. A drag
+//! that leaves, or is cancelled, closes the pipes with nothing written; so does a release over a window
+//! that is gone, or where another lies now. `HOLDS` are held at once; one more is closed as it is
+//! asked. A drag whose source names actions and no copy among them is not offered to such a window at
+//! all: a drop there cancels it.
 //!
 //! **A copy.** The types that hand over files (`FILE_TYPES`) are not among those such an app is told of.
 //!
@@ -97,15 +99,29 @@ struct State {
     /// Nothing is answered any more: the drop was on a window that is gone.
     is_refused: bool,
     held: Vec<(String, OwnedFd)>,
-    /// (Trial, T3212.) What is held goes through pipes of ours (late_drop.rs).
-    is_late: bool,
-    pipes: Vec<crate::late_drop::Pipe>,
-    has_action: bool,
+    /// The button went up, and the drop is not told yet (let_go.rs): what is held and what is asked
+    /// now is taken there.
+    is_waiting: bool,
+    /// The program that drags has been told that the drag is cancelled, and hears no more of it.
+    is_ended: bool,
+    /// The window accepts a type.
+    is_accepted: bool,
+    /// The action the window has, if one was ever chosen for it.
+    action: Option<DndAction>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { is_held: true, is_dropped: false, is_refused: false, held: Vec::new(), is_late: false, pipes: Vec::new(), has_action: false }
+        State {
+            is_held: true,
+            is_dropped: false,
+            is_refused: false,
+            held: Vec::new(),
+            is_waiting: false,
+            is_ended: false,
+            is_accepted: true,
+            action: None,
+        }
     }
 }
 
@@ -123,6 +139,7 @@ impl Reads {
         let mut state = self.state();
         state.is_held = is_held;
         state.held.clear();
+        (state.is_accepted, state.action) = (true, None);
     }
 
     /// The drag left the window, or was cancelled: what was held is closed with nothing written, and
@@ -147,7 +164,7 @@ impl Reads {
         if state.is_refused {
             return None;
         }
-        if !state.is_held || state.is_dropped {
+        if !state.is_held || (state.is_dropped && !state.is_waiting) {
             return Some(fd);
         }
         if state.held.len() >= HOLDS {
@@ -167,27 +184,61 @@ impl Reads {
             return None;
         }
         state.is_dropped = true;
-        Some(std::mem::take(&mut state.held))
+        // (What waits is let_go.rs's to take.)
+        Some(if state.is_waiting { Vec::new() } else { std::mem::take(&mut state.held) })
+    }
+
+    /// Whether the drag is over a window that reads at the drop.
+    pub fn is_held(&self) -> bool {
+        self.state().is_held
     }
 
     pub fn has_held(&self) -> bool {
         !self.state().held.is_empty()
     }
 
-    pub fn set_late(&self) {
-        self.state().is_late = true;
+    /// The drop waits (let_go.rs).
+    pub fn wait(&self) {
+        self.state().is_waiting = true;
     }
 
-    pub fn take_pipes(&self) -> Vec<crate::late_drop::Pipe> {
-        std::mem::take(&mut self.state().pipes)
+    /// The reads to pass on, while the drop waits.
+    pub fn take_asked(&self) -> Vec<(String, OwnedFd)> {
+        let mut state = self.state();
+        if state.is_waiting && !state.is_refused { std::mem::take(&mut state.held) } else { Vec::new() }
     }
 
-    pub fn has_action(&self) -> bool {
-        self.state().has_action
+    /// The drop is told: from here on all is as after any drop.
+    pub fn told(&self) {
+        self.state().is_waiting = false;
     }
 
-    fn is_dropped(&self) -> bool {
-        self.state().is_dropped
+    /// There is no drop after all: nothing more is read, and the program that drags, which is told so
+    /// by whoever calls this, hears nothing after.
+    pub fn end(&self) {
+        let mut state = self.state();
+        (state.is_refused, state.is_ended, state.is_waiting) = (true, true, false);
+        state.held.clear();
+    }
+
+    pub fn is_ended(&self) -> bool {
+        self.state().is_ended
+    }
+
+    /// The library's own rule for a drop, for one that is made later: a type accepted, and an action,
+    /// where one was chosen at all (a window of version 3; older ones choose none).
+    pub fn may_drop(&self) -> bool {
+        let state = self.state();
+        state.is_accepted && state.action != Some(DndAction::None)
+    }
+
+    fn is_waiting(&self) -> bool {
+        self.state().is_waiting
+    }
+
+    fn is_told(&self) -> bool {
+        let state = self.state();
+        state.is_dropped && !state.is_waiting
     }
 }
 
@@ -256,12 +307,17 @@ impl<S: Source> Source for Held<S> {
     }
 
     fn accepted(&self, mime_type: Option<String>) {
-        self.source.accepted(mime_type);
+        if !self.reads.is_ended() {
+            self.reads.state().is_accepted = mime_type.is_some();
+            self.source.accepted(mime_type);
+        }
     }
 
     fn choose_action(&self, action: DndAction) {
-        self.reads.state().has_action = action != DndAction::None;
-        self.source.choose_action(action);
+        if !self.reads.is_ended() {
+            self.reads.state().action = Some(action);
+            self.source.choose_action(action);
+        }
     }
 
     fn send(&self, mime_type: &str, fd: OwnedFd) {
@@ -271,29 +327,33 @@ impl<S: Source> Source for Held<S> {
     }
 
     fn drop_performed(&self) {
-        let Some(held) = self.reads.drop_made() else { return self.source.cancel() };
-        self.source.drop_performed();
-        let is_late = self.reads.state().is_late;
+        // (One that waits: the program that drags hears of the drop when the window does.)
+        let waits = self.reads.is_waiting();
+        let Some(held) = self.reads.drop_made() else { return self.cancel() };
+        if !waits {
+            self.source.drop_performed();
+        }
         for (mime, fd) in held {
-            match is_late.then(std::io::pipe).and_then(Result::ok) {
-                Some((read, write)) => {
-                    self.source.send(&mime, write.into());
-                    self.reads.state().pipes.push(crate::late_drop::Pipe::new(read, fd));
-                }
-                None => self.source.send(&mime, fd),
-            }
+            self.source.send(&mime, fd);
         }
     }
 
     fn cancel(&self) {
         self.reads.close();
-        self.source.cancel();
+        if !self.reads.is_ended() {
+            // (The library's word as a window destroys its offer with no finish: a drop that waits
+            // ends with it.)
+            if self.reads.is_waiting() {
+                self.reads.end();
+            }
+            self.source.cancel();
+        }
     }
 
     fn finished(&self) {
         // The library passes on a finish that comes before any drop: it would end a drag that is
         // only over the window.
-        if self.reads.is_dropped() {
+        if self.reads.is_told() && !self.reads.is_ended() {
             self.source.finished();
         }
     }
@@ -508,6 +568,56 @@ mod tests {
         drag.drop_performed();
         assert_eq!(all(ask(&drag)), "");
         assert_eq!((asked(&drag), *drag.source.cancelled.lock().unwrap()), (0, 1));
+    }
+
+    #[test]
+    fn a_drop_that_waits_says_nothing_to_the_source_yet() {
+        let drag = drag();
+        drag.reads.over(true);
+        let read = ask(&drag);
+        drag.reads.wait();
+        drag.drop_performed();
+        // One asked now waits with the rest, and a finish is not passed on.
+        let later = ask(&drag);
+        drag.finished();
+        assert_eq!((asked(&drag), *drag.source.finished.lock().unwrap()), (0, 0));
+        assert_eq!(drag.reads.take_asked().len(), 2);
+        assert_eq!((all(read), all(later)), (String::new(), String::new()));
+        drag.reads.told();
+        drag.finished();
+        assert_eq!(*drag.source.finished.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_source_is_cancelled_once_and_hears_nothing_after() {
+        let drag = drag();
+        drag.reads.over(true);
+        drag.reads.wait();
+        drag.drop_performed();
+        // The window destroys its offer.
+        drag.cancel();
+        drag.cancel();
+        drag.finished();
+        assert_eq!((*drag.source.cancelled.lock().unwrap(), *drag.source.finished.lock().unwrap()), (1, 0));
+        assert_eq!((all(ask(&drag)), asked(&drag)), (String::new(), 0));
+    }
+
+    #[test]
+    fn a_later_drop_needs_a_type_and_an_action_as_one_at_once_does() {
+        let drag = drag();
+        drag.reads.over(true);
+        assert!(drag.reads.may_drop());
+        drag.accepted(None);
+        assert!(!drag.reads.may_drop());
+        drag.accepted(Some("text/plain".into()));
+        drag.choose_action(DndAction::None);
+        assert!(!drag.reads.may_drop());
+        drag.choose_action(DndAction::Copy);
+        assert!(drag.reads.may_drop());
+        // The next window starts anew.
+        drag.choose_action(DndAction::None);
+        drag.reads.over(true);
+        assert!(drag.reads.may_drop());
     }
 
     #[test]

@@ -559,8 +559,8 @@ impl DndFocus<Comp> for Under {
     }
     fn leave<S: Source>(&self, data: &mut Comp, offer: Option<&mut Self::OfferData<S>>, seat: &Seat<Comp>) {
         data.behind.left_or_entered(&self.0);
-        // (Trial, T3212: it follows the drop.)
-        if data.late_keeps(&self.0) {
+        // (The leave of a drop that waits follows its drop: let_go.rs.)
+        if data.let_go_keeps(&self.0) {
             return;
         }
         if let Some(drag) = &data.drag {
@@ -586,7 +586,7 @@ impl DndFocus<Comp> for Under {
             DndFocus::<Comp>::motion(&self.0, data, offer.as_deref_mut(), seat, div(location, of(&self.0)), time);
         }
         let is_valid = offer.as_deref().is_some_and(smithay::input::dnd::OfferData::validated);
-        if data.late_drop(&self.0, seat, is_valid) {
+        if data.let_go_takes(&self.0, seat, is_valid) {
             return;
         }
         DndFocus::<Comp>::drop(&self.0, data, offer, seat)

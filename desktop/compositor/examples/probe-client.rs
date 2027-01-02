@@ -399,6 +399,11 @@
 //!                                                from the window, with the last button serial: "ok"
 //!   drag-draw RRGGBB W H [DX DY]                 the icon drawn again, moved by wl_surface.offset DX DY: "ok"
 //!   drag-child X Y W H RRGGBB                    a subsurface of the icon at (X, Y): "ok"
+//!   drag ... say=WORD picture=N                  what a read is answered with; an image/png of N bytes too
+//!   asks-kept MIME | flags | read-all            a read whose writing end is kept, whether one was made not
+//!                                                to wait; all that was asked, read to its end (T3212)
+//!   reject | set-none | drag-performed           what is accepted, or the action, taken back; the drag's
+//!                                                source: how often told that the drop was made
 //!   drag-cancel                                  the drag's data source destroyed, the icon kept: "ok"
 //!   drag-frames MS                               `cursor-frames` for the icon
 //!   drag-timed RRGGBB W H                        `drag-draw`, asking both: "callback C presented P" (the
@@ -831,6 +836,8 @@ struct State {
     /// The same of `pastes`; what is dragged over it; and how often it was told of a copy, with its
     /// last press's serial at the last.
     pastings: Vec<std::io::PipeReader>,
+    kept: Vec<(std::io::PipeReader, std::io::PipeWriter)>,
+    drag_performed: u32,
     drag_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
     /// The one of the drag that came over a window of ours before.
     left_offer: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
@@ -4674,6 +4681,16 @@ fn main() {
                 }
                 source.offer("text/plain".into());
                 cx.more_types(&source);
+                // `say=WORD`: what it answers each read with; `picture=N`: an image/png of N bytes.
+                for word in with {
+                    if let Some(said) = word.strip_prefix("say=") {
+                        cx.state.copied = said.to_string();
+                    }
+                    if let Some(bytes) = word.strip_prefix("picture=") {
+                        source.offer("image/png".into());
+                        cx.state.picture = bytes.parse().expect("a size");
+                    }
+                }
                 if with.contains(&"copy") {
                     source.set_actions(wayland_client::protocol::wl_data_device_manager::DndAction::Copy);
                 }
@@ -4767,6 +4784,22 @@ fn main() {
                 offer.as_ref().expect("a drag over it").finish();
                 cx.roundtrip();
                 "ok".into()
+            }
+            // What it accepts, or its action, taken back: "ok".
+            [word @ ("reject" | "set-none")] => {
+                let offer = cx.state.drag_offer.as_ref().expect("a drag over it");
+                if *word == "reject" {
+                    offer.accept(0, None);
+                } else {
+                    use wayland_client::protocol::wl_data_device_manager::DndAction;
+                    offer.set_actions(DndAction::empty(), DndAction::empty());
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["drag-performed"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("performed {}", cx.state.drag_performed)
             }
             ["decline"] => {
                 cx.state.drag_offer.as_ref().expect("a drag over it").destroy();
@@ -4911,6 +4944,53 @@ fn main() {
                     unsafe { libc::poll(&mut ask, 1, 0) == 1 && ask.revents & libc::POLLIN == 0 }
                 };
                 format!("empty {}", cx.state.pastings.iter().filter(is_empty).count())
+            }
+            // As Chromium reads a drag: all that was asked, to its end, before it looks at what else
+            // it was told. "bytes N sum S words W dropped D": D drops had been told by the end.
+            ["read-all"] => {
+                let mut pipes = std::mem::take(&mut cx.state.pastings);
+                let (mut all, mut some) = (Vec::new(), [0u8; 4096]);
+                let until = std::time::Instant::now() + Duration::from_secs(20);
+                while !pipes.is_empty() && std::time::Instant::now() < until {
+                    cx.dispatch_for(Duration::from_millis(1));
+                    pipes.retain_mut(|pipe| {
+                        let mut ask = libc::pollfd { fd: std::os::fd::AsRawFd::as_raw_fd(pipe), events: libc::POLLIN, revents: 0 };
+                        // SAFETY: one pollfd of ours, and no wait.
+                        while unsafe { libc::poll(&mut ask, 1, 0) } > 0 {
+                            match std::io::Read::read(pipe, &mut some) {
+                                Ok(0) | Err(_) => return false,
+                                Ok(n) => all.extend_from_slice(&some[..n]),
+                            }
+                        }
+                        true
+                    });
+                }
+                let dropped = cx.state.dragged.1;
+                let sum = all.iter().fold(0u64, |s, b| s.wrapping_mul(31).wrapping_add(u64::from(*b)));
+                let words = String::from_utf8(all.iter().take(40).copied().collect()).unwrap_or_else(|_| "-".into());
+                format!("bytes {} open {} sum {} dropped {dropped} words {}", all.len(), pipes.len(), sum % 1_000_000, words.replace('\n', " "))
+            }
+            // A read whose writing end is kept, and `flags`: whether any of those has been made one
+            // that does not wait.
+            ["asks-kept", mime] => {
+                cx.roundtrip();
+                match cx.state.drag_offer.clone() {
+                    None => "nothing".into(),
+                    Some(offer) => {
+                        let (read, write) = std::io::pipe().expect("a pipe");
+                        offer.receive(mime.to_string(), write.as_fd());
+                        cx.roundtrip();
+                        cx.state.kept.push((read, write));
+                        "asked".into()
+                    }
+                }
+            }
+            ["flags"] => {
+                let set = |(_, w): &(std::io::PipeReader, std::io::PipeWriter)| {
+                    // SAFETY: flags of a descriptor of ours.
+                    (unsafe { libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(w), libc::F_GETFL) }) & libc::O_NONBLOCK != 0
+                };
+                format!("kept {} nonblocking {}", cx.state.kept.len(), cx.state.kept.iter().filter(|p| set(p)).count())
             }
             ["pasted-all"] => {
                 let given = std::mem::take(&mut cx.state.pastings).into_iter().filter(|read| {
@@ -5680,13 +5760,17 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
         match ev {
             wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
             wayland_client::protocol::wl_data_source::Event::DndFinished => st.finished += 1,
+            wayland_client::protocol::wl_data_source::Event::DndDropPerformed => st.drag_performed += 1,
             wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
                 st.sends += 1;
                 // (No byte of the picture is text's.)
                 let picture: Vec<u8> = (0..st.picture).map(|i| 0x80 | (i % 127) as u8).collect();
                 let text = st.copied_own.get(&wayland_client::Proxy::id(source)).unwrap_or(&st.copied);
                 let what = if picture.is_empty() { text.as_bytes() } else { &picture };
-                std::io::Write::write_all(&mut std::fs::File::from(fd), what).expect("what is copied");
+                // (One that went away before it had read all: nothing to us.)
+                if let Err(e) = std::io::Write::write_all(&mut std::fs::File::from(fd), what) {
+                    assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe, "what is copied");
+                }
             }
             _ => {}
         }

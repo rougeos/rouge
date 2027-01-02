@@ -40,6 +40,8 @@ pub struct Ping {
     /// What was typed after a key waited for its pong in vain (typing.rs), and does not wait again until it
     /// answers.
     pub is_missed: bool,
+    /// The one waited for was sent by `ping_unmarked`: nothing is timed.
+    pub is_untimed: bool,
 }
 
 impl Comp {
@@ -78,10 +80,17 @@ impl Comp {
         if !shell.alive() || self.client_paused(&id) {
             return false;
         }
-        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, due: None, answering: true, is_missed: false });
+        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, due: None, answering: true, is_missed: false, is_untimed: false });
         let now = std::time::Instant::now();
-        if p.pending.is_some() {
-            return false;
+        if let Some(serial) = p.pending {
+            // One that nothing times becomes this one, timed from now.
+            if !std::mem::take(&mut p.is_untimed) || self.pong_waits(&id, serial).is_none() {
+                return false;
+            }
+            if let Some(p) = self.pings.get_mut(&id) {
+                p.last = Some(now);
+            }
+            return true;
         }
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         // Its timer first: a ping with no end would be waited for always, and
@@ -102,6 +111,28 @@ impl Comp {
             (p.shell, p.pending, p.last) = (shell, Some(serial), Some(now));
         }
         true
+    }
+
+    /// A round trip for the compositor's own sake (let_go.rs), not at an act of the person: a client
+    /// that is busy is not marked for its sake, and none that is marked is asked.
+    pub fn ping_unmarked(&mut self, id: ClientId, shell: Rc<ShellClient>) {
+        if !shell.alive() || self.client_paused(&id) {
+            return;
+        }
+        let p = self.pings.entry(id.clone()).or_insert_with(|| Ping { shell: shell.clone(), pending: None, last: None, due: None, answering: true, is_missed: false, is_untimed: false });
+        if p.pending.is_some() {
+            return;
+        }
+        let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        if shell.send_ping(serial).is_ok() {
+            (p.shell, p.pending, p.due, p.is_untimed) = (shell, Some(serial), None, true);
+            let _ = self.dh.backend_handle().flush(Some(id));
+        }
+    }
+
+    /// Whether a pong is still to come from a client that answers.
+    pub fn ping_pends(&self, id: &ClientId) -> bool {
+        self.pings.get(id).is_some_and(|p| p.pending.is_some() && p.answering)
     }
 
     /// The pong of that serial has its time from now on. None: that could not be timed.
@@ -156,7 +187,7 @@ impl Comp {
 
     /// It goes on: a pong that is still to come has its time anew.
     pub fn ping_goes_on(&mut self, id: &ClientId) {
-        if let Some(serial) = self.pings.get(id).and_then(|p| p.pending) {
+        if let Some(serial) = self.pings.get(id).filter(|p| !p.is_untimed).and_then(|p| p.pending) {
             let _ = self.pong_waits(id, serial);
         }
     }
@@ -171,6 +202,7 @@ impl Comp {
         let id = id.clone();
         p.pending = None;
         p.is_missed = false;
+        p.is_untimed = false;
         if !p.answering {
             p.answering = true;
             tracing::info!("{} answers again", self.client_named(&id));

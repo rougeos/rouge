@@ -344,7 +344,9 @@ pub struct Comp {
     /// The drag in progress, if there is one (drag.rs).
     pub drag: Option<crate::drag::Drag>,
     /// The window under a program's drag that was not offered it (app_scale.rs). It outlives `drag`.
-    pub late: Option<crate::late_drop::Late>,
+    /// A drop that waits, and what is on its way to its window (let_go.rs).
+    pub let_go: crate::let_go::LetGo,
+    /// Where the button went up last, and where a drag was last in the window under it.
     pub drag_released_at: Option<Point<f64, Logical>>,
     pub drag_place: Point<f64, Logical>,
     pub drag_unoffered: Option<WlSurface>,
@@ -778,7 +780,7 @@ impl Comp {
             pictures: crate::recognize::Pictures::off(),
             drag: None,
             drag_unoffered: None,
-            late: None,
+            let_go: Default::default(),
             drag_released_at: None,
             drag_place: Default::default(),
             scale_switch: None,
@@ -2165,6 +2167,7 @@ impl XdgShellHandler for Comp {
 
     fn client_pong(&mut self, client: ShellClient) {
         self.answered(client);
+        self.let_go_step();
     }
 
     /// Who destroys the bind that it was asked through runs, as one that sent
@@ -2739,6 +2742,8 @@ impl DataDeviceHandler for Comp {
 impl DndGrabHandler for Comp {
     fn dropped(&mut self, _target: Option<DndTarget<'_, Self>>, _validated: bool, _seat: Seat<Self>, _location: Point<f64, Logical>) {
         self.drag_ended();
+        // (What was held goes on its way now, once the library is done with the drop.)
+        self.let_go_follow();
     }
 
     fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
@@ -2769,7 +2774,8 @@ impl WaylandDndGrabHandler for Comp {
                     source.cancel();
                     return;
                 }
-                self.late_finish();
+                // A drop that still waits is made before anything of this drag is offered.
+                self.let_go_now();
                 let data_source = (&source as &dyn std::any::Any).downcast_ref::<WlDataSource>().cloned();
                 let (source, reads) = crate::held::Held::new(source, crate::held::From::new(&self.dh, Some(client.clone())));
                 let grab = DnDGrab::new_pointer(&self.dh, start_data, source, seat);
