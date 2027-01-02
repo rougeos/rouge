@@ -23,7 +23,7 @@ use crate::{
 fn code(which: Button) -> u32 {
     match which {
         Button::Left => 0x110,
-        Button::Right => 0x110,
+        Button::Right => 0x111,
         Button::Middle => 0x112,
     }
 }
@@ -59,7 +59,6 @@ impl Comp {
                 return;
             }
             let is_natural = u.seat_input.settings().natural_scrolling;
-            std::thread::sleep(std::time::Duration::from_millis(3));
             for told in told {
                 match told {
                     Told::Gone(device) => self.hold_device_removed(&device),
@@ -111,7 +110,7 @@ impl Comp {
             }
             What::Pinch(Pinch::End { is_cancelled }) => self.gesture_input(device, Kind::Pinch, Step::End { cancelled: is_cancelled }, time),
             What::Swipe(Swipe::Begin { fingers }) => self.swipe_begins(device, fingers),
-            What::Swipe(Swipe::Update { mm }) => self.swipe_moves(device, mm.map(|v| v * 0.3), time),
+            What::Swipe(Swipe::Update { mm }) => self.swipe_moves(device, mm, time),
             What::Swipe(Swipe::End { is_cancelled }) => self.swipe_lifts(device, is_cancelled, time),
         }
     }

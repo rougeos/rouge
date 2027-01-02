@@ -384,7 +384,7 @@ impl Comp {
                 // For an app that the compositor glides for, the stop is the
                 // glide's to send (glide.rs).
                 let stopped = s.amount.map(|a| a == Some(0.0));
-                if stopped != [false; 2] && self.glide_lifted(s.time, Some(s.pace), stopped) {
+                if stopped != [false; 2] && self.glide_lifted(s.time, (!s.is_cancelled).then_some(s.pace), stopped) {
                     return;
                 }
                 self.scroll_rest.reset();

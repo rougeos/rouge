@@ -493,6 +493,7 @@ impl SeatInput {
     /// A pad that is read no more: its library ends everything, and nothing of it stays in the loop.
     fn ends(&mut self, handle: &LoopHandle<'static, Comp>, mut ours: Ours) {
         ours.reading.end();
+        self.told.extend(ours.reading.sink.take().into_iter().map(|made| Told::Event { device: ours.device.clone(), is_live: false, made }));
         self.told.push(Told::Gone(ours.device));
         for token in ours.timer.take().map(|t| t.1).into_iter().chain(ours.watch.take()) {
             handle.remove(token);
