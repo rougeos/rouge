@@ -71,6 +71,23 @@ def trash_account(account):
         (account / "trash").chmod(0o755)
 
 
+def control_alt(code):
+    """Control, Alt and the key of the kernel's number, from vinput's keyboard, whose US keymap has
+    Alt as a keyboard of the desktop does. wtype's own keymap does not, and the app is told no Alt."""
+    pipe = Path(os.environ.get("SESS_STATE") or Path.home() / "kit" / "sess") / "vinput"
+    control, alt = 29, 56
+    for line in (f"key {control} down", f"key {alt} down", "mods 12", f"key {code} down", f"key {code} up",
+                 "mods 0", f"key {alt} up", f"key {control} up", "key-stop"):
+        pipe.write_text(line + "\n")
+        time.sleep(0.05)
+    time.sleep(0.25)
+
+
+def option_command_delete():
+    """Option-Command-Delete: Control, Alt and Backspace here."""
+    control_alt(14)
+
+
 def check_size(app, name):
     rect = window_rect(app.p.pid)
     check(name, rect and [rect["width"], rect["height"]] == SIZE, rect)
@@ -866,9 +883,10 @@ def menu_key_checks(app, account, home):
     for press, shown in (("ctrl+1", "files-icons"), ("ctrl+3", "files-columns"), ("ctrl+2", "files-table")):
         key(press)
         check(f"files-home.menu-view-{shown}", bool(wait_for(lambda: node(app, shown))), focused(app))
-    key("ctrl+alt+s")
+    s_key, backspace = 31, 14
+    control_alt(s_key)
     check("files-home.menu-hide-sidebar", wait_for(lambda: not node(app, divider)), focused(app))
-    key("ctrl+alt+s")
+    control_alt(s_key)
     check("files-home.menu-show-sidebar", bool(wait_for(lambda: node(app, divider))), focused(app))
 
     time.sleep(0.6)
@@ -883,7 +901,8 @@ def menu_key_checks(app, account, home):
     click(app, "files-table-Z.txt")
     click(app, "files-toolbar-search")
     typed("Z")
-    key("ctrl+BackSpace", "shift+ctrl+BackSpace", "alt+ctrl+BackSpace")
+    key("ctrl+BackSpace", "shift+ctrl+BackSpace")
+    control_alt(backspace)
     time.sleep(0.5)
     check("files-home.menu-field-keeps", (home / "Z.txt").is_file() and trashed() == [], [trashed(), focused(app)])
     key("Escape")
@@ -1153,18 +1172,6 @@ def trash_removed(account, bundle):
     elsewhere, of a Files that is not running yet and of one that is. Everything is generated here."""
     with trash_account(account) as env:
         removal(env, bundle, account)
-
-
-def option_command_delete():
-    """Option-Command-Delete (Ctrl+Alt+Backspace here) from vinput's keyboard, whose US keymap has
-    Alt as a keyboard of the desktop does. wtype's own keymap does not, and the app is told no Alt."""
-    pipe = Path(os.environ.get("SESS_STATE") or Path.home() / "kit" / "sess") / "vinput"
-    control, alt, backspace = 29, 56, 14
-    for line in (f"key {control} down", f"key {alt} down", "mods 12", f"key {backspace} down", f"key {backspace} up",
-                 "mods 0", f"key {alt} up", f"key {control} up", "key-stop"):
-        pipe.write_text(line + "\n")
-        time.sleep(0.05)
-    time.sleep(0.25)
 
 
 def removal(env, bundle, account):
