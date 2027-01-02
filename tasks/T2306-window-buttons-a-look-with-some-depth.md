@@ -5,7 +5,7 @@ status: in-progress
 owner: t2306-window-lights
 area: kit
 created: 2026-12-28
-updated: 2027-01-02T07:58Z
+updated: 2027-01-02T08:18Z
 waiting: the owner
 preview: canvas kit/t2306-window-lights: Window buttons: gray, see-through
 priority: high
@@ -132,3 +132,10 @@ Lean: 5
 - 2027-01-02T07:58Z Round 4 drawn on kit/t2306-window-lights, as one design beside today's: the colors with the clear top edge, the gray at strength A with the soft one; dark as in round 3.
   - Stills off screen, light and dark, also at 100 percent and at 16/9 drawn at 2 and shrunk. On a see-through window in light over the colorful and the light wallpaper the gray is fainter than today's: disc against the bar 1.19 and 1.25 to 1 (today 1.39 and 1.42), top edge 1.23 and 1.26 (today 2.11 and 2.18). It can be seen, by its shadow more than its top. Sent to the coordinator before posting.
 - 2027-01-02T07:58Z Round 4 looked at by the coordinator, light and dark, and posted (805b09be3d). Measured on a see-through window in light: gray A soft stands against the bar at 1.19 to 1.25, today's at 1.39 to 1.42. The library's change is being prepared on a branch of its own; it waits for the owner's yes.
+- 2027-01-02T08:18Z The library's change is ready on kit/t2306-land, from main, not for landing before the owner's yes: the window controls as in round 4, their colors as theme tokens made from the accent by a rule in the core.
+  - At rest and with signs, and pressed on the colored ones, its pixels are those of the design (yellow, light and dark); six accents drawn. One difference: the gray ones do not darken under a press, as today.
+  - Run on the Mac and passing: the core's accent and protocol tests, the style resolver's, the component library's and the style package's, the type check. Not run: the Linux session checks (painter, accent.py) and the workflow.
+- 2027-01-02T08:18Z The library's change is ready on kit/t2306-land (3af5ba7dc2) and waits for the owner's yes: the window buttons with the new look, their colors made from the accent by one rule.
+  - At rest, with their signs and with a colored button pressed, they match the design to the pixel, in light and dark (compared in yellow).
+  - One difference: in the design a gray button darkens under a press, in the library it does not yet.
+  - Tests of the library and the accent rule pass. Not run: the whole workflow and the desktop's own checks.

@@ -1,11 +1,11 @@
 ---
 id: T3209
 title: Display sizes: Settings can show them and change them
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T08:17Z
+updated: 2027-01-02T09:03Z
 parent: T372
 ---
 
@@ -42,3 +42,6 @@ What the sign-in window follows when accounts differ stays with T3110.
   - A choice is kept for the screen itself, not for the plug it is on, so another monitor there does not get it.
   - The compositor takes a chosen size only if it offers it for that screen.
   - Nothing is open any more; it starts once T3204 is on main.
+- 2027-01-02T08:35Z started
+- 2027-01-02T08:37Z Agent started on the compositor, helper and reader parts. Design: the compositor publishes each screen's sizes in the session's folder; the helper alone writes the choice, keyed by an opaque id of the monitor.
+- 2027-01-02T09:03Z Compositor, helper and reader written and pushed to kit/t3209-size-setting at 7dc8f7446e; the desktop and kit runs and a local check are going.
