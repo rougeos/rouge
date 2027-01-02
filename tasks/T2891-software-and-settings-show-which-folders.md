@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-02T09:14Z
+updated: 2027-01-02T09:53Z
 waiting: the owner
 parent: T2882
 preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
@@ -50,6 +50,15 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
   - In Settings, folders are a list: remove with the button at the right, add with “Add…”. What opens there is only a stand-in for the system’s folder dialog.
   - To go the whole way, start with “Try it” and press Photos in the dock.
   - Your choice: “Add offers” above the preview shows both ways. “Any Folder” lets you give an app any folder inside your files, also one it never asked for. No app can get that today; it is about one system image of work. “Only Removed Ones” just brings back what you took away, and needs nothing new. I would go with Any Folder, as it works like the environments’ folders. Some apps won’t notice such a folder until you go to it in their Open dialog.
+- 2027-01-02T09:50Z owner: I'm not the biggest fan of the language, I think read and write would be the standard here.
+  - Settings work.
+  - Since we made the dialog wider, let's also make it just a little bit taller: a little more space above/under the app details (after title, before permissions).
+- 2027-01-02T09:52Z agent, state: Settings stays as it is. Changing the words to read and write, and giving the app’s details a little more room. A few minutes.
+- 2027-01-02T09:53Z agent, iteration 4: Both changes are in. Is the dialog right now?
+  - The words are “Read and write files in Downloads” and “Only read files in Documents”, in the other languages too.
+  - There is a little more space above and below the app’s details.
+  - Settings is unchanged, as you said it works.
+  - One thing I’d rather not guess: may you give an app a folder it never asked for (“Any Folder” above the preview)? Yes means about one system image of work. No means that “Add…” only brings back folders you removed. I would say yes.
 
 ## Done when
 
@@ -161,3 +170,5 @@ Use the shared first-launch wording from Kit where it applies. Keep what an app 
 - 2027-01-02T09:09Z Third round built on kit/t2891-first-run at 72ea3d37f8: roomier dialog over a wallpaper, one row and switch per folder, and a Folders section with add and remove. Pictures drawn off screen in light and dark, English and German. Next: press the whole way on a hosted runner.
 - 2027-01-02T09:13Z Third round is ready for the coordinator to look at: pictures in light and dark, en and de; the whole way pressed with a real pointer on a hosted runner (gh-53276517190, passed). Preview only: the per-folder switches are not wired to the service.
 - 2027-01-02T09:14Z preview: canvas kit/t2891-first-run: Prototypes/Settings/Folder access: Try it; Prototypes/Settings/Folder access: the dialog, every case; Prototypes/Settings/Folder access: an app’s page, an older yes; Prototypes/Settings/Folder access: an app with two folders; Prototypes/Settings/Folder access: an app that asks for no folder
+- 2027-01-02T09:52Z The owner on the third round, 2027-01-02T09:50Z: “I'm not the biggest fan of the language, I think read and write would be the standard here. Settings work. Since we made the dialog wider, let's also make it just a little bit taller: a little more space above/under the app details (after title, before permissions).”
+- 2027-01-02T09:53Z Fourth round on kit/t2891-first-run: read and write in the words, in all seven languages; 8 points more above and below the app's details. Tests of the words, the questions and the card pass. Settings is settled by the owner (“Settings work.”). Open: the dialog's last look, and whether an app may get a folder it never asked for.

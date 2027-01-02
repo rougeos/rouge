@@ -1,0 +1,33 @@
+---
+id: T3220
+title: Settings: Language & Time, with the language, the formats and the time zone
+status: in-progress
+owner: apps-coordinator
+area: apps
+created: 2027-01-02
+updated: 2027-01-02T09:51Z
+parent: T3217
+---
+
+## Goal
+
+The Language & Time area of the approved Settings (T372): the tabs Language and Time.
+
+The system can change the language, further languages and the formats for an account already (T2170). Whether a person may set the time zone from Settings is asked of OS.
+
+## Done when
+
+- [ ] The language, further languages and the formats are changed from the page, and it says plainly what follows at once and what needs a new sign-in
+- [ ] Open apps of ours follow the language at once (T3130)
+- [ ] The time zone shows, and can be set if the system allows it
+- [ ] Tested on both processors, and seen on an installed image
+
+## Log
+
+- 2027-01-02T09:20Z blocked: Waiting for the list of areas and the tabs from T3218, a matter of hours
+- 2027-01-02T09:26Z From OS, read in the code of image 48: language, further languages, formats and keyboard are set with Accounts.Change. Language and formats count from the next sign-in, the keyboard at once. So the page says 'the next time you sign in' and shows a saved choice as waiting until then; the item about open apps following at once falls away.
+  - The time zone is shown; setting it comes after T2960, which waits for the owner. No zone by itself, and no switch for 24 hours: the clock follows the formats.
+- 2027-01-02T09:34Z unblocked: The frame's list of areas and tabs is pushed (kit/t3218-settings-frame, 9b82c51a5d)
+- 2027-01-02T09:34Z started
+- 2027-01-02T09:34Z Started on branch kit/t3220-language-time from the frame branch. Reading the design and today's Settings.
+- 2027-01-02T09:51Z Language and Time pages built on the branch, with tests on fakes; Settings suite and types pass locally (two older tests fail by chance, on the frame branch too). Next: pictures and window checks.

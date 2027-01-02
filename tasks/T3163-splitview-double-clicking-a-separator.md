@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T08:47Z
+updated: 2027-01-02T09:40Z
 parent: T3162
 ---
 
@@ -42,3 +42,10 @@ Preserve existing collapse behavior on collapsible sidebars (canCollapse), and m
   - Two causes then: the window's left edge (8), and about 2 on the last panel, which is still to be found. Both given to the repair.
 - 2027-01-02T08:30Z Read: Terminal's split columns are marked isSidebar and draw their own cards, so its 8 points at the left (the first column's own padding) and the 2 missing at the right (the last column keeps the 10 point divider room) are Terminal's own boxes. The library has the 8 point fault for its own panels.
 - 2027-01-02T08:47Z Repaired in the library on kit/t3163-even-panels: the window's edge is the split view's own room. Check failed first (panels 523.5 and 531.5; three 343.7, 351.7, 351.7), then passed on a hosted arm64 runner (527.5 and 527.5; three 349 each; edge follows the sidebar's slide at every frame). Kit run started. Terminal is unchanged: its split columns are its own boxes.
+- 2027-01-02T09:32Z Kit run 53274269799 on 216073ec10: arm64 passed but two jobs. behaviour-10: terminal-keys, the inspector socket closed while Command-W closed the window; unit-first: one timing test of the desktop's app-menus reader. Both repeated on the same commit on a hosted runner (gh-53277758969): terminal-keys four times and the app-menus tests all passed. x86_64 did not run.
+- 2027-01-02T09:33Z Read by the coordinator: the library's repair (216073ec10) is right and goes into desktop 99, whose runs cover x86_64 too. It does not even out Terminal, whose columns are its own boxes.
+  - Apps has the three places in Terminal to change, and is asked for a check on the cards' widths.
+  - This task stays open until the panels are seen equal in Terminal itself.
+- 2027-01-02T09:33Z Terminal's half is started by Apps, on kit/t3163-terminal-columns: its first column carries the window's edge in its own width, and the last one is 2 points narrower than the others. With a check that the columns' cards are equally wide.
+- 2027-01-02T09:34Z Apps: Terminal's half started on kit/t3163-terminal-columns, from apps-99 with Kit's library half merged.
+- 2027-01-02T09:40Z Apps: Terminal's columns repaired on kit/t3163-terminal-columns. The check of the cards' edges failed before (two columns 6 pt apart, three up to 8 pt) and the pictures are now equal with the same gaps (8, 8, 10). Unit tests (163) and types pass. Window checks running on arm64 and x86_64.
