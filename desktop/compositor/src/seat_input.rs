@@ -410,7 +410,7 @@ impl SeatInput {
             self.handed_over.insert(name(&found.node));
         }
         self.held.removed(&found.syspath);
-        match self.watched(handle, &found.syspath, copy, &pad, has, slots, found.pad == Some(true)) {
+        match self.watched(handle, &found.syspath, copy, (&pad, has, slots), found.pad == Some(true)) {
             Ok((reading, watch)) => {
                 tracing::info!("a touchpad is read by us: {}", found.node.display());
                 let device = name(&found.node);
@@ -435,9 +435,7 @@ impl SeatInput {
         handle: &LoopHandle<'static, Comp>,
         syspath: &Path,
         copy: OwnedFd,
-        pad: &rouge_touchpad_trace::Header,
-        has: rouge_touchpad_record::Has,
-        slots: usize,
+        (pad, has, slots): (&rouge_touchpad_trace::Header, rouge_touchpad_record::Has, usize),
         is_built_in: bool,
     ) -> Result<(Reading, RegistrationToken), String> {
         let driven = Driven::new(pad, is_built_in, self.settings);
