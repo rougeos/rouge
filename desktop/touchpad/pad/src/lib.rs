@@ -1,0 +1,101 @@
+//! What the fingers on a touchpad make: the pointer, scrolls both ways at
+//! once, pinch, swipe and hold (D222, T3196;
+//! ../../compositor/docs/proposals/touchpad.md, section 6).
+//!
+//! It is plain arithmetic: no device, no file and no clock of its own. It is
+//! given whole frames with their times, ticks of the caller's clock and a few
+//! facts, so a recorded trace gives the same events everywhere, to the bit.
+//! Only `+ - * /` and square roots are used on a measure: other functions of
+//! the C library round differently from one machine to the next.
+
+mod pad;
+
+pub use pad::Pad;
+pub use rouge_touchpad_trace::{Button, Contact, Frame, Header, Tool};
+
+/// What the pad is: the header of a trace (its axes, slots, properties and
+/// buttons), which a reader of a device fills the same way.
+pub type Description = Header;
+
+/// What a person has set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Settings {
+    pub tap_to_click: bool,
+    pub tap_and_drag: bool,
+    pub natural_scrolling: bool,
+    pub disable_while_typing: bool,
+    /// The pointer's speed, from -1 to 1, 0 the middle.
+    pub speed: f64,
+}
+
+impl Default for Settings {
+    /// The session's start values (../../compositor/src/touchpad.rs), and
+    /// natural scrolling on.
+    fn default() -> Settings {
+        Settings { tap_to_click: true, tap_and_drag: false, natural_scrolling: true, disable_while_typing: true, speed: 0.0 }
+    }
+}
+
+/// What is known from outside the pad.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fact {
+    /// A key of the keyboard was pressed.
+    Key,
+    /// The lid closed (true) or opened.
+    Lid(bool),
+    Settings(Settings),
+}
+
+/// Something the fingers did, at its time in microseconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Event {
+    pub t: u64,
+    pub what: What,
+}
+
+/// Places and travel are (to the right, down), as on the pad and the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum What {
+    /// The first contact after none: a glide stops.
+    Touched,
+    /// The pointer moves: by so many points of the screen, and the fingers by
+    /// so many millimeters.
+    Motion { points: [f64; 2], raw_mm: [f64; 2] },
+    Button { which: Button, is_down: bool },
+    /// A finger scroll, in millimeters of the fingers' travel, turned about
+    /// already if scrolling is natural: positive is right and down the page.
+    Scroll { mm: [f64; 2] },
+    /// The fingers of the scroll are no longer both there: it is over.
+    ScrollLifted,
+    Hold(Hold),
+    Pinch(Pinch),
+    Swipe(Swipe),
+}
+
+/// Fingers that rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Begin { fingers: u32 },
+    End { is_cancelled: bool },
+}
+
+/// Two fingers that spread, close or turn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pinch {
+    Begin,
+    /// `scale`: the fingers' gap over what it was at the begin; `rotation`:
+    /// degrees clockwise since the last update; `mm`: the travel of the
+    /// fingers' middle since then.
+    Update { scale: f64, rotation: f64, mm: [f64; 2] },
+    End { is_cancelled: bool },
+}
+
+/// Three or four fingers that move together.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Swipe {
+    Begin { fingers: u32 },
+    /// The travel of the fingers' middle since the last update, not turned
+    /// about by natural scrolling.
+    Update { mm: [f64; 2] },
+    End { is_cancelled: bool },
+}

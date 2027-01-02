@@ -1,0 +1,11 @@
+[package]
+name = "rouge-touchpad-pad"
+description = "From the fingers on a touchpad to the pointer, scrolls and gestures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Only the trace's types: the compositor builds this by path.
+[dependencies]
+rouge-touchpad-trace.workspace = true

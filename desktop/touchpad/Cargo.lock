@@ -110,6 +110,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rouge-touchpad-pad"
+version = "0.1.0"
+dependencies = [
+ "rouge-touchpad-trace",
+]
+
+[[package]]
 name = "rouge-touchpad-record"
 version = "0.1.0"
 dependencies = [
