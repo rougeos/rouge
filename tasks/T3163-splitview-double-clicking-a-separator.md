@@ -1,0 +1,30 @@
+---
+id: T3163
+title: SplitView: double-clicking a separator equalizes the two adjacent panels
+status: queued
+owner: kit-coordinator
+area: kit
+created: 2027-01-02
+updated: 2027-01-02T00:28Z
+parent: T3162
+---
+
+## Goal
+
+In SplitView (kit/packages/components/src/splitView.tsx), double-clicking a separator between non-collapsible panes (such as Terminal's split panes) should make the two panels on each side of that separator the same size (splitting their combined share/width 50/50, respecting min/max constraints, and reporting the updated sizes through onResize so the app persists them).
+
+Today splitView.tsx:371 binds onDoublePress={hide}, which only acts on collapsible sidebars and does nothing on regular split panes.
+
+The owner, 2027-01-01: "Also, double-clicking a separator should make the panels on each side the same size."
+
+Preserve existing collapse behavior on collapsible sidebars (canCollapse), and make sure this works seamlessly with Terminal's ratio-based SplitView panes (T3162) — both horizontal and vertical splits where dividers exist.
+
+## Done when
+
+- [ ] Double-clicking a SplitView separator between non-collapsible panes sets the panels on both sides to equal size (50/50 of their combined share/width, respecting min/max) and persists via onResize
+- [ ] Collapsible sidebars (canCollapse) keep their existing behavior
+- [ ] Covered by SplitView + Terminal tests on both architectures
+
+## Log
+
+- 2027-01-02T00:28Z Made together with T3162, on kit/t3162-panel-shares: the same divider and the same file. In the library, for every divider whose panel cannot be hidden; a sidebar’s goes on hiding it. Aimed at desktop 97, after Kit has read it.

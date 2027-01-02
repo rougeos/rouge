@@ -50,6 +50,9 @@ import { matches, keysOf } from "./stroke.ts";
 export interface HandlerState {
   readonly isEnabled: boolean;
   readonly isChecked?: boolean;
+  /** What the command is called while this handler has it, where that follows a state (Show
+   *  Sidebar, Hide Sidebar). */
+  readonly title?: Text;
 }
 
 /** What a command is from somewhere: whether it can run, whether something claims it, its check. */
@@ -57,6 +60,8 @@ export interface CommandState {
   readonly isEnabled: boolean;
   readonly isClaimed: boolean;
   readonly isChecked: boolean | undefined;
+  /** The title its handler gives it, if any. */
+  readonly title?: Text;
 }
 
 export type CommandErrorKind = "conflict" | "key-conflict" | "unknown-command" | "missing-input";
@@ -379,7 +384,8 @@ export class CommandRegistry {
     return {
       update: (next, s) => {
         h.run = next;
-        if (s.isEnabled !== h.state.isEnabled || s.isChecked !== h.state.isChecked) {
+        // A title is compared as written: a message is another object each time it is made.
+        if (s.isEnabled !== h.state.isEnabled || s.isChecked !== h.state.isChecked || String(s.title) !== String(h.state.title)) {
           h.state = s;
           this.changed();
         }
@@ -527,7 +533,7 @@ export class CommandRegistry {
   stateOf(c: Command, from?: CommandScopeNode, isMenu = false): CommandState {
     const r = this.resolve(c.id, from, isMenu);
     const checkedBy = r.handler ?? r.conflict?.[0] ?? this.claimingHandler(c.id, from);
-    return { isEnabled: !!r.handler, isClaimed: r.isClaimed, isChecked: checkedBy?.state.isChecked };
+    return { isEnabled: !!r.handler, isClaimed: r.isClaimed, isChecked: checkedBy?.state.isChecked, ...(checkedBy?.state.title === undefined ? undefined : { title: checkedBy.state.title }) };
   }
 
   private claimingHandler(id: string, from: CommandScopeNode | undefined): Handler | undefined {
@@ -706,7 +712,7 @@ export class CommandRegistry {
         kind: "command",
         value,
         id: c.id,
-        title: it.kind === "command" && it.title ? it.title : titleOf(c),
+        title: it.kind === "command" && it.title ? it.title : st.title ?? titleOf(c),
         shortcut: it.kind === "command" && it.input !== undefined ? undefined : this.shortcutOf(c),
         isEnabled: st.isEnabled,
         isChecked: st.isChecked,
@@ -777,7 +783,7 @@ export class CommandRegistry {
       const st = this.stateOf(c);
       return {
         id: c.id,
-        title: String(titleOf(c)),
+        title: String(st.title ?? titleOf(c)),
         shortcuts: this.keymap.strokes(c.id, this.platform).map(strokeText),
         isEnabled: st.isEnabled,
         isClaimed: st.isClaimed,
