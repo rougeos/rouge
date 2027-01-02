@@ -21,7 +21,8 @@ folder changes anything for a person using the desktop yet.
   scrolls both ways at once, pinch, swipe and hold. One `Pad` reads one device, any pad with
   contacts and a resolution; it is plain arithmetic, with no file, clock or device. What each
   value is and where it comes from stands beside it in the code; the pointer's curve is in
-  `pad/src/pointer.rs`. Taps, clicks, palms and typing are T3197.
+  `pad/src/pointer.rs`. Clicks, taps, palms, thumbs, typing
+  and the lid are part of it (T3197).
 - **The probe log** ([docs/probe-log.md](docs/probe-log.md)): what an app received, in one format
   on our desktop and on macOS.
 - **The macOS probe** (`probe/macos/probe.swift`): a window that writes what AppKit gives it, in
@@ -34,12 +35,23 @@ The workspace is its own: its own `Cargo.toml` and lock file, a member of neithe
 compositor's workspace nor kit's. So it shares no build with the compositor or the renderer, and
 it is built and tested alone. It is MIT, as the whole repository is (D122).
 
-## Left open for T3197
+## What a person's touch means
 
-Beside taps, clicks, palms and typing:
+Each value stands, with its reason, beside the code that uses it.
 
-- With the button pressed and two fingers down, one still (a thumb that presses) and one
-  moving, it is a drag by the moving finger, not a pinch.
+- **Clicks.** A pad with buttons of its own passes them. A pad that is one button means the
+  primary one, or the secondary by two fingers (three: the middle one), or by a bottom corner, as
+  set. While it is pressed, the finger that has gone farthest moves the pointer, and nothing
+  scrolls or pinches.
+- **Taps** with one, two and three fingers click at the lift. With tap and drag, a one-finger
+  tap's button stays down a moment for a finger to come back. A touch that stops a glide is no
+  tap (the caller says when it glides, `Fact::Glide`).
+- **Palms** are what the pad marks as one, what is as long as one, and what lands as heavy; they
+  stay out until they lift. **Held back**, until they move as a finger does: on a built-in pad a
+  contact begun at a side edge or while somebody types, and on any pad a thumb resting low beside
+  a finger.
+- **Typing and the lid** concern built-in pads. The caller says of each key whether it writes
+  (`Fact::Key { is_typing }`); keys of shortcuts do not stop the pad.
 
 ## Clean room
 
@@ -106,6 +118,7 @@ The test requests answer only on the headless backend started with
 |---|---|
 | Trace format, reader, writer, generator, unit tests | yes |
 | The core: pointer, scroll, pinch, swipe, hold | written and tested on synthetic traces; no hand has felt it |
+| Clicks, taps, palms, thumbs, typing and the lid | written and tested on synthetic traces; no hand has felt it |
 | Replay, and the check that replays a trace twice | yes |
 | Recorder (reads a device on a development machine) | written; its decoder unit-tested, a device not yet read |
 | Probe on macOS (`probe/macos/probe.swift`, AppKit, public interfaces only) | built and smoke-tested on the macOS test VM with synthetic input; touches, pinches and real momentum need a trackpad |

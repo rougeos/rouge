@@ -46,6 +46,9 @@ fn a_tap_by_one_two_or_three_fingers_clicks_at_the_lift() {
 #[test]
 fn a_long_touch_and_a_setting_off_are_no_tap() {
     assert!(buttons(&play(&invented(&[tap(1, 250)]))).is_empty());
+    // A second finger late enough that no rest of the two is a hold yet.
+    let at = |x: f64, from: u64| Finger::line((x, 30.0), (0.0, 0.0), from, 250);
+    assert!(buttons(&hand(vec![at(40.0, 0), at(58.0, 100)])).is_empty());
     let off = Settings { tap_to_click: false, ..Settings::default() };
     assert!(buttons(&with(&[tap(1, 80)], off)).is_empty());
 }
@@ -123,6 +126,8 @@ fn a_tap_and_a_finger_again_drag_and_two_taps_are_two_clicks() {
     assert_eq!(story(&events), ["touched", "down", "touched", "motion", "up"]);
     let events = with(&[tap(1, 80), Step::Wait { ms: 60 }, tap(1, 80)], dragging());
     assert_eq!(story(&events), ["touched", "down", "touched", "up", "down", "up"]);
+    // The second one waits for nothing.
+    assert!(events.iter().rev().take(2).all(|e| e.t == events[events.len() - 1].t), "{events:?}");
     // The finger rests, then moves: still the drag, and no hold.
     let rest = Finger { through: vec![(0, (30.0, 30.0)), (400, (30.0, 30.0)), (600, (50.0, 30.0))] };
     let events = with(&[tap(1, 80), Step::Wait { ms: 60 }, Step::Hand { fingers: vec![rest] }], dragging());

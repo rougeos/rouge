@@ -233,7 +233,7 @@ impl Pad {
             self.touch = Touch { since: got, fingers: count, is_tap };
         }
         // Whether it can still be a tap.
-        let has_left = self.fingers.iter().any(|f| length(sub(f.at, f.born)) > TAP_MM);
+        let has_left = self.fingers.iter().any(|f| length(sub(f.at, f.born)) >= TAP_MM);
         self.touch.fingers = self.touch.fingers.max(count);
         self.touch.is_tap &= !has_left && got.saturating_sub(self.touch.since) <= TAP_US && frame.btn.is_empty();
 
@@ -526,7 +526,6 @@ impl Pad {
                 self.tell(What::Hold(Hold::End { is_cancelled: true }), out);
             }
             self.doing = doing;
-            self.touch.is_tap = false;
             match doing {
                 Doing::Swipe { .. } => self.tell(What::Swipe(Swipe::Begin { fingers: self.count }), out),
                 Doing::Pinch { .. } => self.tell(What::Pinch(Pinch::Begin), out),

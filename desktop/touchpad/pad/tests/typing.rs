@@ -63,7 +63,10 @@ fn a_finger_already_moving_is_not_cut_off() {
     assert!((gone(&events) - 40.0).abs() < 0.2);
     let two = |x: f64| Finger::line((x, 10.0), (0.0, 30.0), 0, 600);
     assert_eq!(story(&played(vec![two(40.0), two(60.0)], &[(1_300_000, KEY)])), ["touched", "scroll", "lifted"]);
-    // One that rests is held back, and no tap.
+    // One that rests is held back: it moves nothing while the typing lasts.
+    let waits = Finger { through: vec![(0, (30.0, 30.0)), (300, (30.0, 30.0)), (550, (60.0, 30.0))] };
+    assert_eq!(story(&played(vec![waits], &[(1_200_000, KEY)])), ["touched"]);
+    // And its touch is no tap.
     let rests = Finger::line((50.0, 30.0), (0.0, 0.0), 0, 150);
     assert_eq!(story(&played(vec![rests], &[(1_050_000, KEY)])), ["touched"]);
 }
