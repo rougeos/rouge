@@ -536,3 +536,23 @@ fn a_watch_is_asked_with_more_takes_no_connections_place_and_there_are_only_so_m
     assert_eq!((connections.load(Ordering::Relaxed), watching.load(Ordering::Relaxed)), (0, 0));
     std::fs::remove_dir_all(top).unwrap();
 }
+
+#[test]
+fn an_empty_list_of_folders_is_taken_and_a_call_with_no_list_is_malformed() {
+    let (dir, person, _) = someone("no-folder");
+    assert_eq!(folders_of(&person, &json!({"folders": []})), Ok(vec![]));
+    for parameters in [json!({}), json!({"folders": null}), json!({"folders": "a"}), json!({"folders": [1]})] {
+        assert_eq!(folders_of(&person, &parameters), Err(bad()), "{parameters}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_session_of_an_environment_with_no_folder_is_listed_with_none() {
+    let (dir, person, id) = someone("listed-none");
+    holder(&holders(&person, &id), "aaaaaaaaaaaa", named_so("work"));
+    let found = sessions_of(&person, &id);
+    assert_eq!(ids(&found), ["aaaaaaaaaaaa"]);
+    assert!(!found[0].as_object().unwrap().contains_key("folder"), "{found:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}

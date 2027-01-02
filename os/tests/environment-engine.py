@@ -13,7 +13,7 @@ it away at the end. It refuses to start where any of these is there already.
 
 The environment's image is made here from the machine's own programs, so no
 network outside is needed. EE39 (the installed
-Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE58; one line each, exit 1 when one failed.
+Terminal) needs Rouge's image, with its Flatpak; elsewhere it says it is skipped. EE1 to EE59; one line each, exit 1 when one failed.
 
 EE42 to EE48 are the first environment, Settings' calls and the download of the
 image (T2867). Their image comes from a registry that the test serves itself,
@@ -23,7 +23,8 @@ environment is made (T2986): EE42, EE43 and EE51. EE52 is folders changed
 while an engine runs for nobody, and what `List` says of it (T3015). EE53 is the person's account name in the
 environment and EE54 a linked app's terminal that is gone (T2988). EE55 is a
 download that receives nothing, and one whose connection dies without a word;
-EE56 one that loses its network (T3010). EE57 and EE58 are `Watch` (T3127).
+EE56 one that loses its network (T3010). EE57 and EE58 are `Watch` (T3127),
+EE59 an environment with no folder (T3152).
 `ONLY=EE57,EE58` in the environment runs these alone, after the setup.
 """
 import fcntl
@@ -210,7 +211,7 @@ def make_image(tar):
     for d in ("bin", "sbin", "lib", "lib64"):
         if not os.path.lexists(f"{root}/{d}") and os.path.islink(f"/{d}"):
             os.symlink(os.readlink(f"/{d}"), f"{root}/{d}")
-    for d in ("proc", "dev", "sys", "tmp", "etc", "run", "m"):
+    for d in ("proc", "dev", "sys", "tmp", "etc", "run", "m", "root"):
         os.makedirs(f"{root}/{d}", exist_ok=True)
     pam = "".join(f"{k} required pam_permit.so\n" for k in ("auth", "account", "password", "session"))
     for path, text, mode in (
@@ -3690,6 +3691,82 @@ def ee58():
         registry.stop()
 
 
+def ee59():
+    """An environment with no folder (T3152): by command and through the
+    socket, a session, a linked app's command, and folders given and taken."""
+    checks = {"a forgotten --folder makes none": env_cmd("create", "--name", "apart", "--image", IMAGE)[0] != 0}
+    rc, env = env_cmd("create", "--name", "apart", "--image", IMAGE, "--no-folder")
+    checks["made with --no-folder"] = rc == 0 and re.fullmatch(r"[0-9a-f]{12}", env) is not None
+    checks["and both words are not taken"] = env_cmd("folders", env, "--folder", WORK, "--no-folder")[0] != 0
+    engine_socket(env)
+    # Only an administrator's account has apps linked.
+    sh(["usermod", "-aG", "wheel", USER])
+    ctl("start", "rouge-environments-sessions.socket", "rouge-environments-commands.socket")
+
+    def run(script):
+        rc, out = env_cmd("run", env, "--", "sh", "-c", script)
+        return out if rc == 0 else f"exit {rc}: {out}"
+
+    home = run("pwd; id -u; echo $HOME; : > /kept-in-the-container")
+    checks["a command starts in the home inside"] = home.splitlines()[-3:] == ["/root", "0", "/root"]
+    row = state_of(env)
+    checks["listed with no folder"] = bool(row) and row["folders"] == []
+    # Everything mounted, but what the kernel and Podman give every container.
+    mounts = [line.split() for line in run("cat /proc/self/mountinfo").splitlines()]
+    mounted = {m[4]: m[3] for m in mounts if len(m) > 4 and not m[4].startswith(("/proc", "/sys", "/dev")) and m[4] != "/"}
+    checks["mounted: the holder, the sessions' folder and Podman's own files"] = (
+        {"/run/rouge-session", "/run/rouge-sessions"} <= set(mounted)
+        and set(mounted) <= {"/run/rouge-session", "/run/rouge-sessions", "/run/.containerenv", "/run/podman-init", "/run/secrets",
+                             "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"}
+        and not [root for root in mounted.values() if "/files" in root or "MARK" in root])
+    seen = run(f"find / -name 'MARK-*' -not -path '/proc/*' 2>/dev/null; ls -d {HOME} {USERDIR} {WORK} 2>/dev/null; echo looked")
+    checks["no file of the person's is there"] = seen.splitlines()[-1:] == ["looked"] and "MARK" not in seen and HOME not in seen
+    rc, out = podman(env, "run", "--rm", "--network=none", "-v", f"{WORK}:/m", IMAGE, "ls", "/m")
+    checks["nor can the engine mount one"] = "MARK-work" not in out
+
+    # A session, through the socket.
+    session = session_of(env)
+    checks["its session is listed with no folder"] = [(r["id"], "folder" in r) for r in listed(env)] == [(session, False)]
+    window = attach(env, session)
+    window.has(REPLAYED)
+    window.type("pwd\r")
+    checks["a shell starts in the home inside"] = window.sees("/root\r\n")
+
+    # A linked app's command.
+    app = "a.b.Apart"
+    install = installed(app, at="ee59")[app]
+    folder(f"{HOME}/apps/{app}")
+    write(f"{HOME}/apps/{app}/rouge-link", f"[link]\ninstall={install}\nenvironments={env};\nfolders=\nrefused=false\n")
+    write(f"{TMP}/front.py", FRONT, uid=0)
+    scope, pid = stand_in(app, 59, install)
+    rc, out = sh(prefix() + ["systemd-run", "--user", "--quiet", "--collect", "--pipe", "--wait", sys.executable, "-I",
+                             f"{TMP}/front.py", str(pid), WORK, json.dumps({"DELAY": "0"}), "0", "sh", "-c", "pwd"])
+    checks["a linked app's command starts there too"] = rc == 0 and [l for l in out.splitlines() if l != "taken"] == ["/root"]
+
+    # A folder given while the session runs: what runs keeps having none.
+    added = answered("SetFolders", environment=env, folders=[WORK])
+    checks["a folder is given, for the next start"] = added == {"restart_needed": True}
+    second = session_of(env)
+    checks["until then a session starts in the home"] = len(listed(env)) == 2
+    checks["and a command too"] = run("pwd").splitlines()[-1:] == ["/root"]
+    window.close()
+    env_cmd("stop", env)
+    checks["after a start: the folder, and what was in the container"] = run(
+        "pwd; ls MARK-work /kept-in-the-container").splitlines()[-3:] == [WORK, "/kept-in-the-container", "MARK-work"]
+
+    # And the last folder taken away is really gone.
+    env_cmd("stop", env)
+    taken = answered("SetFolders", environment=env, folders=[])
+    gone = run(f"pwd; ls /kept-in-the-container; find {WORK} -name 'MARK-*' 2>/dev/null; echo looked")
+    checks["the last folder is taken away"] = taken == {"restart_needed": False} and gone.splitlines()[-3:] == [
+        "/root", "/kept-in-the-container", "looked"]
+    check("EE59 an environment with no folder", checks,
+          {"home": home, "mounted": mounted, "seen": seen, "added": added, "gone": gone, "linked": out,
+           "second": second, "journal": journal(env)})
+    scope.kill()
+    env_cmd("remove", env)
+
+
 def main():
     if len(sys.argv) != 2 or os.geteuid() != 0:
         sys.exit(__doc__)
@@ -3718,6 +3795,7 @@ def main():
         guard("EE56", ee56)
         guard("EE57", ee57)
         guard("EE58", ee58)
+        guard("EE59", ee59)
         env = create("one", WORK, SECOND)
         other = create("two", SECOND)
         guard("EE2", lambda: ee2(env))

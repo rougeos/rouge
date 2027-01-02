@@ -336,7 +336,7 @@ fn variables_file(variables: &HashMap<String, String>) -> std::io::Result<std::f
 }
 
 /// The folder a command of an app starts in: the one it was in where the
-/// environment has it, else the environment's first.
+/// environment has it, else the environment's first. None where it has none.
 fn folder_for<'a>(named: Option<&'a Path>, folders: &'a [PathBuf]) -> Option<&'a Path> {
     let is_plain = |f: &&Path| f.components().all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
     named
@@ -487,6 +487,14 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
         return Err(NOT_RUN);
     }
     let folders = ready(line, environment)?;
+    // Where there is no folder, and asked before the links' lock is held.
+    let home = match folders.is_empty() {
+        true => Some(crate::home_in(person, environment).map_err(|e| {
+            rouge_peer::log!("rouge-env: {environment}: {e}");
+            NOT_RUN
+        })?),
+        false => None,
+    };
     let group = link::group_of(&link::engine(environment)).ok_or(NOT_RUN)?;
     let failed = |e: std::io::Error| {
         rouge_peer::log!("rouge-env: a command of {}: {e}", caller.app);
@@ -513,7 +521,7 @@ fn run(person: &Person, line: &mut Line, taken: Taken) -> Result<i32, i32> {
     if *is_terminal {
         command.arg("-t");
     }
-    if let Some(folder) = folder_for(Some(Path::new(&call.cwd)), &folders) {
+    if let Some(folder) = folder_for(Some(Path::new(&call.cwd)), &folders).or(home.as_deref()) {
         command.arg("-w").arg(folder);
     }
     command.arg("--env-file").arg(format!("/proc/self/fd/{held}"));

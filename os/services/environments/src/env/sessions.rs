@@ -52,7 +52,7 @@ const EACH: Duration = Duration::from_millis(500);
 /// The longest answer of a holder to `INFO`: a name and a number.
 const INFO: usize = 4 << 10;
 /// How long Podman has to start a holder.
-const EXEC: Duration = Duration::from_secs(60);
+pub(crate) const EXEC: Duration = Duration::from_secs(60);
 /// What waits for one side of a window before the other is no longer read.
 const ROOM: usize = 256 << 10;
 /// How long what is left has to be taken once a side has gone.
@@ -191,8 +191,13 @@ fn sessions_of(person: &Person, id: &str) -> Vec<Value> {
             break;
         }
         match ask(&folder, &name, left.min(EACH)) {
-            Ok((title, windows)) => found.push(json!({"id": name, "environment": id, "name": title,
-                                                      "folder": first, "windows": windows})),
+            Ok((title, windows)) => {
+                let mut row = json!({"id": name, "environment": id, "name": title, "windows": windows});
+                if let Some(first) = &first {
+                    row["folder"] = json!(first);
+                }
+                found.push(row);
+            }
             // Left by one that was killed.
             Err(e) if e.kind() == ErrorKind::ConnectionRefused => {
                 let _ = std::fs::remove_file(by_fd(&open).join(&name));
@@ -223,7 +228,7 @@ fn begun(done: std::process::ExitStatus, there: impl FnOnce() -> bool) -> Result
 }
 
 /// `command`, ended after `limit`, with the exit code 124 then.
-fn within(limit: Duration, command: &Command) -> Command {
+pub(crate) fn within(limit: Duration, command: &Command) -> Command {
     let mut bounded = Command::new("/usr/bin/timeout");
     bounded.arg("--kill-after=5").arg(limit.as_secs_f32().to_string()).arg(command.get_program()).args(command.get_args());
     bounded
@@ -317,7 +322,10 @@ fn new_session(person: &Person, parameters: &Value) -> Value {
             return Err(refused("busy"));
         }
         let session = new_id().map_err(failed)?;
-        let folder = folders.first().ok_or_else(|| failed("no folder".into()))?;
+        let folder = match folders.first() {
+            Some(folder) => folder.clone(),
+            None => crate::home_in(person, id).map_err(failed)?,
+        };
         let mut run = client(person, id);
         run.args(["exec", "--detach", "--env", "TERM=xterm-256color", "--env", "COLORTERM=truecolor"])
             .arg("--workdir")
@@ -509,9 +517,6 @@ fn folders_of(person: &Person, parameters: &Value) -> Result<Vec<PathBuf>, Value
         }
         said
     };
-    if folders.is_empty() {
-        return Err(refusal(Path::new("")));
-    }
     for folder in &folders {
         checked_folders(person, vec![folder.clone()]).map_err(|_| refusal(folder))?;
     }

@@ -13,7 +13,8 @@ interface com.rougeos.Environments
 
 type State (stopped, running)
 
-# windows: how many are attached now; 0 is a detached session.
+# windows: how many are attached now; 0 is a detached session. folder: the
+# environment's first; left out where it has none.
 type Session (id: string, environment: string, name: string, folder: ?string, windows: int)
 
 type Cause (network_restarted, stopped_by_person, engine_failed)
@@ -64,6 +65,7 @@ type Setup (state: SetupState, reason: ?SetupReason, received: ?int, total: ?int
 # shades are the reader's own. A new environment gets a random one that no other
 # has, while one is left; SetColor changes it. One made before there were colors
 # has one worked out from its id, the same at every read.
+# folders: empty for an environment with no folder of the person's.
 # restart_needed: as SetFolders answers it for the folders set now. What runs
 # in it has other folders, until it is stopped or nothing of the person's runs
 # in it any more. Worked out at each List. A client that stays connected counts;
@@ -93,7 +95,8 @@ method List() -> (environments: []Environment, dev_mode: ?bool)
 method Sessions(environment: ?string) -> (sessions: []Session)
 
 # Starts the environment where it does not run, and a shell in its first
-# folder. The session is detached: Attach it. Where the image is not there yet,
+# folder, or, where it has none, in the home of the user that commands run as
+# inside it. The session is detached: Attach it. Where the image is not there yet,
 # the download is started and the call is Refused "preparing": follow List until
 # setup is ready (or failed), then call again.
 method NewSession(environment: string, name: ?string, rows: int, columns: int) -> (session: string)
@@ -106,7 +109,9 @@ method EndSession(environment: string, session: string) -> ()
 # programs; development mode has to be on for Create, Rename, SetColor,
 # SetFolders and Fetch. A name has 1 to 64 characters and no control character. A folder is a
 # directory at or under ~/files, with no symbolic link, colon or line break in
-# its path. Each call is done when it is answered.
+# its path. Create and SetFolders take an empty list: an environment with none
+# of the person's files. It still uses the person's network, localhost
+# included. Each call is done when it is answered.
 
 # One Linux that a new environment can start from. id is short and lasting
 # (debian, ...); name is what a person reads, with its version.
