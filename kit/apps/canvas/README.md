@@ -107,7 +107,7 @@ Stage controls:
 - background: the entry's own, the window surface, the sunken surface, a checker for translucent things, or an image stand-in for frosted surfaces;
 - scale: 50, 100, 150, 200 or 400%, and the current zoom in the control's label.
 
-Zoom: Control with the wheel (on a trackpad, Control and two fingers) or a pinch zooms the stage about the pointer, smoothly for wheel steps; `+` (or `=`) and `-` zoom in and out by 25 % about the stage's centre, `0` returns to 100 %, with or without Control. The zoom runs from 25 % to 800 %. A free entry, zoomed, gets the stage's size and is magnified like a sized one, and the stage scrolls over it. Pinches come through the framework's `zoom` event (`onZoom`), which also carries Control with the wheel; there is no pinch in the VM (above).
+Zoom: Control with the wheel (on a trackpad, Control and two fingers) or a pinch zooms the stage about the pointer, smoothly for wheel steps; `+` (or `=`) and `-` zoom in and out by 25 % about the stage's centre, `0` returns to 100 %, with or without Control. The zoom runs from 25 % to 800 %. A free entry, zoomed, gets the stage's size and is magnified like a sized one, and the stage scrolls over it. Pinches come through the framework's `zoom` event (`onZoom`), which also carries Control with the wheel; there is no pinch in the VM (above). A pinch is drawn at most a step a frame (what comes meanwhile is added up), and no zoom draws the entry anew: its page is laid out and magnified as it is, so a zoom stops when the fingers do however long the entry takes to draw (T3229).
 
 The selection and the controls are kept across restarts and reloads. They are stored in `~/.local/state/kit-canvas/<hash of the folders>.json`, or in the file `KIT_CANVAS_STATE` names.
 
@@ -257,6 +257,7 @@ Tests:
 - `apps/canvas/test/small-blurs.mjs` (in the picture suite too): in a snapshot of "Small blurs, at rest", text blurred by 0.1, 0.25 and 0.5 points is sharper than text blurred by 1 point and no sharper than text without a blur, at scale 1 and 2, light and dark (T1791).
 - `apps/canvas/test/pan.py` (part `canvas-pan` of the components' behaviour suite): on a code example page in a window of 1567 by 935 points, two fingers move the page from over a margin, the live result and a code view, both ways; a long line scrolls inside its code view, and a swipe toward a code view's start while it is at its start moves the page; the whole page can be reached (T159).
 - `apps/canvas/test/zoom.py` (part `canvas-zoom` of the same suite): a page of each kind (a fixed size, sized to its content, filling the stage), zoomed to 200% and 400% with the toolbar's buttons, scrolls until each of its four edges is in the stage; Control with the wheel keeps the point under the pointer; a swipe during or right after a zoom is not undone (T674).
+- `apps/canvas/test/pinch_zoom.py` (part `canvas-pinch`, under our compositor): a pinch of more steps than can be drawn ends at its own scale, with at most three commits after the last step and the entry not drawn anew; `--measure` prints figures for a page with pictures and a plain one (T3229).
 
 ## On the Mac, natively (pure renderer mode)
 

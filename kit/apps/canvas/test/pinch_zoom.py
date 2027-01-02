@@ -1,7 +1,7 @@
 """A pinch on the canvas keeps to the screen and stops when the fingers do (T3229).
 
-The canvas in dev mode under our compositor, headless with its test input, is pinched by more steps
-than can be drawn, 8 ms apart. Measured from the frames the renderer records (inspect `lists`): how
+The canvas in dev mode under our compositor, headless with its test input, is pinched by more steps than
+can be drawn. Measured from the frames the renderer records (inspect `lists`): how
 many frames the steps took, how many were drawn after the last step, and how long after it the window
 stood still.
 
@@ -32,15 +32,16 @@ FOLDERS = [KIT, *(os.path.join(KIT, "..", d) for d in ("apps", "desktop/apps", "
 PLAIN = "Code examples/Select"
 # The check's own page (test/pinch), which counts how often it was drawn.
 CHECKED, CHECKED_FOLDER = "Pinch pictures", os.path.join(HERE, "pinch")
-STEPS, EVERY_S, SPREAD = 60, 0.008, 2.0
+# The check sends its steps faster than a fast machine draws them; the figures are at a trackpad's pace.
+STEPS, EVERY_S, FASTER_S, SPREAD = 60, 0.008, 0.002, 2.0
 
 
 def median(values):
     return sorted(values)[len(values) // 2] if values else 0
 
 
-def pinch(ctl, steps, to):
-    """`steps` changes of a pinch that spreads to `to`, EVERY_S apart; the wall time of the last."""
+def pinch(ctl, steps, to, every):
+    """`steps` changes of a pinch that spreads to `to`, `every` seconds apart; the wall time of the last."""
     def send(phase, **h):
         r = ask(ctl, dict(cmd="test_pinch", phase=phase, time_us=int(time.monotonic() * 1e6), **h))
         if not r.get("ok"):
@@ -48,7 +49,7 @@ def pinch(ctl, steps, to):
 
     send("begin", fingers=2)
     for i in range(1, steps + 1):
-        time.sleep(EVERY_S)
+        time.sleep(every)
         send("change", scale=1 + (to - 1) * i / steps)
     last = time.time() * 1000
     send("end")
@@ -85,13 +86,13 @@ def text_of(c, id):
     return n and next((m.get("label") for m in walk(n) if m.get("role") == "text"), None)
 
 
-def run(entry, folders=None):
+def run(entry, folders=None, every=EVERY_S, tid="T2884"):
     work = tempfile.mkdtemp(prefix="kit-canvas-pinch-")
     flick.OUTPUT, flick.SCALE = (1600, 1000), int(os.environ.get("PINCH_SCALE", "2"))
     comp, log, log_path, rt, ctl = flick.start(work, "pz", os.environ.get("PINCH_RENDERER", "pixman"))
     c = None
     try:
-        focus = json.dumps({"tid": "T2884", "folder": os.path.abspath(TASKS), "entries": [entry]})
+        focus = json.dumps({"tid": tid, "folder": os.path.abspath(TASKS), "entries": [entry]})
         c = Canvas(work=work, folders=folders or FOLDERS, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="pz", KIT_CANVAS_MODE="focus", KIT_CANVAS_FOCUS=focus)
         if not wait_for(lambda: present(c, "canvas-frame"), 120, 0.5):
             said = [n.get("label") for n in walk(c.call("tree") or []) if n.get("role") == "text"] if present(c, "focus-thread") else None
@@ -107,7 +108,7 @@ def run(entry, folders=None):
         draws = text_of(c, "pinch-draws")
         c.call("lists", record=True)
         start = time.time() * 1000
-        last = pinch(ctl, STEPS, SPREAD)
+        last = pinch(ctl, STEPS, SPREAD, every)
         settle(c, 2)
         rec = c.call("lists", record=False)
         after = shown(c)
@@ -148,7 +149,7 @@ def measure():
 
 
 def verdict():
-    r = run(CHECKED, [CHECKED_FOLDER])
+    r = run(CHECKED, [CHECKED_FOLDER], FASTER_S, "T3229")
     r.pop("log")
     zoomed = r["after"]["page"][2] / r["before"]["page"][2]
     check("canvas-pinch.final-scale", r["before"]["zoom"] == "100%" and r["after"]["zoom"] == f"{round(SPREAD * 100)}%" and abs(zoomed - SPREAD) < 0.01, r)
