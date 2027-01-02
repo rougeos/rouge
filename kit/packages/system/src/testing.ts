@@ -29,7 +29,9 @@ import { powerService } from "./powerService.ts";
 import { observeRunningApps as observe, type RunningApp } from "./runningApps.ts";
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 import type { ChooseFolderOptions, ChooseFolderResult, FolderChooser } from "./folderChooser.ts";
-import type { AppearanceSettings, ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList, WallpaperSettings } from "./sources.ts";
+import type { BatteryHistory, ChargeLimit } from "./batteryValues.ts";
+import type { SleepRecord } from "./sleepHistory.ts";
+import type { AppearanceSettings, Battery, SystemValue, ComputerKeyboard, ComputerName, OwnSource, Remembered, SoundDevices, TimeZoneList, WallpaperSettings } from "./sources.ts";
 
 export { testClock, type TestClock } from "./testClock.ts";
 
@@ -1654,5 +1656,136 @@ export async function startFakePermissions(): Promise<FakePermissions> {
     followers: () => (follower ? 1 : 0),
     calls: fake.calls,
     stop: fake.stop,
+  };
+}
+
+const HOUR = 3_600_000;
+
+/** What `power.battery` holds, for the fake controller of a canvas entry. */
+export const fakeBattery: Battery = {
+  isPresent: true, percentage: 57, state: "discharging", timeToEmpty: 5400, timeToFull: undefined, health: 91, chargeCycles: 212, warning: "none",
+};
+
+/** What `power.history` holds: a day that ends at `now`, with a night on the charger and a gap where
+ *  the computer was off. */
+export function fakeBatteryHistory(now: number): BatteryHistory {
+  const point = (hoursAgo: number, level: number, state: "charging" | "discharging", isAfterGap = false) =>
+    ({ at: now - hoursAgo * HOUR, level, state, isAfterGap });
+  return {
+    isPresent: true,
+    points: [
+      point(23, 34, "charging"), point(21, 88, "charging"), point(20, 100, "charging"), point(16, 92, "discharging"),
+      point(13, 71, "discharging"), point(6, 69, "discharging", true), point(3, 62, "discharging"), point(0.2, 57, "discharging"),
+    ],
+  };
+}
+
+/** What `power.chargeLimit` holds where the computer has one. */
+export const fakeChargeLimit: ChargeLimit = { isPresent: true, isOn: false, start: 75, end: 80 };
+
+/** What `power.sleeps` holds: one slept on the battery, one on the charger, and one that never came
+ *  back, the newest last, all before `now`. */
+export function fakeSleeps(now: number): readonly SleepRecord[] {
+  return [
+    { from: now - 40 * HOUR, to: undefined, end: "lost", levelBefore: 8, levelAfter: undefined, isOnMainsBefore: false, isOnMainsAfter: undefined },
+    { from: now - 22 * HOUR, to: now - 16 * HOUR, end: "woke", levelBefore: 88, levelAfter: 92, isOnMainsBefore: true, isOnMainsAfter: true },
+    { from: now - 12 * HOUR, to: now - 7 * HOUR, end: "woke", levelBefore: 71, levelAfter: 69, isOnMainsBefore: false, isOnMainsAfter: false },
+  ];
+}
+
+/** One answer of each of the four, as the app gets them; what is left out is a value with a battery,
+ *  its limit off. */
+export interface FakeBatteryStart {
+  readonly battery?: SystemValue<Battery>;
+  readonly history?: SystemValue<BatteryHistory>;
+  readonly chargeLimit?: SystemValue<ChargeLimit>;
+  readonly sleeps?: SystemValue<readonly SleepRecord[]>;
+  /** How a write of the limit ends; with no limit to write it ends `unavailable`. */
+  readonly result?: "done" | "refused" | "unavailable" | "unknown";
+}
+
+export interface FakeBattery {
+  /** The writes of the limit that came, in order. */
+  readonly writes: () => readonly { readonly isOn: boolean }[];
+  /** From now on; what is left out stays. */
+  readonly set: (changes: FakeBatteryStart) => Promise<void>;
+  readonly stop: () => Promise<void>;
+}
+
+const sleepLine = ({ from, to, end, levelBefore, levelAfter, isOnMainsBefore, isOnMainsAfter }: SleepRecord) => {
+  const mains = (is: boolean | undefined) => (is === undefined ? "" : is ? "1" : "0");
+  return `v=1 from=${Math.floor(from / 1000)} to=${to === undefined ? "" : Math.floor(to / 1000)} end=${end} `
+    + `level=${levelBefore ?? ""},${levelAfter ?? ""} mains=${mains(isOnMainsBefore)},${mains(isOnMainsAfter)}\n`;
+};
+
+/** A stand-in for the battery, its history, its charge limit and the sleeps: the app's own code reads
+ *  and writes the `power` sources as ever. Start it before the first watch of one of them, and end every
+ *  watch before the next. It sets KIT_SYSTEM_HELPER, so no other helper family starts while it stands. */
+export async function startFakeBattery(start: FakeBatteryStart = {}): Promise<FakeBattery> {
+  const folder = await mkdtemp(join(tmpdir(), "kit-battery-"));
+  const plan = join(folder, "plan.json");
+  const sleeps = join(folder, "sleep", "history");
+  const now = Date.now();
+  // The plan holds each value as the helper says it.
+  const helperHistory = (history: SystemValue<BatteryHistory>) => history.kind !== "value" ? history : {
+    kind: "value",
+    value: {
+      isPresent: history.value.isPresent,
+      points: history.value.points.map((p) => [p.at / 1000, p.level, p.state ?? null, p.isAfterGap ? 1 : 0]),
+    },
+  };
+  const put = async (changes: FakeBatteryStart) => {
+    let had: Record<string, unknown> = {};
+    try {
+      had = JSON.parse(await readFile(plan, "utf8"));
+    } catch {}
+    const { battery, history, chargeLimit, result } = changes;
+    await writeFile(`${plan}.new`, JSON.stringify({
+      ...had,
+      ...(battery && { battery }),
+      ...(history && { history: helperHistory(history) }),
+      ...(chargeLimit && { chargeLimit }),
+      ...(result && { result }),
+    }));
+    await rename(`${plan}.new`, plan);
+    const said = changes.sleeps;
+    if (said === undefined) return;
+    if (said.kind === "noService") return rm(dirname(sleeps), { recursive: true, force: true });
+    await mkdir(dirname(sleeps), { recursive: true });
+    // A folder where the file belongs cannot be read: `unknown`.
+    await rm(sleeps, { recursive: true, force: true });
+    if (said.kind === "unknown") return void (await mkdir(sleeps));
+    if (said.value.length === 0) return;
+    await writeFile(`${sleeps}.new`, said.value.map(sleepLine).join(""));
+    await rename(`${sleeps}.new`, sleeps);
+  };
+  await put({
+    battery: { kind: "value", value: fakeBattery },
+    history: { kind: "value", value: fakeBatteryHistory(now) },
+    chargeLimit: { kind: "value", value: fakeChargeLimit },
+    sleeps: { kind: "value", value: fakeSleeps(now) },
+    result: "done",
+    ...start,
+  });
+  const before = [process.env.KIT_SYSTEM_HELPER, process.env.KIT_FAKE_BATTERY_PLAN, process.env.KIT_SYSTEM_SLEEPS] as const;
+  process.env.KIT_SYSTEM_HELPER = fileURLToPath(new URL("./fakeBatteryHelper.mjs", import.meta.url));
+  process.env.KIT_FAKE_BATTERY_PLAN = plan;
+  process.env.KIT_SYSTEM_SLEEPS = sleeps;
+  return {
+    writes: () => {
+      let text = "";
+      try {
+        text = readFileSync(`${plan}.writes`, "utf8");
+      } catch {}
+      return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+    },
+    set: put,
+    stop: async () => {
+      for (const [name, value] of [["KIT_SYSTEM_HELPER", before[0]], ["KIT_FAKE_BATTERY_PLAN", before[1]], ["KIT_SYSTEM_SLEEPS", before[2]]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      await rm(folder, { recursive: true, force: true });
+    },
   };
 }

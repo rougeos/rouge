@@ -10,6 +10,12 @@
 //! A change says only the properties that differ, as the real service does. `{"voltage":12.1}` changes
 //! the battery's voltage alone, which is not read. `{"reads":true}` is answered `fake-power: reads N`, how
 //! often `EnumerateDevices` was called.
+//! `{"battery":{"HasHistory":true,"ChargeThresholdSupported":true,…}}` are the properties of the
+//! history and of the charge limit; `{"history":[[time,percent,state],…]}` is what `GetHistory`
+//! answers (with nothing in it, the service's error). `EnableChargeThreshold` sets
+//! `ChargeThresholdEnabled`, unless `{"enable":"refused"}` (an error of the service's),
+//! `"ignored"` (answered, nothing set) or `"quit"` (the service goes in the middle of the call).
+//! `{"asked":true}` is answered `fake-power: asked` and what the last `GetHistory` was asked.
 //! `{"others":N}`: before each answer to `EnumerateDevices` another connection sends whoever asked N
 //! signals of the same form; `{"unanswered":N}`: so many of its calls get their answer only after 5 s.
 //! `quit`, or the end of the input, ends it: the service goes from the bus.
@@ -42,6 +48,19 @@ struct State {
     capacity: f64,
     charge_cycles: i32,
     warning_level: u32,
+    has_history: bool,
+    threshold_supported: bool,
+    threshold_enabled: bool,
+    start_threshold: u32,
+    end_threshold: u32,
+}
+
+/// What the checks stand in for the history and the method of the limit.
+#[derive(Default)]
+struct Kept {
+    history: Vec<(u32, f64, u32)>,
+    enable: String,
+    asked: String,
 }
 
 impl State {
@@ -58,6 +77,11 @@ impl State {
             "Capacity" => self.capacity = n,
             "ChargeCycles" => self.charge_cycles = n as i32,
             "WarningLevel" => self.warning_level = n as u32,
+            "HasHistory" => self.has_history = v.as_bool().unwrap_or(false),
+            "ChargeThresholdSupported" => self.threshold_supported = v.as_bool().unwrap_or(false),
+            "ChargeThresholdEnabled" => self.threshold_enabled = v.as_bool().unwrap_or(false),
+            "ChargeStartThreshold" => self.start_threshold = n as u32,
+            "ChargeEndThreshold" => self.end_threshold = n as u32,
             _ => eprintln!("fake-power: no property {key}"),
         }
     }
@@ -73,6 +97,11 @@ impl State {
             ("Capacity", Value::F64(self.capacity)),
             ("ChargeCycles", Value::I32(self.charge_cycles)),
             ("WarningLevel", Value::U32(self.warning_level)),
+            ("HasHistory", Value::Bool(self.has_history)),
+            ("ChargeThresholdSupported", Value::Bool(self.threshold_supported)),
+            ("ChargeThresholdEnabled", Value::Bool(self.threshold_enabled)),
+            ("ChargeStartThreshold", Value::U32(self.start_threshold)),
+            ("ChargeEndThreshold", Value::U32(self.end_threshold)),
         ]);
         if let Some(is_present) = self.is_present {
             all.insert("IsPresent", Value::Bool(is_present));
@@ -81,7 +110,7 @@ impl State {
     }
 }
 
-struct Device(Arc<Mutex<State>>);
+struct Device(Arc<Mutex<State>>, Arc<Mutex<Kept>>);
 
 #[interface(name = "org.freedesktop.UPower.Device")]
 impl Device {
@@ -126,6 +155,63 @@ impl Device {
     fn warning_level(&self) -> u32 {
         self.0.lock().unwrap().warning_level
     }
+    #[zbus(property)]
+    fn has_history(&self) -> bool {
+        self.0.lock().unwrap().has_history
+    }
+    #[zbus(property)]
+    fn charge_threshold_supported(&self) -> bool {
+        self.0.lock().unwrap().threshold_supported
+    }
+    #[zbus(property)]
+    fn charge_threshold_enabled(&self) -> bool {
+        self.0.lock().unwrap().threshold_enabled
+    }
+    #[zbus(property)]
+    fn charge_start_threshold(&self) -> u32 {
+        self.0.lock().unwrap().start_threshold
+    }
+    #[zbus(property)]
+    fn charge_end_threshold(&self) -> u32 {
+        self.0.lock().unwrap().end_threshold
+    }
+
+    fn get_history(&self, kind: &str, timespan: u32, resolution: u32) -> Result<Vec<(u32, f64, u32)>, Refused> {
+        let mut kept = self.1.lock().unwrap();
+        kept.asked = format!("{kind} {timespan} {resolution}");
+        if kept.history.is_empty() {
+            return Err(Refused::GeneralError("device has no history".into()));
+        }
+        Ok(kept.history.clone())
+    }
+
+    async fn enable_charge_threshold(
+        &self,
+        enabled: bool,
+        #[zbus(signal_emitter)] emitter: zbus::object_server::SignalEmitter<'_>,
+    ) -> Result<(), Refused> {
+        match self.1.lock().unwrap().enable.as_str() {
+            "refused" => return Err(Refused::GeneralError("Operation is not allowed".into())),
+            "ignored" => return Ok(()),
+            "quit" => std::process::exit(0),
+            _ => {}
+        }
+        self.0.lock().unwrap().threshold_enabled = enabled;
+        let changed = HashMap::from([("ChargeThresholdEnabled", Value::Bool(enabled))]);
+        let sent = emitter
+            .emit("org.freedesktop.DBus.Properties", "PropertiesChanged", &(DEVICE, changed, Vec::<&str>::new()))
+            .await;
+        sent.map_err(|e| Refused::GeneralError(e.to_string()))
+    }
+}
+
+/// The service's errors, by their names on the bus.
+#[derive(Debug, zbus::DBusError)]
+#[zbus(prefix = "org.freedesktop.UPower")]
+enum Refused {
+    #[zbus(error)]
+    ZBus(zbus::Error),
+    GeneralError(String),
 }
 
 /// `has_battery`, `others` and `unanswered`, and the connection of the others.
@@ -161,11 +247,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let display = Arc::new(Mutex::new(State {
         kind: 2, power_supply: true, is_present: Some(true), percentage: 57.0, state: 2,
         time_to_empty: 5400, time_to_full: 0, capacity: 0.0, charge_cycles: 0, warning_level: 1,
+        has_history: false, threshold_supported: false, threshold_enabled: false, start_threshold: 0, end_threshold: 0,
     }));
     let battery = Arc::new(Mutex::new(State {
         kind: 2, power_supply: true, is_present: Some(true), percentage: 57.0, state: 2,
         time_to_empty: 5400, time_to_full: 0, capacity: 91.0, charge_cycles: 212, warning_level: 1,
+        has_history: false, threshold_supported: false, threshold_enabled: false, start_threshold: 0, end_threshold: 0,
     }));
+    let kept = Arc::new(Mutex::new(Kept::default()));
     let has_battery = Arc::new(Mutex::new(true));
     let how = Arc::new(Mutex::new((0, 0)));
     let reads = Arc::new(AtomicU64::new(0));
@@ -188,8 +277,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let conn = zbus::connection::Builder::session()?
             .name(SERVICE)?
             .serve_at(ROOT, Root(has_battery.clone(), how.clone(), other, reads.clone()))?
-            .serve_at(DISPLAY, Device(display.clone()))?
-            .serve_at(BATTERY, Device(battery.clone()))?
+            .serve_at(DISPLAY, Device(display.clone(), kept.clone()))?
+            .serve_at(BATTERY, Device(battery.clone(), kept.clone()))?
             .build()
             .await?;
         say("fake-power: ready");
@@ -206,6 +295,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let mut how = how.lock().unwrap();
                     *(if is_first { &mut how.0 } else { &mut how.1 }) = n;
                 }
+            }
+            if let Some(history) = change.get("history").cloned() {
+                kept.lock().unwrap().history = serde_json::from_value(history)?;
+            }
+            if let Some(enable) = change.get("enable").and_then(serde_json::Value::as_str) {
+                kept.lock().unwrap().enable = enable.to_string();
+            }
+            if change.get("asked").is_some() {
+                say(&format!("fake-power: asked {}", kept.lock().unwrap().asked));
+                continue;
             }
             if change.get("reads").is_some() {
                 say(&format!("fake-power: reads {}", reads.load(Ordering::SeqCst)));

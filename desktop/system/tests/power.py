@@ -9,7 +9,7 @@ the service says nothing about (unknown, not absent), the service going and comi
 reconnect), signals of others among its own, an answer that does not come in time, a helper that
 stood still meanwhile, the bus going, no bus at all; a bus that comes, answers or lets the helper
 subscribe only later (found with no restart); and the helper at rest: no line and no wakeup of any of its
-threads in 10 seconds.
+threads in 10 seconds; and the history and the charge limit, with its writes.
 """
 import json, os, select, signal, socket, subprocess, sys, tempfile, time
 
@@ -426,6 +426,125 @@ try:
     helper.stdin.close()
     report(helper.wait(2) == 0 and time.monotonic() - t < 1.0, "ends-while-it-connects", f"{time.monotonic() - t:.2f} s")
     done()
+
+    # The history and the charge limit (T3225), each served only while watched, on a bus of their own.
+    bus_at("kept")
+    its = dict(env, DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={state}/kept", DBUS_SESSION_BUS_ADDRESS=f"unix:path={state}/kept")
+
+    def kept_service():
+        service = subprocess.Popen([FAKE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=its)
+        lines = Lines(service)
+        assert lines.next() == "fake-power: ready"
+        return service, lines
+
+    service, said_by_it = kept_service()
+    helper, out = start_helper({k: its[k] for k in ("DBUS_SYSTEM_BUS_ADDRESS", "DBUS_SESSION_BUS_ADDRESS")})
+
+    def ask(line):
+        helper.stdin.write((json.dumps(line) + "\n").encode()); helper.stdin.flush()
+
+    def heard(done, timeout=8.0):
+        """The lines up to the first that `done` takes, that one last; [] if none does in time."""
+        seen, end = [], time.monotonic() + timeout
+        while True:
+            line = out.json(max(0.1, end - time.monotonic()))
+            if line is None:
+                return []
+            seen.append(line)
+            if done(line):
+                return seen
+
+    def of(source):
+        return lambda line: line.get("source") == source and "write" not in line
+
+    def answered(n):
+        return lambda line: line.get("write") == n
+
+    def limit(seen):
+        return next((l.get("value") for l in reversed(seen) if of("power.chargeLimit")(l)), None)
+
+    def write(n, is_on):
+        ask({"write": "power.chargeLimit", "id": n, "value": {"isOn": is_on}})
+        return heard(answered(n), 20.0)
+
+    def result(seen):
+        return (seen[-1].get("result"), seen[-1].get("detail")) if seen else None
+
+    ask({"watch": ["power.chargeLimit", "power.history"]})
+    seen = heard(of("power.history"))
+    no_limit = {"isPresent": False, "isOn": False, "start": None, "end": None}
+    report(limit(seen) == no_limit, "limit-none", json.dumps(seen[-2:]))
+    report(bool(seen) and seen[-1].get("value") == {"isPresent": True, "points": []}, "history-not-kept-by-the-battery", json.dumps(seen[-1:]))
+    report(result(write(1, True)) == ("unavailable", None), "limit-write-with-none")
+
+    # The service's history: its mark of a start, a state, and what is kept of one slot.
+    slot = int(time.time()) // 300 * 300 - 3000
+    tell(service, said_by_it, {"history": [[slot, 90.0, 2], [slot + 600, 0.0, 0], [slot + 900, 70.0, 2], [slot + 960, 69.04, 2]]})
+    tell(service, said_by_it, {"battery": {"HasHistory": True, "ChargeThresholdSupported": True, "ChargeStartThreshold": 75, "ChargeEndThreshold": 80}})
+    seen = heard(lambda l: of("power.history")(l) and l["value"]["points"])
+    points = seen[-1]["value"]["points"] if seen else None
+    report(points == [[slot, 90.0, "discharging", 0], [slot + 960, 69.0, "discharging", 1]], "history", json.dumps(points))
+    report(limit(seen) == {"isPresent": True, "isOn": False, "start": 75.0, "end": 80.0}, "limit", json.dumps(limit(seen)))
+    service.stdin.write(b'{"asked":true}\n'); service.stdin.flush()
+    asked = said_by_it.next()
+    report(asked == "fake-power: asked charge 0 1000000", "history-asked-whole", str(asked))
+
+    seen = write(2, True)
+    report(result(seen) == ("done", None) and (limit(seen) or {}).get("isOn") is True, "limit-on", json.dumps(seen))
+    seen = write(3, False)
+    report(result(seen) == ("done", None) and (limit(seen) or {}).get("isOn") is False, "limit-off", json.dumps(seen))
+    tell(service, said_by_it, {"enable": "refused"})
+    seen = write(4, True)
+    report(result(seen) == ("refused", "Operation is not allowed") and len(seen) == 1, "limit-write-refused", json.dumps(seen))
+    tell(service, said_by_it, {"enable": "ignored"})
+    seen = write(5, True)
+    report(result(seen) == ("unknown", None), "limit-write-not-borne-out", json.dumps(seen))
+    ask({"write": "power.chargeLimit", "id": 6, "value": {"isOn": "yes"}})
+    seen = heard(answered(6))
+    report(result(seen) == ("invalid", None), "limit-write-invalid", json.dumps(seen))
+
+    # Nothing kept yet, which the service says with an error.
+    tell(service, said_by_it, {"history": []})
+    tell(service, said_by_it, {"display": {"Percentage": 51}})
+    seen = heard(of("power.history"))
+    report(bool(seen) and seen[-1].get("value") == {"isPresent": True, "points": []}, "history-empty", json.dumps(seen[-1:]))
+
+    # Watched no longer: nothing of either is said. Watched again: both are said again.
+    ask({"watch": []})
+    time.sleep(0.5)
+    tell(service, said_by_it, {"display": {"Percentage": 50}, "battery": {"ChargeEndThreshold": 85}})
+    seen = heard(of("power.battery"))
+    more = out.next(1.0)
+    report(len(seen) == 1 and more is None, "not-watched-not-said", f"{json.dumps(seen)}, {more}")
+    ask({"watch": ["power.chargeLimit", "power.history"]})
+    seen = heard(of("power.history"))
+    report((limit(seen) or {}).get("end") == 85.0, "watched-again", json.dumps(seen))
+
+    # The service goes in the middle of a write: unknown, once, and then no service for each.
+    tell(service, said_by_it, {"enable": "quit"})
+    ask({"write": "power.chargeLimit", "id": 7, "value": {"isOn": True}})
+    ends, gone, end = [], set(), time.monotonic() + 20
+    while time.monotonic() < end and (not ends or len(gone) < 3):
+        line = out.json(max(0.1, end - time.monotonic()))
+        if line is None:
+            break
+        if "write" in line:
+            ends.append(line.get("result"))
+        elif line.get("state") == "noService":
+            gone.add(line["source"])
+    report(ends == ["unknown"] and out.next(1.5) is None, "service-gone-in-a-write", json.dumps(ends))
+    report(gone == {"power.battery", "power.chargeLimit", "power.history"}, "service-gone-for-each", json.dumps(sorted(gone)))
+    report(result(write(8, True)) == ("unavailable", None), "write-with-no-service")
+
+    # A computer with no battery.
+    service, said_by_it = kept_service()
+    heard(of("power.history"))
+    tell(service, said_by_it, {"display": {"IsPresent": False}, "battery": None})
+    seen = heard(lambda l: of("power.history")(l) and l.get("value", {}).get("isPresent") is False)
+    report(bool(seen) and seen[-1]["value"]["points"] == [] and limit(seen) == no_limit, "no-battery-no-history-no-limit", json.dumps(seen))
+    helper.stdin.close()
+    report(helper.wait(2) == 0, "kept-ends-with-its-input")
+    service.kill(); service.wait()
 
     # Another family: refused with a usage line, before any line on the output.
     r = subprocess.run([HELPER, "nothing"], capture_output=True, text=True, env=env, timeout=5)

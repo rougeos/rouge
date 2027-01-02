@@ -2,7 +2,8 @@
 // each change: followed in the app's own process, so no helper is started.
 //
 // No folder is `noService`: there is no such service here. A folder without a file that is
-// understood is `unknown`, which says nothing of what the file would hold. Every folder on the way is
+// understood is `unknown`, which says nothing of what the file would hold, but for a file that says
+// with `whenAbsent` what its not being there means. Every folder on the way is
 // watched for the one name taken from it, before that name is looked at, so no change falls between
 // the look and the watch, and the folder may go and come. Nothing polls.
 //
@@ -20,6 +21,12 @@ export interface StateFile<T> {
   /** A longer file is not understood. */
   readonly maxBytes: number;
   readonly read: (text: string) => T;
+}
+
+/** A file that is followed, and that its service may write only once there is something to say. */
+export interface FollowedFile<T> extends StateFile<T> {
+  /** The value where the folder is there and the file is not. */
+  readonly whenAbsent?: T;
 }
 
 export type StateReading<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "unknown" };
@@ -80,7 +87,7 @@ export async function readStateOnce<T>({ file, maxBytes, read }: StateFile<T>): 
 /** Calls `onValue` with the file's value once it is read, and with each new one. `read` gives the value
  *  of the file's text, and throws at a text that has none. The value is new when its JSON is. */
 export function followStateFile<T>(
-  { file, maxBytes, read: valueOf }: StateFile<T>,
+  { file, maxBytes, read: valueOf, whenAbsent }: FollowedFile<T>,
   onValue: (value: T) => void, onNoService: () => void, onUnknown: () => void,
 ): FollowedState<T> {
   const { watch } = process.getBuiltinModule("node:fs");
@@ -143,7 +150,7 @@ export function followStateFile<T>(
   };
 
   /** The file's text, or why there is none: `noFolder` where the service's folder is not there. */
-  const look = async (shouldWatch: boolean): Promise<{ readonly text: string } | "noFolder" | "noFile"> => {
+  const look = async (shouldWatch: boolean): Promise<{ readonly text: string } | "noFolder" | "noFile" | "absent"> => {
     let folder = root;
     for (const name of names.slice(0, -1)) {
       if (shouldWatch) observe(folder, name);
@@ -156,11 +163,18 @@ export function followStateFile<T>(
     }
     if (shouldWatch) observe(dirname(file), names.at(-1)!);
     const text = await readBounded(file, maxBytes);
-    return text === undefined ? "noFile" : { text };
+    if (text !== undefined) return { text };
+    if (whenAbsent === undefined) return "noFile";
+    try {
+      await stat(file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    }
+    return "noFile";
   };
 
   const tell = (found: Awaited<ReturnType<typeof look>>) => {
-    let value: T | undefined;
+    let value: T | undefined = found === "absent" ? whenAbsent : undefined;
     if (typeof found === "object") {
       try {
         value = valueOf(found.text);

@@ -40,7 +40,7 @@ Lines of JSON on its standard output, one a message.
   read back.
 - A source that costs more than listening is served only while it is watched, and the package says
   so: `{"watch":["player.artwork"]}`, the whole list each time it changes, `[]` for none. Until
-  then the helper serves none of them. `player.artwork` is the only one.
+  then the helper serves none of them. `player.artwork`, `power.history` and `power.chargeLimit` are among them.
 - `units` is the one family that may outlive its input: an app that somebody said to end is ended, though who asked
   has gone. It writes nothing meanwhile, takes as long as the write would (below), and 30 seconds at the very most.
   For the same reason a line that nobody takes does not end it; its input does.
@@ -230,7 +230,7 @@ takes no writes and works out nothing: the figures, the view and the accounts' k
 
 ### `power`
 
-One source, `power.battery`, read from the power service (UPower) on the system bus: its display
+Three sources, `power.battery`, `power.chargeLimit` and `power.history` (the last two below), read from the power service (UPower) on the system bus: its display
 device, which sums up the machine, and the first battery that powers the machine, for what only a
 battery says. The helper subscribes to its name's changes of owner and to every signal under the
 service's objects from the connection that has the name, and reads the whole state again after that;
@@ -252,6 +252,20 @@ battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`,
 against its design, 0 to 100), `chargeCycles` and `warning` (UPower's `WarningLevel`: `none`, `low`,
 `critical` or `action`, by the service's own settings). Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
+
+`power.chargeLimit`, served only while watched: `isPresent` (a battery that powers the computer has `ChargeThresholdSupported`),
+`isOn` (any has `ChargeThresholdEnabled`), and `start` and `end`, the service's
+`ChargeStartThreshold` and `ChargeEndThreshold` of the first that can, `null` where not set. The
+write `{"isOn":true}` calls `EnableChargeThreshold` on each that can; polkit's action
+`org.freedesktop.UPower.enable-charging-limit` decides (the service's own rule: allowed in an active
+session, refused otherwise; nothing of ours changes it). The answer comes after the value read back.
+
+`power.history`: served only while watched. `GetHistory` of type `charge` on the first battery that
+powers the computer, with no span and more points than it holds, so that the service neither cuts
+nor averages. Then: its mark of a start (state `unknown`) makes the next point "after a gap"; one real
+point is kept for each five minutes and state, 4000 at most; points of the future, older than seven
+days, or from before the clock was set back are left out. A line is `{"isPresent":true,"points":
+[[seconds,percent,state,gap],…]}`. It is read again at each change of the battery that is read.
 
 ### `sound`
 

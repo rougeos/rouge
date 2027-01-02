@@ -4,6 +4,8 @@
 // a general binding to the bus.
 import type { WriteResult } from "./family.ts";
 import { automaticBrightness, displayBrightness } from "./powerService.ts";
+import { readBatteryHistory, readChargeLimit, type BatteryHistory, type ChargeLimit, type ChargeLimitWrite } from "./batteryValues.ts";
+import { observeSleeps, type SleepRecord } from "./sleepHistory.ts";
 import { readAppMenuRows, type AppMenuRow } from "./appMenuRows.ts";
 import { isScope, observeCopies, ownPlaces, type AppCopies, type StartedRun } from "./appCopies.ts";
 import { current as valueNow, watch } from "./family.ts";
@@ -105,8 +107,18 @@ function readBattery(json: unknown): Battery {
 
 const battery: HelperSource<Battery> = { family: "power", name: "power.battery", read: readBattery };
 
-/** The power family: the battery. */
-export const power = { battery } as const;
+// Both served only while watched: an app that shows the level alone is told of neither.
+const history: HelperSource<BatteryHistory> = { family: "power", name: "power.history", read: readBatteryHistory, isOnDemand: true };
+
+const chargeLimit: WritableSource<ChargeLimit, ChargeLimitWrite> = {
+  family: "power", name: "power.chargeLimit", isOnDemand: true, read: readChargeLimit, write: ({ isOn }) => ({ isOn }),
+};
+
+const sleeps: OwnSource<readonly SleepRecord[]> = { family: "sleeps", name: "power.sleeps", observe: observeSleeps };
+
+/** The power family: the battery, its history and its charge limit, by the helper; and the last
+ *  sleeps, read in the app's own process. */
+export const power = { battery, history, chargeLimit, sleeps } as const;
 
 const SOUND_DEVICE_KINDS = [
   "headphones", "line-out", "speakers", "digital-output", "digital-input", "microphone", "headset-microphone", "line-in", "screen", "built-in",

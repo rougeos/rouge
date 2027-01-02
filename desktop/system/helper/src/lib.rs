@@ -125,8 +125,8 @@ pub fn run(outside: Outside) -> ExitCode {
         return wallpaper::run(outside.decoder);
     }
 
-    // Power, the apps, the storage report and the notices take no writes: their input only ends them. The others read their own.
-    if !["player", "units", "computer", "session", "statusIcons"].contains(&family.as_str()) {
+    // The apps, the storage report and the notices take no writes: their input only ends them. The others read their own.
+    if !["power", "player", "units", "computer", "session", "statusIcons"].contains(&family.as_str()) {
         input::spawn(|_| true, || std::process::exit(0));
     }
     if family == "apps" {

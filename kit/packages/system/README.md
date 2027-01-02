@@ -1,6 +1,6 @@
 # @rouge-kit/system
 
-System values for a TSX app: the battery, the sound output, automatic brightness, the media player shown, the
+System values for a TSX app: the battery (its history, its charge limit and the last sleeps), the sound output, automatic brightness, the media player shown, the
 person's Documents, Downloads and Projects folders, the apps that run, how each of their starts ended, and
 where the disk's space is. Each is
 a typed source, read with
@@ -162,6 +162,101 @@ The machine's battery, as the power service sums it up (`Battery`):
 
 A change shows at once: nothing is polled. Where the service does not say whether there is a battery,
 the source is `unknown`, never "no battery".
+
+### `power.history`
+
+The battery's level over the last seven days (`BatteryHistory`), as the power service keeps it, over
+restarts too:
+
+| Field | |
+| --- | --- |
+| `isPresent` | false on a computer with no battery, and `points` is empty |
+| `points` | the oldest first, each `{ at, level, state, isAfterGap }`; empty where nothing is kept yet |
+
+`at` is milliseconds since 1970, as `Date.now()` counts, `level` 0 to 100, and `state` as the
+battery's. Every point is one the service took: none is made or averaged. Of several within five
+minutes with one state, the last is kept.
+
+- **`isAfterGap`: draw nothing between that point and the one before.** The service was not watching
+  (the computer was off, or the service was), or the clock was changed.
+- **No new point is no gap:** the service keeps a point when the level changes. **A sleep is not
+  marked as a gap** here: `power.sleeps` says when the computer slept.
+- It holds the first battery that powers the computer, and only while it is watched.
+
+An app asks for a span and a number of points with `batteryHistoryOver`, which cuts the span into so
+many parts and gives the last point of each part that has one:
+
+```ts
+const history = useSystemValue(power.history);
+const day = history.kind === "value" ? batteryHistoryOver(history.value, { seconds: 24 * 3600, points: 48, now: Date.now() }) : undefined;
+```
+
+### `power.chargeLimit`
+
+Whether the battery can stop charging short of full, to last longer (`ChargeLimit`):
+
+| Field | |
+| --- | --- |
+| `isPresent` | false on a computer with no such limit, with no battery too: show no switch |
+| `isOn` | |
+| `start`, `end` | percent: charging starts again below `start` and stops at `end`, while on. `undefined` where the service does not say |
+
+`useSystemWrite` turns it on and off (`set({ isOn: true })`); the percents are the system's, not the
+app's to choose. `done` once the service reads back so; `refused` with its words; `unavailable` with
+no limit or no service (nothing was sent); `unknown` with no answer. The power service lets the person
+at the screen do it with no password, and refuses a session that is not in front. The choice is the
+computer's, for every account, and is kept over restarts.
+
+```ts
+const limit = useSystemValue(power.chargeLimit);
+const { set, refusal } = useSystemWrite(power.chargeLimit);
+const isShown = limit.kind === "value" && limit.value.isPresent;
+```
+
+`noService` of the three that follow the power service means that none runs or can be started.
+
+### `power.sleeps`
+
+The last sleeps (`readonly SleepRecord[]`), the oldest first, from the system's record of them (at
+most 100):
+
+| Field | |
+| --- | --- |
+| `from`, `to` | milliseconds since 1970; `to` is `undefined` for a sleep that never came back, and where the clock was set back during it |
+| `end` | `woke`; `failed`: it was refused and did not sleep; `lost`: it never came back (the battery ran out, or the power button was held) |
+| `levelBefore`, `levelAfter` | 0 to 100; `undefined` with no battery, or where it did not say |
+| `isOnMainsBefore`, `isOnMainsAfter` | true on a computer with no battery |
+
+An empty list is no sleep yet. `noService` where there is no record: on a Mac, and in a sandbox.
+A line of the record that cannot be read is left out, and so is one from before the clock was set
+back, at a time that a later sleep says again. It starts no helper.
+
+```ts
+const sleeps = useSystemValue(power.sleeps);
+const last = sleeps.kind === "value" ? sleeps.value.at(-1) : undefined;
+// What it used, of a sleep on the battery alone.
+const used = last?.isOnMainsBefore === false && last.levelBefore !== undefined && last.levelAfter !== undefined
+  ? last.levelBefore - last.levelAfter : undefined;
+```
+
+**In a test,** `startFakeBattery()` of `@rouge-kit/system/testing` stands in for the four `power`
+sources. Each is given as the app gets it, so that every answer has its case, and `result` says how a
+write of the limit ends:
+
+```ts
+const fake = await startFakeBattery({
+  history: { kind: "value", value: { isPresent: true, points: [] } },
+  chargeLimit: { kind: "noService" },
+  sleeps: { kind: "value", value: [] },
+  result: "refused",
+});
+await fake.set({ chargeLimit: { kind: "value", value: fakeChargeLimit } });
+fake.writes(); // [{ isOn: true }, …]
+await fake.stop();
+```
+
+A canvas entry fakes the controller (D209), with `fakeBattery`, `fakeBatteryHistory(now)`,
+`fakeChargeLimit` and `fakeSleeps(now)` for what it holds.
 
 ### `sound.output`
 
