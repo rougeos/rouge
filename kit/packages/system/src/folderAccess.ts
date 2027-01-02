@@ -79,7 +79,7 @@ export function folderRowWords({ name, level, willBeMade }: AskedFolder): Msg {
   if (willBeMade) {
     return t({ note: "A switch: the app gets a new folder. The folder's name comes last, for a long one is cut at its end" })`Create folder ${changeable}`;
   }
-  return level === "write" ? t`Read and write files in ${changeable}` : t`Only read files in ${visible}`;
+  return level === "write" ? t`Read and write files in ${changeable}` : t`Read files in ${visible}`;
 }
 
 /** `folders` is the permission service's list: none twice, none inside another of the same or a
@@ -106,13 +106,13 @@ export function folderAccessWords(folders: readonly AskedFolder[] | undefined): 
     }
     return one(changed.length === 0
       ? t`Read files in your folders`
-      : t`Read and write files in ${changeable}\nOnly read files in your other folders`);
+      : t`Read and write files in ${changeable}\nRead files in your other folders`);
   }
   const count = named.length;
   if (changed.length > 0 && seen.length > 0) {
     return count <= 3
-      ? one(t`Read and write files in ${changeable}\nOnly read files in ${visible}`)
-      : { sentence: t`Use files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: t`Read and write: ${changeable}\nOnly read: ${visible}` };
+      ? one(t`Read and write files in ${changeable}\nRead files in ${visible}`)
+      : { sentence: t`Use files in ${plural(count, { one: "# of your folders", other: "# of your folders" })}`, names: t`Read and write: ${changeable}\nRead: ${visible}` };
   }
   return one(changed.length > 0 ? t`Read and write files in ${changeable}` : t`Read files in ${visible}`);
 }

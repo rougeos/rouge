@@ -40,17 +40,17 @@ test("only seen is said as only seen", () => {
 
 test("which can be changed is plain where some are only seen", () => {
   assert.deepEqual(words([...read("xdg-documents"), ...write("xdg-download")]),
-    ["Read and write files in Downloads\nOnly read files in Documents"]);
+    ["Read and write files in Downloads\nRead files in Documents"]);
   assert.deepEqual(words([...write("xdg-download"), ...read("files")]),
-    ["Read and write files in Downloads\nOnly read files in your other folders"]);
+    ["Read and write files in Downloads\nRead files in your other folders"]);
   assert.deepEqual(words([...read("xdg-documents"), ...write("xdg-download"), ...read("xdg-pictures"), ...write("xdg-music")]),
-    ["Use files in 4 of your folders", "Read and write: Downloads and Music\nOnly read: Documents and Pictures"]);
+    ["Use files in 4 of your folders", "Read and write: Downloads and Music\nRead: Documents and Pictures"]);
 });
 
 test("a folder inside another is a quoted path, and the one around it is what is left of it", () => {
   assert.deepEqual(words(write("xdg-documents/Zoom")), ["Read and write files in “Documents/Zoom”"]);
   assert.deepEqual(words([...read("xdg-documents"), ...write("xdg-documents/Zoom")]),
-    ["Read and write files in “Documents/Zoom”\nOnly read files in the rest of Documents"]);
+    ["Read and write files in “Documents/Zoom”\nRead files in the rest of Documents"]);
 });
 
 test("a folder of the person's: standard ones by their names, any other as the app's text", () => {
@@ -76,7 +76,7 @@ test("a name of the app's ends no quotes, is cut and is set apart", () => {
 test("a folder's own row says what the app may do, or that the folder is made", () => {
   const row = folder => bare(folderRowWords(folder));
   assert.equal(row(write("xdg-videos")[0]), "Read and write files in Videos");
-  assert.equal(row(read("xdg-videos/Clips")[0]), "Only read files in “Videos/Clips”");
+  assert.equal(row(read("xdg-videos/Clips")[0]), "Read files in “Videos/Clips”");
   assert.equal(row({ name: "xdg-videos", level: "write", willBeMade: true }), "Create folder Videos");
   assert.equal(row({ name: "xdg-videos/Photos", level: "write", willBeMade: true }), "Create folder “Videos/Photos”");
   // Whole, however long: what is drawn of it is cut by the row, and the rest can be read.
@@ -86,7 +86,7 @@ test("a folder's own row says what the app may do, or that the folder is made", 
 
 test("in every language a row's folder comes last, so that a cut takes the name's end", () => {
   const folder = new URL("../locales/", import.meta.url);
-  const rows = ["Read and write files in {$changeable}", "Only read files in {$visible}", "Create folder {$changeable}"];
+  const rows = ["Read and write files in {$changeable}", "Read files in {$visible}", "Create folder {$changeable}"];
   for (const file of readdirSync(folder)) {
     const messages = Object.values(JSON.parse(readFileSync(new URL(file, folder), "utf8")).messages);
     for (const source of rows) {

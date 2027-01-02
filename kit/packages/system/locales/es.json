@@ -214,13 +214,14 @@
       "state": "draft",
       "translation": "Leer y escribir archivos en {$changeable}"
     },
-    "jK5LvfuF": {
-      "source": "Only read files in {$visible}",
+    "VNVHclDf": {
+      "source": "Read files in {$visible}",
       "where": [
-        "src/folderAccess.ts:82"
+        "src/folderAccess.ts:82",
+        "src/folderAccess.ts:117"
       ],
       "state": "draft",
-      "translation": "Solo leer archivos en {$visible}"
+      "translation": "Leer archivos en {$visible}"
     },
     "He_dbWUB": {
       "source": "the rest of {$folder}",
@@ -246,21 +247,21 @@
       "state": "draft",
       "translation": "Leer archivos en tus carpetas"
     },
-    "OC9Dcu-A": {
-      "source": "Read and write files in {$changeable}\nOnly read files in your other folders",
+    "C5UGVDfJ": {
+      "source": "Read and write files in {$changeable}\nRead files in your other folders",
       "where": [
         "src/folderAccess.ts:109"
       ],
       "state": "draft",
-      "translation": "Leer y escribir archivos en {$changeable}\nSolo leer archivos en tus otras carpetas"
+      "translation": "Leer y escribir archivos en {$changeable}\nLeer archivos en tus otras carpetas"
     },
-    "6EAxwdi0": {
-      "source": "Read and write files in {$changeable}\nOnly read files in {$visible}",
+    "6YMIeZO7": {
+      "source": "Read and write files in {$changeable}\nRead files in {$visible}",
       "where": [
         "src/folderAccess.ts:114"
       ],
       "state": "draft",
-      "translation": "Leer y escribir archivos en {$changeable}\nSolo leer archivos en {$visible}"
+      "translation": "Leer y escribir archivos en {$changeable}\nLeer archivos en {$visible}"
     },
     "wTiclEQj": {
       "source": {
@@ -283,21 +284,13 @@
         "other": "Usar archivos de {$count} de tus carpetas"
       }
     },
-    "Y5PSszXy": {
-      "source": "Read and write: {$changeable}\nOnly read: {$visible}",
+    "wiWas7gd": {
+      "source": "Read and write: {$changeable}\nRead: {$visible}",
       "where": [
         "src/folderAccess.ts:115"
       ],
       "state": "draft",
-      "translation": "Leer y escribir: {$changeable}\nSolo leer: {$visible}"
-    },
-    "VNVHclDf": {
-      "source": "Read files in {$visible}",
-      "where": [
-        "src/folderAccess.ts:117"
-      ],
-      "state": "draft",
-      "translation": "Leer archivos en {$visible}"
+      "translation": "Leer y escribir: {$changeable}\nLeer: {$visible}"
     },
     "SwADpXYy": {
       "source": "Line Out",
