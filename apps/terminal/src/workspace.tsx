@@ -33,6 +33,8 @@ const CLOSE_PANE = t`Close Pane`;
 const CLOSE_TAB = t`Close Tab`;
 const PREVIOUS_TAB = t`Show Previous Tab`;
 const NEXT_TAB = t`Show Next Tab`;
+// What split columns leave at the window's sides, in points: `ps-2 pe-0.5` of Columns.
+const COLUMNS_INSET = 10;
 
 //
 // Props.
@@ -49,11 +51,16 @@ interface WorkspaceProps {
 // Style.
 //
 
-// Around the columns, to know their room.
+// Around the columns, to know their room. Split, the window's insets are here (COLUMNS_INSET) and in
+// no column, so that columns of equal shares have equal cards (T3163).
 const Columns = tiwi(Column)`
   w-full
   h-full
   min-h-0
+
+  ${{
+    split: "ps-2 pe-0.5",
+  }}
 `;
 
 const Reopen = tiwi(Column)`
@@ -106,9 +113,7 @@ const Stack = tiwi(Column)`
   gap-2
 
   ${{
-    split: "pb-2",
-    beforeDivider: "-me-0.5",
-    first: "ps-2",
+    split: "pb-2 -me-0.5",
   }}
 `;
 
@@ -511,7 +516,8 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const isInPoints = !!tab && tab.columns.some(column => column.width !== undefined);
   useLayoutEffect(() => {
     if (isInPoints && room) {
-      updateTab(fromWidths(tab, room));
+      // Columns with widths are two or more, or their shares are not kept: the insets are there.
+      updateTab(fromWidths(tab, room - COLUMNS_INSET));
     }
   }, [isInPoints, room]);
 
@@ -519,11 +525,12 @@ export const Workspace: FC<WorkspaceProps> = props => {
   const panes: SplitViewPane[] = tab && host ? tab.columns.map((column, i) => {
     const number = i + 1;
     // Each split pane draws its own rounded edge directly on the material.
-    // SplitView reserves 10 pt for a sidebar divider. Keep the visible gap at 8 pt.
+    // SplitView reserves 10 pt for a sidebar divider, in the last column too. Each takes 2 back, which
+    // keeps the visible gap at 8 pt.
     const panel = {
       id: column.id, label: t`Column ${number}`, minWidth: leastWidth(tab.columns.length), isSidebar: hasSplit,
       content: (
-        <Stack role="none" $split={hasSplit} $beforeDivider={number < tab.columns.length} $first={hasSplit && i === 0}>
+        <Stack role="none" $split={hasSplit}>
           {column.panes.map(pair => {
             const shell = shells.get(keyOf(pair));
             const isSelected = pair.session === tab.activePane;
@@ -654,7 +661,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
           </Warning>
         )}
         {tab && host ? (
-          <Columns ref={area} role="none">
+          <Columns ref={area} role="none" $split={hasSplit}>
             <SplitView key={`${host.id}:${tab.id}`} panes={panes} testID="terminal-panes"
               onResize={(id, share, also) => updateTab(resized(tab, { [id]: share, ...also }))} />
           </Columns>

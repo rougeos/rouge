@@ -2,6 +2,7 @@
 """Terminal's columns keep their part of the window (T3162, T3163), drawn: Terminal's own screens
 and window state (app/panels.tsx) with a real pointer.
 
+- `terminal-panels.cards.*`: the columns' cards are equally wide, and the gaps beside them as before.
 - `terminal-panels.equal`: a window split twice to the right has three equal columns.
 - `terminal-panels.drag`: a drag of the first divider changes the two columns beside it.
 - `terminal-panels.resize`: wider and narrower, every column keeps its part, and each shell is told
@@ -200,7 +201,8 @@ def kept_checks(home):
         a.action("terminal-split-right")
         until(lambda: rect(a, "new2"))
         time.sleep(1)
-        third = 1000 / 3
+        # The room of split columns: the window less its insets (T3163).
+        third = 990 / 3
         check("terminal-panels.equal", near(widths(a), [third] * 3), widths(a))
         drag(a, "s0", 100)
         moved = [third + 100, third - 100, third]
@@ -209,7 +211,7 @@ def kept_checks(home):
         for w in (1400, 760, 1000):
             said = resize(a, w)
             told.append(said)
-            want = [m * w / 1000 for m in moved]
+            want = [m * (w - 10) / 990 for m in moved]
             if not near(widths(a), want):
                 wrong.append({"window": w, "want": want, "drawn": widths(a)})
         check("terminal-panels.resize", not wrong, wrong or moved)
@@ -220,7 +222,7 @@ def kept_checks(home):
         kept = widths(a)
     for width in (1000, 1300):
         with terminal(home, width, ["s0", "new1", "new2"], "s0,new1,new2") as a:
-            want = [k * width / 1000 for k in kept]
+            want = [k * (width - 10) / 990 for k in kept]
             check(f"terminal-panels.reopen.{width}", near(widths(a), want) and near(kept, [third, third + 80, third - 80]),
                   {"kept": kept, "drawn": widths(a)})
 
@@ -232,14 +234,16 @@ def old_checks(home):
                                                    {"id": "new2", "panes": [pane("new2")]}]}]}]})
     names = ["s0", "new1", "new2"]
     with terminal(home, 1000, names, "s0,new1,new2", saved) as a:
-        first = widths(a)
+        first = [round(card(a, c)[2], 2) for c in names]
         told = sizes(a)
         resize(a, 1500)
         wide = widths(a)
-        check("terminal-panels.old.as-before", near(first, [300, 264, 436], 0.6) and len(told) == 3, {"drawn": first, "told": told})
-        check("terminal-panels.old.then-in-proportion", near(wide, [450, 396, 654]), wide)
+        check("terminal-panels.old.as-before", near(first, [284, 256, 426], 0.6) and len(told) == 3, {"drawn": first, "told": told})
+        # Its frames in the room of 990 it was first drawn in, and then in 1490 and 1190.
+        frames = lambda room: [w * room / 990 for w in (292, 264, 434)]
+        check("terminal-panels.old.then-in-proportion", near(wide, frames(1490)), wide)
     with terminal(home, 1200, names, "s0,new1,new2") as a:
-        check("terminal-panels.old.reopen", near(widths(a), [360, 316.8, 523.2]), widths(a))
+        check("terminal-panels.old.reopen", near(widths(a), frames(1190)), widths(a))
 
 
 def main():
