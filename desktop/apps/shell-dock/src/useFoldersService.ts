@@ -2,7 +2,8 @@
 // and what is set for the dock (T3183), and has the changes that a program of the person asks for written.
 import { useEffect, useRef } from "react";
 import { controller, log } from "@rouge-kit/react";
-import { DOCK_INTERFACE, serveFolders, type DockChange, type FoldersService } from "./foldersService.ts";
+import { addonPath } from "@rouge-kit/react/platform";
+import { DOCK_INTERFACE, serveFolders, type DockChange, type FoldersService, type TrashReport } from "./foldersService.ts";
 import { filesFolder } from "./openFolderItem.ts";
 import type { KeepOutcome, KeptFolder } from "./tables.ts";
 
@@ -22,6 +23,7 @@ export interface FoldersServiceInput {
   /** The size and whether it hides, as they are when it is called. */
   readonly settingsNow: () => { readonly size: number; readonly isHiding: boolean };
   readonly onSet: (change: DockChange) => Promise<void>;
+  readonly onTrash: (report: TrashReport | undefined) => void;
 }
 
 //
@@ -36,10 +38,10 @@ const AGAIN_MS = 5000;
 //
 
 export const useFoldersService = controller(function useFoldersService(input: FoldersServiceInput): void {
-  const { folders, foldersNow, onKeep, size, isHiding, isFull, settingsNow, onSet } = input;
+  const { folders, foldersNow, onKeep, size, isHiding, isFull, settingsNow, onSet, onTrash } = input;
   const isKnown = folders !== undefined;
-  const latest = useRef({ isKnown, foldersNow, onKeep, isFull, settingsNow, onSet });
-  latest.current = { isKnown, foldersNow, onKeep, isFull, settingsNow, onSet };
+  const latest = useRef({ isKnown, foldersNow, onKeep, isFull, settingsNow, onSet, onTrash });
+  latest.current = { isKnown, foldersNow, onKeep, isFull, settingsNow, onSet, onTrash };
   const service = useRef<FoldersService | undefined>(undefined);
 
   useEffect(() => {
@@ -63,6 +65,8 @@ export const useFoldersService = controller(function useFoldersService(input: Fo
           onKeep: (path, isKept) => (latest.current.isKnown ? latest.current.onKeep(path, isKept) : undefined),
           settings: () => ({ ...latest.current.settingsNow(), isFull: latest.current.isFull }),
           onSet: change => latest.current.onSet(change),
+          peerModule: addonPath(),
+          onTrash: report => latest.current.onTrash(report),
           onEnded,
         });
       } catch (error) {
@@ -74,6 +78,7 @@ export const useFoldersService = controller(function useFoldersService(input: Fo
       clearTimeout(again);
       service.current?.end();
       service.current = undefined;
+      latest.current.onTrash(undefined);
     };
   }, [isKnown]);
 

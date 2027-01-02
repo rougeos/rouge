@@ -1,8 +1,14 @@
-// The Trash in the dock (T2884): its controller. Nothing is wired yet: each account's Trash folder is the
-// system's to make (T783) and Files has its part (T2885), so it is told of none and the dock draws none.
-// The canvas gives it a made-up one. The dock learns whether the Trash has something in it, and at most
-// how many items: never a name, nor where a file came from.
-import { controller } from "@rouge-kit/react";
+// The Trash in the dock (T2884): its controller. Files says how it is over the dock's own service
+// (foldersService.ts): empty or full with a count, never a name nor where a file came from. What it said
+// last is kept, and drawn while it says nothing. Until it has reported once on the account there is none.
+// Opening and emptying are actions of Files, asked with the press: Files asks before it empties.
+import { useSyncExternalStore } from "react";
+import { askApp } from "@rouge-kit/apps";
+import { controller, log } from "@rouge-kit/react";
+import { leaveDock } from "@rouge-kit/shell-feed";
+import { TRASH_REPORTER } from "./foldersService.ts";
+import { subscribeTrashReport, trashReport } from "./trashReports.ts";
+import { useDockSettings } from "./useDockSettings.ts";
 
 //
 // Types.
@@ -14,6 +20,8 @@ export interface DockTrash {
   readonly count: number | undefined;
   /** A file is held over it. */
   readonly isTarget: boolean;
+  /** Files does not say how it is now: `isFull` is as last known. */
+  readonly isUnknown?: boolean;
 }
 
 export interface DockTrashController {
@@ -29,5 +37,30 @@ export interface DockTrashController {
 //
 
 export const useDockTrash = controller(function useDockTrash(): DockTrashController {
-  return { trash: undefined, onOpenTrash: () => {}, onEmptyTrash: () => {} };
+  const { keptTrash } = useDockSettings();
+  const report = useSyncExternalStore(subscribeTrashReport, trashReport);
+  const known = report?.state === "empty" || report?.state === "full" ? report : undefined;
+
+  // First in the press's handler: the press goes with it.
+  const ask = (action: "open-trash" | "empty-trash") => {
+    void askApp(TRASH_REPORTER, action)
+      .then(result => {
+        if (result.kind !== "activated" && result.kind !== "started") {
+          log(`[dock] Files was not asked for ${action}: ${result.kind}`);
+        }
+      })
+      .catch((error: Error) => log(`[dock] Files was not asked for ${action}: ${error.name}`));
+    leaveDock();
+  };
+
+  return {
+    trash: keptTrash === undefined && report === undefined ? undefined : {
+      isFull: known ? known.state === "full" : keptTrash?.state === "full",
+      count: known?.state === "full" ? known.count : undefined,
+      isTarget: false,
+      isUnknown: known === undefined,
+    },
+    onOpenTrash: () => ask("open-trash"),
+    onEmptyTrash: () => ask("empty-trash"),
+  };
 });

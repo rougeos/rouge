@@ -1,10 +1,10 @@
 // The dock's service for its folders and its settings (T780, T2417, T3183): what it tells and takes, and that it holds to its
 // bounds whatever a caller sends. Node alone: the dock's own thread is this test's own here.
 import assert from "node:assert/strict";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -33,11 +33,12 @@ const isThere = path => {
   }
 };
 
-const NO_SETTINGS = { settings: () => ({ size: 48, isHiding: false, isFull: false }), onSet: async () => {} };
+// With no module to ask, nobody may say how the Trash is.
+const NO_SETTINGS = { settings: () => ({ size: 48, isHiding: false, isFull: false }), onSet: async () => {}, peerModule: "/none", onTrash: () => {} };
 
 /** A service of its own with a Home beside it. `asked` is what came to the dock's own thread, and `list.now` what
  *  is in the dock. */
-async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), bounds = {}, prepare = () => {}, folders = [] } = {}) {
+async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), bounds = {}, prepare = () => {}, folders = [], peer = "/none", onTrash = () => {} } = {}) {
   const root = newFolder();
   const home = join(root, "files"), socket = join(root, "com.rougeos.Dock");
   mkdirSync(join(home, "Projects", "Rouge site"), { recursive: true });
@@ -54,6 +55,8 @@ async function served(t, { onKeep = (_, isKept) => (isKept ? "kept" : "letGo"), 
       set.push({ ...change, at: performance.now() });
       chosen.now = { ...chosen.now, ...change };
     },
+    peerModule: peer,
+    onTrash,
     onKeep: (path, isKept) => {
       asked.push({ path: Buffer.from(path).toString(), isKept, at: performance.now() });
       return onKeep(path, isKept, list);
@@ -487,4 +490,131 @@ test("a size outside the range or no whole number is refused; ours is held to th
 test("with no dock there is nothing to set", async () => {
   process.env.XDG_RUNTIME_DIR = newFolder();
   assert.equal(await setDockSize(40), "noDock");
+});
+
+/** A module that stands in for the native one: a connection is Files's while the file `allowed` is there. What it
+ *  was asked is a line each in `asked`. */
+function standInPeer(t) {
+  const folder = newFolder(), module = join(folder, "peer.cjs"), allowed = join(folder, "allowed"), asked = join(folder, "asked");
+  writeFileSync(module, `const fs = require("node:fs");
+module.exports = { isSocketPeer: (fd, app) => (fs.appendFileSync(${JSON.stringify(resolve(asked))}, fd + " " + app + "\\n"), fs.existsSync(${JSON.stringify(resolve(allowed))})) };
+`);
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const allow = is => (is ? writeFileSync(allowed, "") : rmSync(allowed, { force: true }));
+  allow(true);
+  return { module: resolve(module), allow, asked: () => readFileSync(asked, "utf8").trim().split("\n") };
+}
+
+const REPORT = call("ReportTrash", {}, { upgrade: true });
+const said = report => `${typeof report === "string" ? report : JSON.stringify(report)}\0`;
+
+/** A connection that has been taken to say how the Trash is. */
+async function reporter(socket) {
+  const one = raw(socket);
+  one.send(REPORT);
+  await until(() => one.answers().length === 1, "the answer");
+  assert.deepEqual(one.answers(), [{ parameters: {} }]);
+  return one;
+}
+
+async function trashServed(t, bounds = {}) {
+  const peer = standInPeer(t), heard = [];
+  const served_ = await served(t, { peer: peer.module, onTrash: report => heard.push(report), bounds: { reportApartMs: 5, ...bounds } });
+  return { ...served_, peer, heard };
+}
+
+test("what Files says of the Trash is heard, and that it says nothing more", async t => {
+  const { socket, peer, heard } = await trashServed(t);
+  const files = await reporter(socket);
+  assert.match(peer.asked()[0], /^\d+ com\.rougeos\.Files$/);
+  const each = [
+    [{ state: "full", count: 3 }, { state: "full", count: 3 }],
+    [{ state: "full", count: 1000, names: ["x"] }, { state: "full", count: 1000 }],
+    [{ state: "empty" }, { state: "empty" }],
+    [{ state: "unavailable" }, { state: "unavailable" }],
+    [{ state: "emptied" }, { state: "unknown" }],
+  ];
+  for (const [sent, as] of each) {
+    const before = heard.length;
+    files.send(said(sent));
+    await until(() => heard.length > before, JSON.stringify(sent));
+    assert.deepEqual(heard.at(-1), as);
+  }
+  files.connection.destroy();
+  await until(() => heard.at(-1) === undefined, "that it is gone");
+  assert.equal(heard.length, each.length + 1);
+});
+
+test("who is not Files is closed with no answer, and nothing it says is heard", async t => {
+  const { socket, peer, heard } = await trashServed(t);
+  peer.allow(false);
+  const other = raw(socket);
+  other.send(REPORT);
+  other.send(said({ state: "full", count: 3 }));
+  await until(() => other.got.isClosed, "the end of the connection");
+  await sleep(100);
+  assert.deepEqual([other.got.text, heard], ["", []]);
+});
+
+test("a message that is none, or too long, ends the connection and is not heard", async t => {
+  const { socket, heard } = await trashServed(t);
+  const none = ["", "x", "null", "[]", "{}", '{"state":1}', '{"state":"full"}', '{"state":"full","count":0}', '{"state":"full","count":1001}', '{"state":"full","count":1.5}', '{"state":"full","count":"3"}',
+    JSON.stringify({ state: "empty", more: "x".repeat(240) })];
+  for (const message of none) {
+    const files = await reporter(socket);
+    files.send(said(message));
+    await until(() => files.got.isClosed, `the end after ${message}`);
+  }
+  // One with no end to it.
+  const files = await reporter(socket);
+  files.send("x".repeat(300));
+  await until(() => files.got.isClosed, "the end of one with no zero byte");
+  await sleep(50);
+  assert.deepEqual(heard, []);
+});
+
+test("a flood ends the connection, and before that the dock hears the last at a pace", async t => {
+  const { socket, heard } = await trashServed(t, { reportApartMs: 150 });
+  const files = await reporter(socket);
+  const began = performance.now();
+  for (let count = 1; count <= 20; count++) {
+    files.send(said({ state: "full", count }));
+  }
+  await until(() => heard.at(-1)?.count === 20, "the last of them");
+  assert.ok(heard.length <= 1 + Math.ceil((performance.now() - began) / 150), `${heard.length} heard`);
+  assert.equal(files.got.isClosed, false, "twenty in a second are taken");
+  files.send(said({ state: "empty" }));
+  await until(() => files.got.isClosed, "the end at one more");
+  await until(() => heard.at(-1) === undefined, "that it is gone");
+});
+
+test("a newer one of Files's takes the older's place", async t => {
+  const { socket, heard } = await trashServed(t);
+  const older = await reporter(socket);
+  older.send(said({ state: "empty" }));
+  await until(() => heard.length === 1, "the first");
+  const newer = await reporter(socket);
+  await until(() => older.got.isClosed, "the end of the older");
+  newer.send(said({ state: "full", count: 1 }));
+  await until(() => heard.length === 2, "the second");
+  await sleep(50);
+  assert.deepEqual(heard, [{ state: "empty" }, { state: "full", count: 1 }]);
+});
+
+test("Files has its place when every other is taken, and no one else has", async t => {
+  const { socket, peer, heard } = await trashServed(t);
+  const files = await reporter(socket);
+  peer.allow(false);
+  // Sixteen that keep their places: Files's connection is not one of them.
+  const others = Array.from({ length: BOUNDS.connections }, () => raw(socket));
+  others.forEach(one => one.send(call("GetFolders", {}, { more: true })));
+  await until(() => others.every(one => one.answers().length === 1), "sixteen followers");
+  const more = raw(socket);
+  await until(() => more.got.isClosed, "no place for one more");
+  peer.allow(true);
+  const again = await reporter(socket);
+  await until(() => files.got.isClosed, "the end of the older");
+  again.send(said({ state: "empty" }));
+  await until(() => heard.length > 0, "what it says");
+  others.forEach(one => one.connection.destroy());
 });

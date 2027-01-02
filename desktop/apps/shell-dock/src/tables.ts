@@ -3,6 +3,7 @@
 import type { Store, Table } from "@rouge-kit/shell-db";
 import type { FolderPath, StandardFolders } from "@rouge-kit/system";
 import { DOCK_LARGEST, DOCK_SMALLEST, DOCK_USUAL } from "@rouge-kit/system/dock-settings";
+import type { TrashReport } from "./foldersService.ts";
 
 //
 // Types.
@@ -23,6 +24,12 @@ export interface FolderRow extends Readonly<Record<string, unknown>> {
   readonly view: string;
 }
 
+/** The Trash as it was last known, for before Files says it again. `unknown`: Files has reported, and never
+ *  how it is. */
+export interface KeptTrash {
+  readonly state: "empty" | "full" | "unknown";
+}
+
 /** What a press on a folder opens: large icons in a card, or a menu. */
 export type FolderView = "grid" | "list";
 
@@ -37,7 +44,7 @@ export type KeptFolder = {
 /** What came of keeping a folder, or letting it go. `full`: it was not added. */
 export type KeepOutcome = "kept" | "letGo" | "full";
 
-/** `dockSettings`: `size` in points (the words `regular` and `small` of an earlier dock too), `isHiding` as `yes` for a dock that hides, `isArranged` once the person has changed which apps are kept, and
+/** `dockSettings`: `size` in points (the words `regular` and `small` of an earlier dock too), `isHiding` as `yes` for a dock that hides, `trash` as `empty`, `unknown`, or `full` and the count, once Files has reported, `isArranged` once the person has changed which apps are kept, and
  *  `areFoldersArranged` once they have changed a folder. */
 export interface SettingRow extends Readonly<Record<string, unknown>> {
   readonly id: string;
@@ -100,6 +107,23 @@ export const isHidingOf = (settings: readonly SettingRow[]): boolean => settings
 
 export function setHiding(store: Store, isHiding: boolean): void {
   store.put("dockSettings", { id: "isHiding", value: isHiding ? "yes" : "no" });
+}
+
+/** Undefined until Files has reported once: until then the dock shows no Trash. */
+export function trashOf(settings: readonly SettingRow[]): KeptTrash | undefined {
+  const word = settings.find(({ id }) => id === "trash")?.value.split(" ")[0];
+  return word === undefined ? undefined : { state: word === "empty" || word === "full" ? word : "unknown" };
+}
+
+/** What Files says is kept: the word and the count, and nothing else. A report that does not say how the
+ *  Trash is leaves what was known. */
+export function setTrash(store: Store, report: TrashReport): void {
+  const known = report.state === "full" ? `full ${report.count}` : report.state === "empty" ? "empty" : undefined;
+  const kept = store.get<SettingRow>("dockSettings", "trash")?.value;
+  const value = known ?? kept ?? "unknown";
+  if (value !== kept) {
+    store.put("dockSettings", { id: "trash", value });
+  }
 }
 
 /** Keeps an app, after the others, or keeps it no more. The first such change writes them all. */

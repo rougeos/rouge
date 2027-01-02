@@ -29,8 +29,8 @@
       "source": "Open Folder",
       "where": [
         "src/dockFolderCard.tsx:159",
-        "src/dockMenus.ts:83",
-        "src/dockMenus.ts:100"
+        "src/dockMenus.ts:84",
+        "src/dockMenus.ts:101"
       ],
       "state": "draft",
       "translation": "Ordner öffnen"
@@ -112,7 +112,7 @@
       "where": [
         "src/dockMenus.ts:46",
         "src/dockMenus.ts:50",
-        "src/dockMenus.ts:67"
+        "src/dockMenus.ts:68"
       ],
       "state": "draft",
       "translation": "Öffnen"
@@ -152,7 +152,7 @@
     "g-yFxPK8": {
       "source": "Empty Trash…",
       "where": [
-        "src/dockMenus.ts:68"
+        "src/dockMenus.ts:69"
       ],
       "state": "draft",
       "translation": "Papierkorb leeren …"
@@ -160,7 +160,7 @@
     "_EQ7lQHm": {
       "source": "Bring Back",
       "where": [
-        "src/dockMenus.ts:72"
+        "src/dockMenus.ts:73"
       ],
       "state": "draft",
       "translation": "Zurückholen"
@@ -168,7 +168,7 @@
     "xU9tEIPL": {
       "source": "{$label} (minimized)",
       "where": [
-        "src/dockMenus.ts:76"
+        "src/dockMenus.ts:77"
       ],
       "state": "draft",
       "translation": "{$label} (minimiert)"
@@ -176,7 +176,7 @@
     "gWWY24NX": {
       "source": "Show as Grid",
       "where": [
-        "src/dockMenus.ts:85"
+        "src/dockMenus.ts:86"
       ],
       "state": "draft",
       "translation": "Als Raster zeigen"
@@ -184,7 +184,7 @@
     "koUQ4fFg": {
       "source": "Show as List",
       "where": [
-        "src/dockMenus.ts:86"
+        "src/dockMenus.ts:87"
       ],
       "state": "draft",
       "translation": "Als Liste zeigen"
@@ -192,7 +192,7 @@
     "uiZ1--d-": {
       "source": "Remove from Dock",
       "where": [
-        "src/dockMenus.ts:88"
+        "src/dockMenus.ts:89"
       ],
       "state": "draft",
       "translation": "Aus dem Dock entfernen"
@@ -206,7 +206,7 @@
         "other": "{$count} items"
       },
       "where": [
-        "src/dockMenus.ts:104"
+        "src/dockMenus.ts:105"
       ],
       "state": "draft",
       "translation": {
@@ -217,10 +217,30 @@
         "other": "{$count} Objekte"
       }
     },
+    "6X6akJXh": {
+      "source": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} item or more",
+        "other": "{$count} items or more"
+      },
+      "where": [
+        "src/dockMenus.ts:107"
+      ],
+      "state": "draft",
+      "translation": {
+        "match": [
+          "count"
+        ],
+        "one": "{$count} Objekt oder mehr",
+        "other": "{$count} Objekte oder mehr"
+      }
+    },
     "DSaSG94T": {
       "source": "This folder is missing",
       "where": [
-        "src/dockMenus.ts:110"
+        "src/dockMenus.ts:113"
       ],
       "state": "draft",
       "translation": "Dieser Ordner fehlt"
@@ -228,7 +248,7 @@
     "28dV1lOj": {
       "source": "This folder cannot be read",
       "where": [
-        "src/dockMenus.ts:112"
+        "src/dockMenus.ts:115"
       ],
       "state": "draft",
       "translation": "Dieser Ordner kann nicht gelesen werden"
@@ -236,7 +256,7 @@
     "TIDZXOLg": {
       "source": "This folder is empty",
       "where": [
-        "src/dockMenus.ts:114"
+        "src/dockMenus.ts:117"
       ],
       "state": "draft",
       "translation": "Dieser Ordner ist leer"
@@ -244,7 +264,7 @@
     "RiQMUh3p": {
       "source": "Running",
       "where": [
-        "src/dockMenus.ts:135"
+        "src/dockMenus.ts:138"
       ],
       "state": "draft",
       "translation": "Läuft"
@@ -252,7 +272,7 @@
     "fPIHTiXh": {
       "source": "{$name} is opening",
       "where": [
-        "src/dockMenus.ts:141"
+        "src/dockMenus.ts:144"
       ],
       "state": "draft",
       "translation": "{$name} wird geöffnet"
@@ -260,7 +280,7 @@
     "_EaP0BXn": {
       "source": "{$name} is taking long to open",
       "where": [
-        "src/dockMenus.ts:143"
+        "src/dockMenus.ts:146"
       ],
       "state": "draft",
       "translation": "{$name} braucht lange zum Öffnen"
@@ -268,7 +288,7 @@
     "wX_R2MIS": {
       "source": "{$name} is not answering",
       "where": [
-        "src/dockMenus.ts:145"
+        "src/dockMenus.ts:148"
       ],
       "state": "draft",
       "translation": "{$name} reagiert nicht"
@@ -276,7 +296,7 @@
     "TBhnmq5Z": {
       "source": "{$name} quit unexpectedly",
       "where": [
-        "src/dockMenus.ts:147"
+        "src/dockMenus.ts:150"
       ],
       "state": "draft",
       "translation": "{$name} wurde unerwartet beendet"
@@ -284,7 +304,7 @@
     "C2y5hEFC": {
       "source": "{$name} could not open",
       "where": [
-        "src/dockMenus.ts:149"
+        "src/dockMenus.ts:152"
       ],
       "state": "draft",
       "translation": "{$name} konnte nicht geöffnet werden"
@@ -292,7 +312,7 @@
     "eYxSSCA6": {
       "source": "{$name} could not ask what it may do",
       "where": [
-        "src/dockMenus.ts:151"
+        "src/dockMenus.ts:154"
       ],
       "state": "draft",
       "translation": "{$name} konnte nicht fragen, was die App darf"
@@ -300,7 +320,7 @@
     "gDo2rqVZ": {
       "source": "{$name} changed while you were asked about it",
       "where": [
-        "src/dockMenus.ts:153"
+        "src/dockMenus.ts:156"
       ],
       "state": "draft",
       "translation": "{$name} hat sich geändert, während du dazu gefragt wurdest"
@@ -313,10 +333,18 @@
       "state": "draft",
       "translation": "Fenster"
     },
+    "QDGVnGwq": {
+      "source": "Contents not known",
+      "where": [
+        "src/dockTrashItem.tsx:57"
+      ],
+      "state": "draft",
+      "translation": "Inhalt nicht bekannt"
+    },
     "N2S1rsHg": {
       "source": "Empty",
       "where": [
-        "src/dockTrashItem.tsx:56"
+        "src/dockTrashItem.tsx:57"
       ],
       "state": "draft",
       "translation": "Leer"
@@ -324,7 +352,7 @@
     "CE_bu5FO": {
       "source": "Not Empty",
       "where": [
-        "src/dockTrashItem.tsx:56"
+        "src/dockTrashItem.tsx:57"
       ],
       "state": "draft",
       "translation": "Nicht leer"
@@ -332,7 +360,7 @@
     "GQ3O425M": {
       "source": "Trash",
       "where": [
-        "src/dockTrashItem.tsx:62"
+        "src/dockTrashItem.tsx:63"
       ],
       "state": "draft",
       "translation": "Papierkorb"

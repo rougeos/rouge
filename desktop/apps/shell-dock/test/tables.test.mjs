@@ -2,7 +2,7 @@
 // one in memory, with the words of the desktop's (@rouge-kit/shell-db, store.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIRST_KEPT, foldersOf, isHidingOf, keptOf, MAX_FOLDERS, setFolderKept, setFolderView, setHiding, setKept, setSize, sizeOf } from "../src/tables.ts";
+import { FIRST_KEPT, foldersOf, isHidingOf, keptOf, MAX_FOLDERS, setFolderKept, setFolderView, setHiding, setKept, setSize, setTrash, sizeOf, trashOf } from "../src/tables.ts";
 
 function plainStore() {
   const tables = { dockApps: new Map(), dockFolders: new Map(), dockSettings: new Map() };
@@ -172,4 +172,22 @@ test("the dock holds so many folders, and one of a kind that is not known counts
   setFolderKept(store, STANDARD, "3", false);
   assert.equal(setFolderKept(store, STANDARD, "one more", true), "kept");
   assert.equal(named(store).at(-1), "one more");
+});
+
+test("the Trash is kept as a word and a count, from the first that Files says on", () => {
+  const store = plainStore();
+  const kept = () => [trashOf(store.all("dockSettings")), store.get("dockSettings", "trash")?.value];
+  assert.deepEqual(kept(), [undefined, undefined]);
+  // That Files has reported is kept, though it does not say how it is.
+  setTrash(store, { state: "unavailable" });
+  assert.deepEqual(kept(), [{ state: "unknown" }, "unknown"]);
+  setTrash(store, { state: "full", count: 3 });
+  assert.deepEqual(kept(), [{ state: "full" }, "full 3"]);
+  setTrash(store, { state: "unknown" });
+  assert.deepEqual(kept(), [{ state: "full" }, "full 3"], "what was known stays");
+  setTrash(store, { state: "empty" });
+  assert.deepEqual(kept(), [{ state: "empty" }, "empty"]);
+  const written = store.written.length;
+  setTrash(store, { state: "empty" });
+  assert.equal(store.written.length, written, "the same again is not written");
 });

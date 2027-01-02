@@ -4,10 +4,10 @@ import { useLiveQuery } from "@rouge-kit/live-query";
 import { controller } from "@rouge-kit/react";
 import { giveTables, rowsAtStart, type Store } from "@rouge-kit/shell-db";
 import type { FolderPath, StandardFolders } from "@rouge-kit/system";
-import type { DockChange } from "./foldersService.ts";
+import type { DockChange, TrashReport } from "./foldersService.ts";
 import {
-  DOCK_SETTINGS, DOCK_TABLES, foldersNow, foldersOf, isHidingOf, keptOf, setFolderKept, setFolderView, setHiding, setKept, setSize, sizeOf,
-  type FolderRow, type FolderView, type KeepOutcome, type KeptFolder, type KeptRow, type SettingRow,
+  DOCK_SETTINGS, DOCK_TABLES, foldersNow, foldersOf, isHidingOf, keptOf, setFolderKept, setFolderView, setHiding, setKept, setSize, setTrash, sizeOf, trashOf,
+  type FolderRow, type FolderView, type KeepOutcome, type KeptFolder, type KeptTrash, type KeptRow, type SettingRow,
 } from "./tables.ts";
 
 //
@@ -37,6 +37,9 @@ export interface DockSettingsController {
   readonly onFolderView: (id: string, view: FolderView) => void;
   /** Of the folder at a path from Files, with where the standard ones are. */
   readonly onFolderKeep: (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => Promise<KeepOutcome>;
+  /** The Trash as last known; undefined until Files has reported once. As early as the size. */
+  readonly keptTrash: KeptTrash | undefined;
+  readonly onTrashKeep: (report: TrashReport) => void;
 }
 
 //
@@ -102,6 +105,7 @@ export const useDockSettings = controller(function useDockSettings(): DockSettin
   const onFolderKeep = useCallback(
     (standard: StandardFolders | undefined, path: FolderPath, isKept: boolean) => dockStore().then(store => setFolderKept(store, standard, path, isKept)), [],
   );
+  const onTrashKeep = useCallback((report: TrashReport) => void dockStore().then(store => setTrash(store, report)), []);
   const known = isRead ? settings : atStart;
   return {
     size: known && sizeOf(known),
@@ -119,5 +123,7 @@ export const useDockSettings = controller(function useDockSettings(): DockSettin
     onKeep,
     onFolderView,
     onFolderKeep,
+    keptTrash: trashOf(known ?? []),
+    onTrashKeep,
   };
 });
