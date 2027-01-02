@@ -14,7 +14,7 @@ specs:
 
 # D286: Settings is a sidebar of areas, each about one subject, with an area's parts on tabs
 
-> **Draft** for the coordinator: not yet in the index of [open questions](../specs/open-questions.md).
+> **Draft** for the coordinator to read.
 
 Settings has a sidebar of areas in plain words, each about one subject, the person's own account first, and search at the top of the window. An area of several parts shows one at a time, on tabs that stay over the page. A swipe back or forward shows an arrow in a circle at the side of the page.
 
