@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T04:16Z
+updated: 2027-01-02T04:47Z
 blocked: Waiting on IconGrid and Table drag-selection support in T3181
 ---
 
@@ -51,3 +51,15 @@ Ensure drag-selection works smoothly alongside existing Files behaviors: draggin
   - Also: Put Back could stop answering after Trash was left at the wrong moment; a report gave a reason for items that were never tried; a quick second press could answer the next question; a folder goes back before what came out of it.
 - 2027-01-02T04:13Z Repaired the independent reader's findings 1 to 8 (4b is left as it is, known: an external disk opened from the sidebar while items are being put back unmounts the view, and the run's result is not said). Unit tests 1109 pass, 0 fail, 176 skipped; the 19 tests that are new or changed for this fail without the change. Pushed; the window check on both processors is next.
 - 2027-01-02T04:16Z Handed off: head c010a19228 holds the review repairs; the window check on both processors is started at it and not yet read. Details for the next agent are in the untracked build/apps/handoff/.
+- 2027-01-02T04:20Z A new session of the coordinator has read useTrash.ts at c010a19228: every way out but an open question ends the run, and leaving the view with a question open ends it too. No fault found.
+  - A second independent reader is at work on the whole change, and the window check runs on both processors.
+  - Joined with T3189 in a trial, only the two translation files conflict.
+- 2027-01-02T04:28Z The independent reader found nothing that deletes, loses or overwrites an item that was not confirmed. Its two faults to repair before landing are repaired, with the guard of the delete report.
+  - Where the window could not be saved after items went back (a full disk), Put Back stayed off. It is released now, and nothing false is said.
+  - After Cancel at Keep Both, a quick second press could dismiss the report of what failed unread. Question and report are two dialogs now, and the delete report holds such a press too.
+  - The new tests fail on the old source. Files: 1114 pass, 0 fail, 176 skipped (Linux only).
+  - The window check at c010a19228 passed on x86_64 (gh-53246700590): 406 PASS, 0 FAIL, 0 UNJUDGED, 27 of them for several items. arm64 is still running. Both run again on the joined branch.
+  - Left as they are, small: two items of one name, folder and minute read the same in a report; a report does not always say that the person left, or that Trash went away after another failure; folder and date are joined by a comma outside the translations; the delete report says it could not confirm if only saving the window failed (older than this).
+- 2027-01-02T04:47Z Several items in Trash is on kit/apps-98 at 1cd50f7205, with the repairs, for desktop 98.
+  - The whole of files-home and all of Files' tests passed there on both processors: arm64 gh-53248637812 and x86_64 gh-53248637790, each 410 PASS, 0 FAIL, 0 UNJUDGED, and 1289 tests with 0 failures. Pictures looked at, light and dark.
+  - What is left of this task is selecting by dragging, which waits for Kit's T3181.
