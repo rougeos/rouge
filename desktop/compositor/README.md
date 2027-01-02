@@ -1981,7 +1981,7 @@ shares no build with the renderer.
   it is there only while the button is held. An app that destroys its data source has cancelled the
   drag (what a toolkit does at Escape), and the pointer's grab is ended; the screen's lock ends it
   too. Checked by `drag_picture`.
-- **A drag from inside an open menu** (T1551; `drag_asked` in `src/state.rs`). The library starts a
+- **A drag from inside an open menu** (T1551; `drag_asked` in `src/menus.rs`). The library starts a
   drag only for the serial of the pointer's current grab, and an open menu's grab has an earlier
   press's. So a later press, still down, on the surface the drag names, is given a grab of its own
   before the library sees the request. The menu keeps the keyboard and is not closed by us; when the
@@ -2612,7 +2612,7 @@ What a client can and cannot do today:
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
     own bar shows anyway.
-- **The system keys** (T555, `src/feed.rs` and `key_input` in `src/state.rs`) go to a piece whose
+- **The system keys** (T555, `src/feed.rs` and `key_input` in `src/keys.rs`) go to a piece whose
   file says `keys = system` as well as `feed = yes`, on that feed. The line is the piece file's, so
   a client cannot ask for it; in the image only a file of the two root-owned folders can say it.
   `--shell-folders`, a developer's option, replaces those folders and their ownership checks:
@@ -2675,7 +2675,7 @@ What a client can and cannot do today:
     left, the window under it got no release of that key, and the bar's Caps Lock is right), and
     a keyboard unplugged (hold a level key on an outside keyboard and unplug it: the repeat ends
     at once). The rule those releases share with the ordinary release is unit-tested
-    (`state.rs`, `release_decision`); the screen backend's two paths that call it are not.
+    (`keys.rs`, `release_decision`); the screen backend's two paths that call it are not.
   - For a piece that does not read, at most 32 key lines wait; past that the oldest goes, in one
     line of the log until the piece's queue empties again. A key pressed while no such piece runs
     (between its starts) is lost: nothing but the levels' own services owns them, so nothing
@@ -3034,7 +3034,7 @@ What a client can and cannot do today:
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
-  (`popup_refused`, state.rs; `popup_parents`).
+  (`popup_refused`, menus.rs; `popup_parents`).
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -3047,7 +3047,7 @@ What a client can and cannot do today:
   exclusively, while there is one: `give_keyboard`), and once no grabbing popup is left the
   pointer's grab ends too. A key and a click right after a menu closes then reach the window.
   Smithay's popup grabs, at the pin in `Cargo.toml`, look only at their next key or pointer event,
-  so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
+  so `popup_gone` (menus.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
   submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
   leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
   A button that was down as the grab began is followed as before it until it is let go, or its
@@ -3476,7 +3476,7 @@ What a client can and cannot do today:
 
 Not a feature, and not to be told to users (D202): until the reserved key exists, the only way to
 reach `mode::take_out` is a press with **Control and Command** held (Ctrl and Logo,
-`window_modifiers` in `src/state.rs`). Such a press goes to no client: it runs the way out, then
+`window_modifiers` in `src/pointer.rs`). Such a press goes to no client: it runs the way out, then
 moves the window under the pointer, or resizes it from an edge within 8 points (`EDGE_BAND`) if it
 was `Normal`. It exists only because the rule that an app can never trap the person needs a way
 out; when the reserved key comes, it calls `take_out` and this gesture is removed. The checks use

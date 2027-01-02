@@ -1,7 +1,7 @@
 //! The volume keys where nobody is signed in and the reader is on (T2675): at the sign-in screen, in the setup
 //! of a new computer and on the installer's stick, where no piece of the shell has the keys. Each press sets the
 //! default output with the session manager's tool and has the new figure said (voice.rs). In a person's session,
-//! at its lock and with the reader off the keys go where they went before (state.rs).
+//! at its lock and with the reader off the keys go where they went before (keys.rs).
 //!
 //! - **With the screen reader there** (a setup) the figure waits for nothing and cuts nothing off: it
 //!   has the voice's lowest priority, so it is heard only where nothing else is being said.

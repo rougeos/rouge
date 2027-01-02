@@ -166,7 +166,7 @@ A full-screen app of Mei's can draw a locked screen with Tom's name and a field.
 (sections 5 and 13). It weighs more here, before somebody else's programs.
 
 - **What helps is a key that the compositor hears before any app:** Control-Command-Q, which locks. No app gets it, and
-  none can ask for it (R, `src/state.rs`). On a copy the real locked screen comes. On a real one nothing happens.
+  none can ask for it (R, `src/keys.rs`). On a copy the real locked screen comes. On a real one nothing happens.
 - **It has to be heard with every keyboard layout,** and while the password cannot be checked: then it leads to the
   desktop, out of any full screen (piece 5).
 - **The owner's answer was the key that always leads back to the desktop** (the lock page, question 5; D84). It would do
