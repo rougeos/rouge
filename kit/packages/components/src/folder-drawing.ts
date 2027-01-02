@@ -56,13 +56,16 @@ const SIDE = 28;
 const FOOT = BOTTOM - SIDE, LIP = TOP + 3 * CELL;
 
 /** Lines of text, an arrow down, angle brackets, a cell wide. At 16 the arrow's shaft takes two pixels,
- *  and the brackets step down the pixels' diagonal. The account's own folders (T2985): a sheet with its
- *  corner cut, four tiles and two sliders. A tile or a knob is a short path whose stroke fills it. */
+ *  and the brackets step down the pixels' diagonal. The account's own folders (T2985): a person, four
+ *  tiles and two sliders. A tile or a knob is a short path whose stroke fills it. */
 const SIGNS: Record<FolderKind, Sign> = {
   documents: { regular: "M-130 -104H130M-130 0H130M-130 104H26", small: "M-130 -104H130M-130 0H130M-130 104H26" },
   downloads: { regular: "M0 -108V104M-104 0L0 104L104 0", small: "M-26 -104V52M26 -104V52M-130 0H130M-78 52H78M-26 104H26" },
   projects: { regular: "M-58 -98L-152 0L-58 98M58 -98L152 0L58 98", small: "M-78 -104L-182 0L-78 104M78 -104L182 0L78 104" },
-  files: { regular: "M-91 -117H26L91 -52V117H-91Z", small: "M-78 -104H26V-52H78V104H-78Z" },
+  files: {
+    regular: "M-36 -76a36 36 0 1 0 72 0a36 36 0 1 0 -72 0M-14 -76h28M-117 124C-117 74 -72 48 0 48C72 48 117 74 117 124",
+    small: "M-26 -104h52v52h-52zM-78 52H78M-130 104H130",
+  },
   apps: {
     regular: "M-104 -104h52v52h-52zM52 -104h52v52h-52zM-104 52h52v52h-52zM52 52h52v52h-52z",
     small: "M-130 -104h52v52h-52zM78 -104h52v52h-52zM-130 52h52v52h-52zM78 52h52v52h-52z",

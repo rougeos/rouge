@@ -137,9 +137,9 @@ const TITLES = new Map<string, Text>([
   ]),
 ]);
 
-// What Files could have as its sign in the sidebar, the one of today first.
+// What Files could have as its sign in the sidebar. The owner chose the fourth.
 const FILES_SIGNS = {
-  "1 Folder (now)": folderSign, "2 Open folder": folderOpen, "3 Two folders": folderStack, "4 Folder with person": folderUser,
+  "1 Folder": folderSign, "2 Open folder": folderOpen, "3 Two folders": folderStack, "4 Folder with person": folderUser,
   "5 Two sheets": files, "6 Pile of sheets": fileStack, "7 Box": archive, "8 Layers": layers,
 } as const satisfies Record<string, IconData>;
 type FilesSign = keyof typeof FILES_SIGNS;
@@ -259,7 +259,7 @@ const MenuStrip: FC<MenuStripProps> = props => {
 };
 
 export const SampleAccount: FC<SampleAccountProps> = props => {
-  const { initial, initialView = "list", isReadOnly, filesSign = SIGN_NAMES[0]!, size = [980, 600], openMenu, initialPrompt } = props;
+  const { initial, initialView = "list", isReadOnly, filesSign = "4 Folder with person", size = [980, 600], openMenu, initialPrompt } = props;
   const [state, setState] = useState(initial);
   const [view, changeView] = useState(initialView);
   const [changed, setFolders] = useState<ReadonlyMap<string, readonly FolderEntry[]>>(ACCOUNT);
@@ -498,7 +498,7 @@ export const SampleAccount: FC<SampleAccountProps> = props => {
 // The open questions, as switches over the window.
 const SwitchableAccount: FC<Pick<SampleAccountProps, "initial">> = props => {
   const { initial } = props;
-  const knobs = useKnobs({ filesIcon: knob(SIGN_NAMES[0]!, SIGN_NAMES), appsAndConfigReadOnly: true });
+  const knobs = useKnobs({ filesIcon: knob("4 Folder with person", SIGN_NAMES), appsAndConfigReadOnly: true });
 
   return <SampleAccount initial={initial} isReadOnly={knobs.appsAndConfigReadOnly} filesSign={knobs.filesIcon} />;
 };
