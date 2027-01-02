@@ -48,20 +48,13 @@ from gi.repository import Gio, GLib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-import shape  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
 from kitapp import App, line_call  # noqa: E402
+from menus_on_bus import BUS, DENIED, DESKTOP, GONE, INVALID, MENU, Of, Program, refusal, told_addresses  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "exportedMenus.mjs")
-DESKTOP = "com.rougeos.Menus"
-MENU = "com.canonical.dbusmenu"
-BUS = "org.freedesktop.DBus"
-DENIED = "org.freedesktop.DBus.Error.AccessDenied"
-INVALID = "org.freedesktop.DBus.Error.InvalidArgs"
-GONE = "org.freedesktop.DBus.Error.UnknownObject"
 # How long something that must not come is waited for.
 QUIET_S = 0.4
 # The items of a menu whose changes are more than a socket holds.
@@ -89,23 +82,7 @@ class Menus:
         return line_call(self.sock, None, 10)["ran"]
 
     def addresses(self):
-        """Of each window in the order they were made: what the compositor was told, and whether the address was taken
-        back before the surface went."""
-        of, by_surface, by_object = [], {}, {}
-        for kind, id_, what, args in shape.requests(self.a.err_path):
-            ids = [m[1] for m in shape.OBJECT.findall(args)]
-            if what == "get_xdg_surface":
-                by_surface[ids[1]] = {"told": [], "is_taken_back": None}
-                of.append(by_surface[ids[1]])
-            elif kind == "wl_surface" and what == "destroy" and (w := by_surface.pop(id_, None)) and w["told"]:
-                w["is_taken_back"] = bool(w["is_taken_back"])
-            elif kind == "org_kde_kwin_appmenu_manager" and what == "create":
-                by_object[ids[0]] = by_surface[ids[1]]
-            elif kind == "org_kde_kwin_appmenu" and what == "set_address":
-                by_object[id_]["told"].append(tuple(args.split('"')[1::2]))
-            elif kind == "org_kde_kwin_appmenu" and what == "release":
-                by_object.pop(id_)["is_taken_back"] = True
-        return of
+        return told_addresses(self.a.err_path)
 
     def said(self):
         """The end of its log without the requests, for a check that fails."""
@@ -135,74 +112,6 @@ def session_bus(work):
     finally:
         bus.terminate()
         bus.wait(10)
-
-
-class Refused(Exception):
-    """A call was answered with an error, by this name."""
-
-
-class Program:
-    """A connection to the bus, and the changes of menus that come to it: those that are sent to it, and to everyone."""
-
-    def __init__(self, address):
-        flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
-        self.bus = Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
-        self.signals, self.sent_to = [], set()
-        self.bus.add_filter(self.passes)
-        self.bus.signal_subscribe(None, MENU, None, None, None, Gio.DBusSignalFlags.NONE,
-                                  lambda _bus, _from, path, _of, member, args: self.signals.append((member, path, args.unpack())))
-
-    def passes(self, _bus, message, is_incoming):
-        if is_incoming and message.get_interface() == MENU:
-            self.sent_to.add(message.get_destination())
-        return message
-
-    def call(self, to, path, interface, member, args=None):
-        try:
-            return self.bus.call_sync(to, path, interface, member, args, None, Gio.DBusCallFlags.NONE, 5000, None).unpack()
-        except GLib.Error as e:
-            raise Refused(Gio.DBusError.get_remote_error(e) or str(e)) from e
-
-    def ask(self, member, *args):
-        """Of the bus itself."""
-        sig = "".join("u" if isinstance(a, int) else "s" for a in args)
-        return self.call(BUS, "/org/freedesktop/DBus", BUS, member, GLib.Variant(f"({sig})", args))
-
-    def take(self, name):
-        """The name is this one's: whether it is now."""
-        return self.ask("RequestName", name, 4) == (1,)
-
-    def close(self):
-        self.bus.close_sync(None)
-
-
-def refusal(of):
-    """The name of the error that a call is answered with; None where it is answered."""
-    try:
-        of()
-    except Refused as e:
-        return str(e)
-    return None
-
-
-class Of:
-    """What `program` asks of the menus at an address."""
-
-    def __init__(self, program, address):
-        self.program, self.address = program, address
-
-    def layout(self, id_, depth, names=()):
-        return self.program.call(*self.address, MENU, "GetLayout", GLib.Variant("(iias)", (id_, depth, names)))[1]
-
-    def about(self, id_):
-        return self.program.call(*self.address, MENU, "AboutToShow", GLib.Variant("(i)", (id_,)))
-
-    def event(self, id_, what):
-        return self.program.call(*self.address, MENU, "Event", GLib.Variant("(isvu)", (id_, what, GLib.Variant("i", 0), 0)))
-
-    def titles(self):
-        """The bar's: each title with its number."""
-        return {says["label"]: id_ for id_, says, _ in self.layout(0, 1)[2]}
 
 
 def changes(program, since, path):
