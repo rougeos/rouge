@@ -102,13 +102,23 @@ def settle(src, old, touched):
     return again
 
 
+def rules(path):
+    """A digest of a file of gn's without the sizes of its pools: gn takes those
+    from the machine it runs on (64 links at once on the paid runner, 4 on a
+    free one), and they change nothing that is made."""
+    if not os.path.isfile(path):
+        return None
+    with open(path, "rb") as f:
+        return hashlib.sha256(re.sub(rb"(?m)^  depth = \d+$", b"", f.read())).hexdigest()
+
+
 def gn_times(folder):
-    """{name: [sha256, mtime_ns]} of gn's files that are there."""
+    """{name: [digest of its rules, mtime_ns]} of gn's files that are there."""
     found = {}
     for name in GN_FILES:
         path = os.path.join(folder, name)
         if os.path.isfile(path):
-            found[name] = [digest(path), os.stat(path).st_mtime_ns]
+            found[name] = [rules(path), os.stat(path).st_mtime_ns]
     return found
 
 
@@ -120,7 +130,7 @@ def configured(work, target):
         old = json.load(f)
     for name, (sha, mtime) in old.items():
         path = os.path.join(folder, name)
-        if now_of(path) == sha:
+        if rules(path) == sha:
             os.utime(path, ns=(mtime, mtime))
         else:
             print(f"gn wrote a different {name}")

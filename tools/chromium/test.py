@@ -199,12 +199,13 @@ class Folders(unittest.TestCase):
 
     def test_gn_s_own_files_keep_their_time_when_their_bytes_are_the_same(self):
         for name in ("build.ninja", "toolchain.ninja"):
-            path = self.write("src/out/x64/" + name, b"rules")
+            path = self.write("src/out/x64/" + name, b"rules\npool p\n  depth = 64\n")
             os.utime(path, ns=(7, 7))
         folder = os.path.join(self.root, "src", "out", "x64")
         with open(os.path.join(self.root, keep.GN), "w") as f:
             json.dump(keep.gn_times(folder), f)
-        self.write("src/out/x64/build.ninja", b"rules")  # Written again, the same.
+        # Written again on a smaller machine.
+        self.write("src/out/x64/build.ninja", b"rules\npool p\n  depth = 4\n")
         for name in ("build.ninja", "toolchain.ninja"):
             shutil.copyfile(os.path.join(folder, name), os.path.join(self.root, "kept-" + name))
         self.write("src/out/x64/toolchain.ninja", b"others")

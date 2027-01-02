@@ -88,6 +88,7 @@ gh workflow run chromium.yml --ref $R -f stage=go-on -f what=browser -f target=x
 **What makes ninja compile only what changed** ([keep.py](keep.py)). ninja goes by the files' times.
 
 - The sources come out of the pinned archive with the same times in every job. The one file `unpack.py` writes (clang's stamp) gets a fixed time.
+- `gn gen` writes `build.ninja` anew in every job, and steps of the browser read it (the credits page, and all that is made from it: 53 steps for one changed file, run 53224388524). It gets its old time back when only the sizes of gn's pools differ, which gn takes from the machine.
 - The build folder is packed in tar's `posix` format, which keeps times to the nanosecond.
 - A file that a patch or `change.py` changes gets back the time it had in the kept build when its bytes are the same, and the time of now when they are not. That covers a change taken away: the file's time from the archive is old, and ninja alone would keep the object built from the changed file.
 - The build runs in the same folder (`/work`) in every job.
