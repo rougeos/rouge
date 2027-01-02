@@ -92,21 +92,21 @@
       "state": "draft",
       "translation": "주소"
     },
-    "gaGxUHpN": {
-      "source": "Enter a web address",
+    "HrOq3svp": {
+      "source": "Search or Enter Address",
       "where": [
         "src/browser.tsx:205"
       ],
       "state": "draft",
-      "translation": "웹 주소 입력"
+      "translation": "검색하거나 주소 입력"
     },
-    "4bgnDbfK": {
-      "source": "Enter a web address, such as example.com, without a username or password.",
+    "KwDtih8O": {
+      "source": "Enter a web address or words to search for. File paths, other kinds of links, very long text and addresses with a username or password are never sent.",
       "where": [
         "src/browser.tsx:207"
       ],
       "state": "draft",
-      "translation": "사용자 이름과 암호 없이 example.com과 같은 웹 주소를 입력하세요."
+      "translation": "웹 주소나 검색어를 입력하세요. 파일 경로, 다른 종류의 링크, 매우 긴 텍스트, 사용자 이름이나 암호가 포함된 주소는 전송되지 않습니다."
     },
     "P-6RCE6e": {
       "source": "Tab Position",

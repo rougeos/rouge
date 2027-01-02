@@ -37,7 +37,7 @@ await build({
   stdin: {
     contents: `
       export { Browser } from "./browser.tsx";
-      export { typedAddress, useBrowser } from "./useBrowser.ts";
+      export { resolveTyped, typedAddress, useBrowser } from "./useBrowser.ts";
       export { TextInput } from "@rouge-kit/components";
       export { CommandRegistry, CommandWindow } from "@rouge-kit/commands";
       export { fake, Fakes, native, WindowActionsContext } from "@rouge-kit/react";
@@ -179,6 +179,107 @@ test("what a typed address loads", () => {
   }
 });
 
+// What is typed, and what is asked for: an address, the words of a search, or nothing (a refusal).
+const search = (words) => ({ words });
+const ASKED = [
+  ["example.com", "https://example.com/"],
+  ["  google.com ", "https://google.com/"],
+  ["localhost:3000", "http://localhost:3000/"],
+  ["[::1]", "http://[::1]/"],
+  ["1.1.1.1", "https://1.1.1.1/"],
+  ["https://example.com/@name", "https://example.com/@name"],
+  // A last part that cannot be a top-level domain is not told apart: these open as addresses.
+  ["notes.txt", "https://notes.txt/"],
+  ["node.js", "https://node.js/"],
+  ["weather", search("weather")],
+  ["weather today", search("weather today")],
+  ["how tall is a giraffe?", search("how tall is a giraffe?")],
+  ["3.14", search("3.14")],
+  ["127.1", search("127.1")],
+  ["999.1.1.1", search("999.1.1.1")],
+  ["what is 1.1.1.1 used for", search("what is 1.1.1.1 used for")],
+  ["node.js tutorial", search("node.js tutorial")],
+  ["what is example.com", search("what is example.com")],
+  ["날씨", search("날씨")],
+  ["Łódź & ß = 100% #1 + 2", search("Łódź & ß = 100% #1 + 2")],
+  ["define: cat", search("define: cat")],
+  ["define:cat", search("define:cat")],
+  ["time 10:30", search("time 10:30")],
+  ["C++: templates", search("C++: templates")],
+  ["std::vector", search("std::vector")],
+  ["javascript: closures", search("javascript: closures")],
+  ["data: structures", search("data: structures")],
+  ["site:example.com cats", search("site:example.com cats")],
+  ["localhost:abc", search("localhost:abc")],
+  ["intranet:8080", search("intranet:8080")],
+  ["example.com:99999", search("example.com:99999")],
+  ["@nasa", search("@nasa")],
+  ["email user@example.com", search("email user@example.com")],
+  ["read https://medium.com/@name today", search("read https://medium.com/@name today")],
+  ["what is\r\n\ta  monad", search("what is a monad")],
+  ["a".repeat(2048), search("a".repeat(2048))],
+  ["?example.com", search("example.com")],
+  ["? node.js", search("node.js")],
+  ["?https://example.com", search("https://example.com")],
+  ["", undefined],
+  ["   ", undefined],
+  ["?", undefined],
+  ["a".repeat(2049), undefined],
+  ["/etc/passwd", undefined],
+  ["/home/someone/my notes", undefined],
+  ["'/home/someone/notes'", undefined],
+  ["~/notes", undefined],
+  ["?~/notes", undefined],
+  ["C:\\Users\\someone", undefined],
+  ["\\\\server\\share", undefined],
+  ["//example.com", undefined],
+  ["file:///etc/passwd", undefined],
+  ["FILE:/etc/passwd", undefined],
+  ["?file:///etc/passwd", undefined],
+  ["javascript:alert(1)", undefined],
+  ["  JavaScript:alert('a b')", undefined],
+  ["data:text/html,<p>a b</p>", undefined],
+  ["about:blank", undefined],
+  ["chrome://settings", undefined],
+  ["mailto:user@example.com", undefined],
+  ["tel:5550100", undefined],
+  ["ftp://example.com", undefined],
+  ["unknown://a b", undefined],
+  ["https:example.com", undefined],
+  ["http://", undefined],
+  ["user@example.com", undefined],
+  ["@example.com", undefined],
+  ["user:pass@example.com", undefined],
+  ["?user:pass@example.com", undefined],
+  ["user:pa/ss@example.com", undefined],
+  ["user:pa#ss?@intranet", undefined],
+  ["example.com\\@other.example", undefined],
+  ["https://user:pass@example.com", undefined],
+  ["https://user:pa#ss@example.com", undefined],
+  ["?https://user:pass@example.com", undefined],
+  ["curl https://user:pass@example.com/a", undefined],
+  ["git clone ssh://user@example.com", undefined],
+  ["login user:pass@example.com", undefined],
+  ["the key\nuser:pass@host", undefined],
+];
+
+test("what is typed opens, is searched for, or is refused", () => {
+  for (const [typed, asked] of ASKED) {
+    const answer = bundled.resolveTyped(typed);
+    const label = JSON.stringify(typed);
+    if (asked === undefined) {
+      assert.deepEqual(answer, { kind: "refusal" }, label);
+    } else if (typeof asked === "string") {
+      assert.deepEqual(answer, { kind: "address", address: asked }, label);
+    } else {
+      assert.equal(answer.kind, "search", label);
+      const url = new URL(answer.address);
+      assert.equal(url.origin + url.pathname, "https://www.google.com/search", label);
+      assert.deepEqual([...url.searchParams], [["q", asked.words]], label);
+    }
+  }
+});
+
 test("the field asks the page for the address, or says why not; other addresses stay strict", async (t) => {
   const { Browser, TextInput, native } = bundled;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -202,6 +303,9 @@ test("the field asks the page for the address, or says why not; other addresses 
   assert.deepEqual(globalThis.cosmosLoads, ["https://example.com/"]);
   assert.equal(field().error, undefined);
   assert.equal(field().value, "https://example.com/");
+  await type("what is C++");
+  assert.equal(globalThis.cosmosLoads.at(-1), "https://www.google.com/search?q=what+is+C%2B%2B");
+  assert.equal(field().error, undefined);
 });
 
 // Each key under both choices of shortcut key (Command, and Control: `other`), and from the address

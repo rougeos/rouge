@@ -5,6 +5,21 @@ import { profile, useWebPage, useWebState, type WebPage, type WebState } from "@
 
 export type Profile = "personal" | "studio";
 
+/** What a typed text asks for: a page to load, by its address or by a search, or nothing at all. */
+export type Typed =
+  | { readonly kind: "address"; readonly address: string }
+  | { readonly kind: "search"; readonly address: string }
+  | { readonly kind: "refusal" };
+
+// The one place the search engine is named (T3234).
+const SEARCH = "https://www.google.com/search";
+
+// A longer text is a pasted document, which is not sent to anybody.
+const LONGEST_SEARCH = 2048;
+
+// Schemes that are taken for one without "//" after them. Any word with "//" after its colon is one.
+const SCHEMES = /^(about|blob|chrome|chrome-extension|data|devtools|file|filesystem|ftp|ftps|git|http|https|intent|irc|javascript|ldap|magnet|mailto|nfs|rdp|sftp|sip|smb|sms|ssh|tel|vbscript|view-source|vnc|webcal|ws|wss|xmpp):\S/i;
+
 export interface BrowserController {
   readonly page: WebPage;
   readonly state: WebState;
@@ -53,6 +68,43 @@ export function typedAddress(input: string): string | undefined {
   return isLocal ? new URL(`http://${address}`).href : url.href;
 }
 
+// What must not leave the computer: a name or a password, a file's path, a link of another kind.
+// "?" forces a search for a web address too, and for nothing else of these.
+function isPrivate(text: string, isForced: boolean): boolean {
+  // A path, also one pasted in quotes: from the root or the home folder, or as Windows writes it.
+  if (/^["']*([/~]|\\\\|[a-z]:\\)/i.test(text)) {
+    return true;
+  }
+  // "define: cat" and "C++: templates" have no scheme: nothing follows a scheme's colon but its rest.
+  const isLink = /^[a-z][a-z\d+.-]*:\/\//i.test(text) || SCHEMES.test(text);
+  if (isLink && !(isForced && /^https?:\/\//i.test(text))) {
+    return true;
+  }
+  // One word with "@" before any path is a name at a host, unless it is a handle, as "@name".
+  if (!/\s/.test(text) && /^[^/?#]*@/.test(text) && !/^@[^.@/?#]*$/.test(text)) {
+    return true;
+  }
+  // Among other words: an address with a name in it, or name:password@host.
+  return text.split(/\s+/).some(word => /:\/\/[^/?#]*@/.test(word) || /^[^/?#:@]+:(?!\/\/)[^@]*@/.test(word));
+}
+
+export function resolveTyped(input: string): Typed {
+  const typed = input.trim();
+  const isForced = typed.startsWith("?");
+  const text = isForced ? typed.slice(1).trim() : typed;
+  const address = isForced ? undefined : typedAddress(text);
+  if (address) {
+    return { kind: "address", address };
+  }
+  if (!text || text.length > LONGEST_SEARCH || isPrivate(text, isForced)) {
+    return { kind: "refusal" };
+  }
+  const url = new URL(SEARCH);
+  // Line breaks from a paste are spaces.
+  url.searchParams.set("q", text.replace(/\s+/g, " "));
+  return { kind: "search", address: url.href };
+}
+
 export const useBrowser = controller(function useBrowser(defaultAddress: string | undefined, selected: Profile): BrowserController {
   // A changed address asks for another visit. Keep the first one through links and redirects.
   const [initialAddress] = useState(() => webAddress(defaultAddress ?? "") ?? "about:blank");
@@ -73,11 +125,11 @@ export const useBrowser = controller(function useBrowser(defaultAddress: string 
     idleAddress,
     isInitiallyBlank: selected === "studio" || initialAddress === "about:blank",
     visit: address => {
-      const url = typedAddress(address);
-      if (!url) {
+      const typed = resolveTyped(address);
+      if (typed.kind === "refusal") {
         return false;
       }
-      page.go(url);
+      page.go(typed.address);
       return true;
     },
     back: () => page.back(),

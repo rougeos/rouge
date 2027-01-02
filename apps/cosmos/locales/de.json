@@ -92,21 +92,21 @@
       "state": "draft",
       "translation": "Adresse"
     },
-    "gaGxUHpN": {
-      "source": "Enter a web address",
+    "HrOq3svp": {
+      "source": "Search or Enter Address",
       "where": [
         "src/browser.tsx:205"
       ],
       "state": "draft",
-      "translation": "Webadresse eingeben"
+      "translation": "Suchen oder Adresse eingeben"
     },
-    "4bgnDbfK": {
-      "source": "Enter a web address, such as example.com, without a username or password.",
+    "KwDtih8O": {
+      "source": "Enter a web address or words to search for. File paths, other kinds of links, very long text and addresses with a username or password are never sent.",
       "where": [
         "src/browser.tsx:207"
       ],
       "state": "draft",
-      "translation": "Gib eine Webadresse wie example.com ohne Benutzernamen und Passwort ein."
+      "translation": "Gib eine Webadresse oder Suchbegriffe ein. Dateipfade, andere Arten von Links, sehr lange Texte und Adressen mit Benutzernamen oder Passwort werden nie gesendet."
     },
     "P-6RCE6e": {
       "source": "Tab Position",

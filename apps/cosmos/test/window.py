@@ -23,6 +23,9 @@ from reading import focused, node  # noqa: E402
 FIRST, SECOND = "http://one.example/", "http://two.example/"
 # The stand-in shows such a page as refused, and loads once more a moment later: Stop shows briefly.
 SLOW = "http://slow.example/,refuses"
+# A search is read from the address that is asked for. Only the stand-in loads it without a network.
+WORDS = "what is 1.1.1.1 used for"
+SEARCHED = "https://www.google.com/search?q=what+is+1.1.1.1+used+for"
 
 
 def run(chosen, n):
@@ -42,6 +45,13 @@ def run(chosen, n):
         check(name + ".back", wait_for(lambda: address() == FIRST), address())
         press("]", "mod")
         check(name + ".forward", wait_for(lambda: address() == SECOND), address())
+        if Path(ENGINE).name == "kit-web-stand-in":
+            press("l", "mod")
+            press.write(WORDS)
+            press("enter")
+            check(name + ".search", wait_for(lambda: address() == SEARCHED), address())
+        else:
+            not_judged(name + ".search", "no stand-in engine: the search would reach the network", ENGINE)
         press("l", "mod")
         press.write(SLOW)
         press("enter")
