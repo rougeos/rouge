@@ -98,5 +98,20 @@ def step(hc, renderer, target, work):
             say(not any(seen), f"nothing of the window is seen, before or after the program draws for a size: {seen}")
             ok = hc.wait_for(met, 5, 0.2)
             say(ok, f"back at 1440x900 from a whole scale, its picture is the window's pixel for pixel: {0 if ok else differs(c.look(), wanted)} differ")
+            # Locked from a desktop drawn sharp, at a whole scale and with no picture that has to be
+            # smoothed: the size changed under the lock is smoothed all the same.
+            win.close()
+            hc.told_to(c.ctl, {"cmd": "unlock"})
+            assert hc.stage_is(c.ctl, "open"), "it does not open"
+            hc.told_to(c.ctl, {"cmd": "set_scale", "scale": 2})
+            time.sleep(0.5)
+            c.look()
+            hc.told_to(c.ctl, {"cmd": "lock"})
+            assert hc.stage_is(c.ctl, "locked"), "it does not lock"
+            hc.told_to(c.ctl, {"cmd": "set_scale", "scale": "default"})
+            told = drawn()
+            ok = hc.wait_for(met, 5, 0.2)
+            say(ok and told == "buffer 2 fractional 240",
+                f"locked from a sharp desktop, then 1440x900: its picture is still shrunk smoothly, pixel for pixel: {0 if ok else differs(c.look(), wanted)} differ ({told})")
         finally:
             win.close()
