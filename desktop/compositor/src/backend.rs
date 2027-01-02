@@ -67,7 +67,7 @@ impl Backend {
     /// Where the rightmost of two fingers on that touchpad is (devices.rs): never, with none.
     pub fn finger_from_right(&self, device: &str) -> Option<f64> {
         let Backend::Udev(u) = self else { return None };
-        let fd = u.open_devices.borrow().iter().find(|(name, _)| name == device)?.1;
+        let fd = u.devices.borrow().number_of(device)?;
         crate::devices::finger_from_right(fd)
     }
 

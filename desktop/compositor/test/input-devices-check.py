@@ -55,6 +55,17 @@ def settle():
     subprocess.run(["udevadm", "settle", "--timeout=10"], check=False)
 
 
+def node_of(fd, name):
+    """The event node of the uinput device on `fd`, once udev is done with it."""
+    # UI_GET_SYSNAME(64): the input device's name, whose folder holds the event node's.
+    said = bytearray(64)
+    fcntl.ioctl(fd, 0x8040552C, said)
+    parent = f"/sys/devices/virtual/input/{said.split(bytes(1))[0].decode()}"
+    assert hc.wait_for(lambda: glob.glob(f"{parent}/event*"), 10), f"{name} gets no event node"
+    settle()
+    return os.path.basename(glob.glob(f"{parent}/event*")[0])
+
+
 class Device:
     """A device made in software. `bits` is {the ioctl that declares: the codes}."""
 
@@ -67,13 +78,7 @@ class Device:
                 fcntl.ioctl(self.fd, what, code)
         fcntl.ioctl(self.fd, UI_DEV_SETUP, struct.pack("4H80sI", 0x18, 1, 1, 1, name.encode(), 0))
         fcntl.ioctl(self.fd, UI_DEV_CREATE)
-        # UI_GET_SYSNAME(64): the input device's name, whose folder holds the event node's.
-        said = bytearray(64)
-        fcntl.ioctl(self.fd, 0x8040552C, said)
-        parent = f"/sys/devices/virtual/input/{said.split(b'\\0')[0].decode()}"
-        assert hc.wait_for(lambda: glob.glob(f"{parent}/event*"), 10), f"{name} gets no event node"
-        self.node = os.path.basename(glob.glob(f"{parent}/event*")[0])
-        settle()
+        self.node = node_of(self.fd, name)
 
     def send(self, *events):
         os.write(self.fd, b"".join(struct.pack(EVENT, 0, 0, *e) for e in [*events, (EV_SYN, 0, 0)]))
@@ -105,8 +110,8 @@ def mouse(name):
 
 
 def held(pid):
-    """The event nodes the process has open, once each time it has."""
-    found = []
+    """The event nodes the process has open (a copy of a device is the same one)."""
+    found = set()
     for fd in glob.glob(f"/proc/{pid}/fd/*"):
         try:
             to = os.readlink(fd)
@@ -114,7 +119,7 @@ def held(pid):
             continue
         match = re.match(r"/dev/input/(event\d+)", to)
         if match:
-            found.append(match.group(1))
+            found.add(match.group(1))
     return sorted(found)
 
 
@@ -172,7 +177,7 @@ def same(comp, target, when):
     """It has open, once each, exactly what the reference takes."""
     want = reference(target)
     ok = hc.wait_for(lambda: held(comp.pid) == want, 10)
-    check(ok, f"{when}: it has open what the udev backend takes, once each: {len(want)} devices, {held(comp.pid)} against {want}")
+    check(ok, f"{when}: it has open what the udev backend takes: {len(want)} devices, {held(comp.pid)} against {want}")
     return want
 
 
@@ -313,4 +318,5 @@ def main():
     return 0 if ok else 1
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

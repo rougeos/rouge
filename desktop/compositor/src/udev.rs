@@ -101,7 +101,7 @@ use crate::{
     backend::{Backend, RendererChoice},
     blur::MaterialDraw,
     card_times,
-    devices::Devices,
+    devices::{Devices, Registry},
     seat_input::SeatInput,
     early::Early,
     render::{BG, OutElem, RoundDraw, ShrinkCache, compose_gles, compose_pixman},
@@ -654,8 +654,8 @@ pub struct Udev {
     pub keyboards: Vec<smithay::reexports::input::Device>,
     /// Shift was held on one of the input devices as it was opened (devices.rs).
     pub is_shift_down: Rc<Cell<bool>>,
-    /// The input devices that are open (devices.rs).
-    pub open_devices: crate::devices::Open,
+    /// The devices taken from the session (devices.rs).
+    pub devices: crate::devices::Shared,
     /// The DRM render node of a hardware GPU; none on a software path.
     pub render_node: Option<DrmNode>,
     pub renderer_desc: String,
@@ -1450,10 +1450,10 @@ impl UdevOpen {
             .map_err(|e| format!("DRM events: {e}"))?;
 
         let is_shift_down = Rc::new(Cell::new(false));
-        let open_devices = crate::devices::Open::default();
+        let devices: crate::devices::Shared = Rc::new(RefCell::new(Registry::new(session.clone().into(), is_shift_down.clone())));
         // The path backend: the devices are followed here (seat_input.rs).
-        let libinput = Libinput::new_from_path(Devices { session: session.clone().into(), is_shift_down: is_shift_down.clone(), open: open_devices.clone() });
-        let mut seat_input = SeatInput::new(libinput.clone(), session.seat());
+        let libinput = Libinput::new_from_path(Devices(devices.clone()));
+        let mut seat_input = SeatInput::new(libinput.clone(), devices.clone(), session.seat());
         if active {
             seat_input.start(handle).map_err(|e| format!("input devices: {e}"))?;
         }
@@ -1509,7 +1509,7 @@ impl UdevOpen {
             seat_input,
             keyboards: Vec::new(),
             is_shift_down,
-            open_devices,
+            devices,
             render_node,
             renderer_desc,
             device_path,
@@ -2354,7 +2354,7 @@ impl Comp {
                 // Every device is given up, which releases every key and button
                 // still held, as unplugging does: those events come at the loop's
                 // next turn, so no button stays down in our list.
-                u.seat_input.stop(&self.handle);
+                u.seat_input.stop();
                 on_manager!(&mut u.card, |m| m.pause());
                 // A frame in flight is dropped with the pause, in Smithay
                 // too: its completion may never come once the console has

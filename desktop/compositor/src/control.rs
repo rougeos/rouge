@@ -2,7 +2,7 @@
 //! `XDG_RUNTIME_DIR` (`$WAYLAND_DISPLAY.control`, mode 0600), off unless
 //! `--control` is given. It speaks JSON lines, one request and one answer a
 //! line. It reads only: nothing here injects input or changes the desktop,
-//! except `set_scale`, `set_scrolling`, `set_touchpad`, `set_grips`,
+//! except `set_scale`, `set_scrolling`, `set_touchpad`, `set_pad_reader`, `set_grips`,
 //! `set_alignment` and `set_desktop_corners` (development tools: the
 //! display's scale, the finger's scrolling, the touchpads, where a window
 //! resizes, how a dragged window resists where it lines up and the
@@ -49,6 +49,13 @@
 //!                       was made from (scale.rs)
 //!   {"cmd":"touchpad"} the touchpads' settings (touchpad.rs), the defaults,
 //!                       and what they did on each touchpad
+//!   {"cmd":"pad_reader"}  each touchpad there is: its node's name, whether
+//!                       it is built in, who reads it (`reader`: "ours",
+//!                       "library" or "none"), why it is not ours, its fault
+//!                       and the frames our reader has made. No position
+//!   {"cmd":"set_pad_reader","on":true}  our own reader (pad_reader.rs) for
+//!                       every touchpad of its class, or with "device" one;
+//!                       off unless asked, until the session ends
 //!   {"cmd":"set_touchpad","tap_to_click":true}  any of tap_to_click,
 //!                       tap_and_drag, natural_scrolling, disable_while_typing
 //!                       set now on every touchpad; "default":true alone for
@@ -305,6 +312,13 @@ enum Request {
     SetScale { scale: Option<Value>, logical: Option<(i32, i32)>, output: Option<String>, way: Option<String>, nudge: Option<bool>, slow_frame_ms: Option<u64> },
     /// The touchpads' settings (touchpad.rs).
     Touchpad,
+    /// Who reads each touchpad (seat_input.rs), on a card only.
+    PadReader,
+    /// Our own reader, for all touchpads or the one named (`event5`).
+    SetPadReader {
+        on: bool,
+        device: Option<String>,
+    },
     /// Any of them set, or `default: true` for all of them back to the
     /// defaults (alone).
     SetTouchpad {
@@ -1060,6 +1074,14 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }
         }
         Request::Touchpad => json!({"ok": true, "touchpad": touchpad_report(state)}),
+        Request::PadReader => pad_reader_report(state),
+        Request::SetPadReader { on, device } => match &mut state.backend {
+            crate::backend::Backend::Udev(u) => match u.seat_input.switch(device.as_deref(), on) {
+                Ok(()) => pad_reader_report(state),
+                Err(e) => json!({"ok": false, "error": e}),
+            },
+            _ => json!({"ok": false, "error": "no input devices without a card"}),
+        },
         Request::SetTouchpad { tap_to_click, tap_and_drag, natural_scrolling, disable_while_typing, default } => {
             let given = [tap_to_click, tap_and_drag, natural_scrolling, disable_while_typing];
             let any = given.iter().any(Option::is_some);
@@ -1918,6 +1940,19 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
 /// What `scale` says of the output.
 /// The touchpads' settings, the defaults, and what they did on each
 /// touchpad there is (none headless).
+fn pad_reader_report(state: &Comp) -> Value {
+    let crate::backend::Backend::Udev(u) = &state.backend else {
+        return json!({"ok": false, "error": "no input devices without a card"});
+    };
+    let pads: Vec<Value> = u
+        .seat_input
+        .pads()
+        .into_iter()
+        .map(|p| json!({"device": p.device, "built_in": p.is_built_in, "reader": p.reader, "why_not": p.why_not, "fault": p.fault, "frames": p.frames}))
+        .collect();
+    json!({"ok": true, "all": u.seat_input.switch_is_all(), "pads": pads})
+}
+
 fn touchpad_report(state: &Comp) -> Value {
     let named = |s: crate::touchpad::Settings| {
         crate::touchpad::Settings::NAMES.iter().map(|n| (n.to_string(), json!(s.get(n)))).collect::<serde_json::Map<_, _>>()

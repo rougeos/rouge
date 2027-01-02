@@ -31,7 +31,17 @@ shares no build with the renderer.
     libinput's udev backend would take is taken, at the start, at hot-plug and again after a
     pause. One that cannot be opened is named in the log and left out until udev tells of it
     again or the session pauses and returns. `test/input-devices-check.py` compares it with the
-    udev backend itself. Key repeat is the client's job; the
+    udev backend itself. Each device is taken from the session once (`src/devices.rs`).
+  - A touchpad can be read by our own reader instead (`src/pad_reader.rs`; T3195,
+    docs/proposals/touchpad.md, 6.1), which makes the kernel's events into the frames of a
+    recorded trace. **Off**, with no setting for people: `set_pad_reader` on the control socket
+    switches it for every pad or one. A pad can be ours if udev marks it a touchpad and it has
+    type B contacts with tracking ids (not semi-mt), a resolution on both axes and a button or a
+    button pad, built in or not, however it is connected. Each has its own switch, state and
+    fault. A pad of ours that reports one tracking id on two contacts, a position outside its
+    axis, or loses events more than three times in ten seconds goes back to libinput, with one
+    line in the log. Until the touchpad library is joined (T3198) the frames are only counted,
+    so a pad of ours moves nothing. `test/pad-reader-check.py` is its check. Key repeat is the client's job; the
     seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
     terminals through logind. While a piece of the shell says `keys = system`, the system keys
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
