@@ -89,7 +89,9 @@ type Environment (
 # ~/files/Projects, is made when development mode is turned on; a List right
 # after that already has it. dev_mode: true while development mode is on for
 # the person's account, left out where that is not known.
-method List() -> (environments: []Environment, dev_mode: ?bool)
+# takes_no_folder: true where Create and SetFolders take an empty list of
+# folders. A service from before leaves it out: offer none there.
+method List() -> (environments: []Environment, dev_mode: ?bool, takes_no_folder: ?bool)
 
 # environment left out: all of them.
 method Sessions(environment: ?string) -> (sessions: []Session)
@@ -160,8 +162,10 @@ method Apps() -> (apps: []string)
 # answer, the first one too.
 # change: another number than in the answer before, and no more than that.
 # Changes within about 50 ms may come as one answer; the last one is never lost.
-# A caller that does not read gets one answer for all it missed. The stream ends
-# when the service ends (open it again), or when the caller says anything more.
+# The caller keeps its write side open: the stream ends when the service ends
+# (open it again), or when the caller says anything more or shuts that side.
+# A caller that does not read may find many answers, as many as its socket holds;
+# the changes after that come as one once it reads.
 # Without "more": BadRequest. Refused "busy": 16 watches of the person's
 # programs are open already, or 16 of the Terminal's.
 # What is not told: a program in an environment that ends and is no session's

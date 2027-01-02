@@ -323,6 +323,8 @@ struct Active {
     heard: Option<Heard>,
     /// A pull was given up for lack of network, and no byte has come since.
     is_stalled: bool,
+    /// `forget` was said: it ends when the engine does.
+    is_forgotten: bool,
 }
 
 /// When the engine last said something new, and how far the layers were.
@@ -387,10 +389,20 @@ fn silence_of(id: &str, slept: Duration) -> Option<(Duration, Layers)> {
 /// nothing while it unpacks, and may not have said the last bytes of a layer
 /// before: a layer whose file has its whole size is there.
 fn is_quiet(person: &Person, id: &str, slept: Duration) -> bool {
+    quietness(person, id, slept).0
+}
+
+/// `is_quiet`, and for one that is not yet, how long until it may be: both of
+/// one reading of the time, so that it is never neither.
+fn quietness(person: &Person, id: &str, slept: Duration) -> (bool, Option<Duration>) {
     if running().get(id).is_some_and(|a| a.is_stalled) {
-        return true;
+        return (true, None);
     }
-    silence_of(id, slept).is_some_and(|(silent, layers)| silent >= QUIET && layers.is_awaiting(written(person, id)))
+    let Some((silent, layers)) = silence_of(id, slept) else { return (false, None) };
+    match QUIET.checked_sub(silent).filter(|left| !left.is_zero()) {
+        Some(left) => (false, Some(left)),
+        None => (layers.is_awaiting(written(person, id)), None),
+    }
 }
 
 /// What to do when the engine has said nothing for as long as it was given:
@@ -461,15 +473,18 @@ pub fn downloads(person: &Person) -> Downloads {
     let ids: Vec<String> = running().keys().cloned().collect();
     let mut found = Downloads::default();
     for id in ids {
-        let is_silent = is_quiet(person, &id, asleep());
+        let (is_silent, left) = quietness(person, &id, asleep());
         let running = running();
-        let Some(active) = running.get(&id) else { continue };
-        found.bytes.push_str(&format!("{id} {:?} {:?};", active.received, active.total));
+        // One that was stopped or held back is nobody's download any more.
+        let Some(active) = running.get(&id).filter(|a| !a.is_forgotten) else { continue };
+        // With the token: a second try is told apart from the first.
+        let token = &active.token;
+        found.bytes.push_str(&format!("{id} {token} {:?} {:?};", active.received, active.total));
         if is_silent {
-            found.silent.push_str(&format!("{id};"));
+            found.silent.push_str(&format!("{id} {token};"));
             continue;
         }
-        if let Some(left) = active.heard.as_ref().and_then(|h| QUIET.checked_sub(h.at.elapsed())) {
+        if let Some(left) = left {
             found.next = Some(found.next.map_or(left, |n| n.min(left)));
         }
     }
@@ -489,6 +504,8 @@ fn over(id: &str, token: &str) {
     if running.get(id).is_some_and(|a| a.token == token) {
         running.remove(id);
     }
+    drop(running);
+    watch::moved();
 }
 
 /// What the file says of a download that goes on here, if it is this one.
@@ -603,7 +620,12 @@ fn setup_on(person: &Person, record: &Record, network: &Path) -> Value {
 /// Ends what is said of a download, so that the one who makes it writes no
 /// more. With the environment's lock; the engine's end then ends the download.
 pub fn forget(person: &Person, id: &str) -> Res<()> {
-    gone(&state_of(person, id))
+    gone(&state_of(person, id))?;
+    if let Some(active) = running().get_mut(id) {
+        active.is_forgotten = true;
+    }
+    watch::moved();
+    Ok(())
 }
 
 /// What came of asking for the image.
@@ -636,7 +658,7 @@ pub fn fetch(person: &Person, _lock: &File, id: &str) -> Res<Fetch> {
     write_wish(person, id, "tried")?;
     let token = new_id()?;
     // In memory before the file says it: who reads the file finds it.
-    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None, heard: None, is_stalled: false });
+    running().insert(id.to_owned(), Active { token: token.clone(), received: None, total: None, heard: None, is_stalled: false, is_forgotten: false });
     let own = Person { uid: person.uid, home: person.home.clone(), runtime: person.runtime.clone() };
     let spawned = write_state(person, id, &json!({"token": token, "state": "fetching"})).and_then(|()| {
         let (id, token) = (id.to_owned(), token.clone());
@@ -1168,7 +1190,7 @@ mod tests {
 
     /// A download as `fetch` registers one.
     fn registered(person: &Person, id: &str, token: &str, total: Option<u64>) {
-        running().insert(id.to_owned(), Active { token: token.into(), received: None, total, heard: None, is_stalled: false });
+        running().insert(id.to_owned(), Active { token: token.into(), received: None, total, heard: None, is_stalled: false, is_forgotten: false });
         write_state(person, id, &json!({"token": token, "state": "fetching"})).unwrap();
     }
 
@@ -1502,4 +1524,29 @@ mod tests {
         assert_eq!(setup(&person, &record), json!({"state": "failed", "reason": "no_network"}));
         std::fs::remove_dir_all(top).unwrap();
     }
+
+    #[test]
+    fn a_second_try_is_told_apart_and_a_download_that_was_forgotten_is_none() {
+        let (top, person, record) = someone();
+        let id = record.id.as_str();
+        let stalled = |token: &str| {
+            running().insert(id.to_owned(), Active { token: token.into(), received: None, total: None, heard: None, is_stalled: true, is_forgotten: false });
+        };
+        let said = || {
+            let found = downloads(&person);
+            let of_this = |text: &str| text.split(';').filter(|p| p.starts_with(id)).collect::<String>();
+            (of_this(&found.silent), of_this(&found.bytes))
+        };
+        stalled("first");
+        let first = said();
+        // Ended and asked for again between two looks of the teller.
+        over(id, "first");
+        stalled("second");
+        assert_ne!(said().0, first.0);
+        forget(&person, id).unwrap();
+        assert_eq!(said(), (String::new(), String::new()));
+        over(id, "second");
+        std::fs::remove_dir_all(top).unwrap();
+    }
+
 }

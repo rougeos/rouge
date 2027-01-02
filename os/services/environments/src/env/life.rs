@@ -532,6 +532,8 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                 say();
                 ask_to_end(person, &person.socket_of(id));
                 end(engine);
+                // The sessions have ended with it.
+                say();
                 return Ok(0);
             }
             if changed {
@@ -552,9 +554,7 @@ pub fn live(person: &Person, id: &str) -> Res<i32> {
                     if code != 0 && std::fs::metadata(&why).is_ok_and(|m| m.len() == 0) {
                         let _ = std::fs::write(why, format!("the engine ended with {code}"));
                     }
-                    if code != 0 {
-                        say();
-                    }
+                    say();
                     return Ok(code);
                 }
                 // Something of it ended, a container's monitor perhaps.

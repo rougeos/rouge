@@ -37,9 +37,9 @@ fn a_holder_is_reached_through_no_link_and_only_at_a_socket() {
 #[test]
 fn a_list_says_development_mode_on_or_off_and_nothing_where_it_is_not_known() {
     let said = |dev_mode| list_answer(Vec::new(), dev_mode)["parameters"].clone();
-    assert_eq!(said(Some(true)), json!({"environments": [], "dev_mode": true}));
-    assert_eq!(said(Some(false)), json!({"environments": [], "dev_mode": false}));
-    assert_eq!(said(None), json!({"environments": []}));
+    assert_eq!(said(Some(true)), json!({"environments": [], "takes_no_folder": true, "dev_mode": true}));
+    assert_eq!(said(Some(false)), json!({"environments": [], "takes_no_folder": true, "dev_mode": false}));
+    assert_eq!(said(None), json!({"environments": [], "takes_no_folder": true}));
 }
 
 #[test]
@@ -510,6 +510,7 @@ fn create_takes_an_id_of_the_list_and_the_default_without_one() {
 
 #[test]
 fn a_watch_is_asked_with_more_takes_no_connections_place_and_there_are_only_so_many() {
+    let _no_teller = watch::TELLER_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (top, person, _) = someone("watch");
     let person = Arc::new(person);
     let connections = Arc::new(AtomicUsize::new(0));
@@ -555,4 +556,16 @@ fn a_session_of_an_environment_with_no_folder_is_listed_with_none() {
     assert_eq!(ids(&found), ["aaaaaaaaaaaa"]);
     assert!(!found[0].as_object().unwrap().contains_key("folder"), "{found:?}");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_terminals_connections_take_no_place_of_the_persons_programs() {
+    let held = Held::default();
+    let take = |who| Place::take(held.of(who), CONNECTIONS);
+    for (full, other) in [(Who::Terminal, Who::Person), (Who::Person, Who::Terminal)] {
+        let all: Vec<_> = (0..CONNECTIONS).map(|_| take(full).unwrap()).collect();
+        assert!(take(full).is_none());
+        assert!(take(other).is_some(), "{full:?} left no place");
+        drop(all);
+    }
 }

@@ -2594,9 +2594,9 @@ def ee42():
     own = answered("Create", name="Own", folders=[WORK])["environment"]
     answered("Remove", environment=own)
     checks["who made their own and removed it gets none"] = answered("List")["environments"] == [] and os.path.isfile(MARK)
-    checks["on, with the last one removed: said on, with none"] = answered("List") == {"environments": [], "dev_mode": True}
+    checks["on, with the last one removed: said on, with none"] = answered("List") == {"environments": [], "dev_mode": True, "takes_no_folder": True}
     switch(False)
-    checks["off: said off, with none"] = answered("List") == {"environments": [], "dev_mode": False}
+    checks["off: said off, with none"] = answered("List") == {"environments": [], "dev_mode": False, "takes_no_folder": True}
     switch(True)
     ctl("stop", "rouge-environments-first.service")
     check("EE42 development mode makes the first environment once, downloads its image, and a removed one does not come back", checks,
@@ -3711,6 +3711,7 @@ def ee59():
     checks["a command starts in the home inside"] = home.splitlines()[-3:] == ["/root", "0", "/root"]
     row = state_of(env)
     checks["listed with no folder"] = bool(row) and row["folders"] == []
+    checks["List says that it takes none"] = answered("List").get("takes_no_folder") is True
     # Everything mounted, but what the kernel and Podman give every container.
     mounts = [line.split() for line in run("cat /proc/self/mountinfo").splitlines()]
     mounted = {m[4]: m[3] for m in mounts if len(m) > 4 and not m[4].startswith(("/proc", "/sys", "/dev")) and m[4] != "/"}
