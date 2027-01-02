@@ -631,7 +631,8 @@ export const AppStore: FC<AppStoreProps> = props => {
           </WindowContent>
         </Body>
         {selected && hasNewPage && shot !== undefined && shots[shot] && (
-          <PictureDialog name={selected.name} pictures={shots} index={shot} width={width} height={height}
+          <PictureDialog name={selected.name} pictures={shots} index={shot} width={space}
+            height={isAppWindow && measured ? measured.height : height}
             onSelect={setShot} onClose={() => setShot(undefined)} />
         )}
         {selected && !hasNewPage && shot !== undefined && pictures[shot] && (

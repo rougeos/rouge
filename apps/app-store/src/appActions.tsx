@@ -33,6 +33,7 @@ const Layout = tiwi(Column)`
 `;
 
 const Buttons = tiwi(Row)`
+  items-center
   gap-controls
 `;
 
@@ -58,6 +59,7 @@ const Share = tiwi.text`
 `;
 
 const Failure = tiwi(Row)`
+  items-center
   gap-icon
   text-danger
 `;
@@ -142,18 +144,21 @@ export const AppActions: FC<AppActionsProps> = props => {
             isDisabled={isOpening} testID="app-open" onPress={() => setOpening(true)}><Tr>Open</Tr></SettledButton>
         )}
       </Buttons>
-      {isInstalled && (
-        <SettledButton size="large" isPill isInPlaceOfAnother={hasWorked} testID="app-remove"
-          onPress={() => onChange("remove")}><Tr>Remove…</Tr></SettledButton>
-      )}
-      {state === "ready" && <Note role="status"><Tr>Reopen it to use the update.</Tr></Note>}
-      {canFetch && isOffline && <Note role="status"><Tr>You’re offline.</Tr></Note>}
-      {canFetch && hasFailed && !isOffline && (
-        <Failure role="status">
-          <Icon icon={triangleAlert} size={14} />
-          <Problem>{isInstalled ? <Tr>Couldn’t update this app.</Tr> : <Tr>Couldn’t install this app.</Tr>}</Problem>
-        </Failure>
-      )}
+      {/* Beside Remove and not under it: what is said here moves nothing on the page. */}
+      <Buttons>
+        {state === "ready" && <Note role="status"><Tr>Reopen it to use the update.</Tr></Note>}
+        {canFetch && isOffline && <Note role="status"><Tr>You’re offline.</Tr></Note>}
+        {canFetch && hasFailed && !isOffline && (
+          <Failure role="status">
+            <Icon icon={triangleAlert} size={14} />
+            <Problem>{isInstalled ? <Tr>Couldn’t update this app.</Tr> : <Tr>Couldn’t install this app.</Tr>}</Problem>
+          </Failure>
+        )}
+        {isInstalled && (
+          <SettledButton size="large" isPill isInPlaceOfAnother={hasWorked} testID="app-remove"
+            onPress={() => onChange("remove")}><Tr>Remove…</Tr></SettledButton>
+        )}
+      </Buttons>
     </Layout>
   );
 };

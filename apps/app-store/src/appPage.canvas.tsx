@@ -23,7 +23,6 @@ const KINDS = { "Discover": undefined, "Much": MUCH, "Little": LITTLE, "Long nam
 const INSTALLS = { "Work": PAGES, "Fail once": FAILING, "Offline": OFFLINE } as const;
 const STATES: readonly Partial<AppHeaderProps>[] = [
   {},
-  { stage: "waiting" },
   { stage: "downloading", percent: 45 },
   { stage: "installing" },
   { hasFailed: true },
@@ -41,7 +40,7 @@ const STATES: readonly Partial<AppHeaderProps>[] = [
 
 const Sheet = tiwi(Column)`
   w-full
-  gap-section
+  gap-4
   p-6
   rounded-xl
   corner-continuous
@@ -90,4 +89,4 @@ export const States = entry("App page: every state of its buttons", () => {
       ))}
     </Sheet>
   );
-}, { ...SETTINGS, size: [820, 1290], moving: true });
+}, { ...SETTINGS, size: [820, 1036], moving: true });
