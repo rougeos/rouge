@@ -80,7 +80,11 @@ async function mount(t, environments) {
   const connections = [];
   const detached = [];
   const waits = [];
-  const saved = { layouts: [], save(layout) { this.layouts.push(layout); } };
+  // Not a first opening, which would start a shell by itself where there is none (T3210).
+  const saved = {
+    layout: environments.some(entry => entry.sessions.length) ? undefined : { sessions: [], needsChoice: true },
+    layouts: [], save(layout) { this.layouts.push(layout); },
+  };
   const world = { environments };
   const service = {
     list: t.mock.fn(async () => done(structuredClone(world.environments))),

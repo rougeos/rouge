@@ -305,7 +305,7 @@ test("a lost connection cancels its paste, and a new connection can ask again in
   assert.deepEqual(ui.answers, [[2, 1, false], [3, 1, true]]);
 });
 
-test("a stopped environment needs one explicit press, including a delayed double press", async t => {
+test("a press for a stopped environment starts one shell, also when pressed twice before it is drawn", async t => {
   const ui = await mount(t, [host("web", [], "stopped")]);
   assert.equal(ui.service.create.mock.callCount(), 0);
   assert.deepEqual(ui.screens(), []);
@@ -392,7 +392,8 @@ test("a failed pane can reattach after List without replaying its healthy neighb
 });
 
 test("a lost start still needs a choice after refresh or restart", async t => {
-  const saved = { save(layout) { this.layout = layout; } };
+  // Not a first opening, which would start a shell by itself (T3210).
+  const saved = { layout: { sessions: [], needsChoice: true }, save(layout) { this.layout = layout; } };
   const environments = [host("web")];
   const ui = await mount(t, environments, saved);
   ui.service.create.mock.mockImplementationOnce(async () => ({

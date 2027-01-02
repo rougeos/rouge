@@ -32,6 +32,8 @@ interface Listing {
   readonly problem?: "developerMode" | "unavailable" | "failed" | "missing" | "uncertain" | "uncertainUnavailable";
   /** Left out where the system does not say. */
   readonly isDeveloperModeOn?: boolean;
+  /** The first shell of all is being started: no press was made, so there is nothing to choose yet. */
+  readonly isStarting?: boolean;
 }
 
 // What Terminal shows of an environment. Its sessions and their windows change with every attach.
@@ -54,6 +56,8 @@ export const useSessions = controller(function useSessions(
   service: Service | undefined,
   saved: WindowState,
   onList: (environments: readonly Environment[], canSelectFirst: boolean) => void,
+  /** A shell is about to be asked for with no press. Returns what takes it when it is there. */
+  onFirstShell: () => (pair: Session) => void,
 ): SessionsController {
   const [listing, setListing] = useState<Listing>({ environments: [], isBusy: true });
   const ready = useRef<Listing | undefined>(undefined);
@@ -90,9 +94,13 @@ export const useSessions = controller(function useSessions(
     const isUncertain = previous.problem === "uncertainUnavailable" || previous.problem === "uncertain";
     if (result?.kind === "done") {
       developerMode.current = result.isDeveloperModeOn;
-      onList(result.value, isFirstList.current && !isUncertain);
+      const isFirst = isFirstList.current && !isUncertain;
+      onList(result.value, isFirst);
       isFirstList.current = false;
       show(result.value, isUncertain ? "uncertain" : undefined);
+      if (isFirst) {
+        startFirst(result.value, signal);
+      }
     } else if (result?.kind === "failed" && result.parameters.reason === "not_in_dev_mode" && !isUncertain) {
       show(previous.environments, "developerMode");
     } else {
@@ -146,11 +154,17 @@ export const useSessions = controller(function useSessions(
     }
     // Only a first environment brings its shells with it. With some listed, no tab is closed from
     // here: a shell tells of its own end, and Refresh then takes its tab.
+    const isFirst = isFirstList.current;
     if (!before.environments.length && result.value.length) {
-      onList(result.value, false);
+      onList(result.value, isFirst);
     }
+    isFirstList.current = false;
     show(result.value, problem);
     replaced.current = before;
+    // The first list that could be read may come this way, after one that could not.
+    if (isFirst) {
+      startFirst(result.value, signal);
+    }
   });
   // A read that had to wait for a press or a download.
   useLayoutEffect(() => {
@@ -187,10 +201,30 @@ export const useSessions = controller(function useSessions(
     if (!signal || signal.aborted || !current) {
       return;
     }
+    consume({ ...current, isBusy: true });
+    return { signal, current };
+  }
+
+  function consume(busy: Listing) {
     ready.current = undefined;
     replaced.current = undefined;
-    setListing({ ...current, isBusy: true });
-    return { signal, current };
+    setListing(busy);
+  }
+
+  // With nothing kept from before and no shell running, the window opens on a shell, as if the first
+  // environment had been pressed (T3210). A download is large and waits for a press. So does anything
+  // that Terminal cannot know is new: a saved layout, or a store that could not be read, which is
+  // also what a second Terminal finds while the first has it.
+  function startFirst(environments: readonly Environment[], signal: AbortSignal) {
+    const kept = saved?.layout;
+    const [first] = environments;
+    const current = ready.current;
+    if (!saved || kept?.sessions.length || kept?.selected || kept?.needsChoice || developerMode.current === false
+      || !first || first.needsDownload || environments.some(row => row.sessions.length) || !current) {
+      return;
+    }
+    consume({ ...current, isBusy: true, isStarting: true });
+    void ask(first.id, { signal, current }, onFirstShell());
   }
 
   function refresh() {
@@ -248,10 +282,13 @@ export const useSessions = controller(function useSessions(
       return;
     }
     const press = begin();
-    if (!press) {
-      return;
+    if (press) {
+      await ask(id, press, onCreated);
     }
-    const { signal, current } = press;
+  }
+
+  // The request for a shell, and all that may come of it.
+  async function ask(id: string, { signal, current }: NonNullable<ReturnType<typeof begin>>, onCreated: (pair: Session) => void) {
     let hosts = current.environments;
     if (!service || !hosts.some(row => row.id === id) || current.problem === "uncertainUnavailable") {
       show(hosts, current.problem ?? "missing");

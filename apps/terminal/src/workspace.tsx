@@ -167,7 +167,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
   // The shell whose context menu is open.
   const menuPane = useRef<string | undefined>(undefined);
   const metrics = useMetrics("large");
-  const { environments, download, problem, isBusy, isDeveloperModeOn, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
+  const { environments, download, problem, isBusy, isStarting, isDeveloperModeOn, refresh, create, acknowledge, save } = useSessions(service, saved, (hosts, canSelectFirst) => {
     const previous = latest.current;
     const next = reconcile(previous, hosts, canSelectFirst);
     const old = previous.sessions.find(item => item.id === previous.selected);
@@ -184,7 +184,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
       return after;
     });
     change(next);
-  });
+  }, expectSession);
   const { sessions, selected } = layout;
   const isDownloading = download?.state === "fetching";
   // A download or its failure never takes the window back from a shell that was chosen meanwhile.
@@ -302,16 +302,21 @@ export const Workspace: FC<WorkspaceProps> = props => {
     }
   }
 
+  // What a press for a new session does before it asks. Returns what takes the shell.
+  function expectSession() {
+    // Closing the window before NewSession answers can also leave an unnamed shell.
+    if (!latest.current.selected) {
+      const pending = { ...latest.current, needsChoice: true };
+      latest.current = pending;
+      save(pending);
+    }
+    lookAway(false);
+    return addSession;
+  }
+
   function start(id: string) {
     if (canCreate) {
-      // Closing the window before NewSession answers can also leave an unnamed shell.
-      if (!latest.current.selected) {
-        const pending = { ...latest.current, needsChoice: true };
-        latest.current = pending;
-        save(pending);
-      }
-      lookAway(false);
-      create(id, addSession);
+      create(id, expectSession());
     }
   }
 
@@ -651,7 +656,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
           </Columns>
         ) : (
           <WindowContent isAlone>
-            <SessionPicker environments={environments} download={download} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
+            <SessionPicker environments={isStarting ? [] : environments} download={download} isBusy={isBusy} canCreate={canCreate} hasError={!!problem}
               hasSessions={sessions.some(item => environments.some(environment => environment.id === item.environment))} isDeveloperModeOn={isDeveloperModeOn} onRefresh={refresh} onStart={start} />
           </WindowContent>
         )}
