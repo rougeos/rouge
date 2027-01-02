@@ -4122,6 +4122,8 @@ base; the new commits keep their subjects.
 
 **New with this move:**
 
+- No dithering (upstream turns it on): translucent fills, soft shadows and gradients are painted
+  without noise, as before. Pictures: `checks.slider`, `shadows.elevation.dark-window.xs.outline`.
 - A navigation key shows the keyboard's ring at once again, although a handler keeps focus where it
   is. Upstream now waits until focus moves or a control steps or opens, so a list or a sidebar that
   moves its own selection from an `on_key` never showed one. A popover opened by such a key still
