@@ -23,6 +23,8 @@ import flick  # noqa: E402
 LARGE = "Trash in the dock (T2884): large"
 # The focused canvas, which is what a design round opens: its entries, and a task's thread beside them.
 TASKS = os.path.join(KIT, "..", "tasks")
+# What dev/focus-mac points the canvas at.
+FOLDERS = [KIT, *(os.path.join(KIT, "..", d) for d in ("apps", "desktop/apps", "tools/tasks"))]
 PLAIN = "Code examples/Select"
 STEPS, EVERY_S, SPREAD = 60, 0.008, 2.0
 
@@ -79,7 +81,7 @@ def run(entry):
     c = None
     try:
         focus = json.dumps({"tid": "T2884", "folder": os.path.abspath(TASKS), "entries": [entry]})
-        c = Canvas(work=work, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="pz", KIT_CANVAS_MODE="focus", KIT_CANVAS_FOCUS=focus)
+        c = Canvas(work=work, folders=FOLDERS, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="pz", KIT_CANVAS_MODE="focus", KIT_CANVAS_FOCUS=focus)
         if not wait_for(lambda: present(c, "canvas-frame"), 120, 0.5):
             said = [n.get("label") for n in walk(c.call("tree") or []) if n.get("role") == "text"] if present(c, "focus-thread") else None
             raise RuntimeError(f"{entry} is not shown; texts: {said and said[:8]}; log: " + open(c.log, errors="replace").read()[-3000:])

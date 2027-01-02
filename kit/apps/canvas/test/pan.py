@@ -52,8 +52,9 @@ def walk(n):
 
 
 class Canvas:
-    def __init__(self, work=None, **more):
-        """`work`: the folder of an earlier start, whose settings are kept. `more`: its environment's."""
+    def __init__(self, work=None, folders=(KIT,), **more):
+        """`work`: the folder of an earlier start, whose settings are kept. `folders`: where the entries
+        are. `more`: its environment's."""
         self.work = work or tempfile.mkdtemp(prefix="kit-canvas-pan-")
         self.sock = os.path.join(self.work, "inspect.sock")
         env = dict(os.environ, KIT_CANVAS_RUN=os.path.join(self.work, "run"), KIT_CANVAS_STATE=os.path.join(self.work, "state.json"),
@@ -62,7 +63,7 @@ class Canvas:
             env.pop(k, None)
         env.update(more)
         self.log = os.path.join(self.work, "canvas.log")
-        self.p = subprocess.Popen([NODE, CANVAS, "dev", KIT, "--size", f"{WINDOW[0]}x{WINDOW[1]}"], cwd=KIT, env=env,
+        self.p = subprocess.Popen([NODE, CANVAS, "dev", *folders, "--size", f"{WINDOW[0]}x{WINDOW[1]}"], cwd=KIT, env=env,
                                   stdout=open(self.log, "w"), stderr=subprocess.STDOUT, start_new_session=True)
 
     def call(self, op, **kw):
