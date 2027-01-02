@@ -24,7 +24,8 @@ for the user manager that runs its unit:
 - it opens the app, and brings its window in front of another, with the keyboard, chosen with the
   pointer and with the keys: one process and one window throughout. The keyboard stays there: the
   menu's key gives it back to who had it, and must not here;
-- where it cannot be started, the dock says that it could not open, until it is chosen again and opens.
+- where it cannot be started, the dock says that it could not open, until it is chosen again and opens;
+- the menu's key opens the menu as the app has just opened its first window, and a second later.
 
 KIT_COMPOSITOR, or target/compositor/rouge-compositor; without one the part prints UNJUDGED.
 
@@ -382,6 +383,25 @@ def run(work):
         # Its window is a program's to this compositor, which finds no unit here: the dock has no place for it.
         shown = find(tree(), "dock") is not None
         check("menu-key.and-the-dock-no-longer-says-it", shown and in_dock() is None, {"the dock is there": shown, "it says": in_dock()})
+        def right_after():
+            """The key as an app has just opened its first window (T3192): at once, and a second later."""
+            ends()
+            by_keys()
+            came = wait_for(lambda: state() == ([SETTINGS["id"]], SETTINGS["id"]), 30, 0.01)
+            for check_name, pause in (("menu-key.opens-as-an-app-has-just-opened", 0), ("menu-key.and-a-second-later", 1)):
+                time.sleep(pause)
+                began = time.monotonic()
+                chord()
+                got = wait_for(rows, 3, 0.01)
+                took = round((time.monotonic() - began) * 1000)
+                # A menu whose grab was refused is in the program's tree for a moment: it has to stay.
+                time.sleep(STILL_S)
+                check(check_name, bool(came and got and rows()) and not any(w["focused"] for w in windows()), {"rows": rows(), "ms": took})
+                if rows():
+                    key(ESC)
+                wait_for(lambda: rows() is None and focused(), 5)
+
+        right_after()
         # A window opened with no token opens behind the others, so they go first.
         window.stop()
         settings.quit()
