@@ -42,7 +42,7 @@ mod linux {
         fs::{File, OpenOptions},
         io::{self, BufWriter, Read},
         os::{
-            fd::{AsRawFd, OwnedFd, RawFd},
+            fd::{AsRawFd, OwnedFd},
             unix::fs::OpenOptionsExt,
         },
         path::Path,
