@@ -12,7 +12,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Column, Pressable, Row } from "@rouge-kit/components";
 import { strings } from "./strings.ts";
 import { useRowWidth } from "./useRowWidth.ts";
-import type { ScreenInfo } from "./useScreens.ts";
+import type { ScreenInfo } from "./screens.ts";
 
 //
 // Constants.

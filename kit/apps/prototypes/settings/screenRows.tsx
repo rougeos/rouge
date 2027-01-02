@@ -7,7 +7,8 @@ import { SettingRow } from "./settingRow.tsx";
 import { SizePictures } from "./sizePictures.tsx";
 import { strings } from "./strings.ts";
 import type { SettingValue } from "./useSettingValues.ts";
-import type { Rotation, ScreenInfo, ScreensController } from "./useScreens.ts";
+import type { Rotation, ScreenInfo } from "./screens.ts";
+import type { ScreensController } from "./useScreens.ts";
 import { useSystem } from "./useSystem.ts";
 
 //

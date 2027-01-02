@@ -71,12 +71,10 @@ const Outline = tiwi.view`
   rounded-[24px]
 
   ${{
-    isSuggested: `
-      border-accent
-    `,
-    isOther: `
-      border-transparent
-    `,
+    frame: {
+      accent: `border-accent`,
+      none: `border-transparent`,
+    },
   }}
 `;
 
@@ -129,7 +127,7 @@ export const WallpaperGallery: FC<WallpaperGalleryProps> = props => {
               const height = Math.round((WIDTH * photo.height) / photo.width);
               return (
                 <Card key={photo.path} testID={`${testID}-${photo.color}-${photo.place}`}>
-                  <Outline $isSuggested={photo.isSuggested} $isOther={!photo.isSuggested}>
+                  <Outline $frame={photo.isSuggested ? "accent" : "none"}>
                     <Picture style={{ w: WIDTH, h: height, fill: photo.tint, clip: true }}>
                       <Image source={{ path: photo.path }} fit="cover" style={{ w: WIDTH, h: height }} label={t.string`${photo.name}, ${photo.color} ${photo.place}`} />
                     </Picture>

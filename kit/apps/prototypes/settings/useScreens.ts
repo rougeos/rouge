@@ -1,28 +1,14 @@
 // The screens that are connected, how large things are on each, and where they stand (T372, T985):
 // the Screen page's controller. The real one asks the compositor; here the screens are made up and
-// every change is kept in memory. `useConnectedScreens` says which there are at the start, for the
-// canvas entries that fake one, two or three.
+// every change is kept in memory. useConnectedScreens.ts says which there are at the start.
 //
 // How large things are is a step, never a number to type (D208): each screen offers the few sizes it
 // can draw, from larger text to more space, and starts on the one that fits its density.
 import { createContext, useState } from "react";
 import { controller } from "@rouge-kit/react";
+import type { Rotation, ScreenInfo } from "./screens.ts";
+import { useConnectedScreens } from "./useConnectedScreens.ts";
 import { beside, landing, neighbor, settled, sideOf, type Box, type Point, type Side } from "./arrangement.ts";
-
-export type Rotation = 0 | 90 | 180 | 270;
-
-export interface ScreenInfo {
-  readonly id: string;
-  readonly name: string;
-  readonly kind: "laptop" | "monitor";
-  /** The screen in points at each size it offers, from larger text to more space. */
-  readonly sizes: readonly { readonly w: number; readonly h: number }[];
-  readonly defaultStep: number;
-  readonly step: number;
-  readonly rotation: Rotation;
-  readonly x: number;
-  readonly y: number;
-}
 
 export interface ScreensController {
   readonly screens: readonly ScreenInfo[];
@@ -39,33 +25,12 @@ export interface ScreensController {
   readonly setMain: (id: string) => void;
 }
 
-const BUILT_IN: ScreenInfo = {
-  id: "built-in", name: "Built-in Screen", kind: "laptop", defaultStep: 2, step: 2, rotation: 0, x: 0, y: 0,
-  sizes: [{ w: 1210, h: 786 }, { w: 1344, h: 873 }, { w: 1512, h: 982 }, { w: 1728, h: 1122 }, { w: 2016, h: 1309 }],
-};
-const DESK: ScreenInfo = {
-  id: "desk", name: "27-inch Monitor", kind: "monitor", defaultStep: 2, step: 2, rotation: 0, x: 1512, y: -229,
-  sizes: [{ w: 1920, h: 1080 }, { w: 2194, h: 1234 }, { w: 2560, h: 1440 }, { w: 3072, h: 1728 }, { w: 3840, h: 2160 }],
-};
-const SIDE: ScreenInfo = {
-  id: "side", name: "24-inch Monitor", kind: "monitor", defaultStep: 2, step: 2, rotation: 90, x: 4072, y: -469,
-  sizes: [{ w: 1280, h: 800 }, { w: 1536, h: 960 }, { w: 1920, h: 1200 }],
-};
-
-export const ONE_SCREEN: readonly ScreenInfo[] = [BUILT_IN];
-export const TWO_SCREENS: readonly ScreenInfo[] = [BUILT_IN, DESK];
-export const THREE_SCREENS: readonly ScreenInfo[] = [BUILT_IN, DESK, SIDE];
-
 /** A screen in points as it stands: turned on its side, its width is its height. */
 const boxOf = (s: ScreenInfo): Box => {
   const { w, h } = s.sizes[s.step]!;
   const isTurned = s.rotation % 180 !== 0;
   return { id: s.id, x: s.x, y: s.y, w: isTurned ? h : w, h: isTurned ? w : h };
 };
-
-export const useConnectedScreens = controller(function useConnectedScreens(): readonly ScreenInfo[] {
-  return ONE_SCREEN;
-});
 
 export const useScreens = controller(function useScreens(): ScreensController {
   const connected = useConnectedScreens();

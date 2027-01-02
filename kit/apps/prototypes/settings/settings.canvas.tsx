@@ -10,7 +10,8 @@ import { SETTINGS, THINGS, type Hue, type ThingId } from "./catalog.ts";
 import { STRUCTURES, type PageLayout, type StructureId } from "./structures.ts";
 import { verdictOf } from "./test-list.ts";
 import { LAPTOP_BATTERY, useBatteryStatus } from "./useBatteryStatus.ts";
-import { THREE_SCREENS, TWO_SCREENS, useConnectedScreens } from "./useScreens.ts";
+import { THREE_SCREENS, TWO_SCREENS } from "./screens.ts";
+import { useConnectedScreens } from "./useConnectedScreens.ts";
 import { COMPUTER, useSystem, type AppUpdatesState } from "./useSystem.ts";
 import { useSettingValues } from "./useSettingValues.ts";
 import { AreaTile } from "./areaTile.tsx";
@@ -44,6 +45,18 @@ const NEEDS_A_LOOK: readonly Fake[] = [
     backup: { ...COMPUTER.backup, state: "failed", reason: "Backup Drive was not connected." },
   })),
 ];
+
+// The computer as somebody who is no administrator has it.
+const NOT_ADMINISTRATOR: readonly Fake[] = [
+  fake(useSystem, () => ({
+    ...COMPUTER,
+    isAdministrator: false,
+    update: { ...COMPUTER.update, state: "ready", newVersion: "1.5" },
+  })),
+];
+
+// "Update Apps Automatically" (T852): a service keeps its value, so a press is not yet the answer.
+const APP_UPDATES = SETTINGS.filter((p) => p.setting.id === "updates.apps" || p.setting.id === "updates.appsAway").map((p) => p.setting);
 
 //
 // Style.
@@ -164,7 +177,7 @@ const Colored = tiwi.view`
 `;
 
 //
-// Entries.
+// Component.
 //
 
 const Candidate: FC<{ readonly id: StructureId; readonly note: string }> = props => {
@@ -176,6 +189,67 @@ const Candidate: FC<{ readonly id: StructureId; readonly note: string }> = props
     </Page>
   );
 };
+
+const Updates: FC = () => {
+  const [who, setWho] = useState("admin");
+  return (
+    <Page>
+      <Labelled><Caption>Updates, here with one ready. Press who is signed in:</Caption>
+        <SegmentedControl label="Signed in as" options={[{ value: "admin", label: "Administrator" }, { value: "other", label: "Not an Administrator" }]} value={who} testID="settings-updates-who" onChange={setWho} />
+        <Fakes key={who} fakes={who === "admin" ? NEEDS_A_LOOK : NOT_ADMINISTRATOR}><Settings structure="rooms" initialPlace={{ area: "updates" }} width={W} height={H} testID="settings-updates" /></Fakes>
+      </Labelled>
+      <Note $width="window">{`Two tabs: Updates and System. Not an administrator: Update Channel is grayed, and resting the pointer on it says why. ${FAKE}`}</Note>
+    </Page>
+  );
+};
+
+// The tabs over a long page, two ways to draw what is behind them (owner, 2026-12-31).
+const TabsOver: FC = () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Scrolled: colored rows under the tabs</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "apps" }} initialScroll={90} width={W} height={320} testID="settings-tabs-apps" />
+      </Labelled>
+      <Labelled><Caption>Scrolled: a graph under the tabs</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialScroll={300} width={W} height={440} testID="settings-tabs-battery" />
+      </Labelled>
+    </Apart>
+    <Apart>
+      <Labelled><Caption>At the top: nothing behind them</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={440} testID="settings-tabs-top" />
+      </Labelled>
+      <Labelled><Caption>At the end: nothing fades at the bottom</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialScroll={4000} width={W} height={440} testID="settings-tabs-end" />
+      </Labelled>
+    </Apart>
+    <Note $width="apart">{`Scroll any of them. The blur is drawn in five steps, since the renderer has no blur that changes across an element. ${FAKE}`}</Note>
+  </Page>
+);
+
+// Going from one page or tab to another (owner, 2026-12-31: "I like the the tabs width animate, but
+// could we also blurfadecross the content?").
+const ChangingPages: FC = () => (
+  <Page>
+    <Labelled><Caption>Go from Battery to Storage, then between its tabs</Caption>
+      <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-changing" />
+    </Labelled>
+    <Note $width="window">{FAKE}</Note>
+  </Page>
+);
+
+const AppUpdatesAlone: FC<{ readonly isOn: boolean; readonly testID: string }> = props => {
+  const { isOn, testID } = props;
+  const { values, setValue } = useSettingValues({ "updates.apps": isOn });
+  return (
+    <Section testID={testID}>
+      {APP_UPDATES.map((s) => <SettingRow key={s.id} setting={s} values={values} isMarked={false} testID={`${testID}-${s.id}`} onChange={setValue} onOpenApp={() => {}} />)}
+    </Section>
+  );
+};
+
+//
+// Entries.
+//
 
 const SIZE: [number, number] = [1028, 840];
 const OPTIONS = { group: GROUP, size: SIZE, padding: 24, background: "sunken" } as const;
@@ -306,27 +380,6 @@ export const AppDetail = entry("Settings: an app's page", () => (
     <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in, its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
-// The computer as somebody who is no administrator has it.
-const NOT_ADMINISTRATOR: readonly Fake[] = [
-  fake(useSystem, () => ({
-    ...COMPUTER,
-    isAdministrator: false,
-    update: { ...COMPUTER.update, state: "ready", newVersion: "1.5" },
-  })),
-];
-
-const Updates: FC = () => {
-  const [who, setWho] = useState("admin");
-  return (
-    <Page>
-      <Labelled><Caption>Updates, here with one ready. Press who is signed in:</Caption>
-        <SegmentedControl label="Signed in as" options={[{ value: "admin", label: "Administrator" }, { value: "other", label: "Not an Administrator" }]} value={who} testID="settings-updates-who" onChange={setWho} />
-        <Fakes key={who} fakes={who === "admin" ? NEEDS_A_LOOK : NOT_ADMINISTRATOR}><Settings structure="rooms" initialPlace={{ area: "updates" }} width={W} height={H} testID="settings-updates" /></Fakes>
-      </Labelled>
-      <Note $width="window">{`Two tabs: Updates and System. Not an administrator: Update Channel is grayed, and resting the pointer on it says why. ${FAKE}`}</Note>
-    </Page>
-  );
-};
 export const Maintenance = entry("Settings: Maintenance", () => <Updates />, OPTIONS);
 
 // One agent's page, a step in from the list on Agents' first tab (owner, 2026-12-31).
@@ -344,40 +397,8 @@ export const AgentsOne = entry("Settings: Agents, one agent", () => (
   </Page>
 ), { group: GROUP, size: [1904, 840], padding: 24, background: "sunken" });
 
-// The tabs over a long page, two ways to draw what is behind them (owner, 2026-12-31).
-const TabsOver: FC = () => (
-  <Page>
-    <Apart>
-      <Labelled><Caption>Scrolled: colored rows under the tabs</Caption>
-        <Settings structure="rooms" initialPlace={{ area: "apps" }} initialScroll={90} width={W} height={320} testID="settings-tabs-apps" />
-      </Labelled>
-      <Labelled><Caption>Scrolled: a graph under the tabs</Caption>
-        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialScroll={300} width={W} height={440} testID="settings-tabs-battery" />
-      </Labelled>
-    </Apart>
-    <Apart>
-      <Labelled><Caption>At the top: nothing behind them</Caption>
-        <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={440} testID="settings-tabs-top" />
-      </Labelled>
-      <Labelled><Caption>At the end: nothing fades at the bottom</Caption>
-        <Settings structure="rooms" initialPlace={{ area: "battery" }} initialScroll={4000} width={W} height={440} testID="settings-tabs-end" />
-      </Labelled>
-    </Apart>
-    <Note $width="apart">{`Scroll any of them. The blur is drawn in five steps, since the renderer has no blur that changes across an element. ${FAKE}`}</Note>
-  </Page>
-);
 export const TabsOverLongPage = entry("Settings: tabs over a long page", () => <TabsOver />, { group: GROUP, size: [1904, 1080], padding: 24, background: "sunken" });
 
-// Going from one page or tab to another (owner, 2026-12-31: "I like the the tabs width animate, but
-// could we also blurfadecross the content?").
-const ChangingPages: FC = () => (
-  <Page>
-    <Labelled><Caption>Go from Battery to Storage, then between its tabs</Caption>
-      <Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-changing" />
-    </Labelled>
-    <Note $width="window">{FAKE}</Note>
-  </Page>
-);
 export const PagesChanging = entry("Settings: changing pages", () => <ChangingPages />, { group: GROUP, size: [1000, 880], padding: 24, background: "sunken" });
 
 // The arrow beside the cover navigation (owner, 2027-01-02: "Side by side, let's also try the cover
@@ -598,19 +619,6 @@ export const StorageMissing = entry("Settings: storage missing: no figure", () =
     <Note $width="apart">{`A part with no figure is in Everything Else, so the bar still adds up to the account's size. With the growth not known, the headline says only what is free now. With no answer at all, the row is not there. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 640], padding: 24, background: "sunken" });
-
-// "Update Apps Automatically" (T852): a service keeps its value, so a press is not yet the answer.
-const APP_UPDATES = SETTINGS.filter((p) => p.setting.id === "updates.apps" || p.setting.id === "updates.appsAway").map((p) => p.setting);
-
-const AppUpdatesAlone: FC<{ readonly isOn: boolean; readonly testID: string }> = props => {
-  const { isOn, testID } = props;
-  const { values, setValue } = useSettingValues({ "updates.apps": isOn });
-  return (
-    <Section testID={testID}>
-      {APP_UPDATES.map((s) => <SettingRow key={s.id} setting={s} values={values} isMarked={false} testID={`${testID}-${s.id}`} onChange={setValue} onOpenApp={() => {}} />)}
-    </Section>
-  );
-};
 
 const APP_UPDATES_STATES: readonly { readonly state: AppUpdatesState; readonly isOn: boolean; readonly caption: string }[] = [
   { state: "ready", isOn: false, caption: "Off: apps are not updated while you are away either" },

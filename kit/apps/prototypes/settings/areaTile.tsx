@@ -50,19 +50,58 @@ const Tile = tiwi.view`
       `,
     },
     hue: {
-      red: "from-[#F88344] to-[#D33A3C]",
-      orange: "from-[#FEB75E] to-[#EF6C05]",
-      amber: "from-[#FFD754] to-[#E39A01]",
-      green: "from-[#81E281] to-[#07A75D]",
-      sea: "from-[#6CD9AF] to-[#0C9C83]",
-      cyan: "from-[#60DDE2] to-[#029EB0]",
-      sky: "from-[#7BD9FE] to-[#0A9AD7]",
-      blue: "from-[#509CFE] to-[#2D54D3]",
-      indigo: "from-[#828FFE] to-[#6047C8]",
-      violet: "from-[#B68EFE] to-[#8F45C0]",
-      pink: "from-[#FF92C9] to-[#D3407E]",
-      silver: "from-[#B9C0C8] to-[#7E858E]",
-      graphite: "from-[#5C6168] to-[#2A2E36]",
+      red: `
+        from-[#F88344]
+        to-[#D33A3C]
+      `,
+      orange: `
+        from-[#FEB75E]
+        to-[#EF6C05]
+      `,
+      amber: `
+        from-[#FFD754]
+        to-[#E39A01]
+      `,
+      green: `
+        from-[#81E281]
+        to-[#07A75D]
+      `,
+      sea: `
+        from-[#6CD9AF]
+        to-[#0C9C83]
+      `,
+      cyan: `
+        from-[#60DDE2]
+        to-[#029EB0]
+      `,
+      sky: `
+        from-[#7BD9FE]
+        to-[#0A9AD7]
+      `,
+      blue: `
+        from-[#509CFE]
+        to-[#2D54D3]
+      `,
+      indigo: `
+        from-[#828FFE]
+        to-[#6047C8]
+      `,
+      violet: `
+        from-[#B68EFE]
+        to-[#8F45C0]
+      `,
+      pink: `
+        from-[#FF92C9]
+        to-[#D3407E]
+      `,
+      silver: `
+        from-[#B9C0C8]
+        to-[#7E858E]
+      `,
+      graphite: `
+        from-[#5C6168]
+        to-[#2A2E36]
+      `,
     },
   }}
 `;
