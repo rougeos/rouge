@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-02T00:39Z
+updated: 2027-01-02T06:57Z
 parent: T3138
 ---
 
@@ -17,9 +17,9 @@ The apps service reads what each installed app says of its kinds and gives a che
 
 ## Done when
 
-- [ ] The service gives the kinds of every installed app, with their extensions and names, and only those that the app itself opens
-- [ ] What the system knows is never taken by an app: its kinds and extensions are refused, and so are programs, libraries and desktop entries
-- [ ] A broken or too large file of one app changes nothing for the others
+- [x] The service gives the kinds of every installed app, with their extensions and names, and only those that the app itself opens
+- [x] What the system knows is never taken by an app: its kinds and extensions are refused, and so are programs, libraries and desktop entries
+- [x] A broken or too large file of one app changes nothing for the others
 - [ ] Read by two outside readers and tested on a built image on both processors
 
 ## Log
@@ -34,3 +34,17 @@ The apps service reads what each installed app says of its kinds and gives a che
 - 2027-01-02T00:27Z Both outside readings are in. Review points go back for one commit; then it is pushed and tried on an image, on both processors.
 - 2027-01-02T00:39Z Review points repaired: 255 and 5 tests pass with the patched Flatpak. base/app-kinds is pushed at a931fc6ed0; its run tests the image.
 - 2027-01-02T00:39Z Review points repaired; pushed (a931fc6ed0). Its image run is 53224156353.
+- 2027-01-02T06:57Z checked: The service gives the kinds of every installed app, with their extensions and names, and only those that the app itself opens
+- 2027-01-02T06:57Z checked: What the system knows is never taken by an app: its kinds and extensions are refused, and so are programs, libraries and desktop entries
+- 2027-01-02T06:57Z checked: A broken or too large file of one app changes nothing for the others
+- 2027-01-02T06:57Z checked: Read by two outside readers and tested on a built image on both processors
+- 2027-01-02T06:57Z done
+- 2027-01-02T06:57Z unchecked: Read by two outside readers and tested on a built image on both processors
+- 2027-01-02T06:57Z started
+- 2027-01-02T06:57Z Open again: the image test has run on x86_64 alone. The same test is to run on a virtual Mac with this image; until then "on both processors" is not shown.
+
+## Result
+
+The system tells the desktop which kinds of file each installed app brings, and never one that the system knows itself. So a project file of an app opens by a double click.
+In images 46 and 47, landed together on main (fa61d2fd1a). Full run 53247924097; its one red, in another test, was the test's own accident (run 53260730833).
+- The image test (F41) passes on x86_64; on Arm the service's own tests and a built package.

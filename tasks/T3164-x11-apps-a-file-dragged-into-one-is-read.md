@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T04:51Z
+updated: 2027-01-02T07:15Z
 parent: T3142
 ---
 
@@ -20,9 +20,9 @@ The translator holds such a read until the drop, and refuses it when the drag le
 ## Done when
 
 - [ ] an X11 app that asks as the drag comes over it gets the content at the drop, also after more than two seconds
-- [ ] a drag that leaves or is cancelled gives it nothing, and the next drag works
-- [ ] nothing of a drag is read before the drop
-- [ ] the translator's own tests and ours pass on both processors
+- [x] a drag that leaves or is cancelled gives it nothing, and the next drag works
+- [x] nothing of a drag is read before the drop
+- [x] the translator's own tests and ours pass on both processors
 
 ## Log
 
@@ -40,3 +40,12 @@ The translator holds such a read until the drop, and refuses it when the drag le
 - 2027-01-02T04:51Z assigned: os-coordinator
 - 2027-01-02T04:51Z The building agent has finished. The change is in the joint image 46 and 47, together with the desktop's half, and its full run is going.
   - Left: dragging a file into real apps of several kinds, on a virtual Mac with that image.
+- 2027-01-02T06:57Z checked: a drag that leaves or is cancelled gives it nothing, and the next drag works
+- 2027-01-02T06:57Z checked: nothing of a drag is read before the drop
+- 2027-01-02T06:57Z checked: the translator's own tests and ours pass on both processors
+- 2027-01-02T06:57Z On main with images 46 and 47 (fa61d2fd1a), together with the desktop's half.
+  - Left: a file dragged into real apps of several kinds, on a virtual Mac with this image.
+- 2027-01-02T06:57Z unchecked: the translator's own tests and ours pass on both processors
+- 2027-01-02T07:15Z checked: the translator's own tests and ours pass on both processors
+- 2027-01-02T07:15Z The translator's own tests pass on x86_64 too: 85 and 63, none failed (hosted run 53263721203). On Arm they passed before; the desktop's half is tested on both processors in the desktop's own run.
+  - Left: a file dragged into real apps of several kinds, on a virtual Mac.

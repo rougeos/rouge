@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T01:47Z
+updated: 2027-01-02T06:57Z
 parent: T3159
 ---
 
@@ -36,3 +36,5 @@ Nothing is polled for it: the marks come with the terminal's own output.
 - 2027-01-02T01:47Z Second commit ccc5011c8c, not pushed: review points repaired; 48 session tests, clippy and check-sources pass
 - 2027-01-02T01:47Z The three corrections are in (local, ccc5011c8c). It waits for image 47, and for Kit's and Terminal's half (T3161, T3159).
 - 2027-01-02T01:47Z It goes into image 46 already, as that has not begun its run. Nothing is seen of it before Terminal's mark comes.
+- 2027-01-02T06:57Z On main with images 46 and 47 (fa61d2fd1a): a window that attaches to a running session is told again what the program in it last said of itself.
+  - Left: Terminal's mark on the tab, seen on an image (T3159, T3161).

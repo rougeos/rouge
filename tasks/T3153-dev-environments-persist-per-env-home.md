@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T06:49Z
+updated: 2027-01-02T07:15Z
 parent: T2937
 ---
 
@@ -60,3 +60,4 @@ Scope (OS design + Apps Settings Reset action):
   - The move of an older environment and a rebuild can be cut off at any step without losing the home, as far as read and tested; a real power cut and a full disk are not tried yet.
   - It goes into image 48, after the last engine rows have run again.
 - 2027-01-02T06:49Z The last three small repairs are committed. Unit tests, clippy, source checks and the rows for the move and the rebuild pass; the whole engine test was not run again.
+- 2027-01-02T07:15Z In image 48 (067bec1dd1), with desktop 98; its full run has begun. The button in Settings is the apps coordinator's part.
