@@ -54,7 +54,7 @@ import shape  # noqa: E402
 from checks import check, failures  # noqa: E402
 from compositor import COMPOSITOR, wait_for  # noqa: E402
 from kitapp import App, line_call  # noqa: E402
-from menus_on_bus import BUS, DENIED, DESKTOP, GONE, INVALID, MENU, Of, Program, refusal, told_addresses  # noqa: E402
+from menus_on_bus import BUS, DENIED, DESKTOP, GONE, INVALID, MENU, Of, Program, Refused, refusal, told_addresses  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "exportedMenus.mjs")
 # How long something that must not come is waited for.
