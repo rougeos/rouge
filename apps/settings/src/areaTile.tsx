@@ -1,17 +1,17 @@
+// The picture at the start of a page's first row: the area's glyph on a tile of its color, lit from
+// above, as its row in the sidebar has it.
 import type { FC } from "react";
-import { Column, EnvironmentIcon, Icon } from "@rouge-kit/components";
-import { batteryCharging, bluetooth, circleUserRound, keyboard, keyRound, power, settings, shieldCheck, volume2, wifi } from "@rouge-kit/icons";
+import { Column, Icon } from "@rouge-kit/components";
+import { volume2, wifi } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import type { Area } from "./useSettingsWindow.ts";
+import { bluetoothGlyph, powerGlyph } from "./glyphs.ts";
 
 //
 // Props.
 //
 
 export interface AreaTileProps {
-  readonly area: Area;
-  readonly hasNoBattery: boolean;
-  readonly isLarge?: boolean;
+  readonly area: "power" | "sound" | "network" | "devices";
 }
 
 //
@@ -22,27 +22,15 @@ const Tile = tiwi(Column)`
   items-center
   justify-center
   shrink-0
+  size-10
+  rounded-[10px]
   corner-continuous
   bg-linear-to-b
   text-white
 
   ${{
-    size: {
-      small: `
-        size-5
-        rounded-[5px]
-      `,
-      large: `
-        size-10
-        rounded-[10px]
-      `,
-    },
     area: {
-      general: `
-        from-[#A7ADB7]
-        to-[#6B7280]
-      `,
-      battery: `
+      power: `
         from-[#81E281]
         to-[#07A75D]
       `,
@@ -50,21 +38,13 @@ const Tile = tiwi(Column)`
         from-[#FF92C9]
         to-[#D3407E]
       `,
-      wireless: `
+      network: `
         from-[#509CFE]
         to-[#2D54D3]
       `,
-      keyboard: `
-        from-[#5C6168]
-        to-[#2A2E36]
-      `,
-      identity: `
-        from-[#67BFFF]
-        to-[#2563EB]
-      `,
-      permissions: `
-        from-[#9772ED]
-        to-[#6243CA]
+      devices: `
+        from-[#509CFE]
+        to-[#2D54D3]
       `,
     },
   }}
@@ -75,23 +55,14 @@ const Tile = tiwi(Column)`
 //
 
 export const AreaTile: FC<AreaTileProps> = props => {
-  const { area, hasNoBattery, isLarge } = props;
-  if (area === "environments") {
-    return <EnvironmentIcon color={undefined} label={undefined} size={isLarge ? "large" : "small"} />;
-  }
-  const size = isLarge ? 26 : 14;
-  const icons = {
-    general: settings, battery: hasNoBattery ? power : batteryCharging, wifi, bluetooth, keyboard,
-    account: circleUserRound, permissions: shieldCheck,
-  };
-  const color = area === "wifi" || area === "bluetooth" ? "wireless"
-    : area === "account" || area === "password" ? "identity" : area;
+  const { area } = props;
 
   return (
-    <Tile role="none" $size={isLarge ? "large" : "small"} $area={color}>
-      {area === "password" ? <Icon icon={keyRound} isFilled size={size} />
-        : area === "sound" ? <Icon icon={volume2} isFilled size={size} />
-        : <Icon icon={icons[area]} size={size} />}
+    <Tile role="none" $area={area}>
+      {area === "power" ? <Icon icon={powerGlyph} isFilled size={26} />
+        : area === "devices" ? <Icon icon={bluetoothGlyph} isFilled size={26} />
+        : area === "sound" ? <Icon icon={volume2} isFilled size={26} />
+        : <Icon icon={wifi} size={26} />}
     </Tile>
   );
 };
