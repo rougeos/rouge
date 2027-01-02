@@ -1,13 +1,15 @@
 ---
 id: T3201
 title: Software: an app that needs Developer Mode is grayed out and says why
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T07:41Z
-blocked: Waiting for OS's rule and its answer about an install (T2980)
+updated: 2027-01-02T07:58Z
+blocked: Waiting for the owner's word on the design, then for the image with OS's half (T3202)
+waiting: the owner
 parent: T2980
+preview: canvas kit/t3201-needs-developer-mode: Apps/Software/Developer Mode
 ---
 
 ## Goal
@@ -25,6 +27,17 @@ What it waits for:
 
 It is drawn for the owner first. The page of an app is being rethought (T3124), so this is a state of that page and of the lists, not a card of its own.
 
+## Thread
+
+- 2027-01-02T07:55Z agent, iteration 1: Apps that need Developer Mode are gray in Software, and their page says why.
+  - Search shows Shellfold, a made-up terminal, in gray with the words Needs Developer Mode. Press it: its page says why, and has Open Settings in place of Install.
+  - Turn on developerMode in the row of controls above the window: the gray goes and Install is back.
+  - Turn off administrator to see what another person reads: that an administrator can turn it on.
+  - Set shellfold to installed, with the mode on and off, to see what the page of an installed app says.
+  - The last entry, Lathe, is an app that works without: it can be installed, with one sentence that some features may not work.
+  - The apps are samples, and Open Settings does nothing here yet. The page around it is the one of today; its larger rethink is apart from this.
+  - Are the gray and the sentences right?
+
 ## Done when
 
 - [ ] The owner has seen an app that needs Developer Mode in a list, in a search and on its page, and said that the design is right
@@ -36,3 +49,28 @@ It is drawn for the owner first. The page of an app is being rethought (T3124), 
 ## Log
 
 - 2027-01-02T07:41Z blocked: Waiting for OS's rule and its answer about an install (T2980)
+- 2027-01-02T07:43Z OS has settled the rule (D585) and builds the system's half (T3202).
+  - The service refuses such an install with a reason of its own, NeedsDevMode, and says for every app that asks whether running commands is "needed" or "optional". Software has both sentences from that.
+  - With Developer Mode on, such an app can be installed, and opens only once it is linked to an environment.
+  - Flatport's apps carry the mark host-commands-optional=true in their metadata. For every other source the image has a list of those that need the mode; the others are explained and not blocked.
+  - An app that is installed when the mode is turned off, or whose update begins to ask, stays with its data and does not open. Its page has to say that too.
+  - The exact fields come from OS before it builds. Then this can be drawn.
+- 2027-01-02T07:43Z blocked: Waiting for the exact fields from OS (T3202)
+- 2027-01-02T07:49Z OS's exact form is here (T3202), and fits. Look and Install say NeedsDevMode, an installed app says why it does not open (no Developer Mode, or not linked), a list knows which apps to gray, and a mark tells when Developer Mode or a link has changed, so that Install comes back with Software open.
+  - Next: it is drawn for the owner, in a list, in a search and on the app's page.
+- 2027-01-02T07:49Z blocked: Waiting to be drawn for the owner; then for the image with OS's half (T3202)
+- 2027-01-02T07:51Z started
+- 2027-01-02T07:51Z OS took both points (T3202).
+  - The system's app list will say whether Developer Mode is on. So Software can gray an app and say why also with no connection, when it cannot ask about the app itself.
+  - Where several reasons hold, the order is fixed: reserved, already installed, from another source, needs Developer Mode, no runtime.
+- 2027-01-02T07:54Z First design drawn over sample data on branch kit/t3201-needs-developer-mode, four canvas entries under Apps/Software/Developer Mode.
+  - Looked at as stills in light, dark and the smallest window. Types pass, Software's tests 375 of 375, component checks 17 of 17. Nothing is wired to the service; no preview posted yet, the coordinator looks first.
+  - Found: Settings has no page link for Account, so Open Settings cannot go to Developer Mode yet; Software also needs to be told whether the account is an administrator.
+- 2027-01-02T07:55Z preview: canvas kit/t3201-needs-developer-mode: Apps/Software/Developer Mode
+- 2027-01-02T07:55Z blocked: Waiting for the owner's word on the design, then for the image with OS's half (T3202)
+- 2027-01-02T07:55Z The first design is with the owner: kit/t3201-needs-developer-mode at 221ba5f98d, over sample apps. Nothing is wired.
+  - The coordinator looked at the search, the Library and every state of the page, in light and dark between them, and repaired one sentence that contradicted itself.
+  - Types pass. Software's 375 tests passed before that one sentence was changed.
+  - For the wiring: a link to the Account page of Settings is missing in the framework. Whether the person is an administrator comes from the account service, as in Settings.
+  - Not tried: a colorful icon in gray (it is drawn paler, not without color), a real pointer, a screen reader. Discover's tiles are not grayed yet.
+- 2027-01-02T07:58Z The link to the Account page of Settings is being added by Kit with T3203, and Settings follows it in the same change. So Open Settings will lead to the switch of Developer Mode.

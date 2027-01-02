@@ -1,0 +1,39 @@
+---
+id: T3208
+title: Files: what the Trash in the dock needs, its state, opening, emptying and a drop
+status: queued
+owner: apps-coordinator
+area: apps
+created: 2027-01-02
+updated: 2027-01-02T08:12Z
+blocked: Waiting for Kit's channel between the dock and Files (T2884)
+parent: T2884
+---
+
+## Goal
+
+Give the Trash in the dock what it needs from Files (T2884).
+
+The drawing and the dock's half are Kit's. Files knows what is in the Trash, asks before emptying it, and moves the files.
+
+In this order:
+
+- Files says whether the Trash is empty, full, not known or not reachable, with a count and never a name.
+- The dock can open the Trash, and ask Files to empty it. Files puts its own question.
+- Files dragged from Files to the dock's Trash are moved there. A file from another app is not taken, and neither is one from an external disk.
+
+The form is in the Files spec, under "Proposed desktop interface". It waits for Kit's channel.
+
+## Done when
+
+- [ ] The dock shows empty, full, and not known or not reachable as they are, with no Files window open
+- [ ] Opening the Trash and asking to empty it from the dock lead to Files, and nothing is removed without Files' own question
+- [ ] Files dropped on the Trash are moved once, with Undo, and only those that Files offered in that drag
+- [ ] No sandboxed app reaches the channel, and both outside reviews are read
+- [ ] Seen on an installed image on both processors
+
+## Log
+
+- 2027-01-02T08:12Z blocked: Waiting for Kit's channel between the dock and Files (T2884)
+- 2027-01-02T08:12Z Agreed with Kit as far as it goes: Files publishes the state, the dock sends two requests, and a drop is taken only when Files offered it in that drag.
+  - Proposed to Kit, not answered yet: Files also says whether the drag going on may go to the Trash, so that the dock's Trash opens for no other.

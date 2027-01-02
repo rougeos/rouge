@@ -245,6 +245,7 @@ Run `python3 tools/decisions` before you commit a record. It names each record w
 | [D583](D583-how-much-disk-swap-may-take.md) | How much of the disk swap may take | decided | 2027-01-01 |
 | [D584](D584-dev-environments-do-not-reach-the-computers-programs.md) | A dev environment does not reach the programs of the computer, nor another environment | decided | 2027-01-02 |
 | [D585](D585-apps-that-need-to-run-commands-on-the-computer.md) | An app that is useless without running commands on the computer needs Developer Mode, and opens only when it is linked | decided | 2027-01-02 |
+| [D586](D586-a-folder-that-an-app-names-is-made-after-a-yes.md) | A folder that an app names and the person does not have is made when they say yes to it | decided | 2027-01-02 |
 | [D568](D568-32-bit-programs-through-a-translator.md) | 32-bit programs go on through a translator of our own, and Steam is tried with it | decided | 2026-12-29 |
 
 ### Apps

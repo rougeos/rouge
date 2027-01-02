@@ -1,11 +1,11 @@
 ---
 id: T3199
 title: Dev environments: each has a network of its own, closed to the computer's programs and to each other
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2027-01-02
-updated: 2027-01-02T07:33Z
+updated: 2027-01-02T07:50Z
 parent: T2939
 ---
 
@@ -24,3 +24,7 @@ The trial showed how (T2939): a network for each environment, made when its engi
 - [ ] Names, downloads and other computers at home work from inside, also after a change of network and after sleep
 - [ ] List says when a port is not reached because another environment has it
 - [ ] Both outside readings are done and the specs say what is built
+
+## Log
+
+- 2027-01-02T07:50Z started
