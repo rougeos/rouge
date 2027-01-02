@@ -435,5 +435,6 @@ test("Developer Mode opens the live Environments page and each editor keeps its 
   await act(async () => accounts.report({ revision: 9, hasDevMode: false }));
   // With the mode off again the window is on the account, where Developer Mode is, with no tabs.
   assert.equal(nav.place.page, "environments");
-  assert.ok(ops.slice(before).some(op => op[0] === "c" && op[3].id === "settings-developer-mode"));
+  // The account is drawn a moment after the page under it is gone.
+  await until(() => ops.slice(before).some(op => op[0] === "c" && op[3].id === "settings-developer-mode"));
 });
