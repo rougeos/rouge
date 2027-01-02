@@ -249,7 +249,20 @@ def presses(rule, x, y):
             said("PRESS", dialog_closed=bool(until(lambda: len(s.comp.windows()) == 1, 6)), left=[o["title"] for o in s.comp.windows()])
 
 
+def gap():
+    """A press where GNOME's hidden button is and no light of ours: right of our third."""
+    for shape, at in (("plain", (73, 17)), ("plain3", (77, 17))):
+        with Scene(shape, "light", True, "*:11,11,0;*3:12,12,0") as s:
+            w = s.window()
+            s.comp.click(w["x"] + at[0], w["y"] + at[1]); time.sleep(2)
+            m = s.window()
+            said("GAP", shape=shape, at=at, before=[w["width"], w["height"]], after=[m["width"], m["height"]])
+    print("WHOLE: 2 broken 0", flush=True)
+
+
 def main():
+    if sys.argv[2:] == ["gap"]:
+        return gap()
     broken = 0
     rule = ""
     try:
