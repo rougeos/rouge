@@ -459,7 +459,7 @@ If the transfer is interrupted before removal, a check fails or the source chang
 
 Files still refuses moves between volumes until the whole operation can meet those conditions. A refused move never starts a copy. Copy remains available separately.
 
-**Dragging out of the window (T3143).** A file, a folder and a selection drag from the List and Icons views of Files into another app, as a copy: the original stays. Files offers what Copy takes, so Trash, external disks, a link and a name that is not text offer nothing. A drag of a selection leaves those items out and carries the rest. Columns view does not offer a drag yet.
+**Dragging out of the window (T3143).** A file, a folder and a selection drag from the List and Icons views of Files into another app, as a copy: the original stays. Files offers what Copy takes, so Trash, external disks, a link and a name that is not text offer nothing. A drag of a selection leaves those items out and carries the rest, and one that begins on such an item starts nothing. Columns view does not offer a drag yet.
 
 In T1295 the byte count reached the file size before the destination name existed. Moving the destination folder during the copy left the new file in that folder at its new location. Editing the copy before Files received the result changed the contents while preserving the identity, size, permissions and modification time. None of those observations alone establishes that the original can be removed.
 

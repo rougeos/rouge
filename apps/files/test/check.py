@@ -3,6 +3,7 @@ from pathlib import Path
 import contextlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -1378,7 +1379,9 @@ def drag_out_of_files(root, bundle):
     def files_window():
         before = desk.windows()
         desk.count += 1
-        app = App(bundle=bundle, cwd=APP, size="700x440", n=desk.count,
+        # Narrow enough to leave the taking window's left side in sight, and tall enough for every
+        # row of icons: a press below the window would go to the one under it.
+        app = App(bundle=bundle, cwd=APP, size="700x620", n=desk.count,
                   env={**env, **desk.environment(), "KIT_LANG": "en", "WAYLAND_DEBUG": "client"})
         desk.apps.append(app)
         app.wait_first_frame(30)
@@ -1429,8 +1432,12 @@ def drag_out_of_files(root, bundle):
             time.sleep(0.5)
             desk.button(at, "release")
             time.sleep(0.5)
-            check("files-drag." + name, not began and len(got()) == before and kept() == original
-                  and "start_drag(" not in drag_out.said(app, mark), {"began": began, "got": got()[before:]})
+            said = drag_out.said(app, mark)
+            # The press must have reached Files, or nothing would be said about the row.
+            pressed = bool(re.search(r"wl_pointer[@#]\d+\.button\(", said))
+            check("files-drag." + name, pressed and not began and "start_drag(" not in said
+                  and len(got()) == before and kept() == original,
+                  {"pressed": pressed, "began": began, "got": got()[before:]})
 
         for view, prefix in (("list", "files-table-"), ("icons", "files-icons-")):
             if view != "list":
@@ -1458,10 +1465,8 @@ def drag_out_of_files(root, bundle):
             press(source, prefix + "a.txt")
             also(source, prefix + "link.txt")
             dropped(view + ".with-link", prefix + "a.txt", path("a.txt"))
-            before = len(got())
-            began = desk.drag(source, prefix + "link.txt", at)
-            time.sleep(1)
-            print(f"NOTE files-drag.{view}.from-a-selected-link: began {began}, got {got()[before:]}", flush=True)
+            # One that begins on the link itself starts nothing, selected as it is.
+            nothing(view + ".from-a-selected-link", prefix + "link.txt")
             if view == "list":
                 # A folder whose name is not text: nothing in it is given.
                 press(source, prefix + next(name for name in odd if (home / os.fsdecode(bytes.fromhex(name[1:]))).is_dir()))
@@ -1498,8 +1503,9 @@ def drag_out_of_files(root, bundle):
         time.sleep(0.5)
         desk.button(at, "release")
         time.sleep(0.5)
-        check("files-drag.trash.nothing", not began and len(got()) == before
-              and "start_drag(" not in drag_out.said(app, mark)
+        said = drag_out.said(app, mark)
+        check("files-drag.trash.nothing", bool(re.search(r"wl_pointer[@#]\d+\.button\(", said))
+              and not began and len(got()) == before and "start_drag(" not in said
               and sorted(p.name for p in (account / "trash" / "files").iterdir()) == held == ["d.txt"],
               {"began": began, "got": got()[before:], "held": held})
         press(source, "files-sidebar-/")
