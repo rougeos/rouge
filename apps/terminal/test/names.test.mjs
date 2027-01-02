@@ -81,11 +81,10 @@ async function mount(t, environments) {
   const connections = [];
   const detached = [];
   const waits = [];
-  // Not a first opening, which would start a shell by itself where there is none (T3210).
-  const saved = {
-    layout: environments.some(entry => entry.sessions.length) ? undefined : { sessions: [], needsChoice: true },
-    layouts: [], save(layout) { this.layouts.push(layout); },
-  };
+  const saved = { layouts: [], save(layout) { this.layouts.push(layout); } };
+  // With no shell anywhere a window with its saved state starts one by itself (T3210). These are
+  // about presses, so there the state is one that could not be read.
+  const isReadable = environments.some(entry => entry.sessions.length);
   const world = { environments };
   const followers = new Set();
   const service = {
@@ -127,7 +126,7 @@ async function mount(t, environments) {
   let root;
   await act(async () => {
     root = create(
-      createElement(Profiler, { id: "app", onRender: () => { commits++; } }, createElement(Terminal, { service, saved })),
+      createElement(Profiler, { id: "app", onRender: () => { commits++; } }, createElement(Terminal, { service, saved: isReadable ? saved : undefined })),
       { createNodeMock: element => element.type === "window" ? { id: WINDOW } : null },
     );
   });

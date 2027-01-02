@@ -392,9 +392,9 @@ test("a failed pane can reattach after List without replaying its healthy neighb
 });
 
 test("a lost start still needs a choice after refresh or restart", async t => {
-  // Not a first opening, which would start a shell by itself (T3210).
+  // A shell elsewhere and a choice owed: nothing starts or is chosen by itself.
   const saved = { layout: { sessions: [], needsChoice: true }, save(layout) { this.layout = layout; } };
-  const environments = [host("web")];
+  const environments = [host("web"), host("zsh", ["other"])];
   const ui = await mount(t, environments, saved);
   ui.service.create.mock.mockImplementationOnce(async () => ({
     kind: "uncertain", refreshed: { kind: "notSent" },

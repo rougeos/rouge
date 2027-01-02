@@ -1,4 +1,5 @@
-// With nothing kept from before and no shell running, Terminal opens on a shell with no press (T3210).
+// With no shell running in any environment, Terminal opens on a new one with no press, whatever it
+// had kept from before (T3210).
 // The real app on Kit's renderer, so that each thing the window is told to draw is seen; the
 // terminals and the service are stand-ins.
 import assert from "node:assert/strict";
@@ -211,24 +212,79 @@ for (const [name, environments, more] of [
 }
 
 const pane = (environment, session) => ({ environment, session });
-const workspace = {
-  id: "w:old", environment: "w", activeTab: "old",
-  tabs: [{ id: "old", activePane: "old", columns: [{ id: "old", panes: [pane("w", "old")] }] }],
-};
+const column = (...panes) => ({ id: panes[0].session, panes });
+const tab = (...columns) => ({ id: columns[0].id, activePane: columns[0].id, columns });
+const kept = (environment, ...tabs) => ({ id: `${environment}:${tabs[0].id}`, environment, activeTab: tabs[0].id, tabs });
+const one = (environment, session) => kept(environment, tab(column(pane(environment, session))));
+const panesIn = row => row.sessions.flatMap(session => session.tabs.flatMap(each =>
+  each.columns.flatMap(item => item.panes.map(({ environment, session }) => `${environment}:${session}`))));
+const GONE = /no longer available/;
 
-for (const [name, saved] of [
-  ["a saved layout whose shells are gone", store({ sessions: [workspace], selected: "w:old" })],
-  ["a saved layout with no shell chosen", store({ sessions: [workspace] })],
-  ["a choice still owed", store({ sessions: [], needsChoice: true })],
-  ["a store that could not be opened, as for a second Terminal", undefined],
+const several = [
+  kept("w", tab(column(pane("w", "a")), column(pane("w", "b"), pane("w", "c"))), tab(column(pane("w", "d")))),
+  one("r", "e"),
+];
+
+// After a restart of the computer nothing of what was kept is there any more.
+for (const [name, layout, environments, expected] of [
+  ["one shell", { sessions: [one("w", "old")], selected: "w:old" }, [host("w"), host("r")], "w"],
+  ["several, with a split", { sessions: several, selected: "w:a" }, [host("w"), host("r")], "w"],
+  ["the shell in front in another environment", { sessions: several, selected: "r:e" }, [host("w"), host("r")], "r"],
+  ["no shell chosen", { sessions: [one("r", "e")] }, [host("w"), host("r")], "w"],
+  ["the environment in front removed", { sessions: [one("x", "old")], selected: "x:old" }, [host("w"), host("r")], "w"],
+  ["the environment in front needing a download", { sessions: [one("r", "e")], selected: "r:e" },
+    [host("w"), host("r", { needsDownload: true })], "w"],
+  ["the environment in front ready, the first needing a download", { sessions: [one("r", "e")], selected: "r:e" },
+    [host("w", { needsDownload: true }), host("r")], "r"],
+  ["a choice still owed", { sessions: [], needsChoice: true }, [host("w")], "w"],
 ]) {
-  test(`nothing is started with ${name}`, async t => {
-    const ui = standIn(t, [host("w")]);
+  test(`a new shell takes the place of what was kept: ${name}`, async t => {
+    const ui = standIn(t, environments);
+    const saved = store(layout);
     await open(t, ui.service, saved);
-    assert.equal(ui.service.create.mock.callCount(), 0);
-    assert.ok(BUTTONS.test(words()), words());
+    assert.deepEqual(ui.created(), [expected]);
+    assert.deepEqual(ui.world.connected, [`${expected}:new1`]);
+    assert.deepEqual(panesIn(saved.row), [`${expected}:new1`]);
+    assert.equal(saved.row.selected, `${expected}:new1`);
+    neverDrawn(BUTTONS);
+    neverDrawn(GONE);
   });
 }
+
+for (const [name, layout, environments] of [
+  ["an environment in front that needs a download, as the first does", { sessions: [one("r", "e")], selected: "r:e" },
+    [host("w", { needsDownload: true }), host("r", { needsDownload: true })]],
+  ["the first needing a download and nothing kept in another", { sessions: [], needsChoice: true },
+    [host("w", { needsDownload: true }), host("r")]],
+]) {
+  test(`the list waits for a press with ${name}`, async t => {
+    const ui = standIn(t, environments);
+    await open(t, ui.service, store(layout));
+    assert.equal(ui.service.create.mock.callCount(), 0);
+    assert.ok(words().includes("Development Environments"), words());
+  });
+}
+
+test("with a shell alive somewhere nothing is started, whatever has ended", async t => {
+  const ui = standIn(t, [host("w"), host("r", { state: "running", sessions: ["alive"] })]);
+  await open(t, ui.service, store({ sessions: [one("w", "old")], selected: "w:old" }));
+  assert.equal(ui.service.create.mock.callCount(), 0);
+});
+
+test("an ended pane beside a living one leaves the split's other pane, and no shell is started", async t => {
+  const ui = standIn(t, [host("w", { state: "running", sessions: ["a"] })]);
+  const saved = store({ sessions: [kept("w", tab(column(pane("w", "a")), column(pane("w", "b"))))], selected: "w:a" });
+  await open(t, ui.service, saved);
+  assert.equal(ui.service.create.mock.callCount(), 0);
+  assert.deepEqual(panesIn(saved.row), ["w:a"]);
+});
+
+test("a store that could not be opened, as for a second Terminal, starts nothing", async t => {
+  const ui = standIn(t, [host("w")]);
+  await open(t, ui.service, undefined);
+  assert.equal(ui.service.create.mock.callCount(), 0);
+  assert.ok(BUTTONS.test(words()), words());
+});
 
 test("an empty layout from an earlier opening is as good as none", async t => {
   const ui = standIn(t, [host("w")]);
@@ -236,32 +292,39 @@ test("an empty layout from an earlier opening is as good as none", async t => {
   assert.deepEqual(ui.created(), ["w"]);
 });
 
-test("a start that fails shows the reason, and neither this window nor the next tries by itself", async t => {
+test("a start that fails shows the reason, is not tried again in that window, and once more at the next opening", async t => {
   const ui = standIn(t, [host("w")]);
-  ui.service.create.mock.mockImplementationOnce(async () => ({ kind: "failed", parameters: { reason: "failed" } }));
+  const fail = async () => ({ kind: "failed", parameters: { reason: "failed" } });
+  ui.service.create.mock.mockImplementation(fail);
   const saved = store();
   await open(t, ui.service, saved);
   assert.ok(words().includes("Couldn’t start a shell in this environment.") && BUTTONS.test(words()), words());
   await comeBack();
   assert.equal(ui.service.create.mock.callCount(), 1);
+  assert.equal(saved.row.needsChoice, true);
   await close();
   await open(t, ui.service, store(saved.row));
-  assert.equal(ui.service.create.mock.callCount(), 1);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+  await comeBack();
+  assert.equal(ui.service.create.mock.callCount(), 2);
 });
 
-test("a start whose outcome is not known is not asked again", async t => {
+test("a start whose outcome is not known is not asked again in that window", async t => {
   const ui = standIn(t, [host("w")]);
   ui.service.create.mock.mockImplementationOnce(async () => ({ kind: "uncertain", refreshed: { kind: "notSent" } }));
   const saved = store();
   await open(t, ui.service, saved);
   assert.ok(words().includes("The shell may have started."), words());
   await comeBack();
+  assert.equal(ui.service.create.mock.callCount(), 1);
+  // The shell was made after all: the next opening finds it and starts no other.
   await close();
+  ui.world.environments = [host("w", { state: "running", sessions: ["maybe"] })];
   await open(t, ui.service, store(saved.row));
   assert.equal(ui.service.create.mock.callCount(), 1);
 });
 
-test("closing the window before the answer takes no shell later, and the next opening asks for a choice", async t => {
+test("closing the window before the answer takes no shell later, and the next opening starts one", async t => {
   const ui = standIn(t, [host("w")]);
   const made = Promise.withResolvers();
   ui.service.create.mock.mockImplementationOnce(() => made.promise);
@@ -271,7 +334,8 @@ test("closing the window before the answer takes no shell later, and the next op
   await act(async () => made.resolve(done({ environment: "w", session: "late" })));
   assert.deepEqual(ui.world.connected, []);
   await open(t, ui.service, store(saved.row));
-  assert.equal(ui.service.create.mock.callCount(), 1);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+  assert.deepEqual(ui.world.connected, ["w:new2"]);
 });
 
 test("a first list that could be read only on the way back starts the shell then", async t => {

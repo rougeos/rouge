@@ -242,20 +242,20 @@ export const useSessions = controller(function useSessions(
     setListing(busy);
   }
 
-  // With nothing kept from before and no shell running, the window opens on a shell, as if the first
-  // environment had been pressed (T3210). A download is large and waits for a press. So does anything
-  // that Terminal cannot know is new: a saved layout, or a store that could not be read, which is
-  // also what a second Terminal finds while the first has it.
+  // With no shell in any environment there is nothing to restore, so the window opens on a new one,
+  // as if an environment had been pressed, whatever was kept from before (T3210): in that of the shell
+  // that was in front, else in the first. A download is large and waits for a press. Nothing is
+  // started when the saved state could not be read, which is also what a second Terminal finds while
+  // the first has it.
   function startFirst(environments: readonly Environment[], signal: AbortSignal) {
-    const kept = saved?.layout;
-    const [first] = environments;
+    const front = saved?.layout?.sessions.find(session => session.id === saved.layout?.selected)?.environment;
+    const host = [environments.find(row => row.id === front), environments[0]].find(row => row && !row.needsDownload);
     const current = ready.current;
-    if (!saved || kept?.sessions.length || kept?.selected || kept?.needsChoice || developerMode.current === false
-      || !first || first.needsDownload || environments.some(row => row.sessions.length) || !current) {
+    if (!saved || developerMode.current === false || environments.some(row => row.sessions.length) || !host || !current) {
       return;
     }
     consume({ ...current, isBusy: true, isStarting: true });
-    void ask(first.id, { signal, current }, onFirstShell());
+    void ask(host.id, { signal, current }, onFirstShell());
   }
 
   function refresh() {

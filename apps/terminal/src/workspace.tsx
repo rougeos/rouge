@@ -184,7 +184,11 @@ export const Workspace: FC<WorkspaceProps> = props => {
       return after;
     });
     change(next);
-  }, expectSession);
+  }, () => {
+    // What was kept has ended, all of it: the new shell takes its place, and nothing is amiss.
+    setMissing(false);
+    return expectSession();
+  });
   const { sessions, selected } = layout;
   const isDownloading = download?.state === "fetching";
   // A download or its failure never takes the window back from a shell that was chosen meanwhile.
