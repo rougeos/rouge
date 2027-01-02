@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T09:40Z
+updated: 2027-01-02T09:57Z
 parent: T3162
 ---
 
@@ -49,3 +49,5 @@ Preserve existing collapse behavior on collapsible sidebars (canCollapse), and m
 - 2027-01-02T09:33Z Terminal's half is started by Apps, on kit/t3163-terminal-columns: its first column carries the window's edge in its own width, and the last one is 2 points narrower than the others. With a check that the columns' cards are equally wide.
 - 2027-01-02T09:34Z Apps: Terminal's half started on kit/t3163-terminal-columns, from apps-99 with Kit's library half merged.
 - 2027-01-02T09:40Z Apps: Terminal's columns repaired on kit/t3163-terminal-columns. The check of the cards' edges failed before (two columns 6 pt apart, three up to 8 pt) and the pictures are now equal with the same gaps (8, 8, 10). Unit tests (163) and types pass. Window checks running on arm64 and x86_64.
+- 2027-01-02T09:54Z Apps: window checks pass on arm64 (run 53280273951) and x86_64 (run 53280286121), keys and columns: split cards equal, gaps unchanged, an older saved layout draws as before. At 31090d3853 on kit/t3163-terminal-columns, for review and landing.
+- 2027-01-02T09:57Z Apps: Terminal's half is read and given to Kit: kit/t3163-terminal-columns at 31090d3853, with Kit's half and apps-99 in it. Equal cards with two and three columns on both processors, gaps as before. Not seen on an installed image yet.

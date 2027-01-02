@@ -5,7 +5,7 @@ status: in-progress
 owner: Kit design agent (Settings, round 15)
 area: kit
 created: 2026-12-22
-updated: 2027-01-02T09:10Z
+updated: 2027-01-02T09:58Z
 preview: canvas kit/t372-settings-design: Settings: two ways to swipe back; Settings: changing pages; Settings: tabs over a long page; Settings: Agents; Settings: Agents, one agent; Settings: Backup; Sidebar: colored icons and groups; Settings: one subject an area; Settings: Account; Settings: Network; Settings: Devices; Settings: Screen; Settings: Screen, gone into one of several; Settings: Appearance; Settings: Wallpaper; Settings: Keyboard and Language & Time; Settings: Battery; Settings: Power, on a computer with no battery; Settings: Maintenance; Settings: search; Settings: at its smallest
 priority: high
 ---
@@ -352,6 +352,16 @@ Lean: 1
 - 2027-01-02T09:07Z agent, state: seen: the scroll bar stays sharp beside the blur; I am looking at how to do it. (The round above crossed with your message.)
 - 2027-01-02T09:10Z owner: Doesn't look good actually. Let's do no scrollfade on wallpapers.
 - 2027-01-02T09:10Z agent, state: seen: no fade on the wallpaper rows at all
+- 2027-01-02T09:11Z agent, iteration 21: The wallpaper rows have no fade any more: the last picture is simply cut at the edge of its card. Close the preview and open it again, "Settings: Wallpaper".
+  - The scroll bar beside the blur is being done now and comes next.
+- 2027-01-02T09:12Z owner: Ok. Left version with the circle coming out for the gestures is good. Everything else is good for this iteration. We'll tweak once it's live. Finally! Ship it, great job.
+- 2027-01-02T09:13Z agent, state: seen: the arrow it is, and the design is settled. Now it gets built into the real Settings
+- 2027-01-02T09:13Z agent: Thank you! Here is what happens now.
+  - The parts of the design that every app can use go in first: the tabs, the rows and the swipe with the arrow. The page that covers the other is taken out.
+  - Then the real Settings is built to this design by the people who make our apps, page by page.
+  - Your last wish, the scroll bar beside the blur, goes in with it.
+  - The three extra settings on the Power page stay, since they were in what you approved. Say so if you did not mean them.
+  - Search has its own task, T3206, and waits for you there.
 
 ## Done when
 
@@ -749,3 +759,10 @@ Lean: 1
   - Done: 20 points instead of 40, for the wallpaper rows alone. Looked at before and after. It goes into the merge branch too.
 - 2027-01-02T09:07Z The owner, in the thread, 2027-01-02 09:06Z: "For the progressive blur, could we have the scrollbar not be affected?"
   - Cause: the bar starts at 44 points and the blur reaches 62, so the bar's upper end is under it. The blur will end beside the bar.
+- 2027-01-02T09:11Z The owner, in the thread, 2027-01-02 09:10Z, on the narrower fade: "Doesn't look good actually. Let's do no scrollfade on wallpapers."
+  - Done (9804db133f), looked at in light and dark. This replaces the wish of an earlier round for a fade on these rows.
+- 2027-01-02T09:13Z The owner, in the thread, 2027-01-02 09:12Z: "Ok. Left version with the circle coming out for the gestures is good. Everything else is good for this iteration. We'll tweak once it's live. Finally! Ship it, great job."
+  - Settled: the design of Settings as in the preview, and the arrow (not the covering page) for going back and forward by a swipe.
+  - Still going in, as the owner asked before: the scroll bar stays sharp beside the blur.
+- 2027-01-02T09:16Z Apps builds the real Settings on top of this (T3217; the frame is T3218). The library's parts land first; the swipe waits on its own branch if it needs a newer renderer.
+- 2027-01-02T09:58Z Landing piece pushed on kit/t372-merge (78227f578e): the covering page is out, the scroll bar is clear of the blur, drafts of the record, the spec text and the library's entry are in. A whole run on both processors has started. The 4-point swipe waits for the renderer's pin (T3121).

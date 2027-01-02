@@ -5,7 +5,7 @@ status: in-progress
 owner: t2306-window-lights
 area: kit
 created: 2026-12-28
-updated: 2027-01-02T08:18Z
+updated: 2027-01-02T09:59Z
 waiting: the owner
 preview: canvas kit/t2306-window-lights: Window buttons: gray, see-through
 priority: high
@@ -87,6 +87,13 @@ Lean: 5
   - At 1440x900, the M1 Air's new size, the edge is softer but still there. On a screen at 100 percent, little is left of it.
   - Looked at in pictures, not in a real window. The 1440x900 view is a calculated one.
   - Your turn: is this the one? If the gray is too faint on see-through windows, I would make only its edge a little stronger and keep A. (my pick: as it is)
+- 2027-01-02T09:48Z owner: The colorful ones look good. The grey one in between in light mode not so much. It's like it doesn't have the sort of black outlines that the others have. When they're in a row like that, they need to look consistent. Not a problem in dark mode.
+- 2027-01-02T09:49Z agent, state: seen: the colored ones are settled; the gray one between them gets a dark outline like theirs in light mode. Working on it
+- 2027-01-02T09:59Z agent, iteration 5: The gray button now has a dark outline all the way round in light mode, as strong as the yellow one's beside it. Close the preview and open it again.
+  - First on the page is your case: a window in front where the middle button is gray. The new one is on the left, the last one on the right, large and then at real size.
+  - The fill of the gray is the same as before. The colored buttons and dark mode have not changed.
+  - Below that are the windows in the background, where all three are gray, and Peek. They have the same outline, so they stand out more than last time.
+  - Your turn: is this the one? And do you like the outline on background windows too, or should it be softer there? (my pick: the same everywhere, so that a button does not change its edge when its window goes behind)
 
 ## Done when
 
@@ -139,3 +146,9 @@ Lean: 5
   - At rest, with their signs and with a colored button pressed, they match the design to the pixel, in light and dark (compared in yellow).
   - One difference: in the design a gray button darkens under a press, in the library it does not yet.
   - Tests of the library and the accent rule pass. Not run: the whole workflow and the desktop's own checks.
+- 2027-01-02T09:49Z The owner, in the thread, 2027-01-02 09:48Z, on iteration 4 (805b09be3d): "The colorful ones look good. The grey one in between in light mode not so much. It's like it doesn't have the sort of black outlines that the others have. When they're in a row like that, they need to look consistent. Not a problem in dark mode."
+  - Settled: the colored buttons, and dark mode.
+  - Open: the gray button's outline in light mode, as strong as its neighbors'.
+- 2027-01-02T09:58Z Round 5 drawn, light only: the gray button takes an outline all the way round, measured against the yellow one beside it (top edge against the bar 1.71 to 3.71 on a light wallpaper, yellow 3.87). The colored ones are the same pixels, and dark is the same picture.
+  - The library on kit/t2306-land has the same values and darkens the gray under a press; its pictures are identical to the entry's at rest, with signs and pressed, light and dark.
+  - Not posted in the thread: the coordinator looks first.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t3203-needs-link
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T09:02Z
+updated: 2027-01-02T09:29Z
 waiting: the owner
 parent: T2980
 preview: canvas kit/t3203-needs-link: Desktop/Questions/An app that needs an environment; Desktop/Questions/An app that needs an environment, more states
@@ -59,3 +59,4 @@ Waits for the form of the answer, which the base system sends first.
 - 2027-01-02T08:07Z Head 09237fcf9a: the desktop check part needs-link and draft translations are pushed. The preview's macOS module is in place. Waiting for the hosted run.
 - 2027-01-02T08:43Z Hosted run 53269551801 on head 09237fcf9a passed on arm64 (all jobs; needs-link 10 of 10, link-question 25 of 25). Without the desktop change the same parts fail on a hosted runner, and 16 new unit tests fail. Starting the x86_64 run.
 - 2027-01-02T09:02Z The owner asked on 2027-01-02, for the dialog of T2891: "Dialog could be a bit bigger, so that it doesn't feel too cramped." The card for linking is its sister: it takes the same width and padding once Apps has them, for the next round here.
+- 2027-01-02T09:29Z x86_64: a short hosted job passed but judged nothing (no compositor on that runner without a CI run). Waiting for the x86_64 jobs of run 53273810043, which build the compositor.
