@@ -4,7 +4,7 @@ import { Button, ContextMenu, EmptyState, Table, type MenuEntry, type TableColum
 import { folderX, searchX, trash } from "@rouge-kit/icons";
 import { formatSize, t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { DeleteImmediately } from "./commands.ts";
+import { DeleteImmediately, EmptyTrash, PutBack } from "./commands.ts";
 import { fileIcon } from "./fileIcon.ts";
 import { FILE_COLUMNS, fileDate } from "./filesTable.tsx";
 import { keyLabel, type DiscardedItem, type TrashController } from "./useTrash.ts";
@@ -42,10 +42,14 @@ interface TrashTableProps {
   readonly isSearching: boolean;
   readonly isBusy: boolean;
   readonly hasListFocus: boolean;
+  /** False just after the window came here: Put Back's key is Move to Trash's elsewhere. */
+  readonly isPlaceSettled: boolean;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
   readonly onPutBack: (item: DiscardedItem) => void;
   readonly onDelete: (item: DiscardedItem) => void;
+  /** Absent while the window's Empty Trash button is off. It asks before it removes. */
+  readonly onEmpty: (() => void) | undefined;
   readonly onRetry: () => void;
 }
 
@@ -66,13 +70,21 @@ const Note = tiwi.text`
 //
 
 export const TrashTable: FC<TrashTableProps> = props => {
-  const { rows, selected, status, isSearching, isBusy, hasListFocus, testID, onSelect, onPutBack, onDelete, onRetry } = props;
+  const {
+    rows, selected, status, isSearching, isBusy, hasListFocus, isPlaceSettled, testID, onSelect, onPutBack, onDelete, onEmpty, onRetry,
+  } = props;
   // Only the list itself takes the key: a search field keeps it for its text.
   useCommandHandler(DeleteImmediately, () => {
     if (selected) {
       onDelete(selected);
     }
   }, { isEnabled: hasListFocus && !isBusy && !!selected });
+  useCommandHandler(PutBack, () => {
+    if (selected) {
+      onPutBack(selected);
+    }
+  }, { isEnabled: hasListFocus && isPlaceSettled && !isBusy && selected?.folder !== undefined });
+  useCommandHandler(EmptyTrash, () => onEmpty?.(), { isEnabled: hasListFocus && !!onEmpty });
   const remove = useCommand(DeleteImmediately);
   const target = (keys: readonly string[]) => keys.length === 1 ? rows.find(item => item.id === keys[0]) : undefined;
 
