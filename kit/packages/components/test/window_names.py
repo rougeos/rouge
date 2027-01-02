@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 import shape  # noqa: E402
 from checks import check, failures  # noqa: E402
 from kitapp import App, line_call  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
 from window_parent import Asker  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "windowNames.mjs")

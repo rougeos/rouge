@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import CLI, Inspect, NODE  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR  # noqa: E402
+from compositor import COMPOSITOR  # noqa: E402
 from compositor import ask, start, stop, wait_for  # noqa: E402
 from pixels import png_rows  # noqa: E402
 

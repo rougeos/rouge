@@ -168,6 +168,25 @@ if (process.argv[2] === "child") {
     });
   }
 
+  // Root is not stopped by a mode.
+  const asPerson = { skip: skip || (!process.geteuid?.() && "run as root") };
+
+  test("a file that may not be read starts nothing, not even for the good file beside it", asPerson, async t => {
+    const s = await setup(t);
+    await writeFile(join(s.from, "good"), "text");
+    await writeFile(join(s.from, "closed"), "text", { mode: 0 });
+    assert.deepEqual(await paste(s, ["From/good", "From/closed"]), { kind: "failed", code: "EACCES" });
+    assert.deepEqual(await names(s.to), []);
+  });
+
+  test("a folder says whether anything can be put into it", asPerson, async t => {
+    const s = await setup(t);
+    assert.equal(await s.cache.takesFiles("To"), true);
+    await chmod(s.to, 0o555);
+    assert.equal(await s.cache.takesFiles("To"), false);
+    assert.equal(await s.cache.takesFiles("Gone"), false);
+  });
+
   async function tree(folder, files) {
     await mkdir(join(folder, "inner"), { recursive: true });
     for (let i = 0; i < files; i++) await writeFile(join(folder, i % 2 ? "inner" : "", `file ${i}`), `text ${i}`);

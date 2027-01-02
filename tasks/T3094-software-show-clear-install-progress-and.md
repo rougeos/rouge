@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T21:48Z
-waiting: the owner
+updated: 2027-01-02T01:06Z
 preview: canvas kit/t3094-open: Apps/Software/Install/Try it: Install fails, Try Again succeeds; Apps/Software/Install/Downloading 42%; Apps/Software/Install/Failed, no reason given; Apps/Software/Install/Library while installing; Apps/Software/Install/Library after a failed install
 priority: high
 ---
@@ -33,6 +32,7 @@ Check both:
   - When it fails, the page says so in red and offers Try Again. It gives the reason where one is known, such as no space or no network. Otherwise it says “Couldn’t install this app.”
   - The failed app also stays in Library until you press the x on its row.
   - One choice: Try Again in Library opens the app’s page, where you press Try Again once more. You see there again what the app may access. It could also install at once, which saves a press but skips that. I’d keep the page.
+- 2027-01-02T01:06Z agent, state: no answer needed: Set aside for the larger rethink of Software. The work is kept on its branch; nothing to answer here.
 
 ## Done when
 
@@ -74,3 +74,6 @@ Check both:
 - 2027-01-01T20:01Z priority: high
 - 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
 - 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5): a failed install can be tried again. The first image with it is 44.
+- 2027-01-02T01:05Z Set aside. The owner, as relayed by the lead, 2027-01-02T01:05Z: “The store need a big rethink anyway. But I have more important things to get to first.”
+  - The question is out of the owner’s inbox. The branch stays as it is and is read again when the rethink begins.
+- 2027-01-02T01:06Z no answer needed: Set aside for the larger rethink of Software. The work is kept on its branch; nothing to answer here.

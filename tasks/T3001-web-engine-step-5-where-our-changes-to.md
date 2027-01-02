@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T00:52Z
+updated: 2027-01-02T01:39Z
 parent: T1656
 priority: high
 ---
@@ -48,7 +48,7 @@ Lean: 1
 ## Done when
 
 - [x] The owner has said where the tries are built, and what they may cost
-- [ ] A changed line is built in a later job in minutes, not from nothing, or that is shown not to work
+- [x] A changed line is built in a later job in minutes, not from nothing, or that is shown not to work
 - [ ] One tab in a window of ours, with our own window class and picture path, on Linux
 - [ ] One extension works in it
 - [ ] Its pages run shut in as decided (D255), or it is known why not
@@ -80,3 +80,17 @@ Lean: 1
   - Also the free d8 header case passed: 1,040 steps, then nothing to do (run 53215299806).
   - Started the free plan of the kept browser with the one source file changed.
 - 2027-01-02T00:52Z The free plan of the kept browser (run 53224388524): one changed source file would run 53 steps, not 2. The cause, from ninja's own explanation: gn writes build.ninja anew in every job, and the credits page reads it. Repaired (the file keeps its old time when its bytes are the same); two free plans started (one file changed, and nothing changed). No paid run.
+- 2027-01-02T01:14Z Why build.ninja differed: gn sets the sizes of its pools from the machine it runs on (64 on the paid one, 4 on a free one), nothing else. The sizes are now left out when judging it. Three free plans started on the kept browser: one source file, nothing, the header that much includes. No paid run.
+- 2027-01-02T01:27Z The free plan of the kept browser is right now: one changed source file, 2 steps (run 53228052242); nothing changed, 0 steps (53228055165). Asked the coordinator for the one paid go-on with the source file (about 10 min, $1.60; at most $9.72).
+- 2027-01-02T01:27Z The coordinator gave the word for one paid run: going on from the kept build with one source file changed (about $1.60, at most $9.72; $52.00 spent before it). The free plans say 2 steps for that file, and none when nothing changed
+- 2027-01-02T01:27Z The coordinator's word for one paid run: go on from the kept browser with one source file changed (1808256d41, at most 100 steps, about $1.60, $9.72 at most). Starting it. Spent before it: $52.00.
+- 2027-01-02T01:39Z Paid go-on 53229450039 passed: 9 billed minutes, $1.46. Spent since 1 January: $53.46; on this task $10.05, two paid runs.
+  - A changed line was built in a later job: 2 steps, then nothing left to do. 8 min 46 s in all: about 20 s waiting for the machine, 1 min 24 s downloading the kept folder, about 3 min getting sources and configuring, 26 s compiling, 2 min 56 s linking.
+  - A header that much includes would run 3,538 steps (free plan); by calculation about 17 min and $2.75.
+  - The kept folder lasts until 2027-01-09. Figures in tools/chromium/README.md on the branch.
+- 2027-01-02T01:39Z checked: A changed line is built in a later job in minutes, not from nothing, or that is shown not to work
+- 2027-01-02T01:39Z The paid run passed (53229450039): one source file changed, built in a later job from the kept build in 9 minutes for $1.46. $53.46 spent since 1 January.
+  - A header that much includes would be about 17 minutes and $2.75, by calculation, not tried
+  - The kept build expires on 2027-01-09 at 00:39Z; a new one from nothing is $8.59
+  - Not verified: the browser from this run was not started, a real patch file was not applied, and arm64 has nothing kept
+  - Next, free: whether the browser's own --class flag already gives its window our name; only if not, that is the first change to build

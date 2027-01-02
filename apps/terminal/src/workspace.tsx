@@ -418,7 +418,7 @@ export const Workspace: FC<WorkspaceProps> = props => {
                       }
                     }}>
                     <Shell shell={shell} environment={host.name} testID={`terminal-screen-${pair.session}`}
-                      textSize={11} focusRequest={focusRequest} isInactive={!isSelected} isKeyboardElsewhere={isInTabs} onRefresh={refresh} />
+                      textSize={12} focusRequest={focusRequest} isInactive={!isSelected} isKeyboardElsewhere={isInTabs} onRefresh={refresh} />
                   </CommandContextMenu>
                 )}
               </Pane>

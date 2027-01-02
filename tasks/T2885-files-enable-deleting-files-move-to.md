@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2026-12-31
-updated: 2027-01-01T21:30Z
+updated: 2027-01-02T01:33Z
 parent: T1451
 preview: canvas kit/t2885-trash: Apps/Files/Trash/Original folders; Apps/Files/Trash/Move to Trash; Apps/Files/Trash/Put Back; Apps/Files/Trash/Keep both files; Apps/Files/Trash/Delete Immediately; Apps/Files/Trash/Empty Trash
 priority: high
@@ -50,7 +50,7 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 ## Done when
 
 - [x] Coordinate with OS T783 so Trash is provisioned on fresh accounts in published images (unblocking T1451).
-- [ ] Files exposes Move to Trash (context menu + keyboard shortcut), Trash view, Put Back, and Empty Trash / Delete cleanly in the running app.
+- [x] Files exposes Move to Trash (context menu + keyboard shortcut), Trash view, Put Back, and Empty Trash / Delete cleanly in the running app.
 - [ ] Verified end-to-end on a Rouge image on both architectures.
 
 ## Log
@@ -280,3 +280,47 @@ Coordinate with OS on the second half of T783 (which currently blocks T1451 by l
 - 2027-01-01T21:30Z unblocked
 - 2027-01-01T21:30Z The design is approved. The owner, 2027-01-01: “Yes all of that works.”
   - Next: the view with Put Back, Delete Immediately and Empty Trash goes onto the current desktop, with the full checks. The folder ~/trash, asked for from elsewhere, then opens the view (T3059).
+- 2027-01-01T21:50Z The Trash view is brought onto the current Files with Copy and Paste (kit/t2885-land at 073cfc5e8d). Delete Immediately and Empty Trash are built for real, and ~/trash asked for from elsewhere opens the view.
+  - Types, translations and Files' tests pass on the Mac (1,031 pass, 167 Linux-only skipped, one timed out under load and passes alone). Full tests and the window check are running on both processors.
+- 2027-01-01T21:57Z The coordinator read the code that deletes for good, at 073cfc5e8d. Each item is compared with what the person confirmed before anything of it goes, nothing is tried twice, and an unclear answer stops the rest.
+  - Files’ tests are finished on both processors (53204831192, 53204855300); the window checks are still running.
+  - Before it lands, a reader who did not write it tries to break it.
+  - Then it is joined once more with the last change to Copy and Paste (T3072), and the final runs are made on that.
+- 2027-01-01T22:09Z Hosted on 073cfc5e8d: Files tests, kit-fs and kit-core opens passed on both processors (runs 53204831192 x86_64, 53204855300 arm64). The x86_64 window check (53204878243) failed: Option-Command-Delete opens no question in the real window, so the checks after it failed with it; the row menu, Empty Trash and the opened ~/trash ran. A diagnostic run is out (53207130707).
+- 2027-01-01T22:11Z An independent reader has read the code that deletes for good at 073cfc5e8d. Probes on generated files run on hosted machines (53206938392, 53207018774), from kit/t2885-review, which is not to land.
+- 2027-01-01T22:23Z The independent reading of 073cfc5e8d is finished and its report is with the coordinator. Probes ran on arm64 only (53206938392, 53207018774, 53208033781). Nothing lands from kit/t2885-review.
+- 2027-01-01T22:24Z Joined the final copy and paste (kit/files-copy 82997cd586) by one merge; the Trash questions now say loss="chosen" (T3097). Types pass, translations 320 and none missing, Files' tests 1030 pass, 0 fail, 2 cut off at their 10 s limit (fileDialog.test.mjs; load average above 100, mostly bundling time, the same on the base without this change). The window check's failure was its typing tool: its keymap has no Alt; it now presses the keys from the other virtual keyboard, and a trial run is out.
+- 2027-01-01T22:24Z A reader who did not write it tried to break the deletion, at 073cfc5e8d. What is confirmed and then changes, moves or is replaced stays; nothing is deleted after the window closes. It does not land yet; these are repaired first:
+  - an item whose record is missing was not compared with the one in the list, so another under its name could go in its place
+  - both questions must not be confirmed by the first click on a window behind
+  - the keys for Delete Immediately open no question in the real window
+  - when several items stay, the sentence speaks for all from the first one
+  - an item put back in the meantime is not mentioned
+- 2027-01-01T22:32Z The reader's points 1, 2, 4, 5, 6 and 7 are repaired and pushed (94e7f54ab8): only the listed item is removed (identity and kind), what had left Trash is said, sentences for several left speak of each truly, equal names are told apart, the selection stays with its item. German and Korean (draft) follow. New tests fail on the old code. Files' tests on the Mac under load: 1039 pass, 3 timing failures that pass alone, 174 skipped (Linux).
+- 2027-01-01T22:38Z Final runs started on bf35ae58d9, both processors: tests 53210493476, 53210524748; window check 53210555835, 53210588265. The window check's Trash scenes passed in a trial on x86_64 (53208904247) before the repairs, with the keys from a keyboard whose keymap has Alt.
+- 2027-01-01T23:02Z Review repairs are on kit/t2885-land at 1fcedbb8da, joined with the final copy and paste (82997cd586).
+  - Hosted runs, both processors: window check passed on x86_64 (53210555835) and arm64 (53210588265), 287 passes each, no FAIL or UNJUDGED, on bf35ae58d9.
+  - Tests passed on x86_64 (53211714232) and arm64 (53211750614) on 1fcedbb8da, which differs from bf35ae58d9 by one test file.
+  - Option-Command-Delete opened no question because the check's typing tool sends a keymap in which Alt is not bound, and the renderer then reads no Alt; with a real keyboard's keymap it works, and the check now uses one.
+  - Not done here: progress and Stop for a long removal; no installed image and no real Apple keyboard was checked.
+  - Next: the reviewer looks at points 1, 4 and 5 again.
+- 2027-01-01T23:02Z The reader’s points are repaired at 1fcedbb8da, joined once with Files’ copy and paste. Green on both processors: window check 53210555835 and 53210588265 (287 each, nothing unjudged), tests 53211714232 and 53211750614. The same reader now checks the repairs of deletion again, before it goes to Kit for desktop 96.
+  - Looked at by the coordinator: the question for one of two equal names is clear.
+  - To shorten before it lands: what is said when several items stayed for different reasons is true but five lines long, seven in German. It becomes one or two short sentences that send the person to Trash.
+- 2027-01-01T23:22Z The independent reading of the repairs at 1fcedbb8da is finished and its report is with the coordinator. Probes and all of Files' tests ran on both processors (53213906567, 53214615402, 53214636086): 1217 tests, 1209 passed, 0 failed, 8 skipped. Nothing lands from kit/t2885-review.
+- 2027-01-01T23:30Z What is said of several left in Trash is now short, an item never tried is no longer said to be in Trash, two names of one file are told apart, and main is joined (d847ea357a; final runs and stills are under way).
+  - Known and left for later, from the second reading:
+  - A folder taken out of Trash by another program when half removed is still said to be in Trash (B).
+  - After an answer that never came, the other window can say that Files did not delete what it did delete (D).
+- 2027-01-01T23:49Z Final runs on d847ea357a all passed on x86_64 and arm64: tests (53216480513, 53216501463) and the window check (53216524099, 53216555913; 287 passes each, no FAIL or UNJUDGED). Ready to land.
+- 2027-01-01T23:50Z Handed to Kit for desktop 96: kit/t2885-land d847ea357a. Green on both processors (tests 53216480513, 53216501463; window check 53216524099, 53216555913, 287 each). The last changes and the pictures are looked at by the coordinator.
+  - What is said when several items stayed is two lines now, and German says “Im Papierkorb seit” for the date.
+  - Different from the preview that the owner approved: a failed Put Back has words, “Deleting…” is shown while it works, and Empty Trash is greyed and not hidden when there is nothing to empty.
+  - Left: to be seen on an installed image, with a real Apple keyboard.
+- 2027-01-01T23:53Z Kit took it into desktop 96 and found two tests of the Trash view that fail on a busy computer. The cause is being looked for: the tests alone, or a press that is lost while the one before it is still being answered.
+- 2027-01-02T00:16Z The two Trash tests that failed on a busy Mac were at fault themselves, and no press is lost (fc325c2f8f).
+  - One waited a fixed 60 ms for a removal. The other expected the list to hear of an Undo, which macOS does not tell while a watch is added or closed.
+  - Both passed 20 times in a row and the file 3 times at a load of 21 to 38; hosted tests passed on x86_64 (53220511312) and arm64 (53220518209).
+- 2027-01-02T00:17Z The two tests that failed on a loaded machine are repaired in fc325c2f8f (tests only, read by the coordinator): they wait for the removal and for the list, not for a time. 20 of 20 each under load; hosted tests green on both processors (53220511312, 53220518209). No press was lost in Files. Given to Kit for desktop 96.
+- 2027-01-02T01:33Z checked: Files exposes Move to Trash (context menu + keyboard shortcut), Trash view, Put Back, and Empty Trash / Delete cleanly in the running app.
+- 2027-01-02T01:33Z On main with desktop 96 (042263a54c). Left: a look at it on an installed image, 46.

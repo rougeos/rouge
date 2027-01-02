@@ -1,3 +1,4 @@
+import { currentLanguage, languageTag } from "@rouge-kit/intl";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import type { WindowState } from "./windowState.ts";
 
@@ -11,8 +12,16 @@ export function renameTarget(byName: FolderRows["byName"], keys: readonly string
   return row?.kind === "file" || row?.kind === "directory" ? row : undefined;
 }
 
-const ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const shortened = new WeakMap<FolderSnapshot, ReadonlyMap<string, FolderEntry>>();
+// Names are sorted and searched by the app's language. One collator for each language, asked for
+// once a listing, never for a row.
+const ORDERS = new Map<string, Intl.Collator>();
+function appOrder() {
+  const language = languageTag(currentLanguage());
+  const made = ORDERS.get(language) ?? new Intl.Collator(language, { numeric: true, sensitivity: "base" });
+  ORDERS.set(language, made);
+  return made;
+}
+const shortened = new WeakMap<FolderSnapshot, { readonly collator: Intl.Collator; readonly result: ReadonlyMap<string, FolderEntry> }>();
 
 // Keep only the last unfiltered order of a completed listing. Neither a
 // search nor an idle index should extend the lifetime of the snapshot.
@@ -41,7 +50,7 @@ function foldFor(collator: Intl.Collator) {
 }
 
 // Normalize only for comparison. Two spellings can name different files.
-export function searchMatch(search: string, collator = ORDER) {
+export function searchMatch(search: string, collator = appOrder()) {
   const fold = foldFor(collator);
   const needle = fold(search);
   return (name: string) => fold(name).includes(needle);
@@ -52,10 +61,11 @@ export function searchMatch(search: string, collator = ORDER) {
 // arriving in the next listing may make a previously hidden ending necessary.
 export function shortenedRows(snapshot: FolderSnapshot | undefined) {
   if (!snapshot || snapshot.error !== undefined) return undefined;
+  const collator = appOrder();
   const existing = shortened.get(snapshot);
-  if (existing) return existing;
+  if (existing?.collator === collator) return existing.result;
 
-  const fold = foldFor(ORDER);
+  const fold = foldFor(collator);
   const candidates = new Map<string, FolderEntry | undefined>();
   for (const row of snapshot.entries) {
     if (row.kind !== "file" || row.name.startsWith("\0") || row.label && row.label !== row.name) continue;
@@ -76,7 +86,7 @@ export function shortenedRows(snapshot: FolderSnapshot | undefined) {
   for (const row of candidates.values()) {
     if (row) result.set(row.name, row);
   }
-  shortened.set(snapshot, result);
+  shortened.set(snapshot, { collator, result });
   return result;
 }
 
@@ -95,7 +105,7 @@ export function folderIndex(snapshot: FolderSnapshot): FolderRows["byName"] {
 }
 
 export function folderRows(
-  snapshot: FolderSnapshot | undefined, direction: WindowState["direction"], search: string, collator = ORDER,
+  snapshot: FolderSnapshot | undefined, direction: WindowState["direction"], search: string, collator = appOrder(),
 ): FolderRows {
   const shared = snapshot && snapshot.error === undefined && !search ? snapshot : undefined;
   const previous = shared && prepared.get(shared)?.order;
