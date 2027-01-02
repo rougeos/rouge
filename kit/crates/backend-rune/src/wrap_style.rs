@@ -98,8 +98,12 @@ fn many_texts_at_many_widths() {
             assert!(widest(&pretty) <= width * scale + 0.5, "a pretty line past the box: {at}");
             balanced_moved += usize::from(starts(&balanced) != starts(&greedy));
             pretty_moved += usize::from(starts(&pretty) != starts(&greedy));
-            if greedy.len() > MOST || has_cut_word(&greedy) {
+            if greedy.len() > MOST {
                 assert_eq!(starts(&balanced), starts(&greedy), "it should have been left: {at}");
+                continue;
+            }
+            // The renderer's balance evens a text with a word cut inside too, cutting no more of them.
+            if has_cut_word(&greedy) {
                 continue;
             }
             if greedy.len() > 1 && !text.contains('\n') {

@@ -4132,3 +4132,7 @@ base; the new commits keep their subjects.
   in both cases.
 - A collection of fonts with more than 1,024 faces is cut to that number, not refused (upstream's
   limit); a stroke of an enormous curve is bounded by upstream's own limit on its steps too.
+- Balanced lines are upstream's (`El::text_wrap(TextWrap::Balance)`), with one patch of ours: a text
+  with a `max_w` of its own is as wide as its longest line (behaviour `wrap-style.balanced.box-around`
+  and `.tooltip`). Accepted as upstream has them: a text with a word cut inside is balanced too, and a
+  short text in a narrow box (100 to 112 pt) may break at another word than before.
