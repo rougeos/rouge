@@ -218,7 +218,8 @@ method Dismiss(app: string) -> ()
 # The replay draws the screen again and does nothing else. The holder puts in it
 # only what it knows: text, cursor movement and editing, colours and styles,
 # modes, the title, the palette's colours, links, the working folder and the
-# shell's marks of prompts. All else is left out, pictures among it. The window's
+# shell's marks of prompts. What a program said of itself (status, OSC 7501, and
+# progress, OSC 9;4) is there too. All else is left out, pictures among it. The window's
 # terminal keeps to the same: from 5 until 6 it answers nothing and does nothing
 # but draw. No reply to a query and no report of focus, size or theme; no
 # clipboard, notification or bell; no change of its window's size, place or
