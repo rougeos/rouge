@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Safe model bundle opening (`openat2` with `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH`),
 //! manifest signature verification against pinned keys (`signed`), zero-TOCTOU
-//! `fdopendir` enumeration, and per-file SHA-256 verification over already-opened
-//! file descriptors (each file is read whole, then hashed).
+//! `fdopendir` enumeration, and per-file verification over already-opened file
+//! descriptors: the kernel's fs-verity digest where the file and its manifest
+//! entry both have one, SHA-256 over the whole file otherwise.
 
 use crate::crypto::{ct_eq, hex_decode, sha256};
 use crate::ipc::is_valid_model_id;
 use crate::json;
 pub(crate) use crate::safe_fs::read_dir_names_from_fd;
 use crate::safe_fs::{
-    fstat_regular_size, is_safe_filename, open_dir_root, openat_beneath, read_regular_fd_bounded,
+    fstat_regular_size, is_safe_filename, measure_verity, open_dir_root, openat_beneath,
+    read_regular_fd_bounded,
 };
 use crate::signed::{verify, PublicKey, MAX_SIGNATURE_FILE_BYTES, MODEL_MANIFEST};
 pub use crate::signed::load_pinned_keys;
@@ -40,8 +42,8 @@ pub struct ManifestFileEntry {
     pub path: String,
     pub sha256: [u8; 32],
     pub size: u64,
-    /// fs-verity digest (SHA-256, 4096-byte blocks, no salt). Not used yet: every file is still
-    /// hashed whole.
+    /// fs-verity digest (SHA-256, 4096-byte blocks, no salt). A file that has fs-verity on is
+    /// checked against this by the kernel's digest, and is not hashed.
     pub fsverity: Option<[u8; 32]>,
 }
 
@@ -430,7 +432,7 @@ pub fn verify_manifest_in_dir(
     parse_manifest(&manifest_bytes, expected_model_id)
 }
 
-/// Open, stat-check, read, and SHA-256-verify ONE manifest-listed file from
+/// Open, stat-check, read, and verify ONE manifest-listed file from
 /// `model_dir_fd` via `openat2(RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH)` with
 /// zero TOCTOU so callers can stream large files one by one and drop each
 /// buffer immediately after parsing or hardware submission.
@@ -448,13 +450,26 @@ pub fn open_and_verify_model_file(
     if actual_size != entry.size {
         return Err(ModelError::Invalid("size_mismatch"));
     }
+    // With fs-verity on and a digest signed for it, the kernel's digest of this very
+    // descriptor decides, and every block read from it is checked against that. A
+    // different digest is refused: hashing the file is no second chance.
+    let verity = entry
+        .fsverity
+        .and_then(|want| measure_verity(fd.as_fd()).map(|got| (want, got)));
+    if let Some((want, got)) = verity {
+        if !got.is_some_and(|got| ct_eq(&got, &want)) {
+            return Err(ModelError::Invalid("hash_mismatch"));
+        }
+    }
     let data = read_regular_fd_bounded(fd, entry.size as usize).map_err(ModelError::Invalid)?;
     if data.len() as u64 != entry.size {
         return Err(ModelError::Invalid("size_mismatch"));
     }
-    let digest = sha256(&data).ok_or(ModelError::Invalid("hash_failed"))?;
-    if !ct_eq(&digest, &entry.sha256) {
-        return Err(ModelError::Invalid("hash_mismatch"));
+    if verity.is_none() {
+        let digest = sha256(&data).ok_or(ModelError::Invalid("hash_failed"))?;
+        if !ct_eq(&digest, &entry.sha256) {
+            return Err(ModelError::Invalid("hash_mismatch"));
+        }
     }
     Ok(data)
 }
@@ -486,7 +501,8 @@ pub fn check_manifest_files_present(
 }
 
 /// Zero-TOCTOU full bundle load: verifies the manifest signature, then
-/// opens, reads, and SHA-256-verifies every listed payload file from `model_dir_fd`.
+/// opens, reads, and verifies every listed payload file from `model_dir_fd`
+/// (`open_and_verify_model_file`).
 pub fn verify_and_load_model_from_dir_fd(
     model_dir_fd: BorrowedFd<'_>,
     expected_model_id: &str,
@@ -531,10 +547,10 @@ pub fn verify_and_load_model_from_dir_fd(
     })
 }
 
-/// List model IDs under `models_root` whose signed manifests verify against
-/// `keys_dir` AND whose referenced payload files are present with matching
-/// regular-file sizes.
-pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> {
+/// The manifests, by model ID, of the models under `models_root` whose signed
+/// manifests verify against `keys_dir` AND whose referenced payload files are
+/// present with matching regular-file sizes.
+pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<ModelManifest> {
     let keys = load_pinned_keys(keys_dir);
     if keys.is_empty() {
         return Vec::new();
@@ -562,11 +578,11 @@ pub fn list_verified_models(models_root: &Path, keys_dir: &Path) -> Vec<String> 
         };
         if let Ok(manifest) = verify_manifest_in_dir(dir_fd.as_fd(), &name, &keys) {
             if check_manifest_files_present(dir_fd.as_fd(), &manifest).is_ok() {
-                found.push(name);
+                found.push(manifest);
             }
         }
     }
-    found.sort();
+    found.sort_by(|a, b| a.model_id.cmp(&b.model_id));
     found
 }
 
@@ -730,6 +746,86 @@ mod tests {
         );
     }
 
+    /// `FS_IOC_ENABLE_VERITY` with SHA-256, 4096-byte blocks, no salt. `false` where it
+    /// is refused, as by a file system with no fs-verity.
+    #[cfg(target_os = "linux")]
+    fn enable_verity(path: &Path) -> bool {
+        use std::os::fd::AsRawFd;
+        // struct fsverity_enable_arg: 128 bytes; version 1, algorithm 1, block size 4096.
+        let mut arg = [0u64; 16];
+        arg[0] = 1 | (1 << 32);
+        arg[1] = 4096;
+        let file = fs::File::open(path).unwrap();
+        // SAFETY: `arg` is the 128 bytes that the request names.
+        unsafe { libc::ioctl(file.as_raw_fd(), 0x4080_6685_u32 as _, arg.as_ptr()) == 0 }
+    }
+
+    /// The digest of a file of at most one block, computed as the signing side does.
+    #[cfg(target_os = "linux")]
+    fn verity_digest(data: &[u8]) -> [u8; 32] {
+        assert!(data.len() <= 4096);
+        let mut block = data.to_vec();
+        block.resize(4096, 0);
+        let mut descriptor = [0u8; 256];
+        descriptor[..3].copy_from_slice(&[1, 1, 12]);
+        descriptor[8..16].copy_from_slice(&(data.len() as u64).to_le_bytes());
+        descriptor[16..48].copy_from_slice(&sha256(&block).unwrap());
+        sha256(&descriptor).unwrap()
+    }
+
+    /// Needs a file system with fs-verity under the temporary folder; set
+    /// `ROUGE_TEST_VERITY=required` to fail instead of leaving it out.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_file_with_verity_is_checked_by_its_digest_and_never_hashed_instead() {
+        let base = std::env::temp_dir().join(format!("rouge-dictation-verity-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        fs::write(base.join("verity"), b"model bytes").unwrap();
+        fs::write(base.join("plain"), b"model bytes").unwrap();
+        if !enable_verity(&base.join("verity")) {
+            assert_ne!(
+                std::env::var("ROUGE_TEST_VERITY").as_deref(),
+                Ok("required"),
+                "no fs-verity here"
+            );
+            crate::log!("left out: no fs-verity on the file system of {}", base.display());
+            let _ = fs::remove_dir_all(&base);
+            return;
+        }
+        let dir = open_dir_root(&base).unwrap();
+        let right = verity_digest(b"model bytes");
+        let hash = sha256(b"model bytes").unwrap();
+        let read = |name: &str, sha: [u8; 32], fsverity: Option<[u8; 32]>| {
+            let mut manifest = parse_manifest(
+                format!(
+                    r#"{{"format_version": 1, "model_id": "m1", "accelerator": "apple-h13",
+"mel_frames": 16, "encoder_anec": "{name}", "decoder_cad2": "{name}", "tokenizer_json": "{name}",
+"files": [{{"path": "{name}", "sha256": "{}", "size": 11}}]}}"#,
+                    sha256_hex(b"model bytes").unwrap()
+                )
+                .as_bytes(),
+                "m1",
+            )
+            .unwrap();
+            manifest.files[0].sha256 = sha;
+            manifest.files[0].fsverity = fsverity;
+            open_and_verify_model_file(dir.as_fd(), &manifest, name)
+        };
+        let mismatch = Err(ModelError::Invalid("hash_mismatch"));
+        let ok = Ok(b"model bytes".to_vec());
+        // Both sides: the digest decides, and the file is not hashed.
+        assert_eq!(read("verity", [0; 32], Some(right)), ok);
+        // A wrong digest is refused although the SHA-256 is right.
+        assert_eq!(read("verity", hash, Some([0; 32])), mismatch);
+        // Without one of the two the whole file is hashed.
+        assert_eq!(read("verity", hash, None), ok);
+        assert_eq!(read("verity", [0; 32], None), mismatch);
+        assert_eq!(read("plain", hash, Some([0; 32])), ok);
+        assert_eq!(read("plain", [0; 32], Some(right)), mismatch);
+        let _ = fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn a_folder_with_more_names_than_allowed_is_refused_and_lists_nothing() {
         let base = std::env::temp_dir().join(format!("rouge-dictation-most-{}", std::process::id()));
@@ -752,7 +848,8 @@ mod tests {
         for i in 1..MAX_MODELS {
             fs::write(root.join(format!("x{i}")), b"").unwrap();
         }
-        assert_eq!(list_verified_models(&root, &keys_dir), vec!["m1"]);
+        let listed = list_verified_models(&root, &keys_dir);
+        assert_eq!(listed.iter().map(|m| &m.model_id).collect::<Vec<_>>(), ["m1"]);
         fs::write(root.join("one-more"), b"").unwrap();
         assert!(list_verified_models(&root, &keys_dir).is_empty());
         let _ = fs::remove_dir_all(&base);

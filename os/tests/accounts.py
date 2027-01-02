@@ -2112,7 +2112,7 @@ TABLE = [
     # 400 s and 160 s, plus dictation service (T2621).
     stressed("B-power", functools.partial(part_b, "power"), "short-4"),
     stressed("B-frontend", functools.partial(part_b, "frontend"), "short-4"),
-    Part("DT", part_dt, "short-4", "O2", ids=numbered("DT", 3)),
+    Part("DT", part_dt, "short-4", "O2", ids=numbered("DT", 4)),
     # 350 to 500 s.
     stressed("CDE", part_cde, "short-5", lines=("C", "D", "E")),
     # What a person's own programs ask of the accounts (110 s).

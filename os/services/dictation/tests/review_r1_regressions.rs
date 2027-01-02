@@ -869,7 +869,8 @@ fn r1_surface_stride_pack_unpack_and_multisubgraph_bundle() {
     let vm = verify_and_load_model_from_dir_fd(dfd.as_fd(), "cohere-multi", &keys).unwrap();
     assert_eq!(vm.encoder_subgraphs.len(), 2);
     assert!(vm.plan_json.is_some());
-    assert_eq!(list_verified_models(&models_root, &keys_dir), vec!["cohere-multi"]);
+    let listed = list_verified_models(&models_root, &keys_dir);
+    assert_eq!(listed.iter().map(|m| &m.model_id).collect::<Vec<_>>(), ["cohere-multi"]);
 
     // Accelerator family cross-check.
     assert!(accelerator_matches_chip_family("apple-h13", DRM_ANE_CHIP_H13));
