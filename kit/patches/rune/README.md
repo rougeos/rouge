@@ -645,6 +645,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A followed desktop setting may be a color, as the accent is (`desktop-setting-color.patch`, `41ee00b6`) | yes | a plain gap: the call leaves out every structure, so a program of layer surfaces hears of no other accent |
 | What a live value moves lands, also in the middle of a glide (a commit of the fork, `1e16e3e98c`) | yes | a general fault with any live width: it follows its value late when it is gliding already |
 | The inspect socket answers an action whose frame was dropped as unchanged, and its off-screen fallback keeps a frame that still shows (a commit of the fork, `7416b130`) | yes | since upstream drops unchanged frames on macOS, an action that changes nothing on screen waits for a present that never comes and times out |
+| A wheel handler lets a delta scroll and still hears the gesture (`wheel-declined-but-heard.patch`, `65b29115`) | yes | a plain gap: a handler has to claim or give up a stroke at its first delta |
 
 ## The patches
 
@@ -4191,3 +4192,21 @@ base; the new commits keep their subjects.
 - **Status**: on the fork and in the pin since 2027-01-01: `d28a03dd` (tag `pin-2027-01-01e`, the
   fork's branch `kit-t3172-too-many`).
 - **Check**: part `drag-out` (packages/components/test/drag_out.py, `too_many`).
+
+## wheel-declined-but-heard.patch
+
+- **What**: `Tx::scroll_wheel_and_listen(event)`, for an `on_wheel` handler that has not yet judged
+  whether a stroke is its own: the delta scrolls as if the handler had declined it, the renderer
+  picks the target by its own rules, and the handler hears the next delta too
+  (`rune-runtime/src/runtime/input/gesture/wheel.rs`). On this base a modal still keeps a delta
+  from what is outside it.
+- **Why**: kit's back swipe judges a stroke after 4 points (T973), and the list under it must scroll
+  meanwhile as a list under nothing does.
+- **Cost**: nothing for a handler that makes no such call. Where the scrolling already locked an
+  axis for a listening handler, a decline gives it the rest of the stroke on that axis, and no other
+  handler is asked.
+- **Not covered**: a touch screen's two-finger pan, which drops the call. The tests beside the code
+  are not run: the renderer's suite is never compiled.
+- **Status**: on the fork and in the pin since 2027-01-02: `65b29115` (tag `pin-2027-01-02g`).
+- **Check**: kit's `swipe_replay` tests, which come with the back swipe (T973).
+
