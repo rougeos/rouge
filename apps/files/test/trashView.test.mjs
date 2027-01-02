@@ -1391,13 +1391,14 @@ test("the menu bar has every command, with its key under Command and under Contr
     ["Edit", "Undo", "Mod+Z"], ["Edit", "Cut", "Mod+X"], ["Edit", "Copy", "Mod+C"], ["Edit", "Paste", "Mod+V"],
     ["Edit", "Select All", "Mod+A"], ["Edit", "Find", "Mod+F"],
     ["View", "as Icons", "Mod+1"], ["View", "as List", "Mod+2"], ["View", "as Columns", "Mod+3"],
-    ["View", "Hide Sidebar", "Alt+Mod+S"],
+    ["View", "Hide Sidebar", { mac: "Ctrl+Mod+S", other: "Alt+Mod+S" }],
     ["Go", "Back", "Mod+["], ["Go", "Forward", "Mod+]"], ["Go", "Enclosing Folder", "Mod+Up"], ["Go", "Files", "Shift+Mod+H"],
   ];
   assert.deepEqual(listed.map(([menu, title]) => [menu, title]), expected.map(([menu, title]) => [menu, title]));
   for (const [index, [, title, id]] of listed.entries()) {
     for (const platform of ["mac", "other"]) {
-      assert.equal(BROWSER_KEYMAP.shortcut(id, platform), expected[index][2], `${title} (${platform})`);
+      const key = expected[index][2];
+      assert.equal(BROWSER_KEYMAP.shortcut(id, platform), key[platform] ?? key, `${title} (${platform})`);
     }
   }
   // With nothing selected, in the top folder, with no disk and no history.
@@ -1435,7 +1436,7 @@ for (const isCommandLogo of [true, false]) {
     await until(() => ui.table().rows.length);
     const press = async (key, { alt = false, shift = false } = {}) => {
       let ran;
-      const isControl = ui.registry.platform === "other";
+      const isControl = ui.registry.platform === "other" || key === "s" && !alt;
       await act(() => { ran = ui.registry.key({ key, cmd: true, ctrl: isControl, alt, shift }); });
       return ran;
     };
@@ -1451,10 +1452,12 @@ for (const isCommandLogo of [true, false]) {
     assert.equal(view(), "list");
     assert.deepEqual(checked(), ["as List"]);
 
-    assert.equal(await press("s", { alt: true }), true);
+    // Control-Command-S with Command (Command-Option-S is the screen reader's), Control-Alt-S with Control.
+    const sidebar = () => ui.registry.platform === "mac" ? press("s") : press("s", { alt: true });
+    assert.equal(await sidebar(), true);
     assert.equal(ui.toolbar().actions.isSidebarVisible, false);
     assert.equal(menus(ui).View.at(-1)[0], "Show Sidebar");
-    assert.equal(await press("s", { alt: true }), true);
+    assert.equal(await sidebar(), true);
     assert.equal(ui.toolbar().actions.isSidebarVisible, true);
 
     assert.equal(await press("h", { shift: true }), false, "already there");
