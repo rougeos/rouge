@@ -4,7 +4,8 @@
 // look consistent. Not a problem in dark mode." So the gray takes an outline all the way round, in
 // light only; the colored ones and dark are as they were. Drawn here only: the frames are the
 // library's, with these buttons put in the header's place, and Peek's panel is a copy of the one on
-// its branch (T650).
+// its branch (T650). First on the page, the press: "the pressed state for the peek button isn't
+// consistent with the pressed state for the color buttons." So one press for all of them.
 import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { minus, plus, x } from "@rouge-kit/icons";
@@ -62,6 +63,7 @@ const WALLS: readonly { readonly value: WallpaperId; readonly short: string }[] 
 
 const SCENE = { w: 912, h: 190 };
 const ROW = { w: 912, h: 112 };
+const REAL = { w: 912, h: 72 };
 
 //
 // Props.
@@ -80,6 +82,8 @@ interface DiscProps {
   readonly hasSign: boolean;
   readonly isOutlined: boolean;
   readonly isHeld?: boolean;
+  /** Pressed as in iteration 5: the gray one only darker, and flat. */
+  readonly isFlat?: boolean;
 }
 
 interface ButtonProps {
@@ -88,6 +92,7 @@ interface ButtonProps {
   readonly isGray: boolean;
   readonly hasSign: boolean;
   readonly isRefused?: boolean;
+  readonly isFlat?: boolean;
 }
 
 interface LightsProps {
@@ -119,6 +124,10 @@ interface SceneProps {
 
 interface StripProps {
   readonly look: Look;
+}
+
+interface PressesProps {
+  readonly isFlat: boolean;
 }
 
 //
@@ -321,8 +330,8 @@ const Coat = tiwi.view`
         dark:from-[rgb(255_255_255/0.1)]
         dark:to-[rgb(0_0_0/0.08)]
       `,
-      held: "bg-fill-3",
-      heldRich: `
+      flat: "bg-fill-3",
+      held: `
         bg-black/16
         shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.3)]
       `,
@@ -359,6 +368,22 @@ const Bar = tiwi.view`
   justify-center
   bg-material
   backdrop-material
+`;
+
+const Wide = tiwi(Bar)`
+  w-[440px]
+`;
+
+// The same material behind the row at its own size.
+const Small = tiwi(Bar)`
+  w-[170px]
+  h-[38px]
+`;
+
+const EnlargePresses = tiwi.view`
+  flex
+  flex-row
+  scale-[2.8]
 `;
 
 const Enlarge = tiwi.view`
@@ -430,7 +455,7 @@ function richShade(accent: string, index: number) {
 }
 
 const Disc: FC<DiscProps> = props => {
-  const { accent, kind, isGray, hasSign, isOutlined, isHeld } = props;
+  const { accent, kind, isGray, hasSign, isOutlined, isHeld, isFlat } = props;
   const index = KINDS.indexOf(kind);
   const face = { l: richShade(accent.l, index), d: richShade(accent.d, index) };
   const top = { l: lighten(face.l, 0.055), d: lighten(face.d, 0.055) };
@@ -447,7 +472,7 @@ const Disc: FC<DiscProps> = props => {
       {!isGray && !isHeld ? <Coat style={{ grad: { a: 180, s: [[0, top], [1, bottom]] } }} /> : undefined}
       {isGray && !isHeld ? <Coat $coat="glow" /> : undefined}
       {!isHeld ? <Coat style={{ shadow }} /> : undefined}
-      {isHeld ? <Coat $coat={isGray ? "held" : "heldRich"} /> : undefined}
+      {isHeld ? <Coat $coat={isGray && isFlat ? "flat" : "held"} /> : undefined}
       {hasSign ? (
         <Ink $on={isGray ? "gray" : "accent"}>
           <Icon icon={GLYPHS[kind]} size={8} stroke={3.5} />
@@ -459,12 +484,12 @@ const Disc: FC<DiscProps> = props => {
 
 /** One live button: its own press. A refused one takes none and has no sign. */
 const Button: FC<ButtonProps> = props => {
-  const { look, kind, isGray, hasSign, isRefused } = props;
+  const { look, kind, isGray, hasSign, isRefused, isFlat } = props;
   const [isHeld, setIsHeld] = useState(false);
   return (
     <Target label={kind} isDisabled={isRefused} isFocusable={false}
       onTrack={e => setIsHeld(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h)}>
-      <Disc accent={ACCENTS[0]!} isOutlined={look === "new"} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} />
+      <Disc accent={ACCENTS[0]!} isOutlined={look === "new"} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} isFlat={isFlat} />
     </Target>
   );
 };
@@ -575,6 +600,24 @@ const Desk: FC<SceneProps> = props => {
   );
 };
 
+/** Peek's cross beside a yellow and an orange one, each at rest and pressed. The ones at rest take
+ *  a real press. */
+const Presses: FC<PressesProps> = props => {
+  const { isFlat } = props;
+  return (
+    <Across style={{ gap: 10 }}>
+      {KINDS.filter(kind => kind !== "minimize").flatMap(kind => (kind === "close" ? [true, false] : [false]).map(isGray => (
+        <Group key={kind + String(isGray)}>
+          <Button look="new" kind={kind} isGray={isGray} hasSign isFlat={isFlat} />
+          <Hit>
+            <Disc accent={ACCENTS[0]!} kind={kind} isGray={isGray} hasSign isOutlined isHeld isFlat={isFlat} />
+          </Hit>
+        </Group>
+      )))}
+    </Across>
+  );
+};
+
 /** A front window's three with minimize not available, as they stand in its title bar. */
 const Strip: FC<StripProps> = props => {
   const { look } = props;
@@ -591,6 +634,40 @@ const Strip: FC<StripProps> = props => {
 
 const Board: FC = () => (
   <Page>
+    <Heading>Pressed: Peek's cross, a yellow one and an orange one, each at rest and pressed. Now (left) and iteration 5 (right)</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value} style={{ h: ROW.h }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={ROW.w} h={ROW.h} />
+        <Over style={{ alignItems: "center" }}>
+          {[false, true].map(isFlat => (
+            <Labeled key={String(isFlat)} caption={isFlat ? "Iteration 5" : "Now"}>
+              <Wide>
+                <EnlargePresses>
+                  <Presses isFlat={isFlat} />
+                </EnlargePresses>
+              </Wide>
+            </Labeled>
+          ))}
+        </Over>
+      </Scene>
+    ))}
+
+    <Heading>The same at real size. Press any of them</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value} style={{ h: REAL.h }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={REAL.w} h={REAL.h} />
+        <Over style={{ alignItems: "center" }}>
+          {[false, true].map(isFlat => (
+            <Labeled key={String(isFlat)} caption={isFlat ? "Iteration 5" : "Now"}>
+              <Small>
+                <Presses isFlat={isFlat} />
+              </Small>
+            </Labeled>
+          ))}
+        </Over>
+      </Scene>
+    ))}
+
     <Heading>A window in front, minimize not available: now (left) and iteration 4 (right)</Heading>
     {WALLS.map(({ value }) => (
       <Scene key={value} style={{ h: ROW.h }}>
