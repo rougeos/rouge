@@ -35,7 +35,7 @@ def main(work, presses):
     addon = os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node")
     helper = os.environ.get("KIT_SYSTEM_HELPER") or os.path.join(KIT, "target", "addon", "kit-system")
     given = {"KIT_INSPECT": inspect, "KIT_ADDON": addon, "KIT_SYSTEM_HELPER": helper, "KIT_SYSTEM_IMAGE": os.path.dirname(share),
-             "KIT_TEST_IMAGE_SHARE": share, "KIT_TEST_OWNER_UNCHECKED": "1", "KIT_TRACE": "1", "KIT_TRACE_WINDOW": "1"}
+             "KIT_TEST_IMAGE_SHARE": share, "KIT_TEST_OWNER_UNCHECKED": "1", "KIT_TRACE": "1", "KIT_TRACE_WINDOW": "1", "KIT_TRACE_LAUNCH": "1"}
     login = m.NoWork(work, "system")
     given["DBUS_SYSTEM_BUS_ADDRESS"] = login.address
     wrap = os.path.join(work, "wrap.py")
@@ -47,6 +47,7 @@ def main(work, presses):
     name = "probe"
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, ROUGE_COMPOSITOR_TEST_INPUT="1")
     env.pop("WAYLAND_DISPLAY", None)
+    env["RUST_LOG"] = "info,rouge_compositor::menu_key=debug,rouge_compositor::popup_grab=debug"
     log_path = os.path.join(rt, "compositor.log")
     log = open(log_path, "w")
     comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", "1200x800", "--scale", "1", "--renderer", "pixman",
@@ -82,7 +83,9 @@ def main(work, presses):
             return any(w.get("focused") for w in ask(ctl, {"cmd": "windows"}).get("windows", []))
 
         wait_for(focused, 30)
-        time.sleep(6)
+        bar_at = time.time()
+        print(f"window focused {bar_at - began:.1f} s after the start was waited for")
+        time.sleep(float(os.environ.get("PROBE_WAIT", "6")))
         pid = None
         for p in filter(str.isdigit, os.listdir("/proc")):
             try:
@@ -138,7 +141,7 @@ while True:
                     time.sleep(0.005)
             s = threading.Thread(target=sample)
             s.start()
-            start_at = len(open(log_path, errors="replace").read())
+            start_at = 0 if n == 0 else len(open(log_path, errors="replace").read())
             before = threads(pid)
             at = time.time()
             key(CTRL, "press")

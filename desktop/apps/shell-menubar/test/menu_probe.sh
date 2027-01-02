@@ -6,6 +6,4 @@ eval "$(tests/lib/session.sh start 2)"
 (cd packages/components/test/app && node "$cli" build --entry launches.tsx --css app.css --out dist/launches.mjs >/dev/null && node "$cli" build --entry shell.tsx --css app.css --out dist/shell.mjs >/dev/null)
 export PYTHONPATH=$PWD/../desktop/apps/shell-menubar/test
 probe=../desktop/apps/shell-menubar/test/menu_probe.py
-file target/addon/kit_node_host.node
-readelf -S target/addon/kit_node_host.node | grep -c symtab
-for load in 0 32; do for i in 1 2; do timeout 300 python3 $probe $load; done; done
+for load in 0 32; do for wait in 0 1 3 8; do for i in 1 2 3; do echo "@@@@ wait $wait"; PROBE_WAIT=$wait timeout 300 python3 $probe $load 2; done; done; done
