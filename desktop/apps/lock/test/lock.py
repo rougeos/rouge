@@ -163,6 +163,31 @@ NETWORK = "/run/rouge/network/state.json"
 NETWORK_SERVICE = "/run/rouge-network/socket"
 
 
+def typed_in_the_log(said, work):
+    """What the log holds of the password (all of it, its first six letters, its first three), with the lines
+    around the first of those places; empty where it holds none. Every run of three or more typed letters is
+    masked, there and in the whole log, which then goes to the run's saved files."""
+    names = {PASSWORD: "all of it", PASSWORD[:6]: "its first six", PASSWORD[:3]: "its first three"}
+    places = list(re.finditer("|".join(map(re.escape, names)), said))
+    if not places:
+        return {}
+    typed = {PASSWORD[a:b] for a in range(len(PASSWORD)) for b in range(a + 3, len(PASSWORD) + 1)} | {"abc"}
+    hidden = {at for run in typed for m in re.finditer(f"(?={re.escape(run)})", said) for at in range(m.start(), m.start() + len(run))}
+    masked = "".join("*" if at in hidden else c for at, c in enumerate(said))
+    for folder in (work, os.environ.get("KIT_CI_LOGS")):
+        if folder:
+            with open(os.path.join(folder, "lock-password-masked.log"), "w") as f:
+                f.write(masked)
+    lines = masked.split("\n")
+    around = []
+    for place in places[:5]:
+        row, column = said.count("\n", 0, place.start()), place.start() - said.rfind("\n", 0, place.start()) - 1
+        # (A line can be very long: a piece of it, about the place.)
+        around.append([line[max(0, column - 100):column + 100] if at == row else line[:200]
+                       for at, line in enumerate(lines[max(0, row - 1):row + 2], max(0, row - 1))])
+    return {"found": sorted({names[p[0]] for p in places}), "times": len(places), "around": around}
+
+
 def pid_of_program():
     for p in filter(str.isdigit, os.listdir("/proc")):
         with contextlib.suppress(OSError):
@@ -915,7 +940,8 @@ def run(work, built):
 
         # Nothing of the lock is in the log but that it was locked and opened.
         said = open(log_path, errors="replace").read()
-        check("lock.no-password-in-the-log", not re.search("|".join((PASSWORD, PASSWORD[:6], PASSWORD[:3])), said), {"lines": said.count("\n")})
+        found = typed_in_the_log(said, work)
+        check("lock.no-password-in-the-log", not found, {"lines": said.count("\n"), **found})
     finally:
         comp.send_signal(signal.SIGTERM)
         try:
