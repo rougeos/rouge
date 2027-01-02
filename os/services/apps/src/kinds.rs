@@ -157,6 +157,27 @@ fn size(build: &Path, kinds: &[Kind]) -> usize {
     build.as_os_str().len() + kinds.iter().map(of).sum::<usize>()
 }
 
+/// The language tag in lower case of a language as the files write it (`pt_BR`,
+/// `sr@latin`): `en` for none. A script stands after an `@` there, and after the
+/// language in a tag.
+fn tag_of(language: &str) -> String {
+    if language.is_empty() {
+        return "en".into();
+    }
+    let tag = language.replace('_', "-").to_ascii_lowercase();
+    let Some((rest, script)) = tag.split_once('@').and_then(|(rest, script)| match script {
+        "latin" => Some((rest, "latn")),
+        "cyrillic" => Some((rest, "cyrl")),
+        _ => None,
+    }) else {
+        return tag;
+    };
+    match rest.split_once('-') {
+        Some((language, region)) => format!("{language}-{script}-{region}"),
+        None => format!("{rest}-{script}"),
+    }
+}
+
 fn given(app: &str, kind: &Kind, languages: &[String]) -> FileKind {
     let asked = std::iter::once("en").chain(languages.iter().map(String::as_str));
     let name: BTreeMap<String, String> = asked.filter_map(|tag| Some((tag.to_string(), kind.names.get(&tag.to_ascii_lowercase())?.clone()))).collect();
@@ -263,8 +284,7 @@ fn read(helper: &Path, app: &AppBuild, system: &System) -> (Vec<Kind>, bool) {
             }
         }
         for (language, text) in &said.comments {
-            // As the files write it (`pt_BR`), and `en` for none.
-            let tag = if language.is_empty() { "en".into() } else { language.replace('_', "-").to_ascii_lowercase() };
+            let tag = tag_of(language);
             let Some(text) = names::clean_to(text, NAME_MAX).filter(|_| description::is_tag(&tag)) else { continue };
             // The one without a language is the English one, whatever else
             // says so.
@@ -415,6 +435,17 @@ mod tests {
     }
 
     // Four shapes that apps' own files have.
+    #[test]
+    fn a_language_as_the_files_write_it_is_a_tag() {
+        for (written, tag) in [("", "en"), ("pt_BR", "pt-br"), ("sr@latin", "sr-latn"), ("sr_ME@latin", "sr-latn-me"), ("uz@cyrillic", "uz-cyrl"), ("zh_Hant_TW", "zh-hant-tw")] {
+            assert_eq!(tag_of(written), tag, "{written}");
+        }
+        // No tag: a comment in such a language is left out.
+        for written in ["ca@valencia", "@latin", "sr@", "sr@latin@latin"] {
+            assert!(!description::is_tag(&tag_of(written)), "{written}");
+        }
+    }
+
     #[test]
     fn a_project_format_a_system_kind_many_languages_and_two_extensions() {
         let table = Fixture::new();
