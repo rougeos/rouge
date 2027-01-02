@@ -6,8 +6,9 @@ import { plural, t, type Text } from "@rouge-kit/intl";
 import { OpenWithFiles } from "@rouge-kit/open-with";
 import { native, type HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { BROWSER_MENUS, FILES_KEYMAP } from "./commands.ts";
+import { BROWSER_KEYMAP, BROWSER_MENUS } from "./commands.ts";
 import { FilesColumns } from "./filesColumns.tsx";
+import { FilesCommands } from "./filesCommands.tsx";
 import { FilesIcons } from "./filesIcons.tsx";
 import { FilesMenu } from "./filesMenu.tsx";
 import { FilesTable } from "./filesTable.tsx";
@@ -37,6 +38,7 @@ import { useNavigation, type VisitHandler } from "./useNavigation.ts";
 import { useTrashSelection, type TrashSelectionController } from "./useTrashSelection.ts";
 import { useVolumeWindow } from "./useVolumeWindow.ts";
 import type { ExternalVolume } from "./useExternalDisks.ts";
+import { useSettledPlace } from "./useSettledPlace.ts";
 import { useWindowState } from "./useWindowState.ts";
 import { TRASH_PATH, visibleSelection } from "./windowState.ts";
 
@@ -177,7 +179,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
     volume, initialPath, ejectLabel, testID, children, onNewWindow, onVisit, onSearch, onResizeSidebar, onCollapseSidebar,
     onOpenVolume, onLeaveVolume, onEject,
   } = props;
-  const registry = useCommandRegistry(FILES_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
+  const registry = useCommandRegistry(BROWSER_KEYMAP, isAppWindow ? BROWSER_MENUS : undefined);
   const home = useWindowState();
   const browser = useVolumeWindow(home, volume ? initialPath ?? "" : undefined);
   const { state } = browser;
@@ -187,6 +189,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const { contentKey, search, canGoBack, canGoForward, hasParent, go, select, openFolder, step, parent, setSearch } = navigation;
   // Trash is not a folder here. Nothing that acts on a listing is given one.
   const isInTrash = path === TRASH_PATH;
+  const isPlaceSettled = useSettledPlace(isInTrash);
   const { snapshot, preload, retry, byteTitle } = useFolder(isInTrash ? "" : path);
   const listed = isInTrash ? undefined : snapshot;
   const parts = path ? path.split("/") : [];
@@ -235,7 +238,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   } : undefined;
   const trashActions = writer && !isTrashDisabled && !isTrashBusy && !removal.isRemoving && !removal.isPending ? {
     selection: state.selected,
-    canMove: trash.canMove,
+    canMove: isPlaceSettled && trash.canMove,
     canMoveItems: trash.canMoveItems,
     onMove: trash.move,
   } : undefined;
@@ -422,6 +425,16 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
   const selectedPlace = isInTrash ? TRASH_PATH : openingVolume ? `disk-${openingVolume}`
     : selectedVolume ? (path ? null : selectedVolume) : homePlace ?? null;
 
+  // Everything in Trash, also what a search leaves out of the list.
+  const emptyTrash = discarded.status === "ready" && discarded.items.length && !isTrashWaiting
+    ? () => removal.askToEmpty(discarded.items) : undefined;
+  const ejectDisk = !holdEdit && selectedVolume && ejectLabel ? () => onEject(selectedVolume) : undefined;
+  const goTo = (target: string) => {
+    onLeaveVolume?.();
+    if (volume) home.update({ path: target, selected: [] });
+    else go(target);
+  };
+
   const panes: SplitViewPane[] = [
     {
       id: "sidebar",
@@ -460,10 +473,7 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                     else onOpenVolume?.(id.slice(5));
                     return;
                   }
-                  const target = id === "/" ? "" : id;
-                  onLeaveVolume?.();
-                  if (volume) home.update({ path: target, selected: [] });
-                  else go(target);
+                  goTo(id === "/" ? "" : id);
                 }}
                 onAction={id => {
                   if (!holdEdit) onEject(id);
@@ -491,10 +501,12 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
                 isSearching={!!search}
                 isBusy={isTrashWaiting}
                 hasListFocus={hasListFocus}
+                isPlaceSettled={isPlaceSettled}
                 testID={`${testID}-trash`}
                 onSelect={selectRows}
                 onPutBack={discarded.putBack}
                 onDelete={item => removal.askToDelete(item, discarded.items)}
+                onEmpty={emptyTrash}
                 onRetry={discarded.retry}
               />
             ) : view === "icons" ? (
@@ -628,15 +640,11 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
             canGoBack={!holdEdit && (canGoBack || !!volume)}
             canGoForward={!holdEdit && canGoForward}
             hasParent={!isInTrash && !holdEdit && hasParent}
-            diskAction={!holdEdit && selectedVolume && ejectLabel ? {
-              label: ejectLabel, onPress: () => onEject(selectedVolume),
-            } : undefined}
+            diskAction={ejectDisk && ejectLabel ? { label: ejectLabel, onPress: ejectDisk } : undefined}
             trashActions={isInTrash ? {
               onPutBack: chosen?.folder !== undefined && !isTrashWaiting
                 ? () => discarded.putBack(chosen) : undefined,
-              // Everything in Trash, also what a search leaves out of the list.
-              onEmpty: discarded.status === "ready" && discarded.items.length && !isTrashWaiting
-                ? () => removal.askToEmpty(discarded.items) : undefined,
+              onEmpty: emptyTrash,
             } : undefined}
             actions={{
               view,
@@ -665,6 +673,14 @@ export const FilesBrowser: FC<FilesBrowserProps> = props => {
         layout="unified"
         testID={testID}
       >
+        <FilesCommands
+          view={view}
+          isSidebarVisible={!isSidebarCollapsed}
+          onToggleSidebar={() => onCollapseSidebar(!isSidebarCollapsed)}
+          onChangeView={isInTrash || editing || holdEdit ? undefined : changeView}
+          onGoFiles={!holdEdit && (volume || path) ? () => goTo("") : undefined}
+          onEject={ejectDisk}
+        />
         <SplitView
           panes={panes}
           testID={`${testID}-split`}

@@ -526,7 +526,8 @@ test("File and Mod+N open one window per press and respect the browser’s edits
   assert.equal(ui.hasHost("files-toolbar-rename"), false);
   assert.equal(ui.hasHost("files-toolbar-actions"), false);
   assert.equal(ui.hasHost("files-toolbar-new-folder"), true);
-  assert.ok(!registry.snapshot().menus.some(menu => menu.items.some(item => item.id === "file.rename")));
+  const renameItem = registry.snapshot().menus.find(menu => menu.title === "File").items.find(item => item.id === "file.rename");
+  assert.deepEqual([renameItem.title, renameItem.shortcut, renameItem.isEnabled], ["Rename", "Enter", true]);
   assert.equal(entry().title, "New Window");
   assert.equal(entry().shortcut, "Mod+N");
   assert.equal(entry().isEnabled, true);

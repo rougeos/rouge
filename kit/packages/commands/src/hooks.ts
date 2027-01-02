@@ -65,28 +65,30 @@ export function useRegistryVersion(registry: CommandRegistry): number {
  * Handles a command while the caller is mounted, in the scope around it. `run` gets the command's
  * input, always, for a command declared with one: a key cannot run such a command (its table entry
  * is "none") and a menu item or a control can only with its input given. `isEnabled` (default true) says whether it can run now; a
- * disabled handler still claims the command. `isChecked` puts a check on its menu items.
+ * disabled handler still claims the command. `isChecked` puts a check on its menu items. `title` is the
+ * command's title meanwhile, for one that says what it would do now (an item's own title goes first).
  */
 export function useCommandHandler<C extends Command>(
   c: C,
   run: (input: InputOf<C>) => void,
-  state?: { readonly isEnabled?: boolean; readonly isChecked?: boolean },
+  state?: { readonly isEnabled?: boolean; readonly isChecked?: boolean; readonly title?: Text },
 ): void {
   const { registry, scope } = useCommandPlace();
   const isEnabled = state?.isEnabled ?? true;
   const isChecked = state?.isChecked;
+  const title = state?.title;
   const reg = useRef<ReturnType<CommandRegistry["register"]> | undefined>(undefined);
   // Registered in the commit that mounts the caller, and updated in each commit after it, so the
   // registry never disagrees with what is drawn.
   useLayoutEffect(() => {
-    reg.current = registry.register(scope, c, run, { isEnabled, isChecked });
+    reg.current = registry.register(scope, c, run, { isEnabled, isChecked, title });
     return () => {
       reg.current?.remove();
       reg.current = undefined;
     };
   }, [registry, scope, c.id]);
   useLayoutEffect(() => {
-    reg.current?.update(run, { isEnabled, isChecked });
+    reg.current?.update(run, { isEnabled, isChecked, title });
   });
 }
 
@@ -97,7 +99,7 @@ export function useCommand<C extends Command>(c: C): CommandControl<InputOf<C>> 
   const st = registry.stateOf(c, scope);
   return {
     id: c.id,
-    title: titleOf(c),
+    title: st.title ?? titleOf(c),
     shortcut: registry.shortcutOf(c),
     isEnabled: st.isEnabled,
     isChecked: st.isChecked,

@@ -25,7 +25,7 @@ await build({
       export { useDocument } from "./src/useDocument.ts";
       export { Preview } from "./src/preview.tsx";
       export { CommandWindow, PreviousPage, NextPage } from "@rouge-kit/commands";
-      export { ZoomToFit, ActualSize, ZoomIn, ZoomOut } from "./src/commands.ts";
+      export { ZoomToFit, ActualSize, ZoomIn, ZoomOut } from "@rouge-kit/commands";
       export { PreviewToolbar } from "./src/previewToolbar.tsx";
       export { PageThumbnails } from "@rouge-kit/components";
       export { decodedImage, fake, Fakes, native, useDisplayScale } from "@rouge-kit/react";
@@ -802,9 +802,9 @@ test("the View menu and shortcuts step from the pending target without reading d
   assert.deepEqual(menu.items.map(item => item.id), [ZoomIn.id, ZoomOut.id, undefined, ActualSize.id, ZoomToFit.id]);
   await view.key("+");
   await view.key("=");
-  await view.key("1");
-  await view.key("-");
   await view.key("0");
+  await view.key("-");
+  await view.key("9");
   assert.deepEqual(view.zooms, [0.67, 0.75, 1, 0.75, "fit"]);
   await view.settle("fit", 0.5);
   await view.settle(Math.fround(0.33));

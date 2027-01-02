@@ -110,9 +110,40 @@ The names, in one place:
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
 | `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach, `isFocusScope` makes it a panel that keys and the menu bar reach only while it is current ("Focus scopes"). |
-| `useCommandHandler(c, run, {isEnabled?, isChecked?})` | `hooks.ts` | A handler in the nearest scope, for as long as the component is mounted. |
+| `Find`, `Reload`, `ZoomIn`, `ZoomOut`, `ActualSize`, `ZoomToFit`, `ToggleSidebar`; `SHARED_SHORTCUTS`, `SHARED_ALTERNATES` | `standard.ts` | Commands that many apps have and not every app ("Shared commands", below). |
+| `useCommandHandler(c, run, {isEnabled?, isChecked?, title?})` | `hooks.ts` | A handler in the nearest scope, for as long as the component is mounted. |
 | `useCommand(c)` | `hooks.ts` | What a control needs. |
 | `item`, `submenu`, `separator`, `role` | `menu.ts` | Menu trees. A role is named as an id's part is, in camelCase: `role("selectAll")`. |
+
+## Shared commands
+
+One definition each for what many apps have and not every app (T3165). An app that has one declares
+it from the package and takes its key from `SHARED_SHORTCUTS`, one entry at a time. They are in
+neither `STANDARD_COMMANDS` nor `STANDARD_SHORTCUTS`, so an app that spreads those gets none of their
+keys; a table that names a command the app did not declare throws. No menu role names them.
+
+| Command | Title | Key (`Mod` is Command or Control) |
+| --- | --- | --- |
+| `Find` (`edit.find`) | Find | `Mod+F` |
+| `Reload` (`view.reload`) | Reload | `Mod+R` |
+| `ZoomIn` (`view.zoomIn`) | Zoom In | `Mod++`, and `Mod+=` (`SHARED_ALTERNATES`) |
+| `ZoomOut` (`view.zoomOut`) | Zoom Out | `Mod+-` |
+| `ActualSize` (`view.actualSize`) | Actual Size | `Mod+0` |
+| `ZoomToFit` (`view.zoomToFit`) | Zoom to Fit | none shared: the app binds it (Preview, `Mod+9`), as elsewhere `Mod+9` is the ninth tab |
+| `ToggleSidebar` (`view.toggleSidebar`) | Show Sidebar | `Ctrl+Mod+S` with Command (`mac`), `Alt+Mod+S` with Control. Command-Option-S is the screen reader's switch (D478), which no app hears |
+
+```ts
+const KEYMAP = defineShortcuts([Find, Reload, ToggleSidebar], {
+  "edit.find": SHARED_SHORTCUTS["edit.find"],
+  "view.reload": SHARED_SHORTCUTS["view.reload"],
+  "view.toggleSidebar": SHARED_SHORTCUTS["view.toggleSidebar"],
+});
+useCommandHandler(ToggleSidebar, toggle, { title: isShown ? t`Hide Sidebar` : t`Show Sidebar` });
+```
+
+**A title that follows a state** is its handler's `title`: the menu bar, `useCommand` and the
+published document show it. A menu item's own `title` goes before it. Show Sidebar and Hide Sidebar
+are one command so, and an app whose column is something else gives its own words (Show Note List).
 
 ## The notation
 
