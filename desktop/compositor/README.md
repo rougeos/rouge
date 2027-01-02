@@ -40,9 +40,17 @@ shares no build with the renderer.
     button pad, built in or not, however it is connected. Each has its own switch, state and
     fault. A pad of ours that reports one tracking id on two contacts, a position outside its
     axis, or loses events more than three times in ten seconds goes back to libinput, with one
-    line in the log. Until the touchpad library is joined (T3198) the frames are only counted,
-    so a pad of ours moves nothing. `test/pad-reader-check.py` is its check. Key repeat is the client's job; the
-    seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
+    line in the log. `test/pad-reader-check.py` is its check.
+  - Our reader's frames go to our touchpad library (`desktop/touchpad/pad`; T3198), one per pad.
+    What it makes goes into the same functions as libinput's events (`src/pad_events.rs`): pointer,
+    buttons, scroll and its glide, hold, pinch, desktop and edge swipes, and it counts as the
+    person's activity. It is told the touchpads' settings, a key of the built-in keyboard, the lid
+    and whether a glide goes on; a sleep, a hand-over, a pause, a fault and an unplug end whatever
+    is in progress. `test/pad-join-check.py` compares the two readers on synthetic traces. What
+    differs on purpose: a press of two or three fingers is a secondary or middle click whatever
+    libinput's click method would make of it, the pointer's curve and the scroll's start are
+    ours, no glide comes of a scroll that a further finger ends, and any first touch stops a glide.
+  - Key repeat is the client's job; the seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
     terminals through logind. While a piece of the shell says `keys = system`, the system keys
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).

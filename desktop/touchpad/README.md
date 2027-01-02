@@ -119,6 +119,7 @@ The test requests answer only on the headless backend started with
 | Trace format, reader, writer, generator, unit tests | yes |
 | The core: pointer, scroll, pinch, swipe, hold | written and tested on synthetic traces; no hand has felt it |
 | Clicks, taps, palms, thumbs, typing and the lid | written and tested on synthetic traces; no hand has felt it |
+| The compositor's join: one pad per device, read by our reader, off unless switched on (T3198) | yes, checked on made-up pads; no hand has felt it |
 | Replay, and the check that replays a trace twice | yes |
 | Recorder (reads a device on a development machine) | written; its decoder unit-tested, a device not yet read |
 | Probe on macOS (`probe/macos/probe.swift`, AppKit, public interfaces only) | built and smoke-tested on the macOS test VM with synthetic input; touches, pinches and real momentum need a trackpad |
