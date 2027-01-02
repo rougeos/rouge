@@ -36,6 +36,8 @@ export interface AppDetails {
   /** The newest first. */
   readonly releases?: readonly AppRelease[];
   readonly languages?: number;
+  /** Of the runtimes and extensions that an install brings with it, in MB: none that the computer has. */
+  readonly sharedSize?: number;
   /** Where it comes from, by the name that the source gives itself. */
   readonly source?: string;
   /** The day of the last hardware test at Flatport. */

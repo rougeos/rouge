@@ -1,6 +1,6 @@
 import { useState, type FC } from "react";
 import { Column, Icon, Row, Section, SectionPart, SectionRow } from "@rouge-kit/components";
-import { bell, camera, folder, globe, layers, mapPin, mic, userRoundCheck, volume2, type Icon as IconData } from "@rouge-kit/icons";
+import { activity, bell, camera, folder, globe, layers, mapPin, mic, userRoundCheck, volume2, type Icon as IconData } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { folderAccessWords } from "@rouge-kit/system";
@@ -54,18 +54,22 @@ const Words = tiwi.text`
 
 const GLYPH: Readonly<Record<string, IconData>> = {
   files: folder, camera, microphone: mic, reauthentication: userRoundCheck, location: mapPin, notifications: bell,
-  network: globe, sound: volume2, other: layers,
+  background: activity,  network: globe, sound: volume2, other: layers,
 };
 
 /** In the words of the question at an app's first start, and with its pictures (T2882). */
 function wordsOf(what: string, uses: AppUses): Text {
   switch (what) {
-    case "files": return folderAccessWords(uses.folders).sentence;
+    case "files": {
+      const { sentence, names } = folderAccessWords(uses.folders);
+      return names === undefined ? sentence : `${sentence}\n${names}`;
+    }
     case "camera": return t`Record video with the camera`;
     case "microphone": return t`Record sound with the microphone`;
     case "reauthentication": return t`Ask you to confirm it’s you`;
     case "location": return t`Know where you are`;
     case "notifications": return t`Send you notifications`;
+    case "background": return t`Keep running when closed`;
     case "network": return t`Use the internet`;
     case "sound": return t`Play sound`;
     default: return t`Talk to other parts of the system`;

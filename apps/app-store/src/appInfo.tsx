@@ -10,6 +10,8 @@ import type { Listing } from "./useMarket.ts";
 
 interface AppInfoProps {
   readonly app: Listing;
+  /** What came with it is no longer told apart from what other apps use. */
+  readonly isInstalled: boolean;
 }
 
 //
@@ -21,14 +23,16 @@ const day = (date: string) => formatDate(new Date(date), { month: "short", day: 
 
 /** What is known of the app, a line each: what the source does not say has none. */
 export const AppInfo: FC<AppInfoProps> = props => {
-  const { app } = props;
+  const { app, isInstalled } = props;
   const { details, license, size, version } = app;
   const updated = details?.releases?.[0]?.date;
   const languages = details?.languages;
+  const own = size !== undefined && formatSize(size * 1_000_000);
+  const shared = !isInstalled && details?.sharedSize && formatSize(details.sharedSize * 1_000_000);
 
   return (
     <Section title={t`App Info`} testID="app-info">
-      {size !== undefined && <SectionRow label={t`Size`} value={formatSize(size * 1_000_000)} testID="app-size" />}
+      {own && <SectionRow label={t`Size`} value={shared ? t`${own}\n+ ${shared} shared` : own} testID="app-size" />}
       {version && <SectionRow label={t`Version`} value={version} />}
       {updated && <SectionRow label={t`Updated`} value={day(updated)} />}
       <SectionRow label={t`Category`} value={categories[app.category]!.label} />

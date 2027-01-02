@@ -62,6 +62,7 @@ const Picture = tiwi(Image)`
 `;
 
 const Footer = tiwi(Row)`
+  items-center
   gap-controls
   ps-1
 `;

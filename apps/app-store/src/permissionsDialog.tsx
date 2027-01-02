@@ -35,7 +35,7 @@ export const PermissionsDialog: FC<PermissionsDialogProps> = props => {
 
   return (
     <Dialog title={t`Technical Details`} confirmLabel={t`Done`} testID="app-permissions-dialog"
-      description={isInstalled ? t`What you answered is in Settings, under Apps.` : t`You answer the questions when you first open the app.`}
+      description={!uses.asks.length ? undefined : isInstalled ? t`What you answered is in Settings, under Apps.` : t`You answer the questions when you first open the app.`}
       onConfirm={onClose}>
       <Section>
         {uses.requests.map(line => <SectionRow key={line} label={meaningOf(line)} detail={line.replace(/;$/, "")} />)}

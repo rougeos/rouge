@@ -18,6 +18,7 @@ interface AppActionsProps {
   /** Of the download, while it runs. */
   readonly percent: number | undefined;
   readonly hasFailed: boolean;
+  readonly isOffline: boolean;
   readonly onChange: (action: Action) => void;
 }
 
@@ -84,13 +85,17 @@ const OPENING_MS = 1200;
 /** What can be done with the app now: one main button, always in the same place, and under it what is
  *  rarely wanted (T3034, T3094). */
 export const AppActions: FC<AppActionsProps> = props => {
-  const { name, isSystem, state, stage, percent, hasFailed, onChange } = props;
+  const { name, isSystem, state, stage, percent, hasFailed, isOffline, onChange } = props;
   const [isOpening, setOpening] = useState(false);
   const [hasWorked, setWorked] = useState(false);
-  if (stage && !hasWorked) setWorked(true);
+  if (stage && !hasWorked) {
+    setWorked(true);
+  }
 
   useEffect(() => {
-    if (!isOpening) return undefined;
+    if (!isOpening) {
+      return undefined;
+    }
     const timer = setTimeout(() => setOpening(false), OPENING_MS);
     return () => clearTimeout(timer);
   }, [isOpening]);
@@ -115,36 +120,38 @@ export const AppActions: FC<AppActionsProps> = props => {
       </Layout>
     );
   }
-  if (isSystem) return <Layout><Note><Tr>Comes with the system</Tr></Note></Layout>;
+  if (isSystem) {
+    return <Layout><Note><Tr>Comes with the system</Tr></Note></Layout>;
+  }
   if (state === "blocked") {
     return <Layout><Note role="status"><Tr>Can’t be installed. Its signature isn’t valid.</Tr></Note></Layout>;
   }
-  if (state === "installed" || state === "new" || state === "ready") {
-    const hasUpdate = state === "new";
-    return (
-      <Layout role="group" aria-label={t`Manage ${name}`}>
-        <Buttons>
-          {hasUpdate && (
-            <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={hasWorked} testID="app-update"
-              onPress={() => onChange("start")}><Tr>Update</Tr></SettledButton>
-          )}
-          <SettledButton variant={hasUpdate ? "base" : "primary"} size="large" isPill isInPlaceOfAnother={hasWorked}
+  const isInstalled = state === "installed" || state === "new" || state === "ready";
+  const canFetch = !isInstalled || state === "new";
+  return (
+    <Layout role="group" aria-label={t`Manage ${name}`}>
+      <Buttons>
+        {canFetch && (
+          <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={hasWorked} isDisabled={isOffline}
+            testID={isInstalled ? "app-update" : "app-install"} onPress={() => onChange("start")}>
+            {hasFailed ? <Tr>Try Again</Tr> : isInstalled ? <Tr>Update</Tr> : <Tr>Install</Tr>}
+          </SettledButton>
+        )}
+        {isInstalled && (
+          <SettledButton variant={canFetch ? "base" : "primary"} size="large" isPill isInPlaceOfAnother={hasWorked}
             isDisabled={isOpening} testID="app-open" onPress={() => setOpening(true)}><Tr>Open</Tr></SettledButton>
-        </Buttons>
+        )}
+      </Buttons>
+      {isInstalled && (
         <SettledButton size="large" isPill isInPlaceOfAnother={hasWorked} testID="app-remove"
           onPress={() => onChange("remove")}><Tr>Remove…</Tr></SettledButton>
-        {state === "ready" && <Note role="status"><Tr>Reopen it to use the update.</Tr></Note>}
-      </Layout>
-    );
-  }
-  return (
-    <Layout>
-      <SettledButton variant="primary" size="large" isPill isInPlaceOfAnother={hasWorked} testID="app-install"
-        onPress={() => onChange("start")}>{hasFailed ? <Tr>Try Again</Tr> : <Tr>Install</Tr>}</SettledButton>
-      {hasFailed && (
+      )}
+      {state === "ready" && <Note role="status"><Tr>Reopen it to use the update.</Tr></Note>}
+      {canFetch && isOffline && <Note role="status"><Tr>You’re offline.</Tr></Note>}
+      {canFetch && hasFailed && !isOffline && (
         <Failure role="status">
           <Icon icon={triangleAlert} size={14} />
-          <Problem><Tr>Couldn’t install this app.</Tr></Problem>
+          <Problem>{isInstalled ? <Tr>Couldn’t update this app.</Tr> : <Tr>Couldn’t install this app.</Tr>}</Problem>
         </Failure>
       )}
     </Layout>

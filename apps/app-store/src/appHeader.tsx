@@ -9,12 +9,13 @@ import type { Action, Listing, Stage, State } from "./useMarket.ts";
 // Props.
 //
 
-interface AppHeaderProps {
+export interface AppHeaderProps {
   readonly app: Listing;
   readonly state: State | undefined;
   readonly stage: Stage | undefined;
   readonly percent: number | undefined;
   readonly hasFailed: boolean;
+  readonly isOffline: boolean;
   readonly isCompact: boolean;
   readonly onPublisher: (name: string) => void;
   readonly onChange: (action: Action) => void;
@@ -67,7 +68,7 @@ const Line = tiwi.text`
 //
 
 export const AppHeader: FC<AppHeaderProps> = props => {
-  const { app, state, stage, percent, hasFailed, isCompact, onPublisher, onChange } = props;
+  const { app, state, stage, percent, hasFailed, isOffline, isCompact, onPublisher, onChange } = props;
   const { name, publisher, summary } = app;
 
   return (
@@ -83,7 +84,7 @@ export const AppHeader: FC<AppHeaderProps> = props => {
         )}
       </Identity>
       <AppActions name={name} isSystem={!!app.isSystem} state={state} stage={stage} percent={percent}
-        hasFailed={hasFailed} onChange={onChange} />
+        hasFailed={hasFailed} isOffline={isOffline} onChange={onChange} />
     </Layout>
   );
 };

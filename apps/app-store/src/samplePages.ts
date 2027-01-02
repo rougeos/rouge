@@ -20,6 +20,7 @@ const STAR_ATLAS: AppDetails = {
   source: FLATPORT,
   pictures: STAR_PICTURES,
   languages: 14,
+  sharedSize: 1530,
   testedOn: "2026-12-18",
   uses: {
     asks: ["files", "location", "notifications"],
@@ -58,7 +59,7 @@ Star Atlas is made by two people who would rather be outside. It has no ads and 
 
 const spanner = (): Listing => ({
   id: LITTLE, name: "Spanner", summary: "Convert between metric and imperial thread sizes", category: 7,
-  icon: sampleDrawnIcon("ruler"), version: "0.4", size: 2, requests: WINDOW,
+  version: "0.4", size: 2, requests: WINDOW,
 });
 
 const workbench = (): Listing => ({
@@ -100,8 +101,8 @@ const more = (): Readonly<Record<string, Partial<Listing>>> => ({
   [UPDATED]: { ...MARGIN, icon: sampleIcon(5) },
 });
 
-/** The sample catalog with these apps in it. `failsOnce`: the first install of any app fails. */
-export function samplePages(failsOnce = false): Examples {
+/** The sample catalog with these apps in it. */
+export function samplePages(now: Pick<Examples, "failsOnce" | "isOffline"> = {}): Examples {
   const market = sampleMarket();
   const known = more();
   const filled = (app: Listing): Listing => {
@@ -110,16 +111,16 @@ export function samplePages(failsOnce = false): Examples {
   };
   const items = [...market.items, workbench(), spanner()].map(filled);
   const byId = new Map(items.map(app => [app.id, app]));
-  const now = (app: Listing) => byId.get(app.id)!;
+  const full = (app: Listing) => byId.get(app.id)!;
   return {
     ...market,
     items,
     hasPages: true,
-    failsOnce,
-    picks: market.picks.map(now),
-    chart: market.chart.map(now),
-    categories: market.categories.map(shelf => ({ picks: shelf.picks.map(now), chart: shelf.chart.map(now) })),
-    recent: market.recent.filter(update => update.app.id !== UPDATED).map(update => ({ ...update, app: now(update.app) })),
+    ...now,
+    picks: market.picks.map(full),
+    chart: market.chart.map(full),
+    categories: market.categories.map(shelf => ({ picks: shelf.picks.map(full), chart: shelf.chart.map(full) })),
+    recent: market.recent.filter(update => update.app.id !== UPDATED).map(update => ({ ...update, app: full(update.app) })),
     initial: { ...market.initial, "org.example.Paperplane": "installed", [UPDATED]: "new" },
   };
 }

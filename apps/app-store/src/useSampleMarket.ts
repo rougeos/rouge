@@ -41,13 +41,13 @@ export function useSampleMarket(sample?: Examples): MarketController {
     return () => clearTimeout(timer);
   }, [owner]);
   useEffect(() => {
-    if (!active || active.stage === "removing") {
+    if (!active) {
       return;
     }
     // Allow time to take over the automatic job. A download started by hand
     // runs from zero in about five seconds, then installation has no total.
     const percent = active.stage === "downloading" ? active.downloadPercent : undefined;
-    const delay = active.stage === "installing" ? 2200 : active.stage !== "downloading" ? 1100
+    const delay = active.stage === "removing" ? 1400 : active.stage === "installing" ? 2200 : active.stage !== "downloading" ? 1100
       : percent === undefined ? 2600 : active.group ? 400 : 250;
     const timer = setTimeout(() => {
       setMarket(old => {
@@ -55,6 +55,15 @@ export function useSampleMarket(sample?: Examples): MarketController {
           return old;
         }
         const remaining = old.jobs.slice(1);
+        const failed = old.failed?.filter(id => id !== active.id);
+        if (active.stage === "removing") {
+          return {
+            state: { ...old.state, [active.id]: "removed" },
+            recent: old.recent.filter(update => update.app.id !== active.id),
+            jobs: remaining,
+            failed,
+          };
+        }
         // The first install of an app fails on the way, where the entry asks for it.
         if (sample?.failsOnce && percent !== undefined && percent >= 40 && !old.state[active.id] && !old.failed?.includes(active.id)) {
           return { ...old, jobs: remaining, failed: [...old.failed ?? [], active.id] };
@@ -79,7 +88,7 @@ export function useSampleMarket(sample?: Examples): MarketController {
             ? [{ app, daysAgo: 0 }, ...old.recent.filter(update => update.app.id !== active.id)]
             : old.recent,
           jobs: remaining,
-          failed: old.failed,
+          failed,
         };
       });
     }, delay);
@@ -91,7 +100,7 @@ export function useSampleMarket(sample?: Examples): MarketController {
     }
     setMarket(old => {
       const job = old.jobs.find(item => item.id === id);
-      if (job?.group || job?.stage === "installing") {
+      if (job?.group || job?.stage === "installing" || job?.stage === "removing") {
         return old;
       }
       if (action === "start") {
@@ -99,14 +108,9 @@ export function useSampleMarket(sample?: Examples): MarketController {
       }
       const jobs = old.jobs.filter(item => item.id !== id);
       if (action === "cancel") {
-        return { ...old, jobs };
+        return { ...old, jobs, failed: old.failed?.filter(item => item !== id) };
       }
-      return {
-        state: { ...old.state, [id]: "removed" },
-        recent: old.recent.filter(update => update.app.id !== id),
-        jobs,
-        failed: old.failed,
-      };
+      return { ...old, jobs: [...jobs, { id, stage: "removing" }] };
     });
   }
   const group = active?.group && active.stage === "downloading" ? {
@@ -116,5 +120,5 @@ export function useSampleMarket(sample?: Examples): MarketController {
       old.jobs[0]?.group === active.group && old.jobs[0]?.stage === "downloading"
         ? { ...old, jobs: old.jobs.slice(1) } : old) : undefined,
   } : undefined;
-  return { apps, sample, ...market, group, change };
+  return { apps, sample, ...market, isOffline: sample?.isOffline, group, change };
 }

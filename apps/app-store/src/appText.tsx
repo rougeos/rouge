@@ -52,8 +52,11 @@ export const AppText: FC<AppTextProps> = props => {
   for (const line of text.split("\n").filter(line => line.trim())) {
     const isList = line.startsWith("- ");
     const last = blocks.at(-1);
-    if (isList && last?.isList) last.lines.push(line.slice(2));
-    else blocks.push({ isList, lines: [isList ? line.slice(2) : line] });
+    if (isList && last?.isList) {
+      last.lines.push(line.slice(2));
+    } else {
+      blocks.push({ isList, lines: [isList ? line.slice(2) : line] });
+    }
   }
 
   return (

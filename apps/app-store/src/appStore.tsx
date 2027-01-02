@@ -196,7 +196,7 @@ export const AppStore: FC<AppStoreProps> = props => {
   });
   const current = trail.at(-1)!;
   const { query, section, item, publisher, limit, top } = current;
-  const { apps, sample, state, recent, jobs, failed, group, change, live } = useMarket(current);
+  const { apps, sample, state, recent, jobs, failed, isOffline, group, change, live } = useMarket(current);
   const body = useRef<HostNode>(null);
   const registry = useCommandRegistry(STORE_KEYMAP, isAppWindow ? STORE_MENUS : undefined);
   const measured = useViewSize(body, { when: "settled" });
@@ -484,6 +484,7 @@ export const AppStore: FC<AppStoreProps> = props => {
                       stage={selectedJob?.stage}
                       percent={selectedJob?.stage === "downloading" ? selectedJob.downloadPercent : undefined}
                       hasFailed={!!failed?.includes(selected.id)}
+                      isOffline={!!isOffline}
                       isCompact={isCompact}
                       hasColumns={hasColumns}
                       onPublisher={publisher => visit({ ...first, section: "publisher", publisher })}

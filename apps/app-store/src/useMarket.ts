@@ -58,6 +58,7 @@ export interface Examples {
   readonly hasPages?: boolean;
   /** The first install of each app fails. */
   readonly failsOnce?: boolean;
+  readonly isOffline?: boolean;
   readonly automatic?: { readonly app: string; readonly downloadPercent: number; readonly needsRestart: boolean };
 }
 export type Stage = "waiting" | "preparing" | "downloading" | "installing" | "removing";
@@ -83,6 +84,8 @@ export interface MarketState {
   readonly jobs: readonly Job[];
   /** Apps whose last install failed. Only the sample has it. */
   readonly failed?: readonly string[];
+  /** Nothing can be fetched now. Only the sample has it. */
+  readonly isOffline?: boolean;
 }
 
 export interface MarketController extends MarketState {
