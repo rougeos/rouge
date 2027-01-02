@@ -26,10 +26,11 @@ for com.rougeos.Permissions:
 - the card is dragged by a part that is no control, stays whole on the screen under the menu bar, and a drag
   is no answer; the desktop shows blurred behind it;
 - with long texts on a screen of 360 x 480, the card, its warnings and both buttons are in sight;
-- each folder asked for has a row (T2891). A switch of its own only where the service says that it takes
-  each folder, else one switch for them all, and the answer names folders only in the first case; a cut
-  row says its whole name to assistive technology and in a tooltip under the pointer; from the seventh
-  row the list scrolls, with the wheel and with Tab.
+- where the service says that it takes each folder, each folder asked for has a row and a switch of its
+  own and the answer names them all (T2891); else several folders are one row that names them all, with
+  one switch, and the answer names none. A cut row says its whole name to assistive technology and in a
+  tooltip under the pointer; from the seventh row the list scrolls, with the wheel and with Tab. Tab
+  reaches every switch in order, brings it into sight and ends on the buttons.
 
 The desktop is the one of kit/tests/lib/desktop.py.
 
@@ -999,7 +1000,7 @@ def long_texts():
 
 
 def folders():
-    """The folders an app asks for, a row each (T2891). About 15 s."""
+    """The folders an app asks for (T2891). About 25 s."""
     assistive(True)
     q = Questions("rouge-flatpak-ceiling 1\nask files\nask notifications\n")
     try:
@@ -1033,21 +1034,58 @@ def folders():
             q.goes()
             return [p["answers"] for p, _ in q.service.of("Answer", number)]
 
-        # A service from before: one switch for all the folders, and no folder is named to it.
+        def tabbed(ids):
+            """Tab until each of `ids` has had the focus: the order they had it in, starting at the
+            first of them, and those switches that were not brought into sight."""
+            had, hidden = [], []
+            for _ in range(3 * len(ids)):
+                at = next((id for id in ids if "focused" in q.states(id)), None)
+                if at is not None and had[-1:] != [at]:
+                    had.append(at)
+                    if at.endswith("-switch") and not wait_for(lambda: in_sight(at), 3):
+                        hidden.append(at)
+                if ids[0] in had and len(had) - had.index(ids[0]) >= len(ids):
+                    break
+                q.d.key(TAB)
+                time.sleep(0.15)
+            start = had.index(ids[0]) if ids[0] in had else 0
+            return had[start:start + len(ids)], hidden
+
+        buttons = ["question-close", "question-answer"]
+
+        # A service from before: one row names all the folders, with the one switch, and no folder
+        # is named to it.
         came = comes("50")
-        check("questions.folders.one-switch-without-the-service-s-word", up and came and switches() == [0], {"came": came, "switches": switches()})
-        x, y, w, h = q.d.node("question-folder-0-label")["bounds"]
-        ask_ok(q.d.ctl, {"cmd": "test_motion", "x": round(x + w / 2), "y": round(y + h / 2)})
-        tip = wait_for(lambda: q.d.node("question-cut-tip"), 5, 0.05)
-        check("questions.folders.a-cut-row-has-its-whole-text-under-the-pointer", bool(tip) and whole in clean(json.dumps(tip, ensure_ascii=False)), {"tip": tip})
-        q.press("question-folder-0-switch")
-        off = bool(wait_for(lambda: "checked" not in q.states("question-folder-0-switch"), 3))
+        row = lambda id: q.d.node(id) is not None
+        check("questions.folders.one-row-without-the-service-s-word", up and came and switches() == [] and row("question-files-switch"),
+              {"came": came, "switches": switches()})
+        said = clean(json.dumps(q.d.node("question-files-label"), ensure_ascii=False))
+        all_named = ["Photographs from the family", "Documents", "Downloads", "Pictures", "Music", "Videos", "Desktop", "Scans"]
+        check("questions.folders.the-one-row-names-every-folder", all(name in said for name in all_named), {"said": said})
+        q.press("question-files-switch")
+        off = bool(wait_for(lambda: "checked" not in q.states("question-files-switch"), 3))
         answers = answered("50")
         expected = [[{"word": "files", "yes": False}, {"word": "notifications", "yes": False}]]
         check("questions.folders.the-one-switch-is-the-answer", off and answers == expected, {"off": off, "answers": answers})
 
+        # More rows under the one row, so that the list scrolls.
+        words = ["camera", "location", "reauthentication", "notifications", "background"]
+        q.service.ask(question("53", q.token(), permissions=[{"word": "files", "on": True, "folders": asked}, *({"word": word, "on": False} for word in words)]))
+        came = q.comes() and q.shown("53")
+        time.sleep(0.8)
+        ids = [f"question-{word}-switch" for word in ["files", *words]]
+        before = in_sight(ids[-1])
+        had, hidden = tabbed(ids + buttons)
+        check("questions.folders.tab-reaches-the-one-switch-and-all-after-it", came and not before and had == ids + buttons and not hidden,
+              {"last in sight before": before, "focused": had, "not in sight": hidden})
+        answered("53")
+
         # A service that takes each folder: a switch each, and the answer names them all.
         came = comes("51", takes_each_folder=True)
+        x, y, w, h = q.d.node("question-folder-0-label")["bounds"]
+        ask_ok(q.d.ctl, {"cmd": "test_motion", "x": round(x + w / 2), "y": round(y + h / 2)})
+        tip = wait_for(lambda: q.d.node("question-cut-tip"), 5, 0.05)
+        check("questions.folders.a-cut-row-has-its-whole-text-under-the-pointer", bool(tip) and whole in clean(json.dumps(tip, ensure_ascii=False)), {"tip": tip})
         heard_as = wait_for(named, 5)
         check("questions.folders.a-cut-row-is-heard-whole", came and bool(heard_as), {"came": came, "named": [n["name"] for n in reader.walk() if long[:12] in n["name"]]})
         all_on = switches() == list(range(8)) and all("checked" in q.states(f"question-folder-{i}-switch") for i in range(8))
@@ -1068,14 +1106,10 @@ def folders():
 
         came = comes("52", takes_each_folder=True)
         before = in_sight("question-folder-7-switch")
-        for _ in range(14):
-            if "focused" in q.states("question-folder-7-switch"):
-                break
-            q.d.key(TAB)
-            time.sleep(0.15)
-        reached = "focused" in q.states("question-folder-7-switch")
-        seen = bool(wait_for(lambda: in_sight("question-folder-7-switch"), 3))
-        check("questions.folders.the-eighth-row-comes-with-tab", came and not before and reached and seen, {"before": before, "focused": reached, "in sight": seen})
+        ids = [f"question-folder-{i}-switch" for i in range(8)] + ["question-notifications-switch"]
+        had, hidden = tabbed(ids + buttons)
+        check("questions.folders.tab-reaches-each-switch-and-ends-on-the-buttons", came and not before and had == ids + buttons and not hidden,
+              {"eighth in sight before": before, "focused": had, "not in sight": hidden})
     except (LookupError, RuntimeError) as e:
         check("questions.folders.run", False, {"error": str(e)})
     finally:

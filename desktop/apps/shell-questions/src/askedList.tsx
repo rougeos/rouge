@@ -1,7 +1,7 @@
 // What the app asks for: a row and a switch for each permission, and a row for each folder where only
 // some are asked for, the app's own reason under the first. Where the system keeps an answer for each
-// folder, each folder's row has its switch; else the first has the one switch for them all
-// (folderChoice.ts).
+// folder, each folder's row has its switch; else several folders are one row that names them all, with
+// the one switch (folderChoice.ts).
 import type { FC } from "react";
 import { Icon, Section, SectionRow, Switch } from "@rouge-kit/components";
 import { activity, bell, camera, folder, mapPin, mic, userRoundCheck, type Icon as IconData } from "@rouge-kit/icons";
@@ -24,8 +24,7 @@ interface AskedRow {
   readonly icon: IconData;
   readonly detail: string | undefined;
   readonly isFolder: boolean;
-  /** The name of its switch. Undefined: it has none. */
-  readonly switchLabel: Text | undefined;
+  readonly switchLabel: Text;
 }
 
 //
@@ -70,9 +69,15 @@ export const AskedList: FC<AskedListProps> = props => {
   const folders = files?.folders;
   const separate = rowFolders(folders);
   const isByFolder = isChosenByFolder(files);
+  // One switch stands for all that its row says, so several folders with one answer are one row. It
+  // still says which of them a yes makes, each in the words of that folder's row.
+  const together = !isByFolder && separate !== undefined && separate.length > 1 ? separate : undefined;
+  const ownRows = together === undefined ? separate : undefined;
   const words: Readonly<Record<string, Text>> = {
     // (With four folders or more, some only seen, the sentence about all of them has a second part.)
-    files: separate === undefined ? allFoldersText(folders === "not-known" ? undefined : folders) : "",
+    files: together !== undefined
+      ? [allFoldersText(together), ...together.filter(folder => folder.willBeMade).map(folder => String(folderRowWords(folder)))].join("\n")
+      : separate === undefined ? allFoldersText(folders === "not-known" ? undefined : folders) : "",
     camera: t`Record video with the camera`,
     microphone: t`Record sound with the microphone`,
     reauthentication: t`Ask you to confirm it’s you`,
@@ -83,15 +88,15 @@ export const AskedList: FC<AskedListProps> = props => {
   const rows = permissions.filter(p => DRAWN_WORDS.includes(p.word)).flatMap(({ word, reason: given }): AskedRow[] => {
     const said = given === undefined ? undefined : quoted(given);
     const reason = said === undefined ? undefined : t.string`“${said}”`;
-    if (word !== "files" || separate === undefined) {
+    if (word !== "files" || ownRows === undefined) {
       const label = words[word]!;
       return [{ word, id: word, label, icon: GLYPH[word]!, detail: reason, isFolder: false, switchLabel: label }];
     }
-    return separate.map((folder, index) => {
+    return ownRows.map((folder, index) => {
       // The app's reason is about its files: it is said once, under the first.
       const label = folderRowWords(folder);
-      // The one switch for all of them is named by the sentence that says them all.
-      const switchLabel = isByFolder ? label : index === 0 ? allFoldersText(separate) : undefined;
+      // The one switch of a single folder is named by the sentence about what a yes gives.
+      const switchLabel = isByFolder ? label : allFoldersText(ownRows);
       return { word: isByFolder ? folderWord(folder.name) : "files", id: `folder-${index}`, label, icon: GLYPH.files!, detail: index === 0 ? reason : undefined, isFolder: true, switchLabel };
     });
   });
@@ -99,9 +104,9 @@ export const AskedList: FC<AskedListProps> = props => {
   return (
     <Section title={t`App permissions:`} testID="question-list">
       {rows.map(({ word, id, label, icon, detail, isFolder, switchLabel }) => (
-        <SectionRow key={id} label={label} isLabelOfControl={switchLabel !== undefined && String(switchLabel) === String(label)} isLabelClamped={isFolder} detail={detail} isDetailClamped
+        <SectionRow key={id} label={label} isLabelOfControl={String(switchLabel) === String(label)} isLabelClamped={isFolder} detail={detail} isDetailClamped
           picture={<Glyph role="none"><Icon icon={icon} size={16} stroke={1.75} /></Glyph>} testID={`question-${id}`}>
-          {switchLabel === undefined ? undefined : <Switch label={switchLabel} isChecked={allowed.has(word)} testID={`question-${id}-switch`} onChange={isAllowed => onChange(word, isAllowed)} />}
+          <Switch label={switchLabel} isChecked={allowed.has(word)} testID={`question-${id}-switch`} onChange={isAllowed => onChange(word, isAllowed)} />
         </SectionRow>
       ))}
     </Section>

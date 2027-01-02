@@ -92,7 +92,10 @@ const FOLDER_CASES: readonly FolderCase[] = [
     { name: "xdg-videos/Photos and recordings from every device you own", level: "write", willBeMade: true },
   ] },
   { title: "Eight folders, the list scrolls", folders: [...write("xdg-documents", "xdg-download", "~/files/Projects"), ...read("xdg-pictures", "xdg-music"), ...write("xdg-desktop"), { name: "xdg-videos", level: "write", willBeMade: true }, ...write("~/files/Scans")] },
-  { title: "One switch for all, an older system", folders: [...write("xdg-download"), ...read("xdg-documents")], reason: "To save the albums you export", isOneSwitch: true },
+  { title: "Older system: one folder", folders: write("xdg-download"), isOneSwitch: true },
+  { title: "Older system: two folders", folders: [...write("xdg-download"), ...read("xdg-documents")], reason: "To save the albums you export", isOneSwitch: true },
+  { title: "Older system: eight folders", folders: [...write("xdg-documents", "xdg-download", "~/files/Projects"), ...read("xdg-pictures", "xdg-music"), ...write("xdg-desktop"), { name: "xdg-videos", level: "write", willBeMade: true }, ...write("~/files/Scans")], isOneSwitch: true },
+  { title: "Older system: a long name", folders: [...write("~/files/Photographs from the family reunion in Lisbon"), { name: "xdg-videos/Photos and recordings from every device you own", level: "write", willBeMade: true }], isOneSwitch: true },
   { title: "Running app", folders: write("xdg-download"), isRunning: true },
   { title: "A new version asks for more", folders: write("xdg-documents"), isUpdate: true },
 ];
@@ -233,7 +236,7 @@ export const FolderCases = entry("App’s first dialog: every folder case", () =
   <Preview>
     <Fakes fakes={[...approvedIconFakes(), fake(useQuestionIcon, () => ({ icon: approvedIconFile("Photos") }))]}>
       <Sheet role="none">
-        {FOLDER_CASES.map(c => (
+        {FOLDER_CASES.filter(c => c.isOneSwitch !== true).map(c => (
           <Case key={c.title} role="none">
             <Caption>{c.title}</Caption>
             <QuestionCard view={viewOf(c)} onChange={() => {}} onAnswer={() => {}} onRefuse={() => {}} onClose={() => {}} onMove={() => {}} />
@@ -243,3 +246,18 @@ export const FolderCases = entry("App’s first dialog: every folder case", () =
     </Fakes>
   </Preview>
 ), { group: "Desktop/Questions", size: [1650, 2350] });
+
+export const OlderSystemCases = entry("App’s first dialog: one answer for all folders", () => (
+  <Preview>
+    <Fakes fakes={[...approvedIconFakes(), fake(useQuestionIcon, () => ({ icon: approvedIconFile("Photos") }))]}>
+      <Sheet role="none">
+        {FOLDER_CASES.filter(c => c.isOneSwitch === true).map(c => (
+          <Case key={c.title} role="none">
+            <Caption>{c.title}</Caption>
+            <QuestionCard view={viewOf(c)} onChange={() => {}} onAnswer={() => {}} onRefuse={() => {}} onClose={() => {}} onMove={() => {}} />
+          </Case>
+        ))}
+      </Sheet>
+    </Fakes>
+  </Preview>
+), { group: "Desktop/Questions", size: [1420, 1150] });
