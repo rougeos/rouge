@@ -115,7 +115,7 @@
     "0Y_STfbd": {
       "source": "The latest changes may be missing.",
       "where": [
-        "src/noticeView.ts:52"
+        "src/noticeView.ts:53"
       ],
       "state": "draft",
       "translation": "最近的更改可能已丢失。"
@@ -123,7 +123,7 @@
     "7U3XUnJM": {
       "source": "Couldn’t eject “{$disk}”",
       "where": [
-        "src/noticeView.ts:55"
+        "src/noticeView.ts:56"
       ],
       "state": "draft",
       "translation": "无法推出“{$disk}”"
@@ -131,7 +131,7 @@
     "Wm0Ly5Qq": {
       "source": "Not everything may have been written to it. Check your latest changes.",
       "where": [
-        "src/noticeView.ts:55"
+        "src/noticeView.ts:56"
       ],
       "state": "draft",
       "translation": "内容可能未全部写入。请检查最近的更改。"
@@ -139,7 +139,7 @@
     "8Cm0Ndo_": {
       "source": "Couldn’t eject “{$disk}” after sleep",
       "where": [
-        "src/noticeView.ts:58"
+        "src/noticeView.ts:59"
       ],
       "state": "draft",
       "translation": "睡眠后无法推出“{$disk}”"
@@ -147,7 +147,7 @@
     "3PKyRA_e": {
       "source": "Changes may be missing. If it is still connected, open it and eject it again.",
       "where": [
-        "src/noticeView.ts:59"
+        "src/noticeView.ts:60"
       ],
       "state": "draft",
       "translation": "更改可能已丢失。如果仍连接着，请打开后重新推出。"
@@ -155,7 +155,7 @@
     "k9ePOtss": {
       "source": "Couldn’t write to “{$disk}”",
       "where": [
-        "src/noticeView.ts:62"
+        "src/noticeView.ts:63"
       ],
       "state": "draft",
       "translation": "无法写入“{$disk}”"
@@ -163,7 +163,7 @@
     "SJLPh_lJ": {
       "source": "The drive reported a problem. The latest changes may be missing.",
       "where": [
-        "src/noticeView.ts:62"
+        "src/noticeView.ts:63"
       ],
       "state": "draft",
       "translation": "驱动器报告了问题。最近的更改可能已丢失。"
@@ -171,7 +171,7 @@
     "ba5kSZX8": {
       "source": "“{$disk}” was disconnected",
       "where": [
-        "src/noticeView.ts:64"
+        "src/noticeView.ts:65"
       ],
       "state": "draft",
       "translation": "“{$disk}”已断开连接"
@@ -180,7 +180,7 @@
       "source": "MB",
       "note": "Megabytes, after a number",
       "where": [
-        "src/noticeView.ts:72"
+        "src/noticeView.ts:73"
       ],
       "state": "draft",
       "translation": "MB"
@@ -189,7 +189,7 @@
       "source": "GB",
       "note": "Gigabytes, after a number",
       "where": [
-        "src/noticeView.ts:72"
+        "src/noticeView.ts:73"
       ],
       "state": "draft",
       "translation": "GB"
@@ -197,7 +197,7 @@
     "xpTvIvId": {
       "source": "{$appName} quit unexpectedly",
       "where": [
-        "src/noticeView.ts:77"
+        "src/noticeView.ts:78"
       ],
       "state": "draft",
       "translation": "{$appName}意外退出"
@@ -205,7 +205,7 @@
     "2GDiKY8b": {
       "source": "You can open it again.",
       "where": [
-        "src/noticeView.ts:77"
+        "src/noticeView.ts:78"
       ],
       "state": "draft",
       "translation": "你可以重新打开它。"
@@ -213,7 +213,7 @@
     "QVa1p0NX": {
       "source": "Recent changes may be missing",
       "where": [
-        "src/noticeView.ts:79"
+        "src/noticeView.ts:80"
       ],
       "state": "draft",
       "translation": "最近的更改可能已丢失"
@@ -221,7 +221,7 @@
     "Z9cSpehq": {
       "source": "The computer lost power before everything was saved. Check your latest work.",
       "where": [
-        "src/noticeView.ts:79"
+        "src/noticeView.ts:80"
       ],
       "state": "draft",
       "translation": "电脑在全部保存之前断电了。请检查你最近的工作。"
@@ -229,23 +229,23 @@
     "2lQmByug": {
       "source": "Disk space is low",
       "where": [
-        "src/noticeView.ts:81"
+        "src/noticeView.ts:85"
       ],
       "state": "draft",
       "translation": "磁盘空间不足"
     },
-    "RgQ4zkLx": {
-      "source": "{$size} {$unit} is left. Delete files you no longer need.",
+    "fyiL9aAR": {
+      "source": "{$size} {$unit} is left. Once it is used up, apps may not be able to save your work.",
       "where": [
-        "src/noticeView.ts:81"
+        "src/noticeView.ts:85"
       ],
       "state": "draft",
-      "translation": "剩余 {$size} {$unit}。请删除不再需要的文件。"
+      "translation": "剩余 {$size} {$unit}。空间用完后，应用可能无法保存你的工作。"
     },
     "oEUXedFT": {
       "source": "The disk is almost full",
       "where": [
-        "src/noticeView.ts:83"
+        "src/noticeView.ts:87"
       ],
       "state": "draft",
       "translation": "磁盘几乎已满"
@@ -253,7 +253,7 @@
     "vcme4tBV": {
       "source": "{$size} {$unit} is left. Apps may not be able to save your work.",
       "where": [
-        "src/noticeView.ts:83"
+        "src/noticeView.ts:87"
       ],
       "state": "draft",
       "translation": "剩余 {$size} {$unit}。应用可能无法保存你的工作。"
@@ -261,7 +261,7 @@
     "cjnsGXQI": {
       "source": "1 of the {$total} apps that were open is still here.",
       "where": [
-        "src/noticeView.ts:86"
+        "src/noticeView.ts:90"
       ],
       "state": "draft",
       "translation": "之前打开的 {$total} 个应用中还有 1 个。"
@@ -269,7 +269,7 @@
     "Y-2pC7jb": {
       "source": "{$count} of the {$total} apps that were open are still here.",
       "where": [
-        "src/noticeView.ts:86"
+        "src/noticeView.ts:90"
       ],
       "state": "draft",
       "translation": "之前打开的 {$total} 个应用中还有 {$count} 个。"
@@ -283,7 +283,7 @@
         "other": "Open your apps again?"
       },
       "where": [
-        "src/noticeView.ts:88"
+        "src/noticeView.ts:92"
       ],
       "state": "draft",
       "translation": {
@@ -302,7 +302,7 @@
         "other": "{$count} apps were open last time."
       },
       "where": [
-        "src/noticeView.ts:89"
+        "src/noticeView.ts:93"
       ],
       "state": "draft",
       "translation": {
@@ -315,7 +315,7 @@
     "v2Mz8Jj_": {
       "source": "Try again.",
       "where": [
-        "src/noticeView.ts:97"
+        "src/noticeView.ts:101"
       ],
       "state": "draft",
       "translation": "请重试。"
@@ -323,7 +323,7 @@
     "05OgM6K1": {
       "source": "{$appName} did not get the file you chose.",
       "where": [
-        "src/noticeView.ts:99"
+        "src/noticeView.ts:103"
       ],
       "state": "draft",
       "translation": "{$appName}未收到你选择的文件。"
@@ -331,7 +331,7 @@
     "d3dpoDdb": {
       "source": "{$appName} wanted to save a file, but Files is not responding.",
       "where": [
-        "src/noticeView.ts:102"
+        "src/noticeView.ts:106"
       ],
       "state": "draft",
       "translation": "{$appName}想要存储文件，但“Files”没有响应。"
@@ -339,7 +339,7 @@
     "fUosN1uj": {
       "source": "{$appName} asked for a file, but Files is not responding.",
       "where": [
-        "src/noticeView.ts:102"
+        "src/noticeView.ts:106"
       ],
       "state": "draft",
       "translation": "{$appName}请求了一个文件，但“Files”没有响应。"
@@ -347,7 +347,7 @@
     "ZaDIp0z1": {
       "source": "Couldn’t Join {$name}",
       "where": [
-        "src/noticeView.ts:107"
+        "src/noticeView.ts:111"
       ],
       "state": "draft",
       "translation": "无法加入 {$name}"
@@ -355,7 +355,7 @@
     "QPLsRm1j": {
       "source": "Battery is low",
       "where": [
-        "src/noticeView.ts:110"
+        "src/noticeView.ts:114"
       ],
       "state": "draft",
       "translation": "电池电量低"
@@ -363,7 +363,7 @@
     "Qze32pjS": {
       "source": "Plug in the power adapter.",
       "where": [
-        "src/noticeView.ts:111"
+        "src/noticeView.ts:115"
       ],
       "state": "draft",
       "translation": "请连接电源适配器。"
@@ -376,7 +376,7 @@
         "other": "{$percent}% is left. Plug in the power adapter."
       },
       "where": [
-        "src/noticeView.ts:111"
+        "src/noticeView.ts:115"
       ],
       "state": "draft",
       "translation": {
@@ -389,7 +389,7 @@
     "D-NlUCFN": {
       "source": "System",
       "where": [
-        "src/noticeView.ts:124"
+        "src/noticeView.ts:128"
       ],
       "state": "draft",
       "translation": "系统"
@@ -397,7 +397,7 @@
     "n7laGhbv": {
       "source": "Open Again",
       "where": [
-        "src/noticeView.ts:129"
+        "src/noticeView.ts:133"
       ],
       "state": "draft",
       "translation": "重新打开"
@@ -405,7 +405,7 @@
     "1TNIigcr": {
       "source": "Open",
       "where": [
-        "src/noticeView.ts:130"
+        "src/noticeView.ts:134"
       ],
       "state": "draft",
       "translation": "打开"
@@ -413,7 +413,7 @@
     "3_XRacQ5": {
       "source": "Not Now",
       "where": [
-        "src/noticeView.ts:130"
+        "src/noticeView.ts:134"
       ],
       "state": "draft",
       "translation": "以后再说"

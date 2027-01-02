@@ -16,6 +16,7 @@ kit/packages/components/test/parts/460-files-home.sh apps-screens
 kit/packages/components/test/parts/461-settings.sh apps-screens
 kit/packages/components/test/parts/462-settings-header.sh apps-screens
 kit/packages/components/test/parts/463-software-window.sh apps-screens
+kit/packages/components/test/parts/464-task-manager.sh apps-screens
 kit/packages/components/test/parts/553-app-menus.sh apps-screens
 kit/packages/components/test/parts/604-setup-walk.sh apps-screens
 desktop/apps/shell-menubar/test/app_menus.py apps-screens
@@ -24,6 +25,8 @@ kit/packages/canvas/node/cli.mjs apps-screens
 kit/packages/cli/node/create.mjs apps-screens
 # Entries that draw a part of Files, Preview and Software: typed in `unit`, drawn here.
 kit/apps/canvas/entries/appIcons.canvas.tsx apps-screens
+kit/apps/prototypes/current-desktop/currentDesktop.canvas.tsx apps-screens
+kit/apps/prototypes/current-desktop/desktopApp.tsx apps-screens
 tools/website-shots/src/files.canvas.tsx apps-screens
 tools/website-shots/src/preview.canvas.tsx apps-screens
 kit/packages/components/test/starts_gone.py none

@@ -20,6 +20,7 @@
 // once a line says that it is watched, {"watch":[source,…]}: the whole list, each time it changes.
 // A helper that ends answers nothing more: its writes in flight end unknown, as it may have handed
 // them on, and unavailable only if it never ran.
+import { retries, STEADY_MS, type Retries } from "./retry.ts";
 import type { HelperSource, Source, SystemValue, WritableSource } from "./sources.ts";
 
 /** A write's answer. `refused` carries the service's own words; the value shown after a write
@@ -41,10 +42,6 @@ export type WriteResult =
 const PROTOCOL = 1;
 /** The longest line taken from a helper. */
 const MAX_LINE = 1 << 20;
-const FIRST_PAUSE_MS = 1000;
-const LAST_PAUSE_MS = 30_000;
-const STEADY_MS = 60_000;
-
 const UNKNOWN: SystemValue<never> = { kind: "unknown" };
 const NO_SERVICE: SystemValue<never> = { kind: "noService" };
 
@@ -74,8 +71,8 @@ interface Family {
    *  once, and again only when it changes (T2966). It goes with the helper that said it. */
   readonly unread: Map<string, Said>;
   helper: Helper | undefined;
-  restart: ReturnType<typeof setTimeout> | undefined;
-  pauseMs: number;
+  /** The pauses before a helper that ended is started again. */
+  readonly restart: Retries;
   /** A helper that cannot be started or speaks another protocol is not started again. */
   isRefused: boolean;
   /** There is no helper program to start. */
@@ -233,7 +230,6 @@ export function readHelper(family: string, on: HelperReader): (chunk: string) =>
 }
 
 function start(family: Family): void {
-  family.restart = undefined;
   const path = helperPath();
   if (path === undefined) {
     log(`${family.name}: the helper kit-system was not found (set KIT_SYSTEM_HELPER); its values stay unknown`);
@@ -269,10 +265,9 @@ function start(family: Family): void {
     answerAll(family, helper.hasRun);
     setAll(family, UNKNOWN);
     if (!family.isRefused) {
-      family.pauseMs = performance.now() - startedAt > STEADY_MS ? FIRST_PAUSE_MS : family.pauseMs;
-      log(`${family.name}: the helper ${why}; started again in ${family.pauseMs / 1000} s`);
-      family.restart = setTimeout(() => start(family), family.pauseMs);
-      family.pauseMs = Math.min(LAST_PAUSE_MS, family.pauseMs * 2);
+      if (performance.now() - startedAt > STEADY_MS) family.restart.reset();
+      const ms = family.restart.later(() => start(family));
+      log(`${family.name}: the helper ${why}; started again in ${ms / 1000} s`);
     }
     // Told last: a watcher that leaves as it hears this, and comes back, finds the restart to
     // clear and starts the one helper itself.
@@ -307,7 +302,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   if (family === undefined) {
     family = {
       name: source.family, watchers: new Map(), values: new Map(), sources: new Map(), unread: new Map(), helper: undefined,
-      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, isMissing: false, pending: new Map(),
+      restart: retries(), isRefused: false, isMissing: false, pending: new Map(),
     };
     families.set(source.family, family);
   }
@@ -322,7 +317,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   f.watchers.set(source.name, watching);
   const isFirst = watching.size === 0;
   watching.add(onChange);
-  if (f.helper === undefined && f.restart === undefined && !f.isRefused) {
+  if (f.helper === undefined && !f.restart.isWaiting() && !f.isRefused) {
     if ("observe" in source) {
       const end = source.observe(
         (value) => set(f, source.name, { kind: "value", value }), () => set(f, source.name, NO_SERVICE), () => set(f, source.name, UNKNOWN));
@@ -346,14 +341,13 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
       return;
     }
     // Nothing of the family is watched any more: its helper ends, and its values are forgotten.
-    clearTimeout(f.restart);
-    f.restart = undefined;
+    f.restart.cancel();
     const helper = f.helper;
     f.helper = undefined;
     helper?.end();
     answerAll(f, helper?.hasRun === true);
     setAll(f, UNKNOWN);
-    f.pauseMs = FIRST_PAUSE_MS;
+    f.restart.reset();
   };
 }
 

@@ -3,7 +3,7 @@
 //!
 //! - **It is asked about a key only in a field** (`typing_field`): the app with the keyboard says that
 //!   text is written there, and not that it is a password's. The desktop's own keys come before it, and
-//!   one with Command, Control or Option held is never asked about (state.rs, `key_does`).
+//!   one with Command, Control or Option held is never asked about (keys.rs, `key_does`).
 //! - **In an app that leaves its accents to us** (accents.rs) the keys go this way with no method on too,
 //!   and in a password's field, where none is ever asked: accents as text among letters as keys can
 //!   change places in it.
@@ -55,7 +55,8 @@ use crate::{
     layout::{Keymap, Names, keymap_of},
     shortcut_key::FileId,
     small_method::Small,
-    state::{ClientState, Comp, KeyFate, client_id},
+    keys::KeyFate,
+    state::{ClientState, Comp, client_id},
     text_input::{Put, TEXT_MAX},
 };
 

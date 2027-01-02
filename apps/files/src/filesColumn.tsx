@@ -2,7 +2,7 @@ import { useImperativeHandle, useMemo, useState, type FC, type ReactNode, type R
 import { List, type ItemEdit, type TableSort } from "@rouge-kit/components";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
 import { fileIcon } from "./fileIcon.ts";
-import { FilesMenu, type TrashActions } from "./filesMenu.tsx";
+import { FilesMenu, type ClipboardActions, type TrashActions } from "./filesMenu.tsx";
 import type { FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { useFolderColumn } from "./useFolderColumn.ts";
 import type { NavigationController } from "./useNavigation.ts";
@@ -24,6 +24,7 @@ export interface CurrentColumn {
   readonly edit: ItemEdit | undefined;
   readonly emptyContent: ReactNode;
   readonly trash?: TrashActions;
+  readonly clipboard?: ClipboardActions;
   readonly hasListFocus: boolean;
   readonly canOpen: (keys: readonly string[]) => boolean;
   readonly onOpen: (keys: readonly string[]) => void;
@@ -90,6 +91,7 @@ export const FilesColumn: FC<FilesColumnProps> = props => {
       byName={current?.byName ?? byName}
       open={current && { canOpen: current.canOpen, onOpen: current.onOpen }}
       trash={current?.trash}
+      clipboard={current?.clipboard}
       hasListFocus={current?.hasListFocus}
       testID={`${testID}-context`}
       onRename={current?.onRename}

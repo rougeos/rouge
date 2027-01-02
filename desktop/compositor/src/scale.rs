@@ -226,7 +226,7 @@ fn whole_inside(at: Point<i32, Logical>, size: Size<i32, Logical>, bar: i32, are
 /// The window asked to take `size` (it has `now`), unless it has it and
 /// nothing else is asked, or it is already asked: the pending size until a
 /// configure carrying it is acknowledged, then the client's choice again
-/// (state.rs, `fit_acked`). A crop left by a restore no longer stands.
+/// (placing.rs, `fit_acked`). A crop left by a restore no longer stands.
 pub(crate) fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
     let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
     let mut d = d.borrow_mut();

@@ -61,7 +61,7 @@
 //! every order back.
 //!
 //! **Whether one that stays answers** (T2656) goes with that word, `"answers":false` where the app is
-//! marked not answering (state.rs: the one knowledge of it, from the pings of the person's acts and of
+//! marked not answering (not_answering.rs: the one knowledge of it, from the pings of the person's acts and of
 //! this order's own start). A paused app is not marked. One that is marked is not waited for: the piece
 //! is told `{"quit":"answers","by":"disk","id":"org.example.Draw","answers":false}` at once, and again
 //! each time that changes while the order stands. That word gives no window up: what is asked, brought

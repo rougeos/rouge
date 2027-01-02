@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { current, watch } from "../src/family.ts";
 import { environmentsAt } from "../src/environments.ts";
 import { startFakeEnvironments } from "../src/testing.ts";
+import { testClock } from "../src/testClock.ts";
 
 const ID = "0123456789ab";
 const ONE = { id: ID, name: "Development", folders: ["/home/ada/files/Projects"] };
@@ -128,39 +129,47 @@ test("a download without a network is told as one that goes on, and no other rea
   }
 });
 
+/** The look that waits, made now: about a second after the one before. */
+async function nextLook(clock) {
+  await until(() => clock.waiting().length > 0, "a look that waits");
+  assert.deepEqual(clock.waiting(), [1000]);
+  clock.advance(1000);
+}
+
 // As in the Terminal's sandbox too, which does not see the service's file.
 for (const [where, isFileThere] of [["beside the file", true], ["without the file", false]]) {
   test(`while an image is fetched the followed list keeps its bytes, and stops asking after (${where})`, async (t) => {
     const { fake } = await started(t, [{ ...ONE, setup: { kind: "fetching", received: 1, total: 9 } }]);
-    const at = isFileThere ? fake : environmentsAt({ file: "/nonexistent/requests", socket: { path: fake.path } });
+    const clock = testClock();
+    const at = environmentsAt({ file: isFileThere ? fake.file : "/nonexistent/requests", socket: { path: fake.path }, clock });
     const list = followed(t, at.developmentEnvironments.list);
     await until(() => list.setup()?.received === 1, "the first reading");
     // Neither replaces the file: only asking again shows it.
-    fake.setSetup(ID, { kind: "fetching", received: 2, total: 9 });
-    await until(() => list.setup()?.received === 2, "the next bytes");
-    fake.setSetup(ID, { kind: "fetching", received: 3, total: 9 });
-    const before = performance.now();
-    await until(() => list.setup()?.received === 3, "the bytes after");
-    assert.ok(performance.now() - before < 2000, "about once a second");
+    for (const received of [2, 3]) {
+      fake.setSetup(ID, { kind: "fetching", received, total: 9 });
+      await nextLook(clock);
+      await until(() => list.setup()?.received === received, "the next bytes");
+    }
     if (isFileThere) fake.setSetup(ID, { kind: "ready" });
     else fake.setSetup(ID, { kind: "failed", reason: "broken" });
-    await until(() => list.setup()?.kind !== "fetching", "the end");
-    await pause(200);
-    const asked = listed(fake);
-    await pause(2500);
-    assert.equal(listed(fake), asked);
+    // The end replaces the file, so it may be read for that before the look comes due.
+    await until(() => {
+      clock.advance(1000);
+      return list.setup()?.kind !== "fetching";
+    }, "the end");
+    assert.deepEqual(clock.waiting(), [], "no look waits");
   });
 }
 
 test("the list asks only while somebody follows it", async (t) => {
   const { fake } = await started(t, [{ ...ONE, setup: { kind: "fetching" } }]);
-  const list = followed(t, fake.developmentEnvironments.list);
+  const clock = testClock();
+  const list = followed(t, environmentsAt({ file: fake.file, socket: { path: fake.path }, clock }).developmentEnvironments.list);
+  await nextLook(clock);
   await until(() => listed(fake) >= 2, "asked again");
+  await until(() => clock.waiting().length > 0, "the next look");
   list.end();
-  await pause(200);
-  const asked = listed(fake);
-  await pause(2500);
-  assert.equal(listed(fake), asked);
+  assert.deepEqual(clock.waiting(), [], "no look waits");
 });
 
 test("a reading lost during a download is made again", async (t) => {
@@ -171,6 +180,36 @@ test("a reading lost during a download is made again", async (t) => {
   await until(() => list.now().kind === "unknown", "lost");
   state.end = undefined;
   await until(() => list.setup()?.kind === "fetching", "read again");
+});
+
+test("a reading lost during a download is tried after 1, 2 and 4 s, and after 1 s again once one is read", async (t) => {
+  const { fake, state } = await started(t, [{ ...ONE, setup: { kind: "fetching" } }]);
+  const clock = testClock();
+  const at = environmentsAt({ file: "/nonexistent/requests", socket: { path: fake.path }, clock });
+  // A service without `Watch`, so that nothing but the clock has the list read.
+  const noWatch = (end) => (call, serve) => (call.method === "Watch" ? call.fail("MethodNotFound") : end(call, serve));
+  const served = noWatch((call, serve) => serve());
+  const unreadably = noWatch((call) => call.answer({ environments: "no list" }));
+  state.end = served;
+  const list = followed(t, at.developmentEnvironments.list);
+  /** The pause before the next look is `ms`; it is taken. */
+  const next = async (ms) => {
+    await until(() => clock.waiting().length > 0, "a look that waits");
+    assert.deepEqual(clock.waiting(), [ms]);
+    clock.advance(ms);
+  };
+  await until(() => list.setup()?.kind === "fetching", "the first reading");
+  state.end = unreadably;
+  await next(1000);
+  await next(1000);
+  await next(2000);
+  await until(() => clock.waiting()[0] === 4000, "the third");
+  state.end = served;
+  await next(4000);
+  await until(() => list.setup()?.kind === "fetching", "read again");
+  state.end = unreadably;
+  await next(1000);
+  await next(1000);
 });
 
 test("the links' list has the setup and keeps its bytes too", async (t) => {
@@ -247,16 +286,18 @@ test("a reading that fails does not end the wait", async (t) => {
   assert.deepEqual(await wait, { kind: "ready" });
 });
 
-/** A clock that each pause moves at once, so that no test waits. `onPause` hears the time after it. */
+/** A clock on which each wait is over at once, so that no test waits. `onPause` hears the time after it. */
 function movedClock(onPause = () => {}) {
   let now = 0;
   return {
     now: () => now,
-    pause: async (ms) => {
+    after: (ms, run) => {
       now += ms;
       onPause(now);
       // A wait that never ends is not left to run for ever.
       assert.ok(now < 600_000, "the wait does not end");
+      queueMicrotask(run);
+      return () => {};
     },
   };
 }

@@ -45,6 +45,8 @@ from checks import check, failures  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 from shell import window  # noqa: E402
 from launcher import BUNDLE, OPAQUE, Desktop, ask_ok  # noqa: E402
+sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-menubar", "test"))
+from menubar import settings_stand_in  # noqa: E402
 
 # Where the workflow's build job puts the stand-ins, beside the native module; else a checkout's own build.
 FAKES = next((folder for folder in (os.path.join(KIT, "target", "addon"), os.path.join(KIT, "..", "desktop", "system", "target", "release"))
@@ -171,6 +173,9 @@ class Notices:
         self.files_command = None
 
         def prepare(desktop):
+            # For a press that asks Settings for a page (`settings_env` of the menu bar's checks).
+            env["KIT_TEST_IMAGE_UNITS"] = desktop.at("image", "units")
+            env["KIT_TEST_OWNER_UNCHECKED"] = "1"
             command, self.started_files = desktop.marks(FILES)
             # In the image's folder, where the desktop has it already and which comes before the person's.
             desktop.install(FILES, "Files", command=command, image=True)
@@ -358,6 +363,27 @@ class Notices:
         shutil.rmtree(self.stand, ignore_errors=True)
 
 
+def storage_press(n):
+    """A press on the notice of little space: it asks Settings for Storage and the notice goes, where
+    Settings has the page (BUILT_SETTINGS_PAGES); until then the notice is no button."""
+    with open(os.path.join(KIT, "packages", "apps", "src", "settingsLink.ts")) as f:
+        is_built = '"storage"' in re.search(r"BUILT_SETTINGS_PAGES = \[([^\]]*)\]", f.read()).group(1)
+    was = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = n.session
+    try:
+        with settings_stand_in(n.d.at("image")) as heard:
+            time.sleep(2)
+            card = n.banners("spaceLow")[0]
+            n.press(card, SURFACE)
+            wait_for(heard, 5 if is_built else 2)
+            is_gone = bool(wait_for(lambda: not n.banners("spaceLow"), 5 if is_built else 1))
+            check("notices.little-space-opens-storage", heard() == (["rouge-settings:storage"] if is_built else []) and is_gone == is_built,
+                  {"built": is_built, "asked": heard(), "gone": is_gone})
+    finally:
+        os.environ.pop("DBUS_SESSION_BUS_ADDRESS") if was is None else os.environ.update(DBUS_SESSION_BUS_ADDRESS=was)
+        n.aside()
+
+
 def checks(n):
     d = n.d
     ready = bool(wait_for(lambda: d.node("menu-bar-clock"), 30))
@@ -405,7 +431,8 @@ def checks(n):
 
     n.space(free=4_200_000_000)
     low = n.comes("spaceLow")
-    check("notices.little-space", bool(low) and "4.2 GB is left" in json.dumps(low), {"banner": low})
+    check("notices.little-space", bool(low) and "4.2 GB is left. Once it is used up, apps may not be able to save your work." in json.dumps(low), {"banner": low})
+    storage_press(n)
     n.space(free=310_000_000)
     out = n.comes("spaceOut")
     check("notices.almost-no-space", bool(out) and "310 MB is left" in json.dumps(out) and bool(wait_for(lambda: not n.banners("spaceLow"), 3)), {"banner": out})

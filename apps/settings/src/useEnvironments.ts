@@ -12,6 +12,7 @@ import {
   type EnvironmentColor,
   type EnvironmentImage,
   type EnvironmentRefusal,
+  type PastEnvironmentImage,
 } from "@rouge-kit/system/environments";
 
 //
@@ -26,6 +27,8 @@ export interface EnvironmentsController {
   readonly imagesStatus: Status | "unsupported";
   readonly environments: readonly DevelopmentEnvironment[];
   readonly images: readonly EnvironmentImage[];
+  /** No longer offered: for the names of environments made from them. */
+  readonly pastImages: readonly PastEnvironmentImage[];
   readonly isSaving: boolean;
   readonly problem: EnvironmentRefusal["reason"] | "changed" | "notKnown" | undefined;
   readonly refusedFolder: string | undefined;
@@ -57,6 +60,7 @@ const loading: EnvironmentsController = {
   imagesStatus: "loading",
   environments: [],
   images: [],
+  pastImages: [],
   isSaving: false,
   problem: undefined,
   refusedFolder: undefined,
@@ -182,17 +186,17 @@ export const useEnvironments = controller(function useEnvironments(
       }
       switch (result?.kind) {
         case "read":
-          show({ imagesStatus: "ready", images: result.images });
+          show({ imagesStatus: "ready", images: result.images, pastImages: result.past });
           break;
         case "refused":
         case "unsupported":
-          show({ imagesStatus: result.kind, images: [] });
+          show({ imagesStatus: result.kind, images: [], pastImages: [] });
           break;
         case "noService":
-          show({ imagesStatus: "unavailable", images: [] });
+          show({ imagesStatus: "unavailable", images: [], pastImages: [] });
           break;
         default:
-          show({ imagesStatus: "failed", images: [] });
+          show({ imagesStatus: "failed", images: [], pastImages: [] });
       }
     }
 

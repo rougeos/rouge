@@ -763,7 +763,7 @@ kept, never released, then tapped once the bar's feed is closed: the seat still 
 absorbs the press, its release stays kept (the window never had the press), and the next tap
 reaches the window, press and release (the second reading: a release goes where its press went). The releases sent when the
 session pauses and a keyboard unplugged are the screen backend's and not in the headless check;
-the record they share with the ordinary release is unit-tested (`state.rs`, `release_decision`).
+the record they share with the ordinary release is unit-tested (`keys.rs`, `release_decision`).
 
 Then the launcher's panel (T972, `launcher`), with a test client as the piece that has it. The key
 before there is a panel is remembered, and a process that has drawn nothing is not ended. The panel

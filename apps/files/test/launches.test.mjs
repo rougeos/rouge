@@ -53,7 +53,7 @@ await build({
         importer.endsWith("/main.tsx") ? { path: "host", namespace: "test" } : undefined);
       b.onResolve({ filter: /^@rouge-kit\/components$/ }, ({ importer }) =>
         importer.endsWith("/windowStorageDialog.tsx") ? { path: "host", namespace: "test" } : undefined);
-      b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/(?:files|fileDialogs)\.tsx)$/ }, ({ path, importer }) =>
+      b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/(?:files|fileDialogs|transfers)\.tsx)$/ }, ({ path, importer }) =>
         path === "test-host" || /\/(?:startFiles|filesWindow)\.tsx$/.test(importer) ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
@@ -79,6 +79,9 @@ await build({
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const FileDialogs = () => null;
+          // The session tests below mount their own transfer reader to
+          // observe window reasons. transferWindow.test.mjs uses Kit's host.
+          export const Transfers = ({ children }) => children;
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
           export const log = message => host.log?.(message);
@@ -2302,7 +2305,7 @@ for (const pending of [false, true]) {
       }
       assert.equal(retire.mock.calls[0].error.errcode, 5); // SQLITE_BUSY
       assert.deepEqual(logs, ["[Files] Unable to remove the saved window"]);
-      assert.deepEqual(render.mock.calls.map(call => call.arguments[0]), [null]);
+      assert.deepEqual(render.mock.calls.map(call => frames(call.arguments[0])), [[]]);
       assert.deepEqual(windows.keys(), [key]);
       assert.equal(calls[0].signal.aborted, false);
       assert.equal(save.get().name, "Draft.txt");

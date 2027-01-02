@@ -1,11 +1,11 @@
 ---
 id: T3107
 title: Settings of our own apps: a call that opens the asking app's page, and Command-comma
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T20:02Z
+updated: 2027-01-01T22:33Z
 parent: T3098
 ---
 
@@ -26,3 +26,7 @@ It waits for the owner's word on the proposal in spec 18.
 ## Log
 
 - 2027-01-01T20:02Z The plan is approved (T3098). It starts once desktop 94 is closed
+- 2027-01-01T21:58Z started
+- 2027-01-01T22:03Z Plan: the desktop's portal program takes a call on the session bus; who asks is read from the system, and a sandboxed app's own word about its name is not used. The press is asked of the compositor as for links. Settings gets a link to a new 'apps' page (App Permissions until T3109's page is there). An app says kit.hasSettings to have the command.
+- 2027-01-01T22:33Z Pushed 14dd8db1e0 to kit/t3107-own-settings: the call, the link refusal, kit.hasSettings with Command-comma. Kit's TS tests and type check pass on the Mac; portal unit tests pass in the build machine. Hosted runs started.
+- 2027-01-01T22:33Z Pushed at 14dd8db1e0, runs going. OS and Apps know the two lines of Terminal's rights and the declaration that go in with Terminal's settings page. Before it lands: both outside readers

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { useRef, useState } from "react";
 import type { TableSort } from "@rouge-kit/components";
 import { LiveDb } from "@rouge-kit/live-query";
@@ -21,8 +22,15 @@ const INITIAL: View = { search: "", sort: { column: "cpu", direction: "descendin
 export async function openWindowState() {
   let db: LiveDb | undefined;
   try {
-    const state = await LiveDb.openState("windows.sqlite", { newestVersion: 1 });
+    // The app's last start may still be ending: ask again for a while, as the guide says.
+    const open = () => LiveDb.openState("windows.sqlite", { newestVersion: 1 });
+    let state = await open();
+    for (let i = 0; state.reason === "inUse" && i < 20; i++) {
+      await sleep(250);
+      state = await open();
+    }
     if (state.reason !== undefined) {
+      log("Task Manager could not open its window state.");
       return undefined;
     }
     db = state.db;

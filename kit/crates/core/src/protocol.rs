@@ -985,6 +985,27 @@ pub enum Event {
     /// The answer to [`Request::Copy`], once for each: whether the clipboard took the text.
     #[serde(rename = "copied")]
     Copied { req: u64, taken: bool },
+    /// The answer to [`Request::ReadClipboard`], once for each: the local files on the clipboard, in
+    /// their order, and its plain text. `error`: why neither is given, one word: `notPressed`,
+    /// `tooLarge`, `unreadableName` or `noAnswer`.
+    #[serde(rename = "clipboardread")]
+    ClipboardRead {
+        req: u64,
+        files: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<&'static str>,
+    },
+    /// What kinds the clipboard offers, for an app that watches it ([`Request::WatchClipboard`]): at
+    /// once, and when they may have changed. Nothing of the content is read.
+    #[serde(rename = "clipboard")]
+    Clipboard {
+        #[serde(rename = "hasFiles")]
+        has_files: bool,
+        #[serde(rename = "hasText")]
+        has_text: bool,
+    },
     /// The answer to [`Request::HeldWindows`], once for each: the `id`s of the app's windows that the
     /// desktop may still ask it to bring back. Without `windows` nobody knows which they are, which is
     /// never the same as none.
@@ -1269,8 +1290,18 @@ pub enum Request {
     ActivationToken { req: u64, can_open_nothing: bool },
     /// Puts plain text on the clipboard, for the person's press or key that the app is answering
     /// (T143): `{"op":"copy","req":1,"text":"84"}`. The system may refuse it at any other time.
-    /// Answered by one [`Event::Copied`] with the same number.
-    Copy { req: u64, text: String },
+    /// Answered by one [`Event::Copied`] with the same number. With `files`, whole paths, they go as
+    /// a `text/uri-list`, and `text` beside them, their names when it is not given (T3076):
+    /// `{"op":"copy","req":1,"files":["/home/u/a"]}`. Refused, with no event, for a path that is not
+    /// a whole one and for more than [`crate::clipboard`]'s bounds.
+    Copy { req: u64, text: String, files: Vec<String> },
+    /// The files and the text on the clipboard, for the person's press, key or command that the app
+    /// is answering, and refused at any other time: `{"op":"readClipboard","req":1}`. Answered by one
+    /// [`Event::ClipboardRead`] with the same number.
+    ReadClipboard { req: u64 },
+    /// Whether the app is told by [`Event::Clipboard`] what kinds the clipboard offers:
+    /// `{"op":"watchClipboard","on":true}`.
+    WatchClipboard { on: bool },
     /// Which windows of the app the desktop may still ask it to bring back (`forgottenWindows`,
     /// T1771): `{"op":"heldWindows","req":1}`. Answered by one [`Event::HeldWindows`] with the same
     /// number, a few seconds later at the most.
@@ -1342,9 +1373,30 @@ impl Request {
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
             },
-            "copy" => Request::Copy {
-                req: v.get("req").and_then(Value::as_u64).ok_or("copy: `req` must be a number")?,
-                text: v.get("text").and_then(Value::as_str).ok_or("copy: `text` must be a string")?.to_string(),
+            "copy" => {
+                let req = v.get("req").and_then(Value::as_u64).ok_or("copy: `req` must be a number")?;
+                let text = match v.get("text") {
+                    None => None,
+                    Some(text) => Some(text.as_str().ok_or("copy: `text` must be a string")?.to_string()),
+                };
+                let files: Vec<String> = match v.get("files") {
+                    None => Vec::new(),
+                    Some(files) => serde_json::from_value(files.clone()).map_err(|_| "copy: `files` must be a list of paths")?,
+                };
+                if files.is_empty() && v.get("files").is_some() {
+                    return Err("copy: `files` is empty".into());
+                }
+                let text = match files.is_empty() {
+                    true => text.ok_or("copy: `text` must be a string")?,
+                    false => crate::clipboard::copy_text(&files, text).map_err(|e| format!("copy: {e}"))?,
+                };
+                Request::Copy { req, text, files }
+            }
+            "readClipboard" => Request::ReadClipboard {
+                req: v.get("req").and_then(Value::as_u64).ok_or("readClipboard: `req` must be a number")?,
+            },
+            "watchClipboard" => Request::WatchClipboard {
+                on: v.get("on").and_then(Value::as_bool).ok_or("watchClipboard: `on` must be true or false")?,
             },
             "cutText" => Request::CutText {
                 req: v.get("req").and_then(Value::as_u64).ok_or("cutText: `req` must be a number")?,

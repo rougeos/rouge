@@ -83,7 +83,8 @@ use crate::{
     login::Say,
     password::{Did, For},
     screens::{SCREENS_MAX, ScreenId},
-    state::{Comp, KeyFate},
+    keys::KeyFate,
+    state::Comp,
 };
 
 /// The cover's color.
@@ -951,7 +952,7 @@ impl Comp {
     }
 
     /// Something happens to the lock. Never from inside a grab, or while a key is
-    /// looked at (state.rs, `key_input`).
+    /// looked at (keys.rs, `key_input`).
     pub fn lock_on(&mut self, event: Event, by: &str) {
         // A session that started open locks at a sleep where it could be opened again.
         if event == Event::Sleep && self.lock.start == Start::Open && !self.lock.is_shut() && !self.can_lock() {
@@ -1222,7 +1223,7 @@ impl Comp {
         }
     }
 
-    /// What a key pressed at the lock is, for the password (state.rs,
+    /// What a key pressed at the lock is, for the password (keys.rs,
     /// `key_input`; `lock_typed` follows): `syms`, as a rule one. While a check
     /// runs, only Escape is taken.
     pub fn lock_key(&mut self, syms: &[Keysym], held: &ModifiersState) -> Did {

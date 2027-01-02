@@ -695,7 +695,7 @@ export const DialogOpen = entry("Dialog", () => <DialogDemo />, { group: "Compon
 export const DialogLoss = entry("Dialog: what the main button loses", () => (
   <Preview>
     <Stage>
-      <Note>Cancel is no dialog’s main button (the owner, 2027-01-01). Where the person asked for the loss by name (loss="chosen"), the button stays the main one. Where they did not (loss="warned"), no button is the default, Return does nothing and the button is red. The third picture is not what is built: it is the other answer to how a warning looks (T2938).</Note>
+      <Note>Cancel is no dialog’s main button (the owner, 2027-01-01). Where the person asked for the loss by name (loss="chosen"), the button stays the main one. Where they did not (loss="warned"), no button is the default, Return does nothing and the button is red.</Note>
       <JudgeRow>
         <Judged>
           <Caption>Chosen by name</Caption>
@@ -709,16 +709,10 @@ export const DialogLoss = entry("Dialog: what the main button loses", () => (
             <Dialog title="Replace File?" description="“Report.pdf” already exists. Replacing it will erase its current contents." confirmLabel="Replace" loss="warned" onConfirm={() => {}} onCancel={() => {}} testID="loss-warned" />
           </JudgeDialogStage>
         </Judged>
-        <Judged>
-          <Caption>The other answer to T2938, not built</Caption>
-          <JudgeDialogStage>
-            <Dialog title="Replace File?" description="“Report.pdf” already exists. Replacing it will erase its current contents." confirmLabel="Replace" loss="chosen" onConfirm={() => {}} onCancel={() => {}} testID="loss-other" />
-          </JudgeDialogStage>
-        </Judged>
       </JudgeRow>
     </Stage>
   </Preview>
-), { group: "Components/Dialog", size: [1420, 520] });
+), { group: "Components/Dialog", size: [960, 520] });
 
 export const DialogRegular = entry("Dialog: regular controls", () => (
   <Preview><DialogStage>

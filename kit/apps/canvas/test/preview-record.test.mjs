@@ -140,8 +140,17 @@ python3 -c 'import json, sys, time; json.dump({"state": "open", "branch": sys.ar
   // Who the window is for (T2924): run by hand, nobody is named; run by the Tasks app, the person.
   const marks = () => readFileSync(join(root, "build/preview/T001/mark"), "utf8").trim().split("\n");
   assert.ok(marks().every((mark) => mark === "unmarked"), `${marks()}`);
-  execFileSync(join(dev, "preview-mac"), ["--task", "T001"], { cwd: root, stdio: "ignore", env: { ...process.env, KIT_APP_ID: "com.rougeos.Tasks", KIT_WINDOW_FOR_OWNER: "" } });
   t.after(() => { try { process.kill(read(path).pid, "SIGKILL"); } catch { /* it has ended */ } });
-  assert.equal(marks().at(-1), "1");
-  open("--close");
+  const press = (parent, env) => {
+    // `; :` keeps the shell, whose command line stands for the process that started the script.
+    execFileSync("bash", ["-c", '"$PREVIEW" --task T001; :', "node", ...parent], { cwd: root, stdio: "ignore", env: { ...process.env, KIT_APP_ID: "", KIT_WINDOW_FOR_OWNER: "", PREVIEW: join(dev, "preview-mac"), ...env } });
+    const mark = marks().at(-1);
+    open("--close");
+    return mark;
+  };
+  const tasksApp = ["start", "--bundle", `${realpathSync(root)}/build/kit-mac/tasks/app.mjs`, "--hot"];
+  assert.equal(press([], { KIT_WINDOW_FOR_OWNER: "1" }), "1", "the Tasks app marks its press");
+  assert.equal(press(tasksApp), "1", "one open since before the mark is known as the process that starts the script");
+  assert.equal(press(["start", "--bundle", `${realpathSync(root)}/build/kit-mac/other/app.mjs`, "--hot"]), "unmarked", "another app is not");
+  assert.equal(press([], { KIT_APP_ID: "com.rougeos.Tasks" }), "unmarked", "an id that anybody can set is not");
 });

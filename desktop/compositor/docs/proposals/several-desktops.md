@@ -346,7 +346,7 @@ The lines are estimates, without the checks.
 
 - **T1639** (the bar over full screen) has nothing in the compositor yet. I expect it to change the one
   branch for a full screen window in the scene (`render.rs`), the same branch in `surface_under`
-  (`state.rs`), and the feed. Piece 2 has divided that branch.
+  (`pointer.rs`), and the feed. Piece 2 has divided that branch.
 - **T985** has nothing under way; it waits for a trial with two real screens. Its step 4 (a window over
   two scales) will be in `scale.rs`, `app_scale.rs`, `render.rs` and `screens.rs`, where only piece 1's
   single lines meet it. Its step 5 (windows return with their screen) will be in `backend.rs` and

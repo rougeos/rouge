@@ -10,7 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const STAND_INS = {
   "@rouge-kit/react": "export const controller = hook => hook; export const log = () => {}; export const surfacesHanded = async () => ({ isHanded: false }); export const useDisplayScale = () => 1, decodedImage = () => undefined;",
-  "@rouge-kit/intl": "export const t = strings => strings.join(''); t.string = t;",
+  "@rouge-kit/intl": "export const t = strings => strings.join(''); t.string = t; export const useLocale = () => ({ language: 'en', direction: 'ltr' });",
   "@rouge-kit/components": "export const readAppIconsAhead = (reader, icons) => { globalThis.desktop.ahead = icons; return () => {}; };",
   "@rouge-kit/shell-feed": "export const watchApps = listener => { globalThis.desktop.tellApps = listener; return { now: globalThis.desktop.told, stop: () => {} }; }; export const watchSwitcher = () => ({ now: globalThis.desktop.switching, stop: () => {} }); export const watchGameMode = () => ({ now: globalThis.desktop.game, stop: () => {} }), sayOfGameMode = () => {}; export const chooseSwitched = () => {}, saySwitcherDrawn = () => {};",
   "@rouge-kit/system": "export const apps = { names: {} }, statusIcons = { items: {} }; export const current = () => globalThis.desktop.read; export const watch = (source, onChange) => { globalThis.desktop.watchers.add(onChange); return () => globalThis.desktop.watchers.delete(onChange); }; export const useSystemValue = source => (source === statusIcons.items ? globalThis.desktop.statuses : globalThis.desktop.read);",

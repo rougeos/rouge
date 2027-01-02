@@ -296,7 +296,7 @@ export const Dialog: FC<DialogProps> = props => {
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
-  // With the other answer to whether a warning highlights its button (T2938), false.
+  // A warning highlights no button (the owner, 2027-01-01, T2938).
   const isWarning = loss === "warned";
   const isUndefaulted = hasNoDefaultButton || isWarning;
   // A window with no commands has none to take.

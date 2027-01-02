@@ -6,7 +6,7 @@ import {
 import {
   barMetrics, Column, Pressable, Row, SearchField, useMetrics, WindowContent, WindowFrame,
 } from "@rouge-kit/components";
-import { t, Tr } from "@rouge-kit/intl";
+import { searchKey, t, Tr } from "@rouge-kit/intl";
 import { Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { Accounts, AccountsService, AnswersService, appReopening, keyboard, Network, ServiceAddress } from "@rouge-kit/system";
@@ -180,7 +180,7 @@ export const Settings: FC<SettingsProps> = props => {
     permissions: { name: t`App Permissions`, terms: [t`Privacy`, t`Microphone`, t`Confirm Identity`, t`Ask you to confirm it’s you`] },
   };
   const title = areas[area].name;
-  const term = query.trim().toLocaleLowerCase();
+  const term = searchKey(query.trim());
   const results = AREAS.filter(id => {
     if (id === "environments" && !account.hasDevMode) {
       return false;
@@ -189,7 +189,7 @@ export const Settings: FC<SettingsProps> = props => {
       return false;
     }
     const { name, terms } = areas[id];
-    return [name, ...terms].some(label => String(label).toLocaleLowerCase().includes(term));
+    return [name, ...terms].some(label => searchKey(String(label)).includes(term));
   });
 
   return (

@@ -4074,3 +4074,19 @@ of them has a check of its own here. The renderer's tests that came with them ar
 - **Check**: part `row-order` (packages/components/test/row_order.py), with libatspi's cache on.
   Without the patch 32 of its checks fail; with it all 52 pass (hosted arm64 and x86_64,
   2027-01-01).
+
+## nvidia-second-swapchain-waits.patch
+
+- **What**: on Linux with NVIDIA's own Vulkan driver, a layer surface that would make a device's
+  second swapchain waits until the device is 600 ms old (`rune-host/src/render/swapchain_settle.rs`,
+  `overlay/layer_configure.rs`). It is committed at once with its size and exclusive zone; only its
+  swapchain and first picture wait, for a deadline of the event loop. Windows and popups do not
+  wait. `RUNE_SWAPCHAIN_SETTLE=1` sets the rule on any driver, for checks.
+- **Why**: a second swapchain made within about 500 ms of the device's making, while the first
+  lives, left the driver's `[vkps] Update` thread waking every 7 ms for as long as the device
+  lived: about 139 wake-ups a second of the desktop's program at rest (T3081). Seen with driver
+  620 on an RTX 5080: quiet from 500 ms, not at 450 ms.
+- **Cost**: on NVIDIA only, the desktop's second surface and those after it show about 600 ms after
+  the device is made, not about 150 ms. On other drivers, nothing waits.
+- **Not covered**: a window or a popup made while the device is younger than 600 ms.
+- **Status**: on the fork's branch `kit/t3081-nvidia-wait`.

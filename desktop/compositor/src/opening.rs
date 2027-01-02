@@ -48,7 +48,7 @@
 //!   given back. A button does first what it does to what is under the pointer:
 //!   what it gives the keyboard to has it, and after a press on the desktop
 //!   nobody. A press on the bar or the dock is good for a menu all the same
-//!   (state.rs, `bar_keeps_press`). A surface that takes the keyboard
+//!   (menus.rs, `bar_keeps_press`). A surface that takes the keyboard
 //!   exclusively (a system prompt) ends it, and it is given back after.
 //! - **What does not open:** the piece that started it says so, and the wait ends
 //!   at once, with the keyboard given back. Only the wait of its own press: not
