@@ -2,10 +2,10 @@
 id: T3006
 title: Web view: match Rouge cursors 100% across all web cursor types
 status: in-progress
-owner: t3006-web-cursors
+owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T01:17Z
+updated: 2027-01-02T02:57Z
 ---
 
 ## Goal
@@ -89,3 +89,5 @@ This applies to our current web view and is a hard requirement for the from-sour
 - 2027-01-02T00:54Z Image 43, x86_64 VM: a page's own picture (cursor: url) showed our arrow at every look, 17 of 17, the picture inside the page and as a file of the server (gh-53221474413, gh-53224146376). The desktop commit of the image holds the feature. Cause not known.
 - 2027-01-02T01:12Z Image 43, x86_64 VM: Cosmos reaches another machine on a private network (ports 80 and 8000). It does not reach this computer's own address, as the person's network is designed: white and loading for over 150 s, then the error page (gh-53225950226).
 - 2027-01-02T01:17Z Image 43, x86_64 VM: why the page's own picture shows our arrow: it does so only while the window is framed (rim drawn), 4 of 4; with the window filling the screen the picture shows, 4 of 4 (gh-53227074519). Task T3177 (kit).
+- 2027-01-02T02:57Z assigned: kit-coordinator
+- 2027-01-02T02:57Z Nobody is at work on this now. The 35 named pointers are on main; left are the page's own pointer picture in a framed window (T3177) and the look at it on a real computer, when the test PC is Kit's turn

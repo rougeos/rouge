@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T02:39Z
+updated: 2027-01-02T03:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -112,3 +112,10 @@ Lean: 1
 - 2027-01-02T02:19Z Correction on Cosmos: Quit does act while a web page has the keyboard (T2852). The others do not.
 - 2027-01-02T02:39Z Test imports fixed, head 826c75e42f: passed on both processors (exported-menus gh-53235455944 and gh-53235466492; Files and Software gh-53233351569 and gh-53233361619, with the same counts as the join before).
 - 2027-01-02T02:39Z What two tests borrowed from other tests is in kit/tests/lib, as T3132 asks (826c75e42f): menus_on_bus.py and wayland_log.py are new, and desktop_app.py can click. The same checks with the same counts before and after, on both processors (gh-53235455944, gh-53235466492, gh-53233351569, gh-53233361619). Joined on kit/apps-97 (52fabaeb52).
+- 2027-01-02T02:49Z Terminal's part is written on kit/t3165-terminal (from kit/apps-97), 08ad66044c: Copy and Paste show the keys the view already takes under both choices; Split Right and Split Below; Show Tab 1 to 9, a row for each tab there is. Terminal's unit tests 125 of 125, the 6 new ones fail without the change; plan_test and imports_test pass. Window checks with real keys asked of hosted runners, both processors.
+- 2027-01-02T03:26Z Terminal's part ready for the coordinator: kit/t3165-terminal at 08ad66044c. Hosted on both processors: terminal-keys 48 checks pass on each (arm64 gh-53240568566, x86_64 gh-53240595558), every new key a real press under our compositor, with Command and with Control; panels, tabs, size and menu parts and 58 core terminal tests pass (gh-53237975725, gh-53238011932). No full kit run.
+- 2027-01-02T03:27Z Terminal’s part is read by the coordinator and joined on kit/apps-98 (b137e39b10) for desktop 98: Split Right and Split Below, a tab by its number, and the keys of Copy and Paste in the Edit menu. Real keys pass with Command and with Control, 48 of 48 on each processor (gh-53240568566, gh-53240595558).
+  - With Control, splitting and the tabs have no keys: the shell needs them.
+  - Clear History’s key waits for the owner, with the other two.
+  - Not tried: an installed system, and macOS.
+- 2027-01-02T03:46Z Desktop 97 is on main (6dded88ba7) with the shortcuts of Files, Software, Notes, Preview and Cosmos. Terminal’s follow with 98.

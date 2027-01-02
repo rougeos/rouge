@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T00:02Z
+updated: 2027-01-02T03:45Z
 ---
 
 ## Goal
@@ -44,3 +44,8 @@ The owner, 2027-01-01: "Other problem: I saved the project and it created an ecp
   - Behaviour check against a stand-in service: a double press in Files starts the stand-in app and the list of kinds has the name and endings; with the change taken out, all three steps fail.
   - A full kit run with the x86_64 jobs is going. OS's service itself is not in it, so nothing is yet checked against the real one.
   - The Default Apps page is not built in Settings yet, so the check reads the same list through the call that page uses.
+- 2027-01-02T02:14Z Our half is read by the coordinator and in the branch for Desktop 97. Its whole run on both processors: 25,524 checks, no failure (53225694749). It acts once the base system's half (T3140) is in the same image; then a project file of EffectCraft's is opened from Files on a real computer before this is done
+- 2027-01-02T02:22Z Full kit run 53225694749 on 6fde49409f is green on both processors, no FAIL line; the three behaviour steps for an app's own kind pass on both. Checked against a stand-in service only: OS's half is for image 46, and an end-to-end double press on an image is still to do. Ready for the coordinator to read and land.
+- 2027-01-02T02:22Z assigned: kit-coordinator
+- 2027-01-02T02:22Z Two limits to know: a file dialog's filter for a whole group, such as all images, finds an app's own kinds only if the same dialog also names one that the system lacks; and a kind's name is cut at 64 characters, as the system's are
+- 2027-01-02T03:45Z On main with desktop 97 (6dded88ba7), for image 47. Left: seen on a real computer with that image

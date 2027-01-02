@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T02:43Z
+updated: 2027-01-02T03:46Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ Behavior:
   - Left and right go round from the last tab to the first.
   - With Control as the shortcut key, closing step by step and the arrows have no keys: the shell needs them. Control-Shift-W closes the window; changing that is one of the three questions in T3165.
   - Left: a look at it on an installed image, with real shells.
+- 2027-01-02T03:46Z On main with desktop 97 (6dded88ba7), which comes with image 47. Left: a look at it on that image.

@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-01T23:56Z
+updated: 2027-01-02T03:29Z
 ---
 
 ## Goal
@@ -44,3 +44,4 @@ Not tried yet: a program with a window of its own, where the rule should hold.
 - 2027-01-01T19:14Z On main with desktop 93 (7ee7867797). It is looked at once on image 43, then closed
 - 2027-01-01T23:56Z Image 43, x86_64 VM at 1280x800: right. A Save dialog of a program with no window shows Cancel and Save after Browse, 11 dialogs (gh-53209473148).
 - 2027-01-01T23:56Z checked: A Save dialog whose program has no window shows Cancel and Save after Browse on a screen of 1280 by 800, on an installed image
+- 2027-01-02T03:29Z On the build of 53219419430, x86_64 VM (gh-53240517370): Cancel and Save stay on the screen after Browse in every one of the Save dialogs tried.

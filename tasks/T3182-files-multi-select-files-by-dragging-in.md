@@ -1,11 +1,11 @@
 ---
 id: T3182
 title: Files: multi-select files by dragging in icon view (marquee) and list view (without rect)
-status: queued
+status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T01:43Z
+updated: 2027-01-02T04:16Z
 blocked: Waiting on IconGrid and Table drag-selection support in T3181
 ---
 
@@ -31,3 +31,23 @@ Ensure drag-selection works smoothly alongside existing Files behaviors: draggin
   - In the list, the icon and the name drag the file, and the rest of a row sweeps. Without that, a full folder has no place to begin.
   - Files saves its selection at each change. While the pointer moves it must only draw, and save once at the end.
   - Trash selects one item at a time today. Selecting several there first needs Put Back and Delete Immediately for several items: that part is ours, and can be built before T3181.
+- 2027-01-02T03:23Z started
+- 2027-01-02T03:25Z Plan for the Trash part (agent apps-t3182, branch kit/t3182-trash-several, from kit/apps-98).
+  - No service or library change is needed.
+  - Table is already a multiple selection (Control/Command, Shift, Shift with arrows, Mod+A, the row menu's rows): Trash only stops asking for 'single' and gets Select All as the folder list has it.
+  - Removal takes a list already (confirmTrash, removeTrashed, per item: removed, gone, left); Put Back takes one item (putBack), so useTrash loops over it, as Undo does.
+  - Files: useTrash.ts, useTrashRemoval.ts, trashTable.tsx, trashDialog.tsx, removalDialog.tsx, filesBrowser.tsx, files.canvas.tsx, locales, test/trashView.test.mjs, test/check.py.
+  - Half-done: Put Back goes on past an item that cannot go back and stops only with no Trash or no answer; taken names are asked after the rest, one at a time; the ones not put back are named and stay selected. Delete of several names what is left. Empty Trash's words stay.
+- 2027-01-02T03:38Z Trash part built and pushed on kit/t3182-trash-several (541f274051, fa6afa99d5). Mac: types pass, Files unit tests 1092 pass, 176 skipped (Linux only); 17 tests fail without the change. files-home started hosted: arm64 gh-53243144969, x86_64 gh-53243150631.
+- 2027-01-02T03:58Z Trash part ready for review on kit/t3182-trash-several, head 2d4c96c2f8.
+  - files-home passed hosted at fa6afa99d5: arm64 gh-53243144969 and x86_64 gh-53243150631, each 396 PASS, 0 FAIL, 0 UNJUDGED, 17 of them the new Trash checks (head adds canvas entries only).
+  - On the Mac: types, unit tests 1092 pass and 176 skipped, plan_test and imports_test pass.
+  - Stills of the question and menu, light and dark, looked at.
+  - The dragging part of this task still waits on T3181.
+- 2027-01-02T03:59Z Coordinator's review taken: merging kit/apps-98, fixing the two faults in advance(), subtitle as folders, two window cases, spec lines, flake counts.
+- 2027-01-02T04:05Z Several items in Trash: built on kit/t3182-trash-several, read by the coordinator and by an independent reader. It is not in desktop 98 yet.
+  - Right as built: what is confirmed is fixed by identity and checked again at each removal; items hidden by a search, later arrivals and a second window’s removals are handled; no move overwrites anything.
+  - Being repaired first: an open row menu keeps names, not items, so an item that took a name meanwhile could be deleted in its place. Rare, and older than this work for a single item.
+  - Also: Put Back could stop answering after Trash was left at the wrong moment; a report gave a reason for items that were never tried; a quick second press could answer the next question; a folder goes back before what came out of it.
+- 2027-01-02T04:13Z Repaired the independent reader's findings 1 to 8 (4b is left as it is, known: an external disk opened from the sidebar while items are being put back unmounts the view, and the run's result is not said). Unit tests 1109 pass, 0 fail, 176 skipped; the 19 tests that are new or changed for this fail without the change. Pushed; the window check on both processors is next.
+- 2027-01-02T04:16Z Handed off: head c010a19228 holds the review repairs; the window check on both processors is started at it and not yet read. Details for the next agent are in the untracked build/apps/handoff/.
