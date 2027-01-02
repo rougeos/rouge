@@ -1331,7 +1331,16 @@ impl Sessions {
             // And which it may still be asked for.
             ["held", id] => {
                 self.restore(cx).get_held(id.to_string(), &cx.qh, ());
-                Self::told(cx)
+                // (It is answered after the request, so a round trip may end before it: its last
+                // word says that it is whole.)
+                let until = Instant::now() + Duration::from_secs(8);
+                let mut said = Self::told(cx);
+                while !["done", "unknown", "gone"].contains(&said.split(' ').next_back().unwrap()) && !said.starts_with("error ") && Instant::now() < until {
+                    cx.dispatch_for(Duration::from_millis(5));
+                    let more = Self::told(cx);
+                    said = [said, more].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+                }
+                said
             }
             // These were all that it brings.
             ["brought"] => {
