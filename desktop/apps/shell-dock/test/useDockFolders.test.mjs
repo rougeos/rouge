@@ -11,6 +11,7 @@ process.env.XDG_RUNTIME_DIR = "/none";
 
 const STAND_INS = {
   "@rouge-kit/react": "export const controller = hook => hook; export const log = () => {};",
+  "@rouge-kit/react/platform": "export const addonPath = () => '/none';",
   "@rouge-kit/system": "export const FILES_FOLDER = 'files'; export const folders = { standard: {} }; export const useSystemValue = () => globalThis.dock.standard;",
   "@rouge-kit/shell-db": "export const rowsAtStart = () => []; export const giveTables = () => Promise.resolve(globalThis.dock.store);",
   // A query shows what the store has at the next drawing.

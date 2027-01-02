@@ -62,10 +62,11 @@ export function forceQuitItem(packageName: string | undefined): MenuItem {
 /** The dock's own, on the Apps button. */
 export const dockMenu = (isHiding: boolean): MenuEntry[] => [{ value: "hide", label: t`Hide the Dock Automatically`, isChecked: isHiding }];
 
-/** On the Trash: its values are `open` and `empty`. Files asks before it empties. */
-export const trashMenu = (isFull: boolean): MenuEntry[] => [
+/** On the Trash: its values are `open` and `empty`. Files asks before it empties. While what is in it is
+ *  not known, it only opens. */
+export const trashMenu = (isFull: boolean, isUnknown: boolean): MenuEntry[] => [
   { value: "open", label: t`Open` },
-  { value: "empty", label: t`Empty Trash…`, isDisabled: !isFull },
+  ...(isUnknown ? [] : [{ value: "empty", label: t`Empty Trash…`, isDisabled: !isFull }]),
 ];
 
 /** Of a minimized window: a press on it does the same. */
@@ -102,6 +103,8 @@ export function folderList(folder: ShownFolder<unknown>, iconOf: (kind: ShownIte
 }
 
 export const itemCount = (count: number): Text => t`${plural(count, { one: "# item", other: "# items" })}`;
+
+export const itemCountOrMore = (count: number): Text => t`${plural(count, { one: "# item or more", other: "# items or more" })}`;
 
 /** What stands in the place of a folder's items when none can be shown; nothing until it is read. */
 export function folderNote({ kind, ...folder }: ShownFolder<unknown>): Text | undefined {

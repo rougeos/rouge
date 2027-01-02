@@ -13,6 +13,7 @@ import { followFolder } from "./folderItems.ts";
 import { folderContents, type FolderContents, type ItemPicture } from "./folderContents.ts";
 import { folderPlace, filesFolder, openItem, openPlace, type FolderPlace } from "./openFolderItem.ts";
 import { placeOf, type FolderView, type KeptFolder } from "./tables.ts";
+import { setTrashReport } from "./trashReports.ts";
 import { useDockSettings } from "./useDockSettings.ts";
 import { useFoldersService } from "./useFoldersService.ts";
 
@@ -51,7 +52,7 @@ const PATIENCE_MS = 1000;
 
 /** `isFull`: the icons are drawn smaller than chosen, which the dock's service says. */
 export const useDockFolders = controller(function useDockFolders(isFull: boolean): DockFoldersController {
-  const { folders: kept, foldersNow, onFolderView, onFolderKeep, size, isHiding, settingsNow, onSet } = useDockSettings();
+  const { folders: kept, foldersNow, onFolderView, onFolderKeep, size, isHiding, settingsNow, onSet, onTrashKeep } = useDockSettings();
   const standard = useSystemValue(systemFolders.standard);
   const [hasWaited, setHasWaited] = useState(false);
 
@@ -86,6 +87,12 @@ export const useDockFolders = controller(function useDockFolders(isFull: boolean
     isFull,
     settingsNow,
     onSet,
+    onTrash: report => {
+      setTrashReport(report);
+      if (report) {
+        onTrashKeep(report);
+      }
+    },
   });
 
   const here = [...byPlace].map(([at, folder]) => ({ folder, its: followed.get(at) }));

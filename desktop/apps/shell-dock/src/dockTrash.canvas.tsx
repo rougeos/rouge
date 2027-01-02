@@ -81,7 +81,10 @@ const downloads: DockFolder = {
 const LARGE = 144, LARGE_GAP = 20;
 /** The made-up pictures of apps are too small for it, so here they are drawn from their own files. */
 const largeApp = (drawing: string) => ({ pixels: drawOwnSvg(drawing, Math.round(LARGE * DRAWN * 2)) });
-const PAPERS: readonly (readonly [boolean, string])[] = [[true, "The paper as it was"], [false, "The paper a little lower (new)"]];
+/** Of the page with the large ones: a light, a dark and a colorful wallpaper. */
+const BEHIND: readonly (readonly [WallpaperId, string])[] = [["bright", "A light wallpaper"], ["night", "A dark one"], ["vivid", "A colorful one"]];
+/** The room of a row of large ones. */
+const ROOM_WIDTH = 880, ROOM_HEIGHT = 220;
 /** One end of a dock in the page with every size: the folder and the Trash after it. */
 const SPOT = 130;
 const SIZES: readonly number[] = [48, 40, 32, 24, 16];
@@ -113,7 +116,7 @@ interface FileViewProps {
 }
 
 interface LargeRowProps {
-  readonly isBefore: boolean;
+  readonly wallpaper: WallpaperId;
 }
 
 interface SmallDockProps {
@@ -234,20 +237,20 @@ const Title = tiwi.text`
   text-primary
 `;
 
-const Cell = tiwi(Column)`
-  gap-2
+// The dock's material behind the large ones, see-through as on the desktop: a still has no blur, and the
+// wallpaper is smooth enough to need none.
+const Plate = tiwi(Row)`
+  absolute
   items-center
+  justify-center
+  rounded-window
+  corner-continuous
+  bg-material
 `;
 
 const Tile = tiwi(Row)`
   items-center
   justify-center
-`;
-
-const Caption = tiwi.text`
-  text-xs
-  text-secondary
-  text-center
 `;
 
 //
@@ -395,28 +398,26 @@ const TryIt: FC<TryItProps> = props => {
   );
 };
 
-/** An app, a folder, the Trash empty and full, and another app, each in a large tile, with what the
- *  Trash is under it. */
+/** An app, a folder, the Trash empty and full, and another app, each in a large tile on the dock's
+ *  material over one wallpaper. */
 const LargeRow: FC<LargeRowProps> = props => {
-  const { isBefore } = props;
+  const { wallpaper } = props;
   const size = LARGE * DRAWN;
-  const icons: readonly (readonly [key: string, caption: string, ReactNode])[] = [
-    ["photos", "", <Image source={largeApp(photosDrawing)} isDecorative style={{ w: size, h: size }} />],
-    ["folder", "", <FolderIcon size={size} />],
-    ["empty", "Empty", <TrashIcon isBefore={isBefore} size={size} isFull={false} />],
-    ["full", "Full", <TrashIcon isBefore={isBefore} size={size} isFull />],
-    ["settings", "", <Image source={largeApp(settingsDrawing)} isDecorative style={{ w: size, h: size }} />],
+  const icons: readonly (readonly [key: string, ReactNode])[] = [
+    ["photos", <Image source={largeApp(photosDrawing)} isDecorative style={{ w: size, h: size }} />],
+    ["folder", <FolderIcon size={size} />],
+    ["empty", <TrashIcon size={size} isFull={false} label="Empty" />],
+    ["full", <TrashIcon size={size} isFull label="Full" />],
+    ["settings", <Image source={largeApp(settingsDrawing)} isDecorative style={{ w: size, h: size }} />],
   ];
 
   return (
-    <Line role="none" style={{ gap: LARGE_GAP }}>
-      {icons.map(([key, caption, icon]) => (
-        <Cell key={key} role="none" style={{ w: LARGE }}>
-          <Tile role="none" style={{ w: LARGE, h: LARGE }}>{icon}</Tile>
-          <Caption role="none">{caption}</Caption>
-        </Cell>
-      ))}
-    </Line>
+    <Screen role="none" style={{ w: ROOM_WIDTH, h: ROOM_HEIGHT, radius: 10 }}>
+      <Fill role="none" style={{ abs: [0, 0] }}><WallpaperField wallpaper={WALLPAPERS[wallpaper]} w={ROOM_WIDTH} h={ROOM_HEIGHT} /></Fill>
+      <Plate role="none" style={{ abs: [24, 24], w: ROOM_WIDTH - 48, h: ROOM_HEIGHT - 48, gap: LARGE_GAP }}>
+        {icons.map(([key, icon]) => <Tile key={key} role="none" style={{ w: LARGE, h: LARGE }}>{icon}</Tile>)}
+      </Plate>
+    </Screen>
   );
 };
 
@@ -466,10 +467,10 @@ export const Try = entry("Trash in the dock (T2884): try it", () => {
 export const Large = entry("Trash in the dock (T2884): large", () => (
   <Around>
     <Sheet role="none">
-      {PAPERS.map(([isBefore, title]) => (
-        <Column key={title} role="none" className="gap-5">
+      {BEHIND.map(([wallpaper, title]) => (
+        <Column key={wallpaper} role="none" className="gap-2">
           <Title role="heading">{title}</Title>
-          <LargeRow isBefore={isBefore} />
+          <LargeRow wallpaper={wallpaper} />
         </Column>
       ))}
     </Sheet>

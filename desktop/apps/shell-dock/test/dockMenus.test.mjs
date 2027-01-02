@@ -1,7 +1,7 @@
 // What an app's menu in the dock offers, by how the app is (T780).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appMenu, appStateText, dockMenu, folderList, folderMenu, ITEM_VALUE } from "../src/dockMenus.ts";
+import { appMenu, appStateText, dockMenu, folderList, folderMenu, ITEM_VALUE, trashMenu } from "../src/dockMenus.ts";
 
 const values = (condition, isKept = true, windows = [], isSystem = true) => appMenu({ name: "Notes", isKept, isSystem, windows }, condition).flatMap(e => ("value" in e ? [e.value] : []));
 
@@ -92,4 +92,12 @@ test("Force Quit on an entry of a package names the package, which it ends (T254
   assert.equal(label(undefined).message, "Force Quit");
   // (Run with no transform, the name is under a number.)
   assert.deepEqual([label("LibreOffice").message, label("LibreOffice").values], ["Force Quit {$_0}", { _0: "LibreOffice" }]);
+});
+
+test("the Trash offers to empty it while it is full, and only to open it while what is in it is not known", () => {
+  const offered = (isFull, isUnknown) => trashMenu(isFull, isUnknown).map(({ value, isDisabled = false }) => [value, isDisabled]);
+  assert.deepEqual(offered(true, false), [["open", false], ["empty", false]]);
+  assert.deepEqual(offered(false, false), [["open", false], ["empty", true]]);
+  assert.deepEqual(offered(true, true), [["open", false]]);
+  assert.deepEqual(offered(false, true), [["open", false]]);
 });

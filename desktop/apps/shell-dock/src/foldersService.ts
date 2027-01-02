@@ -1,5 +1,5 @@
 // The dock's own service, for the person's programs: which folders are kept in the dock, and a folder
-// kept there or let go (T780, T2417), and the dock's size and whether it hides, read and set (T3183). A Unix socket in the person's runtime folder, spoken to as our
+// kept there or let go (T780, T2417), and the dock's size and whether it hides, read and set (T3183); and what Files says of the Trash (T2884). A Unix socket in the person's runtime folder, spoken to as our
 // other services are (packages/system, serviceCall.ts): one JSON object and a zero byte each way.
 //
 // It is in the desktop's one program because that one alone writes the dock's table. All parts of the
@@ -18,6 +18,13 @@
 //   file as it is. What it gains here is an icon added to the dock, or taken away.
 // - A path is bytes, from Files, with no link on the way and on Files's own file system. It is never
 //   opened: what is asked of the disk is what kind each name on the way is.
+//
+// - The Trash (`ReportTrash`) is taken from Files alone, of the image's, in its own unit, as the system says
+//   it of the connection (the framework's `isSocketPeer`). Anyone else is closed with no answer and nothing
+//   more of it read. Files's connection is kept for what follows: it is outside the few places, one at a
+//   time, a newer one in the older's place, and it is let in when those are all taken. Each message is a
+//   JSON object and a zero byte, `MAX_REPORT` bytes at most, `REPORTS_A_SECOND` at most; the dock hears the
+//   last of them at most every `REPORT_APART_MS`. It says how the Trash is and no more: no name, no path.
 //
 // No path goes to the log: it is the person's.
 import type { Socket } from "node:net";
@@ -40,6 +47,11 @@ export interface ToldSettings {
   readonly isFull: boolean;
 }
 
+/** What Files says of the Trash. `count`: how many items, 1000 for that many or more. */
+export type TrashReport =
+  | { readonly state: "unknown" | "unavailable" | "empty" }
+  | { readonly state: "full"; readonly count: number };
+
 export interface DockChange {
   readonly size?: number;
   readonly isHiding?: boolean;
@@ -59,6 +71,10 @@ export interface FoldersServiceOptions {
   readonly settings: () => ToldSettings;
   /** As it ends, `settings` has the change. */
   readonly onSet: (change: DockChange) => Promise<void>;
+  /** The native module that says who holds a connection's other end (`isSocketPeer`), by its path. */
+  readonly peerModule: string;
+  /** What Files says now; undefined once it says nothing more, as its connection is gone. */
+  readonly onTrash: (report: TrashReport | undefined) => void;
   /** It is over by itself: why, for the log. */
   readonly onEnded: (why: string) => void;
 }
@@ -80,6 +96,10 @@ interface Bounds {
   readonly smallest: number;
   readonly largest: number;
   readonly maxWaiting: number;
+  readonly overForFiles: number;
+  readonly maxReport: number;
+  readonly reportsASecond: number;
+  readonly reportApartMs: number;
 }
 
 /** From the dock's own thread. */
@@ -94,6 +114,7 @@ type Order =
 type Said =
   | { readonly kind: "keep"; readonly turn: number; readonly path: Uint8Array; readonly isKept: boolean }
   | { readonly kind: "set"; readonly change: DockChange }
+  | { readonly kind: "trash"; readonly report: TrashReport | undefined }
   | { readonly kind: "ended"; readonly why: string };
 
 //
@@ -101,6 +122,9 @@ type Said =
 //
 
 export const DOCK_INTERFACE = "com.rougeos.Dock";
+
+/** Who may say how the Trash is. */
+export const TRASH_REPORTER = "com.rougeos.Files";
 
 export const BOUNDS: Bounds = {
   connections: 16,
@@ -117,6 +141,11 @@ export const BOUNDS: Bounds = {
   largest: DOCK_LARGEST,
   // The bytes that a follower may leave unread.
   maxWaiting: 512 * 1024,
+  // Connections of Files's taken when every place is.
+  overForFiles: 4,
+  maxReport: 256,
+  reportsASecond: 20,
+  reportApartMs: 250,
 };
 
 /** More than it ever needs. Past it the thread ends, and the desktop does not. */
@@ -126,11 +155,11 @@ const MAX_HEAP_MB = 32;
 // Functions.
 //
 
-export function serveFolders({ socket, home, folders, onKeep, settings, onSet, onEnded }: FoldersServiceOptions, bounds: Bounds = BOUNDS): FoldersService {
+export function serveFolders({ socket, home, folders, onKeep, settings, onSet, peerModule, onTrash, onEnded }: FoldersServiceOptions, bounds: Bounds = BOUNDS): FoldersService {
   const { Worker } = process.getBuiltinModule("node:worker_threads");
   const listNow = () => folders().map(folder => ("word" in folder ? { word: folder.word } : { path: Buffer.from(folder.path).toString("base64") }));
   // From its text, as the folders' reader is (folderItems.ts): an app is one file, with none beside it to name.
-  const thread: Worker = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${JSON.stringify({ socket, home, first: listNow(), firstSettings: settings(), bounds, name: DOCK_INTERFACE })})`, {
+  const thread: Worker = new Worker(`(${serve})(require("node:worker_threads").parentPort, ${JSON.stringify({ socket, home, first: listNow(), firstSettings: settings(), bounds, name: DOCK_INTERFACE, peerModule, reporter: TRASH_REPORTER })})`, {
     eval: true, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: MAX_HEAP_MB },
   });
   thread.unref();
@@ -139,6 +168,7 @@ export function serveFolders({ socket, home, folders, onKeep, settings, onSet, o
     if (!isOver) {
       isOver = true;
       void thread.terminate();
+      onTrash(undefined);
       onEnded(why);
     }
   };
@@ -177,6 +207,10 @@ export function serveFolders({ socket, home, folders, onKeep, settings, onSet, o
   thread.on("message", (said: Said) => {
     if (said.kind === "ended") {
       ended(said.why);
+    } else if (said.kind === "trash") {
+      if (!isOver) {
+        onTrash(said.report);
+      }
     } else if (!isOver) {
       void (said.kind === "keep" ? keep(said.turn, said.path, said.isKept) : set(said.change));
     }
@@ -198,7 +232,7 @@ export function serveFolders({ socket, home, folders, onKeep, settings, onSet, o
 }
 
 /** The thread itself. It runs from its own text, so it names nothing of this file. */
-function serve(port: MessagePort, { socket: place, home, first, firstSettings, bounds, name }: { readonly socket: string; readonly home: string; readonly first: readonly unknown[]; readonly firstSettings: ToldSettings; readonly bounds: Bounds; readonly name: string }): void {
+function serve(port: MessagePort, { socket: place, home, first, firstSettings, bounds, name, peerModule, reporter }: { readonly socket: string; readonly home: string; readonly first: readonly unknown[]; readonly firstSettings: ToldSettings; readonly bounds: Bounds; readonly name: string; readonly peerModule: string; readonly reporter: string }): void {
   const { createServer } = process.getBuiltinModule("node:net");
   const { isUtf8 } = process.getBuiltinModule("node:buffer");
   const { chmodSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync } = process.getBuiltinModule("node:fs");
@@ -245,6 +279,102 @@ function serve(port: MessagePort, { socket: place, home, first, firstSettings, b
   const answer = (to: Socket, parameters: object) => write(to, { parameters }, true);
   const refuse = (to: Socket, error: string, parameters: object = {}) => write(to, { error, parameters }, true);
   const invalid = (to: Socket, parameter: string) => refuse(to, "org.varlink.service.InvalidParameter", { parameter });
+
+  //
+  // The Trash.
+  //
+
+  /** The connection that says how it is. */
+  let trashFrom: Socket | undefined;
+  let report: TrashReport | undefined, reported: TrashReport | undefined;
+  let reportedAt = -Infinity;
+  let reportTimer: ReturnType<typeof setTimeout> | undefined;
+
+  let native: { isSocketPeer?: (fd: number, app: string) => boolean } | undefined;
+
+  /** Whether it is the program that may say it. Where that cannot be asked, it is not. */
+  const isReporter = (from: Socket): boolean => {
+    const fd = (from as Socket & { readonly _handle?: { readonly fd?: number } })._handle?.fd;
+    try {
+      native ??= process.getBuiltinModule("node:module").createRequire(peerModule)(peerModule) as { isSocketPeer?: (fd: number, app: string) => boolean };
+      return fd !== undefined && fd >= 0 && native.isSocketPeer?.(fd, reporter) === true;
+    } catch {
+      return false;
+    }
+  };
+
+  const tellReport = () => {
+    if (reportTimer !== undefined) {
+      return;
+    }
+    const wait = reportedAt + bounds.reportApartMs - performance.now();
+    if (wait > 0) {
+      reportTimer = setTimeout(() => {
+        reportTimer = undefined;
+        tellReport();
+      }, wait);
+      return;
+    }
+    if (JSON.stringify(report) !== JSON.stringify(reported)) {
+      reported = report;
+      reportedAt = performance.now();
+      port.postMessage({ kind: "trash", report });
+    }
+  };
+
+  /** What a message says; undefined for what is none. A field that is not known is passed over, and a state
+   *  that is not known is as `unknown`. */
+  const reportOf = (message: Buffer): TrashReport | undefined => {
+    let said: { state?: unknown; count?: unknown } | null;
+    try {
+      said = isUtf8(message) ? JSON.parse(message.toString()) : null;
+    } catch {
+      return undefined;
+    }
+    if (typeof said !== "object" || said === null || typeof said.state !== "string") {
+      return undefined;
+    }
+    const { state, count } = said;
+    if (state === "full") {
+      return typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= 1000 ? { state, count } : undefined;
+    }
+    return { state: state === "empty" || state === "unavailable" ? state : "unknown" };
+  };
+
+  const takeReports = (from: Socket) => {
+    open.delete(from);
+    trashFrom?.destroy();
+    trashFrom = from;
+    let kept = Buffer.alloc(0), times: readonly number[] = [];
+    from.removeAllListeners("data");
+    from.on("data", (data: Buffer) => {
+      let rest = Buffer.concat([kept, data]);
+      for (let zero = rest.indexOf(0); zero >= 0 && !from.destroyed; zero = rest.indexOf(0)) {
+        const now = performance.now();
+        times = [...times.filter(at => now - at < 1000), now];
+        const said = zero <= bounds.maxReport && times.length <= bounds.reportsASecond ? reportOf(rest.subarray(0, zero)) : undefined;
+        rest = rest.subarray(zero + 1);
+        if (said === undefined) {
+          from.destroy();
+        } else if (from === trashFrom) {
+          report = said;
+          tellReport();
+        }
+      }
+      if (rest.length > bounds.maxReport) {
+        from.destroy();
+      }
+      kept = from.destroyed ? Buffer.alloc(0) : Buffer.from(rest);
+    });
+    from.on("close", () => {
+      if (from === trashFrom) {
+        trashFrom = undefined;
+        report = undefined;
+        tellReport();
+      }
+    });
+    write(from, { parameters: {} }, false);
+  };
 
   const tellList = (to: Socket, isFollowing: boolean) => {
     if (isFollowing) {
@@ -423,6 +553,12 @@ function serve(port: MessagePort, { socket: place, home, first, firstSettings, b
         changes = [...changes, { from, path, isKept: given.isKept }];
         next();
       }
+    } else if (said.method === `${name}.ReportTrash`) {
+      if (isReporter(from)) {
+        takeReports(from);
+      } else {
+        from.destroy();
+      }
     } else if (said.method === `${name}.GetSettings`) {
       tellSettings(from, said.more === true);
     } else if (said.method === `${name}.SetSettings`) {
@@ -443,7 +579,8 @@ function serve(port: MessagePort, { socket: place, home, first, firstSettings, b
   };
 
   const server = createServer(from => {
-    if (open.size >= bounds.connections) {
+    // With every place taken, Files is let in all the same, so that no other program keeps it out.
+    if (open.size >= bounds.connections && (open.size >= bounds.connections + bounds.overForFiles || !isReporter(from))) {
       from.destroy();
       return;
     }
