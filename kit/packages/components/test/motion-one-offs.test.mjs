@@ -95,6 +95,7 @@ const KEPT = {
   // State's curve, as the lock screen's blur fades (owner, 2026-12-31, T372). The standard entrance
   // also grows, which a picture that fills its frame must not.
   "kit/apps/prototypes/settings/fadingWallpaper.tsx": ["enter-fade"],
+  "apps/settings/src/fadingWallpaper.tsx": ["enter-fade"],
   "kit/apps/prototypes/desktop/nowPlaying.ts": ["bounce: 0", "bounce: 0", "bounce: 0.15"],
   "kit/apps/prototypes/desktop/nowPlayingMover.tsx": [
     "duration-150",
