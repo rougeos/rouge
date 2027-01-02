@@ -222,6 +222,7 @@ def step(hc, renderer, target, work):
         for p in (b, d):
             p("clipboard")
             p("accept")
+        time.sleep(1.5)  # (a window that steps aside has come to rest)
         open_ones = windows()
 
         def seen_of(w):
@@ -233,7 +234,7 @@ def step(hc, renderer, target, work):
         on_a, on_b, on_d, on_c = (seen_of(w) for w in open_ones)
         begin(a, b, on_a, on_b, how="copy say=first")
         # (Its source stopped, so that the first drop is still waiting as the second drag begins.)
-        print("DEBUG", b("answers"), a("sent"), waits(), windows())
+        print("DEBUG", b("answers"), a("sent"), b("heard"), on_a, on_b, [(w["id"], w["x"], w["y"]) for w in windows()])
         a("freeze")
         button(on_b, "release")
         print("DEBUG", waits(), b("answers"), drops(b))
