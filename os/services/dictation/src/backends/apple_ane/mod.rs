@@ -315,16 +315,19 @@ mod tests {
                     path: "sg_000.anec".into(),
                     sha256: [0u8; 32],
                     size: 4160,
+                    fsverity: None,
                 },
                 ManifestFileEntry {
                     path: "plan.json".into(),
                     sha256: [0u8; 32],
                     size: plan_size,
+                    fsverity: None,
                 },
                 ManifestFileEntry {
                     path: "host_consts.bin".into(),
                     sha256: [0u8; 32],
                     size: hc_size,
+                    fsverity: None,
                 },
             ],
         }

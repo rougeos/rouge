@@ -29,7 +29,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 SHELL = os.path.join(KIT, "..", "desktop", "apps", "shell")
 sys.path.insert(0, HERE)
 from program import BUNDLE, CLI, COMPOSITOR, HEIGHT, NODE, ask, check as verdict, failures, near, pixel, png_rows, wait_for  # noqa: E402
-from shell import APP_ID, BUNDLE as WINDOW, App  # noqa: E402
+from kitapp import App  # noqa: E402
+from sway import APP_ID, BUNDLE as WINDOW  # noqa: E402
 
 # The short tick, in seconds; the limits are 4 of it, and 24 at the start.
 TICK = 1.0

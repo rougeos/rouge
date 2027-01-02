@@ -374,12 +374,15 @@ fn an_installation_of_apps_made_later_is_seen_and_nothing_above_it_after() {
     assert_eq!(after(&|| std::fs::write(top.join("home/other"), "").unwrap()).1, 0);
     assert_eq!(after(&|| std::fs::create_dir(top.join("home/share")).unwrap()).1, 0);
     assert_eq!(after(&|| std::fs::create_dir(&apps).unwrap()).1, 1, "the installation");
-    assert_eq!(after(&|| std::fs::write(apps.join(".changed"), "").unwrap()).1, 1, "an app");
+    // Made and closed, and below gone with its folder: two events each, which a
+    // busy computer gives in one turn or in two.
+    let is_told = |times: usize| (1..=2).contains(&times);
+    assert!(is_told(after(&|| std::fs::write(apps.join(".changed"), "").unwrap()).1), "an app");
     for above in ["home/file", "home/share/file"] {
         assert_eq!(after(&|| std::fs::write(top.join(above), "").unwrap()), (0, 0), "{above}");
     }
     // Taken away, and made again with all above it at once.
-    assert_eq!(after(&|| std::fs::remove_dir_all(top.join("home/share")).unwrap()).1, 1, "gone");
+    assert!(is_told(after(&|| std::fs::remove_dir_all(top.join("home/share")).unwrap()).1), "gone");
     assert_eq!(after(&|| std::fs::create_dir_all(&apps).unwrap()).1, 1, "and back");
     std::fs::remove_dir_all(top).unwrap();
 }

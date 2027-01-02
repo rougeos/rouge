@@ -48,8 +48,8 @@ sys.path.insert(0, os.path.join(KIT, "..", "desktop", "apps", "shell-launcher", 
 from commands import ONCE, QUIET_S, WRITER, Commands, Writer, missing_for_commands, settled  # noqa: E402 (it sets the paths to the rest)
 from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from launcher import ENTER, ESC, LOGO, ask_ok  # noqa: E402
-from painter import ask, wait_for  # noqa: E402
+from desktop import ENTER, ESC, LOGO, ask_ok  # noqa: E402
+from compositor import ask, wait_for  # noqa: E402
 
 CTRL, KEY_N, GRAVE, LEFT, RIGHT, UP = 29, 49, 41, 105, 106, 103
 TAB, KEY_H, KEY_M, KEY_Q = 15, 35, 50, 16
@@ -666,6 +666,10 @@ def folders(root):
         return []
 
 
+# The menus of a window of Files, in the bar.
+FILES_MENUS = ("File", "Edit", "View", "Go")
+
+
 def files_itself(d):
     sys.path[:0] = [os.path.join(FILES, "test")]
     from check import MANIFEST, launch_env
@@ -681,18 +685,18 @@ def files_itself(d):
         # (On the screen too: a window takes the keyboard as it comes.)
         there = lambda *paths: bool(wait_for(lambda: sorted(folders(root)) == sorted(paths), 10, 0.05)) and d.opened(len(paths))
         # The second window, by the shortcut, and then up to the folder that holds both.
-        first = there("Letters") and d.has("File", "Edit", timeout=20)
+        first = there("Letters") and d.has(*FILES_MENUS, timeout=20)
         d.hold(LOGO, KEY_N)
         by_key = there("Letters", "Letters")
         d.hold(LOGO, UP)
-        apart = there("Letters", "") and d.has("File", "Edit")
+        apart = there("Letters", "") and d.has(*FILES_MENUS)
         settled(d)
         came = d.opens_menu("File", "New Window")
         rows = d.rows()
         d.click(d.row("New Window"))
         of_the_second = there("Letters", "", "")
         # The one in Letters, which is behind the two others.
-        letters = d.front("Letters") and d.has("File", "Edit")
+        letters = d.front("Letters") and d.has(*FILES_MENUS)
         settled(d)
         d.opens_menu("File", "New Window")
         d.click(d.row("New Window"))
@@ -725,7 +729,7 @@ def files_itself(d):
         d.opens_menu("File", "Close Window")
         d.click(d.row("Close Window"))
         closed = wait_for(lambda: len(d.windows()) == len(before) - 1, 5, 0.02)
-        d.has("File", "Edit")
+        d.has(*FILES_MENUS)
         settled(d)
         left = folders(root)
         now = d.in_front()

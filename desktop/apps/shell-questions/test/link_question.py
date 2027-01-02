@@ -17,7 +17,7 @@ under our compositor (T2357), over a stand-in for com.rougeos.Environments:
 - after a link it says what to do, and an app that is open is offered a new start: its window is asked to
   close, and it is started once it is gone.
 
-The desktop is the launcher's check's (../desktop/apps/shell-launcher/test/launcher.py).
+The desktop is the one of kit/tests/lib/desktop.py.
 
     python3 ../desktop/apps/shell-questions/test/link_question.py
 
@@ -29,10 +29,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", "kit"))
 for folder in (("tests", "lib"), ("packages", "components", "test"), ("..", "desktop", "apps", "shell-launcher", "test"), ("..", "desktop", "apps", "shell-switcher", "test")):
     sys.path.insert(0, os.path.join(KIT, *folder))
 from checks import check, failures  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-import launcher  # noqa: E402
-from launcher import BUNDLE, Desktop, ask_ok  # noqa: E402
-from switcher import Window  # noqa: E402
+from compositor import COMPOSITOR, ask, wait_for  # noqa: E402
+from desktop import BUNDLE, Desktop, ask_ok, Window  # noqa: E402
 from questions import Service as Permissions, question  # noqa: E402
 
 WIDTH, HEIGHT = 1200, 800

@@ -30,6 +30,8 @@ pub struct Drag {
     pub offset: Point<i32, Logical>,
     /// What is dragged; none for a drag within one app.
     pub source: Option<WlDataSource>,
+    /// What is read of it (held.rs).
+    pub reads: std::sync::Arc<crate::held::Reads>,
 }
 
 impl Comp {

@@ -16,6 +16,9 @@ use std::io::{self, Read};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::path::Path;
 
+/// Vendor folders, and profiles in one of them.
+const MAX_PROFILE_NAMES: usize = 64;
+
 pub const DEFAULT_PROFILES_ROOT: &str = "/usr/share/rouge/variants";
 pub const MAX_PROFILE_BO_BYTES: usize = 256 << 20;
 const MAX_PROFILE_BYTES: usize = 16 * 1024;
@@ -356,7 +359,7 @@ pub fn load_accel_profile(profiles_root: &Path) -> Result<Option<AccelProfile>, 
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(AccelProfileError::UnsafePath),
     };
-    let vendors = read_dir_names_from_fd(root_fd.as_fd(), true)
+    let vendors = read_dir_names_from_fd(root_fd.as_fd(), true, MAX_PROFILE_NAMES)
         .map_err(|_| AccelProfileError::UnsafePath)?;
 
     let mut found: Vec<AccelProfile> = Vec::new();
@@ -391,7 +394,7 @@ pub fn load_accel_profile(profiles_root: &Path) -> Result<Option<AccelProfile>, 
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(_) => return Err(AccelProfileError::UnsafePath),
         };
-        let entries = read_dir_names_from_fd(dict_fd.as_fd(), true)
+        let entries = read_dir_names_from_fd(dict_fd.as_fd(), true, MAX_PROFILE_NAMES)
             .map_err(|_| AccelProfileError::UnsafePath)?;
         for name in entries {
             if !name.ends_with(".json") {

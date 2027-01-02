@@ -2,10 +2,10 @@
 id: T3105
 title: Dev image: stop auto-launching Demo and Tasks on sign-in
 status: in-progress
-owner: agent-no-dev-apps
+owner: os-coordinator
 area: os
 created: 2027-01-01
-updated: 2027-01-01T20:08Z
+updated: 2027-01-01T23:25Z
 ---
 
 ## Goal
@@ -30,3 +30,6 @@ The owner, 2027-01-01: "Can we stop launching the demo app automatically on dev 
 - 2027-01-01T20:00Z Removing the dev image's unit that opened Tasks and the demo; tests that use those windows will open them themselves.
 - 2027-01-01T20:05Z Change committed on base/no-dev-apps (c8f525d642), not pushed. check-sources: 55 passed, 0 failed, 4 not run on the Mac. Nothing run on an image yet.
 - 2027-01-01T20:08Z Read and accepted. The start is out of the image, both apps still open from the launcher, and a test looks for 30 seconds after a sign-in that neither is there by itself. Its tests run on an image now; it is in image 44.
+- 2027-01-01T21:45Z The change's own run is read: the image is built and every check of a signed-in desktop passes on x86_64 without Demo and Tasks opening by themselves. One job is red, by a test's own fault that is repaired already in image 44. That job ended before it looked at the built image, so image 44's full run does that, on both kinds of processor.
+- 2027-01-01T23:25Z assigned: os-coordinator
+- 2027-01-01T23:25Z The building agent has finished; the change is in image 44, whose full run is going. The coordinator holds the task until that image is out.

@@ -1,11 +1,11 @@
 ---
 id: T3051
 title: Software: after Remove, the app's page offers Install again
-status: in-progress
+status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T21:48Z
+updated: 2027-01-02T04:04Z
 parent: T851
 ---
 
@@ -18,7 +18,7 @@ The page is to offer Install as soon as the app is gone and a source still has i
 ## Done when
 
 - [x] A test on the whole app shows Install after Remove, from Library and from Discover, and fails before the repair
-- [ ] Seen on an installed image
+- [x] Seen on an installed image
 
 ## Log
 
@@ -40,3 +40,10 @@ The page is to offer Install as soon as the app is gone and a source still has i
 - 2027-01-01T19:37Z Proved on a real image 42 with the repaired program in it: Install is back after Remove without Reload, twice on a page reached by search and once from Library; the same image without the repair shows the fault (53186870309, 53183424540). Handed to Kit for desktop 94, inside T3094’s branch.
 - 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5), green on both processors. Open until it has been seen on image 44
 - 2027-01-01T21:48Z On main with desktop 94 (8bb87493d5): a failed install can be tried again. The first image with it is 44.
+- 2027-01-02T03:29Z On the build of 53219419430, x86_64 VM (gh-53240505219): after Remove on the page reached by search, Install is offered without Reload.
+- 2027-01-02T04:04Z checked: Seen on an installed image
+- 2027-01-02T04:04Z done
+
+## Result
+
+After Remove, the app’s page offers Install again without Reload. Seen on the build of image 45, which is on main (x86_64 virtual machine): gh-53240505219.

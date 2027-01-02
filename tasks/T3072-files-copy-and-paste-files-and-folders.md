@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-files
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T21:34Z
+updated: 2027-01-02T03:44Z
 waiting: the owner
 preview: canvas kit/files-copy-open: Try Copy and Paste; Try it with no window for a quick paste; A folder copy cut off by a sign-out, at the next start; A folder stopped, incomplete and out of space; Proposed: when the clipboard refuses
 ---
@@ -35,8 +35,8 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
 ## Done when
 
 - [x] What exists and what is missing is written down, with the smallest first piece that a person can use
-- [ ] Copy and Paste in the Edit menu, by their keys and in an item’s menu copy files and folders from one folder to another, and an existing item is never replaced unasked
-- [ ] A long copy shows its progress in the approved window (D550), and can be stopped
+- [x] Copy and Paste in the Edit menu, by their keys and in an item’s menu copy files and folders from one folder to another, and an existing item is never replaced unasked
+- [x] A long copy shows its progress in the approved window (D550), and can be stopped
 - [ ] Seen on an installed image, on both processors
 
 ## Log
@@ -108,3 +108,33 @@ First Copy and Paste inside the personal folder. Moving, dragging and other disk
 - 2027-01-01T21:31Z The four smaller faults from the review are repaired at 5aee34760a on kit/files-copy, and two names now follow a change of language. Files 1,147 tests pass on both processors, 8 skipped (53200127803, 53200156258), the window check 242 (53200140826, 53200168459), and the copies on btrfs and ext4 266 each (53200172350, 53200175092).
   - I read the change. The reader who found the faults now checks the repair; after that it goes to Kit for desktop 95.
 - 2027-01-01T21:34Z Clipboard part taken up on kit/files-clipboard, from kit/files-copy with Kit's T3076 merged in.
+- 2027-01-01T21:40Z Copy and Paste in Files now use the system's clipboard on kit/files-clipboard, with new tests and window scenes. Hosted checks on both processors are next.
+- 2027-01-01T21:53Z The repair of the four faults was read by the one who found them: all four are gone, nothing is lost or wrongly called kept, and it may land. Two small things are repaired first: a row that must name the missing file had no room for it in German, and a folder moved during the copy is to be named as not fully kept.
+- 2027-01-01T22:01Z An incomplete copy's row now keeps the missing name and the count in sight, with what was not kept on a line of its own (82997cd586, current main merged). Hosted checks are running.
+- 2027-01-01T22:11Z All checks pass at 82997cd586 on both processors: Files' tests and types, the window's check, and btrfs and ext4.
+- 2027-01-01T22:12Z Both repairs are in, at 82997cd586, and were read by the coordinator. The row of an incomplete copy shows what is missing and how many more, in all three languages, and below it that not all permissions were kept.
+  - Files’ 1,149 tests and 242 window checks pass on both processors, and the copies on both kinds of disk (53206071757, 53206093227, 53206082430, 53206104621, 53206140143, 53206145096).
+  - Kit joins it for desktop 95. What is open is the owner’s answer on the preview.
+- 2027-01-01T22:12Z Approved landing in Desktop 95 once joint-95 is green on both architectures (lead-coordinator, 2027-01-01): owner already approved the copy/move window and dialogs in T797, all 1,149 unit + 242 window + 268 btrfs/ext4 checks passed on both arches, and 4 independent review passes are clean. Keep the quick-paste window preference and wording question open for the owner to refine afterward.
+- 2027-01-01T22:12Z The lead coordinator’s word (not the owner’s): Copy and Paste goes onto main with desktop 95 as soon as that is green on both processors. The owner approved the window and its questions in T797. The question about a very quick paste, and the clipboard’s sentences, stay open for the owner, and a change from the answer comes with desktop 96.
+- 2027-01-01T22:22Z Clipboard branch: Files' tests pass on both processors before the merge. Merged the final kit/files-copy (82997cd586). One window scene fails: a paste by key in a second window does nothing; looking into it.
+- 2027-01-01T22:45Z Found: a paste in a second window is not answered while the app's first window is wholly covered, and completes when it shows again. The fault is in Kit's clipboard read (T3076), not in Files. Final hosted runs are on the joined head.
+- 2027-01-01T22:58Z Clipboard part done on kit/files-clipboard at a7f78f0fc3, with kit/files-copy 82997cd586 in it. Both processors: Files' tests 1,164 pass, 0 fail, 8 skipped (53211322970, 53211345311, run one commit earlier; only the window check changed since); window check 268 pass (53211520824, 53211550806).
+  - Open for Kit (T3076): a paste is not answered while the app's first window is wholly covered by another; it completes when that window shows again. With the first window closed, paste works.
+- 2027-01-01T22:59Z Files copies and pastes through the system’s clipboard, so also to and from other apps: kit/files-clipboard at a7f78f0fc3, read by the coordinator, green on both processors (53211322970, 53211345311, 53211520824, 53211550806). For desktop 96.
+  - It waits for a repair of Kit’s: Paste in a second window does nothing while the first is wholly covered by it.
+  - Two sentences are new and go to the owner with the others: “There are too many items to copy at once. Copy fewer items and try again.” and “Only items in your Files folder can be pasted here.”
+  - A file whose name is not valid text has no Copy for now.
+- 2027-01-01T23:23Z Copy and paste inside Files is on main with desktop 95 (238692235e).
+  - Left: to and from other apps (kit/files-clipboard, for 96 after Kit’s T3135), the owner’s answer on a quick paste, and a look on an installed image with desktop 95.
+- 2027-01-01T23:23Z checked: Copy and Paste in the Edit menu, by their keys and in an item’s menu copy files and folders from one folder to another, and an existing item is never replaced unasked
+- 2027-01-01T23:23Z checked: A long copy shows its progress in the approved window (D550), and can be stopped
+- 2027-01-01T23:44Z Pasting files copied in Files into an app in a sandbox does not work yet: the app gets addresses that it cannot open. Found by reading the code; the repair is designed in T3142 (Kit and OS).
+- 2027-01-02T00:40Z kit/files-clipboard at 192b9e122b, with the Trash view (kit/t2885-land fc325c2f8f) in it, is green on both processors: Files' tests 1,229 pass, 8 skipped (53222035738, 53222052887); window check 316 pass (53222030015, 53222817109). Copy and Paste are off in Trash. The covered-window paste still waits for Kit's T3135.
+- 2027-01-02T00:40Z To and from other apps: given to Kit for desktop 96 at 192b9e122b. Green on both processors: 1,229 unit tests each (53222035738, 53222052887), 316 checks in the window each (53222030015, 53222817109); the last one read by the coordinator.
+  - Left: the owner’s answer, a look at Paste with a covered window in Kit’s joint run, and the installed image.
+- 2027-01-02T01:33Z On main with desktop 96 (042263a54c). Left: a look at it on an installed image, 46.
+- 2027-01-02T02:25Z On the build of 53219419430, x86_64 VM: Copy and Paste by keys in one folder and by the menu into another are right. Command-V after choosing a folder in the sidebar does nothing (gh-53234012825).
+- 2027-01-02T03:11Z On the build of 53219419430, x86_64 VM (gh-53238264536): a name that is taken asks (Keep Both, Skip) and nothing is replaced; Keep Both makes 'reading 2'. After a place was chosen in the sidebar the keys and the Edit menu do not paste (T3185); after a press in the list they do. Stop and progress not judged yet: the 2.4 GB folder was copied at once.
+- 2027-01-02T03:44Z On the build of 53219419430, x86_64 VM (gh-53242195641), a folder of 120,000 small files: a window with Stop comes; Stop ends it and says 'Stopped · N of 120,000 copied', 2 of 2, nothing more is written; after Command-Q right after Paste the window stays and the copy goes on.
+  - The bar stays empty the whole time ('0 bytes of 12 MB', the total shrinking): shared data is not counted as written, and no count of files is shown.

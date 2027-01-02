@@ -34,7 +34,8 @@ from dock import COMPOSITOR, FILES, KEPT, KIT, MAIL, NOTES, OTHER, RIGHT, SETTIN
 from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
 from checks import check, failures  # noqa: E402
-from painter import ask, pixel, wait_for  # noqa: E402
+from compositor import ask, wait_for  # noqa: E402
+from pixels import pixel  # noqa: E402
 
 ESC, TAB, ENTER, CTRL, SPACE, F3, KEY_M, HOME, UP, LEFT, ARROW_RIGHT, END, LOGO, MENU = 1, 15, 28, 29, 57, 61, 50, 102, 103, 105, 106, 107, 125, 127
 LETTERS = {"a": 30, "f": 33, "m": 50, "n": 49, "s": 31, "d": 32}

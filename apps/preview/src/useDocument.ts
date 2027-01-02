@@ -7,6 +7,7 @@ import { PICTURE_FORMATS, readPicture, type PictureFacts, type PictureRequest, t
 import { controller, type ContentSize, type DecodedImage } from "@rouge-kit/react";
 import { MissingDocument, sameDocument } from "./documentSource.ts";
 import { pdfContentSize } from "./pdfContentSize.ts";
+import { pictureSize } from "./pictureSize.ts";
 
 // One read-only handle per request. A new selection gets a new source,
 // even when the previous document had the same name.
@@ -157,8 +158,15 @@ export const useDocument = controller(function useDocument(
         // compared here and by the page reader must be Node's on both sides.
         const before = await stat(file.fd, { bigint: true });
         signal.throwIfAborted();
+        // A JPEG or PNG says its size itself, before any helper has started. A PDF's page does not:
+        // its size is the helper's facts.
+        const size = needsFacts ? await pictureSize(file.fd).catch(() => undefined) : undefined;
+        signal.throwIfAborted();
+        if (size) {
+          setHint({ open, original: { ...size, unit: "pixels" }, content: { ...size, isProportional: true } });
+        }
         const result = await read({
-          onFacts: needsFacts ? openingSize : undefined,
+          onFacts: needsFacts && !size ? openingSize : undefined,
           file, size: { width: request.width, height: request.height }, fit: "contain",
           page, formats: PICTURE_FORMATS, isBackground: false, signal,
         });

@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T23:23Z
+updated: 2027-01-02T03:05Z
 parent: T3120
 ---
 
@@ -36,3 +36,6 @@ The search fields of Notes, Settings and Task Manager compare text without bring
 - 2027-01-01T23:23Z On main with desktop 95 (238692235e; kit 53209731947 and desktop 53209782582, both processors, no failure).
 - 2027-01-01T23:23Z done
 - 2027-01-01T23:23Z checked: On main with a desktop build
+- 2027-01-01T23:57Z Image 43, x86_64 VM: the forgetting did not happen. 26 quick reopens of Settings and Task Manager kept page, sort, search and size (gh-53212182709, gh-53215110860).
+- 2027-01-02T02:10Z Image 45's full run met this change in one of its own tests: a stand-in for the package of texts did not have `searchKey`. The apps service and Software were not at fault. The stand-in now has every name that the files import.
+- 2027-01-02T03:05Z On the build of 53219419430, x86_64 VM (gh-53238267465): Quit and reopen right after kept the page and window size, Settings 8 of 8 and Task Manager 8 of 8 (0.5 to 1.5 s after Quit). Not reproduced.

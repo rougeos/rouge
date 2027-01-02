@@ -245,13 +245,17 @@ impl Comp {
         let Some(source) = self.clipboard.copy.clone() else {
             return clear_data_device_selection(&self.dh, &self.seat);
         };
+        // What the library keeps is what whoever gets the keyboard is told, and it took the source
+        // as it was copied: so it is given ours for this client, or nothing.
         if let Some(to) = self.clipboard.reader.clone() {
             let types = source.metadata().map(|m| m.mime_types).unwrap_or_default();
+            let types = crate::held::copy_types(&self.dh, source.client().map(|c| c.id()), &to, types);
             let kept = Arc::new(());
-            if self.keeps(&to, &types, &kept) {
-                set_data_device_selection(&self.dh, &self.seat, types, Offered { source, to, _kept: kept });
+            if !types.is_empty() && self.keeps(&to, &types, &kept) {
+                return set_data_device_selection(&self.dh, &self.seat, types, Offered { source, to, _kept: kept });
             }
         }
+        clear_data_device_selection(&self.dh, &self.seat);
     }
 
     /// Counts what the client's offers hold, with the one that it is about to be sent on each of its

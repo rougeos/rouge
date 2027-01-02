@@ -11,9 +11,10 @@
 # Patches (os/patches/xwayland-satellite/, with its NOTICE, D423; the rows in
 # os/docs/upstream.md): the project's proposed change 534, drops from a Wayland
 # client into an X11 window; a later commit of its tests' harness, which the
-# test of that change needs; and one of ours, so that no X event is left
-# waiting in the library's queue. At each move of the pin, see whether the
-# first and the last are still needed.
+# test of that change needs; one of ours, so that no X event is left
+# waiting in the library's queue; and one of ours on the drops, so that nothing
+# is read before the drop. At each move of the pin, see whether all but the
+# second are still needed.
 #
 # No test is run here: the project's own wait by the clock, and would stop an
 # image by chance on a busy machine. At each move of the pin or of a patch they are run by

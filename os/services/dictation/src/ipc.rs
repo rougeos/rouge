@@ -179,12 +179,32 @@ pub fn refusal_frame() -> Vec<u8> {
     bytes
 }
 
-pub fn status_reply(available: bool, accelerator: &str, models: &[String]) -> String {
+/// A model that `GetStatus` lists: one that can be called now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallableModel {
+    pub id: String,
+    pub languages: Vec<String>,
+    /// The longest recording that `Transcribe` takes for it.
+    pub longest_samples: u32,
+}
+
+pub fn status_reply(available: bool, accelerator: &str, models: &[CallableModel]) -> String {
+    let models: Vec<String> = models
+        .iter()
+        .map(|m| {
+            format!(
+                "{{\"id\":{},\"languages\":{},\"longest_samples\":{}}}",
+                json::encode_string(&m.id),
+                json::encode_string_array(&m.languages),
+                m.longest_samples
+            )
+        })
+        .collect();
     format!(
-        "{{\"parameters\":{{\"available\":{},\"accelerator\":{},\"models\":{}}}}}",
+        "{{\"parameters\":{{\"available\":{},\"accelerator\":{},\"models\":[{}]}}}}",
         if available { "true" } else { "false" },
         json::encode_string(accelerator),
-        json::encode_string_array(models)
+        models.join(",")
     )
 }
 

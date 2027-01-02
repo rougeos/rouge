@@ -5,7 +5,7 @@ status: done
 owner: apps-coordinator
 area: apps
 created: 2027-01-01
-updated: 2027-01-01T23:23Z
+updated: 2027-01-02T02:25Z
 ---
 
 ## Goal
@@ -71,3 +71,4 @@ Design & implementation requirements:
 - 2027-01-01T23:23Z On main with desktop 95 (238692235e; kit 53209731947 and desktop 53209782582, both processors, no failure).
 - 2027-01-01T23:23Z done
 - 2027-01-01T23:23Z checked: Keystroke SQLite write count and render cost measured before vs after, and the debounced-save pattern documented in specs/10-reactive-data.md / kit/docs/app-structure.md
+- 2027-01-02T02:25Z On the build of 53219419430, x86_64 VM: nothing missing after 8 times typing, a pause of 0.1 to 2.5 s, typing and Quit on the last key (gh-53234016023).

@@ -23,7 +23,7 @@ await build({
       export { Notes } from "./notes.tsx";
       export { List, DocumentEditor, SearchField, Button } from "@rouge-kit/components";
       export { native, SurfaceContext, WindowActionsContext } from "@rouge-kit/react";
-      export { CommandWindow, CloseWindow, Quit } from "@rouge-kit/commands";
+      export { CommandRegistry, CommandWindow, CloseWindow, Quit } from "@rouge-kit/commands";
       export { LiveDb, setDb } from "@rouge-kit/live-query";
       export { LOCAL_LIBRARY, openNotesDb, prepareLibrary } from "./library.ts";
       export { trackDrafts, useNotes } from "./useNotes.ts";
@@ -44,7 +44,7 @@ await build({
 const url = pathToFileURL(bundle).href;
 const {
   LiveDb, LOCAL_LIBRARY, openNotesDb, prepareLibrary, setDb, trackDrafts, useNotes,
-  Notes, List, DocumentEditor, SearchField, Button, native, SurfaceContext, WindowActionsContext, CommandWindow, CloseWindow, Quit,
+  Notes, List, DocumentEditor, SearchField, Button, native, SurfaceContext, WindowActionsContext, CommandRegistry, CommandWindow, CloseWindow, Quit,
 } = await import(url);
 const { setLanguage } = await import(url);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -1257,7 +1257,7 @@ test("Find gives the search field the keyboard with its words selected, and what
     isSelected = false;
   });
 
-  assert.deepEqual(registry.resolveMenuBar().map(menu => String(menu.title)), ["Notes", "File", "Edit"]);
+  assert.deepEqual(registry.resolveMenuBar().map(menu => String(menu.title)), ["Notes", "File", "Edit", "Format", "View"]);
   assert.equal(registry.resolveMenuBar()[2].items.find(item => item.id === "edit.find").shortcut, "Mod+F");
   act(() => editor().onChangeText("Walk\nBring water"));
   type("walk");
@@ -1279,6 +1279,71 @@ test("Find gives the search field the keyboard with its words selected, and what
   assert.equal(key(), true);
   type("walk");
   assert.equal(tree.root.findAllByType(List).length, 1);
+});
+
+// The note list and the checklist (T3165), under both choices of shortcut key: Command, and Control.
+for (const platform of ["mac", "other"]) {
+  test(`Command or Control (${platform}): the list is hidden and shown, and the note's lines become a checklist`, async t => {
+    const db = await openFixture(join(dir, `view-${platform}`));
+    setDb(db);
+    db.run("INSERT INTO notes (library_id, note_id, document) VALUES (1, 'a', 'Walk')", [], ["notes"]);
+    db.run("INSERT INTO selections VALUES (1, 'a')", [], ["selections"]);
+    t.mock.getter(CommandRegistry.prototype, "platform", () => platform);
+    t.mock.method(native, "publishCommands", () => {});
+    const asked = [];
+    // No window behind a test's renderer: what is asked of the editor is kept.
+    t.mock.method(native, "focus", () => {});
+    t.mock.method(native, "edit", (node, edit) => asked.push([edit, node.testID]));
+    let tree;
+    act(() => {
+      tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" }), {
+        createNodeMock: element => element.type === "input" ? { testID: element.props.testID } : null,
+      });
+    });
+    t.after(() => {
+      act(() => tree.unmount());
+      db.raw.close();
+    });
+    const { registry } = tree.root.findByType(CommandWindow).props;
+    const menu = title => registry.resolveMenuBar().find(m => String(m.title) === title).items
+      .map(i => [String(i.title), i.shortcut, i.isEnabled]);
+    const key = (name, more) => {
+      let took;
+      act(() => { took = registry.key({ key: name, shift: false, cmd: true, ctrl: platform === "other", alt: false, repeat: false, ...more }); });
+      return took;
+    };
+    // Control-Command-S with Command chosen, Control-Option-S with Control.
+    const [stroke, held] = platform === "mac" ? ["Ctrl+Mod+S", { ctrl: true }] : ["Alt+Mod+S", { alt: true }];
+    assert.deepEqual(menu("View"), [["Hide Note List", stroke, true]]);
+    assert.deepEqual(menu("Format"), [["Checklist", "Shift+Mod+L", true]]);
+    // With the keyboard in the search field too: neither stroke is a field's.
+    for (const isInField of [false, true]) {
+      act(() => registry.setField(isInField ? { can: ["selectAll"], edit: () => {} } : undefined));
+      assert.equal(key("s", held), true);
+      assert.equal(tree.root.findAllByType(List).length, 0);
+      assert.deepEqual(menu("View"), [["Show Note List", stroke, true]]);
+      assert.equal(key("s", held), true);
+      assert.equal(tree.root.findAllByType(List).length, 1);
+      asked.length = 0;
+      assert.equal(key("l", { shift: true }), true);
+      assert.deepEqual(asked, [["taskList", "notes-editor"]]);
+    }
+  });
+}
+
+test("with no note open, Checklist is off", async t => {
+  const db = await openFixture(join(dir, "no-note"));
+  setDb(db);
+  t.mock.method(native, "publishCommands", () => {});
+  let tree;
+  act(() => { tree = create(createElement(Notes, { isAppWindow: true, testID: "notes" })); });
+  t.after(() => {
+    act(() => tree.unmount());
+    db.raw.close();
+  });
+  const { registry } = tree.root.findByType(CommandWindow).props;
+  assert.equal(registry.resolveMenuBar().find(m => String(m.title) === "Format").items[0].isEnabled, false);
+  assert.equal(registry.key({ key: "l", shift: true, cmd: true, ctrl: registry.platform !== "mac", alt: false, repeat: false }), false);
 });
 
 // Typed text waits for a pause before it is written (T3099). The checks below

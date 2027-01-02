@@ -97,6 +97,11 @@ export const useSettingsWindow = controller(function useSettingsWindow(
       return;
     }
     const requested = readSettingsLink(launch.uri)?.page;
+    // One app's own settings (D578). Until there is a page for each app (T3109), App Permissions.
+    if (requested === "apps") {
+      open("permissions");
+      return;
+    }
     const to = BUILT_SETTINGS_PAGES.find(id => id === requested);
     if (to === undefined) {
       return false;

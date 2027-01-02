@@ -293,7 +293,15 @@ being made and sent.
 The drag carries every file or none. A Rouge window reads at most 1 MiB of file addresses from a
 drag (about 100 bytes a file in a long folder's name, so some 8,000 files; about 30,000 under a
 short one). Over that it takes none of them: it does not light up for the drag, and nothing is
-dropped. Raising the limit is a change on the renderer's fork.
+dropped. Neither does a window that takes text: the text offered beside the files is no way around
+the limit (T3172). Raising the limit is a change on the renderer's fork.
+
+A drag begun on a selected row that offers nothing starts nothing, even if other selected rows offer
+files.
+
+A text field takes none of a drag's files, and the text offered beside them does not go into it.
+Where the field is inside an element that takes files, the drop is that element's; elsewhere nothing
+happens. A drag of a text alone is put into the field.
 
 ### The picture, and the end
 
@@ -303,6 +311,9 @@ dropped. Raising the limit is a change on the renderer's fork.
 - Copy only. Escape ends the drag; let go over nothing that takes it, nothing happens. A drop on the
   window the drag came from is not taken.
 - An app in a sandbox does not yet read a file it is given.
+- A program in a sandbox reads another program's drag at the drop, not before (T3147;
+  `desktop/compositor/README.md`, "Dragging into a sandboxed app"). A Wayland program that accepts
+  only after it has read what is dragged (GTK 3 on Wayland) is not served.
 
 ### What takes a drop
 

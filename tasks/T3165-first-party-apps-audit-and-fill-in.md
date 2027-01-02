@@ -5,7 +5,7 @@ status: queued
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T01:01Z
+updated: 2027-01-02T03:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -72,3 +72,50 @@ Lean: 1
 - 2027-01-02T01:01Z Blocker for the sidebar's key: Alt+Mod+S is Command-Option-S with Command chosen, which the compositor takes for the screen reader switch (reader_switch.rs, D478); the app gets nothing. With Control chosen it works. Sent to the coordinator with the choices; code keeps the key until answered, and should not join desktop 97 with it.
 - 2027-01-02T01:01Z The key for Show/Hide Sidebar changes, decided by the coordinator: Option-Command-S is the desktop’s switch for the screen reader (T2603, D478), which the audit missed. With Command as the shortcut key it is Control-Command-S, a key the Mac uses for this too and which nothing of the desktop takes; with Control it stays Control-Alt-S.
   - Every other new key is checked against what the desktop takes before any app, by reading and by a real press under the compositor.
+- 2027-01-02T01:05Z Sidebar key is Control-Command-S with Command chosen (76a7ed46a7). Software: Reload left out (owner, relayed by the coordinator); menu bar check for both choices written, hosted trial gh-53227013277 running. Task Manager and Settings take the shared Find.
+- 2027-01-02T01:08Z Files: first hosted window runs (arm64 and x86_64) passed 254 checks each and stopped on a fault in the new check itself; fixed, both started again. Joined 76a7ed46 (sidebar key). Static reading: none of Files' keys is one the compositor takes; each is now also pressed under it.
+- 2027-01-02T01:10Z Keys of this task against what the compositor takes before any app (is_key and its like in desktop/compositor/src), by reading. Cmd is the Command choice, Ctrl the Control choice.
+  - | What | Command chosen | Control chosen | Compositor |
+  - |---|---|---|---|
+  - | Find | Cmd-F | Ctrl-F | free |
+  - | Reload (Cosmos) | Cmd-R | Ctrl-R | free |
+  - | Zoom In, Zoom Out | Cmd-Plus and =, Cmd-Minus | Ctrl-Plus and =, Ctrl-Minus | free |
+  - | Actual Size, Zoom to Fit | Cmd-0, Cmd-9 | Ctrl-0, Ctrl-9 | free |
+  - | Show/Hide Sidebar, Note List | Control-Cmd-S | Ctrl-Alt-S | free (Command-Option-S was the screen reader's: changed) |
+  - | Checklist | Shift-Cmd-L | Shift-Ctrl-L | free |
+  - | Open Location, Stop | Cmd-L, Cmd-Period | Ctrl-L, Ctrl-Period | free (Control-Cmd-Q is lock, not Cmd-L) |
+  - | Back, Forward | Cmd-[ and ] | Ctrl-[ and ] | free |
+  - | Previous, Next Page | PageUp, PageDown | PageUp, PageDown | free |
+  - | Close Window, Quit | Cmd-W, Cmd-Q | Ctrl-W, Ctrl-Q | free; dropped only while a question stands beside the window |
+  - | Waiting: Command-K | Cmd-K | Ctrl-K | free |
+  - | Waiting: Option-Cmd-Q, Option-Shift-Cmd-Q | as named | Ctrl-Alt-Q, Ctrl-Alt-Shift-Q | free (lock needs Control and Command together, no Option); dropped while a question stands |
+  - | Waiting: Control-Shift-W, Control-comma | as named | as named | free; Control-Shift-W dropped while a question stands |
+  - Looked at: launcher (Command with Space or ?), desktops (Control-Command with arrows), switcher (Tab, key above Tab), shortcut_key (Alt-F4), minimize (Command-M, Command-H, Option-Command-H), lock (Control-Command-Q), reader_switch (Command-F5, Command-Option-S), way_back (Command-Escape), waiting_key (Control-Command-N), dock_keys (Control-F3), menu_key (Control-Escape), typing (Control-Space).
+- 2027-01-02T01:19Z Files: the window check's 150 px workaround for Paste in a second window is taken out in a commit of its own (fcdeca1946), with a check that the first window is wholly covered. Runs: gh-53228634512 (arm64), gh-53228642912 (x86_64).
+- 2027-01-02T01:20Z Hosted arm64 trials: Software window part passes whole (gh-53227013277, menu bar both shortcut keys). Notes real keys pass whole (gh-53227887670); Preview and Cosmos checks failed there on the checks' own side or start, being looked at (gh-53228703317). Unit tests with the apps' src set back to the base: Software 4, Notes 4, Preview 5, Cosmos 3 fail.
+- 2027-01-02T01:28Z Files part, on kit/t3165-files at fcdeca1946: menus and keys built and passing hosted trials on both processors (356 checks gh-53228159941 and gh-53228168093; 357 with the covered-window change gh-53228634512 and gh-53228642912; none failed). The covered-window commit is kept. No full kit run yet; desktop 96 was not on main when last looked.
+- 2027-01-02T01:29Z Files’ part is read by the coordinator: yes to kit/t3165-files, fcdeca1946. It lands after the shared titles have their German and Korean texts.
+  - 357 checks pass in the window on each architecture, every key pressed once under the real compositor.
+  - Kept: for half a second after the window goes into Trash or out of it, neither Put Back nor Move to Trash acts, since they share a key.
+  - The item in the Go menu is Files for now. It follows the name that the owner chooses in T2985.
+  - No Quick Look in the menu: the browser window has none yet (T102).
+  - For specs/16-files-app.md, in the commit that lands it: Rename can also be chosen in the File menu.
+- 2027-01-02T01:35Z Hosted arm64 trials of the real keys all pass: Notes (gh-53227887670), Preview (gh-53229986178), Cosmos (gh-53229272355), Software (gh-53227013277). Shared titles translated (e817d9550d). Full kit run on both processors started at af49aeb37b; a trial with the four apps' src set back to the base runs too (gh-53230003295).
+- 2027-01-02T01:41Z The two test-import faults on the desktop 97 join are fixed on kit/t3165-files: 5a69939823 (menus on the bus in tests/lib) and 53f5c47172 (Files' keys through the shared app on our desktop). Runs with it: gh-53230821226, gh-53230845095; the join's head before it: gh-53230873613, gh-53230907797.
+- 2027-01-02T01:42Z The new window checks fail with the apps' src set back to the base (hosted arm64 trial gh-53230003295): Software's view and menu checks, Notes' list and checklist, Preview's Actual Size, Cosmos' location, visit, forward, reload, Stop and close. Full kit run with x86_64: 53230326722.
+- 2027-01-02T02:00Z x86_64 hosted trial at c204bc8683 passed (gh-53232236679): Software, Notes, Preview and Cosmos window parts, plan_test.
+- 2027-01-02T02:19Z Full run 53230326722 (af49aeb37b) read to its end: the only red is ci.plan (fixed in c204bc8683); all ten arm64 behaviour shards pass, the window parts with 49 Software, 14 Notes, 6 Preview, 18 Cosmos checks, none red or unjudged. No x86_64 in that run; the parts passed on x86_64 in gh-53232236679.
+- 2027-01-02T02:19Z The shared commands, Software, Notes, Preview and Cosmos are done at c204bc8683 and joined on kit/apps-97. Real keys pass on both processors with Command and with Control (x86_64: gh-53232236679; arm64: the full run 53230326722, whose one red, the list of the new checks, is repaired).
+  - In Cosmos the keys do not act while a web page has the keyboard. That is the web view’s (T2859); asked of Kit to come sooner.
+  - Not pressed for real: Quit in Cosmos, and the page keys of Preview, which need a PDF and the installed system.
+  - Later: Alt with the arrows for Back and Forward in Cosmos, and an Edit menu there.
+- 2027-01-02T02:19Z Correction on Cosmos: Quit does act while a web page has the keyboard (T2852). The others do not.
+- 2027-01-02T02:39Z Test imports fixed, head 826c75e42f: passed on both processors (exported-menus gh-53235455944 and gh-53235466492; Files and Software gh-53233351569 and gh-53233361619, with the same counts as the join before).
+- 2027-01-02T02:39Z What two tests borrowed from other tests is in kit/tests/lib, as T3132 asks (826c75e42f): menus_on_bus.py and wayland_log.py are new, and desktop_app.py can click. The same checks with the same counts before and after, on both processors (gh-53235455944, gh-53235466492, gh-53233351569, gh-53233361619). Joined on kit/apps-97 (52fabaeb52).
+- 2027-01-02T02:49Z Terminal's part is written on kit/t3165-terminal (from kit/apps-97), 08ad66044c: Copy and Paste show the keys the view already takes under both choices; Split Right and Split Below; Show Tab 1 to 9, a row for each tab there is. Terminal's unit tests 125 of 125, the 6 new ones fail without the change; plan_test and imports_test pass. Window checks with real keys asked of hosted runners, both processors.
+- 2027-01-02T03:26Z Terminal's part ready for the coordinator: kit/t3165-terminal at 08ad66044c. Hosted on both processors: terminal-keys 48 checks pass on each (arm64 gh-53240568566, x86_64 gh-53240595558), every new key a real press under our compositor, with Command and with Control; panels, tabs, size and menu parts and 58 core terminal tests pass (gh-53237975725, gh-53238011932). No full kit run.
+- 2027-01-02T03:27Z Terminal’s part is read by the coordinator and joined on kit/apps-98 (b137e39b10) for desktop 98: Split Right and Split Below, a tab by its number, and the keys of Copy and Paste in the Edit menu. Real keys pass with Command and with Control, 48 of 48 on each processor (gh-53240568566, gh-53240595558).
+  - With Control, splitting and the tabs have no keys: the shell needs them.
+  - Clear History’s key waits for the owner, with the other two.
+  - Not tried: an installed system, and macOS.
+- 2027-01-02T03:46Z Desktop 97 is on main (6dded88ba7) with the shortcuts of Files, Software, Notes, Preview and Cosmos. Terminal’s follow with 98.

@@ -109,7 +109,7 @@ interface SampleProps {
   /** The window's width at the start, and the most the entry has room for. */
   readonly width: number;
   readonly maxWidth: number;
-  /** With the sizes an app starts with. The first and, where it can be hidden, the last have a button in the toolbar. */
+  /** With the sizes an app starts with. The first and the last, where they can be hidden, have a button in the toolbar. */
   readonly panes: readonly SplitViewPane[];
 }
 
@@ -262,7 +262,7 @@ const Sample: FC<SampleProps> = props => {
   const first = shown[0], last = shown[shown.length - 1];
   const toolbar = (
     <Toolbar label={title}>
-      <IconButton icon={panelLeft} label="Sidebar" onPress={() => toggle(first.id)} testID="split-toggle" />
+      {first.isCollapsible ? <IconButton icon={panelLeft} label="Sidebar" onPress={() => toggle(first.id)} testID="split-toggle" /> : undefined}
       <JoinedButtons label="Navigation">
         <IconButton icon={chevronLeft} label="Back" isDisabled />
         <IconButton icon={chevronRight} label="Forward" isDisabled />
@@ -283,7 +283,7 @@ const Sample: FC<SampleProps> = props => {
         <SplitView
           panes={shown}
           testID="split"
-          onResize={(pane, size) => setSizes((all) => ({ ...all, [pane]: size }))}
+          onResize={(pane, size, also) => setSizes((all) => ({ ...all, [pane]: size, ...also }))}
           onCollapsedChange={(pane, isCollapsed) => setHidden((all) => ({ ...all, [pane]: isCollapsed }))}
         />
       </WindowFrame>
@@ -334,6 +334,17 @@ const MailSample: FC = () => (
   ]} />
 );
 
+const ThreeSample: FC<FilesSampleProps> = props => {
+  const { width } = props;
+  return (
+    <Sample title="Three panels" width={width} maxWidth={1060} panes={[
+      { id: "one", label: "One", share: 0.5, minWidth: 160, content: <List label="Messages" items={CONVERSATIONS} defaultSelected={["maya"]} /> },
+      { id: "two", label: "Two", share: 0.3, minWidth: 160, content: <Talk messages={REPLIES} /> },
+      { id: "three", label: "Three", minWidth: 160, content: <Page><Heading>Thread</Heading></Page> },
+    ]} />
+  );
+};
+
 //
 // Entries.
 //
@@ -344,5 +355,7 @@ const keywords = ["divider", "resizable panels", "splitter"];
 export const FilesPanels = entry("Panels: Files with a preview", () => <FilesSample width={980} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
 export const MessagesPanels = entry("Panels: Messages with a thread", () => <MessagesSample />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
 export const MailPanels = entry("Panels: Mail", () => <MailSample />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
+export const ThreePanels = entry("Panels: three that keep their shares", () => <ThreeSample width={1060} />, { group, keywords, padding: 24, size: [1120, 660], background: "sunken" });
+export const ThreePanelsNarrow = entry("Panels: three shares in a narrow window", () => <ThreeSample width={680} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
 export const NarrowPanels = entry("Panels: a narrow window", () => <FilesSample width={680} />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });
 export const AlonePanel = entry("Panels: one shown, the others hidden", () => <FilesSample width={980} isAlone />, { group, keywords, padding: 24, size: [1040, 660], background: "sunken" });

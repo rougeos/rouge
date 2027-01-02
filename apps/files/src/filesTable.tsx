@@ -2,7 +2,7 @@ import { useContext, useMemo, type FC, type ReactNode } from "react";
 import { SelectAll, useCommandHandler } from "@rouge-kit/commands";
 import { Table, type TableColumn, type TableEdit, type TableSort } from "@rouge-kit/components";
 import { currentLanguage, formatSize, languageTag, t, type Text } from "@rouge-kit/intl";
-import { useDisplayScale } from "@rouge-kit/react";
+import { useDisplayScale, type Offer } from "@rouge-kit/react";
 import { Open } from "./commands.ts";
 import { fileIcon } from "./fileIcon.ts";
 import { suffix } from "./fileKinds.ts";
@@ -119,6 +119,8 @@ export interface FilesTableProps {
   readonly isBusy?: boolean;
   readonly hasFileOpening: boolean;
   readonly canOpenSelection: boolean;
+  /** What a row carries out of the window. Only a folder of the account's own has it. */
+  readonly offer: ((entry: FolderEntry) => Offer | undefined) | undefined;
   readonly emptyContent: ReactNode;
   readonly testID: string;
   readonly onSelect: (keys: string[]) => void;
@@ -133,7 +135,7 @@ export interface FilesTableProps {
 export const FilesTable: FC<FilesTableProps> = props => {
   const {
     path, contentKey, title, snapshot, rows, details, byName, selected, reveal, sort, edit, isBusy,
-    hasFileOpening, canOpenSelection, emptyContent, testID, onSelect, onSort, onOpen,
+    hasFileOpening, canOpenSelection, offer, emptyContent, testID, onSelect, onSort, onOpen,
   } = props;
   const cache = useContext(FolderCacheContext);
   const pixels = Math.ceil(16 * useDisplayScale());
@@ -179,6 +181,7 @@ export const FilesTable: FC<FilesTableProps> = props => {
       selected={selected}
       sort={sort}
       edit={edit}
+      offer={offer}
       emptyContent={emptyContent}
       shouldBounce
       shouldAutoFocus

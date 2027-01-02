@@ -1,7 +1,7 @@
 // Real workspace, Kit views and terminal hooks. Only the native engine and the environment service
 // are stand-ins. No user environment, app database or desktop window is opened here.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -21,8 +21,10 @@ await build({
       export { Terminal } from "./terminal.tsx";
       export { Restored } from "./terminal.canvas.tsx";
       export { openWindowState } from "./windowState.ts";
+      export { decode, fromWidths, keepPanes, resized, serialize, sharesOf, split } from "./layout.ts";
       export { LiveDb } from "@rouge-kit/live-query";
-      export { native, Window } from "@rouge-kit/react";
+      export { setLanguage } from "@rouge-kit/intl";
+      export { fake, Fakes, native, useViewSize, Window } from "@rouge-kit/react";
       export { CommandWindow } from "@rouge-kit/commands";
       export { Button, CommandContextMenu, ContextMenu, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } from "@rouge-kit/components";`,
     resolveDir: join(import.meta.dirname, "../src"),
@@ -40,14 +42,14 @@ await build({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.KIT_LANG = "en";
-const { Terminal, Restored, openWindowState, LiveDb, native, Window, CommandWindow,
+const { decode, fromWidths, keepPanes, resized, serialize, sharesOf, split, fake, Fakes, useViewSize, Terminal, Restored, openWindowState, LiveDb, setLanguage, native, Window, CommandWindow,
   Button, CommandContextMenu, ContextMenu, Dialog, IconButton, Menu, SectionRow, Spinner, SplitView, Tabs, TerminalView } = await import(pathToFileURL(bundle).href);
 
 function host(id, sessions = [], state = "running") {
   return { id, name: id, state, folders: [], ended: [], sessions: sessions.map(id => ({ id, name: "", windows: 0 })) };
 }
 
-async function mount(t, environments, saved, { sample, hasLayout = true, createNodeMock } = {}) {
+async function mount(t, environments, saved, { sample, hasLayout = true, createNodeMock, isCommandLogo = true } = {}) {
   const shown = new Set();
   const notify = new Map();
   const answers = [];
@@ -57,7 +59,14 @@ async function mount(t, environments, saved, { sample, hasLayout = true, createN
   const closed = [];
   const output = [];
   let serial = 0;
+  const requests = [];
   globalThis.__kitHost = {
+    // Our desktop: the logo key is Command.
+    isCommandLogo: () => isCommandLogo,
+    request: json => {
+      requests.push(JSON.parse(json));
+      return "";
+    },
     terminalOpen: (_, hear) => {
       notify.set(++serial, hear);
       return serial;
@@ -138,6 +147,8 @@ async function mount(t, environments, saved, { sample, hasLayout = true, createN
   return {
     root: () => root.root,
     sessions, service, detached, waits, shown, actions, output, closed, stop, start, props, control, tell, answers, measure,
+    registry: () => props(CommandWindow).registry,
+    windowCloses: () => requests.filter(request => request.op === "closeWindow").length,
     has: id => root.root.findAll(node => node.props.testID === id).length > 0,
     screens: () => root.root.findAllByType(TerminalView).map(node => node.props.testID),
     press: id => act(() => { (control(IconButton, id) ?? control(Button, id)).onPress(); }),
@@ -200,7 +211,7 @@ test("new tabs and splits retain hidden terminals, edit only the selected pane a
     assert.equal(registry.runMenuItem(item.number), true);
   }
   assert.deepEqual(ui.actions, [[4, "copy"], [4, "paste"], [4, "selectAll"], [4, "clearHistory"]]);
-  await act(() => ui.props(SplitView).onResize("new1", 316));
+  await act(() => ui.props(SplitView).onResize("new1", 0.4));
   await act(() => ui.props(Window).onResizeEnd({ width: 940, height: 640 }));
   await ui.choose("rust:one");
   assert.deepEqual([...ui.shown], [5]);
@@ -216,7 +227,7 @@ test("new tabs and splits retain hidden terminals, edit only the selected pane a
   await ui.start(reopened);
   assert.deepEqual(ui.props(Window).initialSize, { width: 940, height: 640 });
   assert.equal(ui.props(Tabs).selected, "new1");
-  assert.equal(ui.props(SplitView).panes[0].width, 316);
+  assert.equal(ui.props(SplitView).panes[0].share, 0.4);
   assert.deepEqual(ui.screens(), ["terminal-screen-new1", "terminal-screen-new2", "terminal-screen-new3"]);
   assert.deepEqual(ui.sessions.slice(5).map(item => item.session), ["new1", "new2", "new3"]);
   await ui.select("one");
@@ -783,4 +794,351 @@ test("after a shell's menu closes the keyboard is in the shell, also from the ro
   before = taken();
   await shellMenu(ui, "one").open();
   assert.equal(taken(), before + 1);
+});
+
+const near = (got, want) => assert.deepEqual(got.map(value => Math.round(value * 1e6) / 1e6), want.map(value => Math.round(value * 1e6) / 1e6));
+const columns = (...sizes) => sizes.map((size, i) => ({ id: `c${i}`, panes: [{ environment: "web", session: `c${i}` }], ...size }));
+const tab = (...sizes) => ({ id: "c0", activePane: "c0", columns: columns(...sizes) });
+
+test("a column keeps its part of the window: a new one takes an equal part, a closed one gives its room in proportion", () => {
+  near(sharesOf(columns({}, {}, {})), [1 / 3, 1 / 3, 1 / 3]);
+  // While no divider was moved all stay equal, and nothing is said of it.
+  const equal = split(tab({}, {}), { environment: "web", session: "new" }, "right");
+  assert.deepEqual(equal.columns.map(column => column.share), [undefined, undefined, undefined]);
+  const moved = split(tab({ share: 0.75 }, { share: 0.25 }), { environment: "web", session: "new" }, "right");
+  near(moved.columns.map(column => column.share), [0.5, 1 / 3, 1 / 6]);
+  assert.equal(moved.columns[1].id, "new");
+  const session = { id: "web:c0", environment: "web", activeTab: "c0", tabs: [tab({ share: 0.5 }, { share: 0.3 }, { share: 0.2 })] };
+  near(sharesOf(keepPanes(session, pair => pair.session !== "c1").tabs[0].columns), [5 / 7, 2 / 7]);
+  // A pane below another changes no width.
+  near(sharesOf(split(tab({ share: 0.75 }, { share: 0.25 }), { environment: "web", session: "new" }, "below").columns), [0.75, 0.25]);
+  // What a divider says; the last column has what the others leave.
+  near(resized(tab({}, {}, {}), { c0: 0.5, c1: 0.2 }).columns.map(column => column.share), [0.5, 0.2, 0.3]);
+});
+
+test("an older Terminal's widths become shares that draw the same, and what cannot be used gives equal parts", () => {
+  // It drew 396 | the rest in any window; with widths saved, those and the rest.
+  near(fromWidths(tab({ width: 300 }, { width: 200 }, {}), 1000).columns.map(column => column.share), [0.3, 0.2, 0.5]);
+  near(fromWidths(tab({ width: 500 }, {}, {}), 1000).columns.map(column => column.share), [0.5, 0.264, 0.236]);
+  // Too narrow for them: the later ones gave way first, down to 120.
+  near(fromWidths(tab({ width: 400 }, { width: 300 }, {}), 600).columns.map(column => column.share), [360 / 600, 120 / 600, 120 / 600]);
+  assert.deepEqual(fromWidths(tab({ width: 400 }, { width: 300 }, {}), 300).columns.map(column => [column.share, column.width]), [[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+  assert.deepEqual(fromWidths(tab({ width: 400 }), 800).columns.map(column => Object.keys(column)), [["id", "panes"]]);
+
+  const row = sizes => JSON.stringify({ selected: "web:c0", sessions: [{ id: "web:c0", environment: "web", activeTab: "c0", tabs: [tab(...sizes)] }] });
+  for (const wrong of [-1, 0, null, "wide", {}]) {
+    const read = decode(row([{ share: wrong }, { share: 0.5, width: wrong }])).sessions[0].tabs[0].columns;
+    assert.deepEqual(read.map(column => column.width), [undefined, undefined]);
+    near(sharesOf(read), [0.5, 0.5]);
+  }
+  near(sharesOf(decode(row([{ share: 3 }, { share: 1 }])).sessions[0].tabs[0].columns), [0.75, 0.25]);
+  near(sharesOf(decode(row([{ share: 1e308 }, { share: 1e308 }])).sessions[0].tabs[0].columns), [0.5, 0.5]);
+  // What is saved now has no `width`: an older Terminal reads it, with equal columns.
+  assert.equal(serialize(decode(row([{ share: 0.7 }, { share: 0.3 }]))).includes("width"), false);
+});
+
+test("saved widths are drawn as they were until the window's first layout, then kept as shares of it", async t => {
+  const pairs = ["a", "b", "c"].map(session => ({ environment: "web", session }));
+  const layout = { selected: "web:a", sessions: [{ id: "web:a", environment: "web", activeTab: "a", tabs: [{
+    id: "a", activePane: "a", columns: [{ id: "a", width: 300, panes: [pairs[0]] }, { id: "b", panes: [pairs[1]] }, { id: "c", panes: [pairs[2]] }],
+  }] }] };
+  const saved = [];
+  let size;
+  const fakes = [fake(useViewSize, () => size)];
+  const state = { layout, save: next => saved.push(next) };
+  const ui = await mount(t, [host("web", ["a", "b", "c"])], undefined, { sample: createElement("none") });
+  await ui.stop();
+  const draw = () => createElement(Fakes, { fakes }, createElement(Terminal, { service: ui.service, saved: state }));
+  let root;
+  await act(() => { root = create(draw()); });
+  const panes = () => root.root.findByType(SplitView).props.panes.map(pane => [pane.width, pane.share]);
+  assert.deepEqual(panes(), [[300, undefined], [264, undefined], [undefined, undefined]]);
+  size = { width: 1200, height: 700 };
+  await act(() => root.update(draw()));
+  assert.deepEqual(panes(), [[undefined, 0.25], [undefined, 0.22], [undefined, undefined]]);
+  near(saved.at(-1).sessions[0].tabs[0].columns.map(column => column.share), [0.25, 0.22, 0.53]);
+  assert.equal(saved.at(-1).sessions[0].tabs[0].columns.some(column => "width" in column), false);
+  await act(() => root.unmount());
+});
+
+// Only the shells' areas are given an element, so that what takes the keyboard can be counted.
+const shellAreas = element => element.props.role === "none" && element.type === "view" ? {} : null;
+
+// Command-W, and with Shift, as the window's keys (T3156).
+const PRESS = { key: "w", cmd: true, ctrl: false, shift: false, alt: false, repeat: false };
+const closeKey = (ui, more) => act(() => ui.registry().key({ ...PRESS, ...more }));
+const fileRows = ui => ui.registry().snapshot().menus.find(menu => menu.title === "File").items
+  .filter(row => row.kind === "command" && (row.id === "file.close" || row.id === "window.close"))
+  .map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
+
+test("Command-W closes the pane, then its tab, then the window, and the File menu says which", async t => {
+  const ui = await mount(t, [host("web", ["one", "other"]), host("rust", ["one"])], undefined, { createNodeMock: shellAreas });
+  await ui.add();
+  await ui.press("terminal-split-right");
+  assert.deepEqual(ui.screens(), ["terminal-screen-new1", "terminal-screen-new2"]);
+  assert.deepEqual(fileRows(ui), ["Close Pane Mod+W", "Close Window Shift+Mod+W"]);
+  const focused = native.focusFirst.mock.callCount();
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-new1"]);
+  assert.equal(ui.props(Tabs).selected, "new1");
+  assert.ok(native.focusFirst.mock.callCount() > focused);
+  assert.deepEqual(ui.detached, ["new2"]);
+  assert.deepEqual(fileRows(ui), ["Close Tab Mod+W", "Close Window Shift+Mod+W"]);
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.deepEqual(ui.detached, ["new2", "new1"]);
+  // Five sessions are in the menu, one of them in front, and no other holds the window open.
+  assert.equal(ui.props(Menu).entries.filter(entry => entry.value?.includes(":")).length, 5);
+  assert.deepEqual(fileRows(ui), ["Close Window Mod+W"]);
+  assert.equal(ui.windowCloses(), 0);
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 1);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+});
+
+test("the tab beside the closed one is shown, as the tab's own close does", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.add();
+  await ui.add();
+  await ui.select("new1");
+  await closeKey(ui);
+  assert.equal(ui.props(Tabs).selected, "new2");
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+});
+
+test("Shift-Command-W closes the window at once, and Control-W is not the window's", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.press("terminal-split-right");
+  for (const shift of [false, true]) {
+    await closeKey(ui, { cmd: false, ctrl: true, shift });
+  }
+  assert.equal(ui.windowCloses(), 0);
+  assert.equal(ui.screens().length, 2);
+  await closeKey(ui, { shift: true });
+  assert.equal(ui.windowCloses(), 1);
+  assert.equal(ui.screens().length, 2);
+  assert.deepEqual(ui.detached, []);
+});
+
+test("a held Command-W closes one thing", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.press("terminal-split-right");
+  await ui.press("terminal-split-right");
+  await closeKey(ui);
+  for (let i = 0; i < 5; i++) {
+    await closeKey(ui, { repeat: true });
+  }
+  assert.equal(ui.screens().length, 2);
+  assert.equal(ui.windowCloses(), 0);
+});
+
+test("with nothing open, Command-W closes the window", async t => {
+  const ui = await mount(t, [host("web", [], "stopped")]);
+  assert.deepEqual(fileRows(ui), ["Close Window Mod+W"]);
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 1);
+});
+
+test("while a shell is being opened, the key waits beside a shell and closes a window with none", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  const held = Promise.withResolvers();
+  ui.service.create.mock.mockImplementationOnce(() => held.promise);
+  await ui.add();
+  assert.deepEqual(fileRows(ui), ["Close Window Shift+Mod+W"]);
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 0);
+  await act(async () => held.resolve({ kind: "notSent" }));
+  assert.deepEqual(fileRows(ui), ["Close Window Mod+W"]);
+
+  await ui.press("terminal-split-right");
+  const again = Promise.withResolvers();
+  ui.service.create.mock.mockImplementationOnce(() => again.promise);
+  await ui.add();
+  assert.deepEqual(fileRows(ui), ["Close Pane Mod+W (off)", "Close Window Shift+Mod+W"]);
+  await closeKey(ui);
+  assert.equal(ui.screens().length, 2);
+  await act(async () => again.resolve({ kind: "notSent" }));
+});
+
+test("while the first shell is being opened, with none shown, Command-W closes the window", async t => {
+  const none = await mount(t, [host("web", [], "stopped")]);
+  none.service.create.mock.mockImplementationOnce(() => new Promise(() => {}));
+  await none.press("terminal-new-web");
+  await closeKey(none);
+  assert.equal(none.windowCloses(), 1);
+});
+
+test("behind the paste question, neither key closes anything", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.tell(1, { is: "confirmPaste", ticket: 1, lines: 2 });
+  assert.deepEqual(fileRows(ui), ["Close Window Mod+W (off)"]);
+  await closeKey(ui);
+  await closeKey(ui, { shift: true });
+  assert.equal(ui.windowCloses(), 0);
+  assert.equal(ui.has("terminal-paste"), true);
+  assert.deepEqual(ui.answers, []);
+  await ui.press("terminal-paste-cancel");
+
+  await ui.press("terminal-split-right");
+  await ui.tell(2, { is: "confirmPaste", ticket: 1, lines: 2 });
+  assert.deepEqual(fileRows(ui), ["Close Pane Mod+W (off)", "Close Window Shift+Mod+W (off)"]);
+  await closeKey(ui);
+  assert.equal(ui.screens().length, 2);
+  assert.equal(ui.has("terminal-paste"), true);
+});
+
+test("a pane whose shell has ended closes as any other", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  await ui.press("terminal-split-right");
+  await act(async () => { ui.sessions[1].finish({ kind: "ended" }); });
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  await act(async () => { ui.sessions[0].finish({ kind: "ended" }); });
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 1);
+});
+
+test("the arrows in the row of tabs, then Command-W: the tab closes and the keyboard goes into a shell", async t => {
+  const ui = await mount(t, [host("web", ["one"])], undefined, { createNodeMock: shellAreas });
+  await ui.add();
+  await ui.select("one", "arrow");
+  const focused = native.focusFirst.mock.callCount();
+  await closeKey(ui);
+  assert.deepEqual(ui.screens(), ["terminal-screen-new1"]);
+  assert.ok(native.focusFirst.mock.callCount() > focused);
+});
+
+test("after closing down to the window, Terminal opens again on the shell that was left", async t => {
+  t.mock.method(LiveDb, "openState", async (name, options) => {
+    const db = await LiveDb.open(join(folder, `close-${name}`), options);
+    return "reason" in db ? db : { db };
+  });
+  const saved = await openWindowState();
+  const ui = await mount(t, [host("web", ["one"])], saved);
+  await ui.add();
+  await ui.press("terminal-split-right");
+  await closeKey(ui);
+  await closeKey(ui);
+  await closeKey(ui);
+  assert.equal(ui.windowCloses(), 1);
+  await ui.stop();
+  saved.db.raw.close();
+  const reopened = await openWindowState();
+  t.after(() => reopened.db.raw.close());
+  await ui.start(reopened);
+  assert.deepEqual(ui.screens(), ["terminal-screen-one"]);
+  assert.equal(ui.has("terminal-error"), false);
+  assert.equal(ui.service.create.mock.callCount(), 2);
+});
+
+test("with the shortcuts on Control, Control-Shift-W stays Close Window's and closes no pane", async t => {
+  const { platform } = process;
+  Object.defineProperty(process, "platform", { value: "linux" });
+  t.after(() => Object.defineProperty(process, "platform", { value: platform }));
+  const ui = await mount(t, [host("web", ["one"])], undefined, { isCommandLogo: false });
+  assert.deepEqual(fileRows(ui), ["Close Window Shift+Mod+W"]);
+  await ui.press("terminal-split-right");
+  assert.deepEqual(fileRows(ui), ["Close Pane -", "Close Window Shift+Mod+W"]);
+  await closeKey(ui, { ctrl: true });
+  assert.equal(ui.windowCloses(), 0);
+  await closeKey(ui, { ctrl: true, shift: true });
+  assert.equal(ui.windowCloses(), 1);
+  assert.equal(ui.screens().length, 2);
+});
+
+const arrow = (ui, key, more) => closeKey(ui, { key: `Arrow${key}`, ...more });
+const windowRows = ui => {
+  const [panes, , ...tabs] = ui.registry().snapshot().menus.find(menu => menu.title === "Window").items;
+  return [...panes.items, ...tabs].map(row => `${row.title} ${row.shortcut ?? "-"}${row.isEnabled ? "" : " (off)"}`);
+};
+const ALL_OFF = [
+  "Select Pane Above Mod+Up (off)", "Select Pane Below Mod+Down (off)", "Select Pane to the Left Mod+Left (off)",
+  "Select Pane to the Right Mod+Right (off)", "Show Previous Tab Shift+Mod+Left (off)", "Show Next Tab Shift+Mod+Right (off)",
+];
+
+// Tab "one": "one" at the left, "new1" above "new2" at the right. Tab "new3": one pane.
+async function twoTabs(t) {
+  const saved = layoutStore();
+  const ui = await mount(t, [host("web", ["one"])], saved, { createNodeMock: shellAreas });
+  await ui.press("terminal-split-right");
+  await ui.press("terminal-split-below");
+  await ui.add();
+  const at = () => inUse(ui, saved).pane;
+  // Each press: the pane in use afterwards. One that moves takes the keyboard.
+  const walk = async (keys, more) => {
+    const seen = [];
+    for (const key of keys) {
+      const before = at();
+      const focused = native.focusFirst.mock.callCount();
+      await arrow(ui, key, more);
+      assert.equal(native.focusFirst.mock.callCount() > focused, at() !== before, `${key} from ${before}`);
+      seen.push(at());
+    }
+    return seen;
+  };
+  return { ui, at, walk };
+}
+
+test("Command with an arrow goes from pane to pane, and on to the tab beside at an edge", async t => {
+  const { ui, at, walk } = await twoTabs(t);
+  assert.equal(at(), "new3");
+  // Right off the last tab, round to the first, at its left column.
+  assert.deepEqual(await walk(["Right", "Right", "Down", "Down", "Up", "Up"]),
+    ["one", "new1", "new2", "new2", "new1", "new1"]);
+  // The lower of two is left for the one beside it, and beside a whole height the upper is come to.
+  assert.deepEqual(await walk(["Down", "Left", "Right", "Right"]), ["new2", "one", "new1", "new3"]);
+  // Back: at its right column.
+  assert.deepEqual(await walk(["Left", "Left", "Left"]), ["new1", "one", "new3"]);
+  assert.deepEqual(await walk(["Up", "Down"]), ["new3", "new3"]);
+  assert.deepEqual(ui.detached, []);
+});
+
+test("Shift-Command-Left and Right show the tab beside, in the pane last in use there, held or not", async t => {
+  const { ui, at, walk } = await twoTabs(t);
+  assert.deepEqual(await walk(["Left", "Down"]), ["new1", "new2"]);
+  assert.deepEqual(await walk(["Right", "Left", "Left"], { shift: true }), ["new3", "new2", "new3"]);
+  assert.deepEqual(await walk(["Right"], { shift: true, repeat: true }), ["new2"]);
+  assert.equal(ui.props(Tabs).selected, "one");
+});
+
+test("with one tab and one pane the arrows do nothing, and the rows are off", async t => {
+  const ui = await mount(t, [host("web", ["one"])]);
+  assert.deepEqual(windowRows(ui), ALL_OFF);
+  for (const key of ["Up", "Down", "Left", "Right"]) {
+    for (const shift of [false, true]) {
+      assert.equal(ui.registry().key({ ...PRESS, key: `Arrow${key}`, shift }), false);
+    }
+  }
+  await ui.press("terminal-split-right");
+  assert.deepEqual(windowRows(ui), ALL_OFF.map(row => row.startsWith("Select Pane to the Left") ? row.replace(" (off)", "") : row));
+});
+
+test("arrows with Control, Option or alone are not the window's, nor any behind the paste question", async t => {
+  const { ui, at } = await twoTabs(t);
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
+    for (const more of [{ cmd: false }, { cmd: false, shift: true }, { cmd: false, ctrl: true }, { cmd: false, alt: true }, { alt: true }]) {
+      assert.equal(ui.registry().key({ ...PRESS, key, ...more }), false);
+    }
+  }
+  await ui.tell(4, { is: "confirmPaste", ticket: 1, lines: 2 });
+  await arrow(ui, "Left");
+  await arrow(ui, "Left", { shift: true });
+  assert.equal(at(), "new3");
+  assert.equal(ui.has("terminal-paste"), true);
+});
+
+test("where the language is read from the right, left is still left on the screen", async t => {
+  // A catalog with no words of its own: the text stays English, read from the right.
+  const catalogs = join(folder, "catalogs");
+  await mkdir(catalogs, { recursive: true });
+  await writeFile(join(catalogs, "ar.json"), JSON.stringify({ messages: {} }));
+  setLanguage("ar", catalogs);
+  t.after(() => setLanguage("en"));
+  const { ui, walk } = await twoTabs(t);
+  // The screen's left column is the last one, so "right" from the first column leaves the tab.
+  assert.deepEqual(await walk(["Left", "Left", "Right"]), ["one", "new1", "one"]);
+  const rows = ui.registry().snapshot().menus.at(-1).items.slice(2);
+  assert.deepEqual(rows.map(row => row.shortcut), ["Shift+Mod+Left", "Shift+Mod+Right"]);
 });

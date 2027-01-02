@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-coordinator
 area: apps
 created: 2027-01-02
-updated: 2027-01-02T00:56Z
+updated: 2027-01-02T01:47Z
 waiting: the owner
 parent: T507
 preview: canvas kit/t3159-busy-tab: Apps/Terminal/Busy tabs: Try it; Apps/Terminal/Busy tabs: every case; Apps/Terminal/Busy tabs: many narrow tabs; Apps/Terminal/Busy tabs: one tab
@@ -94,3 +94,4 @@ Coordinate Apps + Kit + OS:
   - Measured again with the engine, off screen at 60 Hz: the dot about 17 frames a second on average, the ring about 57, none at rest and none with Reduce Motion.
   - Left for after the owner's yes: take out the look that was not chosen, list the dot's own fade with the motion checks (they refuse it now), translate "Busy", write the checks.
 - 2027-01-02T00:56Z preview: canvas kit/t3159-busy-tab: Apps/Terminal/Busy tabs: Try it; Apps/Terminal/Busy tabs: every case; Apps/Terminal/Busy tabs: many narrow tabs; Apps/Terminal/Busy tabs: one tab
+- 2027-01-02T01:47Z The session keeper’s half is built and waits for image 47 (T3160). A window opened later then shows the same mark as one that was there all along. Kit’s engine and the keeper take one list of what ends a program’s own word.

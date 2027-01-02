@@ -459,6 +459,8 @@ If the transfer is interrupted before removal, a check fails or the source chang
 
 Files still refuses moves between volumes until the whole operation can meet those conditions. A refused move never starts a copy. Copy remains available separately.
 
+**Dragging out of the window (T3143).** A file, a folder and a selection drag from the List and Icons views of Files into another app, as a copy: the original stays. Files offers what Copy takes, so Trash, external disks, a link and a name that is not text offer nothing. A drag of a selection leaves those items out and carries the rest, and one that begins on such an item starts nothing. Columns view does not offer a drag yet.
+
 In T1295 the byte count reached the file size before the destination name existed. Moving the destination folder during the copy left the new file in that folder at its new location. Editing the copy before Files received the result changed the contents while preserving the identity, size, permissions and modification time. None of those observations alone establishes that the original can be removed.
 
 ### Choosing a destination
@@ -614,7 +616,7 @@ All 16 replacements under the same name produced a fresh page. None of the 48 in
 
 In `~/files` on Linux, use **New Folder** (Ctrl-Shift-N) in the current folder, from the toolbar or File menu (T634). T081 records the keyboard shortcuts.
 
-To rename one file or folder, press Enter with the item selected or choose **Rename** on its context menu (T2536, owner feedback on 28 December 2026). These are the two ways to begin. If the menu is on an unselected item, edit that item. Dismissing the menu leaves the previous selection alone. Edit the name in place in Large Icons, List or Columns. Return accepts the draft and Escape cancels.
+To rename one file or folder, press Enter with the item selected or choose **Rename** on its context menu (T2536, owner feedback on 28 December 2026). The File menu has **Rename** too (T3165). If the menu is on an unselected item, edit that item. Dismissing the menu leaves the previous selection alone. Edit the name in place in Large Icons, List or Columns. Return accepts the draft and Escape cancels.
 
 Neither operation replaces an existing item (T635). After Files checks the changed entry in the refreshed listing, it selects the item and returns keyboard focus to the list. Up and Down continue from the new position after sorting. If Files cannot confirm the result, it tells the person to check the folder before trying again. A late result cannot take focus in a different folder.
 

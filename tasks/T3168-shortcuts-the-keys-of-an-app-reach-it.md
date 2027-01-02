@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2027-01-02
-updated: 2027-01-02T00:45Z
+updated: 2027-01-02T02:19Z
 parent: T3165
 ---
 
@@ -25,3 +25,8 @@ None of them holds Desktop 97 back. A page or a program in a terminal keeps ever
 - [ ] TerminalView lets through each Control-Shift key that the app has bound, and no other
 - [ ] Command-period cancels a dialog, as Escape does
 - [ ] A check for each, with Command and with Control as the shortcut key
+
+## Log
+
+- 2027-01-02T01:01Z To add, from Apps: one list of the keys that the compositor takes before any app, which the commands' test holds every app's table against. Show Sidebar had been given Option-Command-S, the screen reader's switch, and only a check in a running menu bar found it
+- 2027-01-02T02:19Z The web view's point is done in T2859, which is at the start of Desktop 98

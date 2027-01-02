@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-31
-updated: 2026-12-31T04:28Z
+updated: 2027-01-02T02:20Z
 ---
 
 ## Goal
@@ -21,3 +21,14 @@ To decide first: which commands are in the first kind for a browser and for an a
 - [ ] A key that a page leaves unused comes back to the window's commands, once, by a check over the real engine
 - [ ] An app can name commands that a page never takes, and Close Window is among them by default or the task says why not
 - [ ] Typing, editing chords and a page's own shortcuts work as before, by the same checks
+
+## Log
+
+- 2027-01-02T02:19Z Moved by Kit to the start of Desktop 98, beside the owner's two (T3181, T3183), as it waits for neither. What is decided:
+  - A page never takes Close Window and Quit, nor the commands that the app names as its own for the web view
+  - Every other shortcut that the app has bound goes to the page first, and comes back to the window if the page leaves it unused
+  - Cosmos names its own: New Tab, New Window, Close, and the address (Command-L). Reload, Back and Forward go to the page first
+  - The web view's point of T3168 is done here; the terminal's and Command-period stay there
+- 2027-01-02T02:20Z Agreed with Apps, the list for Cosmos included. One case more for the checks, from Apps: a page that hangs never says whether it used a key, and that is when a person wants Reload.
+  - Lean: while the page is known not to answer, Reload, Stop, Back and Forward go to the app at once
+  - No key acts twice: an answer that comes late changes nothing any more

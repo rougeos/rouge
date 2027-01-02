@@ -2,10 +2,10 @@
 id: T3135
 title: Clipboard: copy and paste wait for the app's first window to be drawn
 status: in-progress
-owner: kit-t3135
+owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T00:52Z
+updated: 2027-01-02T03:16Z
 parent: T3076
 ---
 
@@ -37,3 +37,6 @@ Files' Copy and Paste through the system (kit/files-clipboard) wait for this.
 - 2027-01-02T00:52Z checked: A check with two windows, the second covering the first, seen red without the repair
 - 2027-01-02T00:52Z checked: Paste from the Edit menu, in a text field and in Terminal, is looked at in the same arrangement
 - 2027-01-02T00:52Z Kit run 53220928513 on 6f955bf9b5 is green, every job read: 0 FAIL, behaviour-1 (the old clipboard checks too) 1161 pass. Paste from the Edit menu and in Terminal, by reading only: both run in the window that holds the field or terminal, so not the same fault; unchanged. Minimized is not checked on its own. Ready to land.
+- 2027-01-02T01:35Z On main with Desktop 96 (042263a54c). Apps took its own workaround out of Files' check, and Paste with the first window wholly covered passes on both processors. A minimized window by itself is still to be looked at, on the next image
+- 2027-01-02T03:16Z assigned: kit-coordinator
+- 2027-01-02T03:16Z Nobody is at work on this now: it is on main, and only the minimized window by itself is left to be looked at, on image 46

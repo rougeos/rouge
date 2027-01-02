@@ -1,5 +1,5 @@
 # Confined on-device dictation service (T2621; os/services/dictation/README.md).
-# Executes only Ed25519-signed AOT model bundles via /dev/accel/accel0 inside a
+# Executes only ML-DSA-65-signed AOT model bundles via /dev/accel/accel0 inside a
 # 1-shot worker subprocess per job.
 [Unit]
 Description=Rouge dictation service
@@ -19,10 +19,12 @@ UMask=0077
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
-# Strict read-only filesystem; models are bind-mounted read-only if present.
+# Strict read-only filesystem. The models are kept on the machine's subvolume
+# and bound read-only where the service reads them. tmpfiles makes the folder at
+# each boot, after the mount; where there is no such mount it is an empty one.
 ProtectSystem=strict
 ReadOnlyPaths=/run
-BindReadOnlyPaths=-/var/lib/rouge/models/dictation
+BindReadOnlyPaths=-/var/lib/rouge/machine/models/dictation:/var/lib/rouge/models/dictation
 ProtectHome=yes
 PrivateTmp=yes
 # PrivateDevices=no exposes /dev/accel/*; DevicePolicy=closed blocks all other

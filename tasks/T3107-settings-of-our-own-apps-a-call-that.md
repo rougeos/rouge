@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2027-01-01
-updated: 2027-01-02T00:52Z
+updated: 2027-01-02T03:45Z
 parent: T3098
 ---
 
@@ -36,3 +36,10 @@ It waits for the owner's word on the proposal in spec 18.
 - 2027-01-02T00:40Z checked: An app in a sandbox opens its own settings, and no other app's, for the person's press; a name that the app writes is not taken
 - 2027-01-02T00:40Z checked: A link from a sandbox, a browser's too, to an app's settings is refused
 - 2027-01-02T00:52Z Two outside readings of it are in, one of them without the security half, which that reader declined. Found right: how it is told who asks, the link that is made, the ownership of the name. Eleven points are being repaired, each with a test where it can have one; then Kit reads it, and OS the whole
+- 2027-01-02T01:13Z Outside readers' points taken up. Their tests were seen to fail on the old code (rouge-base and the Mac); the fixes are in and being checked.
+- 2027-01-02T01:40Z Fixes for the outside readings pushed to kit/t3107-own-settings (36e1e368ce), with [x86_64-now]. Waiting for the hosted runs.
+- 2027-01-02T02:27Z Ready for review: 36e1e368ce on base 2a0b0d05dc. Hosted kit run 53230793729 and desktop run 53230793689 passed, the app settings check on both processors.
+- 2027-01-02T02:27Z The repaired whole is read by the coordinator (36e1e368ce): yes. Both runs are green, and the base system's coordinator reads it next. Control-comma as its key waits for the owner's answer in T3165; Command-comma and the Settings command in the menu do not
+- 2027-01-02T02:29Z Read whole by the base system's coordinator and accepted for Desktop 97. Image 47 tries it against the real list of apps with settings, with the two lines of rights in the base
+- 2027-01-02T02:40Z Two small commits pushed, head d539e26232: the Settings key is only where Command is the shortcut key, until T3165 is answered; a doc comment moved. Unit tests and a clippy of the backend crate pass; no hosted run.
+- 2027-01-02T03:45Z On main with desktop 97 (6dded88ba7), for image 47. Left: seen on a real computer with that image

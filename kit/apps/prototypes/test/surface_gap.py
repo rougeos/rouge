@@ -28,7 +28,7 @@ from kitapp import App, loadavg  # noqa: E402
 from checks import check, failures, not_judged  # noqa: E402
 from driving import typed  # noqa: E402
 from several_surfaces import shown  # noqa: E402
-from shell import log_tail, output_size  # noqa: E402
+from sway import log_tail, output_size  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "surfaceGap.mjs")
 WORD = "calendar"

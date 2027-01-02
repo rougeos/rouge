@@ -2,7 +2,7 @@
 
 **First goal (December 29).** Develop Rouge on an M1 MacBook Air running Rouge. On an installed arm64 system with 16 KiB pages, open a shell in the chosen development environment, browse in Cosmos, work with project files in Files and install an app through Software. Check the same workflows on x86_64. Defer unrelated polish.
 
-**Now (January 2, 00:40 UTC).** Desktop 95 is on main at `238692235e`. Desktop 96 is closed and in its whole run. Image 43, with desktop 93, was checked in virtual machines: nothing loses data. Image 45, with desktops 94 and 95, takes the place of 44 and is expected about 02:30 UTC. Image 46 takes desktop 96, image 47 desktop 97. Image 42 is on the M1 Air. The test PC gets its turn with image 45, after OS.
+**Now (January 2, 03:50 UTC).** Desktop 97 is on main at `6dded88ba7`. Images 44 and 45 are on main at `c1c0e1db2d`; image 46 is in its tests. Image 43, with desktop 93, was checked in virtual machines: nothing loses data. Image 46 takes desktop 96, image 47 desktop 97. Image 42 is on the M1 Air. The test PC gets its turn with image 45, after OS.
 
 **In place, and seen on an installed image:**
 
@@ -42,20 +42,27 @@
 - **Copy and Paste inside Files (T3072).** Nothing existing is ever replaced, and Finished comes only when all is on the disk. Notes writes after a pause in typing (T3099).
 - Notes, Task Manager and the dock follow a change of language at once (T3130). A quick reopen of Settings or Task Manager keeps the window, and search finds accents in either form (T3123).
 
-**In desktop 96, to be seen on image 46:**
+**In desktop 96, on main since January 1, to be seen on image 46:**
 
 - Files’ dates and the order of names follow a change of language (T3130).
 - **The Trash view: Put Back, Delete Immediately and Empty Trash (T2885).** The owner approved it.
 - Copy and paste between Files and other apps (T3072), with Kit’s repair of Paste with a covered window (T3135). Pasting files into an app in a sandbox comes with T3142.
 - Terminal’s text at 12 points (T507).
 
-**For desktop 97, in this order.** The owner asked for the changes to Terminal on January 1, while working in it.
+**In desktop 97, on main.** The owner asked for the changes to Terminal on January 1, while working in it.
 
 1. Terminal: Command-W closes the panel, then the tab, then the window (T3156). Command with the arrows goes from panel to panel and on to the next tab, with Shift from tab to tab (T3158). One branch.
 2. Terminal: panels keep their share of the window (T3162), and a double press on a divider makes both sides equal (T3163, in the library; Kit reads it first).
 3. Preview: the same picture opens at the same size every time (T3150).
 4. From Kit: the text no longer starts larger when the tab changes (T3157), the page of an app’s own settings (T3107).
-5. Dragging files out of Files (T3143), only together with Kit’s T3147 and OS’s part, in image 47.
+5. Dragging files out of Files (T3143), with Kit’s T3147. OS’s part comes in image 47, where it is tried with real apps.
+6. The shortcuts that the first-party apps lacked, and menus for them (T3165): Files, Software, Notes, Preview and Cosmos. Terminal’s own come after Command-W. Three keys wait for the owner.
+
+Each is looked at once more on image 47.
+
+**For desktop 98,** joined on `kit/apps-98`: Paste and Select All in Files after a folder is chosen in the sidebar (T3185); in Setup a second Return goes on (T3187); in Software Install stays after a try with no network (T3188), all three found on an installed image; and Terminal’s other shortcuts, for splitting and for a tab by its number (T3165). In work: selecting several files by dragging, in the icon view with a rectangle and in the list without one (T3182, the owner, January 1). The library’s part is Kit’s (T3181). Ours comes first where it can: Trash selects one item at a time today, so Put Back and Delete Immediately take several.
+
+**The Dock’s size in Settings (T3184, the owner, January 1).** Kit first makes the size a number with a range, and the Dock good with many items (T3183). We then draw a page for the Dock in the whole Settings window, with its size and hiding it.
 
 **Terminal, drawn for the owner first:** a mark on a tab where something works (T3159). What tells it comes from Kit (T3161) and, for plain commands, from OS.
 
@@ -67,17 +74,11 @@ After these: how far Empty Trash is, with Stop (T3134, drawn for the owner first
 2. The small database that two processes may open is on main (Kit, T3106). The system’s part is built and comes with image 46 (OS, T3108). The call that opens an app’s own page, with Command-comma, is in work for desktop 97 (Kit, T3107). Terminal’s text size starts at 12 points.
 3. Terminal’s page on all three, tried on an installed image on both processors. Then the other apps, one at a time.
 
-**With the owner, drawn anew on January 1:** Software’s page for an app (T3124). The question at an app’s first start and its page in Settings (T2891).
+**Software is set aside (January 1).** The owner wants to think it through again later, and Terminal, Settings and Files come first. The page for an app (T3124), its opening and updating (T3034, T3039), the failed install (T3094) and the refresh of the sources (T3171) wait for that. The user should never have to refresh anything (the owner).
 
-**Being drawn:** an environment’s whole page in Settings (T3155): downloading, Restart, Rebuild, Remove, and an environment with no shared folders (T3154). It takes in the looks of T2987, T3016 and T3041, so that the owner gets one question. OS brings no folders and Rebuild (T3152, T3153) in images 46 or 47 and the one after.
+**With the owner:** the mark on a busy tab (T3159), the settings of our own apps (T3109), three keys (T3165), an environment’s whole page in Settings (T3155), and the question at an app’s first start with its page in Settings (T2891). The environment’s page takes in T2987, T3016, T3041 and T3154. It is wired once OS’s service has what it shows: no folders and Rebuild (T3152, T3153). The sentence in the Developer Mode dialog on apps that are open comes with it (T3024).
 
 **Being checked:** image 45 next, in virtual machines and then on the test PC with its real graphics card, with Blender and Stremio from Flatport (T3093). Then the M1 Air (T3028).
-
-**Ready, each waiting for the owner’s answer.** They land in this order, the first two once the owner has answered on the whole page (T3155):
-
-1. What Terminal and Settings say while an environment downloads, also with no network (T2987, `kit/t2987-offline-on93`).
-2. Restarting an environment so that changed folders take effect (T3016, `kit/t3016-restart-on93`), together with removing one (T3041, `kit/t3016-t3041-on93`). The sentence on open apps in the Developer Mode dialog comes with it (T3024).
-3. Open in Software, looking for updates, and a page that stays while it is read again (T3034, T3039, `kit/t3034-only93`). OS then allows Software to start an app (T3036).
 
 Also with the owner: Storage (T802), Cosmos’ second design (T2058), and the icon of Preview (T3062). What an installed app may use, on its page in Software, is part of T3124 now (T508, T3053). Home in the Go menu comes after the new names (T2985). Ask the owner whether Files may change things inside `apps` and `config`.
 
