@@ -1,8 +1,8 @@
-// Window buttons: the gray one's outline in light (T2306) at half its strength, beside iteration 6's.
-// The owner: "Ok much better. Can we try the black outline half as strong on the grey icons?" The
-// fill, the light line, the press, dark mode and the colored buttons are as they were. Drawn here
-// only: the frames are the library's, with these buttons put in the header's place, and Peek's panel
-// is a copy of the one on its branch (T650).
+// Window buttons: the gray one's outline in light (T2306) at four fifths of iteration 6's, and
+// Peek's button with no depth at all as a second variant. The owner: "Too light. Maybe 80% of
+// iteration 6? And just for peek, try another variant with 0 3d effect (not by default, and not on
+// press)." Drawn here only: the frames are the library's, with these buttons put in the header's
+// place, and Peek's panel is a copy of the one on its branch (T650).
 import { useState, type FC, type ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { minus, plus, x } from "@rouge-kit/icons";
@@ -41,10 +41,10 @@ const LOOKS: readonly { readonly look: Look; readonly name: string }[] = [
 const RICH_LINES = { rim: -0.14, line: 0.3 } as const;
 const GRAY_LINE = "#ffffffa6";
 // The black all the way round a gray one: the rim at the top, the shade below and the ring. Now at
-// half of iteration 6's.
+// four fifths of iteration 6's.
 const OUTLINE: Record<Look, { readonly rim: string; readonly ring: string; readonly bottom: string }> = {
   before: { rim: "#00000066", ring: "#00000029", bottom: "#00000040" },
-  new: { rim: "#00000033", ring: "#00000014", bottom: "#00000020" },
+  new: { rim: "#00000052", ring: "#00000021", bottom: "#00000033" },
 };
 
 // The default yellow first, then the five others the accent's rule is held to (kit/design/accent.md).
@@ -84,6 +84,8 @@ interface DiscProps {
   readonly hasSign: boolean;
   readonly look: Look;
   readonly isHeld?: boolean;
+  /** No depth at all: one even fill, darker under a press. */
+  readonly isFlat?: boolean;
 }
 
 interface ButtonProps {
@@ -92,6 +94,7 @@ interface ButtonProps {
   readonly isGray: boolean;
   readonly hasSign: boolean;
   readonly isRefused?: boolean;
+  readonly isFlat?: boolean;
 }
 
 interface LightsProps {
@@ -105,6 +108,11 @@ interface WindowSampleProps {
   readonly title: string;
   readonly isActive: boolean;
   readonly hasMaterial: boolean;
+}
+
+interface HeaderProps {
+  readonly isFlat: boolean;
+  readonly isHeld: boolean;
 }
 
 interface PeekProps {
@@ -326,6 +334,10 @@ const Coat = tiwi.view`
         dark:from-[rgb(255_255_255/0.1)]
         dark:to-[rgb(0_0_0/0.08)]
       `,
+      flatHeld: `
+        bg-black/20
+        dark:bg-black/28
+      `,
       held: `
         bg-black/16
         shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.3)]
@@ -373,6 +385,23 @@ const Wide = tiwi(Bar)`
 const Small = tiwi(Bar)`
   w-[170px]
   h-[38px]
+`;
+
+// Peek's header by itself, as wide as its button and title need.
+const Head = tiwi(Panel)`
+  w-[140px]
+  h-[38px]
+`;
+
+const HeadRoom = tiwi(Column)`
+  w-[440px]
+  h-[108px]
+  items-center
+  justify-center
+`;
+
+const EnlargeHead = tiwi.view`
+  scale-[2.6]
 `;
 
 const EnlargePresses = tiwi.view`
@@ -450,7 +479,7 @@ function richShade(accent: string, index: number) {
 }
 
 const Disc: FC<DiscProps> = props => {
-  const { accent, kind, isGray, hasSign, look, isHeld } = props;
+  const { accent, kind, isGray, hasSign, look, isHeld, isFlat } = props;
   const index = KINDS.indexOf(kind);
   const face = { l: richShade(accent.l, index), d: richShade(accent.d, index) };
   const top = { l: lighten(face.l, 0.055), d: lighten(face.d, 0.055) };
@@ -463,11 +492,11 @@ const Disc: FC<DiscProps> = props => {
     [0, 0, 0, 0.5, { l: isGray ? OUTLINE[look].ring : "#00000014", d: "#00000000" }, true],
   ];
   return (
-    <Face $gray={isGray} $drop={!isHeld} style={{ fill: isGray ? undefined : face }}>
+    <Face $gray={isGray} $drop={!isHeld && !isFlat} style={{ fill: isGray ? undefined : face }}>
       {!isGray && !isHeld ? <Coat style={{ grad: { a: 180, s: [[0, top], [1, bottom]] } }} /> : undefined}
-      {isGray && !isHeld ? <Coat $coat="glow" /> : undefined}
-      {!isHeld ? <Coat style={{ shadow }} /> : undefined}
-      {isHeld ? <Coat $coat="held" /> : undefined}
+      {isGray && !isHeld && !isFlat ? <Coat $coat="glow" /> : undefined}
+      {!isHeld && !isFlat ? <Coat style={{ shadow }} /> : undefined}
+      {isHeld ? <Coat $coat={isFlat ? "flatHeld" : "held"} /> : undefined}
       {hasSign ? (
         <Ink $on={isGray ? "gray" : "accent"}>
           <Icon icon={GLYPHS[kind]} size={8} stroke={3.5} />
@@ -479,12 +508,12 @@ const Disc: FC<DiscProps> = props => {
 
 /** One live button: its own press. A refused one takes none and has no sign. */
 const Button: FC<ButtonProps> = props => {
-  const { look, kind, isGray, hasSign, isRefused } = props;
+  const { look, kind, isGray, hasSign, isRefused, isFlat } = props;
   const [isHeld, setIsHeld] = useState(false);
   return (
     <Target label={kind} isDisabled={isRefused} isFocusable={false}
       onTrack={e => setIsHeld(e.phase !== "up" && e.x >= 0 && e.y >= 0 && e.x <= e.w && e.y <= e.h)}>
-      <Disc accent={ACCENTS[0]!} look={look} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} />
+      <Disc accent={ACCENTS[0]!} look={look} kind={kind} isGray={isGray || !!isRefused} hasSign={!isRefused && (hasSign || isHeld)} isHeld={isHeld && !isRefused} isFlat={isFlat} />
     </Target>
   );
 };
@@ -560,6 +589,27 @@ const Peek: FC<PeekProps> = props => {
   );
 };
 
+/** Peek's header: at rest its button takes a real press, pressed it stands held. */
+const Header: FC<HeaderProps> = props => {
+  const { isFlat, isHeld } = props;
+  return (
+    <Head>
+      <PanelBar>
+        <PanelLight>
+          {isHeld ? (
+            <Hit>
+              <Disc accent={ACCENTS[0]!} look="new" kind="close" isGray hasSign isHeld isFlat={isFlat} />
+            </Hit>
+          ) : (
+            <Button look="new" kind="close" isGray hasSign isFlat={isFlat} />
+          )}
+        </PanelLight>
+        <WindowTitle title="Moonrise.jpg" />
+      </PanelBar>
+    </Head>
+  );
+};
+
 const Labeled: FC<CaseProps> = props => {
   const { caption, children } = props;
   return (
@@ -627,6 +677,43 @@ const Strip: FC<StripProps> = props => {
 
 const Board: FC = () => (
   <Page>
+    <Heading>Peek's button, two variants: with depth (left) and flat (right), at rest (above) and pressed (below)</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value} style={{ h: 262 }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={SCENE.w} h={262} />
+        <Over style={{ alignItems: "center" }}>
+          {[false, true].map(isFlat => (
+            <Labeled key={String(isFlat)} caption={isFlat ? "Flat" : "With depth"}>
+              {[false, true].map(isHeld => (
+                <HeadRoom key={String(isHeld)}>
+                  <EnlargeHead>
+                    <Header isFlat={isFlat} isHeld={isHeld} />
+                  </EnlargeHead>
+                </HeadRoom>
+              ))}
+            </Labeled>
+          ))}
+        </Over>
+      </Scene>
+    ))}
+
+    <Heading>The same at real size, at rest and pressed. Press the ones at rest</Heading>
+    {WALLS.map(({ value }) => (
+      <Scene key={value} style={{ h: REAL.h }}>
+        <WallpaperField wallpaper={WALLPAPERS[value]} w={REAL.w} h={REAL.h} />
+        <Over style={{ alignItems: "center" }}>
+          {[false, true].map(isFlat => (
+            <Labeled key={String(isFlat)} caption={isFlat ? "Flat" : "With depth"}>
+              <Across style={{ gap: 8 }}>
+                <Header isFlat={isFlat} isHeld={false} />
+                <Header isFlat={isFlat} isHeld />
+              </Across>
+            </Labeled>
+          ))}
+        </Over>
+      </Scene>
+    ))}
+
     <Heading>A window in front, minimize not available: now (left) and iteration 6 (right)</Heading>
     {WALLS.map(({ value }) => (
       <Scene key={value} style={{ h: ROW.h }}>
