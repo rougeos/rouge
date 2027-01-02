@@ -96,6 +96,7 @@ export const useSystemMenu = controller(function useSystemMenu(): SystemMenuCont
       setIsLate(false);
     };
   }, [isOpen]);
+  log(`[t3191] render open=${isOpen} work=${work.kind} late=${isLate}`);
   const isBusy = work.kind === "value" && (work.value.apps.length > 0 || work.value.hasOthers);
   const hasSettings = useHasSettings();
   const ends: readonly SessionEnd[] = ["restart", "shutDown", "signOut"];
