@@ -17,11 +17,14 @@ use crate::{emit, own_drag};
 /// ([`own_drag`]).
 pub(crate) fn offered(e: El, id: NodeId, p: &Props) -> El {
     let Some(offer) = p.rare.as_ref().and_then(|r| r.offer.clone()) else { return e };
-    let is_selection = p.selected && crate::template::is_row(id);
-    if !is_selection && carrying(&offer).is_empty() {
+    let is_row = crate::template::is_row(id);
+    if !(p.selected && is_row) && carrying(&offer).is_empty() {
         return e;
     }
     e.drag_out(move |h: &Host| {
+        // Of a template row the row says whether it is selected, also where what offers is a part
+        // of it (a table's icon and name).
+        let is_selection = is_row && crate::template::is_selected_row(h, id);
         let all = if is_selection { crate::template::selected_offer(h, id)? } else { offer.clone() };
         let item = carrying(&all);
         (!item.is_empty()).then(|| {

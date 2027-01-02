@@ -249,6 +249,10 @@ export interface BaseProps {
    *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
    *  press does what the platform does on a title bar. Elsewhere it does nothing. */
   movesWindow?: boolean;
+  /** With `onTrack`: the press of what is in the element becomes the element's once the pointer
+   *  has travelled along this axis, and the inner element then hears no press: a sweep that begins
+   *  on a list's row. An element that drags out by itself (`offer`) keeps its press. */
+  claimsDrag?: "x" | "y";
   /** In a shell surface whose pointer is by regions (`<ShellSurface pointer="regions">`): this
    *  element's box takes presses and hovering; elsewhere they go through to what is under the
    *  surface (a bar taller than it draws). Elsewhere it does nothing. */
@@ -333,6 +337,9 @@ export interface TrackEvent {
    *  window by its title bar) goes to its place at the press plus the travel. */
   dx: number;
   dy: number;
+  /** The modifiers held now, as {@link PressEvent}'s. */
+  shift: boolean;
+  cmd: boolean;
   /** On `down` and `up`: the press is the one that brought its window forward
    *  ({@link PressEvent.isActivating}). */
   isActivating: boolean;

@@ -266,6 +266,9 @@ press's travel on, with a picture of the element under the pointer.
   list, the texts joined by line breaks. Rows that are not built are in it. It is read from the
   rows' records as the drag starts.
 - A drag that begins on one that is not selected carries that one alone, and the selection stays.
+- In a `Table` where several rows can be chosen, a row that is not selected is dragged by its icon
+  and name; a press on the rest of it, or below the rows, sweeps the rows (T3181). A row that offers
+  nothing is swept from anywhere. In an `IconGrid` a sweep begins on the empty ground alone.
 - A press that does not travel is a press. A column's resize, a press on the grid's empty ground,
   scrolling and the field of a rename are as before. A row whose name is being edited offers nothing.
 - A disabled row offers nothing and is left out of a selection's.

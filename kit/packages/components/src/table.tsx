@@ -16,6 +16,11 @@
 // ladder); the selection's look `accent` by default, as macOS draws it (owner, 2026-12-23), where a
 // sidebar's is `fill`; alternating rows and the row height were put to the owner in compare entries.
 //
+// Where several rows can be chosen, a press that travels sweeps them, with no rectangle, as the
+// Finder's list view (useSweep.ts): from below the rows, and from a row past its icon and name. Those
+// drag the file (`offer`); a selected row drags from anywhere, one that offers nothing is swept from
+// anywhere.
+//
 // With no row chosen the keyboard stands on the first that can be: that row draws the ring, and Down,
 // Return or Space choose it (selectable.ts, T2571).
 //
@@ -156,7 +161,10 @@ import { useControlled } from "./useControlled.ts";
 import { useDrawnIcons } from "./useDrawnIcons.ts";
 import { useRowAppIcons } from "./useRowAppIcons.ts";
 import { t, useLocale, type Text } from "@rouge-kit/intl";
+import { Row } from "./row.tsx";
+import { Column } from "./column.tsx";
 import { useEditedRow } from "./useEditedRow.ts";
+import { useSweep } from "./useSweep.ts";
 
 //
 // Types.
@@ -286,6 +294,7 @@ interface Rec {
   cannotOpen: true | undefined;
   /** What a drag of the row carries out of the window (`offer`). */
   offer: Offer | null;
+  lineOffer: Offer | null;
   // The next are only in the records of a table that was given `childRows`.
   /** Some row can open: every row keeps the chevron's place. */
   hasSlot?: boolean;
@@ -457,7 +466,9 @@ export interface TableProps<T> {
   readonly forceState?: readonly ForcedState[];
   readonly className?: string;
   readonly testID?: string;
-  readonly onSelectionChange?: (keys: string[]) => void;
+  /** The rows chosen. `isFinal` is false while a sweep goes on; one more call, with it true, says that
+   *  the sweep ended (Escape: with the keys from before it). Every other change is final. */
+  readonly onSelectionChange?: (keys: string[], isFinal: boolean) => void;
   /** A drag of what its rows `offer` began: what it carries, exactly, and its number. Before any
    *  receiver can have it (docs/drags.md, "Which drag it was"). */
   readonly onOfferStart?: (offer: Offer, drag: number) => void;
@@ -666,6 +677,14 @@ const Separator = tiwi.view`
   self-center
   bg-line-1
   adjacent-active:bg-transparent
+`;
+
+// The second box a sweep is followed by: a press that sets off sideways on a row is taken by the
+// first, one that sets off up or down by this one.
+const Sweeper = tiwi(Column)`
+  grow
+  min-h-0
+  w-full
 `;
 
 const Body = tiwi.view`
@@ -953,6 +972,15 @@ const CellTextWithEnds = tiwi(CellText)`
   truncate-middle
 `;
 
+// A row's icon and name, which drag it where the rest of the row sweeps: as wide as they are, and no
+// wider than the cell, so that a long name is cut as before.
+const Grip = tiwi(Row)`
+  shrink
+  min-w-0
+  items-center
+  h-full
+`;
+
 const CellNumber = tiwi.text`
   grow
   min-w-0
@@ -1057,6 +1085,26 @@ export function Table<T>(props: TableProps<T>) {
   const pictures = kept.current;
   const appIconsShown = useRowAppIcons(rows, cols[0]?.app);
   const offers = useMemo(() => offer && rows.map(offer), [rows, offer]);
+
+  // Where several rows can be chosen, a press that travels sweeps, without a rectangle (useSweep.ts):
+  // from below the rows, and from a row past its icon and name, which drag it out. A selected row
+  // drags from anywhere, one that offers nothing is swept from anywhere.
+  const isSweepable = selectionMode === "multiple";
+  const sweep = useSweep({
+    rows: { order, disabled },
+    state: s.state,
+    holder: s.wrapRef,
+    listRef: s.listRef,
+    contentHeight: () => order.length * rowHeight + 2 * ROW_INSET,
+    hit: ([, y, , h]) => {
+      const first = Math.max(0, Math.floor((y - ROW_INSET) / rowHeight));
+      const end = Math.min(order.length, Math.floor((y + h - ROW_INSET) / rowHeight) + 1);
+      return order.slice(first, Math.max(first, end)).filter((k) => !disabled.has(k));
+    },
+    isHeld: () => isEditing.current,
+    sweep: s.sweep,
+    pressEmpty: s.pressEmpty,
+  });
 
   // The template's handlers are captured once: they reach the current props through this.
   const activate = useRef((_: string) => {});
@@ -1239,6 +1287,8 @@ export function Table<T>(props: TableProps<T>) {
         p0: picture, d0, a0, cannotOpen, isOutlined,
         // The one the core has, when it says the same: a new object would send the record again.
         offer: old && isSameOffer(old.rec.offer, offered) ? old.rec.offer : offered,
+        // The row's own, which of several only a selected one has: the others drag by icon and name.
+        lineOffer: !isSweepable || isOn ? (old && isSameOffer(old.rec.offer, offered) ? old.rec.offer : offered) : null,
         square: shape === "square" ? app! : undefined, cut: shape === "tile" ? app! : undefined,
         whole: shape === "other" ? app! : undefined, plate: app === null ? true : undefined,
         ...(tree && {
@@ -1350,6 +1400,18 @@ export function Table<T>(props: TableProps<T>) {
   const drawRow = (v: RowValues, field?: { readonly column: string; readonly content: ReactNode }) => {
     const r = v.record;
     const onContextMenu = !menu ? undefined : field ? noMenu : (at: { x: number; y: number }) => menu.onPress(String(r.key), at);
+    const onPress = (e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
+      // The press that left the field, where the app kept the edit.
+      if (isEditing.current) {
+        return;
+      }
+      s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+      // The second press of a double press opens what the first selected. A third or a fourth
+      // of the same run opens nothing more.
+      if ((e?.count ?? 1) === 2 && !e?.shift && !e?.cmd) {
+        activate.current(String(r.key));
+      }
+    };
     return (
       <RowFrame role="none" style={{ h: rowHeight }} onContextMenu={onContextMenu}>
         <Outer role="none">
@@ -1365,22 +1427,11 @@ export function Table<T>(props: TableProps<T>) {
               // of a table with rows that open leaves the chevron's name out.
               aria-label={field || childRows ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
               focusable={false}
-              offer={field ? undefined : r.offer}
+              offer={field ? undefined : r.lineOffer}
               style={text}
               pressSelects
               onContextMenu={onContextMenu}
-              onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
-                // The press that left the field, where the app kept the edit.
-                if (isEditing.current) {
-                  return;
-                }
-                s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
-                // The second press of a double press opens what the first selected. A third or a fourth
-                // of the same run opens nothing more.
-                if ((e?.count ?? 1) === 2 && !e?.shift && !e?.cmd) {
-                  activate.current(String(r.key));
-                }
-              }}
+              onPress={onPress}
               accessibleActions={onOpen ? [{ name: t`Open`, isDisabled: r.cannotOpen, onInvoke: () => {
                 // Asked while a cell is edited: the draft, the field and the selection stay.
                 if (isEditing.current) {
@@ -1395,6 +1446,22 @@ export function Table<T>(props: TableProps<T>) {
               {cols.map((c, i) => {
                 const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
                 const orPicture = (icon: ReactElement | null) => pictureOf ? when(v.hasNoPicture, icon) : icon;
+                // Two elements and not a fragment of them: a template takes a fragment for one element.
+                const content = [
+                  i === 0 && (iconOf || c.app) ? (
+                    <CellIcon key="icon" role="none" $ink={v.gi}>
+                      {orPicture(when(r.g0, <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />))}
+                      {orPicture(when(r.d0, <DrawnIconPicture picture={r.d0!} size={ICON_SIZE} windows={v.drawnIn} testID={`${testID}-${r.key}-drawing`} />))}
+                      {orPicture(when(r.a0, <DrawnIconPicture picture={r.a0!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />))}
+                      {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                      {c.app ? when(r.plate, <AppIconPicture picture={undefined} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                      {c.app ? when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                      {c.app ? when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                      {c.app ? when(r.whole, <AppIconPicture picture={{ image: r.whole!, shape: "other" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
+                    </CellIcon>
+                  ) : undefined,
+                  field?.column === c.id ? field.content : <T key="text" style={lower}>{r[CELLS[i]!]}</T>,
+                ];
                 return (
                   <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} $ink={isAbsent && v.ink} style={widthStyle(c)} bind={widthBind(c, 0)}>
                     {i === 0 && childRows ? when(r.hasSlot, <Indent role="none" $depth={v.depth!} />) : undefined}
@@ -1408,19 +1475,9 @@ export function Table<T>(props: TableProps<T>) {
                         ))}
                       </ChevronSlot>
                     )) : undefined}
-                    {i === 0 && (iconOf || c.app) ? (
-                      <CellIcon role="none" $ink={v.gi}>
-                        {orPicture(when(r.g0, <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />))}
-                        {orPicture(when(r.d0, <DrawnIconPicture picture={r.d0!} size={ICON_SIZE} windows={v.drawnIn} testID={`${testID}-${r.key}-drawing`} />))}
-                        {orPicture(when(r.a0, <DrawnIconPicture picture={r.a0!} size={ICON_SIZE} windows="active" testID={`${testID}-${r.key}-drawing-on-accent`} />))}
-                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $dimmed={v.isDimmed} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
-                        {c.app ? when(r.plate, <AppIconPicture picture={undefined} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
-                        {c.app ? when(r.square, <AppIconPicture picture={{ image: r.square!, shape: "square" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
-                        {c.app ? when(r.cut, <AppIconPicture picture={{ image: r.cut!, shape: "tile" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
-                        {c.app ? when(r.whole, <AppIconPicture picture={{ image: r.whole!, shape: "other" }} size={ICON_SIZE} isDimmed={v.isDimmed} testID={`${testID}-${r.key}-app`} />) : undefined}
-                      </CellIcon>
-                    ) : undefined}
-                    {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
+                    {i === 0 && isSweepable && !field && !c.isNumeric ? (
+                      <Grip role="none" focusable={false} offer={r.offer} onContextMenu={onContextMenu} onPress={onPress}>{content}</Grip>
+                    ) : content}
                   </Cell>
                 );
               })}
@@ -1561,31 +1618,33 @@ export function Table<T>(props: TableProps<T>) {
           );
         })}
       </Header>
-      <Body ref={s.bodyRef} measure role="none">
-        {hasEmptyContent ? (
-          <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}>{emptyContent}</EmptyContent>
-        ) : rows.length === 0 ? (
-          <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyContent>
-        ) : (
-          <CutNames isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
-            <Scroller
-              items={records}
-              keyField="key"
-              rowHeight={rowHeight}
-              listRef={s.listRef}
-              initialScroll={shown !== undefined ? { row: shown } : undefined}
-              onVisibleRange={onVisibleRange}
-              onOfferStart={onOfferStart}
-              onOfferEnd={onOfferEnd}
-              $bounce={shouldBounce}
-              testID={`${testID}-list`}
-              reactRow={editedRow}
-              row={(r) => drawRow({
-                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), ink: r.ink.is(...CELL_INKS), hasNoPicture: r.p0.not(), isDimmed: r.gi.eq("row"), drawnIn: r.a0!.not().map({ true: "all", false: "inactive" }), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
-              })}
-            />
-          </CutNames>
-        )}
+      <Body ref={s.bodyRef} measure role="none" claimsDrag={isSweepable ? "x" : undefined} onTrack={isSweepable ? sweep.onTrack : undefined}>
+        <Sweeper role="none" claimsDrag={isSweepable ? "y" : undefined} onTrack={isSweepable ? sweep.onTrack : undefined}>
+          {hasEmptyContent ? (
+            <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}>{emptyContent}</EmptyContent>
+          ) : rows.length === 0 ? (
+            <EmptyContent holder={s.wrapRef} shouldBounce={shouldBounce}><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyContent>
+          ) : (
+            <CutNames isEnabled={cols.some(c => c.cut === "middle")} testID={testID}>
+              <Scroller
+                items={records}
+                keyField="key"
+                rowHeight={rowHeight}
+                listRef={s.listRef}
+                initialScroll={shown !== undefined ? { row: shown } : undefined}
+                onVisibleRange={onVisibleRange}
+                onOfferStart={onOfferStart}
+                onOfferEnd={onOfferEnd}
+                $bounce={shouldBounce}
+                testID={`${testID}-list`}
+                reactRow={editedRow}
+                row={(r) => drawRow({
+                  record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), ink: r.ink.is(...CELL_INKS), hasNoPicture: r.p0.not(), isDimmed: r.gi.eq("row"), drawnIn: r.a0!.not().map({ true: "all", false: "inactive" }), isDisabled: r.sel.eq("off"), depth: r.depth!.is(...DEPTHS), di: r.di!.is(...GLYPH_INKS),
+                })}
+              />
+            </CutNames>
+          )}
+        </Sweeper>
       </Body>
     </Rows>
   );

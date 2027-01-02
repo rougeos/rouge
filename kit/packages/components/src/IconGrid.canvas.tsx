@@ -1,5 +1,5 @@
 // The icon grid (iconGrid.tsx) over made-up files:
-// one to try, then a selected item, the icons' sizes and widths. Every picture is painted in code.
+// one to try (press the empty ground and move to draw a rectangle), then a selected item, the icons' sizes and widths. Every picture is painted in code.
 import { useCallback, useMemo, useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { command, CommandWindow, defineShortcuts, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
@@ -9,6 +9,7 @@ import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folde
 import { Column } from "./column.tsx";
 import type { ItemEdit } from "./cellField.tsx";
 import { IconGrid, type IconGridSize } from "./iconGrid.tsx";
+import type { SweepBox } from "./useSweep.ts";
 import { List } from "./list.tsx";
 import { Preview, type ForcedState } from "./preview.tsx";
 import { Row } from "./row.tsx";
@@ -106,6 +107,7 @@ interface FileGridProps {
   readonly iconSize?: IconGridSize;
   readonly defaultSelected?: readonly string[];
   readonly forceState?: readonly ForcedState[];
+  readonly forcedSweep?: SweepBox;
   readonly testID: string;
   readonly edit?: ItemEdit;
   readonly selected?: readonly string[];
@@ -219,7 +221,7 @@ const toneOf = (f: FileItem) => f.tone;
 const isArriving = (f: FileItem) => !!f.isArriving;
 
 const FileGrid: FC<FileGridProps> = props => {
-  const { items = FILES, iconSize, defaultSelected, selected, edit, forceState, testID, onSelectionChange, onOpen } = props;
+  const { items = FILES, iconSize, defaultSelected, selected, edit, forceState, forcedSweep, testID, onSelectionChange, onOpen } = props;
   const pictures = usePictures();
   const picture = useCallback((f: FileItem) => (f.scene ? pictures.get(f.scene) : undefined), [pictures]);
 
@@ -239,6 +241,7 @@ const FileGrid: FC<FileGridProps> = props => {
       selected={selected}
       edit={edit}
       forceState={forceState}
+      forcedSweep={forcedSweep}
       testID={testID}
       onSelectionChange={onSelectionChange}
       onOpen={onOpen}
@@ -380,6 +383,24 @@ export const Widths = entry("Icon grid: widths and long names", () => (
       </Labeled>
     ))}
   </Cases>
+), { group: "Components/Icon Grid", size: "content" });
+
+// A rectangle being drawn from the empty ground: what it touches is selected (useSweep.ts). Held
+// still here; draw one in the first entry.
+export const Sweep = entry("Icon grid: selecting with a rectangle", () => (
+  <Preview>
+    <Cases role="none">
+      {([true, false] as const).map((isFocused) => (
+        <Labeled key={String(isFocused)} role="none">
+          <Caption>{isFocused ? "With the Keyboard" : "In a Window Behind"}</Caption>
+          <Pane role="none" style={{ w: 640, h: 400 }}>
+            <FileGrid defaultSelected={["receipts", "travel", "archive", "lighthouse", "study", "panorama"]} forcedSweep={[200, 80, 300, 170]}
+              forceState={isFocused ? ["focus"] : undefined} testID={`igs-${isFocused}`} />
+          </Pane>
+        </Labeled>
+      ))}
+    </Cases>
+  </Preview>
 ), { group: "Components/Icon Grid", size: "content" });
 
 // The three cases of a folder (T2440): empty, a search with no matches, one that could not be read.
