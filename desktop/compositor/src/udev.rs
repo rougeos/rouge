@@ -101,7 +101,8 @@ use crate::{
     backend::{Backend, RendererChoice},
     blur::MaterialDraw,
     card_times,
-    devices::Devices,
+    devices::{Devices, Registry},
+    seat_input::SeatInput,
     early::Early,
     render::{BG, OutElem, RoundDraw, ShrinkCache, compose_gles, compose_pixman},
     scene_input,
@@ -647,21 +648,22 @@ pub struct Udev {
     /// `SCREENS` is `all`: every screen has a compositor of its own.
     own: bool,
     pub renderer: ScreenRenderer,
-    pub libinput: Libinput,
+    /// The seat's input devices, as the input library has them (seat_input.rs).
+    pub seat_input: SeatInput,
     /// The keyboards that are open, for their lights (Caps Lock, Num Lock).
     pub keyboards: Vec<smithay::reexports::input::Device>,
     /// Shift was held on one of the input devices as it was opened (devices.rs).
     pub is_shift_down: Rc<Cell<bool>>,
-    /// The input devices that are open (devices.rs).
-    pub open_devices: crate::devices::Open,
+    /// The devices taken from the session (devices.rs).
+    pub devices: crate::devices::Shared,
     /// The DRM render node of a hardware GPU; none on a software path.
     pub render_node: Option<DrmNode>,
     pub renderer_desc: String,
     pub device_path: String,
-    /// The input devices are open, and libinput was given its seat (which it
-    /// takes once).
+    /// The input devices are open.
     input: bool,
-    input_assigned: bool,
+    /// For the check: how many times more a return's opening of them fails.
+    planted_input_refusals: u32,
     /// Failed attempts to take the screen and input back after a pause, and
     /// the timer of the next one.
     resume_tries: u32,
@@ -870,17 +872,15 @@ impl Udev {
         !matches!(asked, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
     }
 
-    /// Open the input devices (again). The seat is given to libinput the
-    /// first time, not before the session is in front: a device opened
-    /// behind another session is dead, and libinput would keep it.
-    fn take_input(&mut self) -> bool {
-        if self.input_assigned {
-            return self.libinput.resume().is_ok();
+    /// Open the input devices (again). Not before the session is in front: a
+    /// device opened behind another session is dead, and the library would
+    /// keep it.
+    fn take_input(&mut self, handle: &LoopHandle<'static, Comp>) -> bool {
+        if self.planted_input_refusals > 0 {
+            self.planted_input_refusals -= 1;
+            return false;
         }
-        // libinput keeps the seat's name even when it then fails: what is
-        // tried again is `resume`.
-        self.input_assigned = true;
-        self.libinput.udev_assign_seat(&self.session.seat()).is_ok()
+        self.seat_input.start(handle).is_ok()
     }
 }
 
@@ -1450,10 +1450,12 @@ impl UdevOpen {
             .map_err(|e| format!("DRM events: {e}"))?;
 
         let is_shift_down = Rc::new(Cell::new(false));
-        let open_devices = crate::devices::Open::default();
-        let mut libinput = Libinput::new_with_udev(Devices { session: session.clone().into(), is_shift_down: is_shift_down.clone(), open: open_devices.clone() });
+        let devices: crate::devices::Shared = Rc::new(RefCell::new(Registry::new(session.clone().into(), is_shift_down.clone())));
+        // The path backend: the devices are followed here (seat_input.rs).
+        let libinput = Libinput::new_from_path(Devices(devices.clone()));
+        let mut seat_input = SeatInput::new(libinput.clone(), devices.clone(), session.seat());
         if active {
-            libinput.udev_assign_seat(&session.seat()).map_err(|_| "libinput: cannot assign the seat".to_string())?;
+            seat_input.start(handle).map_err(|e| format!("input devices: {e}"))?;
         }
         handle
             .insert_source(LibinputInputBackend::new(libinput.clone()), |event, _, state| state.on_input(event))
@@ -1504,15 +1506,15 @@ impl UdevOpen {
             planted_panic: test_hooks::var_os(Hook::ScreensPanic).is_some(),
             own,
             renderer,
-            libinput,
+            seat_input,
             keyboards: Vec::new(),
             is_shift_down,
-            open_devices,
+            devices,
             render_node,
             renderer_desc,
             device_path,
             input: active,
-            input_assigned: active,
+            planted_input_refusals: test_hooks::parsed(Hook::InputRefuse).unwrap_or(0),
             resume_tries: 0,
             resume_timer: None,
             // Started behind another session, the screen is not ours yet:
@@ -2349,10 +2351,10 @@ impl Comp {
                 if let Some(t) = u.resume_timer.take() {
                     self.handle.remove(t);
                 }
-                // It releases every key and button still held, as it does for a
-                // device that is unplugged: those events come at the loop's next
-                // turn, so no button stays down in our list.
-                u.libinput.suspend();
+                // Every device is given up, which releases every key and button
+                // still held, as unplugging does: those events come at the loop's
+                // next turn, so no button stays down in our list.
+                u.seat_input.stop();
                 on_manager!(&mut u.card, |m| m.pause());
                 // A frame in flight is dropped with the pause, in Smithay
                 // too: its completion may never come once the console has
@@ -2416,7 +2418,7 @@ impl Comp {
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.input {
             let from = Instant::now();
-            u.input = u.take_input();
+            u.input = u.take_input(&self.handle);
             u.heads[0].flip.input(from, Instant::now(), u.input);
         }
         if let Some(line) = u.heads[0].flip.line() {
@@ -2653,6 +2655,10 @@ impl Comp {
                 self.pointer_to(pos, event.time());
             }
             InputEvent::PointerButton { event } => {
+                if let Backend::Udev(u) = &mut self.backend {
+                    let is_down = event.state() == smithay::backend::input::ButtonState::Pressed;
+                    u.seat_input.button(event.device().sysname(), event.button_code(), is_down);
+                }
                 self.button_input(event.button_code(), event.state(), event.time());
             }
             InputEvent::PointerAxis { event } => {
@@ -2724,6 +2730,13 @@ impl Comp {
                 self.activation.presses.all_up(std::time::Instant::now());
                 self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
+                // A button held on a touchpad that is handed to our reader.
+                if let Backend::Udev(u) = &mut self.backend {
+                    for button in u.seat_input.gone(device.sysname()) {
+                        let (state, time) = (smithay::backend::input::ButtonState::Released, smithay::backend::input::InputTime::now());
+                        self.button_input(button, state, time);
+                    }
+                }
             }
             _ => {}
         }

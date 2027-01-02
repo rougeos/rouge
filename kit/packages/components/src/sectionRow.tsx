@@ -83,10 +83,10 @@ const Still = tiwi(Column)`
 
   ${{
     place: {
-      first: "rounded-t-lg",
+      first: "rounded-t-2xl",
       middle: "",
-      last: "rounded-b-lg",
-      only: "rounded-lg",
+      last: "rounded-b-2xl",
+      only: "rounded-2xl",
     },
     marked: "bg-accent-tint",
   }}
@@ -107,10 +107,10 @@ const Opening = tiwi(Pressable)`
 
   ${{
     place: {
-      first: "rounded-t-lg",
+      first: "rounded-t-2xl",
       middle: "",
-      last: "rounded-b-lg",
-      only: "rounded-lg",
+      last: "rounded-b-2xl",
+      only: "rounded-2xl",
     },
     marked: "bg-accent-tint",
   }}
@@ -137,6 +137,7 @@ const Start = tiwi(Row)`
 
 const Labels = tiwi(Column)`
   flex-1
+  gap-0.5
 
   ${{
     // Beside a field, which takes the rest of the row, the label keeps its own width.

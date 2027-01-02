@@ -21,6 +21,8 @@ kit/packages/components/test/parts/465-notes-window.sh apps-screens
 kit/packages/components/test/parts/466-preview-window.sh apps-screens
 kit/packages/components/test/parts/467-cosmos-window.sh apps-screens
 kit/packages/components/test/parts/468-files-drag.sh apps-screens
+kit/packages/components/test/parts/469-settings-account.sh apps-screens
+kit/packages/components/test/parts/469-settings-language.sh apps-screens
 kit/packages/components/test/parts/553-app-menus.sh apps-screens
 kit/packages/components/test/parts/604-setup-walk.sh apps-screens
 kit/packages/components/test/parts/605-terminal-panels.sh apps-screens
